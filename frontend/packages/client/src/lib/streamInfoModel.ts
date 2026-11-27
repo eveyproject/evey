@@ -105,6 +105,17 @@ function engineLabel(l?: ServedView): string | null {
   return [l.engine, l.backend ? (BACKENDS[l.backend] ?? l.backend) : ""].filter(Boolean).join(" ");
 }
 
+// A Dolby Vision profile 7 track served as its HDR10 base layer alone: the
+// verdict names it among its reasons (it keeps the file off direct play), but
+// it is a fact of the picture served, not a cause of any re-encode. The panel
+// says it in the video section and leaves it out of the reasons.
+const DOVI_BASE_LAYER_COPY = "dovi_base_layer_copy";
+
+function doviBaseLayerRow(streamInfo: V1StreamInfo): StreamInfoRow | null {
+  if (!streamInfo.transcodeReasons?.includes(DOVI_BASE_LAYER_COPY)) return null;
+  return { labelKey: "player.streamInfo.dolbyVision", label: "Dolby Vision", valueKey: "player.streamInfo.doviBaseLayerCopy" };
+}
+
 function rows(list: (StreamInfoRow | null)[]): StreamInfoRow[] {
   return list.filter((r): r is StreamInfoRow => r !== null);
 }
@@ -174,6 +185,7 @@ export function buildStreamInfoModel(streamInfo: V1StreamInfo | null | undefined
         row("player.streamInfo.framerate", "Frame Rate", formatFrameRate(video.frameRate)),
         row("player.streamInfo.profile", "Profile", video.profile),
         row("player.streamInfo.pixelFormat", "Pixel Format", video.pixelFormat),
+        doviBaseLayerRow(streamInfo),
         row("player.streamInfo.engine", "Engine", engineLabel(rv)),
       ]),
     });
@@ -229,7 +241,9 @@ export function buildStreamInfoModel(streamInfo: V1StreamInfo | null | undefined
     // explanation, shown once the bytes say it was not.
     // A reason the wasm decoder made moot (the codec this browser cannot
     // decode natively, it decodes in wasm) is dropped while it decodes.
-    reasons: remuxed ? visibleTranscodeReasons(streamInfo.transcodeReasons, played?.decoder === "wasm") : [],
+    reasons: remuxed
+      ? visibleTranscodeReasons(streamInfo.transcodeReasons, played?.decoder === "wasm").filter((r) => r !== DOVI_BASE_LAYER_COPY)
+      : [],
   };
 }
 
