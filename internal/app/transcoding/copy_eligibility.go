@@ -9,6 +9,11 @@ import "strings"
 type CopySource struct {
 	Codec   string
 	Profile string
+	// CodecString is the RFC 6381 string the prober read in the track's own
+	// sample entry, "" when it read none. An HEVC copy announces it (under
+	// the entry name it packages) rather than a string rebuilt from Profile
+	// and Level, which cannot say the tier.
+	CodecString string
 	// Level is the codec level_idc (H.264: 40 = L4.0; HEVC: 153 = L5.1), nil
 	// when never probed. Without it the master cannot advertise an accurate
 	// CODECS string, so nil gates copy off ("no copy without level") - except
@@ -131,6 +136,9 @@ func CopyVideoCodecString(src CopySource) string {
 	}
 	switch strings.ToLower(strings.TrimSpace(src.Codec)) {
 	case "hevc":
+		if s := withSampleEntry(src.CodecString, copyHEVCSampleEntry); s != "" {
+			return s
+		}
 		return hevcCodecString(src.Profile, *src.Level)
 	case "av1":
 		return av1CodecString(src.Profile, *src.Level, src.TenBit)
@@ -175,4 +183,22 @@ func VP9LevelForSize(width, height int) (int, bool) {
 		}
 	}
 	return 62, true
+}
+
+// copyHEVCSampleEntry is the sample entry a copy rung built by this package's
+// own pipeline carries: the HEVC it muxes is tagged hvc1 (the parameter sets
+// in the record), whatever entry the source file used.
+const copyHEVCSampleEntry = "hvc1"
+
+// withSampleEntry returns an HEVC codec string read from a track (hvc1.… or
+// hev1.…) under the entry name the caller packages, "" when probed is not
+// such a string. The rest of the string - profile, tier, level, constraint
+// bytes - is the stream's and stays as read.
+func withSampleEntry(probed, entry string) string {
+	for _, name := range []string{"hvc1", "hev1"} {
+		if rest, ok := strings.CutPrefix(probed, name+"."); ok && rest != "" {
+			return entry + "." + rest
+		}
+	}
+	return ""
 }

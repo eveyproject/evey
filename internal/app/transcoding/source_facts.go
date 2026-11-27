@@ -89,6 +89,7 @@ func SourceCopyVideoCodec(streams []*library.MediaStream) string {
 		return CopyVideoCodecString(CopySource{
 			Codec:         s.Codec,
 			Profile:       s.Profile,
+			CodecString:   derefStr(s.CodecString),
 			Level:         s.Level,
 			TenBit:        StreamIsTenBit(s),
 			ColorTransfer: s.ColorTransfer,
@@ -100,6 +101,13 @@ func SourceCopyVideoCodec(streams []*library.MediaStream) string {
 		})
 	}
 	return ""
+}
+
+func derefStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }
 
 func derefInt(p *int) int {
@@ -143,6 +151,7 @@ func copySourceOf(s *library.MediaStream) CopySource {
 	return CopySource{
 		Codec:         s.Codec,
 		Profile:       s.Profile,
+		CodecString:   derefStr(s.CodecString),
 		Level:         s.Level,
 		TenBit:        StreamIsTenBit(s),
 		ColorTransfer: s.ColorTransfer,

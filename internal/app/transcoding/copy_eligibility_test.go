@@ -3,6 +3,8 @@ package transcoding
 import (
 	"testing"
 
+	"github.com/eveyproject/evey/internal/domain/library"
+
 	"github.com/stretchr/testify/assert"
 )
 
@@ -191,4 +193,43 @@ func TestCopyVideoCodecString(t *testing.T) {
 	assert.Equal(t, "vp09.02.41.10",
 		CopyVideoCodecString(CopySource{Codec: "vp9", Profile: "Profile 2", Level: new(41), ColorTransfer: &pq}),
 		"VP9 Profile 2 is the 10-bit variant even when bit depth wasn't probed")
+}
+
+// The stored profile and level do not say an HEVC's tier: the string the
+// prober read in the track does, and the copy rung announces it under the
+// entry name its own packaging writes, whatever name the source file used.
+func TestCopyVideoCodecString_HEVCTakesTheProbedHighTier(t *testing.T) {
+	l153 := 153
+	pq := "smpte2084"
+	src := CopySource{Codec: "hevc", Profile: "Main 10", Level: &l153, TenBit: true, ColorTransfer: &pq}
+
+	src.CodecString = "hev1.2.4.H153.90"
+	assert.Equal(t, "hvc1.2.4.H153.90", CopyVideoCodecString(src),
+		"the tier and constraint bytes are the stream's, the entry name is the copy rung's")
+
+	src.CodecString = "hvc1.2.4.H153.B0"
+	assert.Equal(t, "hvc1.2.4.H153.B0", CopyVideoCodecString(src))
+
+	src.CodecString = ""
+	assert.Equal(t, "hvc1.2.4.L153.B0", CopyVideoCodecString(src),
+		"a stream probed before the string was stored keeps the derived one")
+
+	src.CodecString = "dvh1.08.06"
+	assert.Equal(t, "hvc1.2.4.L153.B0", CopyVideoCodecString(src),
+		"a string that is not an HEVC sample entry's is not announced as one")
+
+	// The eligibility gates still come first: a stored string opens no copy.
+	p7 := 7
+	src.CodecString, src.DoViProfile = "hvc1.2.4.H153.B0", &p7
+	assert.Empty(t, CopyVideoCodecString(src))
+}
+
+func TestSourceCopyVideoCodec_HEVCHighTier(t *testing.T) {
+	w, h, l153 := 3840, 2160, 153
+	pq, probed := "smpte2084", "hev1.2.4.H153.B0"
+	streams := []*library.MediaStream{{
+		StreamType: "video", Codec: "hevc", Profile: "Main 10", Width: &w, Height: &h, Level: &l153,
+		ColorTransfer: &pq, CodecString: &probed, Keyframes: []int64{0, 6000},
+	}}
+	assert.Equal(t, "hvc1.2.4.H153.B0", SourceCopyVideoCodec(streams))
 }
