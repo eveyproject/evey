@@ -102,7 +102,7 @@ func (h *hlsVODServe) servePackagerMaster(w http.ResponseWriter, r *http.Request
 	if h.audio == nil {
 		return false, fallbackHybridUnwired
 	}
-	master, err := h.buildHybridMaster(r, mediaID, item, streams, rp)
+	master, err := h.buildHybridMaster(r, mediaID, item, streams, rp, plan)
 	if err != nil {
 		slog.WarnContext(r.Context(), "hls-vod: hybrid on-demand master failed, the ffmpeg path serves this plan",
 			slog.String("media_id", mediaID), slog.Any("err", err))
@@ -160,12 +160,13 @@ func (h *hlsVODServe) planSubtitleRenditions(r *http.Request, mediaID string, it
 // token, and query suffix match exactly what the audio handlers reconstruct,
 // off the plan the master already resolved; serving binds this token to that
 // plan's hash (resolvePlan's side of probePlan).
-func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan) (string, error) {
+func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan, plan apptranscoding.OnDemandPlan) (string, error) {
 	h.reclaimSupersededHash(r, mediaID, rp)
 	in, err := h.buildManifestInputWith(r, mediaID, item, streams, rp)
 	if err != nil {
 		return "", err
 	}
+	in.CopyVideoCodec = planHEVCCodec(plan, in.CopyVideoCodec)
 	dims := sourceDimsOf(streams)
 	// Estimate the copy rung's peak bitrate for BANDWIDTH. Advisory only
 	// (single variant, no ABR switching), so a rough value is fine.
@@ -184,6 +185,28 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 		in.FallbackVariants = []apptranscoding.FallbackVariant{*fb}
 	}
 	return h.manifestGen.Master(in)
+}
+
+// planHEVCCodec is the codec string an HEVC copy variant announces: the one
+// the plan read in the sample entry it serves, when it names one. The stored
+// profile and level do not say the tier, so the string derived from them
+// (derived, the answer otherwise) writes a High tier stream as Main tier.
+func planHEVCCodec(plan apptranscoding.OnDemandPlan, derived string) string {
+	if !isHEVCCodecString(derived) {
+		return derived
+	}
+	c, ok := plan.(apptranscoding.OnDemandCodecs)
+	if !ok {
+		return derived
+	}
+	if s := c.VideoCodec(); isHEVCCodecString(s) {
+		return s
+	}
+	return derived
+}
+
+func isHEVCCodecString(s string) bool {
+	return strings.HasPrefix(s, "hvc1.") || strings.HasPrefix(s, "hev1.")
 }
 
 // copyFallbackVariant resolves the low transcoded rung the hybrid master

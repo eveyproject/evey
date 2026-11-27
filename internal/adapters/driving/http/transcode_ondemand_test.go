@@ -40,6 +40,9 @@ type fakeOnDemandPlan struct {
 	// refuse makes every Resource fail with ErrSourceChanged, as a plan whose
 	// file was replaced under it.
 	refuse bool
+	// videoCodec is the RFC 6381 string the plan read in its video sample
+	// entry ("" = it names none).
+	videoCodec string
 }
 
 func (p *fakeOnDemandPlan) Resource(_ context.Context, name string) ([]byte, string, error) {
@@ -55,6 +58,7 @@ func (p *fakeOnDemandPlan) Resources() []string { return []string{"master.m3u8"}
 func (p *fakeOnDemandPlan) NumSegments() int    { return 1 }
 func (p *fakeOnDemandPlan) HasDASH() bool       { return p.dash }
 func (p *fakeOnDemandPlan) SourceID() string    { return p.sourceID }
+func (p *fakeOnDemandPlan) VideoCodec() string  { return p.videoCodec }
 
 type fakeOnDemandPackager struct {
 	plan     *fakeOnDemandPlan
@@ -229,7 +233,7 @@ func TestBuildHybridMaster(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts" // audio must be re-encoded → hybrid master
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8", "video variant points at the packager")
 	assert.Contains(t, master, "#EXT-X-MEDIA:TYPE=AUDIO", "Evey audio rendition group present")
@@ -617,7 +621,7 @@ func TestBuildHybridMaster_FallbackRung(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts" // audio must be re-encoded → hybrid master
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 
 	assert.Contains(t, master, "od_playlist.m3u8", "the copy variant is still served by the packager")
@@ -667,7 +671,7 @@ func TestBuildHybridMaster_FallbackRung_VideoOnlyPlaysTheAudioGroup(t *testing.T
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	inf := fallbackInf(master)
 	require.NotEmpty(t, inf, "premise: the fallback rung is advertised")
@@ -693,7 +697,7 @@ func TestBuildHybridMaster_FallbackRung_SkippedOnLeanSource(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8")
 	assert.NotContains(t, master, "stream_0.m3u8",
@@ -716,7 +720,7 @@ func TestBuildHybridMaster_FallbackRung_FlagOff(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	assert.NotContains(t, master, "stream_0.m3u8")
 }
@@ -746,7 +750,7 @@ func TestBuildHybridMaster_FallbackRung_SkippedForCast(t *testing.T) {
 	req = req.WithContext(context.WithValue(req.Context(), streamTokenCtxKey,
 		&shared.StreamToken{UserID: "u1", ProfileID: "p1", MediaItemID: "m1", Scope: shared.ScopeStream, Cast: true}))
 
-	master, err := h.buildHybridMaster(req, "m1", item, streams, planFor(t, h, req, item, streams))
+	master, err := h.buildHybridMaster(req, "m1", item, streams, planFor(t, h, req, item, streams), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8", "the copy variant still serves")
 	assert.NotContains(t, master, "stream_0.m3u8",
@@ -1073,7 +1077,7 @@ func TestBuildHybridMaster_FallbackRung_URIResolvesCoherently(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	var fbURI string
 	for line := range strings.SplitSeq(master, "\n") {
@@ -1232,7 +1236,7 @@ func TestBuildHybridMaster_FallbackRung_KeepsCopyCodec_OnHEVCCapableGPUAndClient
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	var fbInf, fbURI string
 	lines := strings.Split(master, "\n")
@@ -1303,7 +1307,7 @@ func TestBuildHybridMaster_FallbackRung_HEVCSource_SameGroupAdvertised(t *testin
 	require.NoError(t, err)
 	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 12_000_000}}
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, hevcSDRAV(), planFor(t, h, onDemandReq(), item, hevcSDRAV()))
+	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, hevcSDRAV(), planFor(t, h, onDemandReq(), item, hevcSDRAV()), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8")
 	assert.Contains(t, master, "stream_0.m3u8",
@@ -1332,7 +1336,7 @@ func TestBuildHybridMaster_FallbackRung_SkippedOnIncompatibleGroup(t *testing.T)
 		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1", nil)
 	req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
 
-	master, err := h.buildHybridMaster(req, "m1", item, hevcHDRAV(), planFor(t, h, req, item, hevcHDRAV()))
+	master, err := h.buildHybridMaster(req, "m1", item, hevcHDRAV(), planFor(t, h, req, item, hevcHDRAV()), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8", "the HDR copy variant is still served")
 	assert.NotContains(t, master, "stream_0.m3u8",
@@ -1597,4 +1601,38 @@ func TestAudioRendition_HonoursProfileChannelCap(t *testing.T) {
 	for _, ar := range in.AudioRenditions {
 		assert.LessOrEqual(t, ar.Channels, 2, "rendition %d advertises the folded layout", ar.SourceTrackIdx)
 	}
+}
+
+// The stored level (153) says nothing of the tier: a High tier stream was
+// announced "L153". The hybrid master takes the string the packager read in
+// the sample entry it serves.
+func TestBuildHybridMaster_HEVCCopyAnnouncesThePlansHighTier(t *testing.T) {
+	h := newCopyTestHandler(t)
+	h.manifestGen = apptranscoding.NewManifestGenerator()
+	h.audioRenditionEnabled = true
+
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 60_000_000}}
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1", nil)
+	req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
+	rp := planFor(t, h, req, item, hevcHDRAV())
+
+	master, err := h.buildHybridMaster(req, "m1", item, hevcHDRAV(), rp, &fakeOnDemandPlan{videoCodec: "hvc1.2.4.H153.B0"})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.H153.B0,`, "the tier is the stream's, as the plan read it")
+	assert.NotContains(t, master, "L153")
+
+	// A plan that names no string leaves the one derived from the stored
+	// profile and level.
+	master, err = h.buildHybridMaster(req, "m1", item, hevcHDRAV(), rp, &fakeOnDemandPlan{})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.L153.B0,`)
+
+	// The plan's string is taken for an HEVC copy only: a plan naming another
+	// family does not rewrite the variant.
+	master, err = h.buildHybridMaster(req, "m1", item, hevcHDRAV(), rp, &fakeOnDemandPlan{videoCodec: "avc1.640028"})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.L153.B0,`)
 }
