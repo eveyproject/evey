@@ -113,6 +113,12 @@ type Runner struct {
 	// swapped in tests, sysinfo.MountFSType in production.
 	mountFSType func(path string) string
 
+	// fetchElapsed is how long a fetch that got an answer took, from its start
+	// and the answer's headers: the wall clock in production, a latency the
+	// fake server declares in tests, so a verdict there never rides on how
+	// fast the machine running them happens to be.
+	fetchElapsed func(start time.Time, header http.Header) time.Duration
+
 	// liveViewers is the audience size RIGHT NOW, updated as each viewer is
 	// spawned or shed rather than once per tier. Status() reads it, so a caller
 	// polling mid-resize sees the audience actually in flight instead of the
@@ -157,6 +163,7 @@ func New(httpClient *http.Client, media MediaLister, activeStreams func() int, l
 		media:         media,
 		activeStreams: activeStreams,
 		logger:        logger,
+		fetchElapsed:  func(start time.Time, _ http.Header) time.Duration { return time.Since(start) },
 		evictFile:     evictFromCache,
 		mountFSType:   sysinfo.MountFSType,
 		status:        Status{Phase: "idle"},
