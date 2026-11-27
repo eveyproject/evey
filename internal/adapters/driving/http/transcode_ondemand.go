@@ -214,9 +214,11 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 // planHEVCCodec is the codec string an HEVC copy variant announces: the one
 // the plan read in the sample entry it serves, when it names one. The stored
 // profile and level do not say the tier, so the string derived from them
-// (derived, the answer otherwise) writes a High tier stream as Main tier.
+// (derived, the answer otherwise) writes a High tier stream as Main tier;
+// and a Dolby Vision track the plan serves as its base layer has no derived
+// string at all (no other path copies it), only the plan's.
 func planHEVCCodec(plan apptranscoding.OnDemandPlan, derived string) string {
-	if !isHEVCCodecString(derived) {
+	if derived != "" && !isHEVCCodecString(derived) {
 		return derived
 	}
 	c, ok := plan.(apptranscoding.OnDemandCodecs)
@@ -660,7 +662,7 @@ func (h *hlsVODServe) serveOnDemandResource(w http.ResponseWriter, r *http.Reque
 		}
 		keep = planKeep(rp, streams)
 	}
-	plan, err := h.buildPlanWith(r, mediaID, item, keep)
+	plan, err := h.buildPlanWith(r, mediaID, item, streams, keep)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "on-demand plan build")
@@ -1052,7 +1054,7 @@ func (h *hlsVODServe) buildPlan(r *http.Request, mediaID string, item *domainlib
 		slog.WarnContext(r.Context(), "hls vod: on-demand track trim: no streams in hand, serving every track",
 			slog.String("media_id", mediaID))
 	}
-	return h.buildPlanWith(r, mediaID, item, planKeep(rp, streams))
+	return h.buildPlanWith(r, mediaID, item, streams, planKeep(rp, streams))
 }
 
 // planKeep is the audio track a plan packages alone, nil for every track.
@@ -1080,10 +1082,13 @@ func viewerLeft(r *http.Request, err error) bool {
 
 // buildPlanWith builds the packager plan that keeps the audio track keep
 // alone (nil: every track).
-func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, keep *int) (apptranscoding.OnDemandPlan, error) {
+func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, keep *int) (apptranscoding.OnDemandPlan, error) {
 	opts := apptranscoding.OnDemandOptions{
 		SegmentMs: onDemandSegmentMs,
 		URLPrefix: onDemandPrefix,
+		// A fact of the source, read off its stored streams: the master and
+		// every sub-resource build the same plan, whoever asks.
+		DolbyVisionBaseLayer: apptranscoding.SourceDoViBaseLayerServable(streams),
 	}
 	if h.onDemandEncrypt && len(h.hlsAESSecret) > 0 {
 		if h.hlsKeyRotateSegments > 0 {

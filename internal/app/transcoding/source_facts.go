@@ -34,7 +34,10 @@ func SourceCopyVideoRange(streams []*library.MediaStream) string {
 		case "hdr10", "hdr10+":
 			return "PQ"
 		}
-		return "" // dolby_vision etc. - never served as copy, no attribute
+		if DoViBaseLayerServable(s.Codec, s.DoViProfile, s.DoViBLCompat) {
+			return "PQ" // the packager serves the HDR10 base layer alone
+		}
+		return "" // other dolby_vision etc. - never served as copy, no attribute
 	}
 	return ""
 }
@@ -71,6 +74,45 @@ func SourceTranscodeVideoRange(streams []*library.MediaStream) string {
 		return ""
 	}
 	return ""
+}
+
+// PackagerCopyVideoCodec is SourceCopyVideoCodec for a copy the packager
+// carries: it also serves the base layer of a Dolby Vision profile 7 track
+// (DoViBaseLayerServable), which the ffmpeg copy rung cannot separate from
+// its enhancement layer. The string is the base layer's own.
+func PackagerCopyVideoCodec(streams []*library.MediaStream) string {
+	if c := SourceCopyVideoCodec(streams); c != "" {
+		return c
+	}
+	for _, s := range streams {
+		if s == nil || s.StreamType != "video" {
+			continue
+		}
+		if len(s.Keyframes) == 0 || !DoViBaseLayerServable(s.Codec, s.DoViProfile, s.DoViBLCompat) {
+			return ""
+		}
+		src := copySourceOf(s)
+		src.DoViProfile, src.DoViBLCompat = nil, nil
+		return CopyVideoCodecString(src)
+	}
+	return ""
+}
+
+// SourceDoViBaseLayerServable reports a source whose video is a Dolby Vision
+// track the packager serves as its base layer alone (DoViBaseLayerServable).
+func SourceDoViBaseLayerServable(streams []*library.MediaStream) bool {
+	for _, s := range streams {
+		if s == nil || s.StreamType != "video" {
+			continue
+		}
+		return DoViBaseLayerServable(s.Codec, s.DoViProfile, s.DoViBLCompat)
+	}
+	return false
+}
+
+// PackagerVideoCopyEligible is VideoCopyEligible for the packager.
+func PackagerVideoCopyEligible(decision transcoding.PlaybackDecision, streams []*library.MediaStream) bool {
+	return decision.VideoDecision == "copy" && PackagerCopyVideoCodec(streams) != ""
 }
 
 func SourceCopyVideoCodec(streams []*library.MediaStream) string {

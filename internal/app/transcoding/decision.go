@@ -41,7 +41,9 @@ type StreamSpec struct {
 	BitDepth    *int
 	PixelFormat *string
 	DoViProfile *int
-	Level       *int
+	// DoViBLCompat is the base layer's signal compatibility (1 and 6: HDR10).
+	DoViBLCompat *int
+	Level        *int
 	// FrameRate of a video track, nil when the prober did not read one.
 	FrameRate *float64
 	// Interlaced is the prober's scan verdict (library.ScanInterlaced).
@@ -86,23 +88,24 @@ func toStreamSpecs(streams []*library.MediaStream) []StreamSpec {
 			}
 		}
 		out = append(out, StreamSpec{
-			Type:        string(s.StreamType),
-			Codec:       s.Codec,
-			Width:       s.Width,
-			Height:      s.Height,
-			HDRType:     hdrType,
-			Channels:    s.Channels,
-			SampleRate:  s.SampleRate,
-			Bitrate:     s.Bitrate,
-			IsDefault:   s.IsDefault,
-			Commentary:  s.IsCommentary(),
-			BitDepth:    s.BitDepth,
-			PixelFormat: s.PixelFormat,
-			DoViProfile: s.DoViProfile,
-			Level:       s.Level,
-			FrameRate:   s.Framerate,
-			Interlaced:  s.ScanType() == library.ScanInterlaced,
-			External:    s.IsExternal,
+			Type:         string(s.StreamType),
+			Codec:        s.Codec,
+			Width:        s.Width,
+			Height:       s.Height,
+			HDRType:      hdrType,
+			Channels:     s.Channels,
+			SampleRate:   s.SampleRate,
+			Bitrate:      s.Bitrate,
+			IsDefault:    s.IsDefault,
+			Commentary:   s.IsCommentary(),
+			BitDepth:     s.BitDepth,
+			PixelFormat:  s.PixelFormat,
+			DoViProfile:  s.DoViProfile,
+			DoViBLCompat: s.DoViBLCompat,
+			Level:        s.Level,
+			FrameRate:    s.Framerate,
+			Interlaced:   s.ScanType() == library.ScanInterlaced,
+			External:     s.IsExternal,
 		})
 	}
 	return out
@@ -449,6 +452,12 @@ func evaluateVideo(d *transcoding.PlaybackDecision, s StreamSpec, client transco
 		hdrType := strings.ToLower(*s.HDRType)
 		isDolbyVision := strings.Contains(hdrType, "dolby") || strings.Contains(hdrType, "dovi")
 		switch {
+		case isDolbyVision && client.SupportsHDR && DoViBaseLayerServable(s.Codec, s.DoViProfile, s.DoViBLCompat):
+			// Profile 7 over an HDR10 base layer: the packager drops the
+			// enhancement layer and the RPU and serves the base layer's own
+			// samples. The reason keeps the raw file off direct play (it still
+			// carries both layers); the video keeps its copy verdict.
+			addReasonOnce(d, "dovi_base_layer_copy")
 		case isDolbyVision && client.SupportsHDR && doViBaseLayerIsHDR10(s.DoViProfile):
 			// Profile 7 (UHD Blu-ray): the base layer is plain HDR10. Re-encode it
 			// as HEVC Main10 with the HDR kept instead of tone-mapping to SDR.
@@ -502,6 +511,16 @@ func levelFrameRate(s StreamSpec) float64 {
 // doViBaseLayerIsHDR10: profile 7 carries an HDR10 base layer any HEVC decoder
 // plays once the enhancement layer is dropped. Profile 8.1 is already typed
 // hdr10 upstream; profile 5 (IPTPQc2) never is.
+// DoViBaseLayerServable reports a Dolby Vision track whose base layer the
+// packager can serve alone as HDR10: HEVC profile 7 declaring an HDR10
+// compatible base layer (compatibility 1, or 6 on a UHD Blu-ray).
+func DoViBaseLayerServable(codec string, profile, blCompat *int) bool {
+	if profile == nil || *profile != 7 || blCompat == nil || normalizeVideoCodec(codec) != "hevc" {
+		return false
+	}
+	return *blCompat == 1 || *blCompat == 6
+}
+
 func doViBaseLayerIsHDR10(profile *int) bool {
 	return profile != nil && *profile == 7
 }

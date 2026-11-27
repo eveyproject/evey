@@ -103,12 +103,12 @@ func (pr *PlanResolver) resolveDelivery(ctx context.Context, req PlaybackRequest
 		// The wasm master takes the packager's video whenever the video is
 		// copy-eligible, ffmpeg's otherwise; the audio is the client's.
 		d.Audio = EngineClient
-		if VideoCopyEligible(decision, req.Streams) {
+		if PackagerVideoCopyEligible(decision, req.Streams) {
 			d.Video = EngineMkvgo
 		}
 		return d
 	}
-	if !VideoCopyEligible(decision, req.Streams) {
+	if !PackagerVideoCopyEligible(decision, req.Streams) {
 		return d
 	}
 	d.Video = EngineMkvgo

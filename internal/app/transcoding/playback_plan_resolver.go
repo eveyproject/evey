@@ -13,6 +13,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -315,8 +316,14 @@ func (pr *PlanResolver) Decide(ctx context.Context, req PlaybackRequest) transco
 	// NOT be served as a raw copy. The disk guard can still flip copy→ladder
 	// at serve time without re-adding it - accepted bounded edge (hashing
 	// FreeBytes would be worse).
+	pr.settleDoViBaseLayer(d, req)
 	snap := snapshot(req)
 	servedAsRawCopy := d.VideoDecision == "copy" && pr.CopyProducer != nil && snap.CopyVideoCodec != ""
+	// The packager carries a copy the ffmpeg rung cannot (the base layer of a
+	// Dolby Vision profile 7 track), and it goes out as raw HDR too.
+	if !servedAsRawCopy && slices.Contains(d.TranscodeReasons, reasonDoViBaseLayerCopy) {
+		servedAsRawCopy = true
+	}
 	if !servedAsRawCopy &&
 		!slices.Contains(d.TranscodeReasons, "hdr_tonemapping_needed") &&
 		snap.IsHDR {
@@ -397,4 +404,43 @@ func snapshot(req PlaybackRequest) SourceSnapshot {
 		return req.Source
 	}
 	return SnapshotOf(req)
+}
+
+// The two verdicts of a Dolby Vision profile 7 track on an HDR client: its
+// base layer copied by the packager, or re-encoded.
+const (
+	reasonDoViBaseLayerCopy = "dovi_base_layer_copy"
+	reasonDoViBaseLayer     = "dovi_base_layer"
+)
+
+// settleDoViBaseLayer keeps the base layer copy of a Dolby Vision track only
+// where something executes it. The packager alone separates the base layer
+// from the rest, and only from a Matroska source (it refuses the conversion
+// on an MP4 one): with the packager off, an MP4 file, a track it cannot
+// index, or a video pinned to a re-encode (the ffmpeg path taking over a
+// plan the packager could not build), the verdict is the re-encode of the
+// base layer it replaced. The HDR handling of a re-encode applies from
+// there: kept where the encoder carries it, tone-mapped otherwise.
+func (pr *PlanResolver) settleDoViBaseLayer(d *transcoding.PlaybackDecision, req PlaybackRequest) {
+	i := slices.Index(d.TranscodeReasons, reasonDoViBaseLayerCopy)
+	if i < 0 {
+		return
+	}
+	if d.VideoDecision == "copy" && pr.OnDemandPackager && matroskaSource(req) && PackagerVideoCopyEligible(*d, req.Streams) {
+		return
+	}
+	d.TranscodeReasons[i] = reasonDoViBaseLayer
+	d.VideoDecision = "transcode"
+}
+
+// matroskaSource reports a source the packager reads as Matroska, by the
+// probed container, or by the extension where none was recorded.
+func matroskaSource(req PlaybackRequest) bool {
+	switch strings.ToLower(req.Container) {
+	case "matroska", "mkv":
+		return true
+	case "":
+		return strings.EqualFold(filepath.Ext(req.SourcePath), ".mkv")
+	}
+	return false
 }
