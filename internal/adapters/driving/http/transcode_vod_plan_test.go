@@ -89,11 +89,14 @@ func TestServeMaster_ResolvesThePlanOnce_EveryPath(t *testing.T) {
 		name  string
 		query string
 		serve string
+		// oneTrack: the file carries its AAC track alone.
+		oneTrack bool
 	}{
-		{"packager master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4", "mkvgo"},
-		{"hybrid master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&audioTrack=1", "hybrid"},
-		{"ffmpeg master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&vd=transcode", "ffmpeg"},
-		{"wasm master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&wasmAudio=1&audioTrack=2", "wasm"},
+		{"packager master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4", "mkvgo", true},
+		{"hybrid master, the selected track carriable", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4", "hybrid", false},
+		{"hybrid master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&audioTrack=1", "hybrid", false},
+		{"ffmpeg master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&vd=transcode", "ffmpeg", false},
+		{"wasm master", "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&wasmAudio=1&audioTrack=2", "wasm", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			item := onDemandItem()
@@ -103,9 +106,11 @@ func TestServeMaster_ResolvesThePlanOnce_EveryPath(t *testing.T) {
 			streams := copyEligibleAV()
 			ch := 6
 			// aac (0), dts (1: the hybrid's re-encode), ac3 (2: the wasm decoder's)
-			streams = append(streams,
-				&domainlibrary.MediaStream{StreamType: domainlibrary.StreamTypeAudio, Codec: "dts", Channels: &ch},
-				&domainlibrary.MediaStream{StreamType: domainlibrary.StreamTypeAudio, Codec: "ac3", Channels: &ch})
+			if !tc.oneTrack {
+				streams = append(streams,
+					&domainlibrary.MediaStream{StreamType: domainlibrary.StreamTypeAudio, Codec: "dts", Channels: &ch},
+					&domainlibrary.MediaStream{StreamType: domainlibrary.StreamTypeAudio, Codec: "ac3", Channels: &ch})
+			}
 			h, _ := buildVODHandler(t, &testFakeStreamsGetter{item: item, streams: streams}, allowAll(), testFakeParentalChecker{})
 			h.onDemand = &fakeOnDemandPackager{plan: &fakeOnDemandPlan{resources: map[string][]byte{"master.m3u8": []byte("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nod_playlist.m3u8\n")}}}
 			h.audioRenditionEnabled = true

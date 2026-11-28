@@ -1626,7 +1626,7 @@ func (h *hlsVODServe) serveManifestMPD(w http.ResponseWriter, r *http.Request, m
 				return
 			}
 			if perr == nil {
-				if rp.Plan.Delivery.Audio == apptranscoding.EngineFFmpeg && h.audio != nil {
+				if (rp.Plan.Delivery.Audio == apptranscoding.EngineFFmpeg || rp.Plan.Delivery.AudioPerTrack) && h.audio != nil {
 					// Hybrid: the packager's video beside Evey's renditions.
 					h.serveHybridMPD(w, r, mediaID, item, streams, rp, plan, span)
 					return
@@ -1730,5 +1730,5 @@ func blockOrderedServable(file string) bool {
 // plays through.
 func packagerCarriesWhole(item *domainlibrary.MediaItem, rp *requestPlan) bool {
 	return !item.File.NeedsRemux() ||
-		(rp.Plan.Delivery.Video == apptranscoding.EngineMkvgo && rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo)
+		(rp.Plan.Delivery.Video == apptranscoding.EngineMkvgo && rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo && !rp.Plan.Delivery.AudioPerTrack)
 }
