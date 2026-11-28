@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -52,10 +53,15 @@ const (
 	// reference. serveHTTP routes `od_*` to the plan; Resource() gets the
 	// canonical (unprefixed) name back.
 	onDemandPrefix = "od_"
-	// onDemandSegmentMs is the target segment duration for the on-demand plan.
-	// Must be stable: master and sub-requests build the same plan (cached on
-	// srcPath+segMs), so a drift here would desync the playlist from segments.
+	// onDemandSegmentMs is the longest target segment duration of an on-demand
+	// plan, and the one every light file gets. A heavy file gets a shorter one,
+	// see copySegmentMs.
 	onDemandSegmentMs = int64(6000)
+	// onDemandSegmentMinMs is the shortest target segment duration.
+	onDemandSegmentMinMs = int64(2000)
+	// onDemandSegmentBudgetBytes is what a segment aims to weigh at the file's
+	// bitrate. A target, not a ceiling: the cut waits for a keyframe.
+	onDemandSegmentBudgetBytes = int64(16_000_000)
 	// maxRotationKeys bounds the AES-128 key pool for a single presentation, so a
 	// pathological rotate-every-1 setting can't derive keys without limit. Past
 	// the cap mkvgo cycles keys (still per-period, just reused at the tail).
@@ -1117,11 +1123,53 @@ func viewerLeft(r *http.Request, err error) bool {
 		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
+// copySegmentMs is the target segment duration of a file's on-demand plan: the
+// time the file takes to fill the byte budget at its own bitrate, held between
+// onDemandSegmentMinMs and onDemandSegmentMs. A light file keeps the longest
+// target, so its plan is the one it always had; a heavy one gets segments a
+// player can fetch and buffer after a seek without waiting on tens of MB.
+//
+// The packager cuts at the first keyframe at or past the target, so the target
+// is moved half a keyframe interval earlier for the cut to land on the nearest
+// keyframe instead of the next one.
+//
+// It reads only stored facts of the file, so the master and every sub-request
+// resolve the same value and build the same plan.
+func copySegmentMs(item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream) int64 {
+	if item == nil || item.File == nil {
+		return onDemandSegmentMs
+	}
+	bps := item.File.BitrateBps()
+	if bps <= 0 {
+		return onDemandSegmentMs
+	}
+	target := onDemandSegmentBudgetBytes*8*1000/bps - medianKeyframeGapMs(streams)/2
+	return min(max(target, onDemandSegmentMinMs), onDemandSegmentMs)
+}
+
+// medianKeyframeGapMs is the usual distance between two keyframes of the video
+// stream, 0 when the stored streams do not say.
+func medianKeyframeGapMs(streams []*domainlibrary.MediaStream) int64 {
+	for _, st := range streams {
+		if st == nil || st.StreamType != domainlibrary.StreamTypeVideo || len(st.Keyframes) < 3 {
+			continue
+		}
+		gaps := make([]int64, 0, len(st.Keyframes)-1)
+		for i := 1; i < len(st.Keyframes); i++ {
+			gaps = append(gaps, st.Keyframes[i]-st.Keyframes[i-1])
+		}
+		slices.Sort(gaps)
+		return gaps[len(gaps)/2]
+	}
+	return 0
+}
+
 // buildPlanWith builds the packager plan that keeps the audio track keep
 // alone (nil: every track).
 func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, keep *int) (apptranscoding.OnDemandPlan, error) {
+	segMs := copySegmentMs(item, streams)
 	opts := apptranscoding.OnDemandOptions{
-		SegmentMs: onDemandSegmentMs,
+		SegmentMs: segMs,
 		URLPrefix: onDemandPrefix,
 		// A fact of the source, read off its stored streams: the master and
 		// every sub-resource build the same plan, whoever asks.
@@ -1132,7 +1180,7 @@ func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domai
 			// Forward secrecy: one derived key per rotation period, advertised as
 			// key?i=<n> and served back by serveHLSKey. Sized to the duration so
 			// the pool covers the whole video without cycling (bounded).
-			n := h.rotationKeyCount(item)
+			n := h.rotationKeyCount(item, segMs)
 			keys := make([]apptranscoding.OnDemandAESKey, n)
 			for i := range keys {
 				keys[i] = apptranscoding.OnDemandAESKey{
@@ -1155,15 +1203,15 @@ func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domai
 // cycling (true forward secrecy: one key per rotation period), derived from the
 // media duration. Bounded by maxRotationKeys; an unknown duration falls back to
 // the minimum valid rotation (2 keys).
-func (h *hlsVODServe) rotationKeyCount(item *domainlibrary.MediaItem) int {
+func (h *hlsVODServe) rotationKeyCount(item *domainlibrary.MediaItem, segMs int64) int {
 	if item.File == nil {
 		return 2
 	}
 	durMs := item.File.Duration.Milliseconds()
-	if durMs <= 0 || onDemandSegmentMs <= 0 {
+	if durMs <= 0 || segMs <= 0 {
 		return 2
 	}
-	nSeg := (durMs + onDemandSegmentMs - 1) / onDemandSegmentMs
+	nSeg := (durMs + segMs - 1) / segMs
 	rot := int64(h.hlsKeyRotateSegments)
 	periods := (nSeg + rot - 1) / rot
 	// +1 margin for keyframe-alignment slack in the real cut.
