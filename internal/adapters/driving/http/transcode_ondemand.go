@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -836,7 +837,7 @@ func (h *hlsVODServe) servePlanResourceData(w http.ResponseWriter, r *http.Reque
 		if track, idx, ok := planSubtitleSegment(name); ok {
 			data, contentType, streamed, err = fetchPlanResource(r.Context(), plan, name, r.Method == http.MethodHead)
 			if err != nil {
-				h.serveEmptySubtitleWindow(w, r, mediaID, name, track, idx, err)
+				h.serveEmptySubtitleWindow(w, r, mediaID, plan, name, track, idx, err)
 				return
 			}
 		}
@@ -996,24 +997,60 @@ func subtitleReadFailed(ctx context.Context, err error) bool {
 		strings.Contains(err.Error(), "read subtitle sample")
 }
 
+// subtitleWindowStartMs is where a subtitle segment opens on the film's
+// timeline: the durations its rendition playlist lists before it, added up
+// (segment names count from 1). Segments follow the plan's own cut, which no
+// fixed duration describes. False when the playlist does not say.
+func subtitleWindowStartMs(ctx context.Context, plan apptranscoding.OnDemandPlan, track, idx int) (int64, bool) {
+	if plan == nil || idx < 1 {
+		return 0, false
+	}
+	playlist, _, err := plan.Resource(ctx, fmt.Sprintf("sub%d.m3u8", track))
+	if err != nil {
+		return 0, false
+	}
+	var startSec float64
+	n := 0
+	for ln := range strings.SplitSeq(string(playlist), "\n") {
+		v, ok := strings.CutPrefix(strings.TrimSpace(ln), "#EXTINF:")
+		if !ok {
+			continue
+		}
+		if n == idx-1 {
+			return int64(math.Round(startSec * 1000)), true
+		}
+		d, perr := strconv.ParseFloat(strings.TrimSuffix(v, ","), 64)
+		if perr != nil {
+			return 0, false
+		}
+		startSec += d
+		n++
+	}
+	return 0, false
+}
+
 // serveEmptySubtitleWindow answers a subtitle segment that could not be read
 // twice with an empty WebVTT window, and names the title, the track and the
 // window in the log.
-func (h *hlsVODServe) serveEmptySubtitleWindow(w http.ResponseWriter, r *http.Request, mediaID, name string, track, idx int, err error) {
+func (h *hlsVODServe) serveEmptySubtitleWindow(w http.ResponseWriter, r *http.Request, mediaID string, plan apptranscoding.OnDemandPlan, name string, track, idx int, err error) {
 	title := ""
 	if h.libSvc != nil {
 		if item, gerr := h.libSvc.GetMediaItem(r.Context(), mediaID); gerr == nil && item != nil {
 			title = item.Title
 		}
 	}
-	slog.WarnContext(r.Context(), "hls-vod: subtitle segment unreadable after a retry, served without cues",
+	attrs := []any{
 		slog.String("media_id", mediaID),
 		slog.String("title", title),
 		slog.String("resource", name),
 		slog.Int("track", track),
 		slog.Int("segment", idx),
-		slog.Int64("window_start_ms_approx", int64(max(idx-1, 0))*onDemandSegmentMs), // names count from 1,
-		slog.Any("err", err))
+	}
+	if startMs, ok := subtitleWindowStartMs(r.Context(), plan, track, idx); ok {
+		attrs = append(attrs, slog.Int64("window_start_ms", startMs))
+	}
+	slog.WarnContext(r.Context(), "hls-vod: subtitle segment unreadable after a retry, served without cues",
+		append(attrs, slog.Any("err", err))...)
 	setCORSHeaders(w, r, "")
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,6 +27,10 @@ type flakyPlan struct {
 }
 
 func (p *flakyPlan) Resource(ctx context.Context, name string) ([]byte, string, error) {
+	// A playlist is held by the plan, not read off the source: it never fails.
+	if strings.HasSuffix(name, ".m3u8") {
+		return p.fakeOnDemandPlan.Resource(ctx, name)
+	}
 	p.reads++
 	if p.reads <= p.fails {
 		return nil, "", p.err
@@ -57,7 +62,10 @@ func TestServePlanResourceData_UnreadableSubtitleSegmentIsAnEmptyWindow(t *testi
 	readErr := fmt.Errorf("mp4: read subtitle sample: %w", errors.New("input/output error"))
 	vtt := []byte("WEBVTT\n\n00:05:00.000 --> 00:05:02.000\nBonjour\n")
 
-	plan := &flakyPlan{sourceID: "s1", resources: map[string][]byte{"sub2_00050.vtt": vtt}, fails: 2, err: readErr}
+	// The segments are not 6 s long: 48 of 2.5 s, then one of 4 s, before the 50th.
+	playlist := "#EXTM3U\n#EXT-X-TARGETDURATION:4\n" + strings.Repeat("#EXTINF:2.500,\nx.vtt\n", 48) +
+		"#EXTINF:4.000,\nx.vtt\n#EXTINF:2.500,\nod_sub2_00050.vtt\n#EXT-X-ENDLIST\n"
+	plan := &flakyPlan{sourceID: "s1", resources: map[string][]byte{"sub2_00050.vtt": vtt, "sub2.m3u8": []byte(playlist)}, fails: 2, err: readErr}
 	w, logs := serveSub(t, plan, "sub2_00050.vtt")
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "WEBVTT\n\n", w.Body.String(), "a valid WebVTT document without a cue")
@@ -66,7 +74,13 @@ func TestServePlanResourceData_UnreadableSubtitleSegmentIsAnEmptyWindow(t *testi
 	assert.Contains(t, logs, "subtitle segment unreadable after a retry")
 	assert.Contains(t, logs, "track=2")
 	assert.Contains(t, logs, "segment=50")
-	assert.Contains(t, logs, "window_start_ms_approx=294000", "names count from 1: sub2_00050 opens at segment 49")
+	assert.Contains(t, logs, "window_start_ms=124000", "the durations the playlist lists before sub2_00050, names counting from 1")
+
+	// No playlist to read the durations from: no position rather than a guess.
+	plan = &flakyPlan{sourceID: "s1", resources: map[string][]byte{"sub2_00050.vtt": vtt}, fails: 2, err: readErr}
+	_, logs = serveSub(t, plan, "sub2_00050.vtt")
+	assert.Contains(t, logs, "subtitle segment unreadable after a retry")
+	assert.NotContains(t, logs, "window_start_ms")
 
 	// A passing error: the retry serves the real cues.
 	plan = &flakyPlan{sourceID: "s1", resources: map[string][]byte{"sub2_00050.vtt": vtt}, fails: 1, err: readErr}
