@@ -261,6 +261,10 @@ message Trailer {
   string type = 5;
   bool use_subtitles = 6;
   string subtitle_language = 7;
+  // Direct https link for a trailer that no known site + key describes: a
+  // video file or stream the client plays itself, or a page it opens in a new
+  // tab. Empty for a site + key trailer.
+  string url = 8;
 }
 
 enum MediaItemType {

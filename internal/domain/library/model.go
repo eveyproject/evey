@@ -422,6 +422,10 @@ type Trailer struct {
 	Type             string
 	UseSubtitles     bool
 	SubtitleLanguage string
+	// URL is a direct link for a trailer that no known site and key describe
+	// (a provider hosting its own video). Only an absolute https URL is kept,
+	// see SafeTrailerURL.
+	URL string
 }
 
 // MediaItemScanRow is a lightweight projection for scan comparisons (avoids loading JSONB columns).

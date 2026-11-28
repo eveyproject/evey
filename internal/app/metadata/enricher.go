@@ -351,6 +351,7 @@ func applyBasicFields(item *domainlib.MediaItem, result *domainmetadata.Metadata
 			Type:             t.Type,
 			UseSubtitles:     t.UseSubtitles,
 			SubtitleLanguage: t.SubtitleLanguage,
+			URL:              domainlib.SafeTrailerURL(t.URL),
 		})
 	}
 	item.UpdatedAt = time.Now()

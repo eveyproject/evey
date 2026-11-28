@@ -59,6 +59,7 @@ type TrailerResult struct {
 	Type             string // "Trailer", "Teaser", "Clip", etc.
 	UseSubtitles     bool   // true when trailer is not in server language
 	SubtitleLanguage string // ISO 639-1 - language for CC (= server lang when UseSubtitles=true)
+	URL              string // direct https link, for a trailer no Site + Key describes
 }
 
 type PersonResult struct {

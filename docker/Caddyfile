@@ -17,7 +17,9 @@
 		#                             /plugin-frame.html (its own policy, kept below)
 		#   'wasm-unsafe-eval'        browser AC-3/E-AC-3 decoder (Wasm compile only)
 		#   https://www.gstatic.com   Google Cast sender SDK (script + frame)
+		#   youtube.com, vimeo.com    trailer embeds (frame)
 		#   media-src blob:           MSE playback (hls.js)
+		#   media-src https:          a trailer a provider hosts itself
 		#   worker-src blob:          hls.js demux worker
 		# base-uri 'self' and object-src 'none' have NO fallback to default-src, so
 		# they must be stated explicitly (matches securityHeadersMiddleware in
@@ -35,7 +37,7 @@
 	@ownPolicy path /cast-receiver.html /plugin-frame.html
 	@appPolicy not path /cast-receiver.html /plugin-frame.html
 	header @appPolicy {
-		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' https: data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:; frame-src 'self' https://www.gstatic.com"
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; img-src 'self' https: data: blob:; media-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:; frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com"
 	}
 	@notFrame not path /plugin-frame.html
 	header @notFrame {

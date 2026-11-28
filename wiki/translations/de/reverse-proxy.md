@@ -1,5 +1,5 @@
 ---
-source_sha: 987860a30ec28609fee02ff92f64e4147a49477033de9aa0ea2a0f1ecdc3ef0f
+source_sha: 4e466d3aa7b9fa20a04079ee1313b2253beaa4362d9059ff8d510d283305a765
 reviewed: true
 ---
 # Reverse-Proxy-Konfigurationen { #reverse-proxy-configurations }
@@ -289,7 +289,9 @@ sonst fallen Funktionen ohne Fehlermeldung aus:
 | `'self'` | `frame-src` | Jede Plugin-Oberfläche und jedes Theme-Skript (leerer iframe). Sie laufen in `/plugin-frame.html`, einer Seite von Evey, die die App einbettet (siehe unten). |
 | `'wasm-unsafe-eval'` | `script-src` | AC-3/E-AC-3-Wiedergabe im Browser (der WebAssembly-Decoder ac3go kann nicht kompiliert werden, der Film läuft also stumm). Das ist der enge Eintrag, der nur das Kompilieren von Wasm erlaubt, kein allgemeines `eval()`. |
 | `https://www.gstatic.com` | `script-src` (+ `frame-src`) | Das Google-Cast-Sender-SDK lädt nie, also bekommt niemand eine Cast-Schaltfläche. Nur so kann ein Browser Chromecasts im eigenen LAN des Nutzers finden. |
+| `https://www.youtube.com` `https://player.vimeo.com` | `frame-src` | Trailer auf der Seite eines Titels öffnen sich in einem leeren Rahmen (YouTube- oder Vimeo-Einbettung). |
 | `blob:` | `media-src` | MSE-Wiedergabe (hls.js hängt den Stream über eine Blob-URL an). |
+| `https:` | `media-src` | Ein Trailer, den die Metadatenquelle selbst hostet (direkter Videolink), spielt nicht ab. |
 | `blob:` | `worker-src` | hls.js weicht ohne Meldung auf Demuxing im Hauptthread aus (ruckeliger auf Handys). |
 
 Eine bewährte Richtlinie für einen Proxy, der seine eigene setzt, nämlich die,
@@ -297,11 +299,11 @@ die das mitgelieferte Caddy sendet:
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none';
-img-src 'self' https: data: blob:; media-src 'self' blob:;
+img-src 'self' https: data: blob:; media-src 'self' blob: https:;
 style-src 'self' 'unsafe-inline';
 script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
 connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:;
-frame-src 'self' https://www.gstatic.com
+frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com
 ```
 
 `base-uri` und `object-src` fallen nicht auf `default-src` zurück. Eine

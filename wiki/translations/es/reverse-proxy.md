@@ -1,5 +1,5 @@
 ---
-source_sha: 987860a30ec28609fee02ff92f64e4147a49477033de9aa0ea2a0f1ecdc3ef0f
+source_sha: 4e466d3aa7b9fa20a04079ee1313b2253beaa4362d9059ff8d510d283305a765
 reviewed: true
 ---
 # Configuraciones de proxy inverso { #reverse-proxy-configurations }
@@ -285,7 +285,9 @@ funciones se rompen sin avisar:
 | `'self'` | `frame-src` | Todas las interfaces de plugin y los scripts de tema (iframe en blanco). Se ejecutan en `/plugin-frame.html`, una página de Evey enmarcada por la aplicación (ver más abajo). |
 | `'wasm-unsafe-eval'` | `script-src` | La reproducción AC-3/E-AC-3 en el navegador (el decodificador WebAssembly ac3go no puede compilarse, así que la película se reproduce sin sonido). Es el token limitado que solo permite compilar Wasm, no `eval()` en general. |
 | `https://www.gstatic.com` | `script-src` (+ `frame-src`) | El SDK emisor de Google Cast no se carga nunca, así que nadie ve el botón de envío. Es la única forma de que un navegador descubra los Chromecast de la red local del usuario. |
+| `https://www.youtube.com` `https://player.vimeo.com` | `frame-src` | Los tráileres de la ficha de un título se abren en un marco vacío (inserción de YouTube o Vimeo). |
 | `blob:` | `media-src` | La reproducción MSE (hls.js conecta el flujo mediante una URL blob). |
+| `https:` | `media-src` | Un tráiler alojado por la propia fuente de metadatos (enlace de vídeo directo) no se reproduce. |
 | `blob:` | `worker-src` | hls.js pasa sin avisar a separar el flujo en el hilo principal (va a tirones en el móvil). |
 
 Una política que funciona para un proxy que pone la suya, la que envía el
@@ -293,11 +295,11 @@ Caddy incluido:
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none';
-img-src 'self' https: data: blob:; media-src 'self' blob:;
+img-src 'self' https: data: blob:; media-src 'self' blob: https:;
 style-src 'self' 'unsafe-inline';
 script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
 connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:;
-frame-src 'self' https://www.gstatic.com
+frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com
 ```
 
 `base-uri` y `object-src` no recurren a `default-src` cuando faltan, así que

@@ -110,6 +110,29 @@ describe("TrailerPlayer (via TrailerSection)", () => {
     expect(container.querySelector("button")).toBeNull();
   });
 
+  it("plays a direct video link in our own player", () => {
+    render(<TrailerSection trailers={[makeTrailer({ key: undefined, site: undefined, url: "https://cdn.example.org/t/42.mp4" })]} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(document.querySelector("iframe")).toBeNull();
+    const video = document.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video!.src).toBe("https://cdn.example.org/t/42.mp4");
+  });
+
+  it("opens any other trailer page in a new tab, with no overlay", () => {
+    render(<TrailerSection trailers={[makeTrailer({ key: "x", site: "AlloCine", url: "https://www.example.org/video/42" })]} />);
+    const link = screen.getByRole("link");
+    expect(link).toHaveAttribute("href", "https://www.example.org/video/42");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("never turns a non-https link into a button", () => {
+    const { container } = render(<TrailerSection trailers={[makeTrailer({ key: undefined, site: undefined, url: "javascript:alert(1)" })]} />);
+    expect(container.querySelector("a, button")).toBeNull();
+  });
+
   it("adds subtitle params for YouTube when language differs", () => {
     render(<TrailerSection trailers={[makeTrailer({ key: "sub1", site: "YouTube", language: "fr" })]} />);
     fireEvent.click(screen.getByRole("button"));
