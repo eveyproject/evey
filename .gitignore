@@ -33,14 +33,14 @@ testdata/*.mp4
 testdata/*.avi
 testdata/*.ts
 
-# Docker - data locale (bind mounts, ne pas versionner)
+# Docker - local data (bind mounts, do not version)
 evey-data/
 postgres-data/
 meili-data/
 caddy-data/
 caddy-config/
 
-# Docker - fichiers locaux non versionnés
+# Docker - local files, not versioned
 docker/docker-compose.media.yml
 docker/postgres-data/
 docker/meili-data/
@@ -50,7 +50,7 @@ docker/transcode-cache/
 
 vendor/
 
-# Frontend - dépendances et artefacts
+# Frontend - dependencies and artifacts
 frontend/node_modules/
 frontend/apps/*/node_modules/
 frontend/packages/*/node_modules/
@@ -97,9 +97,9 @@ test-results/
 frontend/apps/mobile/.expo/
 
 # Dev scripts (local only) - except anything referenced from Makefile.
-# "scripts/*" et pas "scripts/" : git refuse de ré-inclure quoi que ce soit
-# sous un répertoire exclu, donc la forme avec / rendait les "!" ci-dessous
-# inopérants pour tout nouveau fichier.
+# "scripts/*" and not "scripts/": git refuses to re-include anything under an
+# excluded directory, so the trailing-slash form made the "!" rules below
+# ineffective for any new file.
 scripts/*
 !scripts/i18n-fixture.py
 !scripts/build-test-plugins.sh
@@ -134,7 +134,7 @@ scripts/*
 # The demo host's hourly restore (ADR-0031).
 !scripts/demo-restore.sh
 # The shadow-exit corpus of ADR-0030 (temporary, goes with the shadow).
-# ...mais jamais le compte de dev.
+# ...but never the dev account.
 scripts/tv/.env
 
 # Cosign test fixtures - private key must never be committed

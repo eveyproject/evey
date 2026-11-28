@@ -5,7 +5,7 @@ import { useVolumeBoost } from "./useVolumeBoost";
 // Firefox regression harness: an AudioContext created inside the first boost
 // gesture starts "suspended" there, and a fire-and-forget resume() leaves the
 // gain ramp scheduled against a frozen clock - the boost never becomes
-// audible while the UI happily shows 200% (préprod report, 2026-07-12).
+// audible while the UI happily shows 200% (preprod report).
 
 class FakeGainParam {
   value = 1;
@@ -117,8 +117,8 @@ describe("useVolumeBoost", () => {
 
   // Once createMediaElementSource captures the element, its audio ONLY exists
   // through this context. A context that drops to "suspended" while the picture
-  // keeps playing is silent video, not just a frozen boost - the reported "le
-  // son se coupe mais la vidéo continue". It must self-heal.
+  // keeps playing is silent video, not just a frozen boost - the reported "the
+  // sound cuts out but the video keeps going". It must self-heal.
   it("resumes a context that goes suspended while the video is playing", async () => {
     const { setBoost, video } = setup();
     act(() => setBoost(2));

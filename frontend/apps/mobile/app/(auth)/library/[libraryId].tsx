@@ -108,8 +108,8 @@ function libraryKeyExtractor(item: V1MediaItem) {
 // it a second time, so rows 0, 1 and 2 all reported offset 0, rows 3-5 all
 // reported ROW_HEIGHT, and so on: the list believed three rows shared one
 // vertical position. Scrolling then jumped a screenful at a time and the grid
-// looked like it swapped every poster at once instead of flowing ("j'ai pas un
-// fil continu mais comme des pages", user report 2026-09-04).
+// looked like it swapped every poster at once instead of flowing ("I don't get a
+// continuous flow but more like pages", user report).
 //
 // length is the row height for the same reason - a row, not a poster.
 const libraryGetItemLayout = (_: unknown, index: number) => ({
@@ -685,7 +685,7 @@ export default function LibraryDetailScreen() {
             {/* Badge layer sized to the POSTER, not to the cell. Anchored to the
                 cell they were `bottom: 6` of poster + title + year, so the
                 quality chip rendered under the artwork, in the gap before the
-                next row - "la qualité est entre 2 vignettes" (user, 2026-09-05).
+                next row - "the quality is between 2 thumbnails" (user).
                 Clipping the cell alone would not have fixed it: it would have
                 hidden them instead. */}
             <View

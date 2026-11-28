@@ -27,9 +27,9 @@ NO_LOGIN=false
 # 1. Metro first, in the background: it is the slowest thing to become useful
 #    and it does not need the emulator.
 if metro_up; then
-  ok "Metro déjà en écoute sur $TV_METRO_PORT"
+  ok "Metro already listening on $TV_METRO_PORT"
 else
-  step "démarrage de Metro (port $TV_METRO_PORT)"
+  step "starting Metro (port $TV_METRO_PORT)"
   # Recorded so tv-state can tell "the app did not reload" apart from "the
   # label predates your last commit" - see metro_started_sha in lib.sh.
   tv_build_sha > "$TV_METRO_SHA_FILE"
@@ -70,26 +70,26 @@ start_emulator() { # start_emulator [--no-window]
 }
 
 if emulator_running; then
-  ok "émulateur « $TV_AVD » déjà lancé"
+  ok "emulator \"$TV_AVD\" already running"
 else
-  step "démarrage de l'émulateur « $TV_AVD » (depuis snapshot)"
+  step "starting emulator \"$TV_AVD\" (from snapshot)"
   start_emulator
   # It dies fast when it dies; two seconds is enough to know.
   sleep 2
   if emulator_window_failed; then
-    warn "l'émulateur ne peut pas ouvrir sa fenêtre - démarrage sans affichage"
-    say  "  il manque des bibliothèques système. Pour retrouver la fenêtre :"
+    warn "the emulator cannot open its window - starting headless"
+    say  "  system libraries are missing. To get the window back:"
     say  "  sudo apt install -y libpulse0 libxkbfile1 libice6 libsm6 libxcb-cursor0"
-    say  "  en attendant, tout reste pilotable : make tv-shot · make tv-key <touche>"
+    say  "  meanwhile everything stays drivable: make tv-shot · make tv-key <key>"
     start_emulator -no-window
   fi
 fi
 
 # 3. Attach and wait for the guest to be usable.
-step "attente de l'émulateur"
-tv_connect 120 || die "impossible d'attacher $TV_SERIAL" "vérifie « $EMULATOR -list-avds » et l'écran de l'émulateur."
+step "waiting for the emulator"
+tv_connect 120 || die "cannot attach $TV_SERIAL" "check \"$EMULATOR -list-avds\" and the emulator screen."
 until boot_completed; do sleep 1; done
-okt "émulateur prêt ($TV_SERIAL)"
+okt "emulator ready ($TV_SERIAL)"
 
 # 4. Reverse tunnels. The device resolves "localhost" to ITSELF, so without
 #    these the app reaches neither Metro nor the API - and the symptom is a
@@ -99,13 +99,13 @@ okt "tunnels: device:$TV_DEVICE_METRO_PORT → metro:$TV_METRO_PORT · device:$T
 
 # 5. Wait for Metro, then warm the bundle. This is the step whose absence
 #    produced a repeatable SIGSEGV inside libreactnative.
-step "attente de Metro"
+step "waiting for Metro"
 until metro_up; do sleep 1; done
-step "construction du bundle (première fois : ~1 min)"
+step "building the bundle (first time: ~1 min)"
 BUNDLE_BYTES=$(curl -s -o /dev/null -w '%{size_download}' --max-time 600 "$(tv_bundle_url)")
-(( BUNDLE_BYTES > 100000 )) || die "Metro n'a pas produit de bundle exploitable ($BUNDLE_BYTES octets)" \
-  "regarde ${TMPDIR:-/tmp}/evey-tv-metro.log"
-okt "bundle prêt ($((BUNDLE_BYTES / 1024)) Kio, sha $(tv_build_sha))"
+(( BUNDLE_BYTES > 100000 )) || die "Metro did not produce a usable bundle ($BUNDLE_BYTES bytes)" \
+  "look at ${TMPDIR:-/tmp}/evey-tv-metro.log"
+okt "bundle ready ($((BUNDLE_BYTES / 1024)) KiB, sha $(tv_build_sha))"
 
 # 6. Launch, and make sure it STAYS up.
 #
@@ -170,30 +170,30 @@ launch() {
 # The cause is METRO's transform cache, not the app's. That matters, because
 # the first remedy tried here used to be `pm clear`, which wipes the app's data
 # and leaves the bundler exactly as broken - so it burned a login (pm clear
-# drops the stored server URL) and then failed again anyway. Measured 2026-08-02:
+# drops the stored server URL) and then failed again anyway. Measured:
 # purge alone failed twice, a Metro restart fixed it immediately.
 #
 # So: purge first (cheap, and genuinely fixes a corrupted app state), then
 # restart Metro (slower, ~20 s of rebuild, but the real fix), and only then
 # give up.
-step "lancement de $TV_PKG"
+step "launching $TV_PKG"
 if launch; then
-  okt "app lancée"
+  okt "app launched"
 else
-  warn "l'app n'a pas démarré - purge des données de l'app"
+  warn "the app did not start - wiping the app data"
   adb_ shell pm clear "$TV_PKG" >/dev/null
   if launch; then
-    okt "app lancée après purge"
+    okt "app launched after wipe"
   else
-    warn "toujours pas - le cache de transformation de Metro est en cause, reconstruction"
+    warn "still not - Metro's transform cache is at fault, rebuilding"
     "$(dirname "${BASH_SOURCE[0]}")/metro-restart.sh" >/dev/null 2>&1 || true
     until metro_up; do sleep 1; done
     curl -s -o /dev/null --max-time 600 "$(tv_bundle_url)"
     if launch; then
-      okt "app lancée après reconstruction du bundle"
+      okt "app launched after bundle rebuild"
     else
-      die "l'app ne tient pas au démarrage, même après purge et Metro reconstruit" \
-          "make tv-logs --all pour la trace native"
+      die "the app does not survive startup, even after wipe and Metro rebuild" \
+          "make tv-logs --all for the native trace"
     fi
   fi
 fi
@@ -205,11 +205,11 @@ fi
 for _ in $(seq 1 15); do adb_ shell input keyevent 24 >/dev/null 2>&1 || true; done
 
 if [[ "$NO_LOGIN" == false ]]; then
-  "$(dirname "${BASH_SOURCE[0]}")/login.sh" || warn "connexion automatique impossible (voir make tv-login)"
-  okt "connexion"
+  "$(dirname "${BASH_SOURCE[0]}")/login.sh" || warn "automatic login failed (see make tv-login)"
+  okt "login"
 fi
 
 say ""
-ok "prêt en $((SECONDS - START)) s"
-say "   make tv-state   état courant     make tv-logs   journal de l'app"
-say "   make tv-shot    capture d'écran  make tv-key K  touche télécommande"
+ok "ready in $((SECONDS - START)) s"
+say "   make tv-state   current state    make tv-logs   app log"
+say "   make tv-shot    screenshot       make tv-key K  remote key"

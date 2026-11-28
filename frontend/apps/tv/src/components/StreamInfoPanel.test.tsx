@@ -75,8 +75,8 @@ describe("StreamInfoPanel", () => {
     expect(screen.queryByText("EAC3")).toBeNull();
     expect(screen.getByText("2.0")).toBeTruthy();
     expect(screen.getByText("eng")).toBeTruthy();
-    expect(screen.getByText("Copié")).toBeTruthy();
-    expect(screen.getByText("Transcodé")).toBeTruthy();
+    expect(screen.getByText("copied")).toBeTruthy();
+    expect(screen.getByText("transcoded")).toBeTruthy();
     expect(screen.getByText("player.streamInfo.transcodeReasons")).toBeTruthy();
     expect(screen.getByText("audio codec unsupported")).toBeTruthy();
   });
@@ -91,7 +91,7 @@ describe("StreamInfoPanel", () => {
     expect(screen.getByText("player.streamInfo.noDirectPlayReasons")).toBeTruthy();
     expect(screen.getByText("EAC3")).toBeTruthy();
     expect(screen.getByText("5.1")).toBeTruthy();
-    expect(screen.getAllByText("Copié")).toHaveLength(2);
+    expect(screen.getAllByText("copied")).toHaveLength(2);
   });
 
   // The television's own copy stopped at codec, channels and language, where

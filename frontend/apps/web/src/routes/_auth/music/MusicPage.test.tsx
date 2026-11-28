@@ -278,12 +278,12 @@ describe("MusicPage", () => {
     });
   });
 
-  // Régression : MediaGrid pose `justify-items-start` parce qu'il est fait pour
-  // MediaCard, dont la largeur est FIXE (w-40 sm:w-48). Un enfant sans largeur
-  // se dimensionne alors sur son CONTENU, donc sur la longueur du titre - et comme
-  // la pochette est en aspect-square, un titre long donnait une vignette géante et
-  // un titre court une vignette minuscule, qui se replaçait n'importe où dans la
-  // grille. Les cartes d'album doivent déclarer la même largeur que MediaCard.
+  // Regression: MediaGrid sets `justify-items-start` because it is built for
+  // MediaCard, whose width is FIXED (w-40 sm:w-48). A child without a width
+  // then sizes itself on its CONTENT, so on the title length - and since the
+  // cover is aspect-square, a long title gave a giant thumbnail and a short
+  // title a tiny one, which landed anywhere in the grid. Album cards must
+  // declare the same width as MediaCard.
   it("gives every album card a fixed width so the title length cannot drive the cover size", async () => {
     setupMocks(mockTracks, 2);
     mockAlbumsHook.mockReturnValue({ data: { albums: [
@@ -303,7 +303,7 @@ describe("MusicPage", () => {
 
     const cards = document.querySelectorAll(".evey-album-card");
     expect(cards).toHaveLength(2);
-    // Même largeur déclarée pour les deux, indépendamment du titre.
+    // Same declared width for both, regardless of the title.
     const widths = [...cards].map((c) =>
       [...c.classList].filter((cl) => /^(w-|sm:w-)/.test(cl)).sort().join(" "),
     );

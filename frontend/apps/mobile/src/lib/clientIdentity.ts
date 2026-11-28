@@ -9,21 +9,20 @@ import { clientUserAgent } from "@evey/client";
 // stack both honor a User-Agent header override). The TV app ships the same
 // shape as "EveyTV (...)" so the panel can tell the three clients apart.
 //
-// La version de build est dans le jeton produit ("EveyMobile/0.0.1-beta.14"),
-// avant la parenthese : le panneau admin reconnait le client par
-// startsWith("eveymobile") et lit le modele entre "; " et ")", les deux
-// continuent donc de marcher. Motivation (2026-07-28) : pendant la chasse au
-// cast coupe, les logs prod ne disaient pas QUEL build parlait, ce qui rendait
-// indecidable "le correctif ne marche pas" contre "le correctif n'est pas
-// installe".
+// The build version is in the product token ("EveyMobile/0.0.1-beta.14"),
+// before the parenthesis: the admin panel recognises the client by
+// startsWith("eveymobile") and reads the model between "; " and ")", so both
+// keep working. Motivation: while chasing a dropped cast, the prod logs did
+// not say WHICH build was talking, which made "the fix does not work" versus
+// "the fix is not installed" undecidable.
 //
-// La version vient d'expoConfig, embarque tel quel dans l'APK (assets/app.config)
-// au moment du build. Premiere tentative RATEE le meme jour :
-// `Constants.nativeAppVersion` n'existe pas dans expo-constants 55, et le type
-// du module se terminant par `Record<string, any>`, TypeScript l'a accepte
-// sans un mot - l'UA repartait sans version, en silence, et j'en ai tire la
-// mauvaise conclusion sur le build installe. Toute lecture d'un champ de
-// Constants doit etre verifiee contre le paquet, jamais supposee.
+// The version comes from expoConfig, embedded as-is in the APK
+// (assets/app.config) at build time. A first attempt failed:
+// `Constants.nativeAppVersion` does not exist in expo-constants 55, and since
+// the module's type ends in `Record<string, any>`, TypeScript accepted it
+// without a word - the UA went out without a version, silently, which led to
+// the wrong conclusion about the installed build. Any read of a Constants
+// field must be checked against the package, never assumed.
 export function eveyClientUserAgent(): string {
   const version = Constants.expoConfig?.version;
   if (Platform.OS === "android") {

@@ -381,11 +381,11 @@ func TestAutoStartPlugins_SkipsCSS(t *testing.T) {
 	assert.False(t, healthy, "CSS theme should not be started via runner")
 }
 
-// Régression prod 2026-07-22 : weather-v2 a raté son bind de socket une seule
-// fois (boot chargé), s'est retrouvé en Error, et les 3 reboots suivants l'ont
-// SAUTÉ parce qu'AutoStartPlugins n'acceptait que Running/Initializing. Le
-// plugin est resté mort 3 jours sans qu'aucun reboot ne le récupère. Un
-// boot est justement le moment où une panne transitoire doit être réessayée.
+// Production regression: a plugin missed its socket bind once (loaded boot),
+// ended up in Error, and the following reboots SKIPPED it because
+// AutoStartPlugins only accepted Running/Initializing. The plugin stayed dead
+// for days with no reboot recovering it. A boot is exactly the moment a
+// transient failure should be retried.
 func TestAutoStartPlugins_RetriesPluginsLeftInError(t *testing.T) {
 	pluginRepo := plgfakes.NewFakePluginRepository()
 	runner := plgfakes.NewFakePluginRunner()
@@ -403,15 +403,15 @@ func TestAutoStartPlugins_RetriesPluginsLeftInError(t *testing.T) {
 	svc.AutoStartPlugins(ctx)
 
 	healthy, _ := runner.Health(ctx, "plg-errored")
-	assert.True(t, healthy, "un plugin activé laissé en Error doit être réessayé au boot")
+	assert.True(t, healthy, "an enabled plugin left in Error must be retried at boot")
 
 	p, err := pluginRepo.GetByID(ctx, "plg-errored")
 	require.NoError(t, err)
-	assert.Empty(t, p.ErrorMessage, "le message d'erreur périmé doit être effacé par un start réussi")
+	assert.Empty(t, p.ErrorMessage, "the stale error message must be cleared by a successful start")
 }
 
-// Un plugin DÉSACTIVÉ en Error reste à l'arrêt : le retry au boot ne doit pas
-// ressusciter ce que l'admin a explicitement coupé.
+// A DISABLED plugin in Error stays stopped: the retry at boot must not
+// resurrect what the admin explicitly switched off.
 func TestAutoStartPlugins_SkipsDisabledEvenInError(t *testing.T) {
 	pluginRepo := plgfakes.NewFakePluginRepository()
 	runner := plgfakes.NewFakePluginRunner()

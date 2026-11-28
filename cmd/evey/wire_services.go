@@ -110,15 +110,14 @@ func buildMusicServices(ctx context.Context, cfg *config.Config, infra *infraDep
 	// ISO-BMFF/EBML) and ALAC (dropped sample entry) fall through to ffprobe. The
 	// dispatcher is stateless, so a fresh instance over the same ffprobe fallback.
 	musicSvc.CommandService().WithProber(proberpkg.New(infra.prober, nil, nil))
-	// Chaîne de sources d'artwork, dans cet ordre pour une raison : MusicBrainz
-	// identifie la sortie par une requête PAR CHAMPS et ne peut donc pas
-	// confondre deux albums d'un même artiste, là où la recherche plein-texte
-	// d'iTunes retombe sur l'album le plus populaire quand le titre n'est pas
-	// indexé (prod 07-25 : pochette de Mixed Signals sur deux albums Linkin
-	// Park). iTunes reste en bout de chaîne pour les albums absents de Cover Art
-	// Archive - sans risque, il vérifie désormais la correspondance lui aussi.
-	// L'artwork EMBARQUÉ dans les fichiers reste prioritaire sur toute la chaîne
-	// (cf FetchMissingAlbumArt).
+	// Artwork source chain, in this order for a reason: MusicBrainz identifies
+	// the release with a FIELD query and so cannot confuse two albums by the
+	// same artist, whereas iTunes' full-text search falls back to the most
+	// popular album when the title is not indexed (one album's cover ended up
+	// on two albums by the same artist). iTunes stays at the end of the chain
+	// for albums missing from Cover Art Archive - safe, since it now verifies
+	// the match too. Artwork EMBEDDED in the files keeps priority over the
+	// whole chain (see FetchMissingAlbumArt).
 	musicSvc.CommandService().WithAlbumArtFetcher(appmusic.NewChainAlbumArtFetcher(
 		musicbrainzadapter.NewAlbumArtFetcher(infra.metadataHTTP),
 		itunesadapter.NewAlbumArtFetcher(infra.metadataHTTP),

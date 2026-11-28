@@ -174,10 +174,10 @@ func TestIndexWorthBuilding_OnlyFromTheSecondTrack(t *testing.T) {
 		tracks int
 		want   bool
 	}{
-		{"aucune piste", 0, false},
-		{"une seule piste - la passe d'index est pure perte", 1, false},
-		{"deux pistes - la passe est amortie", 2, true},
-		{"quatre pistes", 4, true},
+		{"no track", 0, false},
+		{"a single track - the index pass is pure waste", 1, false},
+		{"two tracks - the pass pays off", 2, true},
+		{"four tracks", 4, true},
 	}
 	for _, c := range cases {
 		job := prewarmJob{tracks: make([]prewarmTrack, c.tracks)}

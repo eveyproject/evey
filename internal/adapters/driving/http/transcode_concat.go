@@ -19,7 +19,7 @@ import (
 
 // transcode_concat.go - gapless multi-episode HLS (mkvgo's mp4.PlanConcat,
 // apptranscoding.ConcatPackager). Opt-in per request (?gapless=1 on the
-// master URL, the frontend's "lecture enchaînée" toggle): the episode chain
+// master URL, the frontend's "gapless playback" toggle): the episode chain
 // starting at the requested one is packaged as ONE continuous HLS session
 // (EXT-X-DISCONTINUITY at each episode boundary, no player reload). Any
 // failure - too short a chain, an incompatible episode, encryption on, the

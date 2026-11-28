@@ -164,7 +164,7 @@ export function HLSPlayer({
   // shortcut opens the same rich PiP window as the on-screen button instead of
   // the bare-<video> legacy PiP.
   const pipToggleRef = useRef<(() => void) | null>(null);
-  // Gapless multi-episode session ("lecture enchaînée"): per-series opt-in
+  // Gapless multi-episode session ("gapless playback"): per-series opt-in
   // toggle (set from the series page), read once per mount/series change -
   // same imperative localStorage pattern as the audio/subtitle series prefs
   // used below. The server falls back to today's per-episode master whenever

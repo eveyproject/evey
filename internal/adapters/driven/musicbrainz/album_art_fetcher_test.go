@@ -17,9 +17,9 @@ import (
 	"github.com/eveyproject/evey/internal/adapters/driven/musicbrainz"
 )
 
-// jpegOfSize forge un JPEG réel des dimensions demandées : le fetcher lit
-// l'en-tête pour écarter les scans qui ne sont pas des pochettes carrées, donc
-// des octets bidon ne testeraient rien.
+// jpegOfSize forges a real JPEG of the requested dimensions: the fetcher reads
+// the header to rule out scans that are not square covers, so bogus bytes
+// would test nothing.
 func jpegOfSize(t *testing.T, w, h int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -32,11 +32,11 @@ func jpegOfSize(t *testing.T, w, h int) []byte {
 }
 
 type stubAPIs struct {
-	// searchResults : release-groups renvoyés par MusicBrainz.
+	// searchResults: release-groups returned by MusicBrainz.
 	searchResults []map[string]any
-	// releases : éditions renvoyées pour le release-group.
+	// releases: editions returned for the release-group.
 	releases []map[string]any
-	// art : chemin CAA -> image servie. Tout chemin absent répond 404.
+	// art: CAA path -> served image. Any absent path answers 404.
 	art map[string][]byte
 
 	artRequests []string
@@ -90,8 +90,8 @@ func release(id, format string) map[string]any {
 	return map[string]any{"id": id, "media": []map[string]any{{"format": format}}}
 }
 
-// Le cas qui a motivé le changement de provider : iTunes ne connaît pas
-// "From Nowhere" et renvoyait Mixed Signals. MusicBrainz le trouve par champs.
+// The case that motivated the provider change: iTunes does not know
+// "From Nowhere" and returned Mixed Signals. MusicBrainz finds it by fields.
 func TestFetchReturnsTheArtOfTheMatchingReleaseGroup(t *testing.T) {
 	square := jpegOfSize(t, 500, 500)
 	s := &stubAPIs{
@@ -105,15 +105,15 @@ func TestFetchReturnsTheArtOfTheMatchingReleaseGroup(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if !bytes.Equal(data, square) {
-		t.Error("les octets de la pochette de l'édition doivent être renvoyés")
+		t.Error("the edition cover bytes must be returned")
 	}
 	if mime != "image/jpeg" {
 		t.Errorf("mime inattendu: %q", mime)
 	}
 }
 
-// Un release-group au titre différent ne doit jamais être retenu, même s'il est
-// le seul résultat renvoyé - c'est exactement la faute d'iTunes.
+// A release-group with a different title must never be retained, even if it is
+// the only result returned - that is exactly iTunes' mistake.
 func TestFetchRejectsAReleaseGroupForAnotherAlbum(t *testing.T) {
 	s := &stubAPIs{
 		searchResults: []map[string]any{releaseGroup("rg-ht", "Mixed Signals", "Neon Harbor")},
@@ -122,10 +122,10 @@ func TestFetchRejectsAReleaseGroupForAnotherAlbum(t *testing.T) {
 
 	_, _, err := newFetcher(t, s).Fetch(context.Background(), "Neon Harbor", "From Nowhere")
 	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist, got %v", err)
 	}
 	if len(s.artRequests) != 0 {
-		t.Errorf("aucune image ne doit être demandée sans correspondance (%v)", s.artRequests)
+		t.Errorf("no image must be requested without a match (%v)", s.artRequests)
 	}
 }
 
@@ -134,14 +134,14 @@ func TestFetchRejectsTheRightTitleFromTheWrongArtist(t *testing.T) {
 		searchResults: []map[string]any{releaseGroup("rg-x", "From Nowhere", "Indubious")},
 	}
 	if _, _, err := newFetcher(t, s).Fetch(context.Background(), "Neon Harbor", "From Nowhere"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist pour un homonyme, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist for a namesake, got %v", err)
 	}
 }
 
-// Cover Art Archive sert des SCANS d'éditions physiques : l'image « front » du
-// release-group de From Nowhere est une cassette (mesuré : 320x500). Dans une
-// grille carrée elle serait rognée, donc on doit préférer l'édition CD ou
-// numérique - et refuser le scan hors proportions même en repli.
+// Cover Art Archive serves SCANS of physical editions: the "front" image of
+// From Nowhere's release-group is a cassette (measured: 320x500). In a square
+// grid it would be cropped, so the CD or digital edition must be preferred -
+// and the out-of-proportion scan refused even as a fallback.
 func TestFetchPrefersASquareReleaseOverANonSquareReleaseGroupScan(t *testing.T) {
 	cassette := jpegOfSize(t, 320, 500)
 	square := jpegOfSize(t, 500, 500)
@@ -162,11 +162,11 @@ func TestFetchPrefersASquareReleaseOverANonSquareReleaseGroupScan(t *testing.T) 
 		t.Fatalf("Fetch: %v", err)
 	}
 	if !bytes.Equal(data, square) {
-		t.Error("l'édition numérique carrée doit primer sur le scan du release-group")
+		t.Error("the square digital edition must take precedence over the release-group scan")
 	}
 	for _, p := range s.artRequests {
 		if strings.Contains(p, "rel-vinyl") {
-			t.Errorf("le vinyle ne doit pas être interrogé (%v)", s.artRequests)
+			t.Errorf("the vinyl must not be queried (%v)", s.artRequests)
 		}
 	}
 }
@@ -180,14 +180,14 @@ func TestFetchRejectsANonSquareScanEvenAsLastResort(t *testing.T) {
 		},
 	}
 	if _, _, err := newFetcher(t, s).Fetch(context.Background(), "Neon Harbor", "From Nowhere"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("un scan aux proportions de cassette doit être refusé, obtenu %v", err)
+		t.Fatalf("a cassette-proportioned scan must be refused, got %v", err)
 	}
 }
 
-// Repli sur le release-group quand aucune édition n'a d'image : c'est le cas le
-// plus fréquent sur Cover Art Archive.
+// Fallback to the release-group when no edition has an image: this is the most
+// frequent case on Cover Art Archive.
 func TestFetchFallsBackToTheReleaseGroupArt(t *testing.T) {
-	square := jpegOfSize(t, 500, 494) // scan légèrement imprécis, toléré
+	square := jpegOfSize(t, 500, 494) // slightly imprecise scan, tolerated
 	s := &stubAPIs{
 		searchResults: []map[string]any{releaseGroup("rg-2", "Song Of The Valley", "Skyrider")},
 		releases:      []map[string]any{release("rel-cd", "CD")},
@@ -199,12 +199,12 @@ func TestFetchFallsBackToTheReleaseGroupArt(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if !bytes.Equal(data, square) {
-		t.Error("l'image du release-group doit servir de repli")
+		t.Error("the release-group image must serve as fallback")
 	}
 }
 
-// Le suffixe d'édition ne doit pas faire rater la correspondance : la
-// bibliothèque du user a "Song Of The Valley (Remastered 2025)".
+// The edition suffix must not make the match fail: the user's library has
+// "Song Of The Valley (Remastered 2025)".
 func TestFetchToleratesEditionSuffixes(t *testing.T) {
 	square := jpegOfSize(t, 500, 500)
 	s := &stubAPIs{
@@ -213,14 +213,14 @@ func TestFetchToleratesEditionSuffixes(t *testing.T) {
 	}
 	if _, _, err := newFetcher(t, s).Fetch(context.Background(),
 		"Skyrider", "Song Of The Valley (Remastered 2025)"); err != nil {
-		t.Fatalf("un match légitime doit passer : %v", err)
+		t.Fatalf("a legitimate match must pass: %v", err)
 	}
 }
 
-// Mesuré contre l'API réelle : `releasegroup:"Song Of The Valley (Remastered
-// 2025)"` ne renvoie AUCUN résultat, alors que le titre nu sort avec un score de
-// 100. La requête doit donc porter le titre débarrassé de son suffixe d'édition,
-// la vérification restant faite sur le titre complet.
+// Measured against the real API: `releasegroup:"Song Of The Valley (Remastered
+// 2025)"` returns NO result, while the bare title comes out with a score of
+// 100. The query must therefore carry the title stripped of its edition
+// suffix, the check still being done on the full title.
 func TestFetchQueriesTheTitleWithoutItsEditionSuffix(t *testing.T) {
 	var gotQuery string
 	mb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -237,10 +237,10 @@ func TestFetchQueriesTheTitleWithoutItsEditionSuffix(t *testing.T) {
 	_, _, _ = f.Fetch(context.Background(), "Skyrider", "Song Of The Valley (Remastered 2025)")
 
 	if strings.Contains(gotQuery, "Remastered") {
-		t.Errorf("le suffixe d'édition ne doit pas être interrogé : %q", gotQuery)
+		t.Errorf("the edition suffix must not be queried: %q", gotQuery)
 	}
 	if !strings.Contains(gotQuery, "Song Of The Valley") {
-		t.Errorf("le titre de base doit être interrogé : %q", gotQuery)
+		t.Errorf("the base title must be queried: %q", gotQuery)
 	}
 }
 
@@ -249,12 +249,12 @@ func TestBaseTitleStripping(t *testing.T) {
 	for _, tc := range []struct{ name, libraryTitle, providerTitle string }{
 		{"remaster", "Song Of The Valley (Remastered 2025)", "Song of the Valley"},
 		{"deluxe", "From Nowhere (Deluxe Edition)", "From Nowhere"},
-		{"crochets", "Meteora [Explicit]", "Meteora"},
-		{"suffixes empilés", "Meteora (Deluxe) [Explicit]", "Meteora"},
-		{"aucun suffixe", "Mixed Signals", "Mixed Signals"},
-		// Un titre entièrement parenthésé n'a pas de base à extraire : il doit
-		// rester interrogeable tel quel.
-		{"titre entre parenthèses", "(What's the Story) Morning Glory?", "(What's the Story) Morning Glory?"},
+		{"brackets", "Meteora [Explicit]", "Meteora"},
+		{"stacked suffixes", "Meteora (Deluxe) [Explicit]", "Meteora"},
+		{"no suffix", "Mixed Signals", "Mixed Signals"},
+		// A fully parenthesised title has no base to extract: it must stay
+		// queryable as is.
+		{"title in parentheses", "(What's the Story) Morning Glory?", "(What's the Story) Morning Glory?"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &stubAPIs{
@@ -262,17 +262,17 @@ func TestBaseTitleStripping(t *testing.T) {
 				art:           map[string][]byte{"/release-group/rg/front-500": square},
 			}
 			if _, _, err := newFetcher(t, s).Fetch(context.Background(), "X", tc.libraryTitle); err != nil {
-				t.Errorf("%q devait correspondre à %q : %v", tc.libraryTitle, tc.providerTitle, err)
+				t.Errorf("%q should have matched %q: %v", tc.libraryTitle, tc.providerTitle, err)
 			}
 		})
 	}
 }
 
-// Aucun résultat : "Orchard Essentials" est une playlist Apple, pas une sortie.
+// No result: "Orchard Essentials" is an Apple playlist, not a release.
 func TestFetchReturnsNotExistWhenNothingMatches(t *testing.T) {
 	s := &stubAPIs{searchResults: nil}
 	if _, _, err := newFetcher(t, s).Fetch(context.Background(), "Neon Harbor", "Orchard Essentials"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist, got %v", err)
 	}
 }
 
@@ -281,13 +281,13 @@ func TestFetchRequiresBothArtistAndAlbum(t *testing.T) {
 	f := newFetcher(t, s)
 	for _, tc := range []struct{ artist, album string }{{"", "From Nowhere"}, {"Neon Harbor", ""}, {"", ""}} {
 		if _, _, err := f.Fetch(context.Background(), tc.artist, tc.album); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("(%q,%q) : attendu os.ErrNotExist, obtenu %v", tc.artist, tc.album, err)
+			t.Errorf("(%q,%q): expected os.ErrNotExist, got %v", tc.artist, tc.album, err)
 		}
 	}
 }
 
-// Un titre contenant de la syntaxe Lucene ne doit pas casser la requête ni
-// faire échouer la recherche.
+// A title containing Lucene syntax must neither break the query nor make the
+// search fail.
 func TestFetchSanitizesLuceneSyntaxInTheQuery(t *testing.T) {
 	square := jpegOfSize(t, 500, 500)
 	s := &stubAPIs{
@@ -295,12 +295,12 @@ func TestFetchSanitizesLuceneSyntaxInTheQuery(t *testing.T) {
 		art:           map[string][]byte{"/release-group/rg-4/front-500": square},
 	}
 	if _, _, err := newFetcher(t, s).Fetch(context.Background(), "Pixies", `Where Is My Mind?`); err != nil {
-		t.Fatalf("un titre avec '?' doit être géré : %v", err)
+		t.Fatalf("a title with '?' must be handled: %v", err)
 	}
 }
 
-// Le crédit d'artiste se compare strictement : un nom qui prolonge celui
-// demandé est un autre artiste.
+// The artist credit is compared strictly: a name that extends the requested
+// one is a different artist.
 func TestFetchRejectsAnArtistWhoseNameMerelyExtendsTheRequestedOne(t *testing.T) {
 	s := &stubAPIs{
 		searchResults: []map[string]any{releaseGroup("rg-x", "Purple Rain", "Prince Royce")},
@@ -308,9 +308,9 @@ func TestFetchRejectsAnArtistWhoseNameMerelyExtendsTheRequestedOne(t *testing.T)
 		art:           map[string][]byte{"/release/rel-x/front-500": jpegOfSize(t, 500, 500)},
 	}
 	if _, _, err := newFetcher(t, s).Fetch(context.Background(), "Prince", "Purple Rain"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist pour un artiste au nom plus long, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist for an artist with a longer name, got %v", err)
 	}
 	if len(s.artRequests) != 0 {
-		t.Errorf("la pochette de l'autre artiste ne doit pas être demandée (%v)", s.artRequests)
+		t.Errorf("the other artist's cover must not be requested (%v)", s.artRequests)
 	}
 }

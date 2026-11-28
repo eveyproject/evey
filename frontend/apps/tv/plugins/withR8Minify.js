@@ -2,19 +2,19 @@ const { withGradleProperties, withDangerousMod } = require("expo/config-plugins"
 const fs = require("node:fs");
 const path = require("node:path");
 
-// R8 sur la TV, comme sur le telephone (android.enableMinifyInReleaseBuilds
-// dans apps/mobile/android/gradle.properties, qui est suivi par git ; celui de
-// la TV est un artefact de prebuild, ignore, donc le reglage vit ici).
+// R8 on the TV, as on the phone (android.enableMinifyInReleaseBuilds in
+// apps/mobile/android/gradle.properties, which is tracked by git; the TV's is
+// a prebuild artifact, ignored, so the setting lives here).
 //
-// Pourquoi : l'AAB TV n'avait ni r8.json ni mapping, d'ou l'avertissement
-// « aucun fichier de desobscurcissement » de la Play Console (mesure le
-// 03-10 : le mobile embarque proguard.map, la TV non), et 4 dex de ~30 Mo.
+// Why: the TV AAB had neither r8.json nor a mapping, hence the Play Console
+// warning "no deobfuscation file" (measured: mobile ships proguard.map, the TV
+// does not), and 4 dex files of ~30 MB.
 //
-// Les regles ne sont que celles qu'un build ACTIVE a deja demandees au mobile
-// (apps/mobile/android/app/proguard-rules.pro) et qui concernent aussi la TV :
-// la TV embarque expo-secure-store et le module offline-audio (ses propres
-// regles, consumer-rules.pro, gardent go.** et com.evey.offlineaudio.** : le
-// pont JNI de gomobile et le lecteur ac3go construit par reflexion).
+// The rules are only those that an ACTIVE build already asked of mobile
+// (apps/mobile/android/app/proguard-rules.pro) and that also concern the TV:
+// the TV ships expo-secure-store and the offline-audio module (its own rules,
+// consumer-rules.pro, keep go.** and com.evey.offlineaudio.**: the gomobile
+// JNI bridge and the ac3go player built by reflection).
 const MARK = "# --- evey: R8 rules (withR8Minify) ---";
 const RULES = `${MARK}
 # expo Record conversion finds these via kotlin-reflect; R8 -optimize strips their

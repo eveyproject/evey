@@ -437,7 +437,7 @@ export function MetadataEditPanel({
           box below. */}
       {fileNiceName && (
         <Input
-          label={t("media.detail.fileName", "Nom du fichier")}
+          label={t("media.detail.fileName", "File name")}
           value={fileNiceName}
           readOnly
           disabled

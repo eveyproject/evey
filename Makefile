@@ -314,23 +314,23 @@ mutation-test:
 	    exit 1 } }' $(MUTATION_REPORT) || { rm -rf $(MUTATION_SRC) $(MUTATION_REPORT); exit 1; }
 	@rm -rf $(MUTATION_SRC) $(MUTATION_REPORT)
 
-# ── Pré-CI locale ─────────────────────────────────────────────────────────────
-# Mirror exact des étapes CI (.github/workflows/ci.yml) qu'on peut rouler en
-# local. Objectif : attraper les rouges (vulns, compile, lint, race) AVANT
-# `git push` au lieu de découvrir 5 min après que la CI distante a échoué.
+# ── Local pre-CI ───────────────────────────────────────────────────────────────
+# Exact mirror of the CI steps (.github/workflows/ci.yml) that can run
+# locally. Goal: catch reds (vulns, compile, lint, race) BEFORE
+# `git push` instead of finding out 5 min later that remote CI failed.
 #
 #   make ci-fast    quick: vet + govulncheck + build + sec-scan (~30-60s)
-#                   ⇒ avant chaque push (couvre 90% des reds CI).
+#                   => before every push (covers 90% of CI reds).
 #   make ci-local   full:  ci-fast + race tests (unit + postgres) + frontend
 #                          typecheck (~5-10 min)
-#                   ⇒ avant un push important / refacto large.
+#                   => before an important push / large refactor.
 #
-# Tout passe par le container `evey-server` (Go pinné + cache modules monté)
-# pour bypasser les soucis TLS/permissions sur l'hôte WSL.
+# Everything goes through the `evey-server` container (pinned Go + mounted
+# module cache) to bypass TLS/permission issues on the WSL host.
 
 ci-fast: ci-fast-vet ci-fast-vuln ci-fast-build ci-fast-sec
-	@echo "✅ ci-fast OK - vet + govulncheck + build + gosec ratchet verts."
-	@echo "   Tests -race PAS exécutés (utilise 'make ci-local' avant un push important)."
+	@echo "✅ ci-fast OK - vet + govulncheck + build + gosec ratchet green."
+	@echo "   Tests -race NOT run (use 'make ci-local' before an important push)."
 
 ci-fast-vet:
 	@echo "→ gofmt (every hand-written Go file formatted)"
@@ -491,12 +491,12 @@ ci-fast-frontend: ci-fast-frontend-static
 	@docker exec -w /app evey-web sh -c 'pnpm run build'
 
 ci-fast-sec:
-	@# Mirror du ratchet CI : --new-from-rev=<base> ne flag QUE les findings
-	@# introduits par les commits non encore poussés. Sans ce flag, les
-	@# ~21 FPs legacy bloqueraient chaque pre-push.
-	@# BASE est calculé sur l'hôte (la résolution origin/<branche> est fiable
-	@# depuis l'hôte) puis injecté dans l'exec. Fallback : origin/master,
-	@# sinon HEAD~1.
+	@# Mirror of the CI ratchet: --new-from-rev=<base> only flags findings
+	@# introduced by commits not yet pushed. Without this flag, the
+	@# ~21 legacy FPs would block every pre-push.
+	@# BASE is computed on the host (origin/<branch> resolution is reliable
+	@# from the host) then injected into the exec. Fallback: origin/master,
+	@# otherwise HEAD~1.
 	@# `rev-parse --verify -q`: a plain rev-parse of a missing ref echoes the ref
 	@# name on stdout and the fallback appends its own line, so BASE became two
 	@# lines and the second ran as a command (exit 127) on a remote with no refs.
@@ -513,9 +513,9 @@ ci-local-lint:
 	docker exec -w /app -e GOTOOLCHAIN=auto evey-server sh -c "(command -v golangci-lint >/dev/null || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0) && golangci-lint run --new-from-rev=$$BASE ./..."
 
 ci-local: ci-fast ci-local-lint ci-local-test ci-local-frontend
-	@echo "✅ ci-local OK - mirror CI complet vert (vet + vuln + build + sec + lint + race + frontend typecheck)."
+	@echo "✅ ci-local OK - full CI mirror green (vet + vuln + build + sec + lint + race + frontend typecheck)."
 
-# ci-local-test reuse la cible `test` existante (testcontainers + race full suite).
+# ci-local-test reuses the existing `test` target (testcontainers + race full suite).
 ci-local-test: test
 
 ci-local-frontend:
@@ -813,10 +813,10 @@ setup:
 	@echo "→ Adding evey.test to Windows hosts..."
 	@powershell.exe -Command "if (-not (Select-String -Path 'C:\Windows\System32\drivers\etc\hosts' -Pattern 'evey.test' -Quiet)) { Add-Content -Path 'C:\Windows\System32\drivers\etc\hosts' -Value '127.0.0.1 evey.test' }" 2>/dev/null \
 		&& echo "  ✓ Windows hosts updated" \
-		|| echo "  ⚠ Lance en admin dans PowerShell Windows: Add-Content C:\Windows\System32\drivers\etc\hosts '127.0.0.1 evey.test'"
+		|| echo "  ⚠ Run as admin in Windows PowerShell: Add-Content C:\Windows\System32\drivers\etc\hosts '127.0.0.1 evey.test'"
 
 	@echo ""
-	@echo "✓ Setup done → lance 'make dev' (la génération buf/orval tourne au boot des containers dev)"
+	@echo "✓ Setup done → run 'make dev' (buf/orval generation runs at dev container boot)"
 
 dev:
 	$(DC) down --remove-orphans 2>/dev/null; \
@@ -840,57 +840,57 @@ frontend-typecheck:
 
 # ── TV ────────────────────────────────────────────────────────────────────────
 #
-# Une seule commande à retenir : `make tv-up`. Elle est idempotente et remonte
-# tout ce qu'il faut (émulateur, adb, tunnels, Metro, bundle, app, connexion),
-# quel que soit l'état de départ. Les autres cibles servent à observer.
+# Only one command to remember: `make tv-up`. It is idempotent and brings up
+# everything needed (emulator, adb, tunnels, Metro, bundle, app, login),
+# whatever the starting state. The other targets are for observing.
 #
-# Le compte de dev vit dans scripts/tv/.env (ignoré par git), jamais ici :
+# The dev account lives in scripts/tv/.env (git-ignored), never here:
 #   EVEY_TV_USER=...
 #   EVEY_TV_PASS=...
 
 TV_SCRIPTS=scripts/tv
 
-## tv-up: lance l'app TV sur l'émulateur (idempotent, < 30 s à chaud)
+## tv-up: launch the TV app on the emulator (idempotent, < 30 s when warm)
 tv-up:
 	@$(TV_SCRIPTS)/up.sh
 
-## tv-up-fresh: idem mais sans la connexion automatique
+## tv-up-fresh: same but without the automatic login
 tv-up-fresh:
 	@$(TV_SCRIPTS)/up.sh --no-login
 
-## tv-doctor: vérifie chaque prérequis et donne le remède exact
+## tv-doctor: check every prerequisite and give the exact fix
 tv-doctor:
 	@$(TV_SCRIPTS)/doctor.sh
 
-## tv-state: état courant (device, Metro, écran, sha du bundle chargé)
+## tv-state: current state (device, Metro, screen, loaded bundle sha)
 tv-state:
 	@$(TV_SCRIPTS)/state.sh
 
-## tv-logs: journal de l'app seule. ARGS="--follow" ou ARGS="--since 5m motif"
+## tv-logs: app-only log. ARGS="--follow" or ARGS="--since 5m pattern"
 tv-logs:
 	@$(TV_SCRIPTS)/logs.sh $(ARGS)
 
-## tv-shot: capture d'écran. NAME=<nom> facultatif
+## tv-shot: screenshot. NAME=<name> optional
 tv-shot:
 	@$(TV_SCRIPTS)/shot.sh $(NAME)
 
-## tv-key: touche télécommande. K=ok|up|down|left|right|back|play [N=3]
+## tv-key: remote key. K=ok|up|down|left|right|back|play [N=3]
 tv-key:
 	@$(TV_SCRIPTS)/key.sh $(K) $(N)
 
-## tv-login: connecte l'app avec le compte de dev
+## tv-login: log the app in with the dev account
 tv-login:
 	@$(TV_SCRIPTS)/login.sh
 
-## tv-reset: purge les données de l'app puis relance (cache de bundle corrompu)
+## tv-reset: wipe the app data then relaunch (corrupt bundle cache)
 tv-reset:
 	@$(TV_SCRIPTS)/reset.sh
 
-## tv-metro-restart: relance Metro avec le marqueur de build
+## tv-metro-restart: restart Metro with the build marker
 tv-metro-restart:
 	@$(TV_SCRIPTS)/metro-restart.sh
 
-## tv-audit: règles TV (focus, a11y, résilience, parité tvOS, clés i18n)
+## tv-audit: TV rules (focus, a11y, resilience, tvOS parity, i18n keys)
 tv-audit:
 	@cd frontend && npx vitest run apps/tv/src/test/tvAudit.test.ts apps/tv/src/test/i18nKeys.test.ts
 
@@ -913,8 +913,8 @@ mobile-install: $(APK_PATH)
 
 mobile: mobile-build mobile-install
 
-# Lance l'app Evey via Metro (container evey-mobile) + Expo Go sur l'émulateur
-# courant. Pré-requis : `make dev` up + Expo Go installé sur l'émulateur.
+# Runs the Evey app via Metro (evey-mobile container) + Expo Go on the current
+# emulator. Prerequisites: `make dev` up + Expo Go installed on the emulator.
 mobile-go:
 	adb reverse tcp:8081 tcp:8081
 	adb reverse tcp:9091 tcp:9091

@@ -1,12 +1,12 @@
-// Package musicbrainz récupère les pochettes d'album via MusicBrainz (pour
-// IDENTIFIER la sortie) puis Cover Art Archive (pour l'IMAGE).
+// Package musicbrainz fetches album covers via MusicBrainz (to IDENTIFY the
+// release) then Cover Art Archive (for the IMAGE).
 //
-// Pourquoi ce provider plutôt qu'une recherche plein-texte : MusicBrainz accepte
-// une requête PAR CHAMPS (`artist:"..." AND releasegroup:"..."`) et renvoie un
-// score. Une recherche plein-texte, elle, retombe sur l'album le plus populaire
-// de l'artiste quand le titre demandé n'est pas indexé - c'est ce qui a collé la
-// pochette de Mixed Signals sur deux albums Neon Harbor en prod (2026-07-25).
-// Ici la mauvaise correspondance est écartée par construction, pas rattrapée.
+// Why this provider rather than a full-text search: MusicBrainz accepts a
+// FIELD query (`artist:"..." AND releasegroup:"..."`) and returns a score. A
+// full-text search falls back to the artist's most popular album when the
+// requested title is not indexed, which is how the cover of Mixed Signals got
+// stuck on two Neon Harbor albums. Here a bad match is ruled out by
+// construction, not patched afterwards.
 package musicbrainz
 
 import (
@@ -15,7 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
-	_ "image/jpeg" // DecodeConfig lit l'en-tête JPEG sans décoder les pixels
+	_ "image/jpeg" // DecodeConfig reads the JPEG header without decoding pixels
 	_ "image/png"
 	"io"
 	"net/http"
@@ -34,29 +34,28 @@ const (
 	defaultMusicBrainzURL = "https://musicbrainz.org/ws/2"
 	defaultCoverArtURL    = "https://coverartarchive.org"
 
-	// MusicBrainz demande explicitement un User-Agent identifiable et refuse les
-	// requêtes anonymes.
+	// MusicBrainz explicitly asks for an identifiable User-Agent and rejects
+	// anonymous requests.
 	userAgent = "Evey/1.0 ( https://github.com/eveyproject/evey )"
 
 	defaultTimeout = 15 * time.Second
 
-	// Nombre d'éditions candidates testées auprès de Cover Art Archive avant de
-	// se rabattre sur l'image du release-group. Borné : chaque essai est un aller
-	// -retour réseau, et la cible est un NAS modeste.
+	// Number of candidate editions tried against Cover Art Archive before
+	// falling back to the release-group image. Bounded: each attempt is a
+	// network round trip, and the target is a modest NAS.
 	maxReleaseCandidates = 4
 
-	// Une pochette d'album est carrée. Cover Art Archive sert des SCANS
-	// d'éditions physiques : l'image « front » d'un release-group peut être une
-	// cassette (mesuré : 320x500 pour From Nowhere), qui serait rognée dans une
-	// grille carrée. On tolère l'imprécision d'un scan, pas un format qui n'est
-	// pas une pochette.
+	// An album cover is square. Cover Art Archive serves SCANS of physical
+	// editions: a release-group's "front" image can be a cassette (measured:
+	// 320x500 for From Nowhere), cropped in a square grid. A scan's
+	// imprecision is tolerated, a non-cover format is not.
 	minAspect = 0.85
 	maxAspect = 1.18
 )
 
-// preferredFormats classe les supports dont la pochette est carrée par nature.
-// Les éditions numériques et CD portent l'artwork officiel ; vinyles et
-// cassettes donnent des scans aux proportions arbitraires.
+// preferredFormats ranks the media whose cover is square by nature. Digital
+// and CD editions carry the official artwork; vinyl and cassettes give scans
+// with arbitrary proportions.
 var preferredFormats = []string{"Digital Media", "CD"}
 
 type AlbumArtFetcher struct {
@@ -77,23 +76,23 @@ func NewAlbumArtFetcher(client *http.Client) *AlbumArtFetcher {
 		caaBaseURL: defaultCoverArtURL,
 		limiter:    rate.NewLimiter(rate.Every(time.Second), 1), // MusicBrainz demande <= 1 req/s
 		artSizeOrder: []int{
-			// 500 d'abord : suffisant pour une vignette comme pour la page album,
-			// et bien plus léger que 1200 (mesuré sur un scan : 352 Ko contre 86).
+			// 500 first: enough for a thumbnail and for the album page, and much
+			// lighter than 1200 (measured on one scan: 352 KB versus 86).
 			500, 1200,
 		},
 	}
 }
 
-// SetBaseURLsForTest redirige les deux APIs vers des serveurs de test.
+// SetBaseURLsForTest redirects both APIs to test servers.
 func (f *AlbumArtFetcher) SetBaseURLsForTest(musicbrainzURL, coverArtURL string) {
 	f.mbBaseURL = musicbrainzURL
 	f.caaBaseURL = coverArtURL
-	f.limiter = rate.NewLimiter(rate.Inf, 1) // pas d'attente d'une seconde en test
+	f.limiter = rate.NewLimiter(rate.Inf, 1) // no one-second wait in tests
 }
 
-// Fetch renvoie les octets JPEG/PNG de la pochette de (artist, album), ou
-// os.ErrNotExist quand aucune sortie ne correspond ou qu'aucune image n'existe.
-// Ne renvoie JAMAIS la pochette d'un autre album : mieux vaut un placeholder.
+// Fetch returns the JPEG/PNG bytes of the cover for (artist, album), or
+// os.ErrNotExist when no release matches or no image exists.
+// NEVER returns the cover of another album: a placeholder is better.
 func (f *AlbumArtFetcher) Fetch(ctx context.Context, artist, album string) ([]byte, string, error) {
 	ctx, span := tracing.StartSpan(ctx, "musicbrainz.albumart.Fetch")
 	defer span.End()
@@ -107,7 +106,7 @@ func (f *AlbumArtFetcher) Fetch(ctx context.Context, artist, album string) ([]by
 		return nil, "", err
 	}
 
-	// Éditions d'abord (pochette carrée officielle), release-group en repli.
+	// Editions first (official square cover), release-group as fallback.
 	for _, releaseID := range f.candidateReleases(ctx, groupID) {
 		if data, mime, ok := f.tryCoverArt(ctx, "release", releaseID); ok {
 			return data, mime, nil
@@ -119,18 +118,18 @@ func (f *AlbumArtFetcher) Fetch(ctx context.Context, artist, album string) ([]by
 	return nil, "", os.ErrNotExist
 }
 
-// findReleaseGroup interroge MusicBrainz par CHAMPS et ne retient qu'un
-// release-group dont l'artiste ET le titre correspondent vraiment.
+// findReleaseGroup queries MusicBrainz by FIELDS and only keeps a
+// release-group whose artist AND title really match.
 func (f *AlbumArtFetcher) findReleaseGroup(ctx context.Context, artist, album string) (string, error) {
-	// Requête LARGE, vérification STRICTE. Le titre interrogé est débarrassé de
-	// son suffixe d'édition : une recherche par champs sur
-	// `releasegroup:"Song Of The Valley (Remastered 2025)"` ne renvoie RIEN,
-	// alors que le même album ressort avec un score de 100 sur
-	// `releasegroup:"Song Of The Valley"` (mesuré contre l'API réelle). La
-	// correspondance est ensuite contrôlée sur le titre COMPLET, donc élargir la
-	// requête ne relâche pas la vérification.
-	// Les guillemets délimitent la valeur dans la syntaxe de recherche : ceux
-	// présents dans un titre casseraient la requête.
+	// BROAD query, STRICT check. The queried title is stripped of its edition
+	// suffix: a field search on
+	// `releasegroup:"Song Of The Valley (Remastered 2025)"` returns NOTHING,
+	// while the same album comes back with a score of 100 on
+	// `releasegroup:"Song Of The Valley"` (measured against the real API). The
+	// match is then checked against the FULL title, so widening the query does
+	// not loosen the check.
+	// Quotes delimit the value in the search syntax: those inside a title
+	// would break the query.
 	q := fmt.Sprintf(`artist:%q AND releasegroup:%q`, sanitizeTerm(artist), sanitizeTerm(baseTitle(album)))
 	params := url.Values{
 		"query": {q},
@@ -161,9 +160,9 @@ func (f *AlbumArtFetcher) findReleaseGroup(ctx context.Context, artist, album st
 	return "", os.ErrNotExist
 }
 
-// candidateReleases renvoie les éditions du release-group dont le support porte
-// une pochette carrée, les formats préférés en tête. Une erreur ici n'est pas
-// fatale : l'appelant se rabat sur l'image du release-group.
+// candidateReleases returns the release-group's editions whose medium carries
+// a square cover, preferred formats first. An error here is not fatal: the
+// caller falls back to the release-group image.
 func (f *AlbumArtFetcher) candidateReleases(ctx context.Context, groupID string) []string {
 	params := url.Values{
 		"release-group": {groupID},
@@ -197,14 +196,14 @@ func (f *AlbumArtFetcher) candidateReleases(ctx context.Context, groupID string)
 	return out
 }
 
-// tryCoverArt télécharge la pochette d'une entité Cover Art Archive et rejette
-// une image dont les proportions ne sont pas celles d'une pochette.
+// tryCoverArt downloads the cover of a Cover Art Archive entity and rejects
+// an image whose proportions are not those of a cover.
 func (f *AlbumArtFetcher) tryCoverArt(ctx context.Context, entity, id string) ([]byte, string, bool) {
 	for _, size := range f.artSizeOrder {
 		u := fmt.Sprintf("%s/%s/%s/front-%d", f.caaBaseURL, entity, url.PathEscape(id), size)
 		data, mime, err := f.getImage(ctx, u)
 		if err != nil {
-			continue // 404 = pas d'image pour cette entité/taille, on continue
+			continue // 404 = no image for this entity/size, keep going
 		}
 		if !plausibleCoverAspect(data) {
 			continue
@@ -217,10 +216,10 @@ func (f *AlbumArtFetcher) tryCoverArt(ctx context.Context, entity, id string) ([
 func plausibleCoverAspect(data []byte) bool {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Height == 0 {
-		// En-tête illisible : on ACCEPTE plutôt que de rejeter. Le rôle de ce
-		// contrôle est d'écarter un scan de cassette, pas de faire office de
-		// validateur d'image - refuser sur un format inconnu ferait perdre des
-		// pochettes valides pour une raison qui n'est pas la bonne.
+		// Unreadable header: ACCEPT rather than reject. This check exists to
+		// rule out a cassette scan, not to act as an image validator -
+		// refusing on an unknown format would lose valid covers for the wrong
+		// reason.
 		return true
 	}
 	ratio := float64(cfg.Width) / float64(cfg.Height)
@@ -235,8 +234,8 @@ func (f *AlbumArtFetcher) getJSON(ctx context.Context, rawURL string) ([]byte, e
 }
 
 func (f *AlbumArtFetcher) getImage(ctx context.Context, rawURL string) ([]byte, string, error) {
-	// Cover Art Archive est un autre hôte que MusicBrainz et n'impose pas la
-	// même cadence : pas d'attente d'une seconde par image.
+	// Cover Art Archive is a different host from MusicBrainz and does not
+	// impose the same rate: no one-second wait per image.
 	data, err := f.do(ctx, rawURL, "image/*")
 	if err != nil {
 		return nil, "", err
@@ -263,11 +262,11 @@ func (f *AlbumArtFetcher) do(ctx context.Context, rawURL, accept string) ([]byte
 	return io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 }
 
-// baseTitle retire les groupes entre parenthèses ou crochets en FIN de titre,
-// là où vivent les mentions d'édition ("(Remastered 2025)", "(Deluxe Edition)",
-// "[Explicit]"). Sert uniquement à élargir la requête ; ne jamais s'en servir
-// pour comparer deux titres, sous peine de confondre un album avec sa suite
-// ("Volume (1)" et "Volume (2)" donnent la même base).
+// baseTitle strips parenthesised or bracketed groups at the END of a title,
+// where edition notes live ("(Remastered 2025)", "(Deluxe Edition)",
+// "[Explicit]"). Only used to widen the query; never use it to compare two
+// titles, or an album gets confused with its sequel ("Volume (1)" and
+// "Volume (2)" give the same base).
 func baseTitle(album string) string {
 	out := strings.TrimSpace(album)
 	for {
@@ -277,7 +276,7 @@ func baseTitle(album string) string {
 				continue
 			}
 			open := strings.LastIndex(out, pair[0])
-			// Un titre entièrement parenthésé n'a pas de base : on le garde tel quel.
+			// A fully parenthesised title has no base: keep it as is.
 			if open <= 0 {
 				continue
 			}
@@ -294,9 +293,8 @@ func baseTitle(album string) string {
 	return out
 }
 
-// sanitizeTerm retire les caractères qui ont un sens dans la syntaxe de
-// recherche Lucene de MusicBrainz, pour qu'un titre ne puisse pas altérer la
-// structure de la requête.
+// sanitizeTerm strips characters that have a meaning in MusicBrainz's Lucene
+// search syntax, so a title cannot alter the structure of the query.
 func sanitizeTerm(s string) string {
 	return strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`"\+-!(){}[]^~*?:/`, r) {

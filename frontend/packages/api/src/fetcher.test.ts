@@ -336,7 +336,7 @@ describe("eveyFetch: what a failed call tells the UI", () => {
     fetchMock.mockResolvedValueOnce(
       mockResponse(404, {
         code: 5,
-        message: "Ce fichier n'est plus sur le serveur",
+        message: "This file is no longer on the server",
         details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "MEDIA_FILE_MISSING", domain: "evey", metadata: { media_id: "m1" } }],
       }),
     );

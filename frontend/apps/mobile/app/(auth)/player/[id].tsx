@@ -1887,7 +1887,7 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
                     hitSlop={8}
                     style={styles.episodesBtn}
                     accessible={true}
-                    accessibilityLabel={t("player.controls.episodes", "Épisodes")}
+                    accessibilityLabel={t("player.controls.episodes", "Episodes")}
                     accessibilityRole="button"
                   >
                     <Ionicons name="list" size={ICON_SIZE.lg} color="#fff" />
@@ -1977,7 +1977,7 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
       <BottomSheet
         visible={activeSheet === "episodes"}
         onClose={() => setActiveSheet(null)}
-        title={t("player.controls.episodes", "Épisodes")}
+        title={t("player.controls.episodes", "Episodes")}
       >
         <PlayerEpisodesPanel
           seasons={seasons}

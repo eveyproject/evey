@@ -421,10 +421,10 @@ func (r *FakeMusicTrackRepository) GetAlbums(_ context.Context, libraryID shared
 		}
 		agg.trackCnt++
 		agg.duration += t.Duration
-		// Même préférence que le repo postgres : la pochette EMBARQUÉE dans le
-		// fichier bat celle récupérée en externe. Le fake prenait « la première
-		// non vide », donc il ne pouvait pas voir le bug de préséance qui a fait
-		// afficher la pochette de Mixed Signals sur deux albums Neon Harbor.
+		// Same preference as the postgres repo: the cover EMBEDDED in the file
+		// beats the one fetched externally. The fake used to take "the first
+		// non-empty", so it could not see the precedence bug that made the
+		// Mixed Signals cover show on two Neon Harbor albums.
 		if t.CoverArtURL != "" && (agg.cover == "" || preferredCoverArt(t.CoverArtURL, agg.cover)) {
 			agg.cover = t.CoverArtURL
 		}
@@ -446,15 +446,15 @@ func (r *FakeMusicTrackRepository) GetAlbums(_ context.Context, libraryID shared
 	return out, nil
 }
 
-// embeddedArtPrefix est le préfixe des URLs de pochette lues dans le fichier
-// audio lui-même, par opposition à /api/v1/music/album-art/<hash> qui désigne
-// une image récupérée auprès d'une source externe.
+// embeddedArtPrefix is the prefix of cover URLs read from the audio file
+// itself, as opposed to /api/v1/music/album-art/<hash> which designates an
+// image fetched from an external source.
 const embeddedArtPrefix = "/api/v1/music/tracks/"
 
-// preferredCoverArt dit si candidate doit remplacer current : seule une pochette
-// embarquée détrône une pochette externe. Entre deux du même genre on garde la
-// plus petite lexicographiquement, pour que le résultat soit déterministe comme
-// le MIN() du repo postgres.
+// preferredCoverArt says whether candidate must replace current: only an
+// embedded cover dethrones an external one. Between two of the same kind we
+// keep the lexicographically smaller, so the result is deterministic like the
+// postgres repo's MIN().
 func preferredCoverArt(candidate, current string) bool {
 	candEmbedded := strings.HasPrefix(candidate, embeddedArtPrefix)
 	curEmbedded := strings.HasPrefix(current, embeddedArtPrefix)
@@ -630,7 +630,7 @@ func (r *FakeMusicTrackRepository) SetAlbumCoverArtURL(_ context.Context, librar
 		if t.LibraryID != libraryID || t.AlbumFolder != albumFolder {
 			continue
 		}
-		// Comme le repo postgres : une pochette embarquée n'est jamais écrasée.
+		// Like the postgres repo: an embedded cover is never overwritten.
 		if strings.HasPrefix(t.CoverArtURL, embeddedArtPrefix) {
 			continue
 		}

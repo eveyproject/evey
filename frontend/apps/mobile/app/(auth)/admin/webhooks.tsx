@@ -46,9 +46,9 @@ function WebhookRow({
         url: `/api/v1/admin/webhooks/${webhook.id}/test`,
         method: "POST",
       });
-      toast.success(t("admin.webhooks.testPingSent", "Ping de test envoyé"));
+      toast.success(t("admin.webhooks.testPingSent", "Test ping sent"));
     } catch {
-      toast.error(t("admin.webhooks.testPingFailed", "Échec du ping de test"));
+      toast.error(t("admin.webhooks.testPingFailed", "Test ping failed"));
     } finally {
       setTesting(false);
     }

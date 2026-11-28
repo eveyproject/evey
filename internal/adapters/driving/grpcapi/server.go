@@ -113,7 +113,7 @@ type GRPCServerDeps struct {
 	ServerCfgSvc    *appconfig.Service           // optional: nil = service not registered
 	ShareSvc        *appmedia.ShareService       // optional
 	Music           *appmusic.Service            // optional
-	MusicNowPlaying *appmusic.NowPlayingRegistry // optional; "En cours de lecture" music sessions
+	MusicNowPlaying *appmusic.NowPlayingRegistry // optional; "Now Playing" music sessions
 	Photo           *appphoto.Service            // optional
 	PushEnabled     bool                         // optional
 	VAPIDPubKey     string

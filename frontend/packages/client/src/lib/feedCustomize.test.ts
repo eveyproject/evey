@@ -5,7 +5,7 @@ const libs = { "lib-1": "Films" };
 const plugins = { "plg-a": "weather" };
 
 describe("buildFeedRows", () => {
-  it("garde les types connus et les bibliotheques qui existent", () => {
+  it("keeps the known types and the libraries that exist", () => {
     const rows = buildFeedRows(
       [
         { feedType: "most_popular", enabled: true, displayOrder: 0 },
@@ -20,7 +20,7 @@ describe("buildFeedRows", () => {
 
   // The defect: a feed whose library or plugin is gone rendered as a raw id
   // with no way to get rid of it.
-  it("jette les lignes orphelines", () => {
+  it("drops orphan rows", () => {
     const rows = buildFeedRows(
       [
         { feedType: "library:disparue", enabled: true, displayOrder: 0 },
@@ -35,12 +35,12 @@ describe("buildFeedRows", () => {
     expect(rows.map((r) => r.feedType)).toEqual(["plugin:plg-a", "most_popular"]);
   });
 
-  it("fait remonter un plugin fraichement installe en tete", () => {
+  it("moves a freshly installed plugin to the top", () => {
     const rows = buildFeedRows([{ feedType: "most_popular", enabled: true, displayOrder: 0 }], libs, plugins);
     expect(rows.map((r) => r.feedType)).toEqual(["plugin:plg-a", "most_popular"]);
   });
 
-  it("ne duplique pas un plugin deja present dans la config", () => {
+  it("does not duplicate a plugin already present in the config", () => {
     const rows = buildFeedRows(
       [{ feedType: "plugin:plg-a", enabled: false, displayOrder: 0 }],
       libs,
@@ -52,7 +52,7 @@ describe("buildFeedRows", () => {
 
   // displayOrder must be the position, not whatever was stored before a row
   // was dropped - otherwise the next save writes gaps back to the server.
-  it("renumerote toujours a partir de zero", () => {
+  it("always renumbers from zero", () => {
     const rows = buildFeedRows(
       [
         { feedType: "recommended", enabled: true, displayOrder: 7 },
@@ -76,20 +76,20 @@ describe("moveRow", () => {
     {},
   );
 
-  it("echange avec le voisin et renumerote", () => {
+  it("swaps with the neighbour and renumbers", () => {
     const moved = moveRow(rows, 1, -1);
     expect(moved.map((r) => r.feedType)).toEqual(["most_popular", "recommended", "collections"]);
     expect(moved.map((r) => r.displayOrder)).toEqual([0, 1, 2]);
   });
 
-  it("ne fait rien aux extremites", () => {
+  it("does nothing at the ends", () => {
     expect(moveRow(rows, 0, -1).map((r) => r.feedType)).toEqual(rows.map((r) => r.feedType));
     expect(moveRow(rows, 2, 1).map((r) => r.feedType)).toEqual(rows.map((r) => r.feedType));
   });
 });
 
 describe("toggleRow", () => {
-  it("ne retourne que la ligne visee", () => {
+  it("toggles only the targeted row", () => {
     const rows = buildFeedRows(
       [
         { feedType: "recommended", enabled: true, displayOrder: 0 },

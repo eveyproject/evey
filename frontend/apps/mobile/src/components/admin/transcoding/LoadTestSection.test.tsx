@@ -61,17 +61,17 @@ describe("LoadTestSection (mobile)", () => {
       return Promise.resolve({ running: false, lastReport });
     });
     mount();
-    const start = await screen.findByText("Lancer le test");
+    const start = await screen.findByText("Start the test");
     fireEvent.click(screen.getByText("admin.loadtest.scenarioMkvgo"));
     fireEvent.click(screen.getByLabelText("cold"));
     fireEvent.click(start);
     await waitFor(() => expect(screen.getByText(/runningViewers\(4\)/)).toBeTruthy(), { timeout: 4000 });
     expect(screen.getByText(/runningElapsed\(0:09\)/)).toBeTruthy();
-    fireEvent.click(screen.getByText("Annuler"));
+    fireEvent.click(screen.getByText("Cancel"));
     await screen.findByText("admin.loadtest.verdict(11,admin.loadtest.scenarioMkvgoNoun)");
-    fireEvent.click(screen.getByText(/admin\.loadtest\.detailsSummary|Détails de métrologie/));
+    fireEvent.click(screen.getByText(/admin\.loadtest\.detailsSummary|Technical details/));
     expect(screen.getByText("admin.loadtest.stopReason.maxViewers")).toBeTruthy();
-    expect(screen.getByText("Aucune ressource n'a cédé : le plafond est ailleurs.")).toBeTruthy();
+    expect(screen.getByText("No resource ran out: the box likely holds more. Raise the ceiling and run again.")).toBeTruthy();
   });
 
   it("a pooled run shows where the audience sat and what each disk did", async () => {
@@ -87,7 +87,7 @@ describe("LoadTestSection (mobile)", () => {
     });
     mount();
     // Where the audience sat is a technical detail: folded until asked for.
-    fireEvent.click(await screen.findByText(/admin\.loadtest\.detailsSummary|Détails de métrologie/));
+    fireEvent.click(await screen.findByText(/admin\.loadtest\.detailsSummary|Technical details/));
     await screen.findByText(/admin\.loadtest\.poolTitle\(46\)/);
     expect(screen.getByText(/poolBranchLine\(\/mnt\/disk_2,41,82\)/)).toBeTruthy();
     expect(screen.getByText(/poolBranchLine\(\/mnt\/disk_1,9,18\)/)).toBeTruthy();
@@ -105,7 +105,7 @@ describe("LoadTestSection (mobile)", () => {
       },
     });
     mount();
-    fireEvent.click(await screen.findByText(/admin\.loadtest\.detailsSummary|Détails de métrologie/));
+    fireEvent.click(await screen.findByText(/admin\.loadtest\.detailsSummary|Technical details/));
     expect(await screen.findByText(/goRuntimeLine\(6000B,8000B,9000B,32,58\)/)).toBeTruthy();
   });
 
@@ -115,15 +115,15 @@ describe("LoadTestSection (mobile)", () => {
       return Promise.reject(Object.assign(new Error("locked"), { httpStatus: 423 }));
     });
     mount();
-    fireEvent.click(await screen.findByText("Lancer le test"));
-    await screen.findByText("Impossible de lancer : une lecture est déjà en cours.");
+    fireEvent.click(await screen.findByText("Start the test"));
+    await screen.findByText("Playback is currently active - the test refuses to run over real viewers.");
   });
 
   it("greys the launch button when StartLoadTest is locked", async () => {
     useDemoStore.setState({ demoLocked: ["/evey.v1.AdminSystemService/StartLoadTest"] });
     eveyFetchMock.mockResolvedValue({ running: false });
     mount();
-    const start = (await screen.findByText("Lancer le test")).closest("button") as HTMLButtonElement;
+    const start = (await screen.findByText("Start the test")).closest("button") as HTMLButtonElement;
     expect(start.disabled).toBe(true);
     expect(screen.getByText("common.demo.locked")).toBeTruthy();
   });
@@ -132,7 +132,7 @@ describe("LoadTestSection (mobile)", () => {
     useDemoStore.setState({ demoLocked: ["/evey.v1.AdminSystemService/CancelLoadTest"] });
     eveyFetchMock.mockResolvedValue({ running: true, viewers: 2, phase: "climb", elapsedMs: 1000 });
     mount();
-    const cancel = (await screen.findByText("Annuler")).closest("button") as HTMLButtonElement;
+    const cancel = (await screen.findByText("Cancel")).closest("button") as HTMLButtonElement;
     expect(cancel.disabled).toBe(true);
   });
 });

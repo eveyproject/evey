@@ -4,9 +4,9 @@ import React from "react";
 
 const eveyFetchRawMock = vi.fn();
 
-// Le composant lit des OCTETS : la même route répond du WebVTT pour une piste
-// texte et un blob binaire pour une piste bitmap, et décoder le second en UTF-8
-// le corromprait avant qu'on puisse les distinguer.
+// The component reads BYTES: the same route answers WebVTT for a text track
+// and a binary blob for a bitmap track, and decoding the latter as UTF-8
+// would corrupt it before the two can be told apart.
 function vttResponse(vtt: string) {
   const bytes = new TextEncoder().encode(vtt);
   // A Response shape: the hook now reads ok/status (a 202 means "preparing").
@@ -50,22 +50,22 @@ beforeEach(() => {
 });
 
 describe("SubtitleOverlay (TV)", () => {
-  it("ne rend rien et ne fetche rien quand aucune piste n'est choisie", () => {
+  it("renders nothing and fetches nothing when no track is chosen", () => {
     const { container } = render(<SubtitleOverlay mediaId="m1" subtitleIndex={null} currentTimeSec={2} />);
     expect(container.innerHTML).toBe("");
     expect(eveyFetchRawMock).not.toHaveBeenCalled();
   });
 
-  // La TV ne dessinait AUCUN sous-titre : une piste texte partait au serveur en
-  // `?subtitleTrack=`, qui répondait un sidecar que personne n'allait chercher.
-  it("dessine la cue texte active, sur l'ordinal RELATIF aux sous-titres", async () => {
+  // The TV drew NO subtitle: a text track went to the server as
+  // `?subtitleTrack=`, which answered a sidecar that nobody went to fetch.
+  it("draws the active text cue, on the ordinal RELATIVE to subtitles", async () => {
     eveyFetchRawMock.mockResolvedValue(vttResponse(VTT));
     const { findByTestId } = render(<SubtitleOverlay mediaId="m2" subtitleIndex={1} currentTimeSec={2} />);
     expect((await findByTestId("subtitle-text")).textContent).toBe("Hello there");
     expect(eveyFetchRawMock).toHaveBeenCalledWith({ url: "/api/v1/media/m2/subtitle/1", method: "GET" });
   });
 
-  it("ne rend rien entre deux cues", async () => {
+  it("renders nothing between two cues", async () => {
     eveyFetchRawMock.mockResolvedValue(vttResponse(VTT));
     const { container, rerender } = render(<SubtitleOverlay mediaId="m3" subtitleIndex={0} currentTimeSec={2} />);
     await waitFor(() => expect(container.querySelector("[data-testid='subtitle-text']")).not.toBeNull());
@@ -73,7 +73,7 @@ describe("SubtitleOverlay (TV)", () => {
     expect(container.querySelector("[data-testid='subtitle-text']")).toBeNull();
   });
 
-  it("met en cache par (media, piste) - un remontage ne refetche pas", async () => {
+  it("caches per (media, track) - a remount does not refetch", async () => {
     eveyFetchRawMock.mockResolvedValue(vttResponse(VTT));
     const { findByTestId, unmount } = render(<SubtitleOverlay mediaId="m-cache" subtitleIndex={0} currentTimeSec={2} />);
     await findByTestId("subtitle-text");
@@ -86,11 +86,11 @@ describe("SubtitleOverlay (TV)", () => {
   });
 });
 
-// Une piste bitmap arrive par la MEME route, en blob binaire. La mise à
-// l'échelle se fait sur le PLAN DES SOUS-TITRES, qui n'est pas la résolution
-// vidéo : tous les disques 2160p mesurés portent un plan 1920x1080, donc passer
-// par les dimensions du média décalerait chaque cue d'un facteur deux.
-describe("SubtitleOverlay (TV), piste bitmap", () => {
+// A bitmap track arrives through the SAME route, as a binary blob. Scaling is
+// done on the SUBTITLE PLANE, which is not the video resolution: every 2160p
+// disc measured carries a 1920x1080 plane, so going through the media
+// dimensions would shift every cue by a factor of two.
+describe("SubtitleOverlay (TV), bitmap track", () => {
   const MAGIC = "EVEYPGS1";
 
   function pgsResponse() {
@@ -109,12 +109,12 @@ describe("SubtitleOverlay (TV), piste bitmap", () => {
     return { ok: true, status: 200, arrayBuffer: () => Promise.resolve(out.buffer) };
   }
 
-  it("dessine la cue image à sa place, sans incrustation serveur", async () => {
+  it("draws the image cue in place, without server burn-in", async () => {
     eveyFetchRawMock.mockResolvedValue(pgsResponse());
     render(<SubtitleOverlay mediaId="m9" subtitleIndex={0} currentTimeSec={1} />);
     const img = await screen.findByTestId("subtitle-image");
     expect(img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
-    // fenêtre 1920x1080 (mock) = plan 1920x1080, donc échelle 1:1
+    // 1920x1080 window (mock) = 1920x1080 plane, so 1:1 scale
     const style = JSON.parse(img.getAttribute("data-style") ?? "{}");
     expect(style.left).toBeCloseTo(192, 5);
     expect(style.top).toBeCloseTo(972, 5);
@@ -122,11 +122,11 @@ describe("SubtitleOverlay (TV), piste bitmap", () => {
     expect(style.height).toBeCloseTo(54, 5);
   });
 
-  it("ne dessine rien hors de la fenêtre temporelle de la cue", async () => {
+  it("draws nothing outside the cue's time window", async () => {
     eveyFetchRawMock.mockResolvedValue(pgsResponse());
     const { container } = render(<SubtitleOverlay mediaId="m10" subtitleIndex={0} currentTimeSec={1} />);
     await waitFor(() => expect(container.querySelector("[data-testid='subtitle-image']")).not.toBeNull());
-    // la cue couvre 0-5000ms
+    // the cue covers 0-5000ms
     const { container: later } = render(<SubtitleOverlay mediaId="m10" subtitleIndex={0} currentTimeSec={9} />);
     expect(later.querySelector("[data-testid='subtitle-image']")).toBeNull();
   });

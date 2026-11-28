@@ -117,12 +117,12 @@ func TestCommandService_FetchMissingAlbumArt_HappyPath(t *testing.T) {
 	}
 }
 
-// Régression prod 2026-07-25 : le fetcher externe partait pour TOUS les albums
-// dont l'image cache manquait sur disque, sans regarder si les fichiers audio
-// portaient déjà leur pochette EMBARQUÉE - et écrasait ensuite le cover_art_url
-// de toutes les pistes du dossier. Les MP3 de "Orchard Essentials" (Neon Harbor)
-// embarquaient la bonne pochette et affichaient celle de Mixed Signals, devinée
-// par iTunes. Le fichier audio est autoritaire : on ne va pas deviner à sa place.
+// Prod regression: the external fetcher ran for ALL albums whose cached image
+// was missing on disk, without checking whether the audio files already
+// carried their EMBEDDED cover - and then overwrote the cover_art_url of every
+// track in the folder. The MP3s of "Orchard Essentials" (Neon Harbor) embedded
+// the right cover and showed Mixed Signals', guessed by iTunes. The audio file
+// is authoritative: we do not guess in its place.
 func TestCommandService_FetchMissingAlbumArt_SkipsAlbumsThatAlreadyHaveEmbeddedArt(t *testing.T) {
 	cmd, repo, _ := newCmdWithFakes(t)
 	fetcher := &fakeFetcher{data: []byte("ITUNESGUESS"), mime: "image/jpeg"}
@@ -141,28 +141,28 @@ func TestCommandService_FetchMissingAlbumArt_SkipsAlbumsThatAlreadyHaveEmbeddedA
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if n != 0 {
-		t.Fatalf("aucun fetch attendu pour un album à pochette embarquée, obtenu %d", n)
+		t.Fatalf("no fetch expected for an album with an embedded cover, got %d", n)
 	}
 	if got := fetcher.calls.Load(); got != 0 {
-		t.Errorf("la source externe ne doit pas être interrogée (%d appels)", got)
+		t.Errorf("the external source must not be queried (%d calls)", got)
 	}
 	tr, _ := repo.GetByID(context.Background(), "t1")
 	if tr == nil || tr.CoverArtURL != embedded {
-		t.Fatalf("la pochette embarquée doit être conservée intacte, obtenu %+v", tr)
+		t.Fatalf("the embedded cover must be kept intact, got %+v", tr)
 	}
 }
 
-// mp3WithEmbeddedPicture forge un MP3 minimal portant une frame ID3v2.3 APIC,
-// telle que dhowden/tag la lit. Pas de fixture binaire au dépôt : la structure
-// du tag est justement ce que le test doit exercer.
+// mp3WithEmbeddedPicture forges a minimal MP3 carrying an ID3v2.3 APIC frame,
+// as dhowden/tag reads it. No binary fixture in the repo: the tag structure is
+// exactly what the test must exercise.
 func mp3WithEmbeddedPicture(t *testing.T) []byte {
 	t.Helper()
 	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 'f', 'a', 'k', 'e'}
 
 	var frame []byte
 	frame = append(frame, "image/jpeg"...)
-	frame = append(frame, 0x00) // fin du MIME
-	frame = append(frame, 0x03) // type d'image : front cover
+	frame = append(frame, 0x00) // end of MIME
+	frame = append(frame, 0x03) // picture type: front cover
 	frame = append(frame, 0x00) // description vide
 	frame = append(frame, jpeg...)
 
@@ -178,7 +178,7 @@ func mp3WithEmbeddedPicture(t *testing.T) []byte {
 
 	var frames []byte
 	frames = append(frames, "APIC"...)
-	frames = append(frames, be32(len(body))...) // ID3v2.3 : taille brute, pas syncsafe
+	frames = append(frames, be32(len(body))...) // ID3v2.3: raw size, not syncsafe
 	frames = append(frames, 0x00, 0x00)         // flags
 	frames = append(frames, body...)
 
@@ -190,11 +190,11 @@ func mp3WithEmbeddedPicture(t *testing.T) []byte {
 	return out
 }
 
-// Régression prod 2026-07-25, chemin de RÉPARATION. L'ancien fetch avait écrasé
-// en base les URLs de pochette embarquée de tout le dossier ; comme un scan ne
-// ré-upsert pas un fichier inchangé, elles ne revenaient jamais et l'album
-// restait collé sur la mauvaise image. La base ne peut donc pas être crue sur
-// l'absence de pochette : il faut rouvrir un fichier du dossier pour trancher.
+// Prod regression, REPAIR path. The old fetch had overwritten the embedded
+// cover URLs of the whole folder in the database; since a scan does not
+// re-upsert an unchanged file, they never came back and the album stayed
+// stuck on the wrong image. The database cannot be trusted on the absence of
+// a cover: a file in the folder must be reopened to decide.
 func TestCommandService_FetchMissingAlbumArt_RestoresEmbeddedArtClobberedInDB(t *testing.T) {
 	cmd, repo, scanner := newCmdWithFakes(t)
 	fetcher := &fakeFetcher{data: []byte("ITUNESGUESS"), mime: "image/jpeg"}
@@ -204,8 +204,8 @@ func TestCommandService_FetchMissingAlbumArt_RestoresEmbeddedArtClobberedInDB(t 
 	path := "/m/Essentials/01.mp3"
 	scanner.FileData = map[string][]byte{path: mp3WithEmbeddedPicture(t)}
 
-	// État exact de la prod : la piste PORTE une pochette dans son fichier, mais
-	// sa ligne en base a été écrasée par une URL album-art.
+	// Exact prod state: the track CARRIES a cover in its file, but its
+	// database row was overwritten by an album-art URL.
 	_, _ = repo.Upsert(context.Background(), music.Track{
 		ID: "t1", LibraryID: shared.LibraryID(libID), Title: "At The Close",
 		Artist: "Neon Harbor", AlbumArtist: "Neon Harbor", Album: "Orchard Essentials",
@@ -221,16 +221,16 @@ func TestCommandService_FetchMissingAlbumArt_RestoresEmbeddedArtClobberedInDB(t 
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if n != 0 || fetcher.calls.Load() != 0 {
-		t.Fatalf("la pochette locale doit court-circuiter la source externe (n=%d, appels=%d)", n, fetcher.calls.Load())
+		t.Fatalf("the local cover must short-circuit the external source (n=%d, calls=%d)", n, fetcher.calls.Load())
 	}
 	tr, _ := repo.GetByID(context.Background(), "t1")
 	if tr == nil || tr.CoverArtURL != "/api/v1/music/tracks/t1/art" {
-		t.Fatalf("la pochette embarquée doit être restaurée, obtenu %+v", tr)
+		t.Fatalf("the embedded cover must be restored, got %+v", tr)
 	}
 }
 
-// Sans pochette dans le fichier, la récupération externe reste le seul recours :
-// la réparation ci-dessus ne doit pas bloquer le cas normal.
+// Without a cover in the file, external retrieval remains the only recourse:
+// the repair above must not block the normal case.
 func TestCommandService_FetchMissingAlbumArt_FallsBackToFetcherWithoutLocalArt(t *testing.T) {
 	cmd, repo, scanner := newCmdWithFakes(t)
 	fetcher := &fakeFetcher{data: []byte("IMGBYTES"), mime: "image/jpeg"}
@@ -238,7 +238,7 @@ func TestCommandService_FetchMissingAlbumArt_FallsBackToFetcherWithoutLocalArt(t
 
 	libID := "lib1"
 	path := "/m/Crime/01.flac"
-	scanner.FileData = map[string][]byte{path: []byte("pas un fichier taggé")}
+	scanner.FileData = map[string][]byte{path: []byte("not a tagged file")}
 
 	_, _ = repo.Upsert(context.Background(), music.Track{
 		ID: "t9", LibraryID: shared.LibraryID(libID), Title: "Some Song",
@@ -251,33 +251,33 @@ func TestCommandService_FetchMissingAlbumArt_FallsBackToFetcherWithoutLocalArt(t
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if n != 1 || fetcher.calls.Load() != 1 {
-		t.Fatalf("la source externe doit être utilisée (n=%d, appels=%d)", n, fetcher.calls.Load())
+		t.Fatalf("the external source must be used (n=%d, calls=%d)", n, fetcher.calls.Load())
 	}
 }
 
-// Régression prod 2026-07-25, cas "From Nowhere" : aucune pochette dans les
-// fichiers, et une image récupérée AVANT que le fetcher ne vérifie la
-// correspondance - donc la pochette d'un autre album. Le garde-fou os.Stat
-// scellait ce mauvais choix définitivement. Une image sans témoin doit être
-// recontrôlée une fois, et retirée si la source ne reconnaît plus l'album.
+// Prod regression, "From Nowhere" case: no cover in the files, and an image
+// fetched BEFORE the fetcher checked the match - hence the cover of another
+// album. The os.Stat guard sealed that bad choice for good. An image without
+// a marker must be rechecked once, and removed if the source no longer
+// recognises the album.
 func TestCommandService_FetchMissingAlbumArt_DropsAnUnverifiedImageTheSourceNoLongerMatches(t *testing.T) {
 	cmd, repo, scanner := newCmdWithFakes(t)
 	dir := t.TempDir()
-	// os.ErrNotExist = "aucun résultat ne correspond à l'album demandé".
+	// os.ErrNotExist = "no result matches the requested album".
 	fetcher := &fakeFetcher{err: os.ErrNotExist}
 	cmd.WithAlbumArtFetcher(fetcher, dir)
 
 	libID := "lib1"
 	path := "/m/FromZero/01.flac"
-	scanner.FileData = map[string][]byte{path: []byte("flac sans pochette")}
+	scanner.FileData = map[string][]byte{path: []byte("flac without cover")}
 	_, _ = repo.Upsert(context.Background(), music.Track{
 		ID: "fz1", LibraryID: shared.LibraryID(libID), Title: "Some Track",
 		Artist: "Neon Harbor", AlbumArtist: "Neon Harbor", Album: "From Nowhere",
 		FilePath: path,
 	})
 
-	// Image héritée de l'ancien fetch non vérifié (la pochette de Mixed Signals),
-	// SANS témoin de vérification.
+	// Image inherited from the old unverified fetch (the Mixed Signals cover),
+	// WITHOUT a verification marker.
 	sum := sha256.Sum256([]byte("/m/FromZero" + "|"))
 	hash := hex.EncodeToString(sum[:])
 	stale := filepath.Join(cmd.AlbumArtDir(), hash+".jpg")
@@ -296,19 +296,19 @@ func TestCommandService_FetchMissingAlbumArt_DropsAnUnverifiedImageTheSourceNoLo
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if fetcher.calls.Load() != 1 {
-		t.Fatalf("l'image sans témoin doit être recontrôlée une fois, obtenu %d appels", fetcher.calls.Load())
+		t.Fatalf("the image without a marker must be rechecked once, got %d calls", fetcher.calls.Load())
 	}
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
-		t.Error("l'image qui ne correspond à aucun album doit être retirée du cache")
+		t.Error("the image matching no album must be removed from the cache")
 	}
 	tr, _ := repo.GetByID(context.Background(), "fz1")
 	if tr == nil || tr.CoverArtURL != "" {
-		t.Errorf("la pochette doit repasser à vide pour laisser le placeholder, obtenu %+v", tr)
+		t.Errorf("the cover must go back to empty to leave the placeholder, got %+v", tr)
 	}
 }
 
-// Une image DÉJÀ vérifiée n'est jamais recontrôlée : le témoin évite de
-// re-solliciter la source externe à chaque scan.
+// An already verified image is never rechecked: the marker avoids querying
+// the external source again on every scan.
 func TestCommandService_FetchMissingAlbumArt_TrustsAnAlreadyVerifiedImage(t *testing.T) {
 	cmd, repo, _ := newCmdWithFakes(t)
 	fetcher := &fakeFetcher{data: []byte("IMG"), mime: "image/jpeg"}
@@ -338,16 +338,16 @@ func TestCommandService_FetchMissingAlbumArt_TrustsAnAlreadyVerifiedImage(t *tes
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if fetcher.calls.Load() != 0 {
-		t.Errorf("une image témoignée ne doit pas relancer de fetch (%d appels)", fetcher.calls.Load())
+		t.Errorf("a marked image must not trigger a fetch (%d calls)", fetcher.calls.Load())
 	}
 	if b, _ := os.ReadFile(img); string(b) != "GOODCOVER" {
-		t.Errorf("l'image vérifiée doit rester intacte, obtenu %q", b)
+		t.Errorf("the verified image must stay intact, got %q", b)
 	}
 }
 
-// Un album dont SEULES quelques pistes portent une pochette embarquée compte
-// comme pourvu : la pochette de l'album se lit sur l'une de ses pistes, donc
-// aller en chercher une autre en externe ne peut que la contredire.
+// An album where ONLY a few tracks carry an embedded cover counts as
+// provided: the album cover is read from one of its tracks, so fetching
+// another externally can only contradict it.
 func TestCommandService_FetchMissingAlbumArt_PartialEmbeddedArtIsEnough(t *testing.T) {
 	cmd, repo, _ := newCmdWithFakes(t)
 	fetcher := &fakeFetcher{data: []byte("ITUNESGUESS"), mime: "image/jpeg"}
@@ -370,7 +370,7 @@ func TestCommandService_FetchMissingAlbumArt_PartialEmbeddedArtIsEnough(t *testi
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if n != 0 || fetcher.calls.Load() != 0 {
-		t.Fatalf("aucun fetch attendu (n=%d, appels=%d)", n, fetcher.calls.Load())
+		t.Fatalf("no fetch expected (n=%d, calls=%d)", n, fetcher.calls.Load())
 	}
 }
 
@@ -424,11 +424,11 @@ func TestCommandService_FetchMissingAlbumArt_SkipsWhenFilePresent(t *testing.T) 
 	libID := "lib1"
 	sum := sha256.Sum256([]byte("/m/AlbumX" + "|"))
 	hash := hex.EncodeToString(sum[:])
-	// Pre-create the cached image so the gate skips the fetch. Le témoin
-	// ".matched" fait désormais partie de « image présente » : une image SANS
-	// témoin vient de l'ancien fetcher non vérifié et doit être recontrôlée une
-	// fois (cf DropsAnUnverifiedImage…), donc son absence ne ferait plus sauter
-	// le fetch.
+	// Pre-create the cached image so the gate skips the fetch. The ".matched"
+	// marker is now part of "image present": an image WITHOUT a marker comes
+	// from the old unverified fetcher and must be rechecked once (see
+	// DropsAnUnverifiedImage...), so its absence would no longer skip the
+	// fetch.
 	if err := os.MkdirAll(cmd.AlbumArtDir(), 0o755); err != nil {
 		t.Fatal(err)
 	}

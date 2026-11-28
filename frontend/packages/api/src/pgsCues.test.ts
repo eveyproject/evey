@@ -29,38 +29,38 @@ const HEADER = {
 };
 
 describe("parsePGSBlob", () => {
-  it("rend les cues et leurs images aux bons décalages", () => {
+  it("returns the cues and their images at the right offsets", () => {
     const t = parsePGSBlob(blob(HEADER, IMGS));
     expect(t.cues).toHaveLength(2);
     expect(Array.from(t.cues[0].png)).toEqual([1, 2, 3]);
     expect(Array.from(t.cues[1].png)).toEqual([4, 5, 6, 7]);
   });
 
-  // Le plan des sous-titres n'est PAS la résolution vidéo : tous les disques
-  // 2160p mesurés portent un plan 1920x1080. Mettre à l'échelle par la vidéo
-  // décalerait et redimensionnerait chaque cue d'un facteur deux.
-  it("porte le plan des sous-titres, pas celui de la vidéo", () => {
+  // The subtitle plane is NOT the video resolution: every 2160p disc measured
+  // carries a 1920x1080 plane. Scaling by the video would shift and resize
+  // every cue by a factor of two.
+  it("carries the subtitle plane, not the video one", () => {
     const t = parsePGSBlob(blob(HEADER, IMGS));
     expect([t.screenW, t.screenH]).toEqual([1920, 1080]);
   });
 
-  // Une piste « forced » mélange couramment cues forcées et normales dans la
-  // même piste, donc le drapeau est par cue.
-  it("conserve le drapeau forced par cue", () => {
+  // A "forced" track commonly mixes forced and normal cues in the same track,
+  // so the flag is per cue.
+  it("keeps the forced flag per cue", () => {
     const t = parsePGSBlob(blob(HEADER, IMGS));
     expect(t.cues[0].forced).toBe(false);
     expect(t.cues[1].forced).toBe(true);
   });
 
-  it("accepte une piste vide - une piste forcée peut n'avoir aucune cue", () => {
+  it("accepts an empty track - a forced track may have no cue at all", () => {
     const t = parsePGSBlob(blob({ screenW: 1920, screenH: 1080, cues: [] }, []));
     expect(t.cues).toHaveLength(0);
     expect(t.screenW).toBe(1920);
   });
 
-  // Refuser plutôt que deviner : un décalage hors du corps indexerait ce qui
-  // suit, donc dessinerait les pixels de quelqu'un d'autre.
-  it("refuse un blob tronqué, étranger, ou dont une cue déborde", () => {
+  // Refuse rather than guess: an offset outside the body would index whatever
+  // follows, and so draw someone else's pixels.
+  it("rejects a truncated blob, a foreign one, or one whose cue overflows", () => {
     expect(() => parsePGSBlob(new Uint8Array([1, 2, 3]))).toThrow();
     expect(() => parsePGSBlob(new TextEncoder().encode("WEBVTT\n\n"))).toThrow();
     const bad = blob({ screenW: 1, screenH: 1, cues: [{ s: 0, e: 1, x: 0, y: 0, w: 1, h: 1, o: 0, l: 9999 }] }, IMGS);
@@ -69,9 +69,9 @@ describe("parsePGSBlob", () => {
 });
 
 describe("isPGSBlob", () => {
-  it("distingue le blob du WebVTT, ce qui est le choix de rendu du lecteur", () => {
+  it("tells the blob from WebVTT, which is the player's rendering choice", () => {
     expect(isPGSBlob(blob(HEADER, IMGS))).toBe(true);
-    expect(isPGSBlob(new TextEncoder().encode("WEBVTT\n\n00:00.000 --> 00:01.000\nsalut\n"))).toBe(false);
+    expect(isPGSBlob(new TextEncoder().encode("WEBVTT\n\n00:00.000 --> 00:01.000\nhello\n"))).toBe(false);
     expect(isPGSBlob(new Uint8Array([]))).toBe(false);
   });
 });
@@ -82,28 +82,28 @@ describe("findActivePGSCue", () => {
     { startMs: 2000, endMs: 3000, x: 0, y: 0, w: 1, h: 1, forced: false, png: new Uint8Array() },
   ];
 
-  it("trouve la cue active et rend -1 dans les trous", () => {
+  it("finds the active cue and returns -1 in the gaps", () => {
     expect(findActivePGSCue(cues, 500)).toBe(0);
     expect(findActivePGSCue(cues, 2500)).toBe(1);
     expect(findActivePGSCue(cues, 1500)).toBe(-1);
     expect(findActivePGSCue(cues, 9999)).toBe(-1);
   });
 
-  // Le hint accélère la lecture qui avance ; un saut en arrière doit quand même
-  // retrouver la bonne cue, sinon le sous-titre reste bloqué après un retour.
-  it("retrouve la bonne cue après un saut en arrière malgré le hint", () => {
+  // The hint speeds up forward playback; a backwards seek must still find the
+  // right cue, otherwise the subtitle stays stuck after a rewind.
+  it("finds the right cue after a backwards seek despite the hint", () => {
     expect(findActivePGSCue(cues, 500, 1)).toBe(0);
   });
 
-  it("rend -1 sans cue", () => {
+  it("returns -1 with no cue", () => {
     expect(findActivePGSCue([], 0)).toBe(-1);
   });
 });
 
 describe("pgsCueDataURI", () => {
-  // Encodeur écrit à la main parce que btoa n'est pas fiable en React Native et
-  // qu'il n'y a de Buffer nulle part. Les trois restes modulo 3 sont le piège.
-  it("encode en base64, padding compris", () => {
+  // Hand-written encoder because btoa is not reliable in React Native and
+  // there is no Buffer anywhere. The three remainders modulo 3 are the trap.
+  it("encodes to base64, padding included", () => {
     const uri = (bytes: number[]) =>
       pgsCueDataURI({ startMs: 0, endMs: 1, x: 0, y: 0, w: 1, h: 1, forced: false, png: new Uint8Array(bytes) });
     expect(uri([77, 97, 110])).toBe("data:image/png;base64,TWFu");

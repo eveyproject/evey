@@ -236,7 +236,7 @@ type HTTPServer struct {
 
 	// Music
 	MusicSvc        *appmusic.Service
-	MusicNowPlaying *appmusic.NowPlayingRegistry // "En cours de lecture" heartbeat registry
+	MusicNowPlaying *appmusic.NowPlayingRegistry // "Now Playing" heartbeat registry
 
 	// Photo
 	PhotoSvc        *appphoto.Service

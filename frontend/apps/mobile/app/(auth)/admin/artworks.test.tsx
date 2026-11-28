@@ -56,12 +56,12 @@ beforeEach(() => {
 
 describe("admin artworks screen (mobile)", () => {
   it.each([
-    ["Download missing", "Download failed"],
-    ["Lancer le backfill", "Échec du backfill des blurhash"],
-    ["Purger", "Échec de la purge des variantes"],
+    ["Download missing artworks", "Failed to start download"],
+    ["Backfill blurhashes", "Failed to backfill blurhashes"],
+    ["Purge corrupt variants", "Failed to purge variants"],
   ])("a failed %s shows one toast, the screen's own", async (label, message) => {
     mount();
-    await screen.findByText(/cached locally/);
+    await screen.findByText(/stored locally/);
     fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message));
     // Let the net run too before counting.

@@ -47,7 +47,7 @@ export function buildTranscodeHlsUrl(
   // shifted input) - the server re-bakes it on every child URL like the
   // codec caps, so the whole session stays coherent.
   if (audioOffsetMs !== 0) params.set("audioOffsetMs", String(Math.trunc(audioOffsetMs)));
-  // Gapless multi-episode session ("lecture enchaînée"): opt-in per request,
+  // Gapless multi-episode session ("gapless playback"): opt-in per request,
   // server-side fallback to today's per-episode master when the feature is
   // off / the next episode isn't eligible - never a hard failure client-side.
   if (gapless) params.set("gapless", "1");

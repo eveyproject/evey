@@ -44,7 +44,7 @@ screen_text() {
 # Returns the last text read either way: the caller distinguishes "form gone"
 # from "form still up" itself, so a timeout stays a legitimate outcome rather
 # than an error.
-await_form_gone() { # await_form_gone <regex du bouton> <secondes>
+await_form_gone() { # await_form_gone <button regex> <seconds>
   local deadline=$((SECONDS + $2)) txt=""
   while (( SECONDS < deadline )); do
     txt=$(screen_text || true)
@@ -72,7 +72,7 @@ dismiss_keyboard() {
 # Taps are resolved from the view hierarchy, never from hardcoded pixels: a
 # coordinate that is right today silently misses the day a label wraps or the
 # layout shifts, and the failure looks exactly like "the app ignored me".
-node_center() { # node_center <regex sur text ou resource-id>
+node_center() { # node_center <regex on text or resource-id>
   # A page title and its submit button carry the SAME text, and the clickable
   # node is the parent - the label itself reports clickable="false". Taps are
   # resolved by coordinate, not by node, so tapping the label works; the only
@@ -107,7 +107,7 @@ nth_field() { # nth_field <n>
     | awk '{ if (NF==4) printf "%d %d", ($1+$3)/2, ($2+$4)/2 }'
 }
 
-fill_field() { # fill_field <n> <valeur>
+fill_field() { # fill_field <n> <value>
   dismiss_keyboard
   local xy; xy=$(nth_field "$1")
   [[ -n "$xy" ]] || return 1
@@ -124,7 +124,7 @@ submit() {
   adb_ shell input dpad keyevent 23 >/dev/null 2>&1 || adb_ shell input keyevent 23 >/dev/null
 }
 
-type_into() { # type_into <regex du champ> <valeur>
+type_into() { # type_into <field regex> <value>
   # The soft keyboard opens on the first field and covers the next one, so a
   # tap aimed at "password" landed back on "username" and both values ended up
   # concatenated in one box. Closing it first is what keeps the fields apart.
@@ -133,13 +133,13 @@ type_into() { # type_into <regex du champ> <valeur>
   adb_ shell input text "$2" >/dev/null; sleep 1
 }
 
-device_ready || die "aucun device attaché" "make tv-up"
+device_ready || die "no device attached" "make tv-up"
 TEXT=$(screen_text || true)
 
 if grep -qi 'your server\|votre serveur' <<<"$TEXT"; then
-  step "serveur non configuré → $EVEY_TV_SERVER"
+  step "server not configured → $EVEY_TV_SERVER"
   fill_field 1 "$EVEY_TV_SERVER" \
-    || die "champ URL introuvable" "make tv-shot puis regarde l'écran"
+    || die "URL field not found" "make tv-shot then look at the screen"
   dismiss_keyboard
   submit
   TEXT=$(await_form_gone 'text="(Connect|Se connecter|Connecter)"' 20)
@@ -147,13 +147,13 @@ fi
 
 if grep -qi "nom d'utilisateur\|username" <<<"$TEXT"; then
   if [[ -z "${EVEY_TV_USER:-}" || -z "${EVEY_TV_PASS:-}" ]]; then
-    warn "écran de connexion, mais EVEY_TV_USER / EVEY_TV_PASS manquent"
-    say  "  ajoute-les à scripts/tv/.env (ignoré par git)"
+    warn "login screen, but EVEY_TV_USER / EVEY_TV_PASS are missing"
+    say  "  add them to scripts/tv/.env (git-ignored)"
     exit 0
   fi
-  step "connexion (${EVEY_TV_USER})"
-  fill_field 1 "$EVEY_TV_USER" || die "champ utilisateur introuvable" "make tv-shot"
-  fill_field 2 "$EVEY_TV_PASS" || die "champ mot de passe introuvable" "make tv-shot"
+  step "logging in (${EVEY_TV_USER})"
+  fill_field 1 "$EVEY_TV_USER" || die "username field not found" "make tv-shot"
+  fill_field 2 "$EVEY_TV_PASS" || die "password field not found" "make tv-shot"
   dismiss_keyboard
   # A TV Pressable answers the SELECT key, not a synthetic touch: tapping the
   # highlighted button did nothing at all. Focus already sits on it after the
@@ -176,23 +176,23 @@ fi
 # declared success while "Connection failed" was on screen - the check must
 # look for the failure, not only for the absence of the form.
 if grep -qiE 'connection failed|échec de (la )?connexion|network request failed' <<<"$TEXT"; then
-  fail "le serveur n'est pas joignable depuis l'app ($EVEY_TV_SERVER)"
-  say  "  le tunnel reverse est lié au transport adb : après une reconnexion il faut le refaire"
+  fail "the server is not reachable from the app ($EVEY_TV_SERVER)"
+  say  "  the reverse tunnel is bound to the adb transport: after a reconnection it has to be redone"
   say  "  → make tv-up"
   exit 1
 fi
 # The placeholder disappears once a field is filled, so its absence proves
 # nothing: the SUBMIT button is what tells us the form is still up.
 if grep -qiE 'text="(Se connecter|Sign in|Connect)"' <<<"$TEXT"; then
-  ok "champs remplis - appuie sur OK sur l'émulateur pour valider"
+  ok "fields filled - press OK on the emulator to submit"
   exit 0
 fi
 # Being off the login form is not the same as being in the app: the Android TV
 # launcher has no "username" label either, and an app that had died was twice
 # reported as "signed in".
 if [[ "$(current_activity)" != "$TV_PKG/$TV_ACTIVITY" ]]; then
-  fail "l'app n'est pas au premier plan ($(current_activity))"
-  say  "  → make tv-state, puis make tv-logs --all"
+  fail "the app is not in the foreground ($(current_activity))"
+  say  "  → make tv-state, then make tv-logs --all"
   exit 1
 fi
-ok "session prête"
+ok "session ready"

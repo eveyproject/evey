@@ -100,16 +100,16 @@ function NowPlayingCard({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const killSession = useMutation({
     mutationFn: (sessionId: string) => eveyFetch({ url: `/api/v1/admin/sessions/${sessionId}`, method: "DELETE" }),
     onSuccess: () => {
-      toast.success(t("admin.sessions.sessionStopped", "Session arrêtée"));
+      toast.success(t("admin.sessions.sessionStopped", "Session stopped"));
       void qc.invalidateQueries({ queryKey: listKey });
     },
-    onError: () => toast.error(t("admin.sessions.failedStop", "Impossible d'arrêter la session")),
+    onError: () => toast.error(t("admin.sessions.failedStop", "Failed to stop session")),
   });
   const sendCommand = useMutation({
     mutationFn: ({ sessionId, command }: { sessionId: string; command: string }) =>
       eveyFetch({ url: `/api/v1/admin/sessions/${sessionId}/command`, method: "POST", headers: { "Content-Type": "application/json" }, data: { command } }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: listKey }); },
-    onError: () => toast.error(t("admin.sessions.commandFailed", "Échec de l'envoi de la commande")),
+    onError: () => toast.error(t("admin.sessions.commandFailed", "Failed to send command")),
   });
   const handleKill = useCallback((s: V1ActiveSession) => {
     confirmStopSession(t, s, () => killSession.mutate(s.sessionId ?? ""));

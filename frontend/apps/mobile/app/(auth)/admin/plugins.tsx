@@ -82,11 +82,11 @@ const STATE_LABEL_KEYS: Record<string, string> = {
 };
 
 const STATE_LABEL_FALLBACKS: Record<string, string> = {
-  PLUGIN_STATE_RUNNING: "En cours",
-  PLUGIN_STATE_INITIALIZING: "Démarrage",
-  PLUGIN_STATE_ERROR: "Erreur",
-  PLUGIN_STATE_STOPPED: "Arrêté",
-  PLUGIN_STATE_INSTALLED: "Installé",
+  PLUGIN_STATE_RUNNING: "Running",
+  PLUGIN_STATE_INITIALIZING: "Starting...",
+  PLUGIN_STATE_ERROR: "Error",
+  PLUGIN_STATE_STOPPED: "Stopped",
+  PLUGIN_STATE_INSTALLED: "Installed",
 };
 
 function stateColor(theme: Theme, state?: string): string {
@@ -235,9 +235,9 @@ function PluginConfigSection({ pluginId, theme, t }: { pluginId: string; theme: 
         qc.invalidateQueries({ queryKey: getAdminPluginServiceGetPluginConfigQueryKey(pluginId) });
         setEdits({});
         setErrors({});
-        toast.success(t("admin.plugin.configSaved", "Configuration enregistrée"));
+        toast.success(t("admin.plugin.configSaved", "Config saved"));
       },
-      onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugin.configSaveFailed", "Échec de l'enregistrement"))),
+      onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugin.configSaveFailed", "Failed to save config"))),
     },
   });
 
@@ -262,7 +262,7 @@ function PluginConfigSection({ pluginId, theme, t }: { pluginId: string; theme: 
   if (keys.length === 0) {
     return (
       <Text style={{ color: theme.colors.textMuted, fontSize: 12, paddingVertical: 8 }}>
-        {t("admin.plugin.noConfig", "Ce plugin n'a pas de configuration")}
+        {t("admin.plugin.noConfig", "No config keys defined.")}
       </Text>
     );
   }
@@ -359,7 +359,7 @@ function PluginLogsSection({ pluginId, theme, t }: { pluginId: string; theme: Th
   if (entries.length === 0) {
     return (
       <Text style={{ color: theme.colors.textMuted, fontSize: 12, paddingVertical: 8 }}>
-        {t("admin.plugin.noLogs", "Aucun journal pour l'instant")}
+        {t("admin.plugin.noLogs", "No logs available.")}
       </Text>
     );
   }
@@ -454,7 +454,7 @@ function InstallPreviewPanel({ preview, theme, t, installing, onCancel, onConfir
       ) : null}
       {urls.length > 0 ? (
         <View style={{ gap: 2 }}>
-          <Text style={{ color: theme.colors.textMuted, fontSize: 12, fontWeight: "600" }}>{t("admin.plugin.analysisReport.urls", "Detected URLs")}</Text>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 12, fontWeight: "600" }}>{t("admin.plugin.analysisReport.urls", "External URLs")}</Text>
           {urls.map((u, i) => (
             <Text key={i} style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace" }} numberOfLines={1}>{u}</Text>
           ))}
@@ -483,7 +483,7 @@ function InstallPreviewPanel({ preview, theme, t, installing, onCancel, onConfir
             <ActivityIndicator color={theme.colors.onAccent} size="small" />
           ) : (
             <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
-              {warn ? t("admin.plugins.installAnyway", "Install anyway") : t("admin.plugins.install", "Install")}
+              {warn ? t("admin.plugins.installAnyway", "Install Anyway") : t("admin.plugins.install", "Install")}
             </Text>
           )}
         </Pressable>
@@ -552,9 +552,9 @@ function sigLabel(t: TFunction, p: UpdatePreview): string {
   const kind = signatureKind(p.signature);
   if (kind === "trusted") return t("admin.plugin.signature.signedBy", { name: p.signature?.publisher, defaultValue: "Signed by {{name}}" });
   if (kind === "untrusted") return t("admin.plugin.signature.signedUnknown", { fp: shortFingerprint(p.signature?.keyFingerprint), defaultValue: "Signed - unknown key {{fp}}" });
-  if (!p.signature && /^signed$/i.test(p.signatureStatus ?? "")) return t("admin.plugins.security.signed", "signed");
-  if (kind === "invalid" || /^invalid$/i.test(p.signatureStatus ?? "")) return t("admin.plugin.updateDialog.signatureInvalid", "invalid signature");
-  return t("admin.plugins.security.unsigned", "unsigned");
+  if (!p.signature && /^signed$/i.test(p.signatureStatus ?? "")) return t("admin.plugins.security.signed", "Signed");
+  if (kind === "invalid" || /^invalid$/i.test(p.signatureStatus ?? "")) return t("admin.plugin.updateDialog.signatureInvalid", "Invalid");
+  return t("admin.plugins.security.unsigned", "Unsigned");
 }
 
 function PluginUpdateModal({
@@ -598,7 +598,7 @@ function PluginUpdateModal({
         }
       } catch (err) {
         if (!cancelled) {
-          setError(apiErrorMessage(err as Error, t, t("admin.plugin.updateDialog.previewError", "Échec de l'aperçu")));
+          setError(apiErrorMessage(err as Error, t, t("admin.plugin.updateDialog.previewError", "Failed to load the preview")));
           setPhase("error");
         }
       }
@@ -623,9 +623,9 @@ function PluginUpdateModal({
       // acknowledged hash no longer matches, so the admin must re-preview
       // rather than see a generic failure (mirror web handleApply).
       if (/409|aborted|hash|changed/i.test(msg)) {
-        setError(t("admin.plugin.updateDialog.hashMismatch", "The plugin changed since preview - re-open to review again."));
+        setError(t("admin.plugin.updateDialog.hashMismatch", "The candidate hash no longer matches - refresh the preview"));
       } else {
-        setError(apiErrorMessage(err as Error, t, t("admin.plugin.updateDialog.applyError", "Échec de la mise à jour")));
+        setError(apiErrorMessage(err as Error, t, t("admin.plugin.updateDialog.applyError", "Failed to apply the update")));
       }
       setPhase("reviewing");
     }
@@ -663,14 +663,14 @@ function PluginUpdateModal({
         }}
       >
         <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "700", marginBottom: 8 }}>
-          {t("admin.plugin.updateDialog.title", { name: pluginName || pluginId, defaultValue: "Mettre à jour {{name}}" })}
+          {t("admin.plugin.updateDialog.title", { name: pluginName || pluginId, defaultValue: "Update {{name}}" })}
         </Text>
 
         {phase === "previewing" ? (
           <View style={{ alignItems: "center", paddingVertical: 24 }}>
             <ActivityIndicator color={theme.colors.accent} size="large" />
             <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>
-              {t("admin.plugin.updateDialog.analyzing", "Analyse de la mise à jour...")}
+              {t("admin.plugin.updateDialog.analyzing", "Analyzing candidate...")}
             </Text>
           </View>
         ) : null}
@@ -683,28 +683,28 @@ function PluginUpdateModal({
             {needsPermAck ? (
               <View style={[styles.noticeBox, { borderColor: theme.colors.error }]}>
                 <Text style={{ color: theme.colors.error, fontWeight: "700", fontSize: 12 }}>
-                  {t("admin.plugin.updateDialog.bannerRequiresAck", "Cette mise à jour élargit les permissions du plugin")}
+                  {t("admin.plugin.updateDialog.bannerRequiresAck", "This update requests new permissions - review before applying")}
                 </Text>
               </View>
             ) : (
               <View style={[styles.noticeBox, { borderColor: theme.colors.success }]}>
                 <Text style={{ color: theme.colors.success, fontWeight: "700", fontSize: 12 }}>
-                  {t("admin.plugin.updateDialog.bannerSafe", "Aucun changement de permission détecté")}
+                  {t("admin.plugin.updateDialog.bannerSafe", "No permission changes - safe update")}
                 </Text>
               </View>
             )}
             <DiffRows theme={theme} label={t("admin.plugins.permissions", "Permissions")} added={preview.permissionsAdded} removed={preview.permissionsRemoved} />
-            <DiffRows theme={theme} label={t("admin.plugins.capabilities", "Capacités")} added={preview.capabilitiesAdded} removed={preview.capabilitiesRemoved} />
+            <DiffRows theme={theme} label={t("admin.plugins.capabilities", "Capabilities")} added={preview.capabilitiesAdded} removed={preview.capabilitiesRemoved} />
             <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabSlots", "Slots")} added={preview.slotsAdded} removed={preview.slotsRemoved} />
-            <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabExternalFetch", "Accès réseau externe")} added={preview.externalFetchAdded} removed={preview.externalFetchRemoved} />
+            <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabExternalFetch", "External calls")} added={preview.externalFetchAdded} removed={preview.externalFetchRemoved} />
 
             {/* New security findings introduced by the update. */}
             <View style={{ marginTop: 10 }}>
               <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
-                {t("admin.plugin.updateDialog.tabFindings", "Alertes de sécurité")}
+                {t("admin.plugin.updateDialog.tabFindings", "Findings")}
               </Text>
               {(preview.newFindings?.length ?? 0) === 0 ? (
-                <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>{t("admin.plugin.updateDialog.noFindings", "Aucune nouvelle alerte")}</Text>
+                <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>{t("admin.plugin.updateDialog.noFindings", "No findings")}</Text>
               ) : (
                 preview.newFindings!.map((f, i) => (
                   <View key={i} style={{ marginTop: 4 }}>
@@ -764,7 +764,7 @@ function PluginUpdateModal({
               <Pressable onPress={() => setAck((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
                 <Ionicons name={ack ? "checkbox" : "square-outline"} size={20} color={theme.colors.accent} />
                 <Text style={{ color: theme.colors.text, fontSize: 12, flex: 1 }}>
-                  {t("admin.plugin.updateDialog.ackLabel", "J'ai vérifié et j'accepte ces changements de permissions")}
+                  {t("admin.plugin.updateDialog.ackLabel", "I have reviewed the new permissions and agree to grant them to this plugin")}
                 </Text>
               </Pressable>
             ) : null}
@@ -798,7 +798,7 @@ function PluginUpdateModal({
             {phase === "applying" ? (
               <ActivityIndicator color={theme.colors.onAccent} size="small" />
             ) : (
-              <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("admin.plugin.updateDialog.apply", "Appliquer la mise à jour")}</Text>
+              <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("admin.plugin.updateDialog.apply", "Apply update")}</Text>
             )}
           </Pressable>
         </View>
@@ -877,14 +877,14 @@ function PluginRow({
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
         <StatusBadge label={t(stateKey, stateFallback)} color={stateColor(theme, plugin.state)} />
         <StatusBadge
-          label={plugin.enabled ? t("admin.plugin.enabled", "Activé") : t("admin.plugin.disabled", "Désactivé")}
+          label={plugin.enabled ? t("admin.plugin.enabled", "Enabled") : t("admin.plugin.disabled", "Disabled")}
           color={plugin.enabled ? theme.colors.success : theme.colors.textMuted}
         />
         {plugin.permissions?.includes("subprocess") ? (
-          <StatusBadge label={t("admin.plugin.subprocess", "Sous-processus")} color={theme.colors.warning} />
+          <StatusBadge label={t("admin.plugin.subprocess", "Subprocess")} color={theme.colors.warning} />
         ) : null}
         {isSandboxed ? (
-          <StatusBadge label={t("admin.plugin.sandboxed", "Isolé (sandbox)")} color={theme.colors.success} />
+          <StatusBadge label={t("admin.plugin.sandboxed", "Sandboxed")} color={theme.colors.success} />
         ) : null}
         <PluginSignatureBadge signature={plugin.signature} />
       </View>
@@ -892,7 +892,7 @@ function PluginRow({
       {plugin.state === "PLUGIN_STATE_ERROR" && plugin.errorMessage ? (
         <View style={[styles.noticeBox, { borderColor: theme.colors.error, marginTop: 8 }]}>
           <Text style={{ color: theme.colors.error, fontWeight: "700", fontSize: 11, marginBottom: 2 }}>
-            {t("admin.plugin.errorDetails", "Détails de l'erreur")}
+            {t("admin.plugin.errorDetails", "Error details")}
           </Text>
           <Text style={{ color: theme.colors.text, fontSize: 11 }}>{plugin.errorMessage}</Text>
         </View>
@@ -901,7 +901,7 @@ function PluginRow({
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
         <Pressable onPress={() => setShowConfig((v) => !v)} style={styles.chipBtn}>
           <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-            {showConfig ? t("admin.plugin.hideConfig", "Masquer la configuration") : t("admin.plugin.config", "Configuration")}
+            {showConfig ? t("admin.plugin.hideConfig", "Hide Config") : t("admin.plugin.config", "Config")}
           </Text>
         </Pressable>
         {isMetadataProvider ? (
@@ -913,7 +913,7 @@ function PluginRow({
         ) : null}
         <Pressable onPress={() => setShowLogs((v) => !v)} style={styles.chipBtn}>
           <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-            {showLogs ? t("admin.plugin.hideLogs", "Masquer les journaux") : t("admin.plugin.logs", "Journaux")}
+            {showLogs ? t("admin.plugin.hideLogs", "Hide Logs") : t("admin.plugin.logs", "Logs")}
           </Text>
         </Pressable>
         <Pressable
@@ -923,7 +923,7 @@ function PluginRow({
           style={[styles.chipBtn, { opacity: updateLocked ? 0.4 : 1 }]}
         >
           <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-            {t("admin.plugin.update", "Mettre à jour depuis une source...")}
+            {t("admin.plugin.update", "Update from source…")}
           </Text>
         </Pressable>
         <Pressable onPress={onUninstall} style={styles.chipBtn}>
@@ -959,7 +959,7 @@ function PluginRow({
               style={[styles.smallBtn, { backgroundColor: theme.colors.accent, opacity: updateSourceInput.trim() ? 1 : 0.5 }]}
             >
               <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 13 }}>
-                {t("admin.plugin.previewUpdate", "Aperçu")}
+                {t("admin.plugin.previewUpdate", "Preview")}
               </Text>
             </Pressable>
           </View>
@@ -977,7 +977,7 @@ function PluginRow({
           onApplied={() => {
             setUpdateSource(null);
             setUpdateSourceInput("");
-            toast.success(t("admin.plugin.updateApplied", "Plugin mis à jour"));
+            toast.success(t("admin.plugin.updateApplied", "Plugin updated"));
             void refreshPluginLists(qc);
           }}
         />
@@ -987,7 +987,7 @@ function PluginRow({
         <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 10, paddingTop: 10 }}>
           <Pressable onPress={() => setShowReport((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Text style={{ color: theme.colors.warning, fontSize: 12, fontWeight: "700" }}>
-              {t("admin.plugin.analysisReport.title", "Avis de sécurité")}
+              {t("admin.plugin.analysisReport.title", "Security notice")}
             </Text>
             <StatusBadge
               label={String((plugin.analysisReport?.issues?.length ?? 0) + (plugin.analysisReport?.urls?.length ?? 0))}
@@ -1058,13 +1058,13 @@ export default function AdminPluginsScreen() {
   const enablePlugin = useAdminPluginServiceEnablePlugin({
     mutation: {
       onSuccess: () => { toast.success(t("admin.plugins.pluginEnabled")); void refreshPluginLists(qc); },
-      onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugins.toggleFailed", "Failed to enable plugin"))),
+      onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugins.toggleFailed", "Failed to toggle plugin"))),
     },
   });
   const disablePlugin = useAdminPluginServiceDisablePlugin({
     mutation: {
       onSuccess: () => { toast.success(t("admin.plugins.pluginDisabled")); void refreshPluginLists(qc); },
-      onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugins.toggleFailed", "Failed to disable plugin"))),
+      onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugins.toggleFailed", "Failed to toggle plugin"))),
     },
   });
   const uninstallPlugin = useAdminPluginServiceUninstallPlugin({
@@ -1278,7 +1278,7 @@ export default function AdminPluginsScreen() {
               {runtimes.length > 0 && (
                 <View style={[styles.runtimesCard, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
                   <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "600", textTransform: "uppercase" }}>
-                    {t("admin.plugins.availableRuntimes", "Detected runtimes")}
+                    {t("admin.plugins.availableRuntimes", "Available Runtimes")}
                   </Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                     {runtimes.map((r) => (
@@ -1303,7 +1303,7 @@ export default function AdminPluginsScreen() {
           ListEmptyComponent={
             <View style={{ alignItems: "center", paddingTop: 60 }}>
               <Ionicons name="extension-puzzle-outline" size={48} color={theme.colors.textMuted} />
-              <Text style={{ color: theme.colors.textMuted, marginTop: 12 }}>{t("admin.plugins.noPlugins", "No plugins installed")}</Text>
+              <Text style={{ color: theme.colors.textMuted, marginTop: 12 }}>{t("admin.plugins.noPlugins", "No plugins installed.")}</Text>
             </View>
           }
         />
@@ -1344,10 +1344,10 @@ export default function AdminPluginsScreen() {
                 <Ionicons name="alert-circle-outline" size={20} color={theme.colors.warning} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: theme.colors.warning, fontWeight: "700", fontSize: 14 }}>
-                    {t("admin.plugins.permissionEscalation.title", "Élévation de permissions")}
+                    {t("admin.plugins.permissionEscalation.title", "This update requests new permissions")}
                   </Text>
                   <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>
-                    {t("admin.plugins.permissionEscalation.description", "Ce plugin demande plus de permissions que prévu.")}
+                    {t("admin.plugins.permissionEscalation.description", "The plugin update widens its permissions, capabilities, frontend slots, or external_fetch hosts. Review the diff below and confirm only if you trust the new requirements.")}
                   </Text>
                 </View>
               </View>
@@ -1379,7 +1379,7 @@ export default function AdminPluginsScreen() {
                     <ActivityIndicator color={theme.colors.onAccent} size="small" />
                   ) : (
                     <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
-                      {t("admin.plugins.permissionEscalation.confirm", "Installer quand même")}
+                      {t("admin.plugins.permissionEscalation.confirm", "Approve and install")}
                     </Text>
                   )}
                 </Pressable>
@@ -1405,7 +1405,7 @@ export default function AdminPluginsScreen() {
                 {t("admin.plugins.installFromUrl", "Install from URL")}
               </Text>
               <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>
-                {t("admin.plugins.installFromUrlHint", "Paste a plugin .zip URL - optionally append #sha256:<hash> to verify the download.")}
+                {t("admin.plugins.installFromUrlHint", "Paste the https link of a plugin .zip - optionally append #sha256:<hash> to verify the download.")}
               </Text>
               <TextInput
                 value={installSource}

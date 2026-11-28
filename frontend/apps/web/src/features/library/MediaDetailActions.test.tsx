@@ -298,26 +298,26 @@ describe("MediaDetailActions", () => {
 
   // Resume vs start over, offered as one segmented control rather than two
   // rival Play buttons.
-  describe("reprise", () => {
-    it("n'offre rien a recommencer quand il n'y a pas de progression", () => {
+  describe("resume", () => {
+    it("offers nothing to restart when there is no progress", () => {
       render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });
       expect(screen.queryByTestId("play-from-start-button")).not.toBeInTheDocument();
     });
 
-    it("annonce la position sur le bouton principal", () => {
+    it("announces the position on the main button", () => {
       mockWatchProgress = { positionMs: "754000" };
       render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });
       expect(screen.getByTestId("play-button")).toHaveTextContent("12:34");
     });
 
-    it("reprend par defaut, sans demander au lecteur de repartir de zero", () => {
+    it("resumes by default, without asking the player to start from zero", () => {
       mockWatchProgress = { positionMs: "754000" };
       render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });
       fireEvent.click(screen.getByTestId("play-button"));
       expect(mockNavigate).toHaveBeenCalledWith({ to: "/player/$mediaId", params: { mediaId: "m1" } });
     });
 
-    it("la moitie recommencer dit au lecteur de repartir de zero", () => {
+    it("the restart half tells the player to start from zero", () => {
       mockWatchProgress = { positionMs: "754000" };
       render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });
       fireEvent.click(screen.getByTestId("play-from-start-button"));
@@ -330,7 +330,7 @@ describe("MediaDetailActions", () => {
 
     // A finished item has nothing to resume: offering "Resume 1:58:00" on the
     // credits would be worse than useless.
-    it("ne propose pas de reprise sur un media deja vu", () => {
+    it("does not offer a resume on an already watched item", () => {
       mockWatchProgress = { positionMs: "754000", played: true };
       render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });
       expect(screen.queryByTestId("play-from-start-button")).not.toBeInTheDocument();

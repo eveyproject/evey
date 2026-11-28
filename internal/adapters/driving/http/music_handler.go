@@ -30,7 +30,7 @@ type musicHandler struct {
 	libChecker   LibraryAccessChecker
 	libLister    MediaArchiveSource           // may be nil; used for path confinement (fail-open)
 	imgConverter ImageConverter               // may be nil; ?w= resize is skipped when unset
-	nowPlaying   *appmusic.NowPlayingRegistry // may be nil; "En cours de lecture" heartbeat
+	nowPlaying   *appmusic.NowPlayingRegistry // may be nil; "Now Playing" heartbeat
 	// commandWait bounds one long poll of nowPlayingWaitCommand; zero means
 	// nowPlayingCommandWait (tests shorten it).
 	commandWait time.Duration
@@ -436,7 +436,7 @@ func (h *musicHandler) recordPlay(w http.ResponseWriter, r *http.Request) {
 }
 
 // nowPlayingHeartbeat records the caller's live music playback so it shows in
-// the admin "En cours de lecture" panel, and returns any queued remote command
+// the admin "Now Playing" panel, and returns any queued remote command
 // (play/pause/stop) the same way the video ProgressReporter receives one. Called
 // every ~10s while a track plays, and once with stopped=true when playback ends.
 func (h *musicHandler) nowPlayingHeartbeat(w http.ResponseWriter, r *http.Request) {
