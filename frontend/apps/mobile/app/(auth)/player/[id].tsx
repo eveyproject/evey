@@ -740,7 +740,11 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
       currentTimeRef.current = ev.currentTime;
       try { setDuration(player.duration); } catch (err) { console.warn("released", err); }
     });
+    // See lib/resumeNudge.ts: a resume after a long pause seeks in place so
+    // the picture leaves with the sound instead of three seconds behind it.
+    const nudge = resumeNudger((sec) => { qoeMarks.noteSeek(); try { player.seekBy(sec); } catch { /* released */ } });
     const statusSub = subscribePlayerStatus(player, (ev) => {
+      nudge.loading(ev.status === "loading");
       if (!mountedRef.current) return;
       try { setIsPlaying(player.playing); setDuration(player.duration); } catch (err) { console.warn("released", err); }
       // "loading" while playing = network/segment stall: the web shows a
@@ -829,14 +833,11 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
         setNativeError(ev.error?.message ?? "playback error");
       }
     });
-    // See lib/resumeNudge.ts: a resume after a long pause seeks in place so
-    // the picture leaves with the sound instead of three seconds behind it.
-    const nudge = resumeNudger((sec) => { qoeMarks.noteSeek(); try { player.seekBy(sec); } catch { /* released */ } });
     const playSub = player.addListener("playingChange", () => {
       if (!mountedRef.current) return;
       try {
         setIsPlaying(player.playing);
-        nudge(player.playing);
+        nudge.playing(player.playing);
       } catch (err) { console.warn("released", err); }
     });
     // The native player parses the HLS audio group into availableAudioTracks
