@@ -29,6 +29,13 @@ type OnDemandPlan interface {
 	SourceID() string
 }
 
+// OnDemandCodecs is a plan that names its video track by the RFC 6381 string
+// its playlists write, read from the sample entry it packages (profile, tier
+// and level as the stream carries them). "" when the codec has no string.
+type OnDemandCodecs interface {
+	VideoCodec() string
+}
+
 // ErrSourceChanged is a plan's refusal to serve a segment once its source file
 // is no longer the one it was built on: drop the plan and build a new one.
 var ErrSourceChanged = errors.New("on-demand: the source changed since the plan was built")
