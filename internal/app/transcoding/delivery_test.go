@@ -33,6 +33,9 @@ func deliveryResolver(packager, trim, audioPipeline bool) *PlanResolver {
 // decodesAll declares every codec the table's files carry.
 var decodesAll = transcoding.ClientProfile{AudioCodecs: []string{"aac", "ac3", "eac3", "dts", "truehd"}}
 
+// opusInFMP4 is a browser that probed Opus in fMP4 and declared it.
+var opusInFMP4 = transcoding.ClientProfile{AudioCodecs: []string{"aac", "opus"}, FMP4AudioPassthrough: []string{"opus"}}
+
 var (
 	copyBoth  = transcoding.PlaybackDecision{VideoDecision: "copy", AudioDecision: "copy"}
 	copyVideo = transcoding.PlaybackDecision{VideoDecision: "copy", AudioDecision: "transcode", AudioCodec: "aac"}
@@ -58,20 +61,34 @@ func TestResolveDelivery_Table(t *testing.T) {
 			DeliveryStrategy{Video: EngineFFmpeg, Audio: EngineFFmpeg}},
 		{"copy + every track carriable: the whole presentation on the packager", deliveryResolver(true, false, true),
 			PlaybackRequest{Streams: deliveryStreams("aac", "ac3"), Client: decodesAll}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo}},
-		{"a carriable track the client cannot decode: trimmed to the selected one", deliveryResolver(true, false, true),
+		{"a carriable track the client cannot decode: each track on its own engine", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("aac", "ac3"), Client: transcoding.DefaultWebProfile}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioPerTrack: true}},
+		{"a carriable track the client cannot decode, no rendition pipeline: trimmed to the selected one", deliveryResolver(true, false, false),
 			PlaybackRequest{Streams: deliveryStreams("aac", "ac3"), Client: transcoding.DefaultWebProfile}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true}},
-		{"an undecodable DTS beside the selected AC-3: trimmed to the AC-3", deliveryResolver(true, false, true),
-			PlaybackRequest{Streams: deliveryStreams("dts", "ac3"), AudioTrack: 1, Client: transcoding.ClientProfile{AudioCodecs: []string{"aac", "ac3", "eac3"}}}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true}},
+		{"an undecodable DTS beside the selected AC-3: each track on its own engine", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("dts", "ac3"), AudioTrack: 1, Client: transcoding.ClientProfile{AudioCodecs: []string{"aac", "ac3", "eac3"}}}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioPerTrack: true}},
 		{"copy, no audio track: video-only on the packager", deliveryResolver(true, false, true),
 			PlaybackRequest{Streams: deliveryStreams()}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo}},
 		{"the operator trims to the selected track", deliveryResolver(true, true, true),
-			PlaybackRequest{Streams: deliveryStreams("aac", "ac3")}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true}},
-		{"one track the packager cannot carry, the selected one it can: trimmed copy", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("aac", "ac3")}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true, AudioPerTrack: true}},
+		{"AAC selected beside a TrueHD: both in one master, the AAC on the packager", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("aac", "truehd"), AudioTrack: 0}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioPerTrack: true}},
+		{"the TrueHD selected beside the AAC: the same master, the selected track on ffmpeg", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("aac", "truehd"), AudioTrack: 1}, copyVideo, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg, AudioPerTrack: true}},
+		{"AAC beside a TrueHD, no rendition pipeline: trimmed copy", deliveryResolver(true, false, false),
 			PlaybackRequest{Streams: deliveryStreams("ac3", "truehd"), AudioTrack: 0}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true}},
-		{"the selected track is the uncarriable one: hybrid master", deliveryResolver(true, false, true),
-			PlaybackRequest{Streams: deliveryStreams("ac3", "truehd"), AudioTrack: 1}, copyVideo, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg}},
+		{"AAC beside a TrueHD in a block-ordered file: the packager alone reads it, trimmed copy", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("aac", "truehd"), AudioTrack: 0, SourceNeedsRemux: true}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true}},
+		{"Opus the client takes in fMP4: the whole presentation on the packager", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("opus"), Client: opusInFMP4}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo}},
+		{"Opus selected beside a DTS, declared in fMP4: the Opus on the packager", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("opus", "dts"), Client: opusInFMP4}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioPerTrack: true}},
+		{"Opus copied for a client that did not declare it in fMP4: ffmpeg's rendition", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("opus"), Client: transcoding.ClientProfile{AudioCodecs: []string{"aac", "opus"}}}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg, AudioPerTrack: true}},
+		{"MP3 declared in fMP4: not on the packager, ffmpeg's rendition", deliveryResolver(true, false, true),
+			PlaybackRequest{Streams: deliveryStreams("mp3"), Client: transcoding.ClientProfile{AudioCodecs: []string{"aac", "mp3"}, FMP4AudioPassthrough: []string{"mp3"}}}, copyBoth, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg, AudioPerTrack: true}},
 		{"audio re-encoded, rendition pipeline wired: hybrid master", deliveryResolver(true, false, true),
-			PlaybackRequest{Streams: deliveryStreams("dts")}, copyVideo, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg}},
+			PlaybackRequest{Streams: deliveryStreams("dts")}, copyVideo, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg, AudioPerTrack: true}},
 		{"audio re-encoded, no rendition pipeline: the whole presentation falls to ffmpeg", deliveryResolver(true, false, false),
 			PlaybackRequest{Streams: deliveryStreams("dts")}, copyVideo, DeliveryStrategy{Video: EngineFFmpeg, Audio: EngineFFmpeg}},
 		{"wasm audio on a copyable video: packager video, client audio", deliveryResolver(true, false, true),
@@ -99,7 +116,7 @@ func TestResolveDelivery_ATrackAbove48kHzIsNotPackagedVerbatim(t *testing.T) {
 	streams[1].SampleRate, streams[2].SampleRate = new(48000), new(96000)
 	route := ResolvedRoute{Copy: true}
 	got := deliveryResolver(true, false, true).resolveDelivery(context.Background(), PlaybackRequest{Streams: streams, AudioTrack: 0}, copyBoth, route)
-	assert.Equal(t, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioTrimmed: true}, got)
+	assert.Equal(t, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineMkvgo, AudioPerTrack: true}, got)
 }
 
 // Loudnorm re-encodes every track: the audio leaves the packager (hybrid
@@ -108,7 +125,7 @@ func TestResolveDelivery_LoudnormLeavesThePackagerAudio(t *testing.T) {
 	pr := deliveryResolver(true, false, true)
 	pr.AudioNormalize = func(context.Context) bool { return true }
 	got := pr.resolveDelivery(context.Background(), PlaybackRequest{Streams: deliveryStreams("aac")}, copyBoth, ResolvedRoute{Copy: true})
-	assert.Equal(t, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg}, got)
+	assert.Equal(t, DeliveryStrategy{Video: EngineMkvgo, Audio: EngineFFmpeg, AudioPerTrack: true}, got)
 }
 
 // The planned path checkDelivery holds the adapter to: the strategy's
