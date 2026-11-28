@@ -15,7 +15,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 // The action row's box is 42px tall: text-base (16px) at leading-snug (22px)
 // plus 10px of padding top and bottom. Height comes from PADDING, never from a
-// fixed h-*: a long label ("Ajouter à la liste de lecture") wraps to two lines
+// fixed h-*: a long label wraps to two lines
 // on a narrow screen, and a fixed height would clip it instead of growing.
 // ACTION_ICON_BOX below is the icon-only counterpart at the same 42px.
 const sizeClasses: Record<Size, string> = {

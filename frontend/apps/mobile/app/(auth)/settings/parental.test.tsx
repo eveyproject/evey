@@ -81,33 +81,33 @@ describe("parental settings screen (mobile)", () => {
 
   it("a first PIN needs the account password, digits only, four of them, matching", async () => {
     mount();
-    const save = screen.getByText("Enregistrer le PIN").closest("button") as HTMLButtonElement;
+    const save = screen.getByText("Save PIN").closest("button") as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    const pin = screen.getByLabelText("Nouveau PIN") as HTMLInputElement;
+    const pin = screen.getByLabelText("New PIN") as HTMLInputElement;
     fireEvent.change(pin, { target: { value: "12a345" } });
     expect(pin.value).toBe("1234");
-    fireEvent.change(screen.getByLabelText("Confirmer le PIN"), { target: { value: "1235" } });
-    fireEvent.change(screen.getByLabelText("Mot de passe du compte"), { target: { value: "pw" } });
+    fireEvent.change(screen.getByLabelText("Confirm PIN"), { target: { value: "1235" } });
+    fireEvent.change(screen.getByLabelText("Account password"), { target: { value: "pw" } });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
-    expect(alerts.calls.at(-1)).toEqual(["Les PIN ne correspondent pas"]);
+    expect(alerts.calls.at(-1)).toEqual(["PINs do not match"]);
     expect(api.update).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText("Confirmer le PIN"), { target: { value: "1234" } });
+    fireEvent.change(screen.getByLabelText("Confirm PIN"), { target: { value: "1234" } });
     fireEvent.click(save);
     await waitFor(() => expect(api.update).toHaveBeenCalledWith("p-active", { newPin: "1234", currentPassword: "pw" }));
-    await waitFor(() => expect(alerts.calls.at(-1)).toEqual(["PIN enregistré"]));
+    await waitFor(() => expect(alerts.calls.at(-1)).toEqual(["PIN saved"]));
     expect(pin.value).toBe("");
   });
 
   it("a rotation needs the current PIN instead, and nothing is written without an active profile", async () => {
     api.parental = { enabled: true, hasPin: true, maxAge: null };
     mount();
-    expect(screen.queryByLabelText("Mot de passe du compte")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Code PIN actuel"), { target: { value: "0000" } });
-    fireEvent.change(screen.getByLabelText("Nouveau PIN"), { target: { value: "9876" } });
-    fireEvent.change(screen.getByLabelText("Confirmer le PIN"), { target: { value: "9876" } });
-    fireEvent.click(screen.getByText("Mettre à jour le code PIN"));
+    expect(screen.queryByLabelText("Account password")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Current PIN"), { target: { value: "0000" } });
+    fireEvent.change(screen.getByLabelText("New PIN"), { target: { value: "9876" } });
+    fireEvent.change(screen.getByLabelText("Confirm PIN"), { target: { value: "9876" } });
+    fireEvent.click(screen.getByText("Update PIN"));
     await waitFor(() => expect(api.update).toHaveBeenCalledWith("p-active", { newPin: "9876", currentPin: "0000" }));
 
     active.profile = undefined;

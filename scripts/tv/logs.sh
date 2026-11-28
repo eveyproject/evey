@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-device_ready || die "aucun device attaché" "make tv-up"
+device_ready || die "no device attached" "make tv-up"
 
 # -d dumps and exits; without it logcat streams.
 ARGS=(-v time)

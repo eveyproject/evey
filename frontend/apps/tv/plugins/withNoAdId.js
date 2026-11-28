@@ -1,30 +1,29 @@
 const { withAndroidManifest } = require("expo/config-plugins");
 
-// Evey n'utilise AUCUN identifiant publicitaire, et doit le dire de facon
-// verifiable.
+// Evey uses NO advertising identifier, and must say so verifiably.
 //
-// Play exige une declaration « identifiant publicitaire » pour toute appli
-// qui cible Android 13+ (l'avertissement de la Play Console, 19-09). La
-// declaration se remplit dans la Console, mais elle doit rester VRAIE : la
-// permission com.google.android.gms.permission.AD_ID est declaree par
-// plusieurs bibliotheques Google (play-services-ads-identifier, et ses
-// consommateurs transitifs) et le merge de manifeste l'ajoute alors sans que
-// personne ne l'ait demande. Une mise a jour d'une dependance suffirait donc
-// a transformer la declaration en mensonge, et Play rejette pour ca.
+// Play requires an "advertising ID" declaration for any app that targets
+// Android 13+ (the Play Console warning). The declaration is filled in the
+// Console, but it must stay TRUE: the com.google.android.gms.permission.AD_ID
+// permission is declared by several Google libraries
+// (play-services-ads-identifier, and its transitive consumers) and the
+// manifest merge then adds it without anyone asking. A dependency update
+// would be enough to turn the declaration into a lie, and Play rejects for
+// that.
 //
-// Ce plugin retire la permission au merge. Verifie le 19-09 : le manifeste
-// fusionne (debug et release) n'en contenait aucune, Cast Connect inclus -
-// c'est donc une garde pour l'avenir, pas une correction d'un manque actuel.
-// Si un jour l'appli DOIT utiliser l'identifiant publicitaire, supprimer ce
-// plugin ET changer la declaration dans la Console, dans cet ordre.
+// This plugin removes the permission at merge time. Checked: the merged
+// manifest (debug and release) contained none, Cast Connect included - so
+// this is a guard for the future, not a fix for a current gap. If the app
+// ever MUST use the advertising ID, delete this plugin AND change the
+// declaration in the Console, in that order.
 const AD_ID = "com.google.android.gms.permission.AD_ID";
 
 function withNoAdId(config) {
   return withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults.manifest;
     manifest.$ = manifest.$ ?? {};
-    // tools: n'est pas declare par le template - sans ce namespace,
-    // tools:node est ignore en silence (et aapt refuse le build).
+    // tools: is not declared by the template - without this namespace,
+    // tools:node is silently ignored (and aapt refuses the build).
     manifest.$["xmlns:tools"] = manifest.$["xmlns:tools"] ?? "http://schemas.android.com/tools";
 
     manifest["uses-permission"] = manifest["uses-permission"] ?? [];

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-// "Aucune erreur ne doit faire planter l'app" is the requirement; this file is
+// "No error must crash the app" is the requirement; this file is
 // the proof. The interesting cases are the two that differ: in development the
 // original handler MUST still fire (the red box is the diagnosis), in a shipped
 // build it must NOT (calling it is what tears the app down).
@@ -47,7 +47,7 @@ describe("crashGuard", () => {
     delete g.onunhandledrejection;
   });
 
-  it("installe un gestionnaire global", async () => {
+  it("installs a global handler", async () => {
     const handler = stubErrorUtils();
     const { installCrashGuard } = await loadGuard();
     installCrashGuard();
@@ -56,7 +56,7 @@ describe("crashGuard", () => {
 
   // The whole point: a shipped build must survive the error, so the previous
   // handler (React Native's, which ends the process) is deliberately not called.
-  it("avale l'erreur en build livre au lieu de laisser mourir l'app", async () => {
+  it("swallows the error in a shipped build instead of letting the app die", async () => {
     const previous = vi.fn();
     const handler = stubErrorUtils(previous);
     g.__DEV__ = false;
@@ -69,7 +69,7 @@ describe("crashGuard", () => {
     expect(logged.join("\n")).toContain("fatal");
   });
 
-  it("laisse la red box faire son travail en developpement", async () => {
+  it("lets the red box do its job in development", async () => {
     const previous = vi.fn();
     const handler = stubErrorUtils(previous);
     g.__DEV__ = true;
@@ -81,7 +81,7 @@ describe("crashGuard", () => {
     expect(previous).toHaveBeenCalledWith(err, false);
   });
 
-  it("journalise les rejets de promesse que personne n'a traites, sans voler le handler existant", async () => {
+  it("logs promise rejections nobody handled, without stealing the existing handler", async () => {
     stubErrorUtils();
     const previousRejection = vi.fn();
     g.onunhandledrejection = previousRejection;
@@ -95,7 +95,7 @@ describe("crashGuard", () => {
     expect(previousRejection).toHaveBeenCalledWith(event);
   });
 
-  it("ne s'installe qu'une fois", async () => {
+  it("installs only once", async () => {
     const handler = stubErrorUtils();
     const { installCrashGuard } = await loadGuard();
     installCrashGuard();
@@ -106,7 +106,7 @@ describe("crashGuard", () => {
 
   // A television has no debugger attached: whatever the crash screen shows is
   // the entire diagnosis, so the tail of the log has to be reachable.
-  it("expose la fin du journal pour un ecran de secours", async () => {
+  it("exposes the tail of the log for a fallback screen", async () => {
     stubErrorUtils();
     const { crashContext } = await loadGuard();
     expect(crashContext()).toContain("ligne 2");

@@ -222,13 +222,13 @@ func (s *RuntimeService) DisablePlugin(ctx context.Context, id string) error {
 // AutoStartPlugins starts all plugins that were running before shutdown, plus
 // those left in Error.
 //
-// Le retry des Error est délibéré : un boot est un état neuf, et la cause d'un
-// échec de lancement est souvent transitoire (contention I/O du scan initial,
-// runtime pas encore prêt). Sans ça, un unique ratage parquait le plugin en
-// Error DÉFINITIVEMENT - weather-v2 est resté mort 3 jours en prod (07-22 → 07-25)
-// et aucun des 3 reboots ne l'a récupéré. Un plugin réellement cassé se remettra
-// en Error avec un message frais, ce qui vaut mieux qu'un message vieux de 3 jours.
-// Un plugin DÉSACTIVÉ reste à l'arrêt : c'est une décision de l'admin.
+// The retry of Error plugins is deliberate: a boot is a fresh state, and the
+// cause of a launch failure is often transient (I/O contention from the
+// initial scan, runtime not ready yet). Without it, a single miss parked the
+// plugin in Error FOR GOOD - weather-v2 stayed dead for 3 days in prod and
+// none of the 3 reboots recovered it. A really broken plugin will go back to
+// Error with a fresh message, which beats a 3-day-old message. A DISABLED
+// plugin stays stopped: that is an admin decision.
 func (s *RuntimeService) AutoStartPlugins(ctx context.Context) {
 	all, err := s.plugins.List(ctx)
 	if err != nil {
@@ -275,14 +275,14 @@ func (s *RuntimeService) AutoStartPlugins(ctx context.Context) {
 		if s.permChecker != nil {
 			s.permChecker.LoadPermissions(p.ID, p.Permissions)
 		}
-		// Un plugin repris depuis Error : le process est lancé mais l'IPC n'est
-		// pas encore établi. Passer en Initializing et effacer le message du
-		// boot précédent, sinon le panel admin continue d'afficher la panne
-		// périmée comme si elle était en cours jusqu'à ce que HandleIPCResult
-		// tranche. Les plugins déjà Running/Initializing ne sont PAS touchés :
-		// les repasser en Initializing élargirait à chaque boot la fenêtre où
-		// DisablePlugin (qui n'arrête le runner que sur Running) laisserait un
-		// process orphelin.
+		// A plugin resumed from Error: the process is launched but IPC is not
+		// established yet. Switch to Initializing and clear the previous boot's
+		// message, otherwise the admin panel keeps showing the stale failure as
+		// if it were ongoing until HandleIPCResult decides. Plugins already
+		// Running/Initializing are NOT touched: putting them back to
+		// Initializing would widen, at every boot, the window where
+		// DisablePlugin (which only stops the runner on Running) would leave an
+		// orphan process.
 		if retryingAfterError {
 			p.Status = plugin.Initializing
 			p.ErrorMessage = ""

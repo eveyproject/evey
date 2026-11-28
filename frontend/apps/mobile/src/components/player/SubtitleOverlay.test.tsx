@@ -179,12 +179,12 @@ describe("SubtitleOverlay", () => {
   });
 });
 
-// Une piste bitmap arrive par la MEME route que le texte, mais en blob binaire.
-// Le composant doit la reconnaître et dessiner une image positionnée sur le PLAN
-// DES SOUS-TITRES - qui n'est pas la résolution vidéo : tous les disques 2160p
-// mesurés portent un plan 1920x1080, donc mettre à l'échelle par la vidéo
-// décalerait chaque cue d'un facteur deux.
-describe("SubtitleOverlay, piste bitmap", () => {
+// A bitmap track arrives through the SAME route as text, but as a binary blob.
+// The component must recognise it and draw an image positioned on the
+// SUBTITLE PLANE - which is not the video resolution: every 2160p disc
+// measured carries a 1920x1080 plane, so scaling by the video would shift
+// each cue by a factor of two.
+describe("SubtitleOverlay, bitmap track", () => {
   const MAGIC = "EVEYPGS1";
 
   function pgsResponse() {
@@ -203,7 +203,7 @@ describe("SubtitleOverlay, piste bitmap", () => {
     return { ok: true, status: 200, arrayBuffer: () => Promise.resolve(out.buffer) };
   }
 
-  it("dessine la cue image à sa place sur le plan des sous-titres", async () => {
+  it("draws the image cue in place on the subtitle plane", async () => {
     eveyFetchRawMock.mockResolvedValue(pgsResponse());
     render(
       <SubtitleOverlay mediaId="m9" subtitleIndex={0} currentTimeSec={1} style={DEFAULT_SUBTITLE_STYLE} />,
@@ -211,13 +211,13 @@ describe("SubtitleOverlay, piste bitmap", () => {
     const img = await screen.findByTestId("subtitle-image");
     expect(img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
     const style = JSON.parse(img.getAttribute("data-style") ?? "{}");
-    // fenêtre 400x1000 (mock), plan 1920x1080 : x=192 -> 40, y=972 -> 900
+    // 400x1000 window (mock), 1920x1080 plane : x=192 -> 40, y=972 -> 900
     expect(style.left).toBeCloseTo(40, 5);
     expect(style.top).toBeCloseTo(900, 5);
     expect(style.width).toBeCloseTo(200, 5);
   });
 
-  it("ne dessine rien hors de la fenêtre temporelle de la cue", async () => {
+  it("draws nothing outside the cue's time window", async () => {
     eveyFetchRawMock.mockResolvedValue(pgsResponse());
     render(
       <SubtitleOverlay mediaId="m10" subtitleIndex={0} currentTimeSec={9} style={DEFAULT_SUBTITLE_STYLE} />,

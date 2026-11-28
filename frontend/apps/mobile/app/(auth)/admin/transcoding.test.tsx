@@ -83,14 +83,14 @@ beforeEach(() => {
 describe("admin transcoding screen (mobile)", () => {
   it("keeps the hardware fallbacks after a recalibration by re-reading the calibration", async () => {
     mount();
-    expect(await screen.findByText("Bascules matérielles")).toBeTruthy();
+    expect(await screen.findByText("Hardware fallbacks")).toBeTruthy();
     await screen.findByTestId("hw-enable-toggle");
     const reads = () => eveyFetch.mock.calls.filter(([r]) => r.url === "/api/v1/admin/transcode/calibration").length;
     const before = reads();
-    fireEvent.click(screen.getByText("Recalibrer"));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Recalibration terminée"));
+    fireEvent.click(screen.getByText("Recalibrate"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Recalibration complete"));
     await waitFor(() => expect(reads()).toBe(before + 1));
-    expect(screen.getByText("Bascules matérielles")).toBeTruthy();
+    expect(screen.getByText("Hardware fallbacks")).toBeTruthy();
   });
 
   it("splits settings from diagnostics, the cache budget among the settings", async () => {
@@ -101,7 +101,7 @@ describe("admin transcoding screen (mobile)", () => {
     }
     expect(await within(settingsPart).findByTestId("cache-budget-input")).toBeTruthy();
     const diagnostics = screen.getByTestId("transcoding-diagnostics");
-    expect(within(diagnostics).getByText("Recalibrer")).toBeTruthy();
+    expect(within(diagnostics).getByText("Recalibrate")).toBeTruthy();
     expect(within(diagnostics).queryByRole("switch")).toBeNull();
   });
 

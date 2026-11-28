@@ -1,25 +1,25 @@
-# Google Play - éléments visuels
+# Google Play - visual assets
 
-| Fichier | Format Play | Contrainte |
+| File | Play format | Constraint |
 |---|---|---|
-| `play-icon-512.png` | Icône de l'application | 512x512, PNG, < 1 Mo |
-| `play-feature-graphic-1024x500.png` | Image de présentation | 1024x500, PNG, < 15 Mo |
-| `play-tv-banner-1280x720.png` | Bannière TV (fiche Android TV) | 1280x720, PNG, < 15 Mo |
+| `play-icon-512.png` | App icon | 512x512, PNG, < 1 MB |
+| `play-feature-graphic-1024x500.png` | Feature graphic | 1024x500, PNG, < 15 MB |
+| `play-tv-banner-1280x720.png` | TV banner (Android TV listing) | 1280x720, PNG, < 15 MB |
 
-Les `.svg` sont la source, les `.png` en sont le rendu. Après modification d'un SVG :
+The `.svg` files are the source, the `.png` files are their render. After changing an SVG:
 
 ```bash
 node evey-brand/play/render.mjs
 ```
 
-Le rendu passe par le chromium de Playwright livré avec `tests/e2e` (pas de
-cairosvg/ImageMagick sur la machine) et embarque la woff2 Inter du front pour la
-baseline, sinon elle tomberait sur une police de repli.
+The render goes through the Playwright chromium shipped with `tests/e2e` (no
+cairosvg/ImageMagick on the machine) and embeds the front-end's Inter woff2 for
+the baseline, otherwise it would fall back to a substitute font.
 
-## Choix de mise en page
+## Layout choices
 
-- **Icône** : plein bord, aucun arrondi cuit dans l'image - Play applique son
-  propre masque à coins arrondis. Le V tient dans un carré central de 330 px,
-  donc il survit au masque comme au rendu 48 px de la liste des applis.
-- **Image de présentation** : Play peut recadrer et surimprimer selon la surface,
-  tout le contenu reste donc au centre, à plus de 200 px des bords.
+- **Icon**: full bleed, no rounded corners baked into the image - Play applies
+  its own rounded-corner mask. The V fits in a 330 px central square, so it
+  survives the mask as well as the 48 px rendering in the app list.
+- **Feature graphic**: Play may crop and overlay depending on the surface, so
+  all content stays in the center, more than 200 px from the edges.

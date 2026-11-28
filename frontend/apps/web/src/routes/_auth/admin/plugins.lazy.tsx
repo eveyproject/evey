@@ -211,7 +211,7 @@ function PreviewPanel({
       {preview.analysis?.urls && preview.analysis.urls.length > 0 && (
         <div className="flex flex-col gap-1.5 text-xs">
           <span className="font-semibold text-[var(--text-muted)]">
-            {t("admin.plugin.analysisReport.urls", "URLs externes détectées")}
+            {t("admin.plugin.analysisReport.urls", "External URLs")}
           </span>
           {preview.analysis.urls.map((url, i) => (
             <span key={i} className="font-mono break-all text-[var(--text-muted)]">

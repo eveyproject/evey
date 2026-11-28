@@ -77,11 +77,11 @@ const components = () => sourceFiles(join(APP_ROOT, "src"));
 // somewhere different depending on mount order. Conditional claims
 // (`hasTVPreferredFocus={index === 0}`, `={focusFirst}`) are fine: at most one
 // is true at a time.
-describe("audit TV · focus initial déterministe", () => {
+describe("audit TV · deterministic initial focus", () => {
   // Screens that legitimately declare more than one because the branches are
   // mutually exclusive early-returns (disabled state / empty state / content).
   const ALLOW = new Set<string>([
-    "app/(auth)/(tabs)/requests.tsx", // état désactivé + onglets + lignes de liste
+    "app/(auth)/(tabs)/requests.tsx", // disabled state + tabs + list rows
     "app/(auth)/(tabs)/library.tsx",
     "app/(auth)/(tabs)/music.tsx",
     "app/(auth)/settings/playback.tsx",
@@ -92,14 +92,14 @@ describe("audit TV · focus initial déterministe", () => {
     "app/(auth)/playlists/index.tsx",
     "app/(auth)/collections/index.tsx",
     "app/(auth)/history.tsx",
-    // Le player : l'un des deux est dans le retour anticipé « session
-    // expirée », l'autre dans la barre de contrôle du lecteur - ils ne
-    // coexistent jamais. Un regex ne sait pas lire un early return ; c'est la
-    // limite assumée de cette règle, pas un défaut du player.
+    // The player: one of the two is in the "session expired" early return,
+    // the other in the player's control bar - they never coexist. A regex
+    // cannot read an early return; that is the accepted limit of this rule,
+    // not a defect of the player.
     "app/(auth)/player/[id].tsx",
   ]);
 
-  it.skipIf(!CAN_RUN)("aucun écran ne réclame le focus initial deux fois sans condition", () => {
+  it.skipIf(!CAN_RUN)("no screen claims the initial focus twice unconditionally", () => {
     const offenders: string[] = [];
     for (const file of screens()) {
       const name = rel(file);
@@ -117,7 +117,7 @@ describe("audit TV · focus initial déterministe", () => {
   // The mirror rule, and the one that actually bites: a screen with NO focus
   // claim at all leaves Android with no focused view, and Android then stops
   // delivering key events entirely - the remote goes dead, not just idle. Cost
-  // a night on the player and the media page (2026-08-03).
+  // a night on the player and the media page.
   //
   // Exempt: screens whose SHELL already owns a focus target - the tab screens
   // (the sidebar in (tabs)/_layout renders focusable nav items) and the layouts
@@ -130,7 +130,7 @@ describe("audit TV · focus initial déterministe", () => {
     "app/index.tsx",
   ]);
 
-  it.skipIf(!CAN_RUN)("tout écran qui rend un élément focusable réclame le focus initial", () => {
+  it.skipIf(!CAN_RUN)("every screen that renders a focusable element claims the initial focus", () => {
     const offenders: string[] = [];
     for (const file of screens()) {
       const name = rel(file);
@@ -150,7 +150,7 @@ describe("audit TV · focus initial déterministe", () => {
   // shipping unnoticed.
   const OVERLAY_ALLOW = new Set<string>([]);
 
-  it.skipIf(!CAN_RUN)("tout composant qui rend un Modal réclame le focus initial", () => {
+  it.skipIf(!CAN_RUN)("every component that renders a Modal claims the initial focus", () => {
     const offenders: string[] = [];
     for (const file of components()) {
       const name = rel(file);
@@ -168,10 +168,10 @@ describe("audit TV · focus initial déterministe", () => {
   // reached to the EXCLUSION of the others. One such branch missing the claim
   // is a dead remote on that exact error, and the file-wide check waves it
   // through because a SIBLING branch has the focus. Two branches shipped that
-  // way (shed + nativeError, 2026-08-09). This walks each full-screen state
+  // way (shed + nativeError). This walks each full-screen state
   // block (opened by styles.container) that renders a Pressable and requires
   // each to claim focus.
-  it.skipIf(!CAN_RUN)("chaque écran d'état plein écran du player réclame le focus initial", () => {
+  it.skipIf(!CAN_RUN)("each full-screen state of the player claims the initial focus", () => {
     const src = readFileSync(join(APP_ROOT, "app/(auth)/player/[id].tsx"), "utf8");
     const offenders: string[] = [];
     const marker = "<View style={[styles.container";
@@ -187,11 +187,11 @@ describe("audit TV · focus initial déterministe", () => {
     expect(offenders).toEqual([]);
   });
 
-  it.skipIf(!CAN_RUN)("la liste des exceptions ne contient que des fichiers existants", () => {
+  it.skipIf(!CAN_RUN)("the exceptions list only contains existing files", () => {
     // A stale allowlist silently weakens the rule; this is what makes it
     // shrink instead of drift.
     for (const name of [...ALLOW, ...SHELL_PROVIDES_FOCUS, ...OVERLAY_ALLOW]) {
-      expect(existsSync(join(APP_ROOT, name)), `${name} n'existe plus, retire-le de ALLOW`).toBe(true);
+      expect(existsSync(join(APP_ROOT, name)), `${name} no longer exists, remove it from ALLOW`).toBe(true);
     }
   });
 });
@@ -200,10 +200,10 @@ describe("audit TV · focus initial déterministe", () => {
 //
 // The album screen needs BOTH the album id and its library id: a hand-built
 // "/music/album/<id>" left its query disabled, so the screen showed the raw id
-// as the title and "no track found" (device, 2026-08-03). musicAlbumHref and
+// as the title and "no track found" (on a device). musicAlbumHref and
 // musicArtistHref are the only correct way to spell those links.
-describe("audit TV \u00b7 routes musique", () => {
-  it.skipIf(!CAN_RUN)("aucun \u00e9cran ne fabrique une route musique \u00e0 la main", () => {
+describe("audit TV \u00b7 music routes", () => {
+  it.skipIf(!CAN_RUN)("no screen builds a music route by hand", () => {
     const offenders: string[] = [];
     for (const file of [...screens(), ...components()]) {
       const name = rel(file);
@@ -220,8 +220,8 @@ describe("audit TV \u00b7 routes musique", () => {
 // A screen reader on a television reads the focused element and nothing else -
 // there is no surrounding context to fall back on, so an unlabelled button is
 // announced as "button" and means nothing.
-describe("audit TV · libellés d'accessibilité", () => {
-  it.skipIf(!CAN_RUN)("chaque FocusableCard porte un accessibilityLabel", () => {
+describe("audit TV · accessibility labels", () => {
+  it.skipIf(!CAN_RUN)("every FocusableCard carries an accessibilityLabel", () => {
     const offenders: string[] = [];
     for (const file of [...screens(), ...components()]) {
       const src = readFileSync(file, "utf8");
@@ -252,19 +252,19 @@ describe("audit TV · libellés d'accessibilité", () => {
 // The failure this encodes: `if (isLoading || !data) return <spinner/>` spins
 // forever when the request errors, because isLoading is false and data is
 // undefined. On a television that is indistinguishable from a frozen app.
-describe("audit TV · échec de requête visible", () => {
+describe("audit TV · visible request failure", () => {
   const ALLOW = new Set<string>([
-    // Réglages : le SEUL écran qui reste utile serveur muet - thème, langue et
-    // adresse du serveur sont locaux et continuent de fonctionner. Le couvrir
-    // d'un état d'erreur retirerait des commandes qui marchent, ce qui est pire
-    // que le défaut qu'on corrige ailleurs.
+    // Settings: the ONLY screen that stays useful with a silent server -
+    // theme, language and server address are local and keep working. Covering
+    // it with an error state would remove controls that work, which is worse
+    // than the defect being fixed elsewhere.
     "app/(auth)/(tabs)/settings.tsx",
-    // Le user a du travail non commité sur cet écran au 08-02 : on n'y touche
-    // pas tant qu'il l'a en cours.
+    // Uncommitted work is in progress on this screen: leave it alone until it
+    // lands.
     "app/quick-connect.tsx",
   ]);
 
-  it.skipIf(!CAN_RUN)("un écran qui interroge le serveur sait dire que ça a échoué", () => {
+  it.skipIf(!CAN_RUN)("a screen that queries the server can say that it failed", () => {
     const offenders: string[] = [];
     for (const file of screens()) {
       const name = rel(file);
@@ -285,9 +285,9 @@ describe("audit TV · échec de requête visible", () => {
     expect(offenders.sort()).toEqual([]);
   });
 
-  it.skipIf(!CAN_RUN)("la liste des exceptions ne contient que des fichiers existants", () => {
+  it.skipIf(!CAN_RUN)("the exceptions list only contains existing files", () => {
     for (const name of ALLOW) {
-      expect(existsSync(join(APP_ROOT, name)), `${name} n'existe plus, retire-le de ALLOW`).toBe(true);
+      expect(existsSync(join(APP_ROOT, name)), `${name} no longer exists, remove it from ALLOW`).toBe(true);
     }
   });
 });
@@ -297,10 +297,10 @@ describe("audit TV · échec de requête visible", () => {
 // The TV app ships to Apple TV too. A native module that only exists on
 // Android must be reached through an optional lookup, or the tvOS build throws
 // on import - and the failure lands at startup, far from the cause.
-describe("audit TV · parité tvOS", () => {
+describe("audit TV · tvOS parity", () => {
   const ANDROID_ONLY = ["@evey/media-caps", "@evey/voice-search", "@evey/offline-audio"];
 
-  it.skipIf(!CAN_RUN)("tout module natif Android-only passe par une résolution optionnelle", () => {
+  it.skipIf(!CAN_RUN)("every Android-only native module goes through an optional lookup", () => {
     const offenders: string[] = [];
     for (const pkg of ANDROID_ONLY) {
       for (const file of [...screens(), ...components(), ...sourceFiles(join(APP_ROOT, "src"))]) {
@@ -312,14 +312,14 @@ describe("audit TV · parité tvOS", () => {
         if (!existsSync(entry)) continue;
         const entrySrc = readFileSync(entry, "utf8");
         if (!/requireOptionalNativeModule|Platform\.OS|try\s*\{/.test(entrySrc)) {
-          offenders.push(`${pkg} (importé par ${rel(file)})`);
+          offenders.push(`${pkg} (imported by ${rel(file)})`);
         }
       }
     }
     expect([...new Set(offenders)].sort()).toEqual([]);
   });
 
-  it.skipIf(!CAN_RUN)("aucun écran ne suppose Android sans traiter l'autre plateforme", () => {
+  it.skipIf(!CAN_RUN)("no screen assumes Android without handling the other platform", () => {
     const offenders: string[] = [];
     for (const file of [...screens(), ...components()]) {
       const src = readFileSync(file, "utf8");

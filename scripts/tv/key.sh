@@ -4,7 +4,7 @@
 # Remembering that OK is keycode 23 and that the source has to be the D-pad is
 # exactly the kind of detail that turns a five-second check into a detour.
 #
-# Usage: tv-key up|down|left|right|ok|back|home|play|menu [répétitions]
+# Usage: tv-key up|down|left|right|ok|back|home|play|menu [repeat]
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -13,10 +13,10 @@ declare -A KEYS=(
   [back]=4 [home]=3 [menu]=82 [play]=85 [pause]=85 [playpause]=85
 )
 # Case-insensitive: `tv-key DOWN` is what fingers actually type, and rejecting
-# it only produced a puzzling "touche inconnue" for a key that plainly exists.
+# it only produced a puzzling "unknown key" for a key that plainly exists.
 NAME="$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')"; COUNT="${2:-1}"
-[[ -n "${KEYS[$NAME]:-}" ]] || die "touche inconnue « $NAME »" "au choix : ${!KEYS[*]}"
-device_ready || die "aucun device attaché" "make tv-up"
+[[ -n "${KEYS[$NAME]:-}" ]] || die "unknown key \"$NAME\"" "one of: ${!KEYS[*]}"
+device_ready || die "no device attached" "make tv-up"
 
 for _ in $(seq 1 "$COUNT"); do
   # The dpad source matters: a plain `input keyevent` is delivered as a

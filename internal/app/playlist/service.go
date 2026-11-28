@@ -39,11 +39,11 @@ type MusicTrackChecker interface {
 // read the metadata of, via GetItems) a media item from a library it has no
 // access to, even when it guesses a valid media id.
 //
-// Les deux identifiants sont TYPÉS, et pas par cosmétique : c'était
-// `(profileID, libraryID string)`, deux chaînes voisines dans un contrôle
-// d'accès, donc les intervertir compilait sans un mot - vérifié le 08-01, le
-// build passait. Un contrôle d'accès inversé autorise silencieusement, il ne
-// refuse pas bruyamment : personne ne l'aurait vu.
+// Both identifiers are TYPED, and not for cosmetics: it used to be
+// `(profileID, libraryID string)`, two adjacent strings in an access check, so
+// swapping them compiled without a word - verified, the build passed. A
+// swapped access check silently allows, it does not loudly refuse: nobody
+// would have seen it.
 type PlaylistLibraryAccessChecker interface {
 	HasAccessForProfile(ctx context.Context, profileID shared.ProfileID, libraryID shared.LibraryID) (bool, error)
 }

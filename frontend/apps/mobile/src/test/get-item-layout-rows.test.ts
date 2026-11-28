@@ -10,7 +10,7 @@ import { join } from "node:path";
 // It shipped in THREE screens at once (library, favorites, collection detail)
 // because each one copied the previous, and it is invisible in review - the
 // arithmetic looks like it is converting an item index to a row. A user had to
-// report it: "j'ai pas un fil continu mais comme des pages" (2026-09-04).
+// report it: "I don't get a continuous flow but more like pages".
 //
 // A static check is the right shape here: the bug is a source pattern, and
 // asserting it through a rendered FlatList would need the virtualisation

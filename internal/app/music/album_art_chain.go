@@ -7,20 +7,20 @@ import (
 	"os"
 )
 
-// ChainAlbumArtFetcher interroge plusieurs sources d'artwork dans l'ordre et
-// retient la première qui reconnaît l'album.
+// ChainAlbumArtFetcher queries several artwork sources in order and keeps the
+// first one that recognises the album.
 //
-// L'ordre porte une décision : MusicBrainz identifie la sortie par une requête
-// PAR CHAMPS, donc il ne peut pas confondre deux albums d'un même artiste ;
-// iTunes, en recherche plein-texte, retombe sur l'album le plus populaire quand
-// le titre n'est pas indexé (prod 2026-07-25 : deux albums Neon Harbor avec la
-// pochette de Mixed Signals). MusicBrainz passe donc d'abord, et iTunes ne sert
-// qu'à couvrir les albums absents de Cover Art Archive - sans danger désormais,
-// puisqu'il vérifie lui aussi la correspondance avant de renvoyer une image.
+// The order carries a decision: MusicBrainz identifies the release with a
+// FIELD query, so it cannot confuse two albums by the same artist; iTunes,
+// with full-text search, falls back to the most popular album when the title
+// is not indexed (two Neon Harbor albums showed the cover of Mixed Signals).
+// MusicBrainz therefore goes first, and iTunes only covers the albums missing
+// from Cover Art Archive - safe now, since it also checks the match before
+// returning an image.
 //
-// `os.ErrNotExist` d'une source signifie « je ne connais pas cet album » : on
-// passe à la suivante. Une autre erreur (réseau, quota) est journalisée et on
-// continue aussi, pour qu'une source indisponible ne prive pas des suivantes.
+// A source's `os.ErrNotExist` means "I don't know this album": move on to the
+// next one. Any other error (network, quota) is logged and we continue too, so
+// an unavailable source does not deprive the following ones.
 type ChainAlbumArtFetcher struct {
 	fetchers []AlbumArtFetcher
 }
@@ -40,8 +40,8 @@ func (c *ChainAlbumArtFetcher) Fetch(ctx context.Context, artist, album string) 
 		return nil, "", os.ErrNotExist
 	}
 	for _, f := range c.fetchers {
-		// Une annulation du scan doit arrêter la chaîne, pas glisser à la source
-		// suivante qui échouerait aussitôt.
+		// A scan cancellation must stop the chain, not slip to the next source
+		// that would fail right away.
 		if ctx.Err() != nil {
 			return nil, "", ctx.Err()
 		}
@@ -50,8 +50,8 @@ func (c *ChainAlbumArtFetcher) Fetch(ctx context.Context, artist, album string) 
 		case err == nil && len(data) > 0:
 			return data, mime, nil
 		case err == nil:
-			// Succès annoncé mais corps vide : traiter comme une absence plutôt
-			// que d'écrire un fichier de 0 octet en cache.
+			// Success reported but empty body: treat as absence rather than
+			// write a 0-byte file into the cache.
 			continue
 		case errors.Is(err, os.ErrNotExist):
 			continue
@@ -62,8 +62,8 @@ func (c *ChainAlbumArtFetcher) Fetch(ctx context.Context, artist, album string) 
 				slog.String("artist", artist), slog.String("album", album), slog.Any("err", err))
 		}
 	}
-	// Aucune source ne reconnaît l'album : l'appelant doit voir une ABSENCE
-	// (os.ErrNotExist), qu'il distingue d'une panne pour retirer une éventuelle
-	// image périmée du cache.
+	// No source recognises the album: the caller must see an ABSENCE
+	// (os.ErrNotExist), which it tells apart from an outage to remove any
+	// stale image from the cache.
 	return nil, "", os.ErrNotExist
 }

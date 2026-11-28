@@ -19,7 +19,7 @@ import (
 
 const (
 	// TargetHeight is the one reduced quality on offer ("Original + 720p,
-	// rien d'autre"): a ladder buys nothing here and multiplies the NAS work.
+	// nothing else"): a ladder buys nothing here and multiplies the NAS work.
 	TargetHeight = 720
 
 	// VideoKbps / AudioKbps drive the encoder's VBV cap AND EstimatedBytes.

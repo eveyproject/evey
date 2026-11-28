@@ -536,16 +536,15 @@ func (h *countingHandler) count() int {
 	return h.warns
 }
 
-// Incident cast du 2026-08-23 : "playability shadow: divergent verdict" a
-// ete emis a 19:27:49.970 sur un film servi en COPIE PURE - et ce faux WARN a
-// envoye toute l'enquete dans le mur pendant des heures. Mecanisme reel :
-// Observe confie l'ADRESSE de la decision a une goroutine detachee, qui ne lit
-// VideoDecision/PlayMethod qu'APRES le retour du lecteur d'entete mkvgo (des
-// millisecondes plus tard). Entre-temps, PlanResolver.Decide a applique le pin
-// vd=transcode de la sonde du barreau de secours SUR CETTE MEME ADRESSE. L'ombre
-// compare donc un verdict IMPOSE a celui de mkvgo. C'est aussi une course de
-// donnees pure et simple (-race la voit).
-// Le verdict doit etre pris en photo au moment de l'appel, pas relu plus tard.
+// Cast incident: "playability shadow: divergent verdict" was emitted on a
+// movie served as PURE COPY - and this false WARN sent the whole investigation
+// into a wall for hours. Actual mechanism: Observe hands the decision's
+// ADDRESS to a detached goroutine, which only reads VideoDecision/PlayMethod
+// AFTER the mkvgo header reader returns (milliseconds later). Meanwhile,
+// PlanResolver.Decide applied the fallback rung probe's vd=transcode pin ON
+// THAT SAME ADDRESS. The shadow therefore compared an IMPOSED verdict to
+// mkvgo's. It is also a plain data race (-race sees it).
+// The verdict must be snapshotted at call time, not re-read later.
 func TestPlayabilityShadow_SnapshotsTheVerdictBeforeTheCallerPinsIt(t *testing.T) {
 	analyzer := &blockingAnalyzer{
 		entered: make(chan struct{}),
@@ -560,24 +559,23 @@ func TestPlayabilityShadow_SnapshotsTheVerdictBeforeTheCallerPinsIt(t *testing.T
 	h := &countingHandler{}
 	shadow := NewPlayabilityShadow(analyzer, repo, slog.New(h))
 
-	// Le plan reel : copie pure, direct-play - convergent avec mkvgo.
+	// The real plan: pure copy, direct-play - converging with mkvgo.
 	decision := copyDecision("direct_play", "copy")
 	shadow.Observe(context.Background(), "/media/films/Some Movie - 1080P.mkv", decision, domaintranscoding.ClientProfile{})
 
 	<-analyzer.entered
-	// La sonde du barreau de secours : vd=transcode force, applique par
-	// PlanResolver.Decide sur l'adresse que l'ombre detient encore.
+	// The fallback rung probe: vd=transcode forced, applied by
+	// PlanResolver.Decide on the address the shadow still holds.
 	decision.VideoDecision = "transcode"
 	decision.TranscodeReasons = append(decision.TranscodeReasons, "decision_pinned")
 	close(analyzer.release)
 	shadow.Wait()
 
-	assert.Zero(t, h.count(), "aucun WARN : la decision REELLE etait convergente, le pin est venu apres")
+	assert.Zero(t, h.count(), "no WARN: the REAL decision was convergent, the pin came afterwards")
 }
 
-// L'inverse doit rester vrai : une vraie divergence, presente des l'appel,
-// continue d'etre signalee. Un correctif qui rend l'ombre muette ne corrige
-// rien, il aveugle.
+// The reverse must stay true: a real divergence, present at call time, is
+// still reported. A fix that mutes the shadow fixes nothing, it blinds.
 func TestPlayabilityShadow_RealDivergencePresentAtCallTimeStillWarns(t *testing.T) {
 	analyzer := &blockingAnalyzer{
 		entered: make(chan struct{}),
@@ -598,5 +596,5 @@ func TestPlayabilityShadow_RealDivergencePresentAtCallTimeStillWarns(t *testing.
 	close(analyzer.release)
 	shadow.Wait()
 
-	assert.Equal(t, 1, h.count(), "une divergence reelle doit rester visible")
+	assert.Equal(t, 1, h.count(), "a real divergence must stay visible")
 }

@@ -453,8 +453,8 @@ func mediaItemSortValue(m *library.MediaItem, sortKey string) string {
 		// the SQL column map accepts either - and this switch used to know only
 		// "community_rating", so every rating cursor fell through to the default
 		// and encoded the item's UUID as its sort value. Page 2 then bound that
-		// UUID against a numeric column: HTTP 500, "échec du chargement" the
-		// moment a viewer scrolled a library sorted by rating (prod, 2026-09-05).
+		// UUID against a numeric column: HTTP 500, a load failure the
+		// moment a viewer scrolled a library sorted by rating.
 		if m.Classification != nil && m.Classification.CommunityRating != nil {
 			return fmt.Sprintf("%020.6f", *m.Classification.CommunityRating)
 		}

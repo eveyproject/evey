@@ -259,20 +259,19 @@ func (s *CommandService) FetchMissingAlbumArt(ctx context.Context, libraryID str
 		if ak.Artist == "" || ak.Album == "" || ak.AlbumFolder == "" {
 			continue
 		}
-		// L'artwork embarqué dans le fichier audio est autoritaire : ne jamais
-		// aller le contredire avec une devinette externe. Sans ce garde-fou, la
-		// recherche iTunes partait pour TOUS les albums et SetAlbumCoverArtURL
-		// écrasait ensuite la pochette de toutes les pistes du dossier - les MP3
-		// de "Orchard Essentials" portaient la bonne pochette et affichaient celle
-		// de Mixed Signals (prod 07-25).
+		// The artwork embedded in the audio file is authoritative: never
+		// contradict it with an external guess. Without this guard, the iTunes
+		// search ran for ALL albums and SetAlbumCoverArtURL then overwrote the
+		// cover of every track in the folder - the MP3s of "Orchard Essentials"
+		// carried the right cover and showed Mixed Signals'.
 		if ak.HasEmbeddedArt {
 			continue
 		}
-		// La base peut MENTIR sur l'absence de pochette embarquée : les URLs
-		// embarquées écrasées par l'ancien fetch ne reviennent pas d'elles-mêmes
-		// (un scan ne ré-upsert pas un fichier inchangé). On rouvre donc un
-		// fichier du dossier pour trancher, et on restaure le cas échéant. Coût
-		// borné : une lecture de tags par album sans artwork connu, pas par piste.
+		// The database can LIE about the absence of an embedded cover: embedded
+		// URLs overwritten by the old fetch do not come back on their own (a
+		// scan does not re-upsert an unchanged file). So a file in the folder is
+		// reopened to decide, and restored if needed. Bounded cost: one tag
+		// read per album with no known artwork, not per track.
 		if s.restoreEmbeddedAlbumArt(ctx, libraryID, ak.AlbumFolder) {
 			continue
 		}
@@ -282,25 +281,24 @@ func (s *CommandService) FetchMissingAlbumArt(ctx context.Context, libraryID str
 		// is already present we skip the (external, rate-limited) fetch.
 		hash := albumArtHash(ak.AlbumFolder, "")
 		dst := filepath.Join(s.albumArtDir, hash+".jpg")
-		// Une image posée dans le dossier (cover.jpg, folder.jpg...) est le
-		// choix du propriétaire : elle passe avant toute source externe.
+		// An image placed in the folder (cover.jpg, folder.jpg...) is the
+		// owner's choice: it takes precedence over any external source.
 		if found, copied := s.useFolderCover(ctx, libraryID, ak.AlbumFolder, hash, dst); found {
 			if copied {
 				fetched++
 			}
 			continue
 		}
-		// Plus d'image dans le dossier : le cache ne la représente plus.
+		// No more image in the folder: the cache no longer represents it.
 		if err := os.Remove(localMarkerPath(dst)); err != nil && !os.IsNotExist(err) {
 			slog.WarnContext(ctx, "music: remove folder cover marker", slog.String("path", dst), slog.Any("err", err))
 		}
 		if _, statErr := os.Stat(dst); statErr == nil {
-			// ... sauf si l'image a été écrite AVANT que le fetcher ne vérifie
-			// que le résultat correspondait bien à l'album demandé : elle peut
-			// être la pochette d'un tout autre album, et le garde-fou os.Stat
-			// scellait ce mauvais choix à vie. Les images vérifiées portent un
-			// témoin à côté d'elles ; celles qui n'en ont pas sont recontrôlées
-			// UNE fois, puis deviennent témoignées à leur tour.
+			// ... unless the image was written BEFORE the fetcher checked that
+			// the result matched the requested album: it may be the cover of a
+			// completely different album, and the os.Stat guard sealed that bad
+			// choice for life. Verified images carry a marker next to them;
+			// those without one are rechecked ONCE, then get a marker in turn.
 			if _, vErr := os.Stat(verifiedMarkerPath(dst)); vErr == nil {
 				continue
 			}
@@ -310,9 +308,9 @@ func (s *CommandService) FetchMissingAlbumArt(ctx context.Context, libraryID str
 		data, _, ferr := s.albumArtFetcher.Fetch(ctx, ak.Artist, ak.Album)
 		if ferr != nil {
 			if os.IsNotExist(ferr) {
-				// Aucune correspondance : si une image non vérifiée traînait, elle
-				// montrait un autre album. La retirer plutôt que de la laisser
-				// mentir - l'UI affiche alors son placeholder.
+				// No match: if an unverified image was lying around, it showed
+				// another album. Remove it rather than let it lie - the UI then
+				// shows its placeholder.
 				s.dropUnverifiedAlbumArt(ctx, libraryID, ak.AlbumFolder, dst)
 			} else {
 				slog.WarnContext(ctx, "music: fetch album art", slog.String("artist", ak.Artist), slog.String("album", ak.Album), slog.Any("err", ferr))
@@ -325,9 +323,8 @@ func (s *CommandService) FetchMissingAlbumArt(ctx context.Context, libraryID str
 			slog.WarnContext(ctx, "music: write album art", slog.String("path", dst), slog.Any("err", werr))
 			continue
 		}
-		// Témoin de vérification : sa présence dit « cette image a été retenue
-		// par un fetcher qui contrôle la correspondance », donc on ne la
-		// recontrôlera plus.
+		// Verification marker: its presence says "this image was retained by a
+		// fetcher that checks the match", so it will not be rechecked.
 		if werr := os.WriteFile(verifiedMarkerPath(dst), []byte(ak.Artist+"|"+ak.Album+"\n"), 0o644); werr != nil {
 			slog.WarnContext(ctx, "music: write album art marker", slog.String("path", verifiedMarkerPath(dst)), slog.Any("err", werr))
 		}
@@ -341,22 +338,21 @@ func (s *CommandService) FetchMissingAlbumArt(ctx context.Context, libraryID str
 	return fetched, nil
 }
 
-// verifiedMarkerPath renvoie le chemin du témoin accompagnant une image
-// d'album. Son existence signifie que l'image a été retenue par un fetcher
-// vérifiant la correspondance (artiste, album) - voir matchingArtwork côté
-// adaptateur iTunes.
+// verifiedMarkerPath returns the path of the marker accompanying an album
+// image. Its existence means the image was retained by a fetcher that verifies
+// the (artist, album) match - see matchingArtwork in the iTunes adapter.
 func verifiedMarkerPath(imagePath string) string { return imagePath + ".matched" }
 
-// dropUnverifiedAlbumArt retire une image récupérée avant l'ère de la
-// vérification quand la source ne reconnaît plus l'album, et remet à vide la
-// pochette des pistes du dossier pour que l'UI retombe sur son placeholder.
-// Ne touche à rien si l'image portait déjà son témoin.
+// dropUnverifiedAlbumArt removes an image fetched before the verification era
+// when the source no longer recognises the album, and resets the cover of the
+// folder's tracks so the UI falls back to its placeholder. Does nothing if
+// the image already carried its marker.
 func (s *CommandService) dropUnverifiedAlbumArt(ctx context.Context, libraryID, albumFolder, imagePath string) {
 	if _, err := os.Stat(imagePath); err != nil {
-		return // rien en cache : il n'y a jamais eu de fausse pochette à retirer
+		return // nothing cached: there was never a wrong cover to remove
 	}
 	if _, err := os.Stat(verifiedMarkerPath(imagePath)); err == nil {
-		return // vérifiée en son temps : ce n'est pas à nous de la juger
+		return // verified at the time: not ours to judge
 	}
 	if err := os.Remove(imagePath); err != nil {
 		slog.WarnContext(ctx, "music: remove unverified album art", slog.String("path", imagePath), slog.Any("err", err))
@@ -370,13 +366,13 @@ func (s *CommandService) dropUnverifiedAlbumArt(ctx context.Context, libraryID, 
 		slog.String("album_folder", albumFolder))
 }
 
-// restoreEmbeddedAlbumArt cherche une pochette EMBARQUÉE parmi les fichiers du
-// dossier et, si elle en trouve une, rétablit l'URL correspondante sur la piste
-// concernée. Renvoie true dès qu'une pochette locale existe : l'appelant doit
-// alors s'abstenir de toute récupération externe.
+// restoreEmbeddedAlbumArt looks for an EMBEDDED cover among the folder's
+// files and, if it finds one, restores the matching URL on the track
+// concerned. Returns true as soon as a local cover exists: the caller must
+// then refrain from any external retrieval.
 //
-// S'arrête au PREMIER fichier porteur d'une pochette : une seule URL embarquée
-// dans le dossier suffit, GetAlbums préférant l'embarqué à l'externe.
+// Stops at the FIRST file carrying a cover: a single embedded URL in the
+// folder is enough, since GetAlbums prefers the embedded one over the external.
 func (s *CommandService) restoreEmbeddedAlbumArt(ctx context.Context, libraryID, albumFolder string) bool {
 	if s.scanner == nil {
 		return false

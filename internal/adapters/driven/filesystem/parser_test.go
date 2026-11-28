@@ -307,7 +307,7 @@ func TestParse_Quality(t *testing.T) {
 		// Treat as quality so they don't pollute the title.
 		{"Movie.2016P.mkv", "2016p"},
 		{"Movie.2017P.mkv", "2017p"},
-		// Production gaps surfaced on pré-prod orphans: HDRIP/HDR not in
+		// Production gaps surfaced on pre-prod orphans: HDRIP/HDR not in
 		// the original map left "Spectral HDRIP" stranded forever.
 		{"Movie.HDRIP.mkv", "hdrip"},
 		{"Movie.HDR.mkv", "hdr"},
@@ -337,7 +337,7 @@ func TestParse_EditionSuffixStripped(t *testing.T) {
 		// only if it's not a standalone token - here it is, so it's
 		// stripped. Documents intentional risk.
 		{"Some Movie Uncut.mkv", "Some Movie"},
-		// Production gaps surfaced on pré-prod franchise + accented-title
+		// Production gaps surfaced on pre-prod franchise + accented-title
 		// orphans: "dc" (director's cut abbreviation), "extreme" (alt
 		// edition tag), and "extended" standalone (without an explicit
 		// "cut"/"edition" follow-up token).

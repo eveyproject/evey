@@ -210,7 +210,7 @@ export default function AdminFeedsScreen() {
                 ) : (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-                      {t("common.feeds.maxItems", "Éléments max")}
+                      {t("common.feeds.maxItems", "Max Items")}
                     </Text>
                     <TextInput
                       value={String(row.maxItems)}
@@ -221,7 +221,7 @@ export default function AdminFeedsScreen() {
                       }}
                       keyboardType="numeric"
                       maxLength={3}
-                      accessibilityLabel={`${t("common.feeds.maxItems", "Éléments max")}: ${label}`}
+                      accessibilityLabel={`${t("common.feeds.maxItems", "Max Items")}: ${label}`}
                       style={[styles.maxItemsInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.bg }]}
                     />
                   </View>

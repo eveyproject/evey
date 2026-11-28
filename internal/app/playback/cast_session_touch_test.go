@@ -208,7 +208,7 @@ func TestTouchCastSession_AcceptsPositionZeroAndRejectsNegative(t *testing.T) {
 	})
 }
 
-// ── Une position figée n'est pas une preuve de vie ────────────────────────────
+// ── A frozen position is not proof of life ───────────────────────────────────
 //
 // The receiver's heartbeat is a bare setInterval started at
 // PLAYER_LOAD_COMPLETE and stopped only at MEDIA_FINISHED / SHUTDOWN /
@@ -308,7 +308,7 @@ func TestTouchCastSession_FirstBeaconWithNoStoredPositionCounts(t *testing.T) {
 	assert.True(t, touched)
 }
 
-// ── Seul un chargement peut créer une session ─────────────────────────────────
+// ── Only a load can create a session ───────────────────────────────────────────
 
 func TestTouchCastSession_AnAliveBeatNeverResurrects(t *testing.T) {
 	t.Parallel()
@@ -323,7 +323,7 @@ func TestTouchCastSession_AnAliveBeatNeverResurrects(t *testing.T) {
 	assert.Empty(t, active, "otherwise the reaper and the beat fight forever")
 }
 
-// ── Le beacon de fin termine la session ───────────────────────────────────────
+// ── The end beacon terminates the session ───────────────────────────────────────
 
 func TestEndCastSession_EndsTheActiveSession(t *testing.T) {
 	t.Parallel()
@@ -369,7 +369,7 @@ func TestEndCastSession_TouchesOnlyItsOwnPair(t *testing.T) {
 	assert.Nil(t, keep.EndedAt, "the profile's other title keeps playing")
 }
 
-// ── Une pause est une preuve de vie, un blocage n'en est pas une ──────────────
+// ── A pause is proof of life, a stall is not ────────────────────────────────────
 //
 // Both look identical from the server's seat - a playhead that stopped moving -
 // and the receiver's heartbeat beats through either. The beacon's paused flag is

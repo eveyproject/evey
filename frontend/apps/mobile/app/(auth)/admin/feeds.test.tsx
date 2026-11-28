@@ -101,7 +101,7 @@ describe("admin feeds screen (mobile)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "common.feeds.moveUp" })[2]);
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getAllByRole("button", { name: "common.feeds.moveDown" })[i]);
     expect(screen.getByTestId("header")).toBeTruthy();
-    const max = screen.getByLabelText("Éléments max: common.feeds.labels.resume_playback") as HTMLInputElement;
+    const max = screen.getByLabelText("Max Items: common.feeds.labels.resume_playback") as HTMLInputElement;
     fireEvent.change(max, { target: { value: "500" } });
     expect(max.value).toBe("100");
     fireEvent.change(max, { target: { value: "" } });

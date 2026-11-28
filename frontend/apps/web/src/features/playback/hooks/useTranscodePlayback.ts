@@ -90,7 +90,7 @@ interface UseTranscodePlaybackArgs {
   /** Applied audio resync (ms; positive = audio later). Baked into the
    * stream URL - a change re-creates the HLS session with a shifted encode. */
   audioOffsetMs?: number;
-  /** Gapless multi-episode session ("lecture enchaînée", per-series toggle).
+  /** Gapless multi-episode session ("gapless playback", per-series toggle).
    * Baked into the stream URL (?gapless=1) - the server falls back to the
    * normal per-episode master when it can't honour it. */
   gapless?: boolean;

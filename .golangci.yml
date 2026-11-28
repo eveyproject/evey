@@ -43,19 +43,11 @@ linters:
     # cmd/evey/gateway.go, by an explicit nolint: the embedded MarshalOptions
     # there decides the JSON of every API answer and stays spelled out).
     misspell:
-      # Les commentaires de ce dépôt sont en FRANÇAIS, et misspell est un
-      # correcteur anglais : il lit des mots français comme des fautes anglaises
-      # ("démarrage" -> marriage, "présence" -> sense). Reformuler à chaque fois
-      # abîme la prose sans rien corriger, donc on exclut les jetons concernés.
-      # Ajouter ici le jeton EXACT rapporté par le linter, pas le mot entier.
+      # misspell is an English checker: it reads French words in data (e.g. the
+      # TMDB genre names) as English typos. Add the EXACT token the linter
+      # reports, not the whole word.
       ignore-rules:
-        - marrage # démarrage, redémarrage
-        - abandonne
-        - normalis # normalisés, normalisation
-        - journalis # journalisée, journalisation
-        - sence # présence
-        - portait
-        - documentaire # le genre TMDB en français, lu comme une faute de "documentaries"
+        - documentaire # the French TMDB genre, read as a typo of "documentaries"
     # exhaustruct_v5, not exhaustruct: the original was DEPRECATED in
     # golangci-lint 2.13 ("new major version") and will go away. Same checker,
     # same scoping key, renamed.

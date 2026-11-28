@@ -35,8 +35,8 @@ func NewAlbumArtFetcher(client *http.Client) *AlbumArtFetcher {
 	return &AlbumArtFetcher{httpClient: client, endpoint: searchEndpoint}
 }
 
-// SetSearchEndpointForTest redirige la recherche vers un serveur de test.
-// Réservé aux tests : la production doit taper l'API iTunes publique.
+// SetSearchEndpointForTest redirects the search to a test server.
+// Reserved for tests: production must hit the public iTunes API.
 func (f *AlbumArtFetcher) SetSearchEndpointForTest(url string) { f.endpoint = url }
 
 type searchResult struct {
@@ -62,10 +62,10 @@ func (f *AlbumArtFetcher) Fetch(ctx context.Context, artist, album string) ([]by
 	q := url.Values{}
 	q.Set("term", artist+" "+album)
 	q.Set("entity", "album")
-	// Plusieurs résultats, PAS un seul : la recherche plein-texte d'iTunes
-	// classe par popularité, donc le premier hit est très souvent l'album
-	// vedette de l'artiste et non celui demandé. On récupère un lot et on
-	// choisit celui qui correspond vraiment (matchingArtwork).
+	// Several results, NOT just one: iTunes' full-text search ranks by
+	// popularity, so the first hit is very often the artist's headline album
+	// and not the requested one. We fetch a batch and pick the one that really
+	// matches (matchingArtwork).
 	q.Set("limit", "25")
 	q.Set("country", "US")
 	u := f.endpoint + "?" + q.Encode()
@@ -89,9 +89,9 @@ func (f *AlbumArtFetcher) Fetch(ctx context.Context, artist, album string) ([]by
 	}
 	art100, ok := matchingArtwork(sr.Results, artist, album)
 	if !ok {
-		// Aucun résultat ne correspond à l'album demandé. On abandonne au lieu
-		// de servir la pochette d'un AUTRE album : l'appelant retombe alors sur
-		// le placeholder, ce qui est honnête, là où une fausse pochette trompe.
+		// No result matches the requested album. Give up instead of serving the
+		// cover of ANOTHER album: the caller then falls back to the placeholder,
+		// which is honest, where a wrong cover misleads.
 		return nil, "", os.ErrNotExist
 	}
 
@@ -116,11 +116,11 @@ func (f *AlbumArtFetcher) Fetch(ctx context.Context, artist, album string) ([]by
 	return data, "image/jpeg", nil
 }
 
-// matchingArtwork retient le premier résultat dont l'ARTISTE et l'ALBUM
-// correspondent vraiment à la demande, et renvoie ok=false si aucun ne
-// correspond. Sans ce filtre, iTunes servait l'album vedette de l'artiste dès
-// que le titre demandé n'était pas indexé : "Neon Harbor From Nowhere" renvoie
-// "Mixed Signals (Deluxe Edition)" en premier résultat.
+// matchingArtwork keeps the first result whose ARTIST and ALBUM really match
+// the request, and returns ok=false if none does. Without this filter, iTunes
+// served the artist's headline album whenever the requested title was not
+// indexed: "Neon Harbor From Nowhere" returns "Mixed Signals (Deluxe Edition)"
+// as the first result.
 func matchingArtwork(results []searchResult, artist, album string) (string, bool) {
 	for _, r := range results {
 		if r.ArtworkURL100 == "" {

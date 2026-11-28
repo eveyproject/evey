@@ -134,9 +134,8 @@ export function medianOf(xs: readonly number[]): number {
 // seamless; waking it while the picture is still frozen plays those sources
 // until the next tick suspends it again. The engine's gesture unlock listens
 // on the window for its whole life, so every click anywhere in the page did
-// exactly that: a tenth of a second of sound per click while paused ("le son
-// se lance quelques millièmes de seconde à chaque clic" - browsing the
-// settings panel on a paused film). Only a running picture may bring the
+// exactly that: a tenth of a second of sound per click while paused (seen while
+// browsing the settings panel on a paused film). Only a running picture may bring the
 // audio back.
 export function mayResumeAudioContext(o: { state: AudioContextState | string; armed: boolean; videoPaused: boolean }): boolean {
   return o.state === "suspended" && o.armed && !o.videoPaused;

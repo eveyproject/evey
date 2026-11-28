@@ -20,7 +20,7 @@ interface CollapsibleCardProps {
 
 // CollapsibleCard wraps any settings section in a uniform expandable card.
 // Used in server-config to keep the page short by default - only the
-// first card (Paramètres du serveur) stays always-open, the rest collapse.
+// first card (Server settings) stays always-open, the rest collapse.
 export function CollapsibleCard({
   title,
   subtitle,

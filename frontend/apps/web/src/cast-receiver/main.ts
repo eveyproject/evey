@@ -289,9 +289,9 @@ function applyAdminCommand(cmd: string): void {
   }
 }
 
-// Frames perdues par le decodeur de la box, d'un battement a l'autre. Le
-// 2026-08-23 un cast a gele a tampon PLEIN : toutes les mesures serveur
-// exoneraient la livraison, celle-ci manquait.
+// Frames dropped by the box's decoder, from one beat to the next. A cast once
+// froze with a FULL buffer: every server-side measure cleared the delivery,
+// this one was missing.
 const frameDrops = createFrameDropTracker();
 
 const aliveHeartbeat = createAliveHeartbeat(() => {
@@ -378,11 +378,11 @@ function startStarvationWatch(): void {
     }
     const q = decoderFrames.sample(findMediaElement());
     if (decoder.sample(state, q.droppedDelta, q.totalDelta)) {
-      // Not a bandwidth message: the bytes were all there. Saying "débit
-      // insuffisant" to someone whose link is fine sends them debugging the
+      // Not a bandwidth message: the bytes were all there. Saying
+      // "insufficient bandwidth" to someone whose link is fine sends them debugging the
       // wrong thing.
       engageFloor(pos, `decoder-distress drop=${q.droppedDelta}/${q.totalDelta}`,
-        "Lecture saccadée - passage en qualité réduite");
+        "Choppy playback - switching to reduced quality");
     }
   }, 5_000);
 }
@@ -391,7 +391,7 @@ function startStarvationWatch(): void {
 const MAX_FLOOR_RELOADS = 1;
 let floorReloads = 0;
 
-function engageFloor(posSec: number, reason = "starvation", notice = "Débit insuffisant - passage en qualité réduite"): void {
+function engageFloor(posSec: number, reason = "starvation", notice = "Insufficient bandwidth - switching to reduced quality"): void {
   const plan = planFloorRescue(currentUrl, floorReloads, MAX_FLOOR_RELOADS);
   if (!plan) return; // not a URL we own
   if (plan.kind === "exhausted") {
@@ -419,7 +419,7 @@ function engageFloor(posSec: number, reason = "starvation", notice = "Débit ins
   request.media.hlsVideoSegmentFormat = cast.framework.messages.HlsVideoSegmentFormat.FMP4;
   request.currentTime = posSec;
   request.autoplay = true;
-  playerManager.load(request).catch((e: unknown) => showDebug(`qualité réduite impossible: ${String(e)}`));
+  playerManager.load(request).catch((e: unknown) => showDebug(`reduced quality failed: ${String(e)}`));
 }
 
 // --- Next-episode auto-advance (logic in castNext.ts) ---------------------
@@ -809,7 +809,7 @@ async function startWasmEngine(): Promise<void> {
     ]);
     if (gen !== loadGen) return; // another LOAD happened in the meantime
     if (!video) {
-      fallbackToMuxedAudio("video element introuvable");
+      fallbackToMuxedAudio("video element not found");
       return;
     }
     const audioUri = extractAudioURI(masterText);
@@ -1036,7 +1036,7 @@ playerManager.addEventListener(cast.framework.events.EventType.ERROR, (event: an
   } catch { /* the screen stays the channel: never throw here */ }
   const mode = wasmRequested ? "wasm" : "aac";
   const host = (() => { try { return new URL(currentUrl).host; } catch { return "?"; } })();
-  showDebug(`Erreur lecture code=${code} mode=${mode} src=${host} ${extra}`);
+  showDebug(`Playback error code=${code} mode=${mode} src=${host} ${extra}`);
   reportEvent("cast_receiver_error", `code=${code} mode=${mode} ${extra}`, true);
   // On the AAC path the wasm fallback has nothing to offer; a refused 5.1
   // layout does. The wasm path keeps its own fallback (fallbackToMuxedAudio).
@@ -1048,7 +1048,7 @@ playerManager.addEventListener(cast.framework.events.EventType.ERROR, (event: an
 // the invisible TV-side death being chased.
 playerManager.addEventListener(cast.framework.events.EventType.MEDIA_FINISHED, (event: any) => {
   const reason = event?.endedReason ?? "?";
-  aliveHeartbeat.stop(); // plus rien ne joue : le battement mentirait
+  aliveHeartbeat.stop(); // nothing is playing anymore: the beat would lie
   stopStarvationWatch();
   stopBufferTrim();
   stopNextWatch();
@@ -1097,10 +1097,10 @@ context.addEventListener(cast.framework.system.EventType.SHUTDOWN, () => {
   destroyEngine();
 });
 
-// Dernier filet : la plateforme peut demonter la page sans passer par SHUTDOWN
-// (c'est l'hypothese qui reste pour la mort invisible du 07-28). pagehide est
-// l'evenement que les agents garantissent encore utilisable pour un
-// sendBeacon, la ou unload ne l'est plus.
+// Last safety net: the platform may tear the page down without going through
+// SHUTDOWN (the remaining hypothesis for the invisible death). pagehide is the
+// event user agents still guarantee as usable for a sendBeacon, where unload
+// no longer is.
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     aliveHeartbeat.stop();

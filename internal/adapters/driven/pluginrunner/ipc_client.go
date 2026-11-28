@@ -17,12 +17,12 @@ import (
 )
 
 const (
-	// Plafond d'attente du bind du socket plugin. Généreux VOLONTAIREMENT :
-	// l'attente est coupée dès que le process meurt (waitForSocket surveille
-	// procDone), donc le plafond ne joue que pour un process bien vivant mais
-	// lent à démarrer. À 10 s, un node lancé pendant le scan de boot +
-	// le backfill keyframe et déprioritisé (nice 10) expirait avant son bind,
-	// et le plugin était parqué en Error alors qu'il tournait (prod 07-22).
+	// Ceiling on waiting for the plugin socket to bind. Generous ON PURPOSE:
+	// the wait is cut as soon as the process dies (waitForSocket watches
+	// procDone), so the ceiling only matters for a process that is alive but
+	// slow to start. At 10 s, a node launched during the boot scan + the
+	// keyframe backfill and deprioritised (nice 10) expired before its bind,
+	// and the plugin was parked in Error although it was running.
 	ipcConnectTimeout = 90 * time.Second
 	ipcCallTimeout    = 5 * time.Second
 	sockPollInterval  = 100 * time.Millisecond
@@ -33,10 +33,10 @@ type ipcClient struct {
 	plugin pluginv1.PluginServiceClient
 }
 
-// newIPCClient attend le bind du socket puis ouvre la connexion gRPC. procDone
-// est le canal fermé quand le process du plugin meurt : il permet d'arrêter
-// l'attente tout de suite au lieu de brûler le plafond sur un process disparu
-// (passer nil = pas de surveillance, utilisé par les tests).
+// newIPCClient waits for the socket to bind then opens the gRPC connection.
+// procDone is the channel closed when the plugin process dies: it stops the
+// wait right away instead of burning the ceiling on a vanished process (pass
+// nil = no watching, used by tests).
 //
 // pluginPID is the process that must be listening on the socket (the plugin
 // itself, bwrap's sandboxed child under bubblewrap): every connection checks
@@ -160,11 +160,11 @@ func (c *ipcClient) Close() error {
 	return nil
 }
 
-// waitForSocket sonde le socket jusqu'à ce qu'un dial aboutisse. Deux sorties
-// d'échec, à ne pas confondre côté admin : le process est mort avant de binder
-// (cause réelle, son code de sortie et son stdout sont exploitables), ou il est
-// toujours vivant et n'a pas bindé dans le plafond (bien plus rare depuis que le
-// plafond est large - cf ipcConnectTimeout).
+// waitForSocket probes the socket until a dial succeeds. Two failure exits,
+// not to be confused on the admin side: the process died before binding (the
+// real cause, its exit code and stdout are usable), or it is still alive and
+// did not bind within the ceiling (much rarer since the ceiling is wide - see
+// ipcConnectTimeout).
 func waitForSocket(ctx context.Context, sockPath string, procDone <-chan struct{}, pluginPID int) error {
 	dir := filepath.Dir(sockPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -179,8 +179,8 @@ func waitForSocket(ctx context.Context, sockPath string, procDone <-chan struct{
 		case <-ctx.Done():
 			return fmt.Errorf("timeout waiting for socket %s", sockPath)
 		case <-procDone:
-			// Un dernier essai : le process peut avoir bindé puis rendu l'âme
-			// entre deux tics, et dans ce cas le socket est exploitable.
+			// One last try: the process may have bound then given up the ghost
+			// between two ticks, in which case the socket is usable.
 			if conn, err := dialPluginSockTimeout(sockPath, pluginPID); err == nil {
 				conn.Close()
 				return nil

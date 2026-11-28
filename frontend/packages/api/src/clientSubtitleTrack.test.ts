@@ -77,20 +77,20 @@ describe("burnInSubtitleIndex", () => {
   });
 });
 
-// Depuis que le PGS est décodé côté serveur et dessiné par le lecteur, il n'est
-// plus une incrustation : il doit être rendu par l'overlay et ne JAMAIS partir
-// dans ?subtitleTrack=, qui est ce qui transformait un remux 4K en transcodage.
-// Le VobSub, lui, n'a pas de décodeur chez nous et reste une incrustation.
-describe("répartition depuis que le PGS est dessiné par le client", () => {
+// Since PGS is decoded server-side and drawn by the player, it is no longer a
+// burn-in: it must be rendered by the overlay and NEVER go out in
+// ?subtitleTrack=, which is what turned a 4K remux into a transcode. VobSub,
+// for its part, has no decoder on our side and stays a burn-in.
+describe("split since PGS is drawn by the client", () => {
   const PGS = [{ index: 2, trackIndex: 0, burnIn: false }]; // isBurnInSubtitle(pgs) === false
   const VOBSUB = [{ index: 2, trackIndex: 0, burnIn: true }];
 
-  it("le PGS va au client et pas au serveur", () => {
+  it("PGS goes to the client and not to the server", () => {
     expect(clientSubtitleTrack(2, PGS)).toBe(0);
     expect(burnInSubtitleIndex(2, PGS)).toBeUndefined();
   });
 
-  it("le VobSub reste une incrustation serveur", () => {
+  it("VobSub stays a server burn-in", () => {
     expect(clientSubtitleTrack(2, VOBSUB)).toBeNull();
     expect(burnInSubtitleIndex(2, VOBSUB)).toBe(2);
   });

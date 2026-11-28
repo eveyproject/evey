@@ -662,10 +662,10 @@ describe("pickPlayOnFallback (NAT-proof cast fallback)", () => {
 });
 
 describe("pickTranscodeAudioSwitchPath (audio switch = client-side rendition select)", () => {
-  // Le master transcode expose TOUTES les pistes audio en renditions : changer
-  // de piste = hls.audioTrack, instantané, découplé du flag DEFAULT (le restart
-  // de session rejouait l'ancienne piste tant que le serveur marquait la 1re
-  // rendition DEFAULT=YES - « je reste en français »).
+  // The transcode master exposes ALL audio tracks as renditions: switching
+  // track = hls.audioTrack, instant, decoupled from the DEFAULT flag (the
+  // session restart replayed the old track as long as the server marked the
+  // 1st rendition DEFAULT=YES - "I stay in French").
   const base = {
     hasHls: true,
     wasmActiveNow: false,

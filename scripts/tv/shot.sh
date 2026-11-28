@@ -5,16 +5,16 @@
 # only option and it is heavy to move around. The emulator itself can scale,
 # which needs nothing installed.
 #
-# Usage: tv-shot [nom]   → écrit dans /tmp/evey-tv/<nom>.png
+# Usage: tv-shot [name]   → writes to /tmp/evey-tv/<name>.png
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-device_ready || die "aucun device attaché" "make tv-up"
+device_ready || die "no device attached" "make tv-up"
 OUT_DIR="${EVEY_TV_SHOTS:-${TMPDIR:-/tmp}/evey-tv}"
 mkdir -p "$OUT_DIR"
 NAME="${1:-shot-$(date +%H%M%S)}"
 OUT="$OUT_DIR/$NAME.png"
 
 adb_ exec-out screencap -p > "$OUT"
-[[ -s "$OUT" ]] || die "capture vide" "l'écran est peut-être protégé (DRM)"
+[[ -s "$OUT" ]] || die "empty capture" "the screen may be protected (DRM)"
 printf '%s\n' "$OUT"

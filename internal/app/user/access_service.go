@@ -304,10 +304,10 @@ func (s *AccessService) RevokeAPIKey(ctx context.Context, keyID string) error {
 	return nil
 }
 
-// Les identifiants sont TYPÉS. C'était `(userID, libraryID string)` : deux
-// chaînes voisines dans LE contrôle d'accès aux bibliothèques, appelé par 11
-// handlers, donc les intervertir compilait sans un mot. Un contrôle d'accès
-// inversé autorise en silence au lieu de refuser bruyamment.
+// The identifiers are TYPED. It used to be `(userID, libraryID string)`: two
+// adjacent strings in THE library access check, called by 11 handlers, so
+// swapping them compiled without a word. A swapped access check silently
+// allows instead of loudly refusing.
 func (s *AccessService) HasLibraryAccess(ctx context.Context, userID shared.UserID, libraryID shared.LibraryID) (bool, error) {
 	ctx, span := tracing.StartSpan(ctx, "app.user.HasLibraryAccess")
 	defer span.End()

@@ -917,12 +917,12 @@ func TestLineFit_LineNarrowsATranscodedPlanToTheRungItCarries(t *testing.T) {
 	assert.NotContains(t, master, fmt.Sprintf("stream_%d.m3u8", len(natural.Profiles)-1), "the rung the line cannot feed is not offered")
 }
 
-// Incident cast du 2026-08-23 : le cast a gele a tampon PLEIN sur un flux
-// copie de 6,87 Mbps, et l'analyse a conclu que "la box n'a nulle part ou
-// retomber". C'est vrai du MASTER (copyFallbackVariant renvoie nil pour tout
-// recepteur cast, cf. TestBuildHybridMaster_FallbackRung_SkippedForCast) mais
-// FAUX du serveur : la sortie de secours ?abr=floor existe et repond a un
-// jeton cast comme a n'importe quel autre.
+// Cast incident: the cast froze with a FULL buffer on a 6.87 Mbps copy
+// stream, and the analysis concluded that "the box has nowhere to fall back
+// to". True of the MASTER (copyFallbackVariant returns nil for any cast
+// receiver, see TestBuildHybridMaster_FallbackRung_SkippedForCast) but FALSE
+// of the server: the ?abr=floor escape hatch exists and answers a cast token
+// like any other.
 func TestLineFit_FloorStaysAvailableToACastReceiver(t *testing.T) {
 	h := lineHandler(t)
 	item := lineItem(t, 6_870_000)
@@ -933,10 +933,10 @@ func TestLineFit_FloorStaysAvailableToACastReceiver(t *testing.T) {
 		&shared.StreamToken{UserID: "u1", ProfileID: "p1", MediaItemID: "m1", Scope: shared.ScopeStream, Cast: true}))
 
 	rp := planFor(t, h, req, item, streams)
-	require.True(t, rp.Plan.Fit.Single, "un recepteur cast doit obtenir le barreau de survie quand il le demande")
+	require.True(t, rp.Plan.Fit.Single, "a cast receiver must get the survival rung when it asks for it")
 	master := masterOf(t, h, req, item, streams, rp)
 	assert.Equal(t, 1, strings.Count(master, "#EXT-X-STREAM-INF"))
-	assert.NotContains(t, master, "od_playlist.m3u8", "le barreau copie ne doit pas etre offert en mode survie")
+	assert.NotContains(t, master, "od_playlist.m3u8", "the copy rung must not be offered in survival mode")
 	assert.Contains(t, master, "vd=transcode")
 }
 

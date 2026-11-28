@@ -22,8 +22,8 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // Deux pages : l'app SPA et le Web Receiver Cast custom (chargé par le
-      // Chromecast à /cast-receiver.html, déclaré dans la Google Cast Console).
+      // Two pages: the SPA app and the custom Cast Web Receiver (loaded by the
+      // Chromecast at /cast-receiver.html, declared in the Google Cast Console).
       input: {
         main: resolve(__dirname, "index.html"),
         castReceiver: resolve(__dirname, "cast-receiver.html"),

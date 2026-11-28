@@ -1,13 +1,12 @@
-// Package titlematch compare des noms d'artiste et de titres d'album venant de
-// sources différentes (tags des fichiers, iTunes, MusicBrainz).
+// Package titlematch compares artist names and album titles coming from
+// different sources (file tags, iTunes, MusicBrainz).
 //
-// Existe pour une raison précise : un fetcher d'artwork qui ne vérifie pas que
-// le résultat correspond à ce qu'il a demandé sert la pochette d'un autre album.
-// C'est arrivé en prod (2026-07-25) - la recherche plein-texte d'iTunes retombe
-// sur l'album le plus populaire de l'artiste quand le titre demandé n'est pas
-// indexé, et deux albums Neon Harbor se sont retrouvés avec la pochette de
-// Mixed Signals. La comparaison doit donc être stricte sur le fond et tolérante
-// sur la forme.
+// It exists for a precise reason: an artwork fetcher that does not check that
+// the result matches what it asked for serves the cover of another album. It
+// happened in prod - iTunes' full-text search falls back to the artist's most
+// popular album when the requested title is not indexed, and two Neon Harbor
+// albums ended up with the cover of Mixed Signals. The comparison must
+// therefore be strict on substance and tolerant on form.
 package titlematch
 
 import (
@@ -15,12 +14,12 @@ import (
 	"unicode"
 )
 
-// Equivalent dit si deux libellés désignent la même chose. Accepte l'égalité
-// après normalisation, ou l'inclusion d'un titre dans l'autre sur une frontière
-// de mot - de quoi absorber les suffixes d'édition présents d'un seul côté
-// ("Song Of The Valley" vs "Song Of The Valley (Remastered 2025)"), sans
-// jamais rapprocher deux titres réellement différents ("From Nowhere" et "Hybrid
-// Theory" ne se contiennent pas).
+// Equivalent says whether two labels designate the same thing. It accepts
+// equality after normalisation, or one title contained in the other on a word
+// boundary - enough to absorb edition suffixes present on one side only
+// ("Song Of The Valley" vs "Song Of The Valley (Remastered 2025)"), without
+// ever bringing together two truly different titles ("From Nowhere" and
+// "Hybrid Theory" do not contain each other).
 func Equivalent(a, b string) bool {
 	na, nb := Normalize(a), Normalize(b)
 	if na == "" || nb == "" {
@@ -41,8 +40,8 @@ func SameName(a, b string) bool {
 	return na != "" && na == nb
 }
 
-// Normalize réduit un libellé à une forme comparable : minuscules, accents
-// repliés, ponctuation transformée en séparateur de mot, espaces normalisés.
+// Normalize reduces a label to a comparable form: lowercase, accents folded,
+// punctuation turned into a word separator, whitespace normalised.
 func Normalize(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -62,9 +61,9 @@ func Normalize(s string) string {
 	return strings.TrimSpace(b.String())
 }
 
-// Table explicite plutôt qu'un calcul d'index : les caractères accentués font
-// plusieurs octets en UTF-8, donc parcourir en parallèle une chaîne "avec
-// accents" et une chaîne "sans accents" est faux dès le premier caractère.
+// Explicit table rather than an index computation: accented characters take
+// several bytes in UTF-8, so walking a "with accents" string and a "without
+// accents" string in parallel is wrong from the first character.
 var accentFolds = map[rune]rune{
 	'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'æ': 'a',
 	'ç': 'c',
