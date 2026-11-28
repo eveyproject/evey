@@ -1697,7 +1697,7 @@ func hybridReq(query string) *http.Request {
 
 func mediaLine(t *testing.T, master, name string) string {
 	t.Helper()
-	for _, ln := range strings.Split(master, "\n") {
+	for ln := range strings.SplitSeq(master, "\n") {
 		if strings.HasPrefix(ln, "#EXT-X-MEDIA:TYPE=AUDIO") && strings.Contains(ln, `NAME="`+name+`"`) {
 			return ln
 		}
