@@ -329,10 +329,27 @@ type AudioRendition struct {
 	// Profile is the copied source track's profile as the prober reports it
 	// ("LC", "HE-AAC", "HE-AACv2"); "" for a re-encode (AAC-LC) or unknown.
 	Profile string
+	// URI is the playlist of a rendition another engine serves (the packager's
+	// own audio playlist in the hybrid master); "" is Evey's audio_<track>.m3u8.
+	URI string
+	// FileTrackID is the number the file gives the track, published on a
+	// rendition with a URI of its own (X-MKVGO-TRACK): its name no longer says
+	// which track it carries. 0 = not published.
+	FileTrackID int
+	// CodecString is the RFC 6381 string read off the init the rendition is
+	// served with, when its engine names one; "" derives it from Codec and
+	// Profile.
+	CodecString string
 }
 
-// codecAttr is the rendition's codecs attribute (see renditionCodecAttr).
-func (r AudioRendition) codecAttr() string { return renditionCodecAttr(r.Codec, r.Profile) }
+// codecAttr is the rendition's codecs attribute: the string its engine read
+// in the init, else the derived one (see renditionCodecAttr).
+func (r AudioRendition) codecAttr() string {
+	if r.CodecString != "" {
+		return r.CodecString
+	}
+	return renditionCodecAttr(r.Codec, r.Profile)
+}
 
 // SubtitleRendition is one text subtitle track served as segmented WebVTT.
 // TrackIdx is the subtitle-relative ordinal (0-based among the source's
@@ -498,9 +515,16 @@ func (g *ManifestGenerator) Master(in ManifestInput) (string, error) {
 			if r.LanguageCode != "" {
 				lang = fmt.Sprintf(`,LANGUAGE=%q`, hlsAttrSafe(r.LanguageCode))
 			}
+			uri, fileTrack := fmt.Sprintf("audio_%d.m3u8", r.SourceTrackIdx), ""
+			if r.URI != "" {
+				uri = r.URI
+				if r.FileTrackID > 0 {
+					fileTrack = fmt.Sprintf(`,X-MKVGO-TRACK="%d"`, r.FileTrackID)
+				}
+			}
 			fmt.Fprintf(&b,
-				"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=%q,NAME=%q,DEFAULT=%s,AUTOSELECT=%s%s,URI=\"audio_%d.m3u8%s\"\n",
-				audioGroup, name, def, autoSel, lang, r.SourceTrackIdx, suffix,
+				"#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=%q,NAME=%q,DEFAULT=%s,AUTOSELECT=%s%s%s,URI=\"%s%s\"\n",
+				audioGroup, name, def, autoSel, lang, fileTrack, uri, suffix,
 			)
 		}
 	}
