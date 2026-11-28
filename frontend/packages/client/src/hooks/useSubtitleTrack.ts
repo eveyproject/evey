@@ -86,14 +86,14 @@ async function fetchText(url: string): Promise<string | null> {
 
 // gone: the server refused the URL for good (410). A segment answers so when
 // its playlist was cut on another grid than the plan's (the file replaced, or
-// packaged otherwise since): the playlist is to be read again.
+// packaged otherwise since): the playlist is to be read again. The fetcher
+// throws on a refusal, with the status on the error.
 async function fetchSegment(url: string): Promise<{ vtt: string | null; gone: boolean }> {
   try {
     const res = await eveyFetchRaw({ url, method: "GET" });
-    if (res.status === 410) return { vtt: null, gone: true };
-    return { vtt: res.ok ? await res.text() : null, gone: false };
-  } catch {
-    return { vtt: null, gone: false };
+    return { vtt: res.ok ? await res.text() : null, gone: res.status === 410 };
+  } catch (err) {
+    return { vtt: null, gone: (err as { httpStatus?: number } | null)?.httpStatus === 410 };
   }
 }
 

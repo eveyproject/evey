@@ -18,7 +18,8 @@ vi.mock("@evey/api", async (importOriginal) => {
     ...actual,
     eveyFetchRaw: vi.fn(async ({ url }: { url: string }) => {
       requested.push(url);
-      if (gone.has(url)) return new Response("gone", { status: 410 });
+      // As the real fetcher does with a refusal: it throws, the status on the error.
+      if (gone.has(url)) throw Object.assign(new Error("gone"), { httpStatus: 410 });
       const body = routes[url];
       if (body === undefined) return new Response("not found", { status: 404 });
       return new Response(body, { status: 200 });
