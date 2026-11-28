@@ -88,7 +88,7 @@ func (h *hlsVODServe) servePackagerMaster(w http.ResponseWriter, r *http.Request
 		return false, fallbackPackagerUnbuildable
 	}
 
-	if rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo {
+	if rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo && !rp.Plan.Delivery.AudioPerTrack {
 		// Full packager presentation (video + audio + subtitles). When the plan
 		// trimmed the audio to the SELECTED track, buildPlan packaged that one
 		// track, so what we serve holds exactly the tracks the packager carries.
@@ -97,12 +97,13 @@ func (h *hlsVODServe) servePackagerMaster(w http.ResponseWriter, r *http.Request
 		return true, ""
 	}
 
-	// Hybrid: video from the packager, audio re-encoded by Evey's rendition
-	// pipeline - the plan chose it knowing the pipeline is wired.
+	// Hybrid: video from the packager, each audio track on its own engine -
+	// the packager for a track it carries verbatim, Evey's rendition pipeline
+	// for the others. The plan chose it knowing the pipeline is wired.
 	if h.audio == nil {
 		return false, fallbackHybridUnwired
 	}
-	master, err := h.buildHybridMaster(r, mediaID, item, streams, rp, plan)
+	master, selectedAudio, err := h.buildHybridMaster(r, mediaID, item, streams, rp, plan)
 	if err != nil {
 		slog.WarnContext(r.Context(), "hls-vod: hybrid on-demand master failed, the ffmpeg path serves this plan",
 			slog.String("media_id", mediaID), slog.Any("err", err))
@@ -118,7 +119,14 @@ func (h *hlsVODServe) servePackagerMaster(w http.ResponseWriter, r *http.Request
 	// from the logs (the copy fallback rung logs its own outcome just before).
 	slog.Info("hls-vod: hybrid on-demand master served",
 		slog.String("media_id", mediaID))
-	h.checkDelivery(r, mediaID, rp, apptranscoding.DeliveryPath{VideoCopy: true, VideoEngine: apptranscoding.EngineMkvgo, AudioEngine: apptranscoding.EngineFFmpeg}, "")
+	// The selected track the plan put on the packager and the packager's plan
+	// does not publish (a track it dropped at build) is a runtime outcome: its
+	// rendition is ffmpeg's, counted and logged, the plan untouched.
+	audioFallback := ""
+	if rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo && selectedAudio != apptranscoding.EngineMkvgo {
+		audioFallback = fallbackPackagerAudioUnpublished
+	}
+	h.checkDelivery(r, mediaID, rp, apptranscoding.DeliveryPath{VideoCopy: true, VideoEngine: apptranscoding.EngineMkvgo, AudioEngine: selectedAudio}, audioFallback)
 	return true, ""
 }
 
@@ -131,7 +139,13 @@ const (
 	fallbackPackagerUnwired     = "packager_unwired"
 	fallbackHybridUnwired       = "hybrid_unwired"
 	fallbackHybridMasterFailed  = "hybrid_master_failed"
-	fallbackWasmMasterFailed    = "wasm_master_failed"
+	// The packager's plan publishes no rendition for the selected audio track
+	// the strategy put on it: ffmpeg's rendition carries the track.
+	fallbackPackagerAudioUnpublished = "packager_audio_unpublished"
+	// The hybrid DASH manifest composes ffmpeg's renditions only: the
+	// packager's audio playlists are HLS.
+	fallbackDashAudioOnFFmpeg = "dash_audio_ffmpeg"
+	fallbackWasmMasterFailed  = "wasm_master_failed"
 )
 
 // planSubtitleRenditions is the packager's segmented-WebVTT renditions for
@@ -160,11 +174,20 @@ func (h *hlsVODServe) planSubtitleRenditions(r *http.Request, mediaID string, it
 // token, and query suffix match exactly what the audio handlers reconstruct,
 // off the plan the master already resolved; serving binds this token to that
 // plan's hash (resolvePlan's side of probePlan).
-func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan, plan apptranscoding.OnDemandPlan) (string, error) {
+//
+// selectedAudio is the engine the SELECTED track's rendition was listed on,
+// what checkDelivery holds against the plan.
+func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan, plan apptranscoding.OnDemandPlan) (master string, selectedAudio apptranscoding.Engine, err error) {
 	h.reclaimSupersededHash(r, mediaID, rp)
 	in, err := h.buildManifestInputWith(r, mediaID, item, streams, rp)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	selectedAudio = apptranscoding.EngineFFmpeg
+	if rp.Plan.Delivery.AudioPerTrack {
+		if h.packagerAudioRenditions(r, mediaID, item, streams, plan, in.AudioRenditions, rp.AudioTrack) {
+			selectedAudio = apptranscoding.EngineMkvgo
+		}
 	}
 	in.CopyVideoCodec = planHEVCCodec(plan, in.CopyVideoCodec)
 	dims := sourceDimsOf(streams)
@@ -184,7 +207,8 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 	if fb := h.copyFallbackVariant(r, mediaID, item, streams, videoKbps+domaintranscoding.AudioRenditionBaseKbps); fb != nil {
 		in.FallbackVariants = []apptranscoding.FallbackVariant{*fb}
 	}
-	return h.manifestGen.Master(in)
+	master, err = h.manifestGen.Master(in)
+	return master, selectedAudio, err
 }
 
 // planHEVCCodec is the codec string an HEVC copy variant announces: the one
@@ -1280,5 +1304,11 @@ func (h *hlsVODServe) serveHybridMPD(w http.ResponseWriter, r *http.Request, med
 	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write([]byte(mpd))
 	slog.InfoContext(r.Context(), "hls-vod: hybrid dash manifest served", slog.String("media_id", mediaID))
-	h.checkDelivery(r, mediaID, rp, apptranscoding.DeliveryPath{VideoCopy: true, VideoEngine: apptranscoding.EngineMkvgo, AudioEngine: apptranscoding.EngineFFmpeg}, "")
+	// The DASH manifest lists ffmpeg's rendition for every track: a selected
+	// track the plan put on the packager is served by ffmpeg here, declared.
+	audioFallback := ""
+	if rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo {
+		audioFallback = fallbackDashAudioOnFFmpeg
+	}
+	h.checkDelivery(r, mediaID, rp, apptranscoding.DeliveryPath{VideoCopy: true, VideoEngine: apptranscoding.EngineMkvgo, AudioEngine: apptranscoding.EngineFFmpeg}, audioFallback)
 }

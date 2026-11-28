@@ -139,7 +139,7 @@ func (h *hlsVODServe) episodeConcatEligible(r *http.Request, item *domainlibrary
 	// Every episode of the chain must be the packager's whole presentation
 	// (video and every audio track carried verbatim): a projection of its plan.
 	d := rp.Plan.Delivery
-	return d.Video == apptranscoding.EngineMkvgo && d.Audio == apptranscoding.EngineMkvgo && !d.AudioTrimmed
+	return d.Video == apptranscoding.EngineMkvgo && d.Audio == apptranscoding.EngineMkvgo && !d.AudioTrimmed && !d.AudioPerTrack
 }
 
 // resolveEpisodeChain walks NextEpisodeOf from start, keeping only episodes

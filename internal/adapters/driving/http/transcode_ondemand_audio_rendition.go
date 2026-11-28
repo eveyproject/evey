@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -192,4 +194,69 @@ func planAudioRenditionsOf(ctx context.Context, plan apptranscoding.OnDemandPlan
 		return nil
 	}
 	return parsePlanAudioRenditions(string(data))
+}
+
+// planRenditionOfTrack is the plan's rendition of the track the file numbers
+// fileTrackID, by the number the packager publishes on it and nothing else:
+// a name or a position is evidence enough to NAME a rendition, not to hand a
+// track to another engine.
+func planRenditionOfTrack(rends []planAudioRendition, fileTrackID int) (uri string, ok bool) {
+	if fileTrackID <= 0 {
+		return "", false
+	}
+	for _, r := range rends {
+		if r.track != fileTrackID {
+			continue
+		}
+		name, _, _ := strings.Cut(r.uri, "?")
+		return name, name != ""
+	}
+	return "", false
+}
+
+// packagerAudioRenditions moves onto the packager every rendition of a hybrid
+// master it can serve verbatim, track by track, in place: the rendition then
+// names the plan's own audio playlist, the file's track number and the codec
+// string the plan read in the init it serves. A track goes over when the
+// decision judged ON THAT TRACK copies it for this client with no filter on
+// the samples (PackagerAudioEligible, no resync offset), and the plan
+// publishes it under a codec string; every other rendition stays ffmpeg's,
+// copied or re-encoded as before. Reports whether the selected track went.
+func (h *hlsVODServe) packagerAudioRenditions(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, plan apptranscoding.OnDemandPlan, rends []apptranscoding.AudioRendition, selected int) (selectedOnPackager bool) {
+	codecs, ok := plan.(apptranscoding.OnDemandAudioCodecs)
+	if !ok || len(rends) == 0 || audioOffsetMsQuery(r) != 0 {
+		return false
+	}
+	published := planAudioRenditionsOf(r.Context(), plan)
+	if len(published) == 0 {
+		return false
+	}
+	normalize := h.audioNormalizeGetter != nil && h.audioNormalizeGetter(r.Context())
+	client := parseClientCapabilities(r, hdrQuerySupported(r))
+	for i := range rends {
+		ar := &rends[i]
+		src := audioStreamAt(streams, ar.SourceTrackIdx)
+		if src == nil || src.SourceTrackID == nil {
+			continue
+		}
+		decision := h.decisionForTrack(r.Context(), item, streams, r, ar.SourceTrackIdx)
+		if !apptranscoding.PackagerAudioEligible(decision, normalize, src.Codec, client) {
+			continue
+		}
+		uri, found := planRenditionOfTrack(published, *src.SourceTrackID)
+		codec := codecs.AudioCodec(*src.SourceTrackID)
+		if !found || codec == "" {
+			slog.InfoContext(r.Context(), "hls-vod: the packager's plan does not publish an audio track it could carry, ffmpeg's rendition serves it",
+				slog.String("media_id", mediaID), slog.Int("audio_track", ar.SourceTrackIdx),
+				slog.String("codec", src.Codec), slog.Bool("published", found))
+			continue
+		}
+		ar.URI, ar.FileTrackID, ar.CodecString = uri, *src.SourceTrackID, codec
+		ar.Codec, ar.Profile = strings.ToLower(src.Codec), src.Profile
+		ar.SampleRate, ar.Channels, ar.BitrateKbps = renditionShape(src, ar.Codec, 0)
+		if ar.SourceTrackIdx == selected {
+			selectedOnPackager = true
+		}
+	}
+	return selectedOnPackager
 }

@@ -164,3 +164,27 @@ func TestMaster_MP3PassthroughCodec(t *testing.T) {
 	assert.Contains(t, out, `CODECS="avc1.640029,mp4a.6B"`)
 	assert.NotContains(t, out, "mp4a.40.2", "no stale AAC claim over MP3 bytes")
 }
+
+// A rendition another engine serves is listed under that engine's playlist,
+// with the file's track number (its name no longer says which track it is)
+// and the codec string read in its init; the others keep Evey's playlist.
+func TestMaster_RenditionOnAnotherEngineKeepsItsPlaylistAndCodecString(t *testing.T) {
+	in := ManifestInput{
+		MediaID:        "m1",
+		DurationSec:    100,
+		StreamToken:    "tok",
+		CopyVideoCodec: "avc1.640028",
+		Profiles:       []transcoding.HLSProfile{{Name: "od-copy", Width: 1920, Height: 1080, VideoBitrate: 8000, AudioBitrate: 192, Copy: true}},
+		AudioTrack:     0,
+		AudioRenditions: []AudioRendition{
+			{SourceTrackIdx: 0, Name: "VF", LanguageCode: "fre", Codec: "aac", URI: "od_audio1.m3u8", FileTrackID: 2, CodecString: "mp4a.40.5"},
+			{SourceTrackIdx: 1, Name: "VO", LanguageCode: "eng", Codec: "aac"},
+		},
+		VideoPlaylistURI: "od_playlist.m3u8",
+	}
+	out, err := NewManifestGenerator().Master(in)
+	require.NoError(t, err)
+	assert.Regexp(t, `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="VF",DEFAULT=YES,AUTOSELECT=YES,LANGUAGE="fre",X-MKVGO-TRACK="2",URI="od_audio1\.m3u8\?[^"]*token=tok`, out)
+	assert.Regexp(t, `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="VO",DEFAULT=NO,AUTOSELECT=YES,LANGUAGE="eng",URI="audio_1\.m3u8\?`, out)
+	assert.Contains(t, out, `CODECS="avc1.640028,mp4a.40.5,mp4a.40.2"`, "the codecs list names the string of each engine's init")
+}

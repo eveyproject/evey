@@ -20,6 +20,13 @@ line - earlier history lives in git.
   (https TMDB and IMDb only, on a click, web only) in a new tab.
 
 ### Changed
+- Remux: a file whose audio tracks cannot all be repackaged as they are (an
+  AAC beside a TrueHD) keeps every language in its playlist. Each track is
+  served on its own: MKVGo repackages those the player decodes as they are,
+  FFmpeg converts the others only once one is selected, and switching
+  language no longer restarts the video. Before, such a file was served with
+  the selected track alone. MKVGo also repackages Opus for a player that
+  accepts it in a stream.
 - Demo: the demo's own plugins update on their own: the hourly check takes a
   held release when it is signed by the project key, since no visitor can
   approve one.

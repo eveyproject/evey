@@ -226,11 +226,38 @@ var audioCopyCodecs = map[string]bool{"aac": true, "ac3": true, "eac3": true}
 var fmp4PassthroughOptIn = map[string]bool{"mp3": true, "opus": true}
 
 // AudioCopyCodecAllowed reports whether a (lowercased) source audio codec is in
-// the always-wired passthrough set above. Used by the mkvgo CMAF packager gate,
-// which carries tracks verbatim into a container this opt-in says nothing
-// about - do NOT widen that path with the client's declaration.
+// the always-wired passthrough set above.
 func AudioCopyCodecAllowed(codec string) bool {
 	return audioCopyCodecs[codec]
+}
+
+// packagerOptInCodecs bounds what a client's FMP4AudioPassthrough declaration
+// unlocks on the mkvgo packager, codec by codec, each one after its init and
+// its codecs string were read on real bytes. The packager writes its own
+// sample entries, so ffmpeg's opt-in set (fmp4PassthroughOptIn) says nothing
+// about them.
+//
+// opus: the packager writes an `Opus` entry with a dOps box and names it
+// "opus", the string the client probed.
+var packagerOptInCodecs = map[string]bool{"opus": true}
+
+// PackagerAudioCodecAllowedFor reports whether the packager may carry a track
+// of this codec verbatim for this client: the always-wired set, plus the
+// codecs of packagerOptInCodecs the client declared it takes in fMP4.
+func PackagerAudioCodecAllowedFor(codec string, client transcoding.ClientProfile) bool {
+	codec = normalizeAudioCodec(codec)
+	if audioCopyCodecs[codec] {
+		return true
+	}
+	if !packagerOptInCodecs[codec] {
+		return false
+	}
+	for _, c := range client.FMP4AudioPassthrough {
+		if normalizeAudioCodec(c) == codec {
+			return true
+		}
+	}
+	return false
 }
 
 // AudioCopyCodecAllowedFor is AudioCopyCodecAllowed plus whatever THIS client

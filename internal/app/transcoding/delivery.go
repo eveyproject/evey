@@ -2,7 +2,6 @@ package transcoding
 
 import (
 	"context"
-	"strings"
 
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/transcoding"
@@ -43,12 +42,19 @@ const (
 // not a fifth kind.
 type DeliveryStrategy struct {
 	Video Engine
+	// Audio is the engine of the SELECTED audio track.
 	Audio Engine
 	// AudioTrimmed: the packager carries the SELECTED audio track only, either
 	// because the operator asked for a lighter master (the track-trim flag) or
 	// because that track is the one the packager can carry verbatim while
-	// another track of the file is not (trimming is what unlocks the copy).
+	// another track of the file is not and no rendition pipeline is wired to
+	// serve that other one.
 	AudioTrimmed bool
+	// AudioPerTrack: the master is Evey's (the hybrid master) and every audio
+	// track rides its own engine in one rendition group: the packager for a
+	// track it carries verbatim for this client, ffmpeg for the others, each
+	// started only when a player asks for it.
+	AudioPerTrack bool
 }
 
 // DeliveryPath is the machinery behind each track of a presentation: the
@@ -83,10 +89,11 @@ func (d DeliveryStrategy) Planned(route ResolvedRoute) DeliveryPath {
 // which also demands a wired ffmpeg copy producer and cache room the
 // stateless packager never needs) and the packager is wired. The audio
 // follows: the client's wasm decoder when the request asks for it and the
-// selected track qualifies; the packager when every track (or the selected
-// one, trimmed) is CMAF-carriable and no loudnorm re-encodes; else ffmpeg's
-// renditions beside the packager's video (the hybrid master) when that
-// pipeline is wired - or, without it, the whole presentation on ffmpeg.
+// selected track qualifies; the packager when every track is carriable and
+// no loudnorm re-encodes; else, when the rendition pipeline is wired, the
+// hybrid master, where each track rides its own engine (AudioPerTrack); else
+// the selected track alone on the packager when it is carriable - or the
+// whole presentation on ffmpeg.
 func (pr *PlanResolver) resolveDelivery(ctx context.Context, req PlaybackRequest, decision transcoding.PlaybackDecision, route ResolvedRoute) DeliveryStrategy {
 	d := DeliveryStrategy{Video: EngineFFmpeg, Audio: EngineFFmpeg}
 	if !pr.OnDemandPackager {
@@ -106,13 +113,20 @@ func (pr *PlanResolver) resolveDelivery(ctx context.Context, req PlaybackRequest
 	}
 	d.Video = EngineMkvgo
 	d.AudioTrimmed = pr.OnDemandTrackTrim
+	hybrid := pr.AudioRenditionEnabled && pr.AudioRenditionPipeline
+	selected := pr.packagerCarriesSelected(ctx, decision, req)
 	switch {
 	case pr.audioAllCarriable(ctx, decision, req.Streams, req.Client):
 		d.Audio = EngineMkvgo
-	case pr.audioTrimUnlocksCopy(ctx, decision, req):
+	case selected && (!hybrid || req.SourceNeedsRemux):
+		// No pipeline to serve the other tracks, or a file stored in one-track
+		// blocks that the packager alone reads: the selected track on its own.
 		d.Audio, d.AudioTrimmed = EngineMkvgo, true
-	case pr.AudioRenditionEnabled && pr.AudioRenditionPipeline:
-		d.Audio = EngineFFmpeg // the hybrid master
+	case hybrid:
+		d.AudioPerTrack = true
+		if selected {
+			d.Audio = EngineMkvgo
+		}
 	default:
 		// No audio pipeline to pair with the packager: the whole
 		// presentation goes to ffmpeg, as it always did.
@@ -133,7 +147,7 @@ func (pr *PlanResolver) audioAllCarriable(ctx context.Context, decision transcod
 		if s == nil || s.StreamType != library.StreamTypeAudio {
 			continue
 		}
-		if !audioTrackPackagedVerbatim(s) || !audioCodecSupported(client.AudioCodecs, s.Codec) {
+		if !audioTrackPackagedVerbatim(s, client) || !audioCodecSupported(client.AudioCodecs, s.Codec) {
 			return false
 		}
 	}
@@ -141,25 +155,28 @@ func (pr *PlanResolver) audioAllCarriable(ctx context.Context, decision transcod
 }
 
 // audioTrackPackagedVerbatim: the packager carries the track as stored, so
-// its codec must be CMAF-carriable and its rate one the decision would copy
-// (evaluateAudio's maxCopiedAudioSampleRate); a 96 kHz track beside the
-// selected one was served at 96 kHz as a rendition.
-func audioTrackPackagedVerbatim(s *library.MediaStream) bool {
+// its codec must be one it carries for this client and its rate one the
+// decision would copy (evaluateAudio's maxCopiedAudioSampleRate); a 96 kHz
+// track beside the selected one was served at 96 kHz as a rendition.
+func audioTrackPackagedVerbatim(s *library.MediaStream, client transcoding.ClientProfile) bool {
 	if s.SampleRate != nil && *s.SampleRate > maxCopiedAudioSampleRate {
 		return false
 	}
-	return AudioCopyCodecAllowed(strings.ToLower(s.Codec))
+	return PackagerAudioCodecAllowedFor(s.Codec, client)
 }
 
-// audioTrimUnlocksCopy: the SELECTED track is carriable verbatim while some
-// other track of the file is not - packaging that one track alone is what
-// keeps the presentation on the packager instead of re-encoding three AC-3
-// tracks to AAC for a viewer who plays none of them.
-func (pr *PlanResolver) audioTrimUnlocksCopy(ctx context.Context, decision transcoding.PlaybackDecision, req PlaybackRequest) bool {
-	if decision.AudioDecision != "copy" || pr.audioNormalizes(ctx) {
-		return false
-	}
-	return AudioCopyCodecAllowed(strings.ToLower(SourceAudioCodec(req.Streams, req.AudioTrack)))
+// packagerCarriesSelected: the SELECTED track rides the packager verbatim -
+// the decision copies it, no loudnorm re-encodes, and its codec is one the
+// packager carries for this client.
+func (pr *PlanResolver) packagerCarriesSelected(ctx context.Context, decision transcoding.PlaybackDecision, req PlaybackRequest) bool {
+	return PackagerAudioEligible(decision, pr.audioNormalizes(ctx), SourceAudioCodec(req.Streams, req.AudioTrack), req.Client)
+}
+
+// PackagerAudioEligible is the one gate of a track's rendition on the
+// packager: decision is the verdict judged on THAT track. The plan reads it
+// for the selected track, the hybrid master for each rendition it lists.
+func PackagerAudioEligible(decision transcoding.PlaybackDecision, normalize bool, srcCodec string, client transcoding.ClientProfile) bool {
+	return decision.AudioDecision == "copy" && !normalize && PackagerAudioCodecAllowedFor(srcCodec, client)
 }
 
 func (pr *PlanResolver) audioNormalizes(ctx context.Context) bool {
