@@ -1,5 +1,5 @@
 ---
-source_sha: 987860a30ec28609fee02ff92f64e4147a49477033de9aa0ea2a0f1ecdc3ef0f
+source_sha: 4e466d3aa7b9fa20a04079ee1313b2253beaa4362d9059ff8d510d283305a765
 reviewed: true
 ---
 # Configurations de reverse proxy { #reverse-proxy-configurations }
@@ -286,7 +286,9 @@ cessent de fonctionner sans le moindre message :
 | `'self'` | `frame-src` | L'interface de chaque plugin et le script de chaque thème (iframe vide). Ils tournent dans `/plugin-frame.html`, une page d'Evey intégrée par l'application (voir plus bas). |
 | `'wasm-unsafe-eval'` | `script-src` | La lecture AC-3/E-AC-3 dans le navigateur (le décodeur WebAssembly ac3go ne peut pas être compilé, le film est lu sans le son). Cet élément n'autorise que la compilation Wasm, pas `eval()` en général. |
 | `https://www.gstatic.com` | `script-src` (+ `frame-src`) | Le SDK d'envoi Google Cast ne se charge jamais, et le bouton de diffusion n'apparaît plus pour personne. C'est le seul moyen pour un navigateur de découvrir les Chromecast du réseau local de l'utilisateur. |
+| `https://www.youtube.com` `https://player.vimeo.com` | `frame-src` | Les bandes-annonces de la fiche d'un titre s'ouvrent sur un cadre vide (intégration YouTube ou Vimeo). |
 | `blob:` | `media-src` | La lecture MSE (hls.js rattache le flux par une URL blob). |
+| `https:` | `media-src` | Une bande-annonce hébergée par la source de métadonnées elle-même (lien vidéo direct) ne se lit pas. |
 | `blob:` | `worker-src` | hls.js se rabat silencieusement sur un démultiplexage dans le thread principal (plus saccadé sur mobile). |
 
 Une politique éprouvée pour un proxy qui définit la sienne, celle qu'envoie le
@@ -294,11 +296,11 @@ Caddy fourni :
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none';
-img-src 'self' https: data: blob:; media-src 'self' blob:;
+img-src 'self' https: data: blob:; media-src 'self' blob: https:;
 style-src 'self' 'unsafe-inline';
 script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
 connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:;
-frame-src 'self' https://www.gstatic.com
+frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com
 ```
 
 `base-uri` et `object-src` ne retombent pas sur `default-src` : une politique

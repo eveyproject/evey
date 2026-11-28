@@ -41,7 +41,7 @@ const mediaItemColumns = `mi.id, mi.library_id, mi.parent_id, mi.type, mi.title,
 	 scl.official_rating, scl.certifications_by_country, sct.tags,
 	 COALESCE((SELECT jsonb_agg(jsonb_build_object('Site', mt.site, 'Key', mt.key,
 	     'Language', mt.language, 'Official', mt.official, 'Type', mt.type,
-	     'UseSubtitles', mt.use_subtitles, 'SubtitleLanguage', mt.subtitle_language) ORDER BY mt.position)
+	     'UseSubtitles', mt.use_subtitles, 'SubtitleLanguage', mt.subtitle_language, 'URL', mt.url) ORDER BY mt.position)
 	     FROM media_trailers mt WHERE mt.media_item_id = mi.id), '[]'::jsonb) AS trailers`
 
 // mediaItemFromJoins also joins, for a season or an episode, its series'

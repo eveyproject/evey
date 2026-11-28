@@ -2120,6 +2120,10 @@
         },
         "subtitleLanguage": {
           "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "description": "Direct https link for a trailer that no known site + key describes: a\nvideo file or stream the client plays itself, or a page it opens in a new\ntab. Empty for a site + key trailer."
         }
       }
     }

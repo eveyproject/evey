@@ -4,7 +4,48 @@ import { ICON } from "@/constants/iconSizes";
 import { useTranslation } from "react-i18next";
 import { useMusicPlayerStore } from "@evey/store";
 import type { V1Trailer } from "@evey/api";
+import { trailerTarget } from "@evey/client";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+
+// A trailer served as a file or an HLS stream plays in our own <video>
+// (media-src https:). Safari reads HLS natively; elsewhere hls.js attaches it,
+// loaded only when such a trailer is opened.
+function TrailerVideo({ src, hls, title }: { src: string; hls: boolean; title: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!hls || video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = src;
+      return;
+    }
+    let destroyed = false;
+    let player: { destroy(): void } | null = null;
+    void import("hls.js").then(({ default: Hls }) => {
+      if (destroyed || !Hls.isSupported()) return;
+      const h = new Hls();
+      h.loadSource(src);
+      h.attachMedia(video);
+      player = h;
+    });
+    return () => {
+      destroyed = true;
+      player?.destroy();
+    };
+  }, [src, hls]);
+
+  return (
+    <video
+      ref={videoRef}
+      title={title}
+      className="w-full h-full rounded bg-black"
+      controls
+      autoPlay
+      playsInline
+    />
+  );
+}
 
 function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: string }) {
   const { t } = useTranslation();
@@ -30,40 +71,49 @@ function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: st
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  if (!trailer.key || !trailer.site) return null;
-
   const needsSubtitles = (trailer.language || "en") !== userLang;
 
-  const iframeSrc = (() => {
-    switch (trailer.site?.toLowerCase()) {
-      case "youtube": {
-        const params = new URLSearchParams({ autoplay: "1", rel: "0" });
-        if (needsSubtitles) {
-          params.set("cc_load_policy", "1");
-          params.set("cc_lang_pref", userLang);
-        }
-        return `https://www.youtube.com/embed/${trailer.key}?${params}`;
+  const embedParams = (() => {
+    if (trailer.site?.toLowerCase() === "youtube") {
+      const params = new URLSearchParams({ autoplay: "1", rel: "0" });
+      if (needsSubtitles) {
+        params.set("cc_load_policy", "1");
+        params.set("cc_lang_pref", userLang);
       }
-      case "vimeo":
-        return `https://player.vimeo.com/video/${trailer.key}?autoplay=1`;
-      default:
-        return null;
+      return params;
     }
+    return new URLSearchParams({ autoplay: "1" });
   })();
+  const target = trailerTarget(trailer, embedParams);
+  if (!target && (!trailer.key || !trailer.site)) return null;
+
+  const buttonClass = "flex items-center gap-2 px-4.5 py-2.5 rounded text-base leading-snug font-medium transition-colors-fast bg-[var(--overlay-border-subtle)] text-[var(--text)] border border-[var(--border)]";
+  const label = (
+    <>
+      <Play size={ICON.md} fill="currentColor" />
+      {t("media.detail.trailer")}
+      {needsSubtitles && target?.kind === "embed" && (
+        <span className="text-xs px-1 rounded bg-[var(--overlay-btn-bg)] text-[var(--text-muted)]">
+          CC
+        </span>
+      )}
+    </>
+  );
+
+  // A page no known site describes opens in a new tab: our CSP cannot list
+  // every provider's player, and a tab is not bound by it.
+  if (target?.kind === "link") {
+    return (
+      <a href={target.href} target="_blank" rel="noopener noreferrer" className={buttonClass}>
+        {label}
+      </a>
+    );
+  }
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-4.5 py-2.5 rounded text-base leading-snug font-medium transition-colors-fast bg-[var(--overlay-border-subtle)] text-[var(--text)] border border-[var(--border)]"
-      >
-        <Play size={ICON.md} fill="currentColor" />
-        {t("media.detail.trailer")}
-        {needsSubtitles && (
-          <span className="text-xs px-1 rounded bg-[var(--overlay-btn-bg)] text-[var(--text-muted)]">
-            CC
-          </span>
-        )}
+      <button onClick={() => setOpen(true)} className={buttonClass}>
+        {label}
       </button>
 
       {open && (
@@ -79,9 +129,11 @@ function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: st
             className="relative w-full max-w-4xl aspect-video"
             onClick={(e) => e.stopPropagation()}
           >
-            {iframeSrc ? (
+            {target?.kind === "video" ? (
+              <TrailerVideo src={target.src} hls={target.hls} title={t("media.detail.trailer")} />
+            ) : target?.kind === "embed" ? (
               <iframe
-                src={iframeSrc}
+                src={target.src}
                 title={t("media.detail.trailer")}
                 className="w-full h-full rounded"
                 allow="autoplay; fullscreen"

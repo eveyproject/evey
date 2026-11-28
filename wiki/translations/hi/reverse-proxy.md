@@ -1,5 +1,5 @@
 ---
-source_sha: 987860a30ec28609fee02ff92f64e4147a49477033de9aa0ea2a0f1ecdc3ef0f
+source_sha: 4e466d3aa7b9fa20a04079ee1313b2253beaa4362d9059ff8d510d283305a765
 reviewed: true
 ---
 # रिवर्स प्रॉक्सी कॉन्फ़िगरेशन { #reverse-proxy-configurations }
@@ -279,7 +279,9 @@ Evey एक पूरी Content-Security-Policy भेजता है। अ�
 | `'self'` | `frame-src` | हर प्लगइन का इंटरफ़ेस और थीम स्क्रिप्ट (खाली iframe)। ये `/plugin-frame.html` में चलते हैं, जो Evey का एक पेज है जिसे ऐप एक frame में दिखाता है (नीचे देखें)। |
 | `'wasm-unsafe-eval'` | `script-src` | ब्राउज़र में AC-3/E-AC-3 प्लेबैक (ac3go का WebAssembly डिकोडर compile नहीं हो पाता, इसलिए फ़िल्म बिना आवाज़ के चलती है)। यह सीमित टोकन सिर्फ़ Wasm compile करने की अनुमति देता है, आम `eval()` की नहीं। |
 | `https://www.gstatic.com` | `script-src` (+ `frame-src`) | Google Cast का sender SDK कभी लोड नहीं होता, इसलिए किसी को कास्ट बटन नहीं मिलता। ब्राउज़र के लिए उपयोगकर्ता के अपने LAN पर Chromecast ढूँढने का यही एकमात्र तरीका है। |
+| `https://www.youtube.com` `https://player.vimeo.com` | `frame-src` | किसी टाइटल के पेज पर ट्रेलर खाली frame में खुलते हैं (YouTube या Vimeo embed)। |
 | `blob:` | `media-src` | MSE प्लेबैक (hls.js स्ट्रीम को blob URL से जोड़ता है)। |
+| `https:` | `media-src` | मेटाडेटा स्रोत द्वारा खुद होस्ट किया गया ट्रेलर (सीधा वीडियो लिंक) नहीं चलता। |
 | `blob:` | `worker-src` | hls.js चुपचाप main thread पर demuxing करने लगता है (मोबाइल पर ज़्यादा अटकता है)। |
 
 अपनी नीति बनाने वाले प्रॉक्सी के लिए एक जाँची-परखी नीति, वही जो साथ आने वाला
@@ -287,11 +289,11 @@ Caddy भेजता है:
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none';
-img-src 'self' https: data: blob:; media-src 'self' blob:;
+img-src 'self' https: data: blob:; media-src 'self' blob: https:;
 style-src 'self' 'unsafe-inline';
 script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
 connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:;
-frame-src 'self' https://www.gstatic.com
+frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com
 ```
 
 `base-uri` और `object-src` के न होने पर `default-src` उनकी जगह नहीं लेता, इसलिए

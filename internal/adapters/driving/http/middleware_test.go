@@ -90,6 +90,16 @@ func TestSecurityHeadersMiddleware_CSPAllowsWasmAndCastSDK(t *testing.T) {
 	if !strings.Contains(csp, "frame-src 'self'") {
 		t.Errorf("frame-src must allow 'self' (plugin frame), got %q", csp)
 	}
+	frameSrc := segmentOf(csp, "frame-src")
+	for _, origin := range []string{"https://www.youtube.com", "https://player.vimeo.com"} {
+		if !strings.Contains(frameSrc, origin) {
+			t.Errorf("frame-src must allow %s (trailer embed), got %q", origin, frameSrc)
+		}
+	}
+	// A trailer a provider hosts itself plays in our own <video>.
+	if mediaSrc := segmentOf(csp, "media-src"); !strings.Contains(mediaSrc, "https:") {
+		t.Errorf("media-src must allow https: (direct trailer link), got %q", mediaSrc)
+	}
 }
 
 // base-uri and object-src have no fallback to default-src, so a policy that

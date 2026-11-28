@@ -276,20 +276,20 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 		gate = ", (SELECT count(*) FROM td) AS gate"
 	}
 	if n := len(item.Trailers); n > 0 {
-		site, key, lang, typ, subLang := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
+		site, key, lang, typ, subLang, url := make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n), make([]string, n)
 		official, useSubs := make([]bool, n), make([]bool, n)
 		for i, t := range item.Trailers {
-			site[i], key[i], lang[i], typ[i], subLang[i] = t.Site, t.Key, t.Language, t.Type, t.SubtitleLanguage
+			site[i], key[i], lang[i], typ[i], subLang[i], url[i] = t.Site, t.Key, t.Language, t.Type, t.SubtitleLanguage, t.URL
 			official[i], useSubs[i] = t.Official, t.UseSubtitles
 		}
-		ctes = append(ctes, `ti AS (INSERT INTO media_trailers (id, media_item_id, position, site, key, language, official, type, use_subtitles, subtitle_language)
-		 SELECT 'tlr-' || u.id || '-' || (t.ord - 1), u.id, (t.ord - 1)::integer, t.site, t.key, t.language, t.official, t.type, t.use_subtitles, t.subtitle_language
+		ctes = append(ctes, `ti AS (INSERT INTO media_trailers (id, media_item_id, position, site, key, language, official, type, use_subtitles, subtitle_language, url)
+		 SELECT 'tlr-' || u.id || '-' || (t.ord - 1), u.id, (t.ord - 1)::integer, t.site, t.key, t.language, t.official, t.type, t.use_subtitles, t.subtitle_language, t.url
 		 FROM u`+gate+`, unnest(`+arg(pq.Array(site), "text[]")+`, `+arg(pq.Array(key), "text[]")+`, `+arg(pq.Array(lang), "text[]")+`,
 		   `+arg(pq.Array(official), "boolean[]")+`, `+arg(pq.Array(typ), "text[]")+`, `+arg(pq.Array(useSubs), "boolean[]")+`,
-		   `+arg(pq.Array(subLang), "text[]")+`) WITH ORDINALITY AS t(site, key, language, official, type, use_subtitles, subtitle_language, ord)
+		   `+arg(pq.Array(subLang), "text[]")+`, `+arg(pq.Array(url), "text[]")+`) WITH ORDINALITY AS t(site, key, language, official, type, use_subtitles, subtitle_language, url, ord)
 		 ON CONFLICT (id) DO UPDATE SET position = EXCLUDED.position, site = EXCLUDED.site, key = EXCLUDED.key,
 		   language = EXCLUDED.language, official = EXCLUDED.official, type = EXCLUDED.type,
-		   use_subtitles = EXCLUDED.use_subtitles, subtitle_language = EXCLUDED.subtitle_language)`)
+		   use_subtitles = EXCLUDED.use_subtitles, subtitle_language = EXCLUDED.subtitle_language, url = EXCLUDED.url)`)
 	}
 
 	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT count(*) FROM u", args, nil

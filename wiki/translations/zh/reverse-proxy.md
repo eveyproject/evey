@@ -1,5 +1,5 @@
 ---
-source_sha: 987860a30ec28609fee02ff92f64e4147a49477033de9aa0ea2a0f1ecdc3ef0f
+source_sha: 4e466d3aa7b9fa20a04079ee1313b2253beaa4362d9059ff8d510d283305a765
 reviewed: true
 ---
 # 反向代理配置 { #reverse-proxy-configurations }
@@ -190,18 +190,20 @@ Evey 会发出完整的 Content-Security-Policy。如果您的代理原样传递
 | `'self'` | `frame-src` | 所有插件界面和主题脚本（iframe 显示为空白）。它们运行在 `/plugin-frame.html` 里，这是应用用框架嵌入的一个 Evey 页面（见下文）。 |
 | `'wasm-unsafe-eval'` | `script-src` | 浏览器里的 AC-3/E-AC-3 播放（ac3go WebAssembly 解码器无法编译，所以电影播放时没有声音）。这是一个范围很窄的指令值，只允许编译 Wasm，不允许一般的 `eval()`。 |
 | `https://www.gstatic.com` | `script-src`（以及 `frame-src`） | Google Cast 发送端 SDK 无法加载，所以所有人都看不到投屏按钮。这是浏览器发现用户自己局域网里 Chromecast 的唯一途径。 |
+| `https://www.youtube.com` `https://player.vimeo.com` | `frame-src` | 作品详情页的预告片打开后是空白框架（YouTube 或 Vimeo 嵌入）。 |
 | `blob:` | `media-src` | MSE 播放（hls.js 通过 blob URL 挂载视频流）。 |
+| `https:` | `media-src` | 元数据来源自行托管的预告片（直接视频链接）无法播放。 |
 | `blob:` | `worker-src` | hls.js 会在没有提示的情况下改为在主线程里解复用（在手机上更卡顿）。 |
 
 对于自行编写策略的代理，这是一份确认可用的策略，也就是自带的 Caddy 发送的那一份：
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none';
-img-src 'self' https: data: blob:; media-src 'self' blob:;
+img-src 'self' https: data: blob:; media-src 'self' blob: https:;
 style-src 'self' 'unsafe-inline';
 script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
 connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:;
-frame-src 'self' https://www.gstatic.com
+frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com
 ```
 
 `base-uri` 和 `object-src` 不会退回到 `default-src`，所以省略它们的策略对 `<base href>` 注入和 `<object>`/`<embed>` 嵌入毫无限制。如果您自行编写策略，请保留它们。`script-src` 里没有 `'unsafe-inline'`：注入到页面里的脚本不会运行。请不要把它加回去，应用里没有任何地方需要它。
