@@ -36,6 +36,14 @@ type OnDemandCodecs interface {
 	VideoCodec() string
 }
 
+// OnDemandAudioCodecs is a plan that names an audio track it packages by the
+// RFC 6381 string of the init it serves for it. fileTrackID is the number the
+// file gives the track; "" when the plan does not package that track or its
+// codec has no string.
+type OnDemandAudioCodecs interface {
+	AudioCodec(fileTrackID int) string
+}
+
 // ErrSourceChanged is a plan's refusal to serve a segment once its source file
 // is no longer the one it was built on: drop the plan and build a new one.
 var ErrSourceChanged = errors.New("on-demand: the source changed since the plan was built")
