@@ -236,7 +236,8 @@ all:
   private key/value store, wiped at uninstall.
 
 `GetMediaItem` and `ListMediaItems` need `api.library` or `media.read`;
-`Fetch` needs `network`. The full table, with the methods declared in the
+`Fetch` needs `network`, `FetchLan` needs `network.lan` and
+`ImportWatchHistory` needs `history.import`. The full table, with the methods declared in the
 contract but not served yet, is in the
 [API reference](api-reference.md#hostservice-what-the-plugin-can-call).
 
@@ -288,6 +289,39 @@ rules are in [Permissions and slots](security-model.md#external-fetch-rules).
     The administrator sees the host list at update and on the Security
     Dashboard, and must approve any addition at update. Keep it to what the plugin needs, and say in your
     README what each host receives.
+
+### One server of the administrator's network
+
+`Fetch` refuses private addresses, so a plugin that talks to a server of the
+administrator's own network (a Jellyfin, a Plex, a NAS) declares `network.lan`
+instead. The manifest names no host: which server is the administrator's
+choice, made on the plugin's card after the install, together with the API
+key and how it is sent.
+
+```yaml title="plugin.yaml"
+permissions:
+  - network.lan
+```
+
+The plugin then calls `FetchLan` with a path, never a URL; the server adds
+the scheme, the host, the port and the key:
+
+```js title="main.js (excerpt)"
+host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+  if (err && err.code === grpc.status.FAILED_PRECONDITION) {
+    // no server granted yet, or its address changed: tell the administrator
+  }
+});
+```
+
+The plugin never learns where that server is nor what its key is, so it
+cannot send them elsewhere. Say in your README which server the plugin
+expects, which key it needs (an API key, a token) and whether it goes in a
+header or a query parameter, so that the administrator fills the form
+right. Until a server is granted, every call answers `FAILED_PRECONDITION`:
+show that state rather than retrying in a loop. The rules, the limits and
+the error codes are in
+[Permissions and slots](security-model.md#lan-destination-rules).
 
 ## 7. Sign your plugin
 
@@ -476,6 +510,7 @@ tag is pushed.
 | `manifest: external_fetch entry "*.tmdb.org" is a wildcard - use explicit hostnames` | Wildcards are refused at install, no exceptions. | List every hostname you need (`api.tmdb.org`, `image.tmdb.org`). |
 | `manifest: frontend slot "admin.section" not allowed` | The slot is outside the allowed list. | Pick a slot from the [slot list](api-reference.md#slots); `admin.nav` is the only admin-area slot. |
 | `manifest: network permission requires non-empty external_fetch` | `network` declared without hosts. | Add the hosts, or drop the permission. |
+| `FetchLan` answers `FAILED_PRECONDITION` | No server is granted to the plugin, the grant was revoked (an update that changed the permissions revokes it), or the server's name now resolves to another address. | On the plugin's card, grant the server, or confirm its new address. |
 | `plugin already installed at version 1.0.0, new version must be higher` | The ZIP carries the installed version. | Bump `version`, or uninstall first. |
 | `signature does not match the package and its signing key` | The `.sig` was made with another key, or the ZIP changed after signing. | Re-sign the exact ZIP with the private key matching the `cosign.pub` inside it. |
 | `plugin blocked: theme.js contains forbidden pattern` | The theme script scanner matched a banned API. | A theme may only call `evey.theme.*`: see [Themes](../themes.md#what-the-scanner-refuses). |
@@ -491,7 +526,7 @@ example: examples/plugins/nodejs-example/main.js, plugin.yaml
 env vars: internal/adapters/driven/pluginrunner/runner_start.go (EVEY_PLUGIN_ID, EVEY_PLUGIN_SOCK, EVEY_HOST_SOCK)
 upload route, fields: internal/adapters/driving/http/plugin_asset_handler.go (plugin, sig, accept_permission_changes)
 host RPC permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; peer auth: internal/adapters/driving/pluginhost/peer_creds.go
-host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout)
+host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout) ; fetch_lan.go - FetchLan
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge
 cosign: internal/adapters/driven/pluginrunner/cosign.go - NewCosignVerifier, readPackageKey, verifyBlobSignature ; cosign 3 vs --tlog-upload=false: release run of the project's plugin repositories (cosign-installer default) ;

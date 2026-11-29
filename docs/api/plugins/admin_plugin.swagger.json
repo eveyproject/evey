@@ -525,6 +525,375 @@
         ]
       }
     },
+    "/api/v1/admin/plugins/{pluginId}/history-import/apply": {
+      "post": {
+        "summary": "ApplyHistoryImport writes exactly what the preview showed, minus the\nexcluded source users. It is refused (FailedPrecondition) when the\npreview expired, when the mapping changed, or when a watch state it\ncovers changed in Evey since the preview was built.",
+        "operationId": "AdminPluginService_ApplyHistoryImport",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HistoryImportStatus"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AdminPluginServiceApplyHistoryImportBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
+    "/api/v1/admin/plugins/{pluginId}/history-import/mapping": {
+      "get": {
+        "operationId": "AdminPluginService_GetHistoryImportMapping",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HistoryImportMapping"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      },
+      "put": {
+        "summary": "SetHistoryImportMapping replaces the whole mapping: each source user goes\nto one Evey user and one of that user's profiles.",
+        "operationId": "AdminPluginService_SetHistoryImportMapping",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HistoryImportMapping"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AdminPluginServiceSetHistoryImportMappingBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
+    "/api/v1/admin/plugins/{pluginId}/history-import/preview": {
+      "get": {
+        "operationId": "AdminPluginService_GetHistoryImportPreview",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HistoryImportPreview"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminPluginService_DiscardHistoryImportPreview",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1DiscardHistoryImportPreviewResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      },
+      "post": {
+        "summary": "StartHistoryImportPreview is the first step of an import: it asks the\nplugin for the history of every mapped source user, in the background,\nand builds a preview WITHOUT writing anything. GetHistoryImportStatus\nreads its progress; GetHistoryImportPreview reads the preview once ready.",
+        "operationId": "AdminPluginService_StartHistoryImportPreview",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HistoryImportStatus"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AdminPluginServiceStartHistoryImportPreviewBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
+    "/api/v1/admin/plugins/{pluginId}/history-import/source-users": {
+      "get": {
+        "summary": "Watch history import, for a plugin holding \"history.import\".\nListHistoryImportSourceUsers asks the plugin for the users of its source\nserver.",
+        "operationId": "AdminPluginService_ListHistoryImportSourceUsers",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListHistoryImportSourceUsersResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
+    "/api/v1/admin/plugins/{pluginId}/history-import/status": {
+      "get": {
+        "operationId": "AdminPluginService_GetHistoryImportStatus",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1HistoryImportStatus"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
+    "/api/v1/admin/plugins/{pluginId}/lan-destination": {
+      "get": {
+        "summary": "A plugin holding the \"network.lan\" permission may be granted ONE server\nof the administrator's network. GetPluginLanDestination reads the grant,\nnever the key.",
+        "operationId": "AdminPluginService_GetPluginLanDestination",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PluginLanDestination"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      },
+      "put": {
+        "summary": "SetPluginLanDestination is the only writer of a grant: it stores the\ndestination the administrator confirmed, changes it, or revokes it.",
+        "operationId": "AdminPluginService_SetPluginLanDestination",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PluginLanDestination"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AdminPluginServiceSetPluginLanDestinationBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
+    "/api/v1/admin/plugins/{pluginId}/lan-destination/probe": {
+      "post": {
+        "summary": "ProbePluginLanDestination resolves the address the administrator typed\nand, over HTTPS, reads the server's certificate, so both can be shown and\nconfirmed before anything is stored. It stores nothing.",
+        "operationId": "AdminPluginService_ProbePluginLanDestination",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PluginLanDestinationProbe"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AdminPluginServiceProbePluginLanDestinationBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
     "/api/v1/admin/plugins/{pluginId}/logs": {
       "get": {
         "operationId": "AdminPluginService_GetPluginLogs",
@@ -801,6 +1170,21 @@
     }
   },
   "definitions": {
+    "AdminPluginServiceApplyHistoryImportBody": {
+      "type": "object",
+      "properties": {
+        "previewId": {
+          "type": "string"
+        },
+        "excludedSourceUserIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "excluded_source_user_ids: source users of the preview that are not\nwritten. Every other user of the preview is written as shown."
+        }
+      }
+    },
     "AdminPluginServiceApplyPluginUpdateBody": {
       "type": "object",
       "properties": {
@@ -831,8 +1215,58 @@
         }
       }
     },
+    "AdminPluginServiceProbePluginLanDestinationBody": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "title": "scheme://host[:port], no path, no credentials"
+        }
+      }
+    },
     "AdminPluginServiceRefreshPluginMetadataBody": {
       "type": "object"
+    },
+    "AdminPluginServiceSetHistoryImportMappingBody": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportMappingEntry"
+          }
+        }
+      }
+    },
+    "AdminPluginServiceSetPluginLanDestinationBody": {
+      "type": "object",
+      "properties": {
+        "revoke": {
+          "type": "boolean",
+          "description": "revoke removes the grant; every other field is then ignored."
+        },
+        "url": {
+          "type": "string"
+        },
+        "injectMode": {
+          "type": "string"
+        },
+        "injectName": {
+          "type": "string"
+        },
+        "secret": {
+          "type": "string",
+          "description": "secret: the key. Empty keeps the stored one, which is only possible when\nscheme, host, port and address are unchanged."
+        },
+        "confirmedIp": {
+          "type": "string",
+          "description": "What the administrator saw in the probe and confirmed. The grant is\nrefused when the server no longer matches."
+        },
+        "confirmedCertSha256": {
+          "type": "string"
+        }
+      }
     },
     "AdminPluginServiceSetPluginUpdateFollowBody": {
       "type": "object",
@@ -844,6 +1278,9 @@
           "type": "boolean"
         }
       }
+    },
+    "AdminPluginServiceStartHistoryImportPreviewBody": {
+      "type": "object"
     },
     "AdminPluginServiceUpdatePluginConfigBody": {
       "type": "object",
@@ -928,6 +1365,9 @@
         }
       }
     },
+    "v1DiscardHistoryImportPreviewResponse": {
+      "type": "object"
+    },
     "v1FrontModule": {
       "type": "object",
       "properties": {
@@ -950,6 +1390,400 @@
           }
         },
         "total": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "v1HistoryImportMapping": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportMappingEntry"
+          }
+        }
+      }
+    },
+    "v1HistoryImportMappingEntry": {
+      "type": "object",
+      "properties": {
+        "sourceUserId": {
+          "type": "string"
+        },
+        "sourceUserName": {
+          "type": "string"
+        },
+        "userId": {
+          "type": "string"
+        },
+        "profileId": {
+          "type": "string"
+        }
+      }
+    },
+    "v1HistoryImportPreview": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "ready": {
+          "type": "boolean",
+          "description": "ready: a preview exists and can be applied; nothing else is set when false."
+        },
+        "previewId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportPreviewUser"
+          }
+        },
+        "skippedUsers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportSkippedUser"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changes": {
+          "type": "integer",
+          "format": "int32",
+          "title": "all users"
+        },
+        "positionsReplaced": {
+          "type": "integer",
+          "format": "int32",
+          "title": "all users"
+        }
+      }
+    },
+    "v1HistoryImportPreviewItem": {
+      "type": "object",
+      "properties": {
+        "mediaItemId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "title": "\"movie\" or \"episode\""
+        },
+        "title": {
+          "type": "string",
+          "title": "the film, or the episode"
+        },
+        "seriesTitle": {
+          "type": "string",
+          "title": "episodes only"
+        },
+        "season": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "episode": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "change": {
+          "type": "string",
+          "description": "change: \"watched\" (marked watched, not watched in Evey yet),\n\"position_new\" (a resume position where Evey has none),\n\"position_replaced\" (an Evey position replaced by a more recent one),\n\"play_count\" (only the play count or the last played date grows)."
+        },
+        "eveyExists": {
+          "type": "boolean",
+          "description": "The Evey state before (exists false: no state at all) and after."
+        },
+        "eveyCompleted": {
+          "type": "boolean"
+        },
+        "eveyPositionMs": {
+          "type": "string",
+          "format": "int64"
+        },
+        "eveyPlayCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "eveyLastPlayedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finalCompleted": {
+          "type": "boolean"
+        },
+        "finalPositionMs": {
+          "type": "string",
+          "format": "int64"
+        },
+        "finalPlayCount": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "finalLastPlayedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "description": "HistoryImportPreviewItem is one watch state the import would change."
+    },
+    "v1HistoryImportPreviewUser": {
+      "type": "object",
+      "properties": {
+        "sourceUserId": {
+          "type": "string"
+        },
+        "sourceUserName": {
+          "type": "string"
+        },
+        "userId": {
+          "type": "string"
+        },
+        "userName": {
+          "type": "string"
+        },
+        "profileId": {
+          "type": "string"
+        },
+        "profileName": {
+          "type": "string"
+        },
+        "received": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records the plugin sent for this user"
+        },
+        "matched": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records whose media was found"
+        },
+        "unmatched": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "ignored": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records with nothing worth keeping"
+        },
+        "newlyWatched": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "alreadyWatched": {
+          "type": "integer",
+          "format": "int32",
+          "title": "watched on both sides: nothing changes"
+        },
+        "positionsNew": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "positionsReplaced": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Evey positions the import replaces"
+        },
+        "positionsKept": {
+          "type": "integer",
+          "format": "int32",
+          "title": "Evey positions more recent than the import's: kept"
+        },
+        "playCountsRaised": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "changes": {
+          "type": "integer",
+          "format": "int32",
+          "title": "watch states that would be written"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportPreviewItem"
+          },
+          "title": "the changes, capped"
+        },
+        "itemsTruncated": {
+          "type": "boolean"
+        },
+        "unmatchedItems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportUnmatched"
+          },
+          "title": "capped"
+        },
+        "unmatchedTruncated": {
+          "type": "boolean"
+        }
+      },
+      "description": "HistoryImportPreviewUser is what the import would do to one Evey profile."
+    },
+    "v1HistoryImportSkippedUser": {
+      "type": "object",
+      "properties": {
+        "sourceUserId": {
+          "type": "string"
+        },
+        "sourceUserName": {
+          "type": "string"
+        },
+        "records": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "v1HistoryImportSourceUser": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "v1HistoryImportStatus": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "neverRun": {
+          "type": "boolean",
+          "description": "never_run: no import has run for this plugin; nothing else is set."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finishedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "usersTotal": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "usersDone": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "currentSourceUser": {
+          "type": "string"
+        },
+        "received": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records the plugin sent"
+        },
+        "imported": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records written to a watch state"
+        },
+        "unmatched": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records whose media is not in the libraries"
+        },
+        "skippedUser": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records of a source user that is not mapped"
+        },
+        "ignored": {
+          "type": "integer",
+          "format": "int32",
+          "title": "records with nothing worth keeping"
+        },
+        "unmatchedItems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportUnmatched"
+          },
+          "title": "the first ones, capped"
+        },
+        "skippedUsers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportSkippedUser"
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "what went wrong, per source user"
+        },
+        "phase": {
+          "type": "string",
+          "description": "phase: \"idle\", \"previewing\" (the plugin is sending its records),\n\"preview_ready\", \"applying\", \"applied\" (the report above is the last\napplied import)."
+        },
+        "previewId": {
+          "type": "string"
+        },
+        "previewExpiresAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "description": "HistoryImportStatus is the progress of a running import, then the report\nof the last one."
+    },
+    "v1HistoryImportUnmatched": {
+      "type": "object",
+      "properties": {
+        "sourceUserName": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "season": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "episode": {
           "type": "integer",
           "format": "int32"
         }
@@ -984,6 +1818,18 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        }
+      }
+    },
+    "v1ListHistoryImportSourceUsersResponse": {
+      "type": "object",
+      "properties": {
+        "users": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportSourceUser"
           }
         }
       }
@@ -1163,6 +2009,13 @@
         },
         "configSchemaJson": {
           "type": "string"
+        },
+        "needsReentry": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "needs_reentry: secret fields stored encrypted that the server cannot\ndecrypt (master key missing or changed); the administrator types them again."
         }
       }
     },
@@ -1178,6 +2031,121 @@
         "line": {
           "type": "integer",
           "format": "int32"
+        }
+      }
+    },
+    "v1PluginLanDestination": {
+      "type": "object",
+      "properties": {
+        "pluginId": {
+          "type": "string"
+        },
+        "permissionDeclared": {
+          "type": "boolean",
+          "description": "permission_declared: the plugin's manifest asks for \"network.lan\".\nWithout it no destination can be stored."
+        },
+        "granted": {
+          "type": "boolean"
+        },
+        "scheme": {
+          "type": "string",
+          "title": "\"http\" or \"https\""
+        },
+        "host": {
+          "type": "string",
+          "title": "as the administrator typed it"
+        },
+        "port": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "pinnedIp": {
+          "type": "string",
+          "description": "pinned_ip is the address confirmed at the grant; empty when the name is\none Docker's own DNS answers (dynamic_resolution), resolved at each\nconnection."
+        },
+        "dynamicResolution": {
+          "type": "boolean"
+        },
+        "certSha256": {
+          "type": "string",
+          "title": "HTTPS: SHA-256 of the server's public key, hex"
+        },
+        "injectMode": {
+          "type": "string",
+          "title": "\"none\", \"header\" or \"query\""
+        },
+        "injectName": {
+          "type": "string",
+          "title": "the header or query parameter carrying the key"
+        },
+        "hasSecret": {
+          "type": "boolean"
+        },
+        "grantedBy": {
+          "type": "string",
+          "title": "user id"
+        },
+        "grantedByName": {
+          "type": "string"
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "addressChanged": {
+          "type": "boolean",
+          "description": "address_changed: the name no longer resolves to pinned_ip; the plugin's\nrequests are refused until the administrator confirms current_ip."
+        },
+        "currentIp": {
+          "type": "string"
+        },
+        "secretNeedsReentry": {
+          "type": "boolean",
+          "description": "secret_needs_reentry: a key is stored but the server cannot decrypt it\n(master key missing or changed); the administrator types it again."
+        }
+      },
+      "description": "PluginLanDestination is a plugin's grant, without its key."
+    },
+    "v1PluginLanDestinationProbe": {
+      "type": "object",
+      "properties": {
+        "scheme": {
+          "type": "string"
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "resolvedIp": {
+          "type": "string"
+        },
+        "dynamicResolution": {
+          "type": "boolean"
+        },
+        "plainHttp": {
+          "type": "boolean",
+          "title": "the key and the data travel unencrypted"
+        },
+        "reachable": {
+          "type": "boolean"
+        },
+        "certSha256": {
+          "type": "string",
+          "title": "HTTPS, when reachable"
+        },
+        "certSubject": {
+          "type": "string"
+        },
+        "certNotAfter": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "error": {
+          "type": "string",
+          "title": "why it is not reachable, when it is not"
         }
       }
     },

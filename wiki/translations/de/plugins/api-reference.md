@@ -1,5 +1,5 @@
 ---
-source_sha: 3c53c703905fd2f00b009c44b39fbc9ac215bbc99556a2b57fda6856122bdae1
+source_sha: 82a42e49c3855a50044b3a6304cfba9b75f49df5f02266eda9b19ce701c26cb1
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -58,7 +58,7 @@ config_schema:               # die Felder des Bereichs Konfiguration auf der Kar
 | `display_name` | Der Name, den die Leute sehen; `name` bleibt die Kennung, über die ein Update zugeordnet wird. Eine einzelne Zeichenkette zählt als Englisch und gilt für alle Sprachen; eine Map ist nach Sprachcode geschlüsselt (`en`, `fr`, `pt-BR`). Jeder Wert hat 1 bis 40 Zeichen, ohne umgebende Leerzeichen oder Steuerzeichen. Derzeit zeigt ihn die Theme-Auswahl an. |
 | `language` | Pflicht für `kind: plugin`, beliebiger Wert. Es bestimmt die Stubs, die neben den Einstiegspunkt kopiert werden (die aus `sdk/<language>/`). Bei einem Skript, das über seinen Shebang gestartet wird (`entrypoint: main.py`), verlangen `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` und `sh` zusätzlich diesen Interpreter im Image. Es startet selbst nichts. |
 | `entrypoint` | Pflicht für `kind: plugin`. Das erste Wort ist eine Datei des Pakets (eine Binärdatei, mit `native-binary`, oder ein Skript) oder sonst ein Befehl des Images, der in seinem `PATH` gefunden wird (`node`, `python3`, `java`, `dotnet`), der Rest sind seine Argumente; ein fehlender Befehl lehnt die Installation ab. Der Prozess läuft im Verzeichnis des Plugins. |
-| `permissions` | Jeder Wert muss im [Katalog der Berechtigungen](security-model.md#permissions-catalog) stehen. `network` verlangt ein nicht leeres `external_fetch`. |
+| `permissions` | Jeder Wert muss im [Katalog der Berechtigungen](security-model.md#permissions-catalog) stehen. `network` verlangt ein nicht leeres `external_fetch`. `network.lan` nennt keinen Host: Der Administrator erteilt das Ziel nach der Installation ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
 | `external_fetch` | Hostnamen. Ein Schema und ein abschließender Pfad werden beim Einlesen entfernt; Hosts müssen exakt passen, ein Platzhalter `*.example.com` wird bei der Installation abgelehnt; ein Eintrag ohne Port erlaubt nur die Ports 80 und 443, `host:port` nur diesen Port; eine IP-Adresse lässt die Installation scheitern ([Regeln](security-model.md#external-fetch-rules)). |
 | `capabilities` | `metadata.provider`, `media.read`, `media.write`, `webhook.receiver` oder `notification.sender`; alles andere wird abgelehnt. Ein Theme darf keine angeben. |
 | `web_root` | Pflicht, wenn `frontend` nicht leer ist; relativ, kein `..`, kein Backslash. `.` liefert das ganze Plugin-Verzeichnis aus und schreibt nur eine Warnung ins Protokoll. |
@@ -99,7 +99,7 @@ Plugins neben den Einstiegspunkt kopiert
 | `Initialize(plugin_id, config, host_version)` | Sobald der Prozess seinen Socket gebunden hat. `config` enthält die Werte aus `config_schema`, die der Administrator gesetzt hat. Antworten Sie `success: false` mit einem `error`, um den Start abzulehnen. |
 | `HealthCheck()` | Regelmäßig, um einen lebenden Prozess von einem hängenden zu unterscheiden. Antworten Sie `healthy: true`, solange Sie arbeiten können. |
 | `Shutdown(reason)` | Wenn das Plugin deaktiviert, aktualisiert oder deinstalliert wird oder der Server stoppt. Beenden Sie sich kurz nach der Antwort. |
-| `OnEvent(event_type, payload, source)` | Nur `metadata.request`, an ein Plugin mit der Capability `metadata.provider` ([Metadatenanfragen](#metadata-requests) weiter unten). Jedes andere Plugin erhält kein Ereignis: Antworten Sie `handled: false`. |
+| `OnEvent(event_type, payload, source)` | `metadata.request`, an ein Plugin mit der Capability `metadata.provider` ([Metadatenanfragen](#metadata-requests) weiter unten); `history.users` und `history.export`, an ein Plugin mit der Berechtigung `history.import`, während der Administrator einen Import vorbereitet oder ausführt ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). Antworten Sie auf jedes andere Ereignis `handled: false`. |
 | `GetCapabilities()` | In der Schnittstelle definiert; der Server ruft es heute nicht auf. |
 
 ### HostService: was das Plugin aufrufen kann { #hostservice-what-the-plugin-can-call }
@@ -117,6 +117,8 @@ und stehen hier, damit ein Stub Sie nicht in die Irre führt.
 | `EmitEvent(event_type, payload)` | keine | Auf dem Ereignisbus des Servers als `plugin.event.<event_type>` veröffentlicht, wo Webhooks es abonnieren können. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` oder `media.read` | Der vollständige Datensatz des Mediums, mit `file_path`, `provider_ids` und `genres`. |
 | `Fetch(url, method, headers)` | `network` | Die einzige Verbindung aus der Sandbox nach außen: `http` oder `https`, `GET` oder `HEAD`, ein Host aus `external_fetch`, private Adressen nach der Auflösung und bei Weiterleitungen abgelehnt. Der Inhalt ist auf 8 MiB begrenzt (`truncated` zeigt es an), die ganze Anfrage auf 20 Sekunden. Der Server hängt keine eigenen Zugangsdaten an. |
+| `FetchLan(path, method, headers)` | `network.lan` | Der eine Server aus dem Netzwerk des Administrators, für den der Administrator diesem Plugin Zugriff erteilt hat. Das Plugin gibt einen Pfad mit seiner Query an (`/Users?limit=50`); der Server baut die URL aus der Freigabe und fügt den API-Schlüssel hinzu, den das Plugin nie sieht. `GET` oder `HEAD`; ein 3xx wird unverändert zurückgegeben und nie verfolgt. Dieselben Grenzen wie bei `Fetch`. Ohne Freigabe antwortet der Aufruf mit `FAILED_PRECONDITION` ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
+| `ImportWatchHistory(records)` | `history.import` | Übergibt dem Server bis zu 500 Verlaufseinträge, die von einem anderen Medienserver gelesen wurden, nur solange ein vom Administrator gestarteter Import für dieses Plugin läuft ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). |
 | `SearchMedia`, `GetMediaStreams`, `GetChapters`, `GetSubtitles` | `api.library` oder `media.read` | *Nicht bedient.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` oder `media.write`, und die Capability `metadata.provider` | Liefert Ihren Text für einen Film oder eine Serie unaufgefordert, so wie es eine [Metadatenantwort](#metadata-requests) täte. `fields` enthält `locale` (Pflicht) und beliebige von `title`, `overview`, `tagline`; der Text ersetzt, was Sie für diese Sprache geliefert haben, und ein `fields` nur mit `locale` entfernt ihn. `provider_ids` wird abgelehnt: TMDB identifiziert das Element. Was ein Plugin speichert, ist begrenzt: 16 Sprachen pro Element, 200 000 Texte und 128 MiB insgesamt. Darüber hinaus antwortet der Aufruf mit `RESOURCE_EXHAUSTED`; einen bereits gelieferten Text zu ersetzen oder zu entfernen, bleibt möglich. |
 | `GetUserPreferences` | `api.user` | *Nicht bedient.* |
@@ -166,6 +168,98 @@ Der Administrator wählt, welche von `title`, `overview` und `tagline` Ihr Text
 ersetzt, und kann Sie zur ganzen Bibliothek auf einmal befragen
 ([Metadaten-Plugins](../plugins.md#metadata-plugins)). Staffeln und Episoden
 werden nicht gesendet.
+
+### Import des Wiedergabeverlaufs { #watch-history-import }
+
+Ein Plugin mit der Berechtigung `history.import` liest, was die Benutzer eines
+anderen Medienservers gesehen haben, und übergibt es Evey, das die Medien und
+die Profile selbst findet. In der Praxis liest es diesen Server über
+[`FetchLan`](security-model.md#lan-destination-rules), also gibt es auch
+`network.lan` an. Der Administrator steuert den Import: Er ordnet jeden
+Quellbenutzer einem Evey-Benutzer und -Profil zu, simuliert den Import, prüft,
+was er ändern würde, und wendet ihn dann an
+([Wiedergabeverlauf importieren](../plugins.md#import-watch-history-from-jellyfin-or-plex)).
+Das Plugin wirkt nur an der Simulation mit; das Anwenden schreibt, was die
+Simulation gezeigt hat, ohne das Plugin erneut zu fragen.
+Das Plugin erhält zwei `OnEvent`:
+
+| Ereignis | Inhalt | Antwort (`handled: true`, `result`) |
+|---|---|---|
+| `history.users` | `{}` | `{"users": [{"id": "...", "name": "..."}]}`, die Benutzer des Quellservers, innerhalb von 60 Sekunden. Bei einem Fehler `{"error": "..."}` mit einem Satz, den der Administrator liest. |
+| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Einmal pro zugeordnetem Quellbenutzer gesendet, einer nach dem anderen; der Server wartet bis zu 30 Minuten auf jede Antwort. Lesen Sie den Verlauf dieses Benutzers Seite für Seite aus der Quelle und rufen Sie für jeden Stapel `ImportWatchHistory` auf; antworten Sie dann `{"sent": <n>}`, oder `{"sent": <n>, "error": "..."}`, wenn der Export vorzeitig abgebrochen ist. |
+
+`ImportWatchHistory` wird nur zwischen dem Start einer Simulation und ihrem
+Ende angenommen, also in der Zeit, in der der Server auf die Antworten zu
+`history.export` wartet. Es schreibt nichts: Die Einträge ergeben die Vorschau
+der Simulation. Außerhalb dieses Fensters antwortet er mit
+`FAILED_PRECONDITION`, und auf einen Stapel von mehr als 500 Einträgen mit
+`INVALID_ARGUMENT`. Seine Antwort zählt den Stapel:
+
+| Feld | Einträge |
+|---|---|
+| `imported` | Einem Medium zugeordnet: in der Vorschau, geschrieben, wenn der Administrator sie anwendet. |
+| `unmatched` | Deren Medium nicht in den Bibliotheken ist; im Bericht des Administrators aufgeführt. |
+| `skipped_user` | Eines Quellbenutzers, den der Administrator nicht zugeordnet hat; nichts wird geschrieben. |
+| `ignored` | Ohne etwas, das sich zu behalten lohnt: nicht abgespielt und weniger als eine Minute weit. |
+
+Eine Seite der Quelle, die fehlschlägt, ist nicht das Ende der Bibliothek:
+Brechen Sie ab und antworten Sie mit dem `error`, statt so zu antworten, als
+wäre alles gesendet worden.
+
+#### WatchRecord { #watchrecord }
+
+Ein Eintrag ist das, was ein Quellbenutzer mit einem Film oder einer Episode
+getan hat.
+
+| Feld | Inhalt |
+|---|---|
+| `source_user_id` | Die ID des Benutzers auf dem Quellserver, so wie `history.users` sie aufgeführt hat. |
+| `kind` | `movie` oder `episode`. |
+| `ids` | Die **eigenen** IDs des Elements, Schlüssel `tmdb`, `imdb`, `tvdb`: die des Films oder die der Episode. Tragen Sie hier bei einer Episode nie die IDs der Serie ein. |
+| `show_ids` | Nur Episode: die IDs der **Serie**, mit denselben Schlüsseln. |
+| `title`, `original_title` | Der Titel des Films oder bei einer Episode der Titel der **Serie**, nie der der Episode. |
+| `year` | Das Jahr des Films oder das erste Jahr der Serie; `0`, wenn unbekannt. |
+| `season`, `episode` | Nur Episode. Staffel `0` sind die Specials. |
+| `episode_end` | Nur Episode: die letzte Episode einer Datei, die mehrere enthält (`episode` 1, `episode_end` 2); sonst `0`. Ein Bereich wird auf 10 Episoden gekürzt. |
+| `played` | Die Quelle zählt es als gesehen. |
+| `position_ms`, `duration_ms` | Die Fortsetzungsposition und die Dauer; `0`, wenn es keine gibt oder sie unbekannt ist. |
+| `play_count` | Wie oft es gesehen wurde. |
+| `last_played_at` | Wann es zuletzt gesehen wurde. Lassen Sie es leer, wenn die Quelle es nicht weiß: Tragen Sie dort nie den Zeitpunkt des Exports ein. |
+| `source_item_id` | Die ID des Elements in der Quelle, für den Bericht. |
+
+Lassen Sie eine ID weg, die die Quelle nicht wirklich hat (`0`, `none`, eine
+leere Zeichenkette), und schreiben Sie eine IMDb-ID in ihrer Form `tt...`.
+
+Was der Server mit einem Eintrag tut:
+
+- **Das Medium finden.** Ein Film wird über seine IDs gesucht, dann über
+  seinen Titel (oder Originaltitel) und sein Jahr; ein Film ohne Jahr wird nur
+  über seine IDs gefunden. Eine Episode wird über ihre Serie gesucht (über
+  `show_ids`, dann über Titel und Jahr der Serie), dann über ihre Staffel und
+  Nummer und zuletzt über ihre eigenen `ids`. Jede gefundene Kopie des Mediums
+  wird geschrieben, in jeder Bibliothek.
+- **Behalten, was zählt.** Ein Eintrag, der nicht abgespielt wurde und weniger
+  als eine Minute weit ist, wird ignoriert. Eine Position bei 90 % oder mehr
+  einer bekannten Dauer gilt als abgespielt. Ein abgespielter Eintrag markiert
+  das Element als gesehen, mit einem Wiedergabezähler von mindestens eins, und
+  behält seine Position nur, wenn sie hinter der ersten Minute liegt (ein
+  erneutes Ansehen, das gerade läuft).
+- **Nie zurückgehen.** Ein Eintrag setzt nie ein gesehenes Element zurück,
+  senkt nie einen Wiedergabezähler und ersetzt nie ein neueres Datum: Denselben
+  Import zweimal auszuführen ändert beim zweiten Mal nichts. Ein Eintrag ohne
+  `last_played_at` überschreibt nie ein Datum, das Evey bereits hat.
+- **Gegen Eveys eigenen Stand.** Pro Profil und Medium bleibt gesehen
+  gesehen, wenn eine der beiden Seiten es sagt; die Fortsetzungsposition ist
+  die des Imports nur, wenn sein Datum echt neuer ist als das von Evey, sonst
+  bleibt die von Evey; die Wiedergabeanzahl ist die höhere der beiden, und
+  eins mehr als die von Evey, wenn erst der Import das Medium als gesehen
+  markiert; das Datum der letzten Wiedergabe ist das spätere. Ein Medium,
+  dessen Ergebnis Eveys Stand ist, wie er ist, wird nicht geschrieben.
+- **Genau das Gezeigte.** Das Anwenden schreibt die Werte der Vorschau und
+  lehnt den ganzen Import ab (`FAILED_PRECONDITION`), wenn die Vorschau älter
+  als eine Stunde ist, wenn sich die Zuordnung eines enthaltenen Benutzers
+  geändert hat oder wenn sich ein Wiedergabestand, den sie abdeckt, seit ihrer
+  Berechnung in Evey geändert hat.
 
 ### Datenspeicher { #data-store }
 
@@ -482,7 +576,7 @@ config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; exampl
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

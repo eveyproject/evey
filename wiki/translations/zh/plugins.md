@@ -1,5 +1,5 @@
 ---
-source_sha: a6ee5bb3a713126f80980171824729c7a7f52b33aea955b32f44d8d66312d559
+source_sha: 733493afa0842865118cc89482a75245c6e4bb75bd76951ded9440d91e57dd1d
 reviewed: true
 ---
 # 插件 { #plugins }
@@ -36,6 +36,8 @@ Evey 项目发布了下面这些插件和主题，每个都有自己的仓库。
 | 天气 | 插件 | 在首页显示本地天气，背景是与之相符的天空。 | [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) |
 | Marquee | 插件 | 用您的媒体库拼成的海报墙，还有一个轮盘帮您挑选今晚看什么。 | [evey-plugin-marquee](https://github.com/eveyproject/evey-plugin-marquee) |
 | Librarian | 插件 | 列出可能重复的影片，以及带编号的系列中缺少的影片。它只读取媒体库，从不改动任何文件。 | [evey-plugin-librarian](https://github.com/eveyproject/evey-plugin-librarian) |
+| 从 Jellyfin 导入 | 插件 | 导入 Jellyfin 服务器上各个用户看过的内容（[见下文](#import-watch-history-from-jellyfin-or-plex)）。 | [evey-plugin-import-jellyfin](https://github.com/eveyproject/evey-plugin-import-jellyfin) |
+| 从 Plex 导入 | 插件 | 导入 Plex 服务器上各个用户看过的内容（[见下文](#import-watch-history-from-jellyfin-or-plex)）。 | [evey-plugin-import-plex](https://github.com/eveyproject/evey-plugin-import-plex) |
 | CShell | 主题 | 终端风格：纯黑、琥珀色、等宽字体。 | [evey-theme-cshell](https://github.com/eveyproject/evey-theme-cshell) |
 | 深蓝 | 主题 | 一个深蓝色的配色主题。 | [evey-theme-dark-blue](https://github.com/eveyproject/evey-theme-dark-blue) |
 
@@ -159,12 +161,83 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
 
 季和单集仍使用 TMDB 的文本，搜索也仍然匹配 TMDB 的标题。
 
+## 让插件访问您网络中的一台服务器 { #give-a-plugin-access-to-a-server-of-your-network }
+
+拥有 `network.lan` 权限的插件可以与您自己网络中的**一台**服务器通信：一台 Jellyfin、一台 Plex、一台 NAS。
+它的清单不指定任何服务器：安装之后，由您在插件卡片上的**你网络中的服务器**里选择是哪一台，在您选择之前，
+插件什么也访问不到。插件永远不会知道服务器的地址和密钥；它向 Evey 服务器请求一个路径，其余部分由 Evey 补上。
+
+1. 在**服务器地址**里**输入服务器的地址**，包括协议、主机和端口，不带路径：`http://192.168.1.10:8096`、
+   `https://192.168.1.10:8920`，或者同一 Docker 网络中某个容器的名称 `http://jellyfin:8096`。
+   **检查**会连接它，并显示 Evey 找到的信息。
+2. **确认地址**（**这个地址是我的服务器**）。检查会显示该名称解析到的 IP 地址。Evey 只连接这个地址，不连接其他地址：
+   如果这个名称之后指向别处（新的 DHCP 租约、修改过的 DNS 记录），插件的请求会被拒绝，卡片会提示地址已变更，
+   直到您确认新的地址。由 Docker 自己解析的名称（容器名，不带点）是例外：容器的地址在每次重启时都会变化，
+   所以这个名称在每次连接时都会重新解析，只有端口是固定的；您接受的是这一点。
+3. **通过 HTTPS 时，确认证书。** 检查会显示证书公钥的 SHA-256 指纹，以及它的主体和到期时间。
+   请把它与您服务器的证书核对。确认之后，Evey 只接受这把密钥，不接受其他密钥。正因如此，
+   自签名证书或 Plex 为 `*.plex.direct` 签发的证书才能使用：这两者都无法像公共网站的证书那样验证，
+   所以您确认的密钥就是检查本身。获得新密钥的服务器（重新安装、用新密钥续期的证书）会被拒绝，
+   直到您确认新的指纹。允许使用普通 HTTP，但会有警告：此时密钥和数据以未加密方式穿过您的网络。
+4. **提供密钥，并说明它的发送方式。** 在**密钥发送方式**中选择**放在请求头中**或**放在查询参数中**，
+   在**请求头或参数名称**中输入名称，把密钥粘贴到**密钥**里，然后点**授予访问权限**。
+   插件的 README 会说明它需要什么；两种常见服务器如下：
+
+    | 服务器 | 方式 | 名称 | 密钥 |
+    | --- | --- | --- | --- |
+    | Jellyfin | 查询参数 | `ApiKey` | 在 Jellyfin 的 **Dashboard > API Keys** 中创建的 API 密钥。 |
+    | Plex | 请求头 | `X-Plex-Token` | 服务器所有者的令牌。 |
+
+    密钥保存在 Evey 服务器上，不会再显示，也只会发送给那台服务器。**更改**用于修改授权；
+    更改地址会丢弃密钥：需要重新输入。
+
+插件收到的是那台服务器返回的内容，插件可能会在它的小部件里把这些内容展示给非管理员用户。
+只把服务器授予您信任的插件，信任它能处理那把密钥可以读取的内容。
+
+**撤销**会立即删除授权和已保存的密钥。增加或删除权限的插件更新也会删除它，您在阅读新的权限之后再重新授予。
+每一次授予、更改和撤销都会写入审计日志，但不包含密钥。
+
+## 从 Jellyfin 或 Plex 导入观看历史 { #import-watch-history-from-jellyfin-or-plex }
+
+导入插件读取 Jellyfin 或 Plex 服务器上每个用户看过的内容，Evey 则在您选择的档案中标记相同的电影和单集：
+是否看过、播放停在哪里、看了几次，以及什么时候看的。
+
+1. 从[官方插件](#official-plugins)中**安装与您服务器对应的插件**。它会请求 `network.lan` 和 `history.import`。
+2. 按照[上文](#give-a-plugin-access-to-a-server-of-your-network)**把您的服务器授予它**。
+3. **对应用户。** 通过插件卡片上的链接，在管理后台打开插件自己的页面。**加载用户**会列出源服务器的用户。为每个用户选择其历史要写入的
+   **Evey 用户**和**档案**，然后保存对应关系。保持为**不导入**的源用户会被跳过：不会写入他们的任何内容。
+4. **模拟。** 插件在后台逐个读取每个已对应用户的历史，Evey 计算导入会改变什么，此时还不写入任何内容。
+5. **查看预览。** 按用户列出：新标为已看的媒体、新增的续播位置、导入将替换的 Evey 位置（单独显示：来源中较新的位置胜过 Evey 中较旧的位置）、因更新而保留的 Evey 位置、提高的播放次数，以及未找到的媒体。排除某个用户即可让他不参与这次导入。
+6. **应用。** Evey 为未被排除的用户严格写入预览所显示的内容。预览在一小时内可以应用。当模拟之后某个档案播放了其中的媒体，或某个包含在内的用户的对应关系发生了变化时，应用会被拒绝：请重新模拟，新的预览从当前状态开始。**放弃** 会删除预览，不写入任何内容。
+7. **阅读已应用导入的报告**：收到的记录、找到和未找到的媒体（前面的会连同标题和年份列出）、被忽略的记录（未播放且不足一分钟）、未对应的用户，以及某个源用户遇到的错误。
+
+再次运行是安全的：导入永远不会取消标记已看过的内容，永远不会降低播放次数，也永远不会替换更近的日期，
+所以第二次运行不会改动第一次已经做过的任何事，只会补上此后看过的内容。
+
+**如何找到媒体。** 先按源服务器所知道的 ID（TMDB、IMDb、TVDB），再按标题和年份（源服务器不知道年份的电影只按 ID 查找）。
+单集先通过它的剧集找到，再按季和集号找到。同时存在于您两个媒体库中的媒体会在两个库中都被标记。
+Evey 找不到的媒体会列在报告中，不会为它写入任何内容：请检查它在 Evey 中的匹配，然后再次运行导入。
+
+**每种来源能提供什么。**
+
+- **Plex。** 插件只与您的服务器通信，从不访问 plex.tv，使用的是所有者的令牌。对于服务器所有者，它读取完整的状态：
+  是否看过、续播位置、播放次数和日期。对于其他账户（受管用户、在该服务器上播放过的朋友），Plex 的历史中只保留
+  播放到结尾的记录：这些记录会以已看过的状态导入，带有次数和日期，但没有续播位置，而未经播放、手动标记为已看过的内容会被遗漏。
+  如果 Plex 的 **Secure connections** 设置为 **Required**，请使用 `https` 地址：普通的 `http` 会被拒绝。
+- **Jellyfin。** 每个用户的完整状态。密钥请使用 `ApiKey` 查询参数：从 Jellyfin 12 起，较旧的请求头默认会被拒绝。
+
+!!! tip "Jellyfin 返回空的 503"
+    当 Jellyfin 的 **LAN networks** 已填写且远程连接已关闭时，Jellyfin 会以空的 `503` 拒绝这些网络之外的任何客户端，
+    而位于自己 Docker 网络中的 Evey 就在这些网络之外。请在 Jellyfin 的 **Dashboard > Networking** 中，
+    把 Evey 的 Docker 子网加入 **LAN networks**，或者允许远程连接。子网可以用
+    `docker network inspect <network> --format '{{(index .IPAM.Config 0).Subnet}}'` 查看。
+
 ## 插件在您的主机上能做什么 { #what-a-plugin-can-do-on-your-host }
 
 不管它的清单怎么写，一个插件：
 
 - 只看得到它自己的目录，看不到服务器的数据，也看不到媒体文件；
-- 没有直接的网络访问：有 `network` 权限的插件，也只能经过服务器、用 `GET` 和 `HEAD` 访问它声明过的主机；
+- 没有直接的网络访问：有 `network` 权限的插件，也只能经过服务器、用 `GET` 和 `HEAD` 访问它声明过的主机；有 `network.lan` 权限的插件，只能访问您授予它的、您网络中的那一台服务器，别的都访问不到；
 - 不能启动子进程，除非它声明了 `subprocess`；
 - 受上面那些资源限制的约束；如果主机允许，还会以一个单独的用户运行。
 
@@ -214,5 +287,7 @@ subprocess: docs/plugins/security-model.md (Permissions catalog)
 slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
+LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

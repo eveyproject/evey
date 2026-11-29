@@ -8,6 +8,39 @@ line - earlier history lives in git.
 ## [Unreleased]
 
 ### Added
+- Plugins: a plugin with the new `network.lan` permission may reach one
+  server of the administrator's network, a Jellyfin or a Plex for instance,
+  through the new HostService call `FetchLan`. Its manifest names no host:
+  the administrator types the server's address on the plugin's card,
+  confirms the address it resolves to and, over HTTPS, the fingerprint of its
+  certificate's public key, which is then pinned, and gives the API key and
+  how it is sent (a header or a query parameter). The plugin sends a path and
+  never sees the address nor the key; a 3xx is returned, never followed, and
+  a name that starts resolving elsewhere is refused until the administrator
+  confirms it. An update that adds or removes a permission revokes the grant
+  (migration 000206).
+- Plugins: watch history import. A plugin with the new `history.import`
+  permission lists the users of another media server and hands their watch
+  state to the server through the new HostService call
+  `ImportWatchHistory`; the administrator maps each source user to an Evey
+  user and profile on the plugin's own admin page, runs a simulation that
+  writes nothing and shows, per user, the items marked watched, the resume
+  positions (and how many Evey positions a more recent one replaces), the
+  media not found and the skipped users, may leave a user out, then applies
+  exactly what was shown. A preview expires after an hour, or as soon as a
+  watch state it covers changes in Evey. Media are found by their ids, then
+  by title and year. Running it again changes nothing already imported, and
+  an import never unmarks an item. The import plugins for Jellyfin and Plex
+  are published on their own.
+- Security: the secrets the server stores in its database (metadata provider
+  keys, SMTP password, SSO client secret, push private key, secret fields of
+  plugin configurations, the key of a plugin's network destination, webhook
+  secrets and headers) are encrypted with AES-256-GCM under a master key
+  created on first boot in `keys/secrets.key` of the data folder, outside the
+  database and its backups, and out of reach of the plugins. Existing values
+  are encrypted at the next boot. A missing or unreadable master key never
+  stops the server: the secrets it cannot decrypt are listed on the admin
+  dashboard as to be typed again (`EVEY_SECRETS_KEY_FILE`).
 - Missing episodes and saga films: the server learns from TMDB what each
   series and saga contains (one call per series for up to 20 seasons, one per
   saga, at most one every half second, renewed weekly) and stores it
@@ -20,6 +53,12 @@ line - earlier history lives in git.
   (https TMDB and IMDb only, on a click, web only) in a new tab.
 
 ### Changed
+- Plugins: `Fetch` drops the forwarding headers a plugin sets
+  (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` and the header the
+  server reads the client's address from), as `FetchLan` does.
+- Plugins: installing, updating, uninstalling, enabling and disabling a
+  plugin, and saving its configuration, are written to the audit log; a
+  configuration change records the keys changed, never their values.
 - Remux: a file whose audio tracks cannot all be repackaged as they are (an
   AAC beside a TrueHD) keeps every language in its playlist. Each track is
   served on its own: MKVGo repackages those the player decodes as they are,
@@ -37,6 +76,9 @@ line - earlier history lives in git.
   longer depends on the page staying open.
 
 ### Fixed
+- Plugins: `Fetch` accepted a URL carrying credentials (`user:pass@host`),
+  on the first request and on a redirect; it is refused now, and so is a
+  call from a plugin the administrator disabled.
 - Remote access: behind Docker, a client reaching the published port over IPv6
   arrived with the bridge gateway's address, which sits in the default local
   networks, so it passed as local: remote access turned off and the remote

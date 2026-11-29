@@ -59,6 +59,24 @@ service HostService {
   // SSRF-safe dialer (rejects private/reserved IPs after DNS resolution).
   // Requires the "network" permission.
   rpc Fetch(FetchRequest) returns (FetchResponse);
+
+  // Network - one server of the administrator's own network. The plugin gives
+  // a path, the host builds the URL from the destination the administrator
+  // granted to this plugin (scheme, host and port never come from the plugin)
+  // and adds the API key the administrator typed, which the plugin never
+  // sees. GET and HEAD only; a 3xx is returned as it is, never followed.
+  // Requires the "network.lan" permission. FailedPrecondition when no
+  // destination is granted, when it was revoked, or when the address its
+  // name resolves to has changed since the administrator confirmed it.
+  rpc FetchLan(FetchLanRequest) returns (FetchResponse);
+
+  // Watch history - hands the host a batch of watch records read from another
+  // media server. The host finds the media and the Evey profile itself; a
+  // record of a source user the administrator has not mapped is counted and
+  // dropped. Accepted only while an import the administrator started is
+  // running for this plugin (FailedPrecondition otherwise). Requires the
+  // "history.import" permission.
+  rpc ImportWatchHistory(ImportWatchHistoryRequest) returns (ImportWatchHistoryResponse);
 }
 
 // --- Enums ---
@@ -341,6 +359,45 @@ message FetchResponse {
   map<string, string> headers = 2;
   bytes body = 3;                   // capped by the host; truncated flag reports if the cap was hit
   bool truncated = 4;
+}
+
+message FetchLanRequest {
+  string path = 1;                  // "/path?query", joined to the granted destination; never a full URL
+  string method = 2;                // GET (default) or HEAD
+  map<string, string> headers = 3;  // request headers; forwarding headers and the key's own name are dropped
+}
+
+// --- Watch history import messages ---
+
+// WatchRecord is what one source user did with one movie or one episode.
+message WatchRecord {
+  string source_user_id = 1;          // the user's id on the source server, as listed by "history.users"
+  string kind = 2;                    // "movie" or "episode"
+  map<string, string> ids = 3;        // the item's OWN ids: keys "tmdb", "imdb", "tvdb"
+  map<string, string> show_ids = 4;   // episode only: the SHOW's ids, same keys
+  int32 season = 5;                   // episode only; 0 is the specials season
+  int32 episode = 6;                  // episode only; first episode of the file
+  int32 episode_end = 7;              // episode only; last episode of a multi-episode file, 0 otherwise
+  string title = 8;                   // the movie's title, or the SHOW's title for an episode
+  string original_title = 9;
+  int32 year = 10;                    // the movie's year, or the show's first year; 0 when unknown
+  bool played = 11;
+  int64 position_ms = 12;             // resume position; 0 when none
+  int64 duration_ms = 13;             // 0 when unknown
+  int32 play_count = 14;
+  google.protobuf.Timestamp last_played_at = 15; // unset when the source does not know it
+  string source_item_id = 16;         // the item's id on the source server, for the report
+}
+
+message ImportWatchHistoryRequest {
+  repeated WatchRecord records = 1;   // at most 500 per call
+}
+
+message ImportWatchHistoryResponse {
+  int32 imported = 1;       // records written to a profile's watch state
+  int32 unmatched = 2;      // records whose media is not in the libraries
+  int32 skipped_user = 3;   // records of a source user that is not mapped
+  int32 ignored = 4;        // records with nothing worth keeping (unplayed, under a minute in)
 }
 
 // --- Static analysis (returned by host on install) ---

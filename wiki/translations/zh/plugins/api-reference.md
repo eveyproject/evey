@@ -1,5 +1,5 @@
 ---
-source_sha: 3c53c703905fd2f00b009c44b39fbc9ac215bbc99556a2b57fda6856122bdae1
+source_sha: 82a42e49c3855a50044b3a6304cfba9b75f49df5f02266eda9b19ce701c26cb1
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -54,7 +54,7 @@ config_schema:               # 插件卡片上“配置”面板里的字段
 | `display_name` | 给人看的名称；`name` 仍是更新时用来对应插件的标识。只写一个字符串时算作英文，适用于所有语言；映射以语言代码为键（`en`、`fr`、`pt-BR`）。每个值 1 到 40 个字符，前后不能有空格，也不能含控制字符。目前由主题选择器显示。 |
 | `language` | `kind: plugin` 必填，可以是任意值。它决定把哪些存根复制到入口旁边（即 `sdk/<language>/` 里的）。对于通过 shebang 启动的脚本（`entrypoint: main.py`），`python`、`nodejs`、`php`、`ruby`、`lua`、`bash` 和 `sh` 还要求镜像里有对应的解释器。它本身不启动任何东西。 |
 | `entrypoint` | `kind: plugin` 必填。第一个词是插件包里的文件（二进制文件，声明了 `native-binary` 时；或脚本），或者是镜像里能在其 `PATH` 中找到的命令（`node`、`python3`、`java`、`dotnet`），其余是它的参数；命令找不到会让安装被拒绝。进程在插件的目录里运行。 |
-| `permissions` | 每个值都必须在[权限目录](security-model.md#permissions-catalog)里。`network` 要求 `external_fetch` 不为空。 |
+| `permissions` | 每个值都必须在[权限目录](security-model.md#permissions-catalog)里。`network` 要求 `external_fetch` 不为空。`network.lan` 不指定任何主机：目标由管理员在安装之后授予（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
 | `external_fetch` | 主机名。协议前缀和末尾的路径在解析时会被丢弃；主机必须完全匹配，`*.example.com` 这样的通配符在安装时会被拒绝；不带端口的条目只允许 80 和 443 端口，`host:port` 只允许该端口；IP 地址会导致安装被拒绝（[规则](security-model.md#external-fetch-rules)）。 |
 | `capabilities` | `metadata.provider`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`；其他值都会被拒绝。主题不能声明任何能力。 |
 | `web_root` | `frontend` 不为空时必填；必须是相对路径，不能含 `..`，不能含反斜杠。写 `.` 会把整个插件目录都提供出去，只会记录一条警告。 |
@@ -88,7 +88,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `Initialize(plugin_id, config, host_version)` | 进程绑定好自己的套接字之后，调用一次。`config` 带着管理员设置的 `config_schema` 的值。回答 `success: false` 并附上 `error`，就表示拒绝启动。 |
 | `HealthCheck()` | 定期调用，用来区分正常运行的进程和无响应的进程。只要还能提供服务，就回答 `healthy: true`。 |
 | `Shutdown(reason)` | 插件被禁用、更新、卸载，或服务器停止时。回答之后请尽快退出。 |
-| `OnEvent(event_type, payload, source)` | 仅 `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）。其他插件不会收到任何事件：回答 `handled: false`。 |
+| `OnEvent(event_type, payload, source)` | `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）；`history.users` 和 `history.export`，在管理员准备或运行导入时，发给具有 `history.import` 权限的插件（见下文[观看历史导入](#watch-history-import)）。对其他任何事件都回答 `handled: false`。 |
 | `GetCapabilities()` | 约定里有定义；服务器目前不调用它。 |
 
 ### HostService：插件能调用什么 { #hostservice-what-the-plugin-can-call }
@@ -104,6 +104,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `EmitEvent(event_type, payload)` | 无 | 以 `plugin.event.<event_type>` 的名字发布到服务器的事件总线上，Webhook 可以订阅它。 |
 | `GetMediaItem(id)`、`ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` 或 `media.read` | 完整的媒体记录，包括 `file_path`、`provider_ids` 和 `genres`。 |
 | `Fetch(url, method, headers)` | `network` | 访问沙箱外部的唯一途径：`http` 或 `https`，`GET` 或 `HEAD`，目标是 `external_fetch` 里的主机；私有地址在解析后和重定向时都会被拒绝。响应体最大 8 MiB（`truncated` 会注明是否被截断），整个请求最长 20 秒。服务器不会附加自己的任何凭据。 |
+| `FetchLan(path, method, headers)` | `network.lan` | 管理员授予此插件的、管理员网络中的那一台服务器。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据授权构建 URL 并添加 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同。没有授权时调用返回 `FAILED_PRECONDITION`（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
+| `ImportWatchHistory(records)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录交给服务器，仅限管理员为此插件启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
 | `SearchMedia`、`GetMediaStreams`、`GetChapters`、`GetSubtitles` | `api.library` 或 `media.read` | *未提供。* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` 或 `media.write`，以及 `metadata.provider` 能力 | 主动为一部电影或剧集提供您的文本，与[元数据回答](#metadata-requests)相同。`fields` 包含 `locale`（必填）以及 `title`、`overview`、`tagline` 中的任意几项；该文本替换您为这种语言提供过的内容，只含 `locale` 的 `fields` 会将其删除。`provider_ids` 会被拒绝：作品由 TMDB 识别。一个插件能存储的内容有上限：每个作品 16 种语言，总共 200 000 条文本和 128 MiB。超出后调用返回 `RESOURCE_EXHAUSTED`；替换或删除您已经提供的文本仍然可以。 |
 | `GetUserPreferences` | `api.user` | *未提供。* |
@@ -140,6 +142,66 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 顶层字段使用 `locale` 指定的语言；没有 `locale` 时使用请求中的 `language`。`translations` 用于添加其他语言。您不覆盖的字段请省略。语言标签会被截为语言部分（`fr-FR` 视为 `fr`），超过 8 KiB 的字段会被忽略。一个回答会替换您之前为该作品提供的全部内容；`handled: false` 或不含文本的回答表示您不认识该作品，并会清除您为该作品提供的内容。出错或超时则保留您之前提供的内容。
 
 管理员选择您的文本替换 `title`、`overview` 和 `tagline` 中的哪些字段，并可以一次性就整个媒体库向您查询（[元数据插件](../plugins.md#metadata-plugins)）。季和单集不会发送。
+
+### 观看历史导入 { #watch-history-import }
+
+具有 `history.import` 权限的插件读取另一台媒体服务器上各个用户看过的内容，并交给 Evey，由 Evey 自己找到对应的媒体和档案。
+实际上，插件通过 [`FetchLan`](security-model.md#lan-destination-rules) 读取那台服务器，所以它也要声明 `network.lan`。
+导入由管理员主导：管理员把每个源用户对应到一个 Evey 用户和档案，模拟导入，查看它会改变什么，然后应用
+（[导入观看历史](../plugins.md#import-watch-history-from-jellyfin-or-plex)）。
+插件只参与模拟；应用时写入的就是模拟所显示的内容，不会再询问插件。插件会收到两种 `OnEvent`：
+
+| 事件 | 载荷 | 回答（`handled: true`，`result`） |
+|---|---|---|
+| `history.users` | `{}` | `{"users": [{"id": "...", "name": "..."}]}`，即源服务器的用户，须在 60 秒内回答。失败时回答 `{"error": "..."}`，附上一句给管理员看的说明。 |
+| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | 每个已对应的源用户发送一次，一个接一个；服务器为每个回答最多等待 30 分钟。从源服务器逐页读取该用户的历史，并为每一批调用 `ImportWatchHistory`；然后回答 `{"sent": <n>}`，导出提前中止时回答 `{"sent": <n>, "error": "..."}`。 |
+
+`ImportWatchHistory` 只在模拟开始到结束之间被接受，也就是服务器等待 `history.export` 回答的这段时间。
+它不写入任何内容：这些记录构成模拟的预览。
+在这段时间之外，它返回 `FAILED_PRECONDITION`；超过 500 条记录的批次返回 `INVALID_ARGUMENT`。它的响应会统计这一批：
+
+| 字段 | 记录 |
+|---|---|
+| `imported` | 已匹配到媒体：列入预览，管理员应用后才写入。 |
+| `unmatched` | 其媒体不在媒体库中；会列在管理员的报告里。 |
+| `skipped_user` | 属于管理员没有对应的源用户；不写入任何内容。 |
+| `ignored` | 没有值得保留的内容：未播放且播放不足一分钟。 |
+
+源服务器的某一页失败，并不意味着媒体库已经读完：请停下来，用 `error` 回答，而不要当作全部都已发送那样回答。
+
+#### WatchRecord { #watchrecord }
+
+一条记录就是一个源用户对一部电影或一集所做的事。
+
+| 字段 | 内容 |
+|---|---|
+| `source_user_id` | 该用户在源服务器上的 ID，与 `history.users` 列出的一致。 |
+| `kind` | `movie` 或 `episode`。 |
+| `ids` | 该条目**自己的** ID，键为 `tmdb`、`imdb`、`tvdb`：电影的，或单集的。单集绝不要在这里放剧集的 ID。 |
+| `show_ids` | 仅限单集：**剧集的** ID，键相同。 |
+| `title`、`original_title` | 电影的标题；单集则是**剧集的**标题，绝不是单集的标题。 |
+| `year` | 电影的年份，或剧集的首播年份；未知时为 `0`。 |
+| `season`、`episode` | 仅限单集。第 `0` 季是特别篇。 |
+| `episode_end` | 仅限单集：一个文件包含多集时的最后一集（`episode` 1，`episode_end` 2）；否则为 `0`。范围最多截为 10 集。 |
+| `played` | 源服务器认为它已看过。 |
+| `position_ms`、`duration_ms` | 续播位置和时长；没有或未知时为 `0`。 |
+| `play_count` | 看过的次数。 |
+| `last_played_at` | 最后一次观看的时间。源服务器不知道时请不要设置：绝不要填入导出的时间。 |
+| `source_item_id` | 该条目在源服务器上的 ID，用于报告。 |
+
+源服务器实际上没有的 ID（`0`、`none`、空字符串）请省略，IMDb ID 请写成 `tt...` 形式。
+
+服务器如何处理一条记录：
+
+- **查找媒体。** 电影先按 ID 查找，再按标题（或原标题）和年份查找；没有年份的电影只按 ID 查找。
+  单集先通过它的剧集查找（按 `show_ids`，再按剧集的标题和年份），然后按季和集号查找，最后按它自己的 `ids` 查找。
+  找到的该媒体的每一个副本都会被写入，在每一个媒体库中。
+- **保留有意义的内容。** 未播放且播放不足一分钟的记录会被忽略。在已知时长的 90% 或之后的位置算作已播放。
+  已播放的记录会把条目标记为已看过，播放次数至少为一，并且只有在位置超过第一分钟时才保留它（正在重看）。
+- **从不倒退。** 记录永远不会取消标记已看过的条目，永远不会降低播放次数，也永远不会替换更近的日期：
+  同一次导入运行两次，第二次不会改变任何东西。没有 `last_played_at` 的记录永远不会覆盖 Evey 已有的日期。
+- **对照 Evey 自己的状态。** 按档案和媒体：只要任一方标记为已看，就保持已看；只有当导入的日期严格晚于 Evey 的日期时，才采用导入的续播位置，否则保留 Evey 的；播放次数取两者中较大的一个，当正是导入把该项标为已看时，取 Evey 的次数加一；最后播放日期取较晚的一个。结果与 Evey 现有状态相同的媒体不会被写入。
+- **严格写入所显示的内容。** 应用时写入预览中的值；当预览已超过一小时、预览包含的某个用户的对应关系已改变，或预览涉及的某个观看状态在计算之后在 Evey 中发生了变化时，整个导入会被拒绝（`FAILED_PRECONDITION`）。
 
 ### 数据存储 { #data-store }
 
@@ -357,7 +419,7 @@ config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; exampl
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

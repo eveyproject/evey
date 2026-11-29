@@ -319,6 +319,10 @@
         "createdAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "secretNeedsReentry": {
+          "type": "boolean",
+          "description": "secret_needs_reentry: the signing secret or a header value is stored\nencrypted and the server cannot decrypt it; the administrator types it again."
         }
       }
     },

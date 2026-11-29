@@ -1,5 +1,5 @@
 ---
-source_sha: a6ee5bb3a713126f80980171824729c7a7f52b33aea955b32f44d8d66312d559
+source_sha: 733493afa0842865118cc89482a75245c6e4bb75bd76951ded9440d91e57dd1d
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -44,6 +44,8 @@ von Anfang an vertraut wird.
 | Wetter | Plugin | Das lokale Wetter auf der Startseite, vor einem dazu passenden Himmel. | [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) |
 | Marquee | Plugin | Eine Plakatwand aus Ihrer Bibliothek, mit einem Roulette für die Wahl des Films am Abend. | [evey-plugin-marquee](https://github.com/eveyproject/evey-plugin-marquee) |
 | Librarian | Plugin | Listet wahrscheinliche Duplikate und die Filme auf, die in einer nummerierten Filmreihe fehlen. Es liest die Bibliothek und rührt nie eine Datei an. | [evey-plugin-librarian](https://github.com/eveyproject/evey-plugin-librarian) |
+| Import aus Jellyfin | Plugin | Importiert, was die Benutzer eines Jellyfin-Servers gesehen haben ([siehe unten](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-import-jellyfin](https://github.com/eveyproject/evey-plugin-import-jellyfin) |
+| Import aus Plex | Plugin | Importiert, was die Benutzer eines Plex-Servers gesehen haben ([siehe unten](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-import-plex](https://github.com/eveyproject/evey-plugin-import-plex) |
 | CShell | Theme | Ein Terminal-Look: reines Schwarz, Bernstein, Festbreitenschrift. | [evey-theme-cshell](https://github.com/eveyproject/evey-theme-cshell) |
 | Dark Blue | Theme | Ein dunkelblaues Farbthema. | [evey-theme-dark-blue](https://github.com/eveyproject/evey-theme-dark-blue) |
 
@@ -232,6 +234,150 @@ deinstallieren löscht ihn.
 Staffeln und Episoden behalten den Text von TMDB, und die Suche findet weiterhin
 die Titel von TMDB.
 
+## Einem Plugin Zugriff auf einen Server Ihres Netzwerks geben { #give-a-plugin-access-to-a-server-of-your-network }
+
+Ein Plugin mit der Berechtigung `network.lan` darf mit **einem** Server Ihres
+eigenen Netzwerks sprechen: einem Jellyfin, einem Plex, einem NAS. Sein
+Manifest nennt keinen Server: Welchen, wählen Sie nach der Installation unter
+**Server in deinem Netzwerk** auf der Karte des Plugins, und solange Sie das
+nicht getan haben, erreicht das Plugin nichts. Das Plugin erfährt weder die
+Adresse des Servers noch seinen Schlüssel; es fragt beim Evey-Server einen
+Pfad an, und Evey ergänzt den Rest.
+
+1. **Geben Sie die Adresse des Servers** unter **Serveradresse** ein, mit
+   Schema, Host und Port, ohne Pfad: `http://192.168.1.10:8096`,
+   `https://192.168.1.10:8920` oder der Name eines Containers im selben
+   Docker-Netzwerk, `http://jellyfin:8096`. **Prüfen** verbindet sich mit ihm
+   und zeigt, was Evey gefunden hat.
+2. **Bestätigen Sie die Adresse** (**Diese Adresse ist mein Server**). Die
+   Prüfung zeigt die IP-Adresse, zu der der Name aufgelöst wird. Evey
+   verbindet sich mit dieser Adresse und keiner anderen: Zeigt der Name später
+   woanders hin (eine neue DHCP-Zuweisung, ein geänderter DNS-Eintrag), werden
+   die Anfragen des Plugins abgelehnt, und die Karte meldet, dass sich die
+   Adresse geändert hat, bis Sie die neue bestätigen. Die Namen, die Docker
+   selbst auflöst (ein Containername ohne Punkt), sind die Ausnahme: Die
+   Adresse des Containers ändert sich bei jedem Neustart, daher wird der Name
+   bei jeder Verbindung neu aufgelöst, und nur der Port ist fest; das
+   akzeptieren Sie stattdessen.
+3. **Bestätigen Sie bei HTTPS das Zertifikat.** Die Prüfung zeigt den
+   SHA-256-Fingerabdruck des öffentlichen Schlüssels des Zertifikats, mit
+   seinem Inhaber und Ablaufdatum. Vergleichen Sie ihn mit dem Zertifikat
+   Ihres Servers. Sobald Sie ihn bestätigen, akzeptiert Evey diesen Schlüssel
+   und keinen anderen. Dadurch funktioniert ein selbstsigniertes Zertifikat
+   oder das Zertifikat von Plex für `*.plex.direct`: Keines von beiden lässt
+   sich so prüfen wie das Zertifikat einer öffentlichen Website, also ist der
+   von Ihnen bestätigte Schlüssel die Prüfung. Ein Server mit einem neuen
+   Schlüssel (eine Neuinstallation, ein mit neuem Schlüssel erneuertes
+   Zertifikat) wird abgelehnt, bis Sie den neuen Fingerabdruck bestätigen.
+   Einfaches HTTP ist erlaubt, mit einer Warnung: Schlüssel und Daten gehen
+   dann unverschlüsselt durch Ihr Netzwerk.
+4. **Geben Sie den Schlüssel an und wie er gesendet wird.** Wählen Sie unter
+   **Wie der Schlüssel gesendet wird** **In einem Header** oder **In einem
+   URL-Parameter**, geben Sie seinen Namen unter **Name des Headers oder
+   Parameters** ein und fügen Sie den Schlüssel unter **Schlüssel** ein, dann
+   **Zugriff erteilen**. Die README des Plugins sagt, was es braucht; für die
+   zwei gängigen Server:
+
+    | Server | Wie | Name | Schlüssel |
+    | --- | --- | --- | --- |
+    | Jellyfin | URL-Parameter | `ApiKey` | Ein API-Schlüssel aus **Dashboard > API Keys** von Jellyfin. |
+    | Plex | Header | `X-Plex-Token` | Das Token des Server-Eigentümers. |
+
+    Der Schlüssel wird auf dem Evey-Server gespeichert, nie wieder angezeigt
+    und nur an diesen Server gesendet. **Ändern** bearbeitet den Zugriff; eine
+    Änderung der Adresse verwirft den Schlüssel: Geben Sie ihn erneut ein.
+
+Was das Plugin erhält, ist das, was dieser Server antwortet, und das Plugin
+kann es in seinen Widgets Personen zeigen, die keine Administratoren sind.
+Geben Sie einen Server nur einem Plugin frei, dem Sie anvertrauen, was dieser
+Schlüssel lesen kann.
+
+**Widerrufen** entfernt den Zugriff und den gespeicherten Schlüssel sofort.
+Ein Update des Plugins, das eine Berechtigung hinzufügt oder entfernt,
+entfernt ihn ebenfalls, und Sie erteilen ihn erneut, nachdem Sie die neuen
+Berechtigungen gelesen haben. Jedes Erteilen, Ändern und Widerrufen wird ins
+Audit-Protokoll geschrieben, ohne den Schlüssel.
+
+## Den Wiedergabeverlauf aus Jellyfin oder Plex importieren { #import-watch-history-from-jellyfin-or-plex }
+
+Die Import-Plugins lesen, was jeder Benutzer eines Jellyfin- oder Plex-Servers
+gesehen hat, und Evey markiert dieselben Filme und Episoden in den Profilen,
+die Sie wählen: gesehen oder nicht, wo die Wiedergabe aufgehört hat, wie oft
+und wann.
+
+1. **Installieren Sie das Plugin** Ihres Servers aus
+   [Offizielle Plugins](#official-plugins). Es verlangt `network.lan` und
+   `history.import`.
+2. **Geben Sie ihm Zugriff auf Ihren Server**, wie
+   [oben](#give-a-plugin-access-to-a-server-of-your-network) beschrieben.
+3. **Ordnen Sie die Benutzer zu.** Öffnen Sie die Seite des Plugins in der
+   Administration, über den Link auf seiner Karte. **Nutzer laden** listet die
+   Benutzer des Quellservers auf. Wählen Sie für jeden den **Evey-Nutzer** und
+   das **Profil**, in das sein Verlauf geht, und speichern Sie die Zuordnung.
+   Ein Quellbenutzer, der auf **Nicht importieren** bleibt, wird übersprungen:
+   Von ihm wird nichts geschrieben.
+4. **Simulieren Sie.** Das Plugin liest den Verlauf jedes zugeordneten
+   Benutzers im Hintergrund, einen nach dem anderen, und Evey berechnet, was
+   der Import ändern würde, ohne schon etwas zu schreiben.
+5. **Prüfen Sie die Vorschau.** Pro Benutzer: die neu als gesehen markierten
+   Medien, die hinzugefügten Fortsetzungspositionen, die Evey-Positionen, die
+   der Import ersetzen würde (gesondert gezeigt: Eine neuere Position der
+   Quelle gewinnt gegen eine ältere in Evey), die behaltenen Evey-Positionen,
+   weil sie neuer sind, die erhöhten Wiedergabeanzahlen und die nicht
+   gefundenen Medien. Schließen Sie einen Benutzer aus, um ihn aus diesem
+   Import herauszuhalten.
+6. **Wenden Sie ihn an.** Evey schreibt genau das, was die Vorschau gezeigt
+   hat, für die nicht ausgeschlossenen Benutzer. Eine Vorschau kann eine
+   Stunde lang angewendet werden. Sie wird abgelehnt, wenn ein Profil seit der
+   Simulation eines ihrer Medien abgespielt hat oder wenn sich die Zuordnung
+   eines enthaltenen Benutzers geändert hat: Simulieren Sie erneut, die neue
+   Vorschau geht vom aktuellen Stand aus. **Verwerfen** löscht eine Vorschau,
+   ohne etwas zu schreiben.
+7. **Lesen Sie den Bericht** des angewendeten Imports: die empfangenen
+   Einträge, die gefundenen und nicht gefundenen Medien (die ersten werden mit
+   Titel und Jahr aufgelistet), die ignorierten Einträge (nicht abgespielt und
+   weniger als eine Minute), die nicht zugeordneten Benutzer und die Fehler,
+   auf die ein Quellbenutzer gestoßen ist.
+
+Ein erneuter Durchlauf ist unbedenklich: Ein Import setzt nie ein gesehenes
+Element zurück, senkt nie einen Wiedergabezähler und ersetzt nie ein neueres
+Datum, also ändert ein zweiter Durchlauf nichts von dem, was der erste schon
+getan hat, und fügt hinzu, was seitdem gesehen wurde.
+
+**Wie die Medien gefunden werden.** Zuerst über ihre IDs (TMDB, IMDb, TVDB),
+so wie der Quellserver sie kennt, dann über Titel und Jahr (ein Film, dessen
+Jahr die Quelle nicht kennt, wird nur über seine IDs gefunden). Eine Episode
+wird über ihre Serie gefunden, dann über ihre Staffel und Nummer. Ein Medium,
+das in zwei Ihrer Bibliotheken liegt, wird in beiden markiert. Ein Medium, das
+Evey nicht finden kann, wird im Bericht aufgeführt, und für es wird nichts
+geschrieben: Prüfen Sie seine Zuordnung in Evey und starten Sie den Import
+dann erneut.
+
+**Was jede Quelle liefern kann.**
+
+- **Plex.** Das Plugin spricht nur mit Ihrem Server, nie mit plex.tv, mit dem
+  Token des Eigentümers. Für den Server-Eigentümer liest es den vollständigen
+  Zustand: gesehen, Fortsetzungspositionen, Wiedergabezähler und Daten. Für
+  die anderen Konten (verwaltete Benutzer, Freunde, die auf dem Server
+  abgespielt haben) behält Plex in seinem Verlauf nur die Wiedergaben, die bis
+  zum Ende liefen: Sie kommen als gesehen an, mit ihrer Anzahl und ihrem
+  Datum, aber ohne Fortsetzungsposition, und ein Element, das von Hand als
+  gesehen markiert wurde, ohne abgespielt zu werden, fehlt. Steht
+  **Secure connections** von Plex auf **Required**, verwenden Sie die
+  `https`-Adresse: Einfaches `http` wird abgelehnt.
+- **Jellyfin.** Der vollständige Zustand jedes Benutzers. Verwenden Sie für
+  den Schlüssel den URL-Parameter `ApiKey`: Die älteren Header werden ab
+  Jellyfin 12 standardmäßig abgelehnt.
+
+!!! tip "Jellyfin antwortet mit einem leeren 503"
+    Ist in Jellyfin **LAN networks** ausgefüllt und sind Fernverbindungen
+    ausgeschaltet, lehnt Jellyfin jeden Client außerhalb dieser Netzwerke mit
+    einem leeren `503` ab, und Evey liegt in seinem Docker-Netzwerk außerhalb
+    davon. Fügen Sie das Docker-Subnetz von Evey zu **LAN networks** hinzu oder
+    erlauben Sie Fernverbindungen, unter **Dashboard > Networking** von
+    Jellyfin. Das Subnetz zeigt
+    `docker network inspect <network> --format '{{(index .IPAM.Config 0).Subnet}}'`.
+
 ## Was ein Plugin auf Ihrem Host tun kann { #what-a-plugin-can-do-on-your-host }
 
 Egal, was sein Manifest angibt, ein Plugin:
@@ -240,7 +386,8 @@ Egal, was sein Manifest angibt, ein Plugin:
   Mediendateien;
 - hat keinen direkten Netzwerkzugang: Ein Plugin mit der Berechtigung
   `network` erreicht nur die Hosts, die es angegeben hat, über den Server, mit
-  `GET` und `HEAD`;
+  `GET` und `HEAD`; ein Plugin mit `network.lan` erreicht den einen Server
+  Ihres Netzwerks, für den Sie ihm Zugriff erteilt haben, und sonst nichts;
 - kann keine Kindprozesse starten, es sei denn, es gibt `subprocess` an;
 - läuft unter den Ressourcenlimits oben und, wenn der Host es erlaubt, unter
   einem eigenen Benutzer.
@@ -307,5 +454,7 @@ subprocess: docs/plugins/security-model.md (Permissions catalog)
 slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
+LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

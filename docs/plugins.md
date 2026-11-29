@@ -38,6 +38,8 @@ signed with the project's key, which is trusted from the start.
 | Weather | Plugin | The local weather on the home page, behind a sky that matches it. | [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) |
 | Marquee | Plugin | A poster wall built from your library, with a roulette to pick what to watch tonight. | [evey-plugin-marquee](https://github.com/eveyproject/evey-plugin-marquee) |
 | Librarian | Plugin | Lists the probable duplicates and the films missing from a numbered saga. It reads the library and never touches a file. | [evey-plugin-librarian](https://github.com/eveyproject/evey-plugin-librarian) |
+| Import from Jellyfin | Plugin | Imports what the users of a Jellyfin server watched ([below](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-import-jellyfin](https://github.com/eveyproject/evey-plugin-import-jellyfin) |
+| Import from Plex | Plugin | Imports what the users of a Plex server watched ([below](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-import-plex](https://github.com/eveyproject/evey-plugin-import-plex) |
 | CShell | Theme | A terminal look: true black, amber, monospace. | [evey-theme-cshell](https://github.com/eveyproject/evey-theme-cshell) |
 | Dark Blue | Theme | A dark blue colour theme. | [evey-theme-dark-blue](https://github.com/eveyproject/evey-theme-dark-blue) |
 
@@ -209,13 +211,137 @@ hides that text, uninstalling it deletes it.
 
 Seasons and episodes keep TMDB's text, and search still matches TMDB's titles.
 
+## Give a plugin access to a server of your network
+
+A plugin with the `network.lan` permission may talk to **one** server of your
+own network: a Jellyfin, a Plex, a NAS. Its manifest names no server: you
+choose which one in **Server on your network**, on the plugin's card, after
+the install, and until you do,
+the plugin reaches nothing. The plugin never learns the server's address nor
+its key; it asks the Evey server for a path, and Evey adds the rest.
+
+1. **Type the server's address** in **Server address**, scheme, host and
+   port, without a path: `http://192.168.1.10:8096`,
+   `https://192.168.1.10:8920`, or the name of a container of the same Docker
+   network, `http://jellyfin:8096`. **Check** connects to it and shows what
+   Evey found.
+2. **Confirm the address** (**This address is my server**). The check shows
+   the IP address the name resolves to. Evey connects to that address and to no other: if the name later points
+   somewhere else (a new DHCP lease, a DNS entry changed), the plugin's
+   requests are refused and the card says the address changed, until you
+   confirm the new one. The names Docker resolves itself (a container name,
+   without a dot) are the exception: the container's address changes at each
+   restart, so the name is resolved again at each connection, and only the
+   port is fixed; you accept that instead.
+3. **Over HTTPS, confirm the certificate.** The check shows the SHA-256
+   fingerprint of the certificate's public key, with its subject and expiry.
+   Compare it with your server's certificate. Once you confirm it, Evey accepts that key and no other. This is what makes
+   a self-signed certificate, or Plex's certificate for `*.plex.direct`, work:
+   neither can be verified the way a public site's certificate is, so the key
+   you confirmed is the check. A server that gets a new key (a reinstall, a
+   certificate renewed with a new key) is refused until you confirm the new
+   fingerprint. Plain HTTP is allowed, with a warning: the key and the data
+   then cross your network unencrypted.
+4. **Give the key and say how it is sent.** In **How the key is sent**,
+   choose **In a header** or **In a query parameter**, type its name in
+   **Header or parameter name** and paste the key in **Key**, then **Grant
+   access**. The plugin's README says what it needs; for the two common
+   servers:
+
+    | Server | How | Name | Key |
+    | --- | --- | --- | --- |
+    | Jellyfin | Query parameter | `ApiKey` | An API key from Jellyfin's **Dashboard > API Keys**. |
+    | Plex | Header | `X-Plex-Token` | The server owner's token. |
+
+    The key is stored on the Evey server, never shown again, and sent only to
+    that server. **Change** edits the grant; changing the address drops the
+    key: type it again.
+
+What the plugin receives is what that server answers, and the plugin may show
+it to people who are not administrators, in its widgets. Grant a server only to
+a plugin you trust with what that key can read.
+
+**Revoke** removes the grant and the stored key at once. An update of the plugin that
+adds or removes a permission removes it too, and you grant it again after
+reading the new permissions. Every grant, change and revocation is written to
+the audit log, without the key.
+
+## Import watch history from Jellyfin or Plex
+
+The import plugins read what each user of a Jellyfin or a Plex server watched,
+and Evey marks the same movies and episodes in the profiles you choose:
+watched or not, where playback stopped, how many times, and when.
+
+1. **Install the plugin** of your server from
+   [Official plugins](#official-plugins). It asks for `network.lan` and
+   `history.import`.
+2. **Grant it your server**, as [above](#give-a-plugin-access-to-a-server-of-your-network).
+3. **Map the users.** Open the plugin's own page in the administration, from
+   the link on its card. **Load users** lists the users of the source server.
+   Choose, for each one, the **Evey user** and the **Profile** its history
+   goes to, then save the mapping. A source user left on **Do not import** is
+   skipped: nothing of theirs is written.
+4. **Simulate.** The plugin reads the history of each mapped user, in the
+   background, one after the other, and Evey works out what the import would
+   change, writing nothing yet.
+5. **Review the preview.** Per user: the media newly marked watched, the
+   resume positions added, the Evey positions the import would replace
+   (shown apart: a more recent position from the source wins over an older
+   one in Evey), the Evey positions kept because they are more recent, the
+   play counts raised, and the media not found. Exclude a user to leave them
+   out of this import.
+6. **Apply.** Evey writes exactly what the preview showed, for the users not
+   excluded. A preview can be applied for an hour. It is refused when a
+   profile played one of its media since the simulation, or when the mapping
+   of an included user changed: simulate again, the new preview starts from
+   the current state. **Discard** drops a preview without writing anything.
+7. **Read the report** of the applied import: the records received, the
+   media found and not found (the first ones are listed, with their title and
+   year), the records ignored (not played and less than a minute in), the
+   users not mapped, and the errors a source user met.
+
+Running it again is safe: an import never unmarks a watched item, never lowers
+a play count, and never replaces a more recent date, so a second run changes
+nothing that the first one already did, and adds what was watched since.
+
+**How the media are found.** By their ids first (TMDB, IMDb, TVDB), as the
+source server knows them, then by title and year (a movie whose year the
+source does not know is found by its ids only). An episode is found through
+its series, then by its season and number. A media that is in two of your
+libraries is marked in both. A media Evey cannot find is listed in the report
+and nothing is written for it: check its match in Evey, then run the import
+again.
+
+**What each source can give.**
+
+- **Plex.** The plugin talks to your server only, never to plex.tv, with the
+  owner's token. For the server owner, it reads the full state: watched,
+  resume positions, play counts and dates. For the other accounts (managed
+  users, friends who played on the server), Plex keeps only the plays that
+  went to the end, in its history: they come over as watched, with their
+  count and date, but without a resume position, and an item marked watched
+  by hand without being played is missed. If Plex's **Secure connections** is
+  set to **Required**, use the `https` address: plain `http` is refused.
+- **Jellyfin.** Every user's full state. Use the `ApiKey` query parameter for
+  the key: the older headers are refused by default from Jellyfin 12.
+
+!!! tip "Jellyfin answers an empty 503"
+    When Jellyfin's **LAN networks** is filled in and remote connections are
+    off, Jellyfin refuses any client outside those networks with an empty
+    `503`, and Evey, in its Docker network, is outside them. Add Evey's Docker
+    subnet to **LAN networks**, or allow remote connections, in Jellyfin's
+    **Dashboard > Networking**. The subnet is shown by
+    `docker network inspect <network> --format '{{(index .IPAM.Config 0).Subnet}}'`.
+
 ## What a plugin can do on your host
 
 Whatever its manifest says, a plugin:
 
 - sees its own directory, not the server's data nor the media files;
 - has no direct network access: a plugin with the `network` permission reaches
-  only the hosts it declared, through the server, with `GET` and `HEAD`;
+  only the hosts it declared, through the server, with `GET` and `HEAD`; a
+  plugin with `network.lan` reaches the one server of your network you granted
+  it, and nothing else;
 - cannot start child processes unless it declares `subprocess`;
 - runs under the resource limits above and, when the host allows it, under a
   separate user.
@@ -281,5 +407,7 @@ subprocess: docs/plugins/security-model.md (Permissions catalog)
 slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
+LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

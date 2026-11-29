@@ -1,5 +1,5 @@
 ---
-source_sha: 4171accfb7b8abe361d2b71d933ac148558ac1faa59774ca37b920c38d464e97
+source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
 reviewed: true
 ---
 # Copias de seguridad y actualizaciones { #backups-and-updates }
@@ -91,6 +91,60 @@ reconstruir una máquina desde cero, necesitas la carpeta.
     Una copia es un archivo `.tar.gz` que contiene el volcado de la base de
     datos y una breve descripción con su suma de verificación (SHA256) y su
     versión de esquema.
+
+## Secretos cifrados en reposo { #secrets-encrypted-at-rest }
+
+Las credenciales que Evey tiene que volver a leer se guardan cifradas en la
+base de datos: las claves de API de metadatos y subtítulos, la contraseña SMTP,
+el secreto de cliente SSO, la clave privada de las notificaciones push (VAPID),
+los campos secretos de los ajustes de un plugin, la clave del destino de red
+local de un plugin, y el secreto de firma y los valores de cabeceras propias de
+cada webhook. Las contraseñas de las cuentas, las claves de API, las sesiones y
+los enlaces de restablecimiento no están en esta lista: la base solo guarda un
+hash de ellos.
+
+La clave maestra es el archivo `./evey-data/keys/secrets.key` (en el
+contenedor `/data/keys/secrets.key`, o la ruta de `EVEY_SECRETS_KEY_FILE`).
+Evey lo crea en el primer arranque, legible solo por el servidor. Nunca se
+escribe en la base de datos, así que nunca en una copia, y ningún entorno
+aislado de plugin puede leerlo.
+
+- **Lo que protege:** un volcado de la base o un archivo de copia por sí solo.
+  Copiado, filtrado o restaurado en otro sitio, no contiene ninguna credencial
+  utilizable.
+- **Lo que no protege:** quien tenga acceso a la máquina, o una copia completa
+  de `./evey-data` con su carpeta `keys`, tiene la clave junto a los datos.
+  Proteja esa carpeta como las contraseñas que guarda.
+
+### Mover una instalación { #moving-an-installation }
+
+Copie `keys/secrets.key` junto con la copia (una copia de toda la carpeta
+`./evey-data` lo incluye). Restaurada sin su clave, la base funciona, pero cada
+secreto cifrado se lee como vacío: el panel de administración marca cada uno
+**Vuelva a escribirlo** y el panel principal los lista. Un valor escrito de
+nuevo se guarda con la clave presente; volver a poner el antiguo archivo de
+clave los hace legibles otra vez.
+
+### Si el archivo de clave está dañado { #when-the-key-file-is-damaged }
+
+Un `secrets.key` que existe pero no se puede leer nunca se sobrescribe. El
+servidor arranca, el panel indica que la clave no se puede leer, y cada
+guardado de un secreto se rechaza hasta que se repare el archivo: un secreto
+nunca se guarda en claro. Un archivo ausente se sustituye por una clave nueva,
+y los valores cifrados con la antigua hay que volver a escribirlos.
+
+### Cambiar la clave { #rotating-the-key }
+
+El archivo contiene una clave por línea, `id:clave` (la clave en base64); la
+primera línea es la que cifra los secretos nuevos. Para cambiarla, detenga el
+servidor, añada una nueva primera línea y conserve la antigua debajo, y
+arránquelo: en cada arranque, Evey vuelve a cifrar cada secreto con la primera
+clave. Cuando el panel ya no tenga nada que volver a escribir, la línea antigua
+puede quitarse.
+
+```sh
+printf '%s:%s\n' "$(openssl rand -hex 4)" "$(openssl rand -base64 32)"
+```
 
 ## Restaurar una copia { #restore-a-backup }
 

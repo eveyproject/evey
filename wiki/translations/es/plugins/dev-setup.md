@@ -1,5 +1,5 @@
 ---
-source_sha: f3c32fedbed0345e969d8297fc60bb16cf6ce06f7de011b4a299b2800d6c8a7f
+source_sha: 132c243b020ac9cf3f6473f0226a437e9dda71cab1c2a1399d6ca47cf50eca65
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -224,7 +224,8 @@ necesitan ningún permiso:
   clave/valor privado del plugin, que se borra al desinstalarlo.
 
 `GetMediaItem` y `ListMediaItems` necesitan `api.library` o `media.read`;
-`Fetch` necesita `network`. La tabla completa, con los métodos declarados en
+`Fetch` necesita `network`, `FetchLan` necesita `network.lan` y
+`ImportWatchHistory` necesita `history.import`. La tabla completa, con los métodos declarados en
 el contrato pero que todavía no se sirven, está en la
 [Referencia de la API de plugins](api-reference.md#hostservice-what-the-plugin-can-call).
 
@@ -278,6 +279,39 @@ directamente a esos hosts por `https`. Las reglas están en
     El administrador ve la lista de hosts al actualizar y en el Panel de seguridad, y tiene que aprobar
     cualquier añadido al actualizar. Limítala a lo que necesita el plugin, y
     explica en tu README lo que recibe cada host.
+
+### Un servidor de la red del administrador { #one-server-of-the-administrators-network }
+
+`Fetch` rechaza las direcciones privadas, así que un plugin que habla con un
+servidor de la propia red del administrador (un Jellyfin, un Plex, un NAS)
+declara en su lugar `network.lan`. El manifiesto no nombra ningún host: qué
+servidor es lo elige el administrador, en la tarjeta del plugin después de la
+instalación, junto con la clave de API y la forma de enviarla.
+
+```yaml title="plugin.yaml"
+permissions:
+  - network.lan
+```
+
+El plugin llama entonces a `FetchLan` con una ruta, nunca con una URL; el
+servidor añade el esquema, el host, el puerto y la clave:
+
+```js title="main.js (extracto)"
+host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+  if (err && err.code === grpc.status.FAILED_PRECONDITION) {
+    // todavía no hay servidor concedido, o su dirección ha cambiado: avisa al administrador
+  }
+});
+```
+
+El plugin nunca sabe dónde está ese servidor ni cuál es su clave, así que no
+puede enviarlos a otro sitio. Indica en tu README qué servidor espera el
+plugin, qué clave necesita (una clave de API, un token) y si va en una
+cabecera o en un parámetro de URL, para que el administrador rellene bien el
+formulario. Mientras no se conceda un servidor, cada llamada responde
+`FAILED_PRECONDITION`: muestra ese estado en lugar de reintentar en bucle. Las
+reglas, los límites y los códigos de error están en
+[Permisos y slots](security-model.md#lan-destination-rules).
 
 ## 7. Firma tu plugin { #7-sign-your-plugin }
 
@@ -478,6 +512,7 @@ etiqueta de versión.
 | `manifest: external_fetch entry "*.tmdb.org" is a wildcard - use explicit hostnames` | Los comodines se rechazan al instalar, sin excepciones. | Enumera cada nombre de host que necesites (`api.tmdb.org`, `image.tmdb.org`). |
 | `manifest: frontend slot "admin.section" not allowed` | El slot no está en la lista permitida. | Elige un slot de la [lista de slots](api-reference.md#slots); `admin.nav` es el único slot de la zona de administración. |
 | `manifest: network permission requires non-empty external_fetch` | Se ha declarado `network` sin hosts. | Añade los hosts, o quita el permiso. |
+| `FetchLan` responde `FAILED_PRECONDITION` | No se ha concedido ningún servidor al plugin, el acceso se ha revocado (una actualización que cambió los permisos lo revoca), o el nombre del servidor se resuelve ahora a otra dirección. | En la tarjeta del plugin, concede el servidor, o confirma su nueva dirección. |
 | `plugin already installed at version 1.0.0, new version must be higher` | El ZIP lleva la versión ya instalada. | Sube `version`, o desinstala primero. |
 | `signature does not match the package and its signing key` | El `.sig` se hizo con otra clave, o el ZIP cambió después de firmarlo. | Vuelve a firmar exactamente ese ZIP con la clave privada que corresponde al `cosign.pub` que contiene. |
 | `plugin blocked: theme.js contains forbidden pattern` | El analizador de scripts de temas ha encontrado una API prohibida. | Un tema solo puede llamar a `evey.theme.*`: consulta [Temas](../themes.md#what-the-scanner-refuses). |
@@ -493,7 +528,7 @@ example: examples/plugins/nodejs-example/main.js, plugin.yaml
 env vars: internal/adapters/driven/pluginrunner/runner_start.go (EVEY_PLUGIN_ID, EVEY_PLUGIN_SOCK, EVEY_HOST_SOCK)
 upload route, fields: internal/adapters/driving/http/plugin_asset_handler.go (plugin, sig, accept_permission_changes)
 host RPC permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; peer auth: internal/adapters/driving/pluginhost/peer_creds.go
-host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout)
+host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout) ; fetch_lan.go - FetchLan
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge
 cosign: internal/adapters/driven/pluginrunner/cosign.go - NewCosignVerifier, readPackageKey, verifyBlobSignature ; cosign 3 vs --tlog-upload=false: release run of the project's plugin repositories (cosign-installer default) ; internal/config/config.go - CosignPolicy validation

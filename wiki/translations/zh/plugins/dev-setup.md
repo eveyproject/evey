@@ -1,5 +1,5 @@
 ---
-source_sha: f3c32fedbed0345e969d8297fc60bb16cf6ce06f7de011b4a299b2800d6c8a7f
+source_sha: 132c243b020ac9cf3f6473f0226a437e9dda71cab1c2a1399d6ca47cf50eca65
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -184,7 +184,8 @@ make dev                        # postgres、meilisearch、服务器（Air）、
 - `GetConfig` 读取管理员在**配置**里设置的值（在 `config_schema` 里声明），`SetConfig` 让插件在那里保存自己的键；
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` 是插件私有的键值存储，卸载时清空。
 
-`GetMediaItem` 和 `ListMediaItems` 需要 `api.library` 或 `media.read`；`Fetch` 需要 `network`。
+`GetMediaItem` 和 `ListMediaItems` 需要 `api.library` 或 `media.read`；`Fetch` 需要 `network`，`FetchLan` 需要 `network.lan`，
+`ImportWatchHistory` 需要 `history.import`。
 完整的表格，包括约定里已经声明但还没有提供的方法，见
 [插件 API 参考](api-reference.md#hostservice-what-the-plugin-can-call)。
 
@@ -224,6 +225,32 @@ external_fetch:
 !!! note "主机列表是您和管理员之间的约定"
     管理员在更新时和**安全仪表板**里会看到主机列表，更新时新增的任何主机都必须经过批准。只写插件真正需要的主机，
     并在 README 里说明每个主机会收到什么。
+
+### 管理员网络中的一台服务器 { #one-server-of-the-administrators-network }
+
+`Fetch` 会拒绝私有地址，所以要与管理员自己网络中的服务器（一台 Jellyfin、一台 Plex、一台 NAS）通信的插件，
+要改为声明 `network.lan`。清单不指定任何主机：选哪台服务器由管理员决定，在安装之后于插件卡片上选择，
+同时填写 API 密钥及其发送方式。
+
+```yaml title="plugin.yaml"
+permissions:
+  - network.lan
+```
+
+之后，插件用一个路径调用 `FetchLan`，绝不用 URL；协议、主机、端口和密钥由服务器补上：
+
+```js title="main.js（节选）"
+host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+  if (err && err.code === grpc.status.FAILED_PRECONDITION) {
+    // 还没有授予任何服务器，或者它的地址变了：告诉管理员
+  }
+});
+```
+
+插件永远不会知道那台服务器在哪里，也不知道它的密钥是什么，所以无法把它们发到别处。请在 README 里说明插件需要哪种服务器、
+需要哪种密钥（API 密钥、令牌），以及它放在请求头还是查询参数里，好让管理员正确填写表单。在授予服务器之前，
+每次调用都返回 `FAILED_PRECONDITION`：请显示这个状态，而不要循环重试。规则、限制和错误码见
+[权限与插槽](security-model.md#lan-destination-rules)。
 
 ## 7. 给插件签名 { #7-sign-your-plugin }
 
@@ -350,6 +377,7 @@ Evey 项目的插件就是这样发布的，您可以复制它的 release 工作
 | `manifest: external_fetch entry "*.tmdb.org" is a wildcard - use explicit hostnames` | 安装时一律拒绝通配符，没有例外。 | 列出您需要的每一个主机名（`api.tmdb.org`、`image.tmdb.org`）。 |
 | `manifest: frontend slot "admin.section" not allowed` | 这个插槽不在允许列表里。 | 从[插槽列表](api-reference.md#slots)里选一个；`admin.nav` 是管理区域里唯一的插槽。 |
 | `manifest: network permission requires non-empty external_fetch` | 声明了 `network` 却没有主机。 | 加上主机，或者去掉这个权限。 |
+| `FetchLan` 返回 `FAILED_PRECONDITION` | 没有服务器授予此插件，授权已被撤销（更改了权限的更新会撤销它），或者服务器的名称现在解析到了另一个地址。 | 在插件卡片上授予服务器，或者确认它的新地址。 |
 | `plugin already installed at version 1.0.0, new version must be higher` | ZIP 包的版本和已安装的相同。 | 调高 `version`，或者先卸载。 |
 | `signature does not match the package and its signing key` | `.sig` 是用另一个密钥生成的，或者 ZIP 包在签名之后被改过。 | 用与包内 `cosign.pub` 对应的私钥给这个 ZIP 包重新签名。 |
 | `plugin blocked: theme.js contains forbidden pattern` | 主题脚本扫描器匹配到了被禁止的 API。 | 主题只能调用 `evey.theme.*`：见[主题](../themes.md#what-the-scanner-refuses)。 |
@@ -365,7 +393,7 @@ example: examples/plugins/nodejs-example/main.js, plugin.yaml
 env vars: internal/adapters/driven/pluginrunner/runner_start.go (EVEY_PLUGIN_ID, EVEY_PLUGIN_SOCK, EVEY_HOST_SOCK)
 upload route, fields: internal/adapters/driving/http/plugin_asset_handler.go (plugin, sig, accept_permission_changes)
 host RPC permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; peer auth: internal/adapters/driving/pluginhost/peer_creds.go
-host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout)
+host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout) ; fetch_lan.go - FetchLan
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge
 cosign: internal/adapters/driven/pluginrunner/cosign.go - NewCosignVerifier, readPackageKey, verifyBlobSignature ; cosign 3 vs --tlog-upload=false: release run of the project's plugin repositories (cosign-installer default) ; internal/config/config.go - CosignPolicy validation

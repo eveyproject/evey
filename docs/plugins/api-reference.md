@@ -53,7 +53,7 @@ config_schema:               # the fields of the Config panel on the plugin's ca
 | `display_name` | The name people see; `name` stays the identifier an update is matched on. One string counts as English and stands for every language; a map is keyed by language tag (`en`, `fr`, `pt-BR`). Each value is 1 to 40 characters, without surrounding spaces or control characters. Today the theme picker shows it. |
 | `language` | Required for `kind: plugin`, any value. It picks the stubs copied next to the entrypoint (those of `sdk/<language>/`). For a script started through its shebang (`entrypoint: main.py`), `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` and `sh` also require that interpreter in the image. It does not launch anything. |
 | `entrypoint` | Required for `kind: plugin`. The first token is a file of the package (a binary, with `native-binary`, or a script) or else a command of the image found on its `PATH` (`node`, `python3`, `java`, `dotnet`), the rest its arguments; a missing command refuses the install. The process runs in the plugin's directory. |
-| `permissions` | Each value must be in the [permissions catalog](security-model.md#permissions-catalog). `network` requires a non-empty `external_fetch`. |
+| `permissions` | Each value must be in the [permissions catalog](security-model.md#permissions-catalog). `network` requires a non-empty `external_fetch`. `network.lan` names no host: the administrator grants the destination after the install ([LAN destination rules](security-model.md#lan-destination-rules)). |
 | `external_fetch` | Hostnames. A scheme and a trailing path are dropped at parse; hosts match exactly, a `*.example.com` wildcard is refused at install; an entry without a port allows ports 80 and 443 only, `host:port` allows that port only; an IP literal refuses the install ([rules](security-model.md#external-fetch-rules)). |
 | `capabilities` | `metadata.provider`, `media.read`, `media.write`, `webhook.receiver` or `notification.sender`; anything else is refused. A theme may declare none. |
 | `web_root` | Required when `frontend` is non-empty; relative, no `..`, no backslash. `.` serves the whole plugin directory and only logs a warning. |
@@ -93,7 +93,7 @@ when the plugin starts ([prerequisites](dev-setup.md#1-prerequisites)).
 | `Initialize(plugin_id, config, host_version)` | Once the process has bound its socket. `config` carries the values of `config_schema` the administrator set. Answer `success: false` with an `error` to refuse to start. |
 | `HealthCheck()` | Periodically, to tell a live process from a hung one. Answer `healthy: true` while you can serve. |
 | `Shutdown(reason)` | When the plugin is disabled, updated, uninstalled or the server stops. Exit soon after answering. |
-| `OnEvent(event_type, payload, source)` | Only `metadata.request`, to a plugin with the `metadata.provider` capability ([metadata requests](#metadata-requests) below). Any other plugin receives no event: answer `handled: false`. |
+| `OnEvent(event_type, payload, source)` | `metadata.request`, to a plugin with the `metadata.provider` capability ([metadata requests](#metadata-requests) below); `history.users` and `history.export`, to a plugin with the `history.import` permission while the administrator prepares or runs an import ([watch history import](#watch-history-import) below). Answer `handled: false` to any other event. |
 | `GetCapabilities()` | Defined in the contract; the server does not call it today. |
 
 ### HostService: what the plugin can call
@@ -111,6 +111,8 @@ does not mislead you.
 | `EmitEvent(event_type, payload)` | none | Published on the server's event bus as `plugin.event.<event_type>`, where webhooks can subscribe to it. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` or `media.read` | The full media record, including `file_path`, `provider_ids` and `genres`. |
 | `Fetch(url, method, headers)` | `network` | The only way out of the sandbox: `http` or `https`, `GET` or `HEAD`, a host of `external_fetch`, private addresses refused after resolution and through redirects. The body is capped at 8 MiB (`truncated` says so) and the whole request at 20 seconds. The server attaches no credential of its own. |
+| `FetchLan(path, method, headers)` | `network.lan` | The one server of the administrator's network the administrator granted to this plugin. The plugin gives a path with its query (`/Users?limit=50`); the server builds the URL from the grant and adds the API key, which the plugin never sees. `GET` or `HEAD`; a 3xx is returned as it is, never followed. The same limits as `Fetch`. Without a grant the call answers `FAILED_PRECONDITION` ([LAN destination rules](security-model.md#lan-destination-rules)). |
+| `ImportWatchHistory(records)` | `history.import` | Hands the server up to 500 watch records read from another media server, only while an import the administrator started is running for this plugin ([watch history import](#watch-history-import) below). |
 | `SearchMedia`, `GetMediaStreams`, `GetChapters`, `GetSubtitles` | `api.library` or `media.read` | *Not served.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` or `media.write`, and the `metadata.provider` capability | Gives your text for one movie or series unasked, as a [metadata answer](#metadata-requests) would. `fields` carries `locale` (required) and any of `title`, `overview`, `tagline`; the text replaces what you gave for that locale, and `fields` holding only `locale` removes it. `provider_ids` is refused: TMDB identifies the item. What one plugin stores is bounded: 16 locales per item, 200 000 texts and 128 MiB in all. Past a bound the call answers `RESOURCE_EXHAUSTED`; replacing or removing a text you already gave stays possible. |
 | `GetUserPreferences` | `api.user` | *Not served.* |
@@ -158,6 +160,92 @@ The administrator chooses which of `title`, `overview` and `tagline` your text
 replaces, and can ask you about the whole library at once
 ([Metadata plugins](../plugins.md#metadata-plugins)). Seasons and episodes are
 not sent.
+
+### Watch history import
+
+A plugin with the `history.import` permission reads what the users of another
+media server watched and hands it to Evey, which finds the media and the
+profiles itself. In practice it reads that server through
+[`FetchLan`](security-model.md#lan-destination-rules), so it declares
+`network.lan` too. The administrator drives the import: they map each source
+user to an Evey user and profile, simulate the import, review what it would
+change, and apply it
+([Import watch history](../plugins.md#import-watch-history-from-jellyfin-or-plex)).
+The plugin only takes part in the simulation; the apply writes what the
+simulation showed, without asking the plugin again.
+The plugin receives two `OnEvent`:
+
+| Event | Payload | Answer (`handled: true`, `result`) |
+|---|---|---|
+| `history.users` | `{}` | `{"users": [{"id": "...", "name": "..."}]}`, the users of the source server, within 60 seconds. On failure, `{"error": "..."}` with a sentence the administrator reads. |
+| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Sent once per mapped source user, one after the other; the server waits up to 30 minutes for each answer. Read that user's history from the source, page by page, and call `ImportWatchHistory` for each batch; then answer `{"sent": <n>}`, or `{"sent": <n>, "error": "..."}` when the export stopped early. |
+
+`ImportWatchHistory` is accepted only between the start of a simulation and
+its end, which is the time the server waits on the `history.export` answers.
+It writes nothing: the records make the simulation's preview.
+Outside that window it answers `FAILED_PRECONDITION`, and a batch of more than
+500 records `INVALID_ARGUMENT`. Its response counts the batch:
+
+| Field | Records |
+|---|---|
+| `imported` | Matched to a media: in the preview, written if the administrator applies it. |
+| `unmatched` | Whose media is not in the libraries; listed in the administrator's report. |
+| `skipped_user` | Of a source user the administrator has not mapped; nothing is written. |
+| `ignored` | With nothing worth keeping: not played and less than a minute in. |
+
+A page of the source that fails is not the end of the library: stop, and
+answer with the `error`, rather than answer as if everything was sent.
+
+#### WatchRecord
+
+One record is what one source user did with one movie or one episode.
+
+| Field | Content |
+|---|---|
+| `source_user_id` | The user's id on the source server, as `history.users` listed it. |
+| `kind` | `movie` or `episode`. |
+| `ids` | The item's **own** ids, keys `tmdb`, `imdb`, `tvdb`: the movie's, or the episode's. Never put a show's ids here for an episode. |
+| `show_ids` | Episode only: the **show's** ids, same keys. |
+| `title`, `original_title` | The movie's title, or the **show's** title for an episode, never the episode's. |
+| `year` | The movie's year, or the show's first year; `0` when unknown. |
+| `season`, `episode` | Episode only. Season `0` is the specials. |
+| `episode_end` | Episode only: the last episode of a file that holds several (`episode` 1, `episode_end` 2); `0` otherwise. A range is cut to 10 episodes. |
+| `played` | The source counts it as watched. |
+| `position_ms`, `duration_ms` | The resume position and the duration; `0` when there is none or it is unknown. |
+| `play_count` | How many times it was watched. |
+| `last_played_at` | When it was last watched. Leave it unset when the source does not know: never put the time of the export there. |
+| `source_item_id` | The item's id on the source, for the report. |
+
+Leave out an id the source does not really have (`0`, `none`, an empty
+string), and write an IMDb id in its `tt...` form.
+
+What the server does with a record:
+
+- **Finding the media.** A movie is looked up by its ids, then by its title
+  (or original title) and year; a movie without a year is found by its ids
+  only. An episode is looked up through its show (by
+  `show_ids`, then by the show's title and year), then by its season and
+  number, and last by its own `ids`. Every copy of the media found is
+  written, in every library.
+- **Keeping what counts.** A record not played and less than a minute in is
+  ignored. A position at 90% or more of a known duration counts as played. A
+  played record marks the item watched, with a play count of at least one,
+  and keeps its position only when it is past the first minute (a rewatch in
+  progress).
+- **Never going back.** A record never unmarks a watched item, never lowers
+  a play count, and never replaces a more recent date: running the same
+  import twice changes nothing the second time. A record without
+  `last_played_at` never overrides a date Evey already has.
+- **Against Evey's own state.** Per profile and media, watched stays watched
+  if either side says so; the resume position is the import's only when its
+  date is strictly more recent than Evey's, else Evey's stays; the play count
+  is the higher of the two, and one more than Evey's when the import is what
+  marks the item watched; the last played date is the later one. A media
+  whose result is Evey's state as it stands is not written.
+- **Exactly what was shown.** The apply writes the preview's values, and
+  refuses the whole import (`FAILED_PRECONDITION`) when the preview is older
+  than an hour, when the mapping of a user it includes changed, or when a
+  watch state it covers changed in Evey since it was computed.
 
 ### Data store
 
@@ -450,7 +538,7 @@ secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent, Ask ; runner_control.go - SendEvent (no caller), Ask
 metadata requests: internal/app/plugin/metadata_source.go - MetadataRequestEvent, metadataAskTimeout, metadataRequestPayload, parseMetadataAnswer, maxAnswerField, normalizeLocale ; internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/plugin/metadata_source_test.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor
