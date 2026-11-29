@@ -1,5 +1,5 @@
 ---
-source_sha: 132c243b020ac9cf3f6473f0226a437e9dda71cab1c2a1399d6ca47cf50eca65
+source_sha: 264a9c1f1de7bb4aa70f3bac7cdadabaf838d3ccd14e3c5f083296e142c0e6ed
 reviewed: true
 ---
 # Ein Plugin schreiben { #writing-a-plugin }
@@ -226,7 +226,9 @@ brauchen gar keine Berechtigung:
   dort eigene Schlüssel ab;
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` ist der private
   Schlüssel-Wert-Speicher des Plugins, der bei der Deinstallation gelöscht
-  wird.
+  wird. Er liegt im Klartext: Zugangsdaten gehören in ein als geheim
+  markiertes Konfigurationsfeld (`type: password` oder `secret: true`), das
+  der Server verschlüsselt speichert.
 
 `GetMediaItem` und `ListMediaItems` brauchen `api.library` oder
 `media.read`; `Fetch` braucht `network`, `FetchLan` braucht `network.lan`

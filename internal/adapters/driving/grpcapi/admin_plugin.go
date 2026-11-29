@@ -235,6 +235,8 @@ func (d *adminPluginHandler) installPluginError(ctx context.Context, err error) 
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.publisher_changed")
 	case errors.Is(err, appplugin.ErrSignatureLost):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.signature_lost")
+	case errors.Is(err, shared.ErrSecretKeyUnavailable):
+		return secretKeyUnavailableError(ctx, d.translator)
 	}
 	return internalError(ctx, "install plugin", err)
 }

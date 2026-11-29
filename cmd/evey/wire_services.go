@@ -466,6 +466,7 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 		appplugin.InstallerWithCSSSanitizer(cssSanitizer),
 		appplugin.InstallerWithRuntimeChecker(runtimeChecker),
 		appplugin.InstallerWithReleaseSource(pluginrelease.NewGitHub(nil)),
+		appplugin.InstallerWithSecretBox(infra.secretBox),
 	)
 	// Reap any plugin install dirs left behind by uninstalls that crashed
 	// before the FS removal succeeded. Async so it never blocks startup.

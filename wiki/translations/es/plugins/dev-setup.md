@@ -1,5 +1,5 @@
 ---
-source_sha: 132c243b020ac9cf3f6473f0226a437e9dda71cab1c2a1399d6ca47cf50eca65
+source_sha: 264a9c1f1de7bb4aa70f3bac7cdadabaf838d3ccd14e3c5f083296e142c0e6ed
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -221,7 +221,9 @@ necesitan ningún permiso:
   (declarados en `config_schema`), y `SetConfig` permite al plugin guardar
   ahí sus propias claves;
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` es el almacén
-  clave/valor privado del plugin, que se borra al desinstalarlo.
+  clave/valor privado del plugin, que se borra al desinstalarlo. Se guarda en
+  claro: una credencial va en un campo de configuración marcado como secreto
+  (`type: password` o `secret: true`), que el servidor cifra en reposo.
 
 `GetMediaItem` y `ListMediaItems` necesitan `api.library` o `media.read`;
 `Fetch` necesita `network`, `FetchLan` necesita `network.lan` y

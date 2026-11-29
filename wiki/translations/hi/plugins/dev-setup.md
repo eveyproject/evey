@@ -1,5 +1,5 @@
 ---
-source_sha: 132c243b020ac9cf3f6473f0226a437e9dda71cab1c2a1399d6ca47cf50eca65
+source_sha: 264a9c1f1de7bb4aa70f3bac7cdadabaf838d3ccd14e3c5f083296e142c0e6ed
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -211,7 +211,9 @@ make dev                        # postgres, meilisearch, सर्वर (Air), 
   `config_schema` में बताए गए हैं); `SetConfig` से प्लगइन वहाँ अपनी कुंजियाँ रख
   सकता है;
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` प्लगइन का निजी
-  key/value स्टोर है, जो अनइंस्टॉल करने पर मिट जाता है।
+  key/value स्टोर है, जो अनइंस्टॉल करने पर मिट जाता है। यह बिना एन्क्रिप्शन
+  के रखा जाता है: कोई क्रेडेंशियल secret चिह्नित कॉन्फ़िग फ़ील्ड में रखें
+  (`type: password` या `secret: true`), जिसे सर्वर एन्क्रिप्ट करके रखता है।
 
 `GetMediaItem` और `ListMediaItems` को `api.library` या `media.read` चाहिए;
 `Fetch` को `network` चाहिए, `FetchLan` को `network.lan` और

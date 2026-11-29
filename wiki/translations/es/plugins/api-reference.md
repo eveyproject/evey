@@ -1,5 +1,5 @@
 ---
-source_sha: 82a42e49c3855a50044b3a6304cfba9b75f49df5f02266eda9b19ce701c26cb1
+source_sha: e06b7d4fd8d9ddf812f32bae8a18f3e593877967cb8a519dacbd37ad154e7376
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -72,7 +72,10 @@ Un tema (`kind: theme`) no debe declarar `language`, `entrypoint`,
 se entrega al backend como cualquier otro, pero vuelve enmascarado en todas
 las rutas de lectura, incluido el panel **Configuración** de administración. Guardar
 el panel con la máscara sin tocar conserva el valor guardado, así que editar
-otro campo nunca borra un secreto.
+otro campo nunca borra un secreto. El servidor lo cifra en reposo y solo lo
+descifra para el backend. Un campo que una nueva versión del plugin marca
+como secreto lo cifra la propia actualización; sin la clave maestra del
+servidor, esa actualización se rechaza.
 
 ## Backend: los dos servicios { #backend-the-two-services }
 
@@ -274,6 +277,11 @@ se borra con el plugin.
 | `DeleteData(key)` | Quitar una clave. |
 | `ListDataKeys()` | Las claves del plugin. |
 
+**Nunca guarde un secreto aquí.** El almacén de datos se guarda en claro en
+la base de datos. Una clave de API, una contraseña o un token van en un
+campo de `config_schema` marcado como secreto (`type: password`, o
+`secret: true`): el servidor los cifra en reposo.
+
 Este almacén es global para el plugin. Los datos **por usuario** (una
 preferencia de la persona que mira el widget) se guardan del lado de la interfaz,
 con el permiso `prefs` que se explica más abajo.
@@ -342,7 +350,8 @@ tamaño. Cambia el tamaño solo si tienes un motivo concreto.
 Las preferencias del usuario actual en el espacio de nombres propio del
 plugin, ligadas a (este plugin, este usuario) por el token que la página
 anfitriona guarda para el marco. Cada llamada devuelve una promesa; si falta
-el permiso, se rechaza.
+el permiso, se rechaza. Las preferencias se guardan en claro, como el almacén
+de datos: nunca ponga un secreto en ellas.
 
 ```js
 await evey.prefs.set("units", "celsius");

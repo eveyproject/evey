@@ -33,6 +33,30 @@ func SealConfigSecrets(box shared.SecretBox, pluginID string, schema, stored, cf
 	return out, nil
 }
 
+// SealKeptSecrets seals the clear values a config keeps across an update when
+// the new schema marks their field secret. Sealed values stay as they are,
+// even on a field the new schema no longer marks secret: they still open at
+// the point of use. A nil box returns cfg unchanged.
+func SealKeptSecrets(box shared.SecretBox, pluginID string, schema, cfg map[string]any) (map[string]any, error) {
+	if box == nil || len(cfg) == 0 {
+		return cfg, nil
+	}
+	out := make(map[string]any, len(cfg))
+	for k, v := range cfg {
+		out[k] = v
+		s, ok := v.(string)
+		if !ok || s == "" || secretbox.IsSealed(s) || !IsSecretConfigField(schema[k]) {
+			continue
+		}
+		sealed, err := box.Seal(secretbox.PluginConfigAAD(pluginID, k), s)
+		if err != nil {
+			return nil, err
+		}
+		out[k] = sealed
+	}
+	return out, nil
+}
+
 // SealConfigValue encrypts one value the plugin writes (SetConfig) when its
 // schema marks the field secret.
 func SealConfigValue(box shared.SecretBox, pluginID string, schema map[string]any, key, value string) (string, error) {

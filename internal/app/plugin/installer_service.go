@@ -56,6 +56,14 @@ type InstallerService struct {
 	// lanGrants drops a plugin's LAN grant when an update changes its
 	// permissions; nil when no grant can exist.
 	lanGrants LanGrantRevoker
+	// box seals the config fields an update makes secret; nil stores them as is.
+	box shared.SecretBox
+}
+
+// InstallerWithSecretBox seals, at update time, the kept config values whose
+// field the new version marks secret.
+func InstallerWithSecretBox(box shared.SecretBox) InstallerOption {
+	return func(s *InstallerService) { s.box = box }
 }
 
 // LanGrantRevoker drops a LAN grant whose plugin changed permissions

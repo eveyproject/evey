@@ -1,5 +1,5 @@
 ---
-source_sha: 132c243b020ac9cf3f6473f0226a437e9dda71cab1c2a1399d6ca47cf50eca65
+source_sha: 264a9c1f1de7bb4aa70f3bac7cdadabaf838d3ccd14e3c5f083296e142c0e6ed
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -183,6 +183,7 @@ make dev                        # postgres、meilisearch、服务器（Air）、
 - `Log` 写入插件的日志，显示在插件卡片上；
 - `GetConfig` 读取管理员在**配置**里设置的值（在 `config_schema` 里声明），`SetConfig` 让插件在那里保存自己的键；
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` 是插件私有的键值存储，卸载时清空。
+  它以明文保存：凭据应放进标记为机密的配置字段（`type: password` 或 `secret: true`），服务器会加密存储。
 
 `GetMediaItem` 和 `ListMediaItems` 需要 `api.library` 或 `media.read`；`Fetch` 需要 `network`，`FetchLan` 需要 `network.lan`，
 `ImportWatchHistory` 需要 `history.import`。

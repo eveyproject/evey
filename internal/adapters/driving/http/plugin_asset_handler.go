@@ -24,6 +24,7 @@ import (
 	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	domainplugin "github.com/eveyproject/evey/internal/domain/plugin"
+	domainshared "github.com/eveyproject/evey/internal/domain/shared"
 	pkgcache "github.com/eveyproject/evey/internal/pkg/cache"
 	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 	"github.com/eveyproject/evey/internal/pkg/safefs"
@@ -569,6 +570,8 @@ func registerPluginUploadRouteAudited(mux *http.ServeMux, tokenGen domainuser.To
 				}); encErr != nil {
 					slog.WarnContext(ctx, "encode blocked response", slog.Any("err", encErr))
 				}
+			} else if errors.Is(installErr, domainshared.ErrSecretKeyUnavailable) {
+				messageError(w, installErr.Error(), http.StatusConflict)
 			} else if errors.Is(installErr, appplugin.ErrInvalidManifest) || errors.Is(installErr, appplugin.ErrHashMismatch) {
 				// The archive itself is the problem: say why, like the blocked path does.
 				messageError(w, installErr.Error(), http.StatusBadRequest)

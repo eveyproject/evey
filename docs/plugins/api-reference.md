@@ -67,7 +67,9 @@ A theme (`kind: theme`) must not declare `language`, `entrypoint`,
 and handed to the backend as usual but comes back masked from every read
 route, the admin **Config** panel included. Saving the panel with the mask
 unchanged keeps the stored value, so editing another field never wipes a
-secret.
+secret. The server encrypts it at rest, and decrypts it only for the backend.
+A field that a new version of the plugin marks secret is encrypted by the
+update itself; without the server's master key that update is refused.
 
 ## Backend: the two services
 
@@ -262,6 +264,11 @@ only, and the whole store is deleted with the plugin.
 | `DeleteData(key)` | Remove a key. |
 | `ListDataKeys()` | The plugin's keys. |
 
+**Never store a secret here.** The data store is kept in clear in the
+database. Put an API key, a password or a token in a `config_schema` field
+marked secret (`type: password`, or `secret: true`): the server encrypts
+those at rest.
+
 This store is global to the plugin. Data **per user** (a preference of the
 person looking at the widget) lives on the interface side, through the
 `prefs` permission below.
@@ -326,7 +333,8 @@ know better.
 
 The current user's preferences in the plugin's own namespace, bound to
 (this plugin, this user) by the token the host holds for the frame. Each
-call returns a promise; a missing permission rejects it.
+call returns a promise; a missing permission rejects it. Preferences are
+stored in clear, like the data store: never put a secret in them.
 
 ```js
 await evey.prefs.set("units", "celsius");

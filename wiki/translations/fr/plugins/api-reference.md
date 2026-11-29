@@ -1,5 +1,5 @@
 ---
-source_sha: 82a42e49c3855a50044b3a6304cfba9b75f49df5f02266eda9b19ce701c26cb1
+source_sha: e06b7d4fd8d9ddf812f32bae8a18f3e593877967cb8a519dacbd37ad154e7376
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -72,7 +72,10 @@ Un thème (`kind: theme`) ne doit déclarer ni `language`, ni `entrypoint`, ni
 stocké et transmis au backend normalement, mais revient masqué de toute route
 de lecture, panneau **Config** de l'administration compris. Enregistrer le
 panneau avec le masque inchangé conserve la valeur stockée : modifier un autre
-champ n'efface jamais un secret.
+champ n'efface jamais un secret. Le serveur le chiffre au repos et ne le
+déchiffre que pour le backend. Un champ qu'une nouvelle version du plugin
+marque secret est chiffré par la mise à jour elle-même ; sans la clé
+maîtresse du serveur, cette mise à jour est refusée.
 
 ## Backend : les deux services { #backend-the-two-services }
 
@@ -276,6 +279,11 @@ le stockage est supprimé avec le plugin.
 | `DeleteData(key)` | Supprime une clé. |
 | `ListDataKeys()` | Les clés du plugin. |
 
+**Ne jamais y stocker un secret.** Le stockage de données est conservé en
+clair dans la base. Une clé d'API, un mot de passe ou un jeton va dans un
+champ de `config_schema` marqué secret (`type: password`, ou
+`secret: true`) : le serveur chiffre ceux-là au repos.
+
 Ce stockage est global au plugin. Les données **par utilisateur** (une
 préférence de la personne qui regarde le widget) sont gérées côté interface, par
 la permission `prefs` ci-dessous.
@@ -344,6 +352,8 @@ même taille. Ne redimensionnez que si vous avez une raison précise de le faire
 Les préférences de l'utilisateur courant dans l'espace propre du plugin,
 liées à (ce plugin, cet utilisateur) par le jeton que l'hôte détient pour le
 cadre. Chaque appel renvoie une promesse ; une permission absente la rejette.
+Les préférences sont stockées en clair, comme le stockage de données : n'y
+mettez jamais un secret.
 
 ```js
 await evey.prefs.set("units", "celsius");

@@ -1,5 +1,5 @@
 ---
-source_sha: 82a42e49c3855a50044b3a6304cfba9b75f49df5f02266eda9b19ce701c26cb1
+source_sha: e06b7d4fd8d9ddf812f32bae8a18f3e593877967cb8a519dacbd37ad154e7376
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -72,7 +72,11 @@ Ein Theme (`kind: theme`) darf `language`, `entrypoint`, `permissions` oder
 wie üblich gespeichert und an das Backend übergeben, kommt aber aus jeder
 Leseroute maskiert zurück, auch im Bereich **Konfiguration** der Verwaltung.
 Wer den Bereich mit unveränderter Maske speichert, behält den gespeicherten
-Wert. Das Ändern eines anderen Feldes löscht also nie ein Geheimnis.
+Wert. Das Ändern eines anderen Feldes löscht also nie ein Geheimnis. Der
+Server speichert es verschlüsselt und entschlüsselt es nur für das Backend.
+Ein Feld, das eine neue Version des Plugins als geheim markiert, wird vom
+Update selbst verschlüsselt; ohne den Hauptschlüssel des Servers wird dieses
+Update abgelehnt.
 
 ## Backend: die zwei Dienste { #backend-the-two-services }
 
@@ -278,6 +282,11 @@ gelöscht.
 | `DeleteData(key)` | Einen Schlüssel entfernen. |
 | `ListDataKeys()` | Die Schlüssel des Plugins. |
 
+**Niemals ein Geheimnis hier speichern.** Der Datenspeicher liegt im
+Klartext in der Datenbank. Ein API-Schlüssel, ein Passwort oder ein Token
+gehört in ein Feld von `config_schema`, das als geheim markiert ist
+(`type: password` oder `secret: true`): Diese verschlüsselt der Server.
+
 Dieser Speicher gilt für das ganze Plugin. Daten **pro Benutzer** (eine
 Einstellung der Person, die das Widget ansieht) liegen auf der Seite der
 Oberfläche, über die Berechtigung `prefs` unten.
@@ -348,7 +357,8 @@ Sie einen guten Grund dafür haben.
 Die Einstellungen des aktuellen Benutzers im eigenen Namensraum des
 Plugins, an (dieses Plugin, diesen Benutzer) gebunden durch den Token, den
 der Host für den Frame verwaltet. Jeder Aufruf gibt ein Promise zurück; fehlt die
-Berechtigung, wird es abgelehnt.
+Berechtigung, wird es abgelehnt. Einstellungen liegen wie der Datenspeicher
+im Klartext: Legen Sie nie ein Geheimnis darin ab.
 
 ```js
 await evey.prefs.set("units", "celsius");

@@ -233,7 +233,9 @@ all:
 - `GetConfig` reads the values the administrator set in **Config** (declared
   in `config_schema`), `SetConfig` lets the plugin keep its own keys there;
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` is the plugin's
-  private key/value store, wiped at uninstall.
+  private key/value store, wiped at uninstall. It is stored in clear: a
+  credential goes in a config field marked secret (`type: password` or
+  `secret: true`), which the server encrypts at rest.
 
 `GetMediaItem` and `ListMediaItems` need `api.library` or `media.read`;
 `Fetch` needs `network`, `FetchLan` needs `network.lan` and

@@ -1,5 +1,5 @@
 ---
-source_sha: 82a42e49c3855a50044b3a6304cfba9b75f49df5f02266eda9b19ce701c26cb1
+source_sha: e06b7d4fd8d9ddf812f32bae8a18f3e593877967cb8a519dacbd37ad154e7376
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -65,7 +65,8 @@ config_schema:               # 插件卡片上“配置”面板里的字段
 
 **机密字段。** `type: password` 的字段，或者带有 `secret: true` 的字段，会照常保存并交给后端，
 但从任何读取路由返回时都是遮盖过的，管理面板里的**配置**面板也一样。保存面板时，如果遮盖值没有改动，
-就保留已保存的值，所以修改别的字段永远不会把机密清空。
+就保留已保存的值，所以修改别的字段永远不会把机密清空。服务器会加密存储它，只在交给后端时解密。
+插件新版本标记为机密的字段，由更新本身加密；服务器没有主密钥时，该更新会被拒绝。
 
 ## 后端：两个服务 { #backend-the-two-services }
 
@@ -216,6 +217,9 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `DeleteData(key)` | 删除一个键。 |
 | `ListDataKeys()` | 列出插件的所有键。 |
 
+**切勿在这里存放机密。** 数据存储在数据库中以明文保存。API 密钥、密码或令牌应放进
+`config_schema` 中标记为机密的字段（`type: password` 或 `secret: true`）：服务器会加密存储这些字段。
+
 这个存储对整个插件是共用的。**每个用户各自**的数据（比如正在看小组件的那个人的偏好）放在界面这一侧，通过下面的 `prefs` 权限保存。
 
 ## 前端 API { #frontend-api }
@@ -265,7 +269,8 @@ evey.onInit(function (data) {
 ### `evey.prefs.*`（权限 `prefs`） { #eveyprefs-permission-prefs }
 
 当前用户在插件自己命名空间里的偏好，通过宿主为框架持有的令牌，绑定到（这个插件，这个用户）。
-每个调用都返回一个 promise；缺少权限时 promise 会被拒绝。
+每个调用都返回一个 promise；缺少权限时 promise 会被拒绝。偏好和数据存储一样以明文保存：
+切勿在其中存放机密。
 
 ```js
 await evey.prefs.set("units", "celsius");
