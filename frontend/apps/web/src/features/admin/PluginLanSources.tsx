@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
 import { HistoryImportScope, PluginHistoryImport } from "./PluginHistoryImport";
-import { PluginLanDestination, destinationUrl, serverKindIcon, serverKindLabel } from "./PluginLanDestination";
+import { PluginLanDestination, displayUrl, serverKindIcon, serverKindLabel } from "./PluginLanDestination";
 
 function needsAttention(d: V1PluginLanDestination): boolean {
   return !!d.addressChanged || !!d.secretNeedsReentry;
@@ -33,43 +33,48 @@ function SourceCard({
   const id = source.sourceId ?? "";
   const bodyId = `lan-source-body-${pluginId}-${id}`;
   const KindIcon = serverKindIcon(source.serverKind);
+  // The open card's Change and Revoke buttons are rendered here by the body.
+  const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
   return (
     <div className="rounded border border-[var(--border)]" data-testid={`lan-source-${id}`}>
-      <button
-        type="button"
-        className="flex w-full items-start gap-2 px-3 py-2 text-left"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={onToggle}
-        data-testid={`lan-source-toggle-${id}`}
-      >
-        <span className="mt-0.5 text-[var(--text-muted)]" aria-hidden="true">
-          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold text-[var(--text)] break-all" data-testid={`lan-source-title-${id}`}>
-            {source.label || destinationUrl(source)}
+      <div className="flex items-start gap-2 px-3 py-2">
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-start gap-2 text-left"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={onToggle}
+          data-testid={`lan-source-toggle-${id}`}
+        >
+          <span className="mt-0.5 text-[var(--text-muted)]" aria-hidden="true">
+            {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </span>
-          <span
-            className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]"
-            data-testid={`lan-source-subtitle-${id}`}
-          >
-            <Badge className="gap-1" data-testid={`lan-source-kind-${id}`}>
-              <KindIcon size={12} aria-hidden="true" />
-              {serverKindLabel(source.serverKind, t)}
-            </Badge>{" "}
-            <span className="font-mono break-all">{destinationUrl(source)}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-[var(--text)] break-all" data-testid={`lan-source-title-${id}`}>
+              {source.label || displayUrl(source)}
+            </span>
+            <span
+              className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]"
+              data-testid={`lan-source-subtitle-${id}`}
+            >
+              <Badge className="gap-1" data-testid={`lan-source-kind-${id}`}>
+                <KindIcon size={12} aria-hidden="true" />
+                {serverKindLabel(source.serverKind, t)}
+              </Badge>{" "}
+              <span className="font-mono break-all">{displayUrl(source)}</span>
+            </span>
           </span>
-        </span>
-        {needsAttention(source) && (
-          <span className="text-xs text-[var(--text)]" data-testid={`lan-source-attention-${id}`}>
-            {t("admin.plugin.page.lanNeedsAttention")}
-          </span>
-        )}
-      </button>
+          {needsAttention(source) && (
+            <span className="text-xs text-[var(--text)]" data-testid={`lan-source-attention-${id}`}>
+              {t("admin.plugin.page.lanNeedsAttention")}
+            </span>
+          )}
+        </button>
+        <div ref={setActionsSlot} className="flex shrink-0 empty:hidden" data-testid={`lan-source-actions-${id}`} />
+      </div>
       {open && (
         <div id={bodyId} className="flex flex-col gap-4 border-t border-[var(--border)] px-3 py-3">
-          <PluginLanDestination pluginId={pluginId} source={source} otherLabels={otherLabels} />
+          <PluginLanDestination pluginId={pluginId} source={source} otherLabels={otherLabels} actionsSlot={actionsSlot} />
           {historyImport && (
             <section className="flex flex-col gap-2 border-t border-[var(--border)] pt-3" data-testid={`lan-source-import-${id}`}>
               <h3 className="text-sm font-semibold text-[var(--text)]">{t("admin.plugin.historyImport.title")}</h3>

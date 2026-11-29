@@ -77,6 +77,19 @@ describe("PluginLanSources", () => {
     expect(screen.queryByTestId("import-panel")).toBeNull();
   });
 
+  it("hides a default port in the header and gives only the open card its actions", () => {
+    mockList = { permissionDeclared: true, destinations: [{ ...JELLYFIN, scheme: "https", host: "watch.example", port: 443 }, PLEX] };
+    render(<PluginLanSources pluginId="switcher" historyImport={false} />);
+    const subtitle = screen.getByTestId("lan-source-subtitle-src-a");
+    expect(subtitle).toHaveTextContent("https://watch.example");
+    expect(subtitle.textContent).not.toContain(":443");
+    // The closed card has no actions; the open one has Change and Revoke.
+    const card = within(screen.getByTestId("lan-source-src-a"));
+    expect(card.getByTestId("lan-change")).toBeInTheDocument();
+    expect(card.getByTestId("lan-revoke")).toBeInTheDocument();
+    expect(within(screen.getByTestId("lan-source-src-b")).queryByTestId("lan-revoke")).toBeNull();
+  });
+
   it("opens the first card only, and each card toggles on its own", () => {
     render(<PluginLanSources pluginId="switcher" historyImport />);
     const a = screen.getByTestId("lan-source-toggle-src-a");

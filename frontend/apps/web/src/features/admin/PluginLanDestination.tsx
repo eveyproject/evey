@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Server, Tv, WandSparkles, type LucideIcon } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Copy, Server, ShieldCheck, Tv, WandSparkles, type LucideIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -14,6 +15,7 @@ import { toast } from "@evey/store";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Callout } from "@/components/ui/Callout";
 import { Modal } from "@/components/ui/Modal";
@@ -112,11 +114,96 @@ export function destinationUrl(d: V1PluginLanDestination): string {
   return `${d.scheme}://${d.host}:${d.port}`;
 }
 
+const DEFAULT_PORTS: Record<string, number> = { https: 443, http: 80 };
+
+/** The address as people write it: the scheme's default port is left out. */
+export function displayUrl(d: V1PluginLanDestination): string {
+  const port = d.port && d.port !== DEFAULT_PORTS[d.scheme ?? ""] ? `:${d.port}` : "";
+  return `${d.scheme}://${d.host}${port}`;
+}
+
+const PRESET_SUMMARY_KEYS: Record<keyof typeof LAN_PRESETS, string> = {
+  jellyfin: "admin.plugin.lan.keyJellyfin",
+  jellyfinQuery: "admin.plugin.lan.keyJellyfinQuery",
+  plex: "admin.plugin.lan.keyPlex",
+};
+
+/** How the stored key travels, in plain words: never the raw value template. */
+export function keySummary(d: V1PluginLanDestination, t: (k: string, o?: Record<string, string>) => string): string {
+  const mode = d.injectMode || "none";
+  if (mode === "none") return t("admin.plugin.lan.keyNone");
+  const preset = presetOf(mode, d.injectName ?? "", d.injectValueTemplate ?? "");
+  if (preset !== "custom") return t(PRESET_SUMMARY_KEYS[preset]);
+  const name = d.injectName ?? "";
+  return t(mode === "query" ? "admin.plugin.lan.keyInQuery" : "admin.plugin.lan.keyInHeader", { name });
+}
+
 function Row({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
   return (
     <div className="flex flex-wrap gap-x-2 text-sm" data-testid={testId}>
       <span className="text-[var(--text-muted)]">{label}:</span>
       <span className="text-[var(--text)] break-all">{children}</span>
+    </div>
+  );
+}
+
+/** One term and its value of the granted summary's definition list. */
+function Item({ term, children, testId }: { term: string; children: ReactNode; testId?: string }) {
+  return (
+    <div className="contents" data-testid={testId}>
+      <dt className="text-[var(--text-muted)]">{term}</dt>
+      <dd className="mb-2 min-w-0 text-[var(--text)] break-words sm:mb-0">{children}</dd>
+    </div>
+  );
+}
+
+/** The pinned certificate: hidden behind a toggle, copyable once shown. */
+function Certificate({ sha256 }: { sha256: string }) {
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  const fpId = useId();
+  const grouped = groupFingerprint(sha256);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(grouped);
+      toast.success(t("common.copied"));
+    } catch {
+      toast.error(t("common.clipboardFailed"));
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="inline-flex items-center gap-1.5">
+          <ShieldCheck size={14} className="text-[var(--badge-success-text,#6ee7b7)]" aria-hidden="true" />
+          {t("admin.plugin.lan.certVerified")}
+        </span>
+        <button
+          type="button"
+          className="text-xs text-[var(--accent)] underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-sm"
+          aria-expanded={shown}
+          aria-controls={fpId}
+          onClick={() => setShown((v) => !v)}
+          data-testid="lan-summary-cert-toggle"
+        >
+          {t(shown ? "admin.plugin.lan.hideFingerprint" : "admin.plugin.lan.showFingerprint")}
+        </button>
+      </span>
+      {shown && (
+        <span id={fpId} className="flex items-start gap-2" data-testid="lan-summary-fingerprint">
+          <span className="font-mono text-xs leading-relaxed break-all text-[var(--text-muted)]">{grouped}</span>
+          <button
+            type="button"
+            onClick={() => void copy()}
+            className="shrink-0 rounded-sm p-1 text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            aria-label={t("common.copy")}
+            title={t("common.copy")}
+            data-testid="lan-summary-fingerprint-copy"
+          >
+            <Copy size={14} aria-hidden="true" />
+          </button>
+        </span>
+      )}
     </div>
   );
 }
@@ -241,13 +328,16 @@ export function PluginLanDestination({
   source,
   otherLabels = [],
   onClose,
+  actionsSlot,
 }: {
   pluginId: string;
   source?: V1PluginLanDestination;
   otherLabels?: string[];
   onClose?: () => void;
+  /** Where the Change and Revoke buttons go, the source card's header; inline above the summary without one. */
+  actionsSlot?: HTMLElement | null;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { lock: probeLock } = useDemoLockFor("/evey.v1.AdminPluginService/ProbePluginLanDestination");
   const { lock: setLock } = useDemoLockFor("/evey.v1.AdminPluginService/SetPluginLanDestination");
@@ -413,53 +503,71 @@ export function PluginLanDestination({
         <Callout live data-testid="lan-secret-reentry">{t("admin.plugin.lan.secretNeedsReentry")}</Callout>
       )}
 
-      {granted && !editing && (
-        <div className="flex flex-col gap-1" data-testid="lan-summary">
-          <Row label={t("admin.plugin.lan.summaryUrl")}>
-            <span className="font-mono">{destinationUrl(data)}</span>
-          </Row>
-          <Row label={t("admin.plugin.lan.resolvedIp")}>
-            {data.dynamicResolution ? t("admin.plugin.lan.dynamic") : <span className="font-mono">{data.pinnedIp}</span>}
-          </Row>
-          {data.scheme === "https" && data.certSha256 && (
-            <Row label={t("admin.plugin.lan.fingerprint")}>
-              <span className="font-mono text-xs">{groupFingerprint(data.certSha256)}</span>
-            </Row>
-          )}
-          {data.scheme === "http" && <Callout data-testid="lan-summary-plain-http">{t("admin.plugin.lan.plainHttp")}</Callout>}
-          <Row label={t("admin.plugin.lan.summaryInject")} testId="lan-summary-key">
-            {t(MODE_KEYS[data.injectMode ?? "none"] ?? MODE_KEYS.none)}
-            {data.injectMode && data.injectMode !== "none" && (
-              <>
-                {" "}<span className="font-mono">{data.injectName}</span>
-                {data.injectValueTemplate && data.injectValueTemplate !== KEY_PLACEHOLDER && (
-                  <>{" "}<span className="font-mono" data-testid="lan-summary-template">{data.injectValueTemplate}</span></>
-                )}
-                {" - "}
-                {data.secretNeedsReentry
-                  ? t("admin.plugin.lan.keyNeedsReentry")
-                  : data.hasSecret ? t("admin.plugin.lan.keyStored") : t("admin.plugin.lan.noKey")}
-              </>
-            )}
-          </Row>
-          {data.grantedAt && (
-            <p className="text-xs text-[var(--text-muted)]">
-              {t("admin.plugin.lan.grantedBy", {
-                name: data.grantedByName || data.grantedBy || "",
-                when: new Date(data.grantedAt).toLocaleString(),
-              })}
-            </p>
-          )}
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="secondary" onClick={startChange} data-testid="lan-change" {...setLock}>
+      {granted && !editing && (() => {
+        const actions = (
+          <div className="flex shrink-0 items-center gap-2" data-testid="lan-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="border border-[var(--border)]"
+              onClick={startChange}
+              data-testid="lan-change"
+              {...setLock}
+            >
               {t("admin.plugin.lan.change")}
             </Button>
-            <Button variant="danger" onClick={() => setConfirmRevoke(true)} data-testid="lan-revoke" {...setLock}>
+            <Button variant="danger-quiet" size="sm" onClick={() => setConfirmRevoke(true)} data-testid="lan-revoke" {...setLock}>
               {t("admin.plugin.lan.revoke")}
             </Button>
           </div>
-        </div>
-      )}
+        );
+        const keyed = !!data.injectMode && data.injectMode !== "none";
+        const grantedAt = data.grantedAt ? new Date(data.grantedAt) : null;
+        return (
+          <>
+            {actionsSlot ? createPortal(actions, actionsSlot) : <div className="flex justify-end">{actions}</div>}
+            <div className="flex w-full max-w-[720px] flex-col gap-3" data-testid="lan-summary">
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
+                <Item term={t("admin.plugin.lan.summaryAddress")} testId="lan-summary-url">
+                  <span className="font-mono break-all">{displayUrl(data)}</span>
+                </Item>
+                <Item term={t("admin.plugin.lan.summaryVerifiedIp")} testId="lan-summary-ip">
+                  {data.dynamicResolution ? t("admin.plugin.lan.summaryDynamic") : <span className="font-mono">{data.pinnedIp}</span>}
+                </Item>
+                {data.scheme === "https" && data.certSha256 && (
+                  <Item term={t("admin.plugin.lan.summaryCert")} testId="lan-summary-cert">
+                    <Certificate sha256={data.certSha256} />
+                  </Item>
+                )}
+                <Item term={t("admin.plugin.lan.sectionKey")} testId="lan-summary-key">
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span data-testid="lan-summary-key-text">{keySummary(data, t)}</span>
+                    {keyed && (
+                      data.secretNeedsReentry ? (
+                        <Badge variant="warning" data-testid="lan-summary-key-state">{t("admin.plugin.lan.keyNeedsReentry")}</Badge>
+                      ) : data.hasSecret ? (
+                        <Badge variant="success" data-testid="lan-summary-key-state">{t("admin.plugin.lan.keyStoredShort")}</Badge>
+                      ) : (
+                        <Badge variant="warning" data-testid="lan-summary-key-state">{t("admin.plugin.lan.noKey")}</Badge>
+                      )
+                    )}
+                  </span>
+                </Item>
+                {grantedAt && (
+                  <Item term={t("admin.plugin.lan.summaryGranted")} testId="lan-summary-granted">
+                    {t("admin.plugin.lan.grantedByOn", {
+                      name: data.grantedByName || data.grantedBy || "",
+                      date: grantedAt.toLocaleDateString(i18n.language, { dateStyle: "short" }),
+                      time: grantedAt.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }),
+                    })}
+                  </Item>
+                )}
+              </dl>
+              {data.scheme === "http" && <Callout data-testid="lan-summary-plain-http">{t("admin.plugin.lan.plainHttp")}</Callout>}
+            </div>
+          </>
+        );
+      })()}
 
       {showForm && (
         <div className="flex w-full max-w-[720px] flex-col gap-4" data-testid="lan-form">
@@ -677,7 +785,7 @@ export function PluginLanDestination({
 
       <Modal open={confirmRevoke} onClose={() => setConfirmRevoke(false)} title={t("admin.plugin.lan.revokeTitle")}>
         <p className="text-sm text-[var(--text-muted)] mb-4" data-testid="lan-revoke-text">
-          {t("admin.plugin.lan.revokeConfirm", { label: data.label || destinationUrl(data) })}
+          {t("admin.plugin.lan.revokeConfirm", { label: data.label || displayUrl(data) })}
         </p>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirmRevoke(false)}>{t("common.cancel")}</Button>

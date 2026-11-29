@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { PluginLanDestination, groupFingerprint, labelProblem, presetOf, serverKindLabel, validTemplate } from "./PluginLanDestination";
+import { PluginLanDestination, displayUrl, groupFingerprint, labelProblem, presetOf, serverKindLabel, validTemplate } from "./PluginLanDestination";
 
 const mockProbe = vi.fn();
 const mockSet = vi.fn();
@@ -182,14 +182,15 @@ describe("PluginLanDestination", () => {
     }));
   });
 
-  it("a stored Jellyfin grant reopens on its preset and shows its template", () => {
+  it("a stored Jellyfin grant reopens on its preset and names it in plain words", () => {
     mockData = {
       pluginId: "bridge", sourceId: "src-1", label: "Den", permissionDeclared: true, granted: true, scheme: "http", host: "jf", port: 8096,
       pinnedIp: "172.18.0.5", injectMode: "header", injectName: "Authorization",
       injectValueTemplate: 'MediaBrowser Token="{key}"', hasSecret: true,
     };
     renderDest();
-    expect(screen.getByTestId("lan-summary-template")).toHaveTextContent('MediaBrowser Token="{key}"');
+    expect(screen.getByTestId("lan-summary-key-text")).toHaveTextContent("Jellyfin API key, sent in the Authorization header");
+    expect(screen.getByTestId("lan-summary").textContent).not.toContain("{key}");
     fireEvent.click(screen.getByTestId("lan-change"));
     expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("jellyfin");
   });
@@ -225,10 +226,66 @@ describe("PluginLanDestination", () => {
       secret: "should-never-show",
     };
     const { container } = renderDest();
-    expect(screen.getByTestId("lan-summary-key")).toHaveTextContent("key stored");
+    expect(screen.getByTestId("lan-summary-key-state")).toHaveTextContent("stored");
     expect(container.textContent).not.toContain("should-never-show");
     expect(container.querySelector('input[type="password"]')).toBeNull();
     expect(screen.getByTestId("lan-address-changed")).toHaveTextContent("192.168.1.99");
+  });
+
+  it.each([
+    ["the Jellyfin preset", { injectMode: "header", injectName: "Authorization", injectValueTemplate: 'MediaBrowser Token="{key}"' }, "Jellyfin API key, sent in the Authorization header"],
+    ["the Jellyfin fallback preset", { injectMode: "query", injectName: "ApiKey", injectValueTemplate: "{key}" }, "Jellyfin API key, in the address (fallback)"],
+    ["the Plex preset", { injectMode: "query", injectName: "X-Plex-Token", injectValueTemplate: "" }, "Plex token (X-Plex-Token)"],
+    ["a custom header", { injectMode: "header", injectName: "X-Api-Key", injectValueTemplate: "Bearer {key}" }, "In the X-Api-Key header"],
+    ["a custom parameter", { injectMode: "query", injectName: "token", injectValueTemplate: "{key}" }, "In the token parameter of the address"],
+    ["no key", { injectMode: "none" }, "No key"],
+  ])("the granted summary names %s in plain words, never its template", (_name, inject, text) => {
+    mockData = {
+      pluginId: "bridge", sourceId: "src-1", label: "Den", permissionDeclared: true, granted: true, scheme: "http", host: "jf", port: 8096,
+      pinnedIp: "172.18.0.5", hasSecret: true, ...inject,
+    };
+    renderDest();
+    expect(screen.getByTestId("lan-summary-key-text")).toHaveTextContent(text);
+    expect(screen.getByTestId("lan-summary").textContent).not.toContain("{key}");
+    expect(screen.queryByTestId("lan-summary-key-state") === null).toBe(inject.injectMode === "none");
+  });
+
+  it("the summary leaves out the default port and hides the fingerprint until asked", () => {
+    mockData = {
+      pluginId: "bridge", sourceId: "src-1", label: "Den", permissionDeclared: true, granted: true, scheme: "https", host: "watch.example", port: 443,
+      pinnedIp: "203.0.113.7", certSha256: FP, injectMode: "none",
+    };
+    renderDest();
+    expect(screen.getByTestId("lan-summary-url")).toHaveTextContent("https://watch.example");
+    expect(screen.getByTestId("lan-summary").textContent).not.toContain(":443");
+    expect(screen.getByTestId("lan-summary-ip")).toHaveTextContent("203.0.113.7");
+    expect(screen.getByTestId("lan-summary-cert")).toHaveTextContent("Certificate verified");
+    expect(screen.queryByTestId("lan-summary-fingerprint")).toBeNull();
+    expect(screen.getByTestId("lan-summary").textContent).not.toContain(groupFingerprint(FP));
+    const toggle = screen.getByTestId("lan-summary-cert-toggle");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("lan-summary-fingerprint")).toHaveTextContent(groupFingerprint(FP));
+    expect(screen.getByTestId("lan-summary-fingerprint-copy")).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId("lan-summary-fingerprint")).toBeNull();
+  });
+
+  it("displayUrl drops only the default port of the scheme", () => {
+    expect(displayUrl({ scheme: "https", host: "a", port: 443 })).toBe("https://a");
+    expect(displayUrl({ scheme: "http", host: "a", port: 80 })).toBe("http://a");
+    expect(displayUrl({ scheme: "http", host: "a", port: 443 })).toBe("http://a:443");
+    expect(displayUrl({ scheme: "https", host: "a", port: 8920 })).toBe("https://a:8920");
+  });
+
+  it("revoke is a quiet outlined action, not a solid danger button", () => {
+    mockData = { pluginId: "bridge", sourceId: "src-1", label: "Den", permissionDeclared: true, granted: true, scheme: "http", host: "jf", port: 8096, pinnedIp: "172.18.0.5", injectMode: "none" };
+    renderDest();
+    const revoke = screen.getByTestId("lan-revoke");
+    expect(revoke.className).not.toContain("bg-[var(--danger-bg)]");
+    expect(revoke.className).toContain("bg-transparent");
+    expect(revoke.className).toContain("text-[var(--color-danger)]");
   });
 
   it("revoke asks for confirmation first", () => {
@@ -263,7 +320,7 @@ describe("PluginLanDestination", () => {
     probeResult = { scheme: "http", host: "jf", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
     renderDest();
     expect(screen.getByTestId("lan-secret-reentry")).toHaveTextContent("can no longer be read");
-    expect(screen.getByTestId("lan-summary-key")).toHaveTextContent("key to type again");
+    expect(screen.getByTestId("lan-summary-key-state")).toHaveTextContent("key to type again");
     fireEvent.click(screen.getByTestId("lan-change"));
     check("http://jf:8096");
     fireEvent.click(screen.getByTestId("lan-confirm-ip"));
