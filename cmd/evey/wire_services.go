@@ -511,6 +511,7 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	permInterceptor := grpcapi.PluginPermissionInterceptor(permChecker)
 	pluginHostSrv := pluginhost.NewHostServer(r.MediaItemQuery, r.Plugin, bus, infra.pluginLogger, permInterceptor).
 		WithDataStore(r.PluginData).
+		WithMediaStreams(r.MediaStream).
 		WithSecretBox(infra.secretBox).
 		WithActivityFunc(pluginIdleMgr.Touch).
 		WithAPIUsage(infra.pluginRunner.APIUsage())

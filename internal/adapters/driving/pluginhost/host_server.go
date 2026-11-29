@@ -45,6 +45,11 @@ type MediaItemQuerier interface {
 	Count(ctx context.Context, filter library.ListMediaItemsFilter) (int, error)
 }
 
+// MediaStreamQuerier reads a media item's probed streams.
+type MediaStreamQuerier interface {
+	GetByMediaItemIDs(ctx context.Context, ids []shared.MediaItemID) (map[shared.MediaItemID][]*library.MediaStream, error)
+}
+
 type PluginConfigStore interface {
 	GetByID(ctx context.Context, id string) (*plugindomain.Plugin, error)
 	// UpdateConfig, not Update: the writer on this surface is the PLUGIN, so it
@@ -60,6 +65,7 @@ type PluginConfigStore interface {
 type HostServer struct {
 	pluginv1.UnimplementedHostServiceServer
 	mediaItems      MediaItemQuerier
+	mediaStreams    MediaStreamQuerier // nil makes GetMediaStreams Unimplemented
 	plugins         PluginConfigStore
 	events          shared.EventBus
 	logger          plugindomain.PluginLogger
@@ -115,6 +121,13 @@ func NewHostServer(
 // Unimplemented.
 func (h *HostServer) WithDataStore(repo plugindomain.PluginDataRepository) *HostServer {
 	h.data = repo
+	return h
+}
+
+// WithMediaStreams wires the stream store GetMediaStreams reads. Without it
+// that RPC returns Unimplemented.
+func (h *HostServer) WithMediaStreams(q MediaStreamQuerier) *HostServer {
+	h.mediaStreams = q
 	return h
 }
 
@@ -408,6 +421,38 @@ func (h *HostServer) GetMediaItem(ctx context.Context, req *pluginv1.GetMediaIte
 		return nil, status.Errorf(codes.NotFound, "media item %s not found", req.Id)
 	}
 	return compat.MediaItem(item, nil), nil
+}
+
+// GetMediaStreams returns the video, audio and subtitle streams of one media
+// item as the probe stored them. The item is checked first, like
+// GetMediaItem: an unknown id is NotFound, never an empty list.
+func (h *HostServer) GetMediaStreams(ctx context.Context, req *pluginv1.GetMediaStreamsRequest) (*pluginv1.GetMediaStreamsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "pluginhost.GetMediaStreams")
+	defer span.End()
+	if h.mediaStreams == nil {
+		return nil, status.Error(codes.Unimplemented, "GetMediaStreams is not available on this server")
+	}
+	if req.GetMediaItemId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "media_item_id required")
+	}
+	id := shared.MediaItemID(req.GetMediaItemId())
+	item, err := h.mediaItems.GetByID(ctx, id)
+	if err != nil || item == nil {
+		return nil, status.Errorf(codes.NotFound, "media item %s not found", req.GetMediaItemId())
+	}
+	// The batch read leaves the keyframe index out, which a plugin has no use for.
+	byItem, err := h.mediaStreams.GetByMediaItemIDs(ctx, []shared.MediaItemID{id})
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "list streams: %v", err)
+	}
+	resp := &pluginv1.GetMediaStreamsResponse{}
+	for _, st := range byItem[id] {
+		switch st.StreamType {
+		case library.StreamTypeVideo, library.StreamTypeAudio, library.StreamTypeSubtitle:
+			resp.Streams = append(resp.Streams, compat.MediaStream(st))
+		}
+	}
+	return resp, nil
 }
 
 func (h *HostServer) ListMediaItems(ctx context.Context, req *pluginv1.ListMediaItemsRequest) (*pluginv1.ListMediaItemsResponse, error) {

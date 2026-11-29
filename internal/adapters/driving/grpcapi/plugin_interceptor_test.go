@@ -199,3 +199,31 @@ func TestPluginInterceptor_GetUserPreferences_RequiresApiUser(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, codes.PermissionDenied, st.Code())
 }
+
+// GetMediaStreams asks what GetMediaItem asks: api.library or media.read.
+func TestPluginInterceptor_GetMediaStreamsSameRuleAsGetMediaItem(t *testing.T) {
+	for _, tc := range []struct {
+		perms []string
+		ok    bool
+	}{
+		{[]string{"api.library"}, true},
+		{[]string{"media.read"}, true},
+		{[]string{"api.user", "network"}, false},
+		{nil, false},
+	} {
+		repo := plgfakes.NewFakePluginRepository()
+		checker := appplugin.NewPermissionChecker(repo)
+		checker.LoadPermissions("plg-1", tc.perms)
+		interceptor := grpcapi.PluginPermissionInterceptor(checker)
+		ctx := pluginhost.CtxWithPluginID(context.Background(), "plg-1")
+		for _, m := range []string{"GetMediaItem", "GetMediaStreams"} {
+			_, err := interceptor(ctx, nil, &grpclib.UnaryServerInfo{FullMethod: "/plugin.v1.HostService/" + m},
+				func(context.Context, any) (any, error) { return "ok", nil })
+			if tc.ok {
+				require.NoError(t, err, "%s with %v", m, tc.perms)
+			} else {
+				assert.Equal(t, codes.PermissionDenied, status.Code(err), "%s with %v", m, tc.perms)
+			}
+		}
+	}
+}
