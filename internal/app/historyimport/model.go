@@ -306,7 +306,11 @@ type TitleEntry struct {
 	Type          string // "movie" or "series"
 	Title         string
 	OriginalTitle string
-	Year          int // 0 when unknown
+	// ScanTitle is the title read from the file or folder name at scan time.
+	// Metadata may rename an item (a provider picks another show); the other
+	// server, without ids, usually still knows it by that name.
+	ScanTitle string
+	Year      int // 0 when unknown
 }
 
 // EpisodeRef is an episode of a series. Direct is an episode hanging under

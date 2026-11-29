@@ -560,6 +560,21 @@ func TestIngest_SeriesTitleWithoutYearNeedsOneShow(t *testing.T) {
 	assert.Equal(t, 1, h.matcher.titleIdx, "the title index is read once per run")
 }
 
+func TestIngest_SeriesRenamedByMetadataMatchesItsFolderName(t *testing.T) {
+	h := newHarness(t)
+	h.begin(alice)
+	h.matcher.titles = []TitleEntry{
+		{ID: "s-1", Type: typeSeries, Title: "Bulk: The Series", ScanTitle: "Bulk Show", Year: 2011},
+	}
+	h.matcher.episodes = []EpisodeRef{{SeriesID: "s-1", ID: "e-1-2", Season: 1, Episode: 2}}
+	r := Record{SourceUserID: alice.SourceUserID, Kind: KindEpisode, Title: "Bulk Show", Season: 1, Episode: 2, Played: true}
+	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	require.NoError(t, err)
+	assert.Equal(t, 0, c.Unmatched)
+	require.Len(t, h.staged(), 1)
+	assert.Equal(t, "e-1-2", string(h.staged()[0].MediaItemID))
+}
+
 func TestIngest_IDProbesAreCachedPerRun(t *testing.T) {
 	h := newHarness(t)
 	h.begin(alice)

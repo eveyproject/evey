@@ -115,7 +115,7 @@ func (r *HistoryMatchRepository) TitleIndex(ctx context.Context) ([]historyimpor
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
-		`SELECT mi.id, mi.type, mi.title, mi.original_title, COALESCE(mc.year, 0)
+		`SELECT mi.id, mi.type, mi.title, mi.original_title, COALESCE(mi.scan_title, ''), COALESCE(mc.year, 0)
 		   FROM media_items mi
 		   LEFT JOIN media_catalog mc ON mc.media_item_id = mi.id
 		  WHERE mi.type IN ('movie', 'series')`)
@@ -128,7 +128,7 @@ func (r *HistoryMatchRepository) TitleIndex(ctx context.Context) ([]historyimpor
 	var out []historyimport.TitleEntry
 	for rows.Next() {
 		var e historyimport.TitleEntry
-		if err := rows.Scan(&e.ID, &e.Type, &e.Title, &e.OriginalTitle, &e.Year); err != nil {
+		if err := rows.Scan(&e.ID, &e.Type, &e.Title, &e.OriginalTitle, &e.ScanTitle, &e.Year); err != nil {
 			return nil, fmt.Errorf("HistoryMatchRepo.TitleIndex scan: %w", err)
 		}
 		out = append(out, e)

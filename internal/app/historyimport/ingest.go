@@ -381,7 +381,7 @@ func (s *Service) loadTitles(ctx context.Context, c *matchCache) error {
 	}
 	for _, e := range entries {
 		var keys []string
-		for _, t := range []string{e.Title, e.OriginalTitle} {
+		for _, t := range []string{e.Title, e.OriginalTitle, e.ScanTitle} {
 			if n := titlematch.Normalize(t); n != "" && !contains(keys, n) {
 				keys = append(keys, n)
 			}

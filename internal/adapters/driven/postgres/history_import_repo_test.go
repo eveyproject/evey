@@ -201,6 +201,12 @@ func TestHistoryImport_MatchingAgainstTheLibraries(t *testing.T) {
 	mkItem(t, db, lib1.ID, "s-odd", "", library.Series, "Renamed Locally", 0, 2015, nil)
 	mkItem(t, db, lib1.ID, "s-odd-2", "s-odd", library.Season, "Season 2", 2, 0, nil)
 	mkItem(t, db, lib1.ID, "e-odd-205", "s-odd-2", library.Episode, "Five", 5, 0, map[string]string{"tmdb": "777005"})
+	// A series metadata renamed: the other server still knows its folder name.
+	mkItem(t, db, lib1.ID, "s-bulk", "", library.Series, "Bulk: The Series", 0, 2011, nil)
+	mkItem(t, db, lib1.ID, "s-bulk-1", "s-bulk", library.Season, "Season 1", 1, 0, nil)
+	mkItem(t, db, lib1.ID, "e-bulk-102", "s-bulk-1", library.Episode, "Two", 2, 0, nil)
+	_, err := db.ExecContext(ctx, `UPDATE media_items SET scan_title = 'Bulk Show' WHERE id = 's-bulk'`)
+	require.NoError(t, err)
 
 	ep := func(show map[string]string, title string, year, season, episode int, own map[string]string) historyimport.Record {
 		return historyimport.Record{SourceUserID: "src-1", Kind: historyimport.KindEpisode, ShowIDs: show, IDs: own,
@@ -221,10 +227,11 @@ func TestHistoryImport_MatchingAgainstTheLibraries(t *testing.T) {
 		ep(nil, "Flat Show", 0, 1, 3, nil),
 		ep(map[string]string{"tmdb": "999"}, "Original Name", 2015, 2, 5, map[string]string{"tmdb": "777005"}),
 		ep(map[string]string{"tvdb": "121361"}, "", 0, 9, 9, nil),
+		ep(nil, "Bulk Show", 0, 1, 2, nil),
 	)
-	assert.Equal(t, historyimport.Counts{Received: 11, Imported: 9, Unmatched: 2}, rep.Counts)
+	assert.Equal(t, historyimport.Counts{Received: 12, Imported: 10, Unmatched: 2}, rep.Counts)
 	rows := f.rows(t)
-	want := []string{"m-matrix", "m-matrix-4k", "m-pulp", "m-tvdb", "m-amelie", "e-got-101", "e-got-102", "e-dark-001", "e-flat-3", "e-odd-205"}
+	want := []string{"m-matrix", "m-matrix-4k", "m-pulp", "m-tvdb", "m-amelie", "e-got-101", "e-got-102", "e-dark-001", "e-flat-3", "e-odd-205", "e-bulk-102"}
 	var got []string
 	for id := range rows {
 		got = append(got, id)
