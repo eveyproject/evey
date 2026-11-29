@@ -1189,6 +1189,14 @@
             "type": "string"
           },
           "description": "language_source_user_ids: included source users whose languages are\nwritten to their profile as the preview showed (languages_change). The\nothers keep their profile's languages."
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportUserChoice"
+          },
+          "description": "choices: what else is written, per included source user. History is\nalways written for an included user; everything here is opt-in."
         }
       }
     },
@@ -1406,6 +1414,83 @@
         }
       }
     },
+    "v1HistoryImportAppliedUser": {
+      "type": "object",
+      "properties": {
+        "sourceUserName": {
+          "type": "string"
+        },
+        "userName": {
+          "type": "string",
+          "title": "the Evey user"
+        },
+        "profileName": {
+          "type": "string"
+        },
+        "newlyWatched": {
+          "type": "integer",
+          "format": "int32",
+          "title": "titles that became watched"
+        },
+        "positionsNew": {
+          "type": "integer",
+          "format": "int32",
+          "title": "resume points added"
+        },
+        "positionsReplaced": {
+          "type": "integer",
+          "format": "int32",
+          "title": "resume points replaced"
+        },
+        "playCountsRaised": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "lastPlayedUpdated": {
+          "type": "integer",
+          "format": "int32",
+          "title": "rows whose only change is a newer date"
+        },
+        "upToDate": {
+          "type": "integer",
+          "format": "int32",
+          "title": "matched rows Evey already had"
+        },
+        "languages": {
+          "type": "boolean",
+          "title": "the profile's languages were written"
+        },
+        "favoritesAdded": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "ratingsSet": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "playlistsCreated": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "playlistsCompleted": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "avatar": {
+          "type": "boolean",
+          "title": "the profile picture was written"
+        },
+        "parental": {
+          "type": "boolean",
+          "title": "the parental limit was written"
+        },
+        "libraryAccess": {
+          "type": "boolean",
+          "title": "the user's library access was written"
+        }
+      },
+      "description": "HistoryImportAppliedUser is what an applied import wrote for one source\nuser."
+    },
     "v1HistoryImportDivergentItem": {
       "type": "object",
       "properties": {
@@ -1602,6 +1687,34 @@
       },
       "description": "HistoryImportPreviewItem is one watch state the import would change."
     },
+    "v1HistoryImportPreviewPlaylist": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "exists": {
+          "type": "boolean",
+          "title": "the profile has a playlist of that name: items are appended"
+        },
+        "itemsTotal": {
+          "type": "integer",
+          "format": "int32",
+          "title": "items in the source playlist"
+        },
+        "itemsMatched": {
+          "type": "integer",
+          "format": "int32",
+          "title": "found in Evey"
+        },
+        "itemsNew": {
+          "type": "integer",
+          "format": "int32",
+          "title": "matched and not yet in the Evey playlist"
+        }
+      },
+      "description": "HistoryImportPreviewPlaylist is one source playlist as an apply would\nwrite it to the mapped profile."
+    },
     "v1HistoryImportPreviewUser": {
       "type": "object",
       "properties": {
@@ -1667,7 +1780,8 @@
         },
         "playCountsRaised": {
           "type": "integer",
-          "format": "int32"
+          "format": "int32",
+          "title": "titles already watched in Evey whose count goes up"
         },
         "changes": {
           "type": "integer",
@@ -1742,6 +1856,107 @@
         },
         "languagesChange": {
           "type": "boolean"
+        },
+        "lastPlayedUpdated": {
+          "type": "integer",
+          "format": "int32",
+          "description": "last_played_updated: rows whose only change is a newer last played\ndate (watched on both sides, same position and count)."
+        },
+        "favoritesNew": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Favorites and ratings the source has, matched to Evey items: new ones\nan apply would add, those already there, ratings the profile set\notherwise (kept)."
+        },
+        "favoritesPresent": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "ratingsNew": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "ratingsPresent": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "ratingsKept": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "playlists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportPreviewPlaylist"
+          }
+        },
+        "avatarAvailable": {
+          "type": "boolean",
+          "description": "avatar_available: the source has a picture; profile_has_avatar: the\nprofile already has one (an apply replaces it)."
+        },
+        "profileHasAvatar": {
+          "type": "boolean"
+        },
+        "sourceHasParentalLimit": {
+          "type": "boolean",
+          "description": "Parental: the source's limits (source_* in HistoryImportSourceUser) and\nthe profile's now. profile_parental_effective: the profile is actually\nrestricted today (a kids profile, or parental controls on with a PIN);\na limit copied to a profile that is not stays without effect until a\nPIN is set."
+        },
+        "sourceParentalMaxAge": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "sourceBlockedTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "profileHasParentalLimit": {
+          "type": "boolean"
+        },
+        "profileParentalMaxAge": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "profileBlockedTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "profileParentalEffective": {
+          "type": "boolean"
+        },
+        "parentalChange": {
+          "type": "boolean"
+        },
+        "sourceAllLibraries": {
+          "type": "boolean",
+          "description": "Library access of the Evey USER (shared by all its profiles): the\nsource's, resolved, and the user's now."
+        },
+        "sourceLibraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unresolvedLibraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "userAllLibraries": {
+          "type": "boolean"
+        },
+        "userLibraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "libraryAccessChange": {
+          "type": "boolean"
         }
       },
       "description": "HistoryImportPreviewUser is what the import would do to one Evey profile."
@@ -1790,6 +2005,36 @@
         },
         "suggestedProfileId": {
           "type": "string"
+        },
+        "hasParentalLimit": {
+          "type": "boolean",
+          "description": "Parental limits on the source (for information, and for the parental\nchoice of an apply)."
+        },
+        "parentalMaxAge": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "blockedTags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allLibraries": {
+          "type": "boolean",
+          "description": "Library access on the source, resolved to Evey libraries: all, or the\nEvey library names found; unresolved_libraries are source libraries\nEvey has no counterpart for."
+        },
+        "libraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unresolvedLibraries": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -1882,6 +2127,21 @@
         "previewExpiresAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "appliedUsers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportAppliedUser"
+          },
+          "description": "Set on an applied import (empty on a report stored before they existed):\nwhat each included source user got, who applied it, and the rows\nactually written (two users on one profile and item write one; a matched\nrecord already up to date writes none)."
+        },
+        "appliedByName": {
+          "type": "string"
+        },
+        "written": {
+          "type": "integer",
+          "format": "int32"
         }
       },
       "description": "HistoryImportStatus is the progress of a running import, then the report\nof the last one."
@@ -1909,6 +2169,38 @@
         "episode": {
           "type": "integer",
           "format": "int32"
+        }
+      }
+    },
+    "v1HistoryImportUserChoice": {
+      "type": "object",
+      "properties": {
+        "sourceUserId": {
+          "type": "string"
+        },
+        "favorites": {
+          "type": "boolean",
+          "title": "add the source's favorites (never removes one)"
+        },
+        "ratings": {
+          "type": "boolean",
+          "title": "set likes/dislikes where the profile has none"
+        },
+        "playlists": {
+          "type": "boolean",
+          "title": "create or complete the playlists, by name"
+        },
+        "avatar": {
+          "type": "boolean",
+          "title": "copy the source picture to the profile"
+        },
+        "parental": {
+          "type": "boolean",
+          "title": "copy the age limit and blocked tags to the profile"
+        },
+        "libraryAccess": {
+          "type": "boolean",
+          "title": "restrict the Evey USER to the source's libraries"
         }
       }
     },

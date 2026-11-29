@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -199,7 +200,7 @@ func TestAsk_TypedAnswers(t *testing.T) {
 	if got := a.Metadata.Texts; len(got) != 1 || got[0] != (plugin.MetadataText{Locale: "fr", Title: "Heat", Overview: "o", Tagline: "t"}) {
 		t.Errorf("metadata %+v", got)
 	}
-	if a.HistoryUsers.Error != "partial" || len(a.HistoryUsers.Users) != 1 || a.HistoryUsers.Users[0] != (plugin.HistoryUser{ID: "u1", Name: "Ann"}) {
+	if a.HistoryUsers.Error != "partial" || len(a.HistoryUsers.Users) != 1 || !reflect.DeepEqual(a.HistoryUsers.Users[0], plugin.HistoryUser{ID: "u1", Name: "Ann"}) {
 		t.Errorf("history users %+v", a.HistoryUsers)
 	}
 	if *a.HistoryExport != (plugin.HistoryExportAnswer{Sent: 12, Error: "stopped"}) {

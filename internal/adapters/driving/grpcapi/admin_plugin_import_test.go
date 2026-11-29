@@ -25,6 +25,7 @@ type fakeHistoryImport struct {
 	preview   *historyimport.Preview
 	applied   []string // preview id, then the excluded ids
 	languages []string
+	choices   []historyimport.UserChoice
 	users     []historyimport.SourceUser
 	discarded bool
 }
@@ -57,12 +58,13 @@ func (f *fakeHistoryImport) GetPreview(context.Context, string) (*historyimport.
 	return f.preview, f.err
 }
 
-func (f *fakeHistoryImport) Apply(_ context.Context, _, previewID string, excluded, languages []string, by string) (historyimport.Status, error) {
+func (f *fakeHistoryImport) ApplyChoices(_ context.Context, _, previewID string, excluded, languages []string, choices []historyimport.UserChoice, by string) (historyimport.Status, error) {
 	if f.err != nil {
 		return historyimport.Status{}, f.err
 	}
 	f.applied = append([]string{previewID}, excluded...)
 	f.languages = languages
+	f.choices = choices
 	f.startedBy = by
 	return f.status, nil
 }
@@ -139,6 +141,15 @@ func TestHistoryImportHandlers(t *testing.T) {
 			SourceSubtitleMode: "Always",
 			ProfileLanguages:   historyimport.Languages{Audio: "de"},
 			LanguagesChange:    true,
+			Extras: historyimport.UserExtras{
+				FavoritesNew: 3, RatingsKept: 1,
+				Playlists:        []historyimport.PreviewPlaylist{{Name: "Soirée", Exists: true, ItemsTotal: 5, ItemsMatched: 4, ItemsNew: 2}},
+				AvatarAvailable:  true,
+				SourceParental:   historyimport.Parental{HasLimit: true, MaxAge: 12, Tags: []string{"horror"}},
+				ParentalChange:   true,
+				SourceLibraries:  historyimport.SourceLibraries{Known: true, Names: []string{"Films"}, Unresolved: []string{"Music"}},
+				UserAllLibraries: true, LibraryAccessChange: true,
+			},
 		}},
 	}
 	pv, err := h.GetHistoryImportPreview(ctx, &eveyv1.GetHistoryImportPreviewRequest{PluginId: "p"})
@@ -164,13 +175,28 @@ func TestHistoryImportHandlers(t *testing.T) {
 	assert.Equal(t, "de", pu.ProfileAudioLanguage)
 	assert.Empty(t, pu.ProfileSubtitleLanguage)
 	assert.True(t, pu.LanguagesChange)
+	assert.Equal(t, int32(3), pu.FavoritesNew)
+	assert.Equal(t, int32(1), pu.RatingsKept)
+	require.Len(t, pu.Playlists, 1)
+	assert.Equal(t, &eveyv1.HistoryImportPreviewPlaylist{Name: "Soirée", Exists: true, ItemsTotal: 5, ItemsMatched: 4, ItemsNew: 2}, pu.Playlists[0])
+	assert.True(t, pu.AvatarAvailable)
+	assert.True(t, pu.SourceHasParentalLimit)
+	assert.Equal(t, int32(12), pu.SourceParentalMaxAge)
+	assert.Equal(t, []string{"horror"}, pu.SourceBlockedTags)
+	assert.True(t, pu.ParentalChange)
+	assert.Equal(t, []string{"Films"}, pu.SourceLibraries)
+	assert.Equal(t, []string{"Music"}, pu.UnresolvedLibraries)
+	assert.True(t, pu.UserAllLibraries)
+	assert.True(t, pu.LibraryAccessChange)
 
 	fake.status = historyimport.Status{Phase: historyimport.PhaseApplied, PreviewID: ""}
-	applied, err := h.ApplyHistoryImport(ctx, &eveyv1.ApplyHistoryImportRequest{PluginId: "p", PreviewId: "hip-1", ExcludedSourceUserIds: []string{"x"}, LanguageSourceUserIds: []string{"s"}})
+	applied, err := h.ApplyHistoryImport(ctx, &eveyv1.ApplyHistoryImportRequest{PluginId: "p", PreviewId: "hip-1", ExcludedSourceUserIds: []string{"x"}, LanguageSourceUserIds: []string{"s"},
+		Choices: []*eveyv1.HistoryImportUserChoice{{SourceUserId: "s", Favorites: true, Playlists: true, LibraryAccess: true}}})
 	require.NoError(t, err)
 	assert.Equal(t, "applied", applied.Phase)
 	assert.Equal(t, []string{"hip-1", "x"}, fake.applied)
 	assert.Equal(t, []string{"s"}, fake.languages)
+	assert.Equal(t, []historyimport.UserChoice{{SourceUserID: "s", Favorites: true, Playlists: true, LibraryAccess: true}}, fake.choices)
 	_, err = h.DiscardHistoryImportPreview(ctx, &eveyv1.DiscardHistoryImportPreviewRequest{PluginId: "p"})
 	require.NoError(t, err)
 	assert.True(t, fake.discarded)
@@ -218,6 +244,7 @@ func TestHistoryImportHandlers_Refusals(t *testing.T) {
 		{&historyimport.MappingError{Reason: historyimport.MappingDuplicate, Value: "s"}, codes.InvalidArgument},
 		{&historyimport.MappingError{Reason: historyimport.MappingProfileMismatch, Value: "pr"}, codes.InvalidArgument},
 		{&historyimport.LanguagesError{SourceUserID: "s"}, codes.InvalidArgument},
+		{&historyimport.ChoiceError{SourceUserID: "s", Category: historyimport.CategoryAvatar}, codes.InvalidArgument},
 	}
 	for _, tc := range cases {
 		fake.err = tc.err
@@ -250,6 +277,8 @@ func TestListHistoryImportSourceUsers_CarriesPictureLanguagesAndSuggestion(t *te
 		ID: "1", Name: "Alice", AvatarDataURL: "data:image/png;base64,AAAA",
 		AudioLanguage: "fr", SubtitleLanguage: "en", SubtitleMode: "Always",
 		SuggestedUserID: "u1", SuggestedProfileID: "p1",
+		Parental:  historyimport.Parental{HasLimit: true, MaxAge: 16, Tags: []string{"gore"}},
+		Libraries: historyimport.SourceLibraries{Known: true, Names: []string{"Films"}, Unresolved: []string{"Docs"}},
 	}}}
 	h := &adminPluginHandler{translator: eveyi18n.NewEmpty(), enabled: true, historyImport: fake}
 	resp, err := h.ListHistoryImportSourceUsers(adminCtx(), &eveyv1.ListHistoryImportSourceUsersRequest{PluginId: "p"})
@@ -262,4 +291,42 @@ func TestListHistoryImportSourceUsers_CarriesPictureLanguagesAndSuggestion(t *te
 	assert.Equal(t, "Always", u.SubtitleMode)
 	assert.Equal(t, "u1", u.SuggestedUserId)
 	assert.Equal(t, "p1", u.SuggestedProfileId)
+	assert.True(t, u.HasParentalLimit)
+	assert.Equal(t, int32(16), u.ParentalMaxAge)
+	assert.Equal(t, []string{"gore"}, u.BlockedTags)
+	assert.False(t, u.AllLibraries)
+	assert.Equal(t, []string{"Films"}, u.Libraries)
+	assert.Equal(t, []string{"Docs"}, u.UnresolvedLibraries)
+}
+
+func TestHistoryStatusProto_CarriesWhatTheApplyWrote(t *testing.T) {
+	at := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	st := historyimport.Status{Phase: historyimport.PhaseApplied,
+		FinishedAt: at,
+		Counts:     historyimport.Counts{Received: 10, Imported: 9, Unmatched: 1},
+		Written:    7, AppliedBy: "usr-1", AppliedByName: "admin",
+		AppliedUsers: []historyimport.AppliedUser{{
+			SourceUserName: "Alice", UserName: "alice", ProfileName: "Main",
+			NewlyWatched: 3, PositionsNew: 2, PositionsReplaced: 1, PlayCountsRaised: 4, LastPlayedUpdated: 5, UpToDate: 2,
+			Languages: true, FavoritesAdded: 6, RatingsSet: 7, PlaylistsCreated: 1, PlaylistsCompleted: 2,
+			Avatar: true, Parental: true, LibraryAccess: true,
+		}},
+	}
+	out := historyStatusProto("plg", st)
+	assert.Equal(t, "admin", out.GetAppliedByName())
+	assert.Equal(t, int32(7), out.GetWritten())
+	assert.Equal(t, int32(9), out.GetImported(), "the existing counters stay")
+	assert.Equal(t, at, out.GetFinishedAt().AsTime())
+	require.Len(t, out.GetAppliedUsers(), 1)
+	u := out.GetAppliedUsers()[0]
+	assert.Equal(t, []string{"Alice", "alice", "Main"}, []string{u.GetSourceUserName(), u.GetUserName(), u.GetProfileName()})
+	assert.Equal(t, []int32{3, 2, 1, 4, 5, 2, 6, 7, 1, 2}, []int32{
+		u.GetNewlyWatched(), u.GetPositionsNew(), u.GetPositionsReplaced(), u.GetPlayCountsRaised(), u.GetLastPlayedUpdated(),
+		u.GetUpToDate(), u.GetFavoritesAdded(), u.GetRatingsSet(), u.GetPlaylistsCreated(), u.GetPlaylistsCompleted(),
+	})
+	assert.Equal(t, []bool{true, true, true, true}, []bool{u.GetLanguages(), u.GetAvatar(), u.GetParental(), u.GetLibraryAccess()})
+
+	old := historyStatusProto("plg", historyimport.Status{Phase: historyimport.PhaseApplied, Counts: historyimport.Counts{Imported: 2}})
+	assert.Empty(t, old.GetAppliedUsers(), "a report stored before these existed")
+	assert.Zero(t, old.GetWritten())
 }

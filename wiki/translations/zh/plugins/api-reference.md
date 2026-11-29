@@ -1,5 +1,5 @@
 ---
-source_sha: efd5d46b951be2ae0009cec0e597f3eea26b9bd18b83ab99eabe577c5c96ec0e
+source_sha: d4b8f0e844a3e0fa2b4747c91eca57f5dffe2e84c699f5e867f0c186d7ecf027
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -130,7 +130,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `GetMediaItem(id)`、`ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` 或 `media.read` | 完整的媒体记录，包括 `file_path`、`provider_ids` 和 `genres`。 |
 | `Fetch(url, method, headers)` | `network` | 访问沙箱外部的唯一途径：`http` 或 `https`，`GET` 或 `HEAD`，目标是 `external_fetch` 里的主机；私有地址在解析后和重定向时都会被拒绝。响应体最大 8 MiB（`truncated` 会注明是否被截断），整个请求最长 20 秒。服务器不会附加自己的任何凭据。 |
 | `FetchLan(path, method, headers)` | `network.lan` | 管理员授予此插件的、管理员网络中的那一台服务器。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据授权构建 URL 并添加 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同。没有授权时调用返回 `FAILED_PRECONDITION`（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
-| `ImportWatchHistory(records)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录交给服务器，仅限管理员为此插件启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
+| `ImportWatchHistory(records, playlists)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录和 50 个播放列表交给服务器，仅限管理员为此插件启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
 | `GetMediaStreams(id)` | `api.library` 或 `media.read` | 媒体的视频、音频和字幕流，按探测结果返回（不含附件），`MediaStream` 的每个字段都已填写，`bitrate_bps` 和已弃用的 `bitrate` 都已设置。访问规则与 `GetMediaItem` 相同；未知 id 返回 `NOT_FOUND`。 |
 | `SearchMedia`、`GetChapters`、`GetSubtitles` | `api.library` 或 `media.read` | *未提供。* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` 或 `media.write`，以及 `metadata.provider` 能力 | 主动为一部电影或剧集提供您的文本，与[元数据回答](#metadata-requests)相同。`fields` 包含 `locale`（必填）以及 `title`、`overview`、`tagline` 中的任意几项；该文本替换您为这种语言提供过的内容，只含 `locale` 的 `fields` 会将其删除。`provider_ids` 会被拒绝：作品由 TMDB 识别。一个插件能存储的内容有上限：每个作品 16 种语言，总共 200 000 条文本和 128 MiB。超出后调用返回 `RESOURCE_EXHAUSTED`；替换或删除您已经提供的文本仍然可以。 |
@@ -185,19 +185,22 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `avatar_base64` | 用户头像，base64 编码，尺寸要小（向服务器请求约 96 px）。只有解码后不超过 32 KiB 且字节内容为 PNG、JPEG、GIF 或 WebP 图片时，服务器才会保留；其他内容一律丢弃，该用户显示为无头像。用户没有头像时为空。 |
 | `audio_language`、`subtitle_language` | 用户的语言设置，按源服务器存储的形式（`fre`、`en`、`pt-BR`）；未设置时为空。服务器将其转换为 Evey 存储的两字母 ISO 639-1 代码（`fre` 和 `fra` 转为 `fr`，`pt-BR` 转为 `pt`），并丢弃不代表任何语言的值（`und`、Plex 的 `C.`）。 |
 | `subtitle_mode` | 源服务器对其字幕模式的叫法（`Always`、`OnlyForced` 或 Plex 的数字），原样显示给管理员，最多 32 个字符。 |
+| `has_parental_limit`、`parental_max_age` | 用户在源服务器上的年龄限制：`parental_max_age` 是该用户可以观看的最高年龄分级（`0` 表示只能看全年龄内容），仅在设置了 `has_parental_limit` 时读取。服务器保留 0 到 99 之间的年龄。 |
+| `blocked_tags` | 源服务器上为该用户屏蔽的标签，最多 100 个，每个去掉首尾空白并只保留一次。 |
+| `all_libraries`、`libraries` | 用户能看到所有媒体库（`all_libraries`），或只能看到 `libraries`，其中每个都是一个 `SourceLibrary`，带有它的 `name` 以及源服务器所见的其文件夹根路径 `paths`。服务器把每个媒体库对应到同名的 Evey 媒体库（不区分大小写），否则对应到文件夹以相同文件夹名结尾的那个；无法对应的会如实标出。两者都不发送表示什么都没说：此时服务器不提供任何媒体库访问权限的更改，绝不会理解为"没有媒体库"。 |
 
-服务器还会在每次模拟开始时读取一次 `history.users`，用于预览中显示的语言；此时失败只会让这些语言不显示。
+服务器还会在每次模拟开始时读取一次 `history.users`，用于预览中显示的语言、头像、家长限制和媒体库；此时失败只会让这些内容不显示。
 
 `ImportWatchHistory` 只在模拟开始到结束之间被接受，也就是服务器等待 `history.export` 回答的这段时间。
 它不写入任何内容：这些记录构成模拟的预览。
-在这段时间之外，它返回 `FAILED_PRECONDITION`；超过 500 条记录的批次返回 `INVALID_ARGUMENT`。它的响应会统计这一批：
+在这段时间之外，它返回 `FAILED_PRECONDITION`；超过 500 条记录、超过 50 个播放列表或某个播放列表超过 2000 项的批次返回 `INVALID_ARGUMENT`。它的响应会统计这一批的记录：
 
 | 字段 | 记录 |
 |---|---|
 | `imported` | 已匹配到媒体：列入预览，管理员应用后才写入。 |
 | `unmatched` | 其媒体不在媒体库中；会列在管理员的报告里。 |
 | `skipped_user` | 属于管理员没有对应的源用户；不写入任何内容。 |
-| `ignored` | 没有值得保留的内容：未播放且播放不足一分钟。 |
+| `ignored` | 没有值得保留的内容：未播放、播放不足一分钟，且既不是收藏也没有评分。 |
 
 源服务器的某一页失败，并不意味着媒体库已经读完：请停下来，用 `error` 回答，而不要当作全部都已发送那样回答。
 
@@ -221,6 +224,15 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `last_played_at` | 最后一次观看的时间，RFC 3339（`2023-11-14T22:13:20Z`）。源服务器不知道时请留空：绝不要填入导出的时间。 |
 | `source_item_id` | 该条目在源服务器上的 ID，用于报告。 |
 | `files` | 源服务器看到的该条目的文件，每个版本一个 `SourceFile`：`path`（源服务器上的绝对路径）、`library_relative_path`（相对于其源媒体库根目录，以 `/` 分隔；未知时为空）和 `size_bytes`（一个 `double`，在 2^53 以内精确；未知时为 `0`）。 |
+| `favorite` | 用户在源服务器上把该条目标为收藏。 |
+| `rating` | 用户自己的意见，换算成 Evey 的意见：`1` 喜欢，`-1` 不喜欢，`0` 没有意见。只换算明确的意见：保存分数的来源要用一条有文档说明的规则来换算（官方插件：Jellyfin 只看喜欢或不喜欢；Plex 中 `8` 及以上为喜欢，大于 `0` 且不超过 `2` 为不喜欢，其余为没有意见）。服务器保留正负号。 |
+
+一条记录可以只带 `favorite` 或 `rating`，不带播放：用这种方式发送用户的收藏和意见，即使是从未看过的条目也一样。
+
+#### SourcePlaylist { #sourceplaylist }
+
+`playlists` 携带用户的电影和单集播放列表，每次调用最多 50 个。一个 `SourcePlaylist` 包含 `source_user_id`、它在源服务器上的 `id`、它的 `name`，以及按顺序排列的 `items`，最多 2000 项：每一项都是一个 `WatchRecord`，像任何记录一样指明媒体（`kind`、ID、标题、编号、`files`），其观看字段不会被读取。
+通过多次调用以相同 `id` 发送的播放列表算作一个，其条目依次追加。服务器像匹配记录一样匹配这些条目，保留顺序，并统计找不到的条目；每个源用户的播放列表上限为 200 个。
 
 源服务器实际上没有的 ID（`0`、`none`、空字符串）请省略，IMDb ID 请写成 `tt...` 形式。
 
@@ -236,7 +248,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 - **从不倒退。** 记录永远不会取消标记已看过的条目，永远不会降低播放次数，也永远不会替换更近的日期：
   同一次导入运行两次，第二次不会改变任何东西。没有 `last_played_at` 的记录永远不会覆盖 Evey 已有的日期。
 - **对照 Evey 自己的状态。** 按档案和媒体：只要任一方标记为已看，就保持已看；只有当导入的日期严格晚于 Evey 的日期时，才采用导入的续播位置，否则保留 Evey 的；播放次数取两者中较大的一个，当正是导入把该项标为已看时，取 Evey 的次数加一；最后播放日期取较晚的一个。结果与 Evey 现有状态相同的媒体不会被写入。
-- **严格写入所显示的内容。** 应用时写入预览中的值；当预览已超过一小时、预览包含的某个用户的对应关系已改变，或预览涉及的某个观看状态在计算之后在 Evey 中发生了变化时，整个导入会被拒绝（`FAILED_PRECONDITION`）。
+- **按用户选择加入。** 除了历史之外，管理员为每个源用户选择应用时还写入什么，每一项默认都不勾选：收藏（只添加，从不移除）、喜欢（只在档案没有意见的地方设置；Evey 中已有的其他意见会被保留）、播放列表（按名称对应到档案上：以手动播放列表的形式按顺序用找到的条目创建，或补上它缺少的已找到条目；同名的智能播放列表保持不变；Evey 每个列表 500 项的上限依然有效）、头像（替换档案的头像）、家长限制（来源的年龄和被屏蔽的标签替换档案的设置，并开启家长控制；PIN 码和儿童档案标记从不触碰，因此在没有 PIN 码且不是儿童档案的档案上，限制只有在设置了 PIN 码之后才生效）以及媒体库访问权限（针对 Evey 用户的每一个档案：限制为已对应的媒体库，或对全部开放；当对应到同一个 Evey 用户的两个源用户意见不一致时不提供）。
+- **严格写入所显示的内容。** 应用时写入预览中的值；当预览已超过一小时、预览包含的某个用户的对应关系已改变，预览涉及的某个观看状态在计算之后在 Evey 中发生了变化，或它要写入的某个档案、用户或播放列表发生了变化时，整个导入会被拒绝（`FAILED_PRECONDITION`）。在此期间在 Evey 中设置的收藏或喜欢会直接保留。为被排除的、未知的或无事可做的用户请求的类别会被拒绝（`INVALID_ARGUMENT`）。
 
 ### 数据存储 { #data-store }
 
@@ -459,6 +472,7 @@ secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
 api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
+import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
 host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem

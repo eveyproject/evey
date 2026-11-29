@@ -37,8 +37,13 @@ const (
 	KindEpisode = "episode"
 )
 
-// MaxRecordsPerCall is the batch cap of ImportWatchHistory.
-const MaxRecordsPerCall = 500
+// Batch caps of ImportWatchHistory: records and playlists per call, items
+// per playlist.
+const (
+	MaxRecordsPerCall   = 500
+	MaxPlaylistsPerCall = 50
+	MaxPlaylistItems    = 2000
+)
 
 var (
 	ErrPluginNotFound   = errors.New("plugin not found")
@@ -103,6 +108,10 @@ type SourceUser struct {
 	SubtitleMode       string
 	SuggestedUserID    shared.UserID
 	SuggestedProfileID shared.ProfileID
+	// Parental is the source's limits, Libraries the source's library
+	// access resolved to Evey's (extras.go).
+	Parental  Parental
+	Libraries SourceLibraries
 }
 
 // MappingEntry sends one source user to one Evey profile.
@@ -134,6 +143,19 @@ type Record struct {
 	SourceItemID  string
 	// Files are the item's files on the source server, matched first.
 	Files []SourceFile
+	// Favorite and Rating (1 likes, -1 dislikes, 0 none) are the user's
+	// marks on the item; a record may carry only them, unplayed.
+	Favorite bool
+	Rating   int
+}
+
+// Playlist is one playlist of a source user, its items in order. The items
+// name media like records; their watch fields are not read.
+type Playlist struct {
+	SourceUserID string
+	ID           string
+	Name         string
+	Items        []Record
 }
 
 // SourceFile is one file of a source item. RelativePath is relative to the
@@ -199,6 +221,36 @@ type Report struct {
 	UnmatchedItems []UnmatchedItem `json:"unmatched_items"`
 	SkippedUsers   []SkippedUser   `json:"skipped_users"`
 	Errors         []string        `json:"errors"`
+	// An applied import's report also keeps what each included user got,
+	// the rows written (two users on one profile and item write one), and
+	// who applied it. A report stored before these existed has none.
+	AppliedUsers  []AppliedUser `json:"applied_users,omitempty"`
+	Written       int           `json:"written,omitempty"`
+	AppliedBy     string        `json:"applied_by,omitempty"`
+	AppliedByName string        `json:"applied_by_name,omitempty"`
+}
+
+// AppliedUser is what an apply wrote for one included source user: its watch
+// states as the preview counted them, the matched rows that were already up
+// to date, and the opt-in categories it wrote.
+type AppliedUser struct {
+	SourceUserName     string `json:"source_user_name"`
+	UserName           string `json:"user_name,omitempty"`
+	ProfileName        string `json:"profile_name,omitempty"`
+	NewlyWatched       int    `json:"newly_watched,omitempty"`
+	PositionsNew       int    `json:"positions_new,omitempty"`
+	PositionsReplaced  int    `json:"positions_replaced,omitempty"`
+	PlayCountsRaised   int    `json:"play_counts_raised,omitempty"`
+	LastPlayedUpdated  int    `json:"last_played_updated,omitempty"`
+	UpToDate           int    `json:"up_to_date,omitempty"`
+	Languages          bool   `json:"languages,omitempty"`
+	FavoritesAdded     int    `json:"favorites_added,omitempty"`
+	RatingsSet         int    `json:"ratings_set,omitempty"`
+	PlaylistsCreated   int    `json:"playlists_created,omitempty"`
+	PlaylistsCompleted int    `json:"playlists_completed,omitempty"`
+	Avatar             bool   `json:"avatar,omitempty"`
+	Parental           bool   `json:"parental,omitempty"`
+	LibraryAccess      bool   `json:"library_access,omitempty"`
 }
 
 // Phases of a plugin's import, as Status reports them.
@@ -270,6 +322,9 @@ const (
 	ChangePositionNew      = "position_new"
 	ChangePositionReplaced = "position_replaced"
 	ChangePlayCount        = "play_count"
+	// ChangeLastPlayed is a row whose only change is a newer last played
+	// date.
+	ChangeLastPlayed = "last_played"
 )
 
 // PreviewItem is one watch state the import would change.
@@ -310,6 +365,8 @@ type PreviewUser struct {
 	SourceSubtitleMode string
 	ProfileLanguages   Languages
 	LanguagesChange    bool
+	// Extras is what the opt-in categories would do (extras.go).
+	Extras UserExtras
 }
 
 // Tally counts the rows of a preview by what the import does to them.
@@ -320,6 +377,7 @@ type Tally struct {
 	PositionsReplaced int
 	PositionsKept     int
 	PlayCountsRaised  int
+	LastPlayedUpdated int
 	Changes           int
 }
 
@@ -330,6 +388,7 @@ func (t *Tally) add(o Tally) {
 	t.PositionsReplaced += o.PositionsReplaced
 	t.PositionsKept += o.PositionsKept
 	t.PlayCountsRaised += o.PlayCountsRaised
+	t.LastPlayedUpdated += o.LastPlayedUpdated
 	t.Changes += o.Changes
 }
 

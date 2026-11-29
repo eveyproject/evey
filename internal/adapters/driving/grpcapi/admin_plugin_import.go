@@ -25,7 +25,7 @@ type pluginHistoryImport interface {
 	SetMapping(ctx context.Context, pluginID string, entries []historyimport.MappingEntry) ([]historyimport.MappingEntry, error)
 	StartPreview(ctx context.Context, pluginID, startedBy string) (historyimport.Status, error)
 	GetPreview(ctx context.Context, pluginID string) (*historyimport.Preview, error)
-	Apply(ctx context.Context, pluginID, previewID string, excluded, languages []string, appliedBy string) (historyimport.Status, error)
+	ApplyChoices(ctx context.Context, pluginID, previewID string, excluded, languages []string, choices []historyimport.UserChoice, appliedBy string) (historyimport.Status, error)
 	DiscardPreview(ctx context.Context, pluginID string) error
 	Status(ctx context.Context, pluginID string) (historyimport.Status, error)
 }
@@ -85,6 +85,10 @@ func (d *adminPluginHandler) ListHistoryImportSourceUsers(ctx context.Context, r
 			Id: u.ID, Name: u.Name, AvatarDataUrl: u.AvatarDataURL,
 			AudioLanguage: u.AudioLanguage, SubtitleLanguage: u.SubtitleLanguage, SubtitleMode: u.SubtitleMode,
 			SuggestedUserId: string(u.SuggestedUserID), SuggestedProfileId: string(u.SuggestedProfileID),
+			HasParentalLimit: u.Parental.HasLimit, ParentalMaxAge: int32(u.Parental.MaxAge),
+			BlockedTags:  append([]string(nil), u.Parental.Tags...),
+			AllLibraries: u.Libraries.All, Libraries: append([]string(nil), u.Libraries.Names...),
+			UnresolvedLibraries: append([]string(nil), u.Libraries.Unresolved...),
 		})
 	}
 	return out, nil
@@ -173,7 +177,14 @@ func (d *adminPluginHandler) ApplyHistoryImport(ctx context.Context, req *eveyv1
 	if err != nil {
 		return nil, err
 	}
-	st, err := d.historyImport.Apply(ctx, req.GetPluginId(), req.GetPreviewId(), req.GetExcludedSourceUserIds(), req.GetLanguageSourceUserIds(), claims.UserID)
+	choices := make([]historyimport.UserChoice, 0, len(req.GetChoices()))
+	for _, c := range req.GetChoices() {
+		choices = append(choices, historyimport.UserChoice{
+			SourceUserID: c.GetSourceUserId(), Favorites: c.GetFavorites(), Ratings: c.GetRatings(),
+			Playlists: c.GetPlaylists(), Avatar: c.GetAvatar(), Parental: c.GetParental(), LibraryAccess: c.GetLibraryAccess(),
+		})
+	}
+	st, err := d.historyImport.ApplyChoices(ctx, req.GetPluginId(), req.GetPreviewId(), req.GetExcludedSourceUserIds(), req.GetLanguageSourceUserIds(), choices, claims.UserID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
@@ -216,6 +227,7 @@ func (d *adminPluginHandler) historyImportError(ctx context.Context, op string, 
 	var mapErr *historyimport.MappingError
 	var plugErr *historyimport.PluginError
 	var langErr *historyimport.LanguagesError
+	var choiceErr *historyimport.ChoiceError
 	switch {
 	case errors.Is(err, historyimport.ErrPluginNotFound):
 		return d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
@@ -237,6 +249,8 @@ func (d *adminPluginHandler) historyImportError(ctx context.Context, op string, 
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.history_mapping_empty")
 	case errors.As(err, &langErr):
 		return d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.history_languages_refused", map[string]string{"id": langErr.SourceUserID})
+	case errors.As(err, &choiceErr):
+		return d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.history_choice_refused", map[string]string{"id": choiceErr.SourceUserID, "category": choiceErr.Category})
 	case errors.As(err, &plugErr):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.history_source_failed", map[string]string{"reason": plugErr.Message})
 	case errors.As(err, &mapErr):
@@ -301,6 +315,19 @@ func historyStatusProto(pluginID string, st historyimport.Status) *eveyv1.Histor
 		Errors:            append([]string(nil), st.Errors...),
 		Phase:             st.Phase,
 		PreviewId:         st.PreviewID,
+		AppliedByName:     st.AppliedByName,
+		Written:           int32(st.Written),
+	}
+	for _, u := range st.AppliedUsers {
+		out.AppliedUsers = append(out.AppliedUsers, &eveyv1.HistoryImportAppliedUser{
+			SourceUserName: u.SourceUserName, UserName: u.UserName, ProfileName: u.ProfileName,
+			NewlyWatched: int32(u.NewlyWatched), PositionsNew: int32(u.PositionsNew),
+			PositionsReplaced: int32(u.PositionsReplaced), PlayCountsRaised: int32(u.PlayCountsRaised),
+			LastPlayedUpdated: int32(u.LastPlayedUpdated), UpToDate: int32(u.UpToDate),
+			Languages: u.Languages, FavoritesAdded: int32(u.FavoritesAdded), RatingsSet: int32(u.RatingsSet),
+			PlaylistsCreated: int32(u.PlaylistsCreated), PlaylistsCompleted: int32(u.PlaylistsCompleted),
+			Avatar: u.Avatar, Parental: u.Parental, LibraryAccess: u.LibraryAccess,
+		})
 	}
 	if !st.PreviewExpiresAt.IsZero() {
 		out.PreviewExpiresAt = timestamppb.New(st.PreviewExpiresAt)
@@ -377,7 +404,9 @@ func historyPreviewProto(pluginID string, pv *historyimport.Preview) *eveyv1.His
 			ProfileAudioLanguage:    u.ProfileLanguages.Audio,
 			ProfileSubtitleLanguage: u.ProfileLanguages.Subtitle,
 			LanguagesChange:         u.LanguagesChange,
+			LastPlayedUpdated:       int32(u.Tally.LastPlayedUpdated),
 		}
+		fillPreviewExtras(pu, u.Extras)
 		for _, d := range u.DivergentItems {
 			pu.DivergentItems = append(pu.DivergentItems, &eveyv1.HistoryImportDivergentItem{
 				MediaItemId: d.MediaItemID, Kind: d.Kind, Title: d.Title, SeriesTitle: d.SeriesTitle,
@@ -417,4 +446,30 @@ func historyPreviewProto(pluginID string, pv *historyimport.Preview) *eveyv1.His
 		out.Users = append(out.Users, pu)
 	}
 	return out
+}
+
+// fillPreviewExtras sets the opt-in categories of a preview user.
+func fillPreviewExtras(pu *eveyv1.HistoryImportPreviewUser, x historyimport.UserExtras) {
+	pu.FavoritesNew, pu.FavoritesPresent = int32(x.FavoritesNew), int32(x.FavoritesPresent)
+	pu.RatingsNew, pu.RatingsPresent, pu.RatingsKept = int32(x.RatingsNew), int32(x.RatingsPresent), int32(x.RatingsKept)
+	for _, p := range x.Playlists {
+		pu.Playlists = append(pu.Playlists, &eveyv1.HistoryImportPreviewPlaylist{
+			Name: p.Name, Exists: p.Exists, ItemsTotal: int32(p.ItemsTotal),
+			ItemsMatched: int32(p.ItemsMatched), ItemsNew: int32(p.ItemsNew),
+		})
+	}
+	pu.AvatarAvailable, pu.ProfileHasAvatar = x.AvatarAvailable, x.ProfileHasAvatar
+	pu.SourceHasParentalLimit = x.SourceParental.HasLimit
+	pu.SourceParentalMaxAge = int32(x.SourceParental.MaxAge)
+	pu.SourceBlockedTags = append([]string(nil), x.SourceParental.Tags...)
+	pu.ProfileHasParentalLimit = x.ProfileParental.HasLimit
+	pu.ProfileParentalMaxAge = int32(x.ProfileParental.MaxAge)
+	pu.ProfileBlockedTags = append([]string(nil), x.ProfileParental.Tags...)
+	pu.ProfileParentalEffective, pu.ParentalChange = x.ProfileParentalEffective, x.ParentalChange
+	pu.SourceAllLibraries = x.SourceLibraries.All
+	pu.SourceLibraries = append([]string(nil), x.SourceLibraries.Names...)
+	pu.UnresolvedLibraries = append([]string(nil), x.SourceLibraries.Unresolved...)
+	pu.UserAllLibraries = x.UserAllLibraries
+	pu.UserLibraries = append([]string(nil), x.UserLibraries...)
+	pu.LibraryAccessChange = x.LibraryAccessChange
 }

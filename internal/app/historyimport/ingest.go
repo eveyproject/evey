@@ -53,6 +53,10 @@ const (
 	// maxDivergentPerUser is how many divergent file matches a preview user
 	// lists.
 	maxDivergentPerUser = 200
+	// maxPlaylistsPerUser bounds a source user's playlists, maxPlaylistName
+	// a playlist's name.
+	maxPlaylistsPerUser = 200
+	maxPlaylistName     = 255
 )
 
 // How a record was matched.
@@ -131,6 +135,8 @@ type prepared struct {
 	ids      []ProviderID
 	showIDs  []ProviderID
 	decision decision
+	// watch is false for a record that only carries a favorite or a rating.
+	watch bool
 }
 
 type decision struct {
@@ -174,14 +180,30 @@ func decide(r Record, now time.Time) (decision, bool) {
 	return d, true
 }
 
-// Ingest takes a batch the plugin sent during its preview run.
+// Ingest takes a batch of records the plugin sent during its preview run.
 func (s *Service) Ingest(ctx context.Context, pluginID string, records []Record) (Counts, error) {
-	if len(records) > MaxRecordsPerCall {
+	return s.IngestBatch(ctx, pluginID, records, nil)
+}
+
+// IngestBatch takes a batch the plugin sent during its preview run: records
+// and playlists.
+func (s *Service) IngestBatch(ctx context.Context, pluginID string, records []Record, playlists []Playlist) (Counts, error) {
+	if len(records) > MaxRecordsPerCall || len(playlists) > MaxPlaylistsPerCall {
 		return Counts{}, ErrTooManyRecords
 	}
 	for _, r := range records {
 		if r.Kind != KindMovie && r.Kind != KindEpisode {
 			return Counts{}, fmt.Errorf("%w: %q", ErrUnknownKind, r.Kind)
+		}
+	}
+	for _, pl := range playlists {
+		if len(pl.Items) > MaxPlaylistItems {
+			return Counts{}, ErrTooManyRecords
+		}
+		for _, r := range pl.Items {
+			if r.Kind != KindMovie && r.Kind != KindEpisode {
+				return Counts{}, fmt.Errorf("%w: %q", ErrUnknownKind, r.Kind)
+			}
 		}
 	}
 	s.mu.Lock()
@@ -216,12 +238,13 @@ func (s *Service) Ingest(ctx context.Context, pluginID string, records []Record)
 		acc := rn.user(entry.SourceUserID)
 		acc.received++
 		d, ok := decide(r, now)
-		if !ok {
+		marked := r.Favorite || r.Rating != 0
+		if !ok && !marked {
 			counts.Ignored++
 			acc.ignored++
 			continue
 		}
-		p := &prepared{rec: r, entry: entry, decision: d}
+		p := &prepared{rec: r, entry: entry, decision: d, watch: ok}
 		own := cleanIDs(r.IDs)
 		if r.Kind == KindEpisode {
 			p.showIDs = cleanIDs(r.ShowIDs)
@@ -263,12 +286,102 @@ func (s *Service) Ingest(ctx context.Context, pluginID string, records []Record)
 			PlayCount:    p.decision.playCount,
 			LastPlayedAt: p.decision.lastPlayed,
 		}
+		m := mark{favorite: p.rec.Favorite, rating: foldRating(p.rec.Rating)}
 		for _, item := range items {
-			acc.stage(StateKey{ProfileID: p.entry.ProfileID, MediaItemID: item}, st)
+			k := StateKey{ProfileID: p.entry.ProfileID, MediaItemID: item}
+			if p.watch {
+				acc.stage(k, st)
+			}
+			if m.favorite || m.rating != 0 {
+				acc.stageMark(k, m)
+			}
 		}
+	}
+	if err := s.ingestPlaylists(ctx, rn, playlists); err != nil {
+		return Counts{}, err
 	}
 	s.recordBatch(rn, counts, unmatched, skipped)
 	return counts, nil
+}
+
+// ingestPlaylists matches the items of the playlists of mapped source users
+// and keeps them per source user, in order. A playlist sent over several
+// calls (same id) is one; a source user's playlists and a playlist's items
+// are bounded.
+func (s *Service) ingestPlaylists(ctx context.Context, rn *run, playlists []Playlist) error {
+	var work []*prepared
+	type slot struct {
+		acc *userAcc
+		pl  *playlistAcc
+	}
+	var slots []slot
+	for _, pl := range playlists {
+		entry, mapped := rn.byUser[pl.SourceUserID]
+		name := strings.TrimSpace(pl.Name)
+		if !mapped || name == "" {
+			continue
+		}
+		acc := rn.user(entry.SourceUserID)
+		key := strings.TrimSpace(pl.ID)
+		if key == "" {
+			key = "name:" + name
+		}
+		pa := acc.playlists[key]
+		if pa == nil {
+			if len(acc.playlistOrder) >= maxPlaylistsPerUser {
+				continue
+			}
+			pa = &playlistAcc{name: truncate(name, maxPlaylistName)}
+			acc.playlists[key] = pa
+			acc.playlistOrder = append(acc.playlistOrder, key)
+		}
+		for _, r := range pl.Items {
+			if pa.total >= MaxPlaylistItems {
+				break
+			}
+			pa.total++
+			p := &prepared{rec: r, entry: entry}
+			own := cleanIDs(r.IDs)
+			if r.Kind == KindEpisode {
+				p.showIDs = cleanIDs(r.ShowIDs)
+				own = withoutIDs(own, p.showIDs)
+			}
+			p.ids = own
+			work = append(work, p)
+			slots = append(slots, slot{acc: acc, pl: pa})
+		}
+	}
+	if len(work) == 0 {
+		return nil
+	}
+	matches, err := s.match(ctx, rn.cache, work)
+	if err != nil {
+		return err
+	}
+	for i := range work {
+		pa := slots[i].pl
+		if len(matches[i].items) == 0 {
+			continue
+		}
+		pa.matched++
+		for _, item := range matches[i].items {
+			if !contains(pa.items, item) {
+				pa.items = append(pa.items, item)
+			}
+		}
+	}
+	return nil
+}
+
+// foldRating keeps the sign of a plugin's rating: Evey stores 1, -1 or 0.
+func foldRating(r int) int {
+	switch {
+	case r > 0:
+		return 1
+	case r < 0:
+		return -1
+	}
+	return 0
 }
 
 // userAcc is what a run gathered for one mapped source user.
@@ -283,15 +396,53 @@ type userAcc struct {
 	// first met.
 	rows  map[StateKey]WatchState
 	order []StateKey
+	// marks is the favorite and rating per (profile, item), in the order
+	// first met.
+	marks     map[StateKey]mark
+	markOrder []StateKey
+	// playlists is the source user's playlists by source id, in the order
+	// first met.
+	playlists     map[string]*playlistAcc
+	playlistOrder []string
+}
+
+// mark is a user's favorite and rating on an item.
+type mark struct {
+	favorite bool
+	rating   int
+}
+
+// playlistAcc is a source playlist as matched: its items in Evey, in the
+// source's order, each once.
+type playlistAcc struct {
+	name           string
+	total, matched int
+	items          []string
 }
 
 func (rn *run) user(sourceUserID string) *userAcc {
 	acc := rn.users[sourceUserID]
 	if acc == nil {
-		acc = &userAcc{rows: map[StateKey]WatchState{}}
+		acc = &userAcc{rows: map[StateKey]WatchState{}, marks: map[StateKey]mark{}, playlists: map[string]*playlistAcc{}}
 		rn.users[sourceUserID] = acc
 	}
 	return acc
+}
+
+// stageMark merges a mark: a favorite anywhere is one, the first opinion
+// met stands.
+func (a *userAcc) stageMark(k StateKey, m mark) {
+	prev, seen := a.marks[k]
+	if !seen {
+		a.marks[k] = m
+		a.markOrder = append(a.markOrder, k)
+		return
+	}
+	prev.favorite = prev.favorite || m.favorite
+	if prev.rating == 0 {
+		prev.rating = m.rating
+	}
+	a.marks[k] = prev
 }
 
 // countMatch counts how a matched record was matched, and lists the file
@@ -305,10 +456,9 @@ func (a *userAcc) countMatch(p *prepared, m matchResult) {
 	default:
 		a.byIDs++
 	}
-	if len(m.divergent) == 0 {
-		return
-	}
-	a.divergent++
+	// Counted per Evey item, as listed: one record whose two files matched
+	// two items diverges twice.
+	a.divergent += len(m.divergent)
 	for _, d := range m.divergent {
 		if len(a.divergentItems) >= maxDivergentPerUser {
 			a.divergentTruncated = true

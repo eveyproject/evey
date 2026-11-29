@@ -279,6 +279,15 @@ The import plugins read what each user of a Jellyfin or a Plex server watched,
 and Evey marks the same movies and episodes in the profiles you choose:
 watched or not, where playback stopped, how many times, and when.
 
+**What the import copies.** The watch history, always. And, only when you
+tick them for a user: the audio and subtitle languages, the favorites, the
+likes and dislikes, the playlists, the picture, the parental limits, and the
+library access.
+
+**What it never touches.** Evey's titles and their identification, anything
+already watched (an import never unwatches), the passwords, and the source
+server, which is only read.
+
 1. **Install the plugin** of your server from
    [Official plugins](#official-plugins). It asks for `network.lan` and
    `history.import`.
@@ -298,22 +307,45 @@ watched or not, where playback stopped, how many times, and when.
    resume positions added, the Evey positions the import would replace
    (shown apart: a more recent position from the source wins over an older
    one in Evey), the Evey positions kept because they are more recent, the
-   play counts raised, and the media not found. Exclude a user to leave them
-   out of this import. When the source user's audio or subtitle language
-   differs from the profile's, the preview shows both, with a box to also
-   apply the source's languages to the profile; it is left unchecked, and an
-   unchecked profile keeps its languages.
+   play counts raised on titles Evey already had as watched, the last
+   watched dates updated, and the media not found. Exclude a user to leave
+   them out of this import. Below come the categories you may add, each with
+   a box left unchecked, shown only when there is something to do:
+   - **Languages**, when the source's audio or subtitle language differs
+     from the profile's.
+   - **Favorites**: the new ones; a favorite is never removed.
+   - **Likes**: set only where the profile has no opinion; another opinion
+     in Evey is kept.
+   - **Playlists**, by name on the profile: a new one is created with the
+     media found, in the source's order; one that exists is completed with
+     the media it lacks. A smart playlist of that name is left alone.
+   - **Picture**: the source's replaces the profile's.
+   - **Parental limits**: the source's age limit and blocked tags replace the
+     profile's, with parental controls on. The PIN and the kids flag are
+     never changed: on a profile that is not a kids profile, the limit takes
+     effect only once it has a PIN.
+   - **Library access**: for the Evey user, so for every one of its
+     profiles. The source's libraries are matched to yours by name, else by
+     the name of their folder; one without a counterpart is shown. When two
+     source users mapped to the same Evey user see different libraries, it
+     is not offered.
 6. **Apply.** Evey writes exactly what the preview showed, for the users not
-   excluded, and the languages of the profiles you checked, in the profile
-   settings and in what Evey uses to choose the audio and subtitle tracks. A
-   preview can be applied for an hour. It is refused when a profile played
-   one of its media since the simulation, when the languages of a checked
-   profile changed, or when the mapping of an included user changed:
-   simulate again, the new preview starts from the current state. **Discard** drops a preview without writing anything.
-7. **Read the report** of the applied import: the records received, the
-   media found and not found (the first ones are listed, with their title and
-   year), the records ignored (not played and less than a minute in), the
-   users not mapped, and the errors a source user met.
+   excluded, and the categories you checked: the languages in the profile
+   settings and in what Evey uses to choose the audio and subtitle tracks,
+   the rest as listed above. A preview can be applied for an hour. It is
+   refused when a profile played one of its media since the simulation, when
+   a profile, a user or a playlist the apply writes to changed, or when the
+   mapping of an included user changed: simulate again, the new preview
+   starts from the current state. A favorite or a like you set meanwhile is
+   simply kept. **Discard** drops a preview without writing anything.
+7. **Read the report** of the applied import: when it was applied and by
+   whom, then one sentence per included user saying what it got (titles that
+   became watched, resume points added or replaced, play counts raised, and
+   the optional categories written, such as favorites added or playlists
+   created), a reminder that nothing was unwatched, and the records received
+   split into written, already up to date and not found in Evey. The media
+   not found are listed below (the first ones, with their title and year),
+   with the users not mapped and the errors a source user met.
 
 Running it again is safe: an import never unmarks a watched item, never lowers
 a play count, and never replaces a more recent date, so a second run changes
@@ -349,7 +381,13 @@ not shown.
   another Docker network gets a *401*.
   A picture kept on plex.tv, the usual case for an account linked to Plex,
   is not shown: the plugin does not reach the internet.
-- **Jellyfin.** Every user's full state, picture and language settings. Use the **Jellyfin (Authorization
+  A server keeps no favorites of its own, so none come over; the playlists
+  are the owner's, a rating of 8 and over is a like and one up to 2 a
+  dislike; the parental limits and the library access of an account are on
+  plex.tv, so none is offered.
+- **Jellyfin.** Every user's full state, picture, language settings,
+  favorites, likes (a score without a like or dislike is not one),
+  playlists, parental limits and library access. Use the **Jellyfin (Authorization
   header)** server type. `X-Emby-Token` and `api_key` are refused by default
   from Jellyfin 12. The **Jellyfin (ApiKey query parameter, fallback)**
   server type also works, but it puts the key in the URL, where a proxy's
@@ -442,6 +480,6 @@ slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
 LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
-history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

@@ -229,6 +229,7 @@ plugin:
   history_mapping_user_not_found: "Cet utilisateur Evey n'existe pas : {id}"
   history_mapping_profile_mismatch: "Ce profil n'appartient pas à l'utilisateur Evey choisi : {id}"
   history_languages_refused: "Les langues de cet utilisateur source ne peuvent pas être appliquées : {id}. Relancez la simulation."
+  history_choice_refused: "Rien à appliquer pour « {category} » de cet utilisateur source : {id}. Relancez la simulation."
   history_source_failed: "Le plugin n'a pas pu lire les utilisateurs de son serveur : {reason}"
   history_preview_missing: "Aucune simulation à appliquer : relancez la simulation"
   history_preview_expired: "La simulation a expiré : relancez la simulation"

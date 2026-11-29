@@ -21,10 +21,11 @@ import (
 type fakeIngester struct {
 	running string
 	got     []historyimport.Record
+	gotPl   []historyimport.Playlist
 	gotFrom string
 }
 
-func (f *fakeIngester) Ingest(_ context.Context, pluginID string, records []historyimport.Record) (historyimport.Counts, error) {
+func (f *fakeIngester) IngestBatch(_ context.Context, pluginID string, records []historyimport.Record, playlists []historyimport.Playlist) (historyimport.Counts, error) {
 	if pluginID != f.running {
 		return historyimport.Counts{}, historyimport.ErrNoImportRunning
 	}
@@ -33,7 +34,7 @@ func (f *fakeIngester) Ingest(_ context.Context, pluginID string, records []hist
 			return historyimport.Counts{}, fmt.Errorf("%w: %q", historyimport.ErrUnknownKind, r.Kind)
 		}
 	}
-	f.got, f.gotFrom = records, pluginID
+	f.got, f.gotPl, f.gotFrom = records, playlists, pluginID
 	return historyimport.Counts{Received: len(records), Imported: 1, Unmatched: 2, SkippedUser: 3, Ignored: 4}, nil
 }
 
@@ -121,6 +122,41 @@ func TestImportWatchHistory_ConvertsFilesAndIgnoresABadDate(t *testing.T) {
 	}, first.Files, "a size that is not exact is unknown; a path too long or empty is dropped")
 	assert.Equal(t, at, ing.got[1].LastPlayedAt)
 	assert.Len(t, ing.got[1].Files, maxSourceFiles)
+}
+
+func TestImportWatchHistory_HandsMarksAndPlaylistsOverWithinTheirCaps(t *testing.T) {
+	ing := &fakeIngester{running: "plg-1"}
+	h := newTestHostServer().WithHistoryImport(ing)
+	_, err := h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{
+		Records: []*pluginv1.WatchRecord{{SourceUserId: "u", Kind: "movie", Favorite: true, Rating: -1}},
+		Playlists: []*pluginv1.SourcePlaylist{{SourceUserId: "u", Id: "pl1", Name: strings.Repeat("n", maxWatchRecordText+10),
+			Items: []*pluginv1.WatchRecord{{Kind: "movie", Title: "A", Year: 2001}, {Kind: "episode", Season: 1, Episode: 2}}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, ing.got, 1)
+	assert.True(t, ing.got[0].Favorite)
+	assert.Equal(t, -1, ing.got[0].Rating)
+	require.Len(t, ing.gotPl, 1)
+	pl := ing.gotPl[0]
+	assert.Equal(t, "u", pl.SourceUserID)
+	assert.Len(t, pl.Name, maxWatchRecordText, "the name is bounded like a record's text")
+	require.Len(t, pl.Items, 2)
+	assert.Equal(t, historyimport.Record{Kind: "movie", Title: "A", Year: 2001}, pl.Items[0])
+
+	tooMany := make([]*pluginv1.SourcePlaylist, historyimport.MaxPlaylistsPerCall+1)
+	for i := range tooMany {
+		tooMany[i] = &pluginv1.SourcePlaylist{Name: "x"}
+	}
+	_, err = h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{Playlists: tooMany})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+	big := make([]*pluginv1.WatchRecord, historyimport.MaxPlaylistItems+1)
+	for i := range big {
+		big[i] = &pluginv1.WatchRecord{Kind: "movie"}
+	}
+	_, err = h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{
+		Playlists: []*pluginv1.SourcePlaylist{{Name: "x", Items: big}},
+	})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
 }
 
 // The mapping (whose Evey profile a source user's history lands in) is the

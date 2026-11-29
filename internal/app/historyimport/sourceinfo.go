@@ -29,6 +29,8 @@ const (
 	// maxSubtitleModeLength bounds the source's word for its subtitle mode,
 	// shown as is.
 	maxSubtitleModeLength = 32
+	// maxSourcePathLength bounds a source library's folder path.
+	maxSourcePathLength = 4096
 )
 
 // avatarTypes are the pictures a browser shows without risk; anything else
@@ -134,6 +136,27 @@ func sourceUser(ctx context.Context, pluginID string, hu plugin.HistoryUser) Sou
 		AudioLanguage:    NormalizeLanguage(hu.AudioLanguage),
 		SubtitleLanguage: NormalizeLanguage(hu.SubtitleLanguage),
 		SubtitleMode:     subtitleMode(hu.SubtitleMode),
+		Parental:         sourceParental(hu.HasParentalLimit, hu.ParentalMaxAge, hu.BlockedTags),
+	}
+	// A plugin that says neither "all" nor a library says nothing: an older
+	// one. Reading that as "no library" would hide everything.
+	u.Libraries.All = hu.AllLibraries
+	u.Libraries.Known = hu.AllLibraries || len(hu.Libraries) > 0
+	if !hu.AllLibraries {
+		for _, l := range hu.Libraries {
+			name := truncate(strings.TrimSpace(l.Name), maxSourceIDLength)
+			if name == "" {
+				continue
+			}
+			sl := sourceLibrary{name: name}
+			for _, p := range l.Paths {
+				if p = strings.TrimSpace(p); p != "" && len(p) <= maxSourcePathLength {
+					sl.paths = append(sl.paths, p)
+				}
+			}
+			u.Libraries.source = append(u.Libraries.source, sl)
+		}
+		u.Libraries.Known = len(u.Libraries.source) > 0
 	}
 	if hu.AvatarBase64 != "" {
 		u.AvatarDataURL = AvatarDataURL(hu.AvatarBase64)

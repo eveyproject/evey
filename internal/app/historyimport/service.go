@@ -80,6 +80,11 @@ type Deps struct {
 	// Languages reads and writes the profiles' languages; nil: the import
 	// offers no language change.
 	Languages ProfileLanguages
+	// Extras reads and writes favorites, ratings, playlists, parental limits
+	// and library access, Avatars the profile pictures; nil: the import
+	// offers none of them (no picture without Avatars).
+	Extras  Extras
+	Avatars AvatarFiles
 }
 
 // Service runs the watch history imports.
@@ -97,6 +102,8 @@ type Service struct {
 	userList    userLister
 	profileList profileLister
 	languages   ProfileLanguages
+	extras      Extras
+	avatars     AvatarFiles
 	parent      context.Context
 	now         func() time.Time
 
@@ -135,6 +142,7 @@ func NewService(parent context.Context, d Deps) *Service {
 		mapping: d.Mapping, reports: d.Reports, matcher: d.Matcher, states: d.States,
 		uow: d.UnitOfWork, waker: d.Waker, parent: parent, now: time.Now,
 		userList: d.UserList, profileList: d.ProfileList, languages: d.Languages,
+		extras: d.Extras, avatars: d.Avatars,
 		usersTimeout: usersAskTimeout, exportTimeout: exportAskTimeout,
 		runs: map[string]*run{}, previews: map[string]*preview{},
 		applying: map[string]bool{}, failed: map[string]*Status{},
@@ -217,6 +225,13 @@ func (s *Service) askSourceUsers(ctx context.Context, pluginID string) ([]Source
 		users = append(users, sourceUser(ctx, pluginID, hu))
 		if len(users) == maxSourceUsers {
 			break
+		}
+	}
+	if err := s.resolveLibraries(ctx, users); err != nil {
+		// The libraries stay unresolved: no access change is offered.
+		slog.WarnContext(ctx, "history import: resolve the source libraries", slog.String("plugin", pluginID), slog.Any("err", err))
+		for i := range users {
+			users[i].Libraries.Known = users[i].Libraries.All
 		}
 	}
 	return users, nil

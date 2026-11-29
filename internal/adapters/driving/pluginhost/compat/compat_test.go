@@ -106,3 +106,25 @@ func TestAnswer_HistoryUsersCarryPictureAndLanguages(t *testing.T) {
 		AudioLanguage: "fre", SubtitleLanguage: "eng", SubtitleMode: "Always",
 	}}, a.HistoryUsers.Users, "passed as sent: the import checks and normalizes them")
 }
+
+func TestAnswer_HistoryUsersCarryParentalAndLibrariesBounded(t *testing.T) {
+	tags := make([]string, maxHistoryUserTags+5)
+	for i := range tags {
+		tags[i] = "t"
+	}
+	a, err := Answer(context.Background(), nil, "plg", &pluginv1.EventResponse{
+		Handled: true,
+		HistoryUsers: &pluginv1.HistoryUsersResult{Users: []*pluginv1.HistoryUser{{
+			Id: "u1", HasParentalLimit: true, ParentalMaxAge: 12, BlockedTags: tags,
+			Libraries: []*pluginv1.SourceLibrary{{Name: "Films", Paths: []string{"/media/films"}}},
+		}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, a.HistoryUsers.Users, 1)
+	u := a.HistoryUsers.Users[0]
+	assert.True(t, u.HasParentalLimit)
+	assert.Equal(t, 12, u.ParentalMaxAge)
+	assert.Len(t, u.BlockedTags, maxHistoryUserTags)
+	assert.False(t, u.AllLibraries)
+	assert.Equal(t, []plugin.SourceLibrary{{Name: "Films", Paths: []string{"/media/films"}}}, u.Libraries)
+}

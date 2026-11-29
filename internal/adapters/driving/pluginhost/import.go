@@ -18,7 +18,7 @@ import (
 // historyIngester applies the records of a running import
 // (*historyimport.Service).
 type historyIngester interface {
-	Ingest(ctx context.Context, pluginID string, records []historyimport.Record) (historyimport.Counts, error)
+	IngestBatch(ctx context.Context, pluginID string, records []historyimport.Record, playlists []historyimport.Playlist) (historyimport.Counts, error)
 }
 
 const (
@@ -51,30 +51,32 @@ func (h *HostServer) ImportWatchHistory(ctx context.Context, req *pluginv1.Impor
 	if len(in) > historyimport.MaxRecordsPerCall {
 		return nil, status.Errorf(codes.InvalidArgument, "at most %d records per call, got %d", historyimport.MaxRecordsPerCall, len(in))
 	}
+	pls := req.GetPlaylists()
+	if len(pls) > historyimport.MaxPlaylistsPerCall {
+		return nil, status.Errorf(codes.InvalidArgument, "at most %d playlists per call, got %d", historyimport.MaxPlaylistsPerCall, len(pls))
+	}
 	records := make([]historyimport.Record, 0, len(in))
 	for _, r := range in {
-		rec := historyimport.Record{
-			SourceUserID:  r.GetSourceUserId(),
-			Kind:          r.GetKind(),
-			IDs:           r.GetIds(),
-			ShowIDs:       r.GetShowIds(),
-			Season:        int(r.GetSeason()),
-			Episode:       int(r.GetEpisode()),
-			EpisodeEnd:    int(r.GetEpisodeEnd()),
-			Title:         clipText(r.GetTitle()),
-			OriginalTitle: clipText(r.GetOriginalTitle()),
-			Year:          int(r.GetYear()),
-			Played:        r.GetPlayed(),
-			PositionMs:    int64(r.GetPositionMs()),
-			DurationMs:    int64(r.GetDurationMs()),
-			PlayCount:     int(r.GetPlayCount()),
-			LastPlayedAt:  playedAt(r.GetLastPlayedAt()),
-			SourceItemID:  clipText(r.GetSourceItemId()),
-			Files:         sourceFiles(r.GetFiles()),
-		}
-		records = append(records, rec)
+		records = append(records, watchRecord(r))
 	}
-	counts, err := h.historyImport.Ingest(ctx, pluginIDFromCtx(ctx), records)
+	playlists := make([]historyimport.Playlist, 0, len(pls))
+	for _, pl := range pls {
+		items := pl.GetItems()
+		if len(items) > historyimport.MaxPlaylistItems {
+			return nil, status.Errorf(codes.InvalidArgument, "at most %d items per playlist, got %d", historyimport.MaxPlaylistItems, len(items))
+		}
+		out := historyimport.Playlist{
+			SourceUserID: pl.GetSourceUserId(),
+			ID:           clipText(pl.GetId()),
+			Name:         clipText(pl.GetName()),
+			Items:        make([]historyimport.Record, 0, len(items)),
+		}
+		for _, it := range items {
+			out.Items = append(out.Items, watchRecord(it))
+		}
+		playlists = append(playlists, out)
+	}
+	counts, err := h.historyImport.IngestBatch(ctx, pluginIDFromCtx(ctx), records, playlists)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
@@ -94,6 +96,31 @@ func (h *HostServer) ImportWatchHistory(ctx context.Context, req *pluginv1.Impor
 		SkippedUser: int32(counts.SkippedUser),
 		Ignored:     int32(counts.Ignored),
 	}, nil
+}
+
+// watchRecord converts a plugin's record, its text bounded.
+func watchRecord(r *pluginv1.WatchRecord) historyimport.Record {
+	return historyimport.Record{
+		SourceUserID:  r.GetSourceUserId(),
+		Kind:          r.GetKind(),
+		IDs:           r.GetIds(),
+		ShowIDs:       r.GetShowIds(),
+		Season:        int(r.GetSeason()),
+		Episode:       int(r.GetEpisode()),
+		EpisodeEnd:    int(r.GetEpisodeEnd()),
+		Title:         clipText(r.GetTitle()),
+		OriginalTitle: clipText(r.GetOriginalTitle()),
+		Year:          int(r.GetYear()),
+		Played:        r.GetPlayed(),
+		PositionMs:    int64(r.GetPositionMs()),
+		DurationMs:    int64(r.GetDurationMs()),
+		PlayCount:     int(r.GetPlayCount()),
+		LastPlayedAt:  playedAt(r.GetLastPlayedAt()),
+		SourceItemID:  clipText(r.GetSourceItemId()),
+		Files:         sourceFiles(r.GetFiles()),
+		Favorite:      r.GetFavorite(),
+		Rating:        int(r.GetRating()),
+	}
 }
 
 // clipText cuts a plugin's text to maxWatchRecordText bytes on a character

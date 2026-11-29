@@ -50,6 +50,7 @@ import (
 	"github.com/eveyproject/evey/internal/domain/shared"
 	domaintranscoding "github.com/eveyproject/evey/internal/domain/transcoding"
 	"github.com/eveyproject/evey/internal/domain/webhook"
+	"github.com/eveyproject/evey/internal/pkg/avatarfile"
 	"github.com/eveyproject/evey/internal/pkg/bgloop"
 	"github.com/eveyproject/evey/internal/pkg/bgtasks"
 	"github.com/eveyproject/evey/internal/pkg/coalesce"
@@ -460,6 +461,9 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		UserList:    r.User,
 		ProfileList: r.Profile,
 		Languages:   postgres.NewHistoryLanguageRepository(db),
+		Extras:      postgres.NewHistoryExtrasRepository(db),
+		// The data directory the avatar route serves from (http.go).
+		Avatars: avatarfile.Store{DataDir: "/data"},
 	})
 	pluginHostSrv.WithHistoryImport(historyImportSvc)
 	pluginLanDestinations := wireLanDestinations(cfg, db, r.Plugin, activityCmdSvc, pluginInstallerSvc, pluginHostSrv, infra.secretBox)

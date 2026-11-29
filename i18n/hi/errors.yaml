@@ -229,6 +229,7 @@ plugin:
   history_mapping_user_not_found: "यह Evey उपयोगकर्ता मौजूद नहीं है: {id}"
   history_mapping_profile_mismatch: "यह प्रोफ़ाइल चुने गए Evey उपयोगकर्ता की नहीं है: {id}"
   history_languages_refused: "इस स्रोत उपयोगकर्ता की भाषाएँ लागू नहीं की जा सकतीं: {id}. फिर से सिमुलेट करें।"
+  history_choice_refused: "इस स्रोत उपयोगकर्ता के \"{category}\" के लिए लागू करने को कुछ नहीं है: {id}. फिर से सिमुलेट करें।"
   history_source_failed: "प्लगइन अपने सर्वर के उपयोगकर्ता नहीं पढ़ सका: {reason}"
   history_preview_missing: "लागू करने के लिए कोई सिमुलेशन नहीं: आयात फिर से सिमुलेट करें"
   history_preview_expired: "सिमुलेशन की समय-सीमा समाप्त हो गई: आयात फिर से सिमुलेट करें"

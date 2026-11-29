@@ -740,6 +740,17 @@ message HistoryImportSourceUser {
   // administrator confirms by saving the mapping; empty when none.
   string suggested_user_id = 7;
   string suggested_profile_id = 8;
+  // Parental limits on the source (for information, and for the parental
+  // choice of an apply).
+  bool has_parental_limit = 9;
+  int32 parental_max_age = 10;
+  repeated string blocked_tags = 11;
+  // Library access on the source, resolved to Evey libraries: all, or the
+  // Evey library names found; unresolved_libraries are source libraries
+  // Evey has no counterpart for.
+  bool all_libraries = 12;
+  repeated string libraries = 13;
+  repeated string unresolved_libraries = 14;
 }
 
 message ListHistoryImportSourceUsersResponse {
@@ -785,6 +796,29 @@ message ApplyHistoryImportRequest {
   // written to their profile as the preview showed (languages_change). The
   // others keep their profile's languages.
   repeated string language_source_user_ids = 4;
+  // choices: what else is written, per included source user. History is
+  // always written for an included user; everything here is opt-in.
+  repeated HistoryImportUserChoice choices = 5;
+}
+
+message HistoryImportUserChoice {
+  string source_user_id = 1;
+  bool favorites = 2;       // add the source's favorites (never removes one)
+  bool ratings = 3;         // set likes/dislikes where the profile has none
+  bool playlists = 4;       // create or complete the playlists, by name
+  bool avatar = 5;          // copy the source picture to the profile
+  bool parental = 6;        // copy the age limit and blocked tags to the profile
+  bool library_access = 7;  // restrict the Evey USER to the source's libraries
+}
+
+// HistoryImportPreviewPlaylist is one source playlist as an apply would
+// write it to the mapped profile.
+message HistoryImportPreviewPlaylist {
+  string name = 1;
+  bool exists = 2;          // the profile has a playlist of that name: items are appended
+  int32 items_total = 3;    // items in the source playlist
+  int32 items_matched = 4;  // found in Evey
+  int32 items_new = 5;      // matched and not yet in the Evey playlist
 }
 
 message DiscardHistoryImportPreviewRequest {
@@ -835,7 +869,7 @@ message HistoryImportPreviewUser {
   int32 positions_new = 13;
   int32 positions_replaced = 14;     // Evey positions the import replaces
   int32 positions_kept = 15;         // Evey positions more recent than the import's: kept
-  int32 play_counts_raised = 16;
+  int32 play_counts_raised = 16;    // titles already watched in Evey whose count goes up
   int32 changes = 17;                // watch states that would be written
   repeated HistoryImportPreviewItem items = 18;       // the changes, capped
   bool items_truncated = 19;
@@ -861,6 +895,43 @@ message HistoryImportPreviewUser {
   string profile_audio_language = 31;
   string profile_subtitle_language = 32;
   bool languages_change = 33;
+  // last_played_updated: rows whose only change is a newer last played
+  // date (watched on both sides, same position and count).
+  int32 last_played_updated = 34;
+  // Favorites and ratings the source has, matched to Evey items: new ones
+  // an apply would add, those already there, ratings the profile set
+  // otherwise (kept).
+  int32 favorites_new = 35;
+  int32 favorites_present = 36;
+  int32 ratings_new = 37;
+  int32 ratings_present = 38;
+  int32 ratings_kept = 39;
+  repeated HistoryImportPreviewPlaylist playlists = 40;
+  // avatar_available: the source has a picture; profile_has_avatar: the
+  // profile already has one (an apply replaces it).
+  bool avatar_available = 41;
+  bool profile_has_avatar = 42;
+  // Parental: the source's limits (source_* in HistoryImportSourceUser) and
+  // the profile's now. profile_parental_effective: the profile is actually
+  // restricted today (a kids profile, or parental controls on with a PIN);
+  // a limit copied to a profile that is not stays without effect until a
+  // PIN is set.
+  bool source_has_parental_limit = 43;
+  int32 source_parental_max_age = 44;
+  repeated string source_blocked_tags = 45;
+  bool profile_has_parental_limit = 46;
+  int32 profile_parental_max_age = 47;
+  repeated string profile_blocked_tags = 48;
+  bool profile_parental_effective = 49;
+  bool parental_change = 50;
+  // Library access of the Evey USER (shared by all its profiles): the
+  // source's, resolved, and the user's now.
+  bool source_all_libraries = 51;
+  repeated string source_libraries = 52;
+  repeated string unresolved_libraries = 53;
+  bool user_all_libraries = 54;
+  repeated string user_libraries = 55;
+  bool library_access_change = 56;
 }
 
 // HistoryImportDivergentItem is a record matched by its file whose ids
@@ -936,4 +1007,33 @@ message HistoryImportStatus {
   string phase = 17;
   string preview_id = 18;
   google.protobuf.Timestamp preview_expires_at = 19;
+  // Set on an applied import (empty on a report stored before they existed):
+  // what each included source user got, who applied it, and the rows
+  // actually written (two users on one profile and item write one; a matched
+  // record already up to date writes none).
+  repeated HistoryImportAppliedUser applied_users = 20;
+  string applied_by_name = 21;
+  int32 written = 22;
+}
+
+// HistoryImportAppliedUser is what an applied import wrote for one source
+// user.
+message HistoryImportAppliedUser {
+  string source_user_name = 1;
+  string user_name = 2;              // the Evey user
+  string profile_name = 3;
+  int32 newly_watched = 4;           // titles that became watched
+  int32 positions_new = 5;           // resume points added
+  int32 positions_replaced = 6;      // resume points replaced
+  int32 play_counts_raised = 7;
+  int32 last_played_updated = 8;     // rows whose only change is a newer date
+  int32 up_to_date = 9;              // matched rows Evey already had
+  bool languages = 10;               // the profile's languages were written
+  int32 favorites_added = 11;
+  int32 ratings_set = 12;
+  int32 playlists_created = 13;
+  int32 playlists_completed = 14;
+  bool avatar = 15;                  // the profile picture was written
+  bool parental = 16;                // the parental limit was written
+  bool library_access = 17;          // the user's library access was written
 }

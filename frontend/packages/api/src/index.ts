@@ -96,10 +96,13 @@ export type {
   V1PluginLanDestinationProbe,
   V1HistoryImportMappingEntry,
   V1HistoryImportStatus,
+  V1HistoryImportAppliedUser,
   V1HistoryImportUnmatched,
   V1HistoryImportPreview,
   V1HistoryImportPreviewItem,
   V1HistoryImportPreviewUser,
+  V1HistoryImportPreviewPlaylist,
+  V1HistoryImportUserChoice,
 } from "./generated/admin_plugin.schemas";
 export { V1PluginState } from "./generated/admin_plugin.schemas";
 export type { V1ActiveSession, V1AuditLogEntry } from "./generated/admin_session.schemas";

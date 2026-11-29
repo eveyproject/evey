@@ -1,5 +1,5 @@
 ---
-source_sha: 20425b05e8f4cb212cfd7d0f6177f80f5efebdfc665a45ecc0baa997352a0582
+source_sha: c2496aa36b7d6068c021c7e55f52578771322fa1e1114ae59a850e12a5f300eb
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -309,6 +309,15 @@ gesehen hat, und Evey markiert dieselben Filme und Episoden in den Profilen,
 die Sie wählen: gesehen oder nicht, wo die Wiedergabe aufgehört hat, wie oft
 und wann.
 
+**Was der Import übernimmt.** Den Wiedergabeverlauf, immer. Und nur, wenn Sie
+sie für einen Benutzer anhaken: die Audio- und Untertitelsprachen, die
+Favoriten, die Likes und Dislikes, die Playlists, das Bild, die
+Altersbeschränkungen und den Bibliothekszugriff.
+
+**Was er nie anrührt.** Eveys Titel und ihre Identifizierung, alles bereits
+Gesehene (ein Import setzt nie etwas auf ungesehen zurück), die Passwörter und
+den Quellserver, der nur gelesen wird.
+
 1. **Installieren Sie das Plugin** Ihres Servers aus
    [Offizielle Plugins](#official-plugins). Es verlangt `network.lan` und
    `history.import`.
@@ -328,23 +337,54 @@ und wann.
    Medien, die hinzugefügten Fortsetzungspositionen, die Evey-Positionen, die
    der Import ersetzen würde (gesondert gezeigt: Eine neuere Position der
    Quelle gewinnt gegen eine ältere in Evey), die behaltenen Evey-Positionen,
-   weil sie neuer sind, die erhöhten Wiedergabeanzahlen und die nicht
-   gefundenen Medien. Schließen Sie einen Benutzer aus, um ihn aus diesem
-   Import herauszuhalten.
-   Weicht die Audio- oder Untertitelsprache des Quellbenutzers von der des Profils ab, zeigt die Vorschau beide, mit einem Kästchen, um die Sprachen der Quelle auch auf das Profil anzuwenden; es ist nicht angehakt, und ein nicht angehaktes Profil behält seine Sprachen.
+   weil sie neuer sind, die erhöhten Wiedergabeanzahlen bei Titeln, die Evey
+   schon als gesehen hatte, die aktualisierten Daten der letzten Wiedergabe
+   und die nicht gefundenen Medien. Schließen Sie einen Benutzer aus, um ihn
+   aus diesem Import herauszuhalten. Darunter folgen die Kategorien, die Sie
+   hinzufügen können, jede mit einem nicht angehakten Kästchen, nur gezeigt,
+   wenn es etwas zu tun gibt:
+   - **Sprachen**, wenn die Audio- oder Untertitelsprache der Quelle von der
+     des Profils abweicht.
+   - **Favoriten**: die neuen; ein Favorit wird nie entfernt.
+   - **Likes**: nur gesetzt, wo das Profil keine Meinung hat; eine andere
+     Meinung in Evey bleibt.
+   - **Playlists**, nach Namen im Profil: Eine neue wird mit den gefundenen
+     Medien angelegt, in der Reihenfolge der Quelle; eine vorhandene wird um
+     die Medien ergänzt, die ihr fehlen. Eine intelligente Playlist dieses
+     Namens bleibt unberührt.
+   - **Bild**: das der Quelle ersetzt das des Profils.
+   - **Altersbeschränkungen**: Die Altersgrenze und die gesperrten Tags der
+     Quelle ersetzen die des Profils, mit eingeschalteter Kindersicherung.
+     Die PIN und die Kinderprofil-Kennzeichnung werden nie geändert: Bei
+     einem Profil, das kein Kinderprofil ist, greift die Grenze erst, sobald
+     es eine PIN hat.
+   - **Bibliothekszugriff**: für den Evey-Nutzer, also für jedes seiner
+     Profile. Die Bibliotheken der Quelle werden Ihren nach Namen zugeordnet,
+     sonst nach dem Namen ihres Ordners; eine ohne Gegenstück wird angezeigt.
+     Sehen zwei Quellbenutzer, die demselben Evey-Nutzer zugeordnet sind,
+     unterschiedliche Bibliotheken, wird er nicht angeboten.
 6. **Wenden Sie ihn an.** Evey schreibt genau das, was die Vorschau gezeigt
-   hat, für die nicht ausgeschlossenen Benutzer. Eine Vorschau kann eine
-   Stunde lang angewendet werden. Sie wird abgelehnt, wenn ein Profil seit der
-   Simulation eines ihrer Medien abgespielt hat oder wenn sich die Zuordnung
-   eines enthaltenen Benutzers geändert hat: Simulieren Sie erneut, die neue
-   Vorschau geht vom aktuellen Stand aus. **Verwerfen** löscht eine Vorschau,
-   ohne etwas zu schreiben.
-   Die Sprachen der angehakten Profile werden mitgeschrieben, in den Profileinstellungen und in dem, womit Evey die Audio- und Untertitelspuren wählt. Die Anwendung wird auch abgelehnt, wenn sich die Sprachen eines angehakten Profils seit der Simulation geändert haben.
-7. **Lesen Sie den Bericht** des angewendeten Imports: die empfangenen
-   Einträge, die gefundenen und nicht gefundenen Medien (die ersten werden mit
-   Titel und Jahr aufgelistet), die ignorierten Einträge (nicht abgespielt und
-   weniger als eine Minute), die nicht zugeordneten Benutzer und die Fehler,
-   auf die ein Quellbenutzer gestoßen ist.
+   hat, für die nicht ausgeschlossenen Benutzer, und die Kategorien, die Sie
+   angehakt haben: die Sprachen in den Profileinstellungen und in dem, womit
+   Evey die Audio- und Untertitelspuren wählt, den Rest wie oben beschrieben.
+   Eine Vorschau kann eine Stunde lang angewendet werden. Sie wird abgelehnt,
+   wenn ein Profil seit der Simulation eines ihrer Medien abgespielt hat, wenn
+   sich ein Profil, ein Benutzer oder eine Playlist geändert hat, in die das
+   Anwenden schreibt, oder wenn sich die Zuordnung eines enthaltenen Benutzers
+   geändert hat: Simulieren Sie erneut, die neue Vorschau geht vom aktuellen
+   Stand aus. Ein Favorit oder ein Like, den Sie inzwischen gesetzt haben,
+   bleibt einfach erhalten. **Verwerfen** löscht eine Vorschau, ohne etwas zu
+   schreiben.
+7. **Lesen Sie den Bericht** des angewendeten Imports: wann und von wem er
+   angewendet wurde, dann ein Satz pro einbezogenem Benutzer, der sagt, was
+   er bekommen hat (Titel, die gesehen wurden, hinzugefügte oder ersetzte
+   Fortsetzungspunkte, erhöhte Wiedergabezähler und die geschriebenen
+   optionalen Kategorien, etwa hinzugefügte Favoriten oder erstellte
+   Playlists), der Hinweis, dass nichts zurückgesetzt wurde, und die
+   empfangenen Einträge, aufgeteilt in geschrieben, bereits aktuell und nicht
+   in Evey gefunden. Darunter stehen die nicht gefundenen Medien (die ersten,
+   mit Titel und Jahr), die nicht zugeordneten Benutzer und die Fehler, auf
+   die ein Quellbenutzer gestoßen ist.
 
 Ein erneuter Durchlauf ist unbedenklich: Ein Import setzt nie ein gesehenes
 Element zurück, senkt nie einen Wiedergabezähler und ersetzt nie ein neueres
@@ -382,7 +422,14 @@ dann erneut.
   ersten Netzwerks, sodass eine Anfrage aus einem anderen Docker-Netzwerk eine
   *401* erhält.
   Ein Bild, das auf plex.tv liegt, der übliche Fall bei einem mit Plex verknüpften Konto, wird nicht angezeigt: Das Plugin greift nicht auf das Internet zu.
-- **Jellyfin.** Der vollständige Zustand jedes Benutzers, mit Bild und Spracheinstellungen. Verwenden Sie den
+  Ein Server führt keine eigenen Favoriten, also kommen keine mit; die
+  Playlists sind die des Besitzers, eine Bewertung ab 8 ist ein Like und eine
+  bis 2 ein Dislike; die Altersbeschränkungen und der Bibliothekszugriff
+  eines Kontos liegen auf plex.tv, also wird davon nichts angeboten.
+- **Jellyfin.** Der vollständige Zustand jedes Benutzers, mit Bild,
+  Spracheinstellungen, Favoriten, Likes (eine Wertung ohne Like oder Dislike
+  zählt nicht als solches), Playlists, Altersbeschränkungen und
+  Bibliothekszugriff. Verwenden Sie den
   Servertyp **Jellyfin (Authorization-Header)**. `X-Emby-Token` und `api_key`
   werden ab Jellyfin 12 standardmäßig abgelehnt. Der Servertyp **Jellyfin
   (ApiKey-Abfrageparameter, Ausweichlösung)** funktioniert auch, legt den
@@ -479,6 +526,6 @@ slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
 LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
-history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

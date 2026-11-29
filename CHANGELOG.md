@@ -44,6 +44,17 @@ line - earlier history lives in git.
   the profile's, and the administrator may apply them to the profile in the
   same transaction as the history; a profile whose languages changed since
   the simulation refuses the apply.
+- Plugins: the history import also offers, per source user and each
+  unchecked by default, the favorites (added, never removed), the likes
+  (only where the profile has no opinion), the playlists (created or
+  completed by name, in the source's order), the picture, the parental
+  limits (age and blocked tags; the PIN and the kids flag are never touched)
+  and the library access of the Evey user (the source's libraries matched to
+  Evey's by name, else by folder name). The plugin API carries them in
+  `HistoryUser`, `WatchRecord.favorite` and `rating`, and
+  `ImportWatchHistory.playlists`. The preview counts a newer last watched
+  date on its own and raises play counts only for titles already watched in
+  Evey.
 - Security: the secrets the server stores in its database (metadata provider
   keys, SMTP password, SSO client secret, push private key, secret fields of
   plugin configurations, the key of a plugin's network destination, webhook

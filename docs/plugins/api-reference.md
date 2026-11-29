@@ -164,7 +164,7 @@ does not mislead you.
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` or `media.read` | The full media record, including `file_path`, `provider_ids` and `genres`. |
 | `Fetch(url, method, headers)` | `network` | The only way out of the sandbox: `http` or `https`, `GET` or `HEAD`, a host of `external_fetch`, private addresses refused after resolution and through redirects. The body is capped at 8 MiB (`truncated` says so) and the whole request at 20 seconds. The server attaches no credential of its own. |
 | `FetchLan(path, method, headers)` | `network.lan` | The one server of the administrator's network the administrator granted to this plugin. The plugin gives a path with its query (`/Users?limit=50`); the server builds the URL from the grant and adds the API key, which the plugin never sees. `GET` or `HEAD`; a 3xx is returned as it is, never followed. The same limits as `Fetch`. Without a grant the call answers `FAILED_PRECONDITION` ([LAN destination rules](security-model.md#lan-destination-rules)). |
-| `ImportWatchHistory(records)` | `history.import` | Hands the server up to 500 watch records read from another media server, only while an import the administrator started is running for this plugin ([watch history import](#watch-history-import) below). |
+| `ImportWatchHistory(records, playlists)` | `history.import` | Hands the server up to 500 watch records and 50 playlists read from another media server, only while an import the administrator started is running for this plugin ([watch history import](#watch-history-import) below). |
 | `GetMediaStreams(id)` | `api.library` or `media.read` | The video, audio and subtitle streams of a media item as probed (attachments left out), every `MediaStream` field filled, with `bitrate_bps` and the deprecated `bitrate` both set. Same access rule as `GetMediaItem`; an unknown id answers `NOT_FOUND`. |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` or `media.read` | *Not served.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` or `media.write`, and the `metadata.provider` capability | Gives your text for one movie or series unasked, as a [metadata answer](#metadata-requests) would. `fields` carries `locale` (required) and any of `title`, `overview`, `tagline`; the text replaces what you gave for that locale, and `fields` holding only `locale` removes it. `provider_ids` is refused: TMDB identifies the item. What one plugin stores is bounded: 16 locales per item, 200 000 texts and 128 MiB in all. Past a bound the call answers `RESOURCE_EXHAUSTED`; replacing or removing a text you already gave stays possible. |
@@ -239,23 +239,27 @@ A `HistoryUser` carries what the administrator needs to map the user:
 | `avatar_base64` | The user's picture, base64, small (ask the server for about 96 px). The server keeps it only when it is at most 32 KiB once decoded and its bytes are a PNG, JPEG, GIF or WebP image; anything else is dropped, and the user is listed without a picture. Empty when the user has none. |
 | `audio_language`, `subtitle_language` | The user's language settings, as the source stores them (`fre`, `en`, `pt-BR`); empty when unset. The server folds them to the two-letter ISO 639-1 code Evey stores (`fre` and `fra` to `fr`, `pt-BR` to `pt`) and drops a value that names no language (`und`, Plex's `C.`). |
 | `subtitle_mode` | The source's own word for its subtitle mode (`Always`, `OnlyForced`, or Plex's number), shown to the administrator as is, at most 32 characters. |
+| `has_parental_limit`, `parental_max_age` | The user's age limit on the source: `parental_max_age` is the highest age rating the user may watch (`0` for all ages only), read only when `has_parental_limit` is set. The server keeps an age between 0 and 99. |
+| `blocked_tags` | The tags blocked for the user on the source, at most 100, each trimmed and kept once. |
+| `all_libraries`, `libraries` | The user sees every library (`all_libraries`), or only `libraries`, each a `SourceLibrary` with its `name` and the root `paths` of its folders as the source sees them. The server resolves each to the Evey library of the same name (ignoring case), else to the one whose folder ends in the same folder name; one it cannot resolve is shown as such. Sending neither says nothing: the server then offers no change of library access, never "no library". |
 
 The server also reads `history.users` once at the start of each simulation,
-for the languages it shows in the preview; a failure there only leaves them
-out.
+for the languages, the picture, the parental limits and the libraries it shows
+in the preview; a failure there only leaves them out.
 
 `ImportWatchHistory` is accepted only between the start of a simulation and
 its end, which is the time the server waits on the `history.export` answers.
 It writes nothing: the records make the simulation's preview.
 Outside that window it answers `FAILED_PRECONDITION`, and a batch of more than
-500 records `INVALID_ARGUMENT`. Its response counts the batch:
+500 records, more than 50 playlists or a playlist of more than 2000 items
+`INVALID_ARGUMENT`. Its response counts the batch's records:
 
 | Field | Records |
 |---|---|
 | `imported` | Matched to a media: in the preview, written if the administrator applies it. |
 | `unmatched` | Whose media is not in the libraries; listed in the administrator's report. |
 | `skipped_user` | Of a source user the administrator has not mapped; nothing is written. |
-| `ignored` | With nothing worth keeping: not played and less than a minute in. |
+| `ignored` | With nothing worth keeping: not played, less than a minute in, and neither a favorite nor a rating. |
 
 A page of the source that fails is not the end of the library: stop, and
 answer with the `error`, rather than answer as if everything was sent.
@@ -280,6 +284,22 @@ One record is what one source user did with one movie or one episode.
 | `last_played_at` | When it was last watched, RFC 3339 (`2023-11-14T22:13:20Z`). Leave it empty when the source does not know: never put the time of the export there. |
 | `source_item_id` | The item's id on the source, for the report. |
 | `files` | The item's files as the source sees them, one `SourceFile` per version: `path` (absolute, on the source), `library_relative_path` (relative to the root of its source library, `/` separated; empty when unknown) and `size_bytes` (a `double`, exact up to 2^53; `0` when unknown). |
+| `favorite` | The user marked the item a favorite on the source. |
+| `rating` | The user's own opinion, folded to Evey's: `1` likes, `-1` dislikes, `0` none. Map only an explicit opinion: a source that keeps a score fold it with a documented rule (the official plugins: a Jellyfin like or dislike only; Plex `8` and over likes, over `0` up to `2` dislikes, the rest none). The server keeps the sign. |
+
+A record may carry only `favorite` or `rating`, unplayed: send the user's
+favorites and opinions that way, even for an item never watched.
+
+#### SourcePlaylist
+
+`playlists` carries the user's playlists of movies and episodes, at most 50
+per call. A `SourcePlaylist` has the `source_user_id`, its `id` on the
+source, its `name`, and its `items` in order, at most 2000: each a
+`WatchRecord` naming the media like any record (`kind`, ids, titles, numbers,
+`files`), whose watch fields are not read. A playlist sent over several calls
+with the same `id` is one, its items appended. The server matches the items
+like records, keeps the order and counts the items it does not find; a source
+user's playlists are bounded at 200.
 
 Leave out an id the source does not really have (`0`, `none`, an empty
 string), and write an IMDb id in its `tt...` form.
@@ -313,10 +333,26 @@ What the server does with a record:
   is the higher of the two, and one more than Evey's when the import is what
   marks the item watched; the last played date is the later one. A media
   whose result is Evey's state as it stands is not written.
+- **Opt-in, per user.** Besides the history, the administrator chooses per
+  source user what else the apply writes, each unchecked by default:
+  favorites (added, never removed), likes (set only where the profile has no
+  opinion; another opinion in Evey is kept), playlists (by name on the
+  profile: created as a manual playlist with the found items in order, or
+  completed with the found items it lacks; a smart playlist of that name is
+  left alone; Evey's cap of 500 items holds), the picture (it replaces the
+  profile's), the parental limits (the source's age and blocked tags replace
+  the profile's, parental controls on; the PIN and the kids flag are never
+  touched, so on a profile without a PIN that is not a kids profile the limit
+  takes effect only once a PIN is set) and the library access (of the Evey
+  user, every profile of it: restricted to the resolved libraries, or lifted
+  for all; not offered when two source users mapped to one Evey user disagree).
 - **Exactly what was shown.** The apply writes the preview's values, and
   refuses the whole import (`FAILED_PRECONDITION`) when the preview is older
-  than an hour, when the mapping of a user it includes changed, or when a
-  watch state it covers changed in Evey since it was computed.
+  than an hour, when the mapping of a user it includes changed, when a
+  watch state it covers changed in Evey since it was computed, or when a
+  profile, a user or a playlist it writes to changed. A favorite or a like
+  set in Evey meanwhile is simply kept. A category asked for a user excluded,
+  unknown or with nothing to do is refused (`INVALID_ARGUMENT`).
 
 ### Data store
 
@@ -615,6 +651,7 @@ secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent, Ask ; runner_control.go - SendEvent (no caller), Ask
 api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
+import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
 metadata requests: internal/app/plugin/metadata_source.go - MetadataRequestEvent, metadataAskTimeout, metadataRequestPayload, parseMetadataAnswer, maxAnswerField, normalizeLocale ; internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/plugin/metadata_source_test.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
 host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout

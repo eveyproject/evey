@@ -50,7 +50,11 @@ func tally(evey, imp, final WatchState, write bool) (t Tally, change string) {
 		return t, ""
 	}
 	t.Changes = 1
-	if final.PlayCount > evey.PlayCount {
+	newly := final.Completed && !evey.Completed
+	// A raised count is news only on a title Evey already had as watched: a
+	// newly watched one is counted as that alone.
+	raised := final.PlayCount > evey.PlayCount && !newly && (evey.Completed || evey.PlayCount > 0)
+	if raised {
 		t.PlayCountsRaised = 1
 	}
 	if evey.PositionMs == 0 && final.PositionMs > 0 {
@@ -60,15 +64,19 @@ func tally(evey, imp, final WatchState, write bool) (t Tally, change string) {
 		t.PositionsReplaced = 1
 	}
 	switch {
-	case final.Completed && !evey.Completed:
+	case newly:
 		t.NewlyWatched = 1
 		change = ChangeWatched
 	case t.PositionsReplaced == 1:
 		change = ChangePositionReplaced
 	case t.PositionsNew == 1:
 		change = ChangePositionNew
-	default:
+	case final.PlayCount > evey.PlayCount:
 		change = ChangePlayCount
+	default:
+		// Same completion, position and count: only the date moved.
+		t.LastPlayedUpdated = 1
+		change = ChangeLastPlayed
 	}
 	return t, change
 }

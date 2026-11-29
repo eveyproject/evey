@@ -1,5 +1,5 @@
 ---
-source_sha: 20425b05e8f4cb212cfd7d0f6177f80f5efebdfc665a45ecc0baa997352a0582
+source_sha: c2496aa36b7d6068c021c7e55f52578771322fa1e1114ae59a850e12a5f300eb
 reviewed: true
 ---
 # 插件 { #plugins }
@@ -205,17 +205,27 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
 导入插件读取 Jellyfin 或 Plex 服务器上每个用户看过的内容，Evey 则在您选择的档案中标记相同的电影和单集：
 是否看过、播放停在哪里、看了几次，以及什么时候看的。
 
+**导入会复制什么。** 观看历史，始终复制。此外，只有在您为某个用户勾选时才复制：音频和字幕语言、收藏、喜欢和不喜欢、播放列表、头像、家长限制，以及媒体库访问权限。
+
+**它从不触碰什么。** Evey 的作品及其识别结果、任何已看过的内容（导入从不取消已看标记）、密码，以及只被读取的源服务器。
+
 1. 从[官方插件](#official-plugins)中**安装与您服务器对应的插件**。它会请求 `network.lan` 和 `history.import`。
 2. 按照[上文](#give-a-plugin-access-to-a-server-of-your-network)**把您的服务器授予它**。
 3. **对应用户。** 通过插件卡片上的链接，在管理后台打开插件自己的页面。**加载用户**会列出源服务器的用户。为每个用户选择其历史要写入的
    **Evey 用户**和**档案**，然后保存对应关系。保持为**不导入**的源用户会被跳过：不会写入他们的任何内容。
    来源有头像和语言设置时，列表也会显示每个用户的头像和语言设置。当某个源用户的名称恰好与一个 Evey 用户相同时，会建议该用户，并建议其同名档案，否则建议其默认档案：在您保存之前，什么都不会保留。
 4. **模拟。** 插件在后台逐个读取每个已对应用户的历史，Evey 计算导入会改变什么，此时还不写入任何内容。
-5. **查看预览。** 按用户列出：新标为已看的媒体、新增的续播位置、导入将替换的 Evey 位置（单独显示：来源中较新的位置胜过 Evey 中较旧的位置）、因更新而保留的 Evey 位置、提高的播放次数，以及未找到的媒体。排除某个用户即可让他不参与这次导入。
-   当源用户的音频或字幕语言与档案的不同时，预览会同时显示两者，并提供一个复选框，用于把来源的语言也应用到档案；它默认不勾选，未勾选的档案保留自己的语言。
-6. **应用。** Evey 为未被排除的用户严格写入预览所显示的内容。预览在一小时内可以应用。当模拟之后某个档案播放了其中的媒体，或某个包含在内的用户的对应关系发生了变化时，应用会被拒绝：请重新模拟，新的预览从当前状态开始。**放弃** 会删除预览，不写入任何内容。
-   勾选的档案的语言会一并写入，包括档案设置以及 Evey 用来选择音轨和字幕轨的设置。如果某个勾选的档案的语言在模拟之后发生了变化，应用也会被拒绝。
-7. **阅读已应用导入的报告**：收到的记录、找到和未找到的媒体（前面的会连同标题和年份列出）、被忽略的记录（未播放且不足一分钟）、未对应的用户，以及某个源用户遇到的错误。
+5. **查看预览。** 按用户列出：新标为已看的媒体、新增的续播位置、导入将替换的 Evey 位置（单独显示：来源中较新的位置胜过 Evey 中较旧的位置）、因更新而保留的 Evey 位置、在 Evey 已标为看过的作品上提高的播放次数、更新的最后观看日期，以及未找到的媒体。排除某个用户即可让他不参与这次导入。
+   下面列出您可以追加的类别，每个都带一个默认不勾选的复选框，只在有事可做时才显示：
+   - **语言**：当来源的音频或字幕语言与档案的不同时。
+   - **收藏**：新增的收藏；收藏永远不会被移除。
+   - **喜欢**：只在档案没有意见的地方设置；Evey 中已有的其他意见会被保留。
+   - **播放列表**：按名称对应到档案上：新的播放列表会用找到的媒体按来源的顺序创建；已存在的播放列表会补上它缺少的媒体。同名的智能播放列表保持不变。
+   - **头像**：来源的头像替换档案的头像。
+   - **家长限制**：来源的年龄限制和被屏蔽的标签替换档案的设置，并开启家长控制。PIN 码和儿童档案标记永远不会被改变：在不是儿童档案的档案上，限制只有在它设置了 PIN 码之后才生效。
+   - **媒体库访问权限**：针对 Evey 用户，因此作用于其每一个档案。来源的媒体库按名称与您的媒体库对应，否则按其文件夹名称对应；没有对应项的会被标出。当对应到同一个 Evey 用户的两个源用户看到的媒体库不同时，不提供此项。
+6. **应用。** Evey 为未被排除的用户严格写入预览所显示的内容，以及您勾选的类别：语言写入档案设置以及 Evey 用来选择音轨和字幕轨的设置，其余按上文所述写入。预览在一小时内可以应用。当模拟之后某个档案播放了其中的媒体、应用要写入的某个档案、用户或播放列表发生了变化，或某个包含在内的用户的对应关系发生了变化时，应用会被拒绝：请重新模拟，新的预览从当前状态开始。在此期间您设置的收藏或喜欢会直接保留。**放弃** 会删除预览，不写入任何内容。
+7. **阅读已应用导入的报告**：何时由谁应用，然后每个被包含的用户一句话，说明其得到了什么（变为已看的标题、新增或替换的续播位置、增加的播放次数，以及写入的可选类别，例如新增的收藏或创建的播放列表），提醒没有取消任何已看，以及收到的记录如何分为已写入、已是最新和在 Evey 中未找到。下方列出未找到的媒体（前面的会连同标题和年份列出）、未对应的用户，以及某个源用户遇到的错误。
 
 再次运行是安全的：导入永远不会取消标记已看过的内容，永远不会降低播放次数，也永远不会替换更近的日期，
 所以第二次运行不会改动第一次已经做过的任何事，只会补上此后看过的内容。
@@ -232,7 +242,8 @@ Evey 找不到的媒体会列在报告中，不会为它写入任何内容：请
   播放到结尾的记录：这些记录会以已看过的状态导入，带有次数和日期，但没有续播位置，而未经播放、手动标记为已看过的内容会被遗漏。
   如果 Plex 的 **Secure connections** 设置为 **Required**，请使用 `https` 地址：普通的 `http` 会被拒绝。即使服务器没有关联任何 Plex 账户，也请填写令牌：这样的服务器只对它认为是本地的网络免令牌应答，而在 Docker 中，这只是它第一个网络的子网，因此来自另一个 Docker 网络的请求会收到 *401*。
   保存在 plex.tv 上的头像（关联了 Plex 账户时的常见情况）不会显示：插件不访问互联网。
-- **Jellyfin。** 每个用户的完整状态，包括头像和语言设置。请使用**Jellyfin（Authorization 请求头）**服务器类型。从 Jellyfin 12 起，`X-Emby-Token` 和 `api_key` 默认会被拒绝。**Jellyfin（ApiKey 查询参数，备用方案）**服务器类型也可用，但它会把密钥放进 URL，代理的日志可能会留下它：只有在请求头到不了 Jellyfin 时才选择它，例如在会删除或替换 `Authorization` 的反向代理之后。Evey 绝不会自行切换到它：在您更改服务器类型之前，*401* 始终是 *401*。
+  服务器本身不保存收藏，因此不会导入收藏；播放列表是所有者的，8 分及以上的评分算作喜欢，2 分及以下的算作不喜欢；账户的家长限制和媒体库访问权限保存在 plex.tv 上，因此都不提供。
+- **Jellyfin。** 每个用户的完整状态，包括头像、语言设置、收藏、喜欢（没有喜欢或不喜欢的评分不算）、播放列表、家长限制和媒体库访问权限。请使用**Jellyfin（Authorization 请求头）**服务器类型。从 Jellyfin 12 起，`X-Emby-Token` 和 `api_key` 默认会被拒绝。**Jellyfin（ApiKey 查询参数，备用方案）**服务器类型也可用，但它会把密钥放进 URL，代理的日志可能会留下它：只有在请求头到不了 Jellyfin 时才选择它，例如在会删除或替换 `Authorization` 的反向代理之后。Evey 绝不会自行切换到它：在您更改服务器类型之前，*401* 始终是 *401*。
 
 !!! tip "Jellyfin 返回空的 503"
     当 Jellyfin 的 **LAN networks** 已填写且远程连接已关闭时，Jellyfin 会以空的 `503` 拒绝这些网络之外的任何客户端，
@@ -297,6 +308,6 @@ slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
 LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
-history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

@@ -888,7 +888,8 @@ func TestApply_WritesExactlyThePreviewRowsAndConsumesIt(t *testing.T) {
 	)
 	require.Len(t, pv.Users, 1)
 	u := pv.Users[0]
-	assert.Equal(t, Tally{NewlyWatched: 1, AlreadyWatched: 1, PositionsReplaced: 1, PositionsKept: 1, PlayCountsRaised: 1, Changes: 2}, u.Tally)
+	// m1's count goes to 2, but it is newly watched: counted as that alone.
+	assert.Equal(t, Tally{NewlyWatched: 1, AlreadyWatched: 1, PositionsReplaced: 1, PositionsKept: 1, Changes: 2}, u.Tally)
 	assert.Equal(t, "u1", u.UserName)
 	assert.Equal(t, "Profile p1", u.ProfileName)
 	require.Len(t, u.Items, 2)

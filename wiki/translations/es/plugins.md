@@ -1,5 +1,5 @@
 ---
-source_sha: 20425b05e8f4cb212cfd7d0f6177f80f5efebdfc665a45ecc0baa997352a0582
+source_sha: c2496aa36b7d6068c021c7e55f52578771322fa1e1114ae59a850e12a5f300eb
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -295,6 +295,15 @@ Jellyfin o Plex, y Evey marca las mismas películas y episodios en los perfiles
 que elijas: visto o no, dónde se detuvo la reproducción, cuántas veces y
 cuándo.
 
+**Lo que copia la importación.** El historial de visionado, siempre. Y, solo
+cuando los marcas para un usuario: los idiomas de audio y de subtítulos, los
+favoritos, los «me gusta» y «no me gusta», las listas de reproducción, la
+foto, los límites parentales y el acceso a las bibliotecas.
+
+**Lo que nunca toca.** Los títulos de Evey y su identificación, todo lo que
+ya está visto (una importación nunca desmarca nada), las contraseñas y el
+servidor de origen, que solo se lee.
+
 1. **Instala el plugin** de tu servidor desde
    [Plugins oficiales](#official-plugins). Pide `network.lan` e
    `history.import`.
@@ -314,21 +323,51 @@ cuándo.
    Evey que la importación reemplazaría (mostradas aparte: una posición más
    reciente del origen gana a una más antigua en Evey), las posiciones de Evey
    conservadas por ser más recientes, los números de reproducciones
-   aumentados y los contenidos no encontrados. Excluye a un usuario para
-   dejarlo fuera de esta importación.
-   Cuando el idioma de audio o de subtítulos del usuario de origen difiere del del perfil, la vista previa muestra ambos, con una casilla para aplicar también los idiomas del origen al perfil; está desmarcada, y un perfil sin marcar conserva sus idiomas.
+   aumentados en títulos que Evey ya tenía como vistos, las fechas de última
+   reproducción actualizadas y los contenidos no encontrados. Excluye a un
+   usuario para dejarlo fuera de esta importación. Debajo vienen las
+   categorías que puedes añadir, cada una con una casilla desmarcada, que
+   solo se muestra cuando hay algo que hacer:
+   - **Idiomas**, cuando el idioma de audio o de subtítulos del origen
+     difiere del del perfil.
+   - **Favoritos**: los nuevos; un favorito nunca se quita.
+   - **«Me gusta»**: solo se ponen donde el perfil no tiene opinión; otra
+     opinión en Evey se conserva.
+   - **Listas de reproducción**, por nombre en el perfil: se crea una nueva
+     con los contenidos encontrados, en el orden del origen; una que existe
+     se completa con los contenidos que le faltan. Una lista inteligente con
+     ese nombre se deja tal cual.
+   - **Foto**: la del origen sustituye a la del perfil.
+   - **Límites parentales**: el límite de edad y las etiquetas bloqueadas del
+     origen sustituyen a los del perfil, con el control parental activado. El
+     PIN y la marca de perfil infantil nunca se cambian: en un perfil que no
+     es infantil, el límite solo surte efecto cuando tiene un PIN.
+   - **Acceso a las bibliotecas**: para el usuario de Evey, es decir, para
+     cada uno de sus perfiles. Las bibliotecas del origen se asocian a las
+     tuyas por nombre, si no por el nombre de su carpeta; una sin equivalente
+     se indica. Cuando dos usuarios de origen asociados al mismo usuario de
+     Evey ven bibliotecas distintas, no se ofrece.
 6. **Aplica.** Evey escribe exactamente lo que mostró la vista previa, para los
-   usuarios no excluidos. Una vista previa se puede aplicar durante una hora.
-   Se rechaza cuando un perfil ha reproducido uno de sus contenidos desde la
-   simulación, o cuando ha cambiado la asociación de un usuario incluido:
-   vuelve a simular, la nueva vista previa parte del estado actual.
-   **Descartar** elimina una vista previa sin escribir nada.
-   Los idiomas de los perfiles marcados se escriben a la vez, en los ajustes del perfil y en lo que Evey usa para elegir las pistas de audio y de subtítulos. La aplicación también se rechaza cuando los idiomas de un perfil marcado han cambiado desde la simulación.
-7. **Lee el informe** de la importación aplicada: los registros recibidos, los
-   contenidos encontrados y no encontrados (se listan los primeros, con su
-   título y su año), los registros ignorados (no reproducidos y menos de un
-   minuto), los usuarios no asociados y los errores que encontró un usuario
-   de origen.
+   usuarios no excluidos, y las categorías que marcaste: los idiomas en los
+   ajustes del perfil y en lo que Evey usa para elegir las pistas de audio y
+   de subtítulos, el resto como se describe arriba. Una vista previa se puede
+   aplicar durante una hora. Se rechaza cuando un perfil ha reproducido uno
+   de sus contenidos desde la simulación, cuando ha cambiado un perfil, un
+   usuario o una lista de reproducción en los que escribe la aplicación, o
+   cuando ha cambiado la asociación de un usuario incluido: vuelve a simular,
+   la nueva vista previa parte del estado actual. Un favorito o un «me gusta»
+   que pusiste entretanto simplemente se conserva. **Descartar** elimina una
+   vista previa sin escribir nada.
+7. **Lee el informe** de la importación aplicada: cuándo y quién la aplicó,
+   luego una frase por usuario incluido que dice lo que recibió (títulos que
+   pasaron a vistos, puntos de reanudación añadidos o reemplazados,
+   contadores de reproducción aumentados, y las categorías opcionales
+   escritas, como los favoritos añadidos o las listas creadas), el
+   recordatorio de que no se desmarcó nada, y los registros recibidos
+   repartidos entre escritos, ya al día y no encontrados en Evey. Debajo se
+   listan los contenidos no encontrados (los primeros, con su título y su
+   año), los usuarios no asociados y los errores que encontró un usuario de
+   origen.
 
 Volver a ejecutarla no tiene riesgo: una importación nunca desmarca un
 elemento visto, nunca reduce un número de reproducciones y nunca sustituye una
@@ -364,7 +403,15 @@ la importación.
   locales, y en Docker es únicamente la subred de su primera red, de modo que
   una petición desde otra red de Docker recibe un *401*.
   Una foto guardada en plex.tv, el caso habitual de una cuenta vinculada a Plex, no se muestra: el plugin no accede a internet.
-- **Jellyfin.** El estado completo de cada usuario, con su foto y sus ajustes de idioma. Usa el tipo de servidor
+  Un servidor no guarda favoritos propios, así que no llega ninguno; las
+  listas de reproducción son las del propietario, una valoración de 8 o más
+  es un «me gusta» y una de hasta 2 un «no me gusta»; los límites parentales
+  y el acceso a las bibliotecas de una cuenta están en plex.tv, así que no se
+  ofrece nada de eso.
+- **Jellyfin.** El estado completo de cada usuario, con su foto, sus ajustes
+  de idioma, sus favoritos, sus «me gusta» (una puntuación sin «me gusta» ni
+  «no me gusta» no cuenta como tal), sus listas de reproducción, sus límites
+  parentales y su acceso a las bibliotecas. Usa el tipo de servidor
   **Jellyfin (cabecera Authorization)**. `X-Emby-Token` y `api_key` se
   rechazan por defecto a partir de Jellyfin 12. El tipo de servidor
   **Jellyfin (parámetro ApiKey en la consulta, alternativa)** también
@@ -459,6 +506,6 @@ slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
 LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
-history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

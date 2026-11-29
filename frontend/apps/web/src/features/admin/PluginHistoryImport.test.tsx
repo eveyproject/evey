@@ -13,12 +13,15 @@ let mockMapping: { entries?: Record<string, string>[] } = {};
 let mockSourceUsers: Record<string, string>[] | undefined;
 let mockStatus: Record<string, unknown> | undefined;
 let mockPreview: Record<string, unknown> | undefined;
+let mockLan: Record<string, unknown> | undefined;
 
 vi.mock("@evey/api", () => ({
-  useAdminPluginServiceListHistoryImportSourceUsers: () => ({
-    data: mockSourceUsers ? { users: mockSourceUsers } : undefined,
-    isSuccess: !!mockSourceUsers, isFetching: false, error: null, refetch: vi.fn(),
-  }),
+  // The list answers only once the component enables the query, like react-query.
+  useAdminPluginServiceListHistoryImportSourceUsers: (_id: string, opts?: { query?: { enabled?: boolean } }) => {
+    const on = !!opts?.query?.enabled && !!mockSourceUsers;
+    return { data: on ? { users: mockSourceUsers } : undefined, isSuccess: on, isFetching: false, error: null, refetch: vi.fn() };
+  },
+  useAdminPluginServiceGetPluginLanDestination: () => ({ data: mockLan }),
   useAdminPluginServiceGetHistoryImportMapping: () => ({ data: mockMapping, isLoading: false }),
   useAdminPluginServiceSetHistoryImportMapping: () => ({ mutate: mockSave, isPending: false }),
   useAdminPluginServiceStartHistoryImportPreview: () => ({ mutate: mockSimulate, isPending: false }),
@@ -101,6 +104,7 @@ describe("PluginHistoryImport", () => {
     mockSourceUsers = [{ id: "s1", name: "Mum" }, { id: "s2", name: "Dad" }, { id: "s3", name: "Guest" }];
     mockStatus = { neverRun: true };
     mockPreview = { ready: false };
+    mockLan = { permissionDeclared: true, granted: true };
   });
 
   it("saves only the mapped rows of the table", () => {
@@ -130,7 +134,8 @@ describe("PluginHistoryImport", () => {
     const { unmount } = render(<PluginHistoryImport pluginId="bridge" />);
     expect((screen.getByTestId("history-simulate") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("history-simulate-hint")).toHaveTextContent("Map at least one user");
-    expect(screen.getByTestId("history-never-run")).toBeInTheDocument();
+    expect(screen.queryByTestId("history-report")).toBeNull();
+    expect(screen.queryByText("No import has run yet.")).toBeNull();
     unmount();
 
     mockMapping = SAVED;
@@ -159,18 +164,28 @@ describe("PluginHistoryImport", () => {
   it("shows the preview per user with replaced positions highlighted", () => {
     withReadyPreview();
     render(<PluginHistoryImport pluginId="bridge" />);
-    expect(screen.getByTestId("history-preview-totals")).toHaveTextContent("4 watch states would be written, 1 resume positions replaced");
+    expect(screen.getByTestId("history-preview-totals")).toHaveTextContent(
+      "2 users: 3 titles become watched, 1 resume point added, 1 resume point replaced, nothing is unwatched.",
+    );
     expect(screen.getByTestId("history-preview-expires")).toBeInTheDocument();
     const mum = screen.getByTestId("history-preview-user-s1");
-    expect(mum).toHaveTextContent("to alice - Alice");
+    // The profile name matches the user name but for its case: shown once.
+    expect(within(mum).getByTestId("history-user-header-s1")).toHaveTextContent(/^MMum->Aalice$/);
+    expect(within(mum).getByTestId("history-user-summary-s1")).toHaveTextContent(
+      "2 titles become watched, 1 resume point added, 1 resume point replaced, 5 already up to date.",
+    );
+    expect(within(mum).getByTestId("history-part-s1-positionsReplaced").dataset.highlight).toBe("true");
+    expect(within(mum).getByTestId("history-part-s1-newlyWatched").dataset.highlight).toBeUndefined();
     expect(within(mum).getByTestId("history-count-watched-s1")).toHaveTextContent("2");
     expect(within(mum).getByTestId("history-count-kept-s1")).toHaveTextContent("3");
     expect(within(mum).getByTestId("history-count-replaced-s1").dataset.highlight).toBe("true");
-    expect(screen.getByTestId("history-count-replaced-s2").dataset.highlight).toBeUndefined();
+    // Zero counters are not listed in the details.
+    expect(screen.queryByTestId("history-count-replaced-s2")).toBeNull();
+    expect(screen.queryByTestId("history-count-ignored-s1")).toBeNull();
     const items = within(mum).getByTestId("history-items-s1");
     expect(items).toHaveTextContent("Some Film");
     const replaced = items.querySelector('[data-change="position_replaced"]');
-    expect(replaced).toHaveTextContent("Some Show - S01E02 - Pilot");
+    expect(replaced).toHaveTextContent("S01E02 - Pilot");
     expect(replaced).toHaveTextContent("resume at 10:00 replaced by 1:02:05");
     expect(within(mum).getByTestId("history-unmatched-s1")).toHaveTextContent("Lost Film (1999)");
     expect(screen.queryByTestId("history-report")).toBeNull();
@@ -183,7 +198,7 @@ describe("PluginHistoryImport", () => {
     expect(within(mum).getByTestId("history-match-methods-s1")).toHaveTextContent("Matched by file: 5, by ids: 2, by title and year: 1");
     const div = within(mum).getByTestId("history-divergent-s1");
     expect(div).toHaveTextContent("Some Film");
-    expect(div).toHaveTextContent("source: Another Film (tmdb 2), Evey: tmdb 1");
+    expect(div).toHaveTextContent("Some Film: the source says Another Film (tmdb 2), Evey keeps tmdb 1");
     expect(screen.queryByTestId("history-divergent-s2")).toBeNull();
   });
 
@@ -195,7 +210,7 @@ describe("PluginHistoryImport", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenCalledWith({
       pluginId: "bridge",
-      data: { previewId: "pv1", excludedSourceUserIds: ["s2"], languageSourceUserIds: [] },
+      data: { previewId: "pv1", excludedSourceUserIds: ["s2"], languageSourceUserIds: [], choices: [] },
     });
     fireEvent.click(screen.getByTestId("history-include-s1"));
     expect((screen.getByTestId("history-apply") as HTMLButtonElement).disabled).toBe(true);
@@ -247,17 +262,17 @@ describe("PluginHistoryImport", () => {
   it("offers the language checkbox only when the languages change and sends the checked ids", () => {
     withReadyPreview();
     render(<PluginHistoryImport pluginId="bridge" />);
-    expect(screen.getByTestId("history-languages-change-s1")).toHaveTextContent(
-      "Languages: audio: profile none -> source French, subtitles: profile German -> source English",
+    expect(screen.getByTestId("history-cat-languages-s1")).toHaveTextContent(
+      "Languagesaudio: profile none -> source French, subtitles: profile German -> source English",
     );
-    expect(screen.queryByTestId("history-languages-change-s2")).toBeNull();
+    expect(screen.queryByTestId("history-cat-languages-s2")).toBeNull();
     const box = screen.getByTestId("history-apply-languages-s1") as HTMLInputElement;
     expect(box.checked).toBe(false);
     fireEvent.click(box);
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
-      data: { previewId: "pv1", excludedSourceUserIds: [], languageSourceUserIds: ["s1"] },
+      data: { previewId: "pv1", excludedSourceUserIds: [], languageSourceUserIds: ["s1"], choices: [] },
     });
   });
 
@@ -269,7 +284,7 @@ describe("PluginHistoryImport", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
-      data: { previewId: "pv1", excludedSourceUserIds: ["s1"], languageSourceUserIds: [] },
+      data: { previewId: "pv1", excludedSourceUserIds: ["s1"], languageSourceUserIds: [], choices: [] },
     });
   });
 
@@ -305,22 +320,266 @@ describe("PluginHistoryImport", () => {
     expect(screen.queryByTestId("history-preview-expires")).toBeNull();
   });
 
-  it("the applied report renders the counts, the misses and the skipped users", () => {
+  it("an applied import says when, by whom and what each user got", () => {
     mockStatus = {
       phase: "applied",
-      startedAt: new Date(0).toISOString(), finishedAt: new Date(1000).toISOString(),
-      imported: 12, unmatched: 3, ignored: 4,
-      unmatchedItems: [{ sourceUserName: "Mum", kind: "episode", title: "Some Show", year: 2010, season: 1, episode: 2 }],
+      startedAt: new Date(0).toISOString(), finishedAt: new Date(Date.UTC(2030, 0, 2, 3, 4)).toISOString(),
+      received: 2028, imported: 2028, unmatched: 0, ignored: 0, written: 1981, appliedByName: "admin",
+      appliedUsers: [
+        {
+          sourceUserName: "Mum", userName: "alice", profileName: "Kids",
+          newlyWatched: 34, positionsNew: 3, positionsReplaced: 0, playCountsRaised: 0, upToDate: 40,
+          favoritesAdded: 17, ratingsSet: 0, playlistsCreated: 1, languages: true, avatar: false,
+        },
+        { sourceUserName: "Dad", userName: "bob", profileName: "Bob", upToDate: 7 },
+      ],
+      unmatchedItems: [],
       skippedUsers: [{ sourceUserId: "s9", sourceUserName: "Guest", records: 7 }],
+      errors: [],
+    };
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const head = screen.getByTestId("history-applied-headline");
+    expect(head).toHaveTextContent(/^Import applied on .*2030.* by admin$/);
+    const mum = screen.getByTestId("history-applied-user-0");
+    expect(mum).toHaveTextContent(
+      "Mum -> alice (Kids): 34 titles became watched, 3 resume points added, 17 favorites added, 1 playlist created, languages set.",
+    );
+    expect(mum).not.toHaveTextContent("replaced");
+    expect(mum).not.toHaveTextContent("picture");
+    expect(mum).not.toHaveTextContent(/\b0\b/);
+    expect(screen.getByTestId("history-applied-user-1")).toHaveTextContent("Dad -> bob: nothing changed, Evey already had all of it.");
+    expect(screen.getByTestId("history-applied-unwatched")).toHaveTextContent("Nothing was unwatched.");
+    expect(screen.getByTestId("history-applied-totals")).toHaveTextContent(
+      "Received 2,028 records: 1,981 written, 47 already up to date, 0 not found in Evey.",
+    );
+    expect(screen.getByTestId("history-skipped")).toHaveTextContent("Guest: 7 records");
+    expect(screen.queryByTestId("history-unmatched-list")).toBeNull();
+    // The bare counters are gone.
+    expect(screen.queryByTestId("history-imported")).toBeNull();
+    expect(screen.queryByText(/Imported:/)).toBeNull();
+    expect(screen.queryByText("Last import")).toBeNull();
+  });
+
+  it("an applied report keeps the misses collapsed, and an old report still reads", () => {
+    mockStatus = {
+      phase: "applied",
+      finishedAt: new Date(1000).toISOString(),
+      received: 12, imported: 9, unmatched: 3, ignored: 0,
+      unmatchedItems: [{ sourceUserName: "Mum", kind: "episode", title: "Some Show", year: 2010, season: 1, episode: 2 }],
       errors: ["Dad: timeout"],
     };
     render(<PluginHistoryImport pluginId="bridge" />);
-    expect(screen.getByTestId("history-imported")).toHaveTextContent("12");
-    expect(screen.getByTestId("history-unmatched")).toHaveTextContent("3");
-    expect(screen.getByTestId("history-ignored")).toHaveTextContent("4");
-    expect(screen.getByTestId("history-unmatched-list")).toHaveTextContent("Some Show (2010) S01E02");
-    expect(screen.getByTestId("history-skipped")).toHaveTextContent("Guest: 7 records");
+    expect(screen.getByTestId("history-applied-headline")).toHaveTextContent(/^Import applied on .+$/);
+    expect(screen.getByTestId("history-applied-headline")).not.toHaveTextContent(" by ");
+    expect(screen.queryByTestId("history-applied-users")).toBeNull();
+    expect(screen.getByTestId("history-applied-totals")).toHaveTextContent("Received 12 records: 9 found in Evey, 3 not found.");
+    const list = screen.getByTestId("history-unmatched-list");
+    expect(list).toHaveTextContent("Some Show (2010) S01E02");
+    expect((list.closest("details") as HTMLDetailsElement).open).toBe(false);
     expect(screen.getByTestId("history-errors")).toHaveTextContent("Dad: timeout");
+  });
+});
+
+function optionsPreview(): Record<string, unknown> {
+  const base = readyPreview();
+  const [mum, dad] = base.users as Record<string, unknown>[];
+  return {
+    ...base,
+    users: [
+      {
+        ...mum,
+        languagesChange: false,
+        favoritesNew: 3, favoritesPresent: 2, ratingsNew: 0, ratingsKept: 4,
+        avatarAvailable: true, profileHasAvatar: true,
+        parentalChange: true, sourceHasParentalLimit: true, sourceParentalMaxAge: 12, sourceBlockedTags: ["horror"],
+        profileHasParentalLimit: false, profileParentalEffective: false,
+        libraryAccessChange: true, sourceAllLibraries: false, sourceLibraries: ["Films"], unresolvedLibraries: ["Concerts"],
+        userAllLibraries: true, userId: "u1",
+      },
+      {
+        ...dad,
+        userId: "u2",
+        playlists: [
+          { name: "Friday", exists: false, itemsTotal: 5, itemsMatched: 4, itemsNew: 4 },
+          { name: "Done", exists: true, itemsTotal: 2, itemsMatched: 2, itemsNew: 0 },
+          { name: "Classics", exists: true, itemsTotal: 10, itemsMatched: 9, itemsNew: 3 },
+        ],
+      },
+    ],
+  };
+}
+
+describe("PluginHistoryImport readability", () => {
+  beforeEach(() => {
+    for (const m of [mockSave, mockSimulate, mockApply, mockDiscard]) m.mockReset();
+    mockMapping = { entries: [] };
+    mockSourceUsers = [{ id: "s1", name: "Mum" }, { id: "s2", name: "Dad" }];
+    mockStatus = { neverRun: true };
+    mockPreview = { ready: false };
+    mockLan = { permissionDeclared: true, granted: true };
+  });
+
+  it("says what the import copies and what it never touches", () => {
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const box = screen.getByTestId("history-scope");
+    expect(box).toHaveTextContent("What the import copies");
+    expect(box).toHaveTextContent("What it never touches");
+    expect(box).toHaveTextContent("nothing is ever unwatched");
+  });
+
+  it("loads the source users on its own when the destination is granted, else waits for the button", () => {
+    const { unmount } = render(<PluginHistoryImport pluginId="bridge" />);
+    expect(screen.getByTestId("history-row-s1")).toBeInTheDocument();
+    expect(screen.getByTestId("history-load-users")).toHaveTextContent("Reload users");
+    unmount();
+
+    mockLan = { permissionDeclared: true, granted: false };
+    render(<PluginHistoryImport pluginId="bridge" />);
+    expect(screen.queryByTestId("history-mapping-table")).toBeNull();
+    expect(screen.getByTestId("history-load-users")).toHaveTextContent("Load users");
+    fireEvent.click(screen.getByTestId("history-load-users"));
+    expect(screen.getByTestId("history-row-s1")).toBeInTheDocument();
+  });
+
+  it("falls back to the initial when a picture fails to load", () => {
+    mockMapping = SAVED;
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const holder = screen.getByTestId("history-profile-avatar-s1");
+    const img = holder.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("/api/v1/profiles/p1/avatar");
+    fireEvent.error(img);
+    expect(holder.querySelector("img")).toBeNull();
+    expect(holder).toHaveTextContent("A");
+  });
+
+  it("shows the source user's parental limits and libraries under its name, only when present", () => {
+    mockSourceUsers = [
+      { id: "s1", name: "Mum", hasParentalLimit: true, parentalMaxAge: 12, blockedTags: ["horror", "gore"], libraries: ["Films"], unresolvedLibraries: ["Concerts"] } as unknown as Record<string, string>,
+      { id: "s2", name: "Dad", allLibraries: true } as unknown as Record<string, string>,
+      { id: "s3", name: "Guest" },
+    ];
+    render(<PluginHistoryImport pluginId="bridge" />);
+    expect(screen.getByTestId("history-parental-s1")).toHaveTextContent("Parental: limited to 12+, blocked tags: horror, gore");
+    expect(screen.getByTestId("history-libraries-s1")).toHaveTextContent("Libraries: Films, Concerts (not in Evey)");
+    expect(screen.queryByTestId("history-parental-s2")).toBeNull();
+    // Full access is the usual case: no line for it.
+    expect(screen.queryByTestId("history-libraries-s2")).toBeNull();
+    expect(screen.queryByTestId("history-libraries-s3")).toBeNull();
+  });
+
+  it("the summary sentences leave out the zero numbers and follow the included users", () => {
+    withReadyPreview();
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const dad = screen.getByTestId("history-user-summary-s2");
+    expect(dad).toHaveTextContent(/^1 title becomes watched\.$/);
+    fireEvent.click(screen.getByTestId("history-include-s1"));
+    expect(screen.getByTestId("history-preview-totals")).toHaveTextContent(/^1 user: 1 title becomes watched, nothing is unwatched\.$/);
+    fireEvent.click(screen.getByTestId("history-include-s2"));
+    expect(screen.getByTestId("history-preview-totals")).toHaveTextContent("No user is included.");
+  });
+
+  it("shows only the categories with something to do, unchecked, and sends the checked ones as choices", () => {
+    withReadyPreview();
+    mockPreview = optionsPreview();
+    render(<PluginHistoryImport pluginId="bridge" />);
+    expect(screen.getByTestId("history-cat-favorites-s1")).toHaveTextContent("3 new, 2 already there");
+    expect(screen.queryByTestId("history-cat-ratings-s1")).toBeNull();
+    expect(screen.queryByTestId("history-cat-languages-s1")).toBeNull();
+    expect(screen.getByTestId("history-cat-avatar-s1")).toHaveTextContent("replaces the profile's picture");
+    expect(screen.getByTestId("history-cat-parental-s1")).toHaveTextContent("no limit -> limited to 12+, blocked tags: horror");
+    expect(screen.getByTestId("history-parental-noeffect-s1")).toHaveTextContent("Takes effect only with a PIN or on a kids profile");
+    expect(screen.getByTestId("history-cat-libraryAccess-s1")).toHaveTextContent("all libraries -> Films, Concerts (not in Evey)");
+    expect(screen.getByTestId("history-libraries-userwide-s1")).toHaveTextContent("Applies to every profile of alice.");
+    const lists = screen.getByTestId("history-playlists-s2");
+    expect(lists).toHaveTextContent("Friday: new, 4 of 5 found");
+    expect(lists).toHaveTextContent("Classics: completed with 3 titles, 9 of 10 found");
+    expect(lists).not.toHaveTextContent("Done");
+    expect(screen.queryByTestId("history-cat-favorites-s2")).toBeNull();
+    for (const box of ["history-apply-favorites-s1", "history-apply-parental-s1", "history-apply-playlists-s2"]) {
+      expect((screen.getByTestId(box) as HTMLInputElement).checked).toBe(false);
+    }
+
+    fireEvent.click(screen.getByTestId("history-apply"));
+    expect(mockApply).toHaveBeenLastCalledWith({
+      pluginId: "bridge",
+      data: { previewId: "pv1", excludedSourceUserIds: [], languageSourceUserIds: [], choices: [] },
+    });
+
+    fireEvent.click(screen.getByTestId("history-apply-playlists-s2"));
+    fireEvent.click(screen.getByTestId("history-apply-parental-s1"));
+    fireEvent.click(screen.getByTestId("history-apply-favorites-s1"));
+    fireEvent.click(screen.getByTestId("history-apply"));
+    expect(mockApply).toHaveBeenLastCalledWith({
+      pluginId: "bridge",
+      data: {
+        previewId: "pv1",
+        excludedSourceUserIds: [],
+        languageSourceUserIds: [],
+        choices: [
+          { sourceUserId: "s1", favorites: true, parental: true },
+          { sourceUserId: "s2", playlists: true },
+        ],
+      },
+    });
+  });
+
+  it("never puts an excluded user in the choices", () => {
+    withReadyPreview();
+    mockPreview = optionsPreview();
+    render(<PluginHistoryImport pluginId="bridge" />);
+    fireEvent.click(screen.getByTestId("history-apply-favorites-s1"));
+    fireEvent.click(screen.getByTestId("history-apply-playlists-s2"));
+    fireEvent.click(screen.getByTestId("history-include-s1"));
+    expect((screen.getByTestId("history-apply-favorites-s1") as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("history-apply"));
+    expect(mockApply).toHaveBeenLastCalledWith({
+      pluginId: "bridge",
+      data: { previewId: "pv1", excludedSourceUserIds: ["s1"], languageSourceUserIds: [], choices: [{ sourceUserId: "s2", playlists: true }] },
+    });
+  });
+
+  it("blocks the apply when two users ask one Evey user for different libraries", () => {
+    withReadyPreview();
+    const pv = optionsPreview();
+    const [mum, dad] = pv.users as Record<string, unknown>[];
+    pv.users = [mum, { ...dad, userId: "u1", libraryAccessChange: true, sourceAllLibraries: true }];
+    mockPreview = pv;
+    render(<PluginHistoryImport pluginId="bridge" />);
+    fireEvent.click(screen.getByTestId("history-apply-libraryAccess-s1"));
+    expect((screen.getByTestId("history-apply") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("history-apply-libraryAccess-s2"));
+    expect(screen.getByTestId("history-libraries-conflict-s1")).toBeInTheDocument();
+    expect(screen.getByTestId("history-apply-hint-conflict")).toBeInTheDocument();
+    expect((screen.getByTestId("history-apply") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("groups the episodes under their series and words every change", () => {
+    withReadyPreview();
+    const pv = readyPreview();
+    const [mum, dad] = pv.users as Record<string, unknown>[];
+    pv.users = [
+      {
+        ...mum,
+        items: [
+          { mediaItemId: "e2", kind: "episode", seriesTitle: "Show A", title: "Two", season: 1, episode: 2, change: "watched" },
+          { mediaItemId: "f1", kind: "movie", title: "Some Film", change: "last_played" },
+          { mediaItemId: "e1", kind: "episode", seriesTitle: "Show A", title: "One", season: 1, episode: 1, change: "watched" },
+          { mediaItemId: "b1", kind: "episode", seriesTitle: "Show B", title: "Start", season: 2, episode: 1, change: "position_new", finalPositionMs: "60000" },
+          { mediaItemId: "e3", kind: "episode", seriesTitle: "Show A", title: "Three", season: 1, episode: 3, change: "last_played" },
+        ],
+      },
+      dad,
+    ];
+    mockPreview = pv;
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const list = screen.getByTestId("history-items-s1");
+    const rows = [...list.children];
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent("Show A: 2 episodes become watched, 1 last watched date updated");
+    expect(rows[0].querySelectorAll("li")[0]).toHaveTextContent("S01E01 - One");
+    expect(rows[0].querySelectorAll("li")[2]).toHaveTextContent("S01E03 - Threelast watched date updated");
+    expect(rows[1]).toHaveTextContent("Some Filmlast watched date updated");
+    expect(rows[2]).toHaveTextContent("Show B: 1 resume point added");
   });
 });
 

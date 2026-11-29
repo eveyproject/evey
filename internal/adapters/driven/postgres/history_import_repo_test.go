@@ -18,14 +18,16 @@ import (
 	"github.com/eveyproject/evey/internal/domain/playback"
 	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/pkg/avatarfile"
 )
 
 // exportAsker plays the plugin: asked to export a user, it sends the records
 // through Ingest as HostService.ImportWatchHistory would.
 type exportAsker struct {
-	svc     *historyimport.Service
-	records []historyimport.Record
-	users   []plugin.HistoryUser // the answer to history.users
+	svc       *historyimport.Service
+	records   []historyimport.Record
+	playlists []historyimport.Playlist
+	users     []plugin.HistoryUser // the answer to history.users
 }
 
 func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (plugin.Answer, error) {
@@ -41,7 +43,13 @@ func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload m
 			mine = append(mine, r)
 		}
 	}
-	if _, err := a.svc.Ingest(ctx, pluginID, mine); err != nil {
+	var pls []historyimport.Playlist
+	for _, p := range a.playlists {
+		if p.SourceUserID == payload["source_user_id"] {
+			pls = append(pls, p)
+		}
+	}
+	if _, err := a.svc.IngestBatch(ctx, pluginID, mine, pls); err != nil {
 		//nolint:nilerr // the plugin protocol carries a failure in the answer, not in the transport error.
 		return plugin.Answer{Handled: true, HistoryExport: &plugin.HistoryExportAnswer{Error: err.Error()}}, nil
 	}
@@ -54,6 +62,8 @@ type historyFixture struct {
 	asker *exportAsker
 	wp    *postgres.WatchProgressRepository
 	store *postgres.HistoryImportRepository
+	// dataDir holds the pictures an apply stores.
+	dataDir string
 }
 
 const histPlugin = "hi-plugin"
@@ -70,10 +80,11 @@ func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 	p.Status = plugin.Running
 	require.NoError(t, postgres.NewPluginRepository(db).Create(ctx, p))
 	f := &historyFixture{
-		db:    db,
-		asker: &exportAsker{},
-		wp:    postgres.NewWatchProgressRepository(db),
-		store: postgres.NewHistoryImportRepository(db),
+		db:      db,
+		asker:   &exportAsker{},
+		wp:      postgres.NewWatchProgressRepository(db),
+		store:   postgres.NewHistoryImportRepository(db),
+		dataDir: t.TempDir(),
 	}
 	f.svc = historyimport.NewService(ctx, historyimport.Deps{
 		Plugins:    postgres.NewPluginRepository(db),
@@ -86,6 +97,8 @@ func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 		States:     postgres.NewHistoryStateRepository(db),
 		UnitOfWork: postgres.NewTxUnit(db),
 		Languages:  postgres.NewHistoryLanguageRepository(db),
+		Extras:     postgres.NewHistoryExtrasRepository(db),
+		Avatars:    avatarfile.Store{DataDir: f.dataDir},
 	})
 	f.asker.svc = f.svc
 	_, err := f.svc.SetMapping(ctx, histPlugin, []historyimport.MappingEntry{
@@ -331,6 +344,41 @@ func TestHistoryImportRepo_MappingAndReport(t *testing.T) {
 	assert.Equal(t, rep.Counts, back.Counts)
 	assert.Equal(t, rep.UnmatchedItems, back.UnmatchedItems)
 	assert.Equal(t, rep.Errors, back.Errors)
+}
+
+func TestHistoryImportRepo_AppliedReportRoundTripsThroughTheStatus(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	at := time.Now().UTC().Truncate(time.Second)
+	rep := historyimport.Report{StartedAt: at, FinishedAt: at.Add(time.Minute), UsersTotal: 1, UsersDone: 1,
+		Counts:  historyimport.Counts{Received: 12, Imported: 12},
+		Written: 9, AppliedBy: "usr-admin", AppliedByName: "admin",
+		AppliedUsers: []historyimport.AppliedUser{{
+			SourceUserName: "Alice", UserName: "alice", ProfileName: "Main",
+			NewlyWatched: 5, PositionsNew: 2, PositionsReplaced: 1, PlayCountsRaised: 1, UpToDate: 3,
+			Languages: true, FavoritesAdded: 4, RatingsSet: 2, PlaylistsCreated: 1, Parental: true,
+		}}}
+	require.NoError(t, f.store.SaveReport(ctx, histPlugin, rep))
+	st, err := f.svc.Status(ctx, histPlugin)
+	require.NoError(t, err)
+	assert.Equal(t, historyimport.PhaseApplied, st.Phase)
+	assert.Equal(t, rep.AppliedUsers, st.AppliedUsers)
+	assert.Equal(t, 9, st.Written)
+	assert.Equal(t, "usr-admin", st.AppliedBy)
+	assert.Equal(t, "admin", st.AppliedByName)
+	assert.True(t, st.FinishedAt.Equal(rep.FinishedAt))
+
+	// A report stored before these fields existed still reads, without them.
+	_, err = f.db.ExecContext(ctx, `UPDATE plugin_history_import_reports SET report = $2 WHERE plugin_id = $1`, histPlugin,
+		`{"users_total":1,"users_done":1,"counts":{"received":3,"imported":2,"unmatched":1,"skipped_user":0,"ignored":0},"unmatched_items":null,"skipped_users":null,"errors":null}`)
+	require.NoError(t, err)
+	old, err := f.svc.Status(ctx, histPlugin)
+	require.NoError(t, err)
+	assert.Equal(t, 2, old.Counts.Imported)
+	assert.Empty(t, old.AppliedUsers)
+	assert.Zero(t, old.Written)
+	assert.Empty(t, old.AppliedByName)
 }
 
 func TestHistoryImport_PreviewWritesNothingAndAStaleRowRefusesTheApply(t *testing.T) {

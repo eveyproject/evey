@@ -33,6 +33,9 @@ type preview struct {
 	status  Status
 	mapping map[string]MappingEntry // source user id -> the entry it was built with
 	rows    map[string][]previewRow // source user id -> the rows to write
+	extras  map[string]*extrasPlan  // source user id -> the opt-in writes
+	// unchanged is, by source user id, the matched rows already up to date.
+	unchanged map[string]int
 }
 
 // previewRow is one row the import would write.
@@ -45,7 +48,7 @@ type previewRow struct {
 
 // changeRank orders a user's items: the replaced positions first, the ones
 // the administrator most wants to see.
-var changeRank = map[string]int{ChangePositionReplaced: 0, ChangeWatched: 1, ChangePositionNew: 2, ChangePlayCount: 3}
+var changeRank = map[string]int{ChangePositionReplaced: 0, ChangeWatched: 1, ChangePositionNew: 2, ChangePlayCount: 3, ChangeLastPlayed: 4}
 
 // buildPreview reads the Evey state of every staged row and resolves it.
 func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, entries []MappingEntry) (*preview, error) {
@@ -72,6 +75,13 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 		CreatedAt: now, ExpiresAt: now.Add(PreviewTTL),
 		mapping: make(map[string]MappingEntry, len(entries)),
 		rows:    map[string][]previewRow{},
+		extras:  map[string]*extrasPlan{},
+
+		unchanged: map[string]int{},
+	}
+	libNames, err := s.libraryNames(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var titleIDs []string
 	for _, e := range entries {
@@ -86,6 +96,13 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 		if err := s.previewLanguages(ctx, rn, &u); err != nil {
 			return nil, err
 		}
+		plan, err := s.previewExtras(ctx, rn, &u, libNames)
+		if err != nil {
+			return nil, err
+		}
+		if plan != nil {
+			pv.extras[e.SourceUserID] = plan
+		}
 		if acc := rn.users[e.SourceUserID]; acc != nil {
 			u.Received, u.Matched, u.Unmatched, u.Ignored = acc.received, acc.matched, acc.unmatched, acc.ignored
 			u.UnmatchedItems, u.UnmatchedTruncated = acc.unmatchedItems, acc.unmatchedTruncated
@@ -99,6 +116,7 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 				t, change := tally(ev, imp, final, write)
 				u.Tally.add(t)
 				if !write {
+					pv.unchanged[e.SourceUserID]++
 					continue
 				}
 				pv.rows[e.SourceUserID] = append(pv.rows[e.SourceUserID], previewRow{key: k, evey: ev, imp: imp, final: final})
@@ -136,11 +154,28 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 			}
 		}
 	}
+	conflicts := libraryConflicts(pv.Users, pv.extras)
 	s.mu.Lock()
 	pv.SkippedUsers = slices.Clone(rn.status.SkippedUsers)
-	pv.Errors = slices.Clone(rn.status.Errors)
+	pv.Errors = append(slices.Clone(rn.status.Errors), conflicts...)
 	s.mu.Unlock()
 	return pv, nil
+}
+
+// libraryNames is the Evey libraries' names by id, for the preview.
+func (s *Service) libraryNames(ctx context.Context) (map[string]string, error) {
+	out := map[string]string{}
+	if s.extras == nil {
+		return out, nil
+	}
+	libs, err := s.extras.Libraries(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("historyimport: list libraries: %w", err)
+	}
+	for _, l := range libs {
+		out[l.ID] = l.Name
+	}
+	return out, nil
 }
 
 // previewLanguages fills a preview user's languages: the source user's, as
@@ -235,10 +270,16 @@ func (s *Service) DiscardPreview(ctx context.Context, pluginID string) error {
 	return nil
 }
 
-// Apply writes the preview, minus the excluded source users, exactly as it
-// was shown, and the languages of the source users listed in languages to
-// their profile. The preview is consumed on success and the report stored.
+// Apply is ApplyChoices without opt-in categories.
 func (s *Service) Apply(ctx context.Context, pluginID, previewID string, excluded, languages []string, appliedBy string) (Status, error) {
+	return s.ApplyChoices(ctx, pluginID, previewID, excluded, languages, nil, appliedBy)
+}
+
+// ApplyChoices writes the preview, minus the excluded source users, exactly
+// as it was shown, the languages of the source users listed in languages to
+// their profile, and the opt-in categories of choices. The preview is
+// consumed on success and the report stored.
+func (s *Service) ApplyChoices(ctx context.Context, pluginID, previewID string, excluded, languages []string, choices []UserChoice, appliedBy string) (Status, error) {
 	if _, err := s.importPlugin(ctx, pluginID); err != nil {
 		return Status{}, err
 	}
@@ -278,14 +319,35 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 	if lwErr != nil {
 		return Status{}, lwErr
 	}
+	extra, chErr := gatherExtras(pv, included, choices)
+	if chErr != nil {
+		return Status{}, chErr
+	}
 	if err := s.checkMapping(ctx, pluginID, pv, included); err != nil {
 		return Status{}, err
 	}
 	updates, inserts, expected := applyRows(pv, included)
-	rep := appliedReport(pv, included, s.now().UTC())
+	rep := appliedReport(pv, included, langWrites, extra, s.now().UTC())
+	rep.Written = len(updates) + len(inserts)
+	rep.AppliedBy = appliedBy
+	if usr, err := s.users.GetByID(ctx, shared.UserID(appliedBy)); appliedBy != "" && err == nil && usr != nil {
+		rep.AppliedByName = usr.Username
+	}
+	if s.avatars == nil {
+		// No picture store: writeExtras writes none.
+		for i := range rep.AppliedUsers {
+			rep.AppliedUsers[i].Avatar = false
+		}
+	}
+	var stored, replaced []string
 	write := func(ctx context.Context) error {
 		if err := s.lockLanguages(ctx, langWrites); err != nil {
 			return err
+		}
+		if !extra.empty() {
+			if err := s.lockExtras(ctx, extra); err != nil {
+				return err
+			}
 		}
 		if len(expected) > 0 {
 			keys := make([]StateKey, 0, len(expected))
@@ -313,6 +375,13 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 				return err
 			}
 		}
+		if !extra.empty() {
+			var err error
+			stored, replaced, err = s.writeExtras(ctx, extra)
+			if err != nil {
+				return err
+			}
+		}
 		return s.reports.SaveReport(ctx, pluginID, rep)
 	}
 	var err error
@@ -320,6 +389,17 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 		err = s.uow.Do(ctx, write)
 	} else {
 		err = write(ctx)
+	}
+	// A picture is a file beside the transaction: the new one goes when it
+	// rolled back, the one it replaced once it committed.
+	if s.avatars != nil {
+		drop := replaced
+		if err != nil {
+			drop = stored
+		}
+		for _, p := range drop {
+			s.avatars.Remove(p)
+		}
 	}
 	if err != nil {
 		if errors.Is(err, ErrPreviewStale) {
@@ -335,7 +415,9 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 	slog.InfoContext(ctx, "history import applied", slog.String("plugin", pluginID),
 		slog.String("applied_by", appliedBy), slog.Int("users", len(included)),
 		slog.Int("excluded", len(pv.Users)-len(included)), slog.Int("rows", len(updates)+len(inserts)),
-		slog.Int("profiles_languages", len(langWrites)))
+		slog.Int("profiles_languages", len(langWrites)), slog.Int("favorites", len(extra.favorites)),
+		slog.Int("ratings", len(extra.ratings)), slog.Int("playlists", len(extra.playlists)),
+		slog.Int("profiles_extras", len(extra.profiles)), slog.Int("users_library_access", len(extra.libraries)))
 	return Status{Report: rep, Phase: PhaseApplied}, nil
 }
 
@@ -345,6 +427,7 @@ type languageWrite struct {
 	profile shared.ProfileID
 	saw     Languages
 	write   Languages
+	users   []string // the source users whose languages these are
 }
 
 // languageWrites is the language writes of the listed source users, by
@@ -372,7 +455,7 @@ func languageWrites(included []PreviewUser, listed []string) ([]languageWrite, e
 		}
 		w := byProfile[u.Entry.ProfileID]
 		if w == nil {
-			byProfile[u.Entry.ProfileID] = &languageWrite{profile: u.Entry.ProfileID, saw: u.ProfileLanguages, write: u.SourceLanguages}
+			byProfile[u.Entry.ProfileID] = &languageWrite{profile: u.Entry.ProfileID, saw: u.ProfileLanguages, write: u.SourceLanguages, users: []string{sid}}
 			continue
 		}
 		merged, ok := mergeLanguages(w.write, u.SourceLanguages)
@@ -380,6 +463,7 @@ func languageWrites(included []PreviewUser, listed []string) ([]languageWrite, e
 			return nil, &LanguagesError{SourceUserID: sid}
 		}
 		w.write = merged
+		w.users = append(w.users, sid)
 	}
 	out := make([]languageWrite, 0, len(byProfile))
 	for _, w := range byProfile {
@@ -491,8 +575,8 @@ func applyRows(pv *preview, included []PreviewUser) (updates, inserts []StateRow
 }
 
 // appliedReport is the stored report of an applied import: the included
-// users' records.
-func appliedReport(pv *preview, included []PreviewUser, at time.Time) Report {
+// users' records, and what the apply wrote for each.
+func appliedReport(pv *preview, included []PreviewUser, langs []languageWrite, extra *extrasWrites, at time.Time) Report {
 	rep := Report{
 		StartedAt:    pv.status.StartedAt,
 		FinishedAt:   at,
@@ -506,6 +590,7 @@ func appliedReport(pv *preview, included []PreviewUser, at time.Time) Report {
 	}
 	for _, u := range included {
 		rep.Counts.add(Counts{Received: u.Received, Imported: u.Matched, Unmatched: u.Unmatched, Ignored: u.Ignored})
+		rep.AppliedUsers = append(rep.AppliedUsers, appliedUser(pv, u, langs, extra))
 		for _, it := range u.UnmatchedItems {
 			if len(rep.UnmatchedItems) < maxUnmatchedKept {
 				rep.UnmatchedItems = append(rep.UnmatchedItems, it)
@@ -513,4 +598,34 @@ func appliedReport(pv *preview, included []PreviewUser, at time.Time) Report {
 		}
 	}
 	return rep
+}
+
+// appliedUser is what the apply wrote for one included user. A row or a
+// mark two users share is counted for the first one, the one written.
+func appliedUser(pv *preview, u PreviewUser, langs []languageWrite, extra *extrasWrites) AppliedUser {
+	sid := u.Entry.SourceUserID
+	a := AppliedUser{
+		SourceUserName:    cmp.Or(u.Entry.SourceUserName, sid),
+		UserName:          u.UserName,
+		ProfileName:       u.ProfileName,
+		NewlyWatched:      u.Tally.NewlyWatched,
+		PositionsNew:      u.Tally.PositionsNew,
+		PositionsReplaced: u.Tally.PositionsReplaced,
+		PlayCountsRaised:  u.Tally.PlayCountsRaised,
+		LastPlayedUpdated: u.Tally.LastPlayedUpdated,
+		UpToDate:          pv.unchanged[sid],
+	}
+	for _, w := range langs {
+		if w.profile == u.Entry.ProfileID && slices.Contains(w.users, sid) {
+			a.Languages = true
+		}
+	}
+	if extra != nil {
+		if x := extra.byUser[sid]; x != nil {
+			a.FavoritesAdded, a.RatingsSet = x.FavoritesAdded, x.RatingsSet
+			a.PlaylistsCreated, a.PlaylistsCompleted = x.PlaylistsCreated, x.PlaylistsCompleted
+			a.Avatar, a.Parental, a.LibraryAccess = x.Avatar, x.Parental, x.LibraryAccess
+		}
+	}
+	return a
 }

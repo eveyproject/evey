@@ -1,5 +1,5 @@
 ---
-source_sha: efd5d46b951be2ae0009cec0e597f3eea26b9bd18b83ab99eabe577c5c96ec0e
+source_sha: d4b8f0e844a3e0fa2b4747c91eca57f5dffe2e84c699f5e867f0c186d7ecf027
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -168,7 +168,7 @@ value (एक खाली `Value`, जिसे कुछ लाइब्रे
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` या `media.read` | मीडिया का पूरा रिकॉर्ड, `file_path`, `provider_ids` और `genres` के साथ। |
 | `Fetch(url, method, headers)` | `network` | सैंडबॉक्स से बाहर जाने का अकेला रास्ता: `http` या `https`, `GET` या `HEAD`, `external_fetch` का कोई होस्ट; पता निकालने के बाद और redirect में भी निजी पते मना हैं। body 8 MiB तक सीमित है (`truncated` यह बताता है) और पूरा request 20 सेकंड तक। सर्वर अपनी तरफ़ से कोई credential नहीं जोड़ता। |
 | `FetchLan(path, method, headers)` | `network.lan` | एडमिन के नेटवर्क का वह एक सर्वर जिसकी अनुमति एडमिन ने इस प्लगइन को दी है। प्लगइन अपनी query के साथ एक path देता है (`/Users?limit=50`); सर्वर अनुमति से URL बनाता है और API कुंजी जोड़ता है, जिसे प्लगइन कभी नहीं देखता। `GET` या `HEAD`; 3xx जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता। `Fetch` जैसी ही सीमाएँ। बिना अनुमति के कॉल `FAILED_PRECONDITION` लौटाता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
-| `ImportWatchHistory(records)` | `history.import` | किसी दूसरे मीडिया सर्वर से पढ़े गए ज़्यादा से ज़्यादा 500 देखने के रिकॉर्ड सर्वर को देता है, सिर्फ़ तब जब एडमिन का शुरू किया कोई आयात इस प्लगइन के लिए चल रहा हो (नीचे [देखने के इतिहास का आयात](#watch-history-import))। |
+| `ImportWatchHistory(records, playlists)` | `history.import` | किसी दूसरे मीडिया सर्वर से पढ़े गए ज़्यादा से ज़्यादा 500 देखने के रिकॉर्ड और 50 प्लेलिस्ट सर्वर को देता है, सिर्फ़ तब जब एडमिन का शुरू किया कोई आयात इस प्लगइन के लिए चल रहा हो (नीचे [देखने के इतिहास का आयात](#watch-history-import))। |
 | `GetMediaStreams(id)` | `api.library` या `media.read` | किसी मीडिया की वीडियो, ऑडियो और सबटाइटल स्ट्रीम, जैसी जाँची गई (attachments छोड़कर), `MediaStream` का हर फ़ील्ड भरा हुआ, `bitrate_bps` और पुराना `bitrate` दोनों भरे। पहुँच का नियम `GetMediaItem` जैसा ही; अज्ञात id पर `NOT_FOUND`। |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` या `media.read` | *दिया नहीं जाता।* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` या `media.write`, और `metadata.provider` क्षमता | बिना पूछे किसी फ़िल्म या सीरीज़ के लिए आपका टेक्स्ट देता है, जैसे [मेटाडेटा जवाब](#metadata-requests) देता। `fields` में `locale` (ज़रूरी) और `title`, `overview`, `tagline` में से कोई भी होता है; टेक्स्ट उस भाषा के लिए आपके पहले दिए टेक्स्ट की जगह लेता है, और सिर्फ़ `locale` वाला `fields` उसे हटा देता है। `provider_ids` मना है: आइटम की पहचान TMDB करता है। एक प्लगइन जो सहेजता है उसकी सीमा है: हर आइटम पर 16 भाषाएँ, कुल 200 000 टेक्स्ट और 128 MiB। इससे ऊपर कॉल `RESOURCE_EXHAUSTED` लौटाता है; पहले दिया गया टेक्स्ट बदलना या हटाना फिर भी संभव रहता है। |
@@ -244,23 +244,28 @@ JSON object के रूप में भी लौटा सकता है: 
 | `avatar_base64` | उपयोगकर्ता की तस्वीर, base64 में, छोटी (सर्वर से लगभग 96 px माँगें)। सर्वर इसे तभी रखता है जब decode होने के बाद यह अधिकतम 32 KiB की हो और इसके bytes एक PNG, JPEG, GIF या WebP छवि हों; बाकी सब हटा दिया जाता है, और उपयोगकर्ता बिना तस्वीर के दिखता है। उपयोगकर्ता की तस्वीर न हो तो खाली। |
 | `audio_language`, `subtitle_language` | उपयोगकर्ता की भाषा सेटिंग्स, जैसे स्रोत उन्हें रखता है (`fre`, `en`, `pt-BR`); सेट न हों तो खाली। सर्वर उन्हें उस दो अक्षर वाले ISO 639-1 कोड में बदलता है जो Evey रखता है (`fre` और `fra` से `fr`, `pt-BR` से `pt`), और ऐसा मान हटा देता है जो किसी भाषा का नाम नहीं है (`und`, Plex का `C.`)। |
 | `subtitle_mode` | स्रोत का अपने सबटाइटल मोड के लिए अपना शब्द (`Always`, `OnlyForced`, या Plex की संख्या), एडमिन को जैसा है वैसा दिखाया जाता है, अधिकतम 32 अक्षर। |
+| `has_parental_limit`, `parental_max_age` | स्रोत पर उपयोगकर्ता की आयु सीमा: `parental_max_age` वह सबसे ऊँची आयु रेटिंग है जिसे उपयोगकर्ता देख सकता है (सिर्फ़ सभी उम्र के लिए `0`), जो सिर्फ़ तब पढ़ी जाती है जब `has_parental_limit` सेट हो। सर्वर 0 और 99 के बीच की आयु रखता है। |
+| `blocked_tags` | स्रोत पर उपयोगकर्ता के लिए ब्लॉक किए गए टैग, अधिकतम 100, हर एक के आसपास की खाली जगह हटाकर और एक ही बार रखा गया। |
+| `all_libraries`, `libraries` | उपयोगकर्ता हर लाइब्रेरी देखता है (`all_libraries`), या सिर्फ़ `libraries`, हर एक एक `SourceLibrary` जिसमें उसका `name` और उसके फ़ोल्डरों के root `paths` हैं जैसे स्रोत उन्हें देखता है। सर्वर हर एक को उसी नाम की Evey लाइब्रेरी से मिलाता है (case की परवाह किए बिना), वरना उस लाइब्रेरी से जिसका फ़ोल्डर उसी फ़ोल्डर नाम पर खत्म होता है; जिसे वह नहीं मिला पाता उसे वैसा ही दिखाया जाता है। दोनों में से कुछ न भेजना कुछ नहीं कहता: तब सर्वर लाइब्रेरी पहुँच में कोई बदलाव पेश नहीं करता, कभी "कोई लाइब्रेरी नहीं" नहीं। |
 
 सर्वर हर सिमुलेशन की शुरुआत में भी एक बार `history.users` पढ़ता है, उन
-भाषाओं के लिए जो वह पूर्वावलोकन में दिखाता है; उस समय की विफलता बस उन्हें
+भाषाओं, तस्वीर, अभिभावक सीमाओं और लाइब्रेरी के लिए जो वह पूर्वावलोकन में
+दिखाता है; उस समय की विफलता बस उन्हें
 छोड़ देती है।
 
 `ImportWatchHistory` सिर्फ़ सिमुलेशन की शुरुआत और उसके अंत के बीच स्वीकार होता
 है, यानी उतने समय जितना सर्वर `history.export` के जवाबों का इंतज़ार करता है। वह
 कुछ नहीं लिखता: रिकॉर्ड सिमुलेशन का पूर्वावलोकन बनाते हैं। उस समय के बाहर वह
-`FAILED_PRECONDITION` लौटाता है, और 500 से ज़्यादा रिकॉर्ड वाला batch
-`INVALID_ARGUMENT`। उसका जवाब batch की गिनती देता है:
+`FAILED_PRECONDITION` लौटाता है, और 500 से ज़्यादा रिकॉर्ड, 50 से ज़्यादा
+प्लेलिस्ट या 2000 से ज़्यादा आइटम वाली प्लेलिस्ट वाला batch `INVALID_ARGUMENT`।
+उसका जवाब batch के रिकॉर्ड की गिनती देता है:
 
 | फ़ील्ड | रिकॉर्ड |
 |---|---|
 | `imported` | किसी मीडिया से मिलाए गए: पूर्वावलोकन में, एडमिन के लागू करने पर लिखे जाते हैं। |
 | `unmatched` | जिनका मीडिया लाइब्रेरी में नहीं है; एडमिन की रिपोर्ट में सूचीबद्ध। |
 | `skipped_user` | ऐसे स्रोत उपयोगकर्ता के जिसका मिलान एडमिन ने नहीं किया; कुछ नहीं लिखा जाता। |
-| `ignored` | जिनमें रखने लायक कुछ नहीं: चलाया नहीं गया और एक मिनट से कम देखा गया। |
+| `ignored` | जिनमें रखने लायक कुछ नहीं: चलाया नहीं गया, एक मिनट से कम देखा गया, और न पसंदीदा न रेटिंग। |
 
 स्रोत का कोई पेज विफल होने का मतलब लाइब्रेरी का अंत नहीं है: रुकें, और `error`
 के साथ जवाब दें, न कि ऐसे जवाब दें जैसे सब कुछ भेज दिया गया हो।
@@ -285,6 +290,22 @@ JSON object के रूप में भी लौटा सकता है: 
 | `last_played_at` | आखिरी बार कब देखा गया, RFC 3339 (`2023-11-14T22:13:20Z`)। स्रोत न जानता हो तो इसे खाली छोड़ें: यहाँ कभी export का समय न डालें। |
 | `source_item_id` | स्रोत पर आइटम की ID, रिपोर्ट के लिए। |
 | `files` | आइटम की फ़ाइलें जैसी स्रोत उन्हें देखता है, हर संस्करण के लिए एक `SourceFile`: `path` (स्रोत पर absolute), `library_relative_path` (उसकी स्रोत लाइब्रेरी के root के सापेक्ष, `/` से अलग; पता न हो तो खाली) और `size_bytes` (एक `double`, 2^53 तक सटीक; पता न हो तो `0`)। |
+| `favorite` | उपयोगकर्ता ने स्रोत पर आइटम को पसंदीदा चिह्नित किया। |
+| `rating` | उपयोगकर्ता की अपनी राय, Evey की राय में बदली हुई: `1` पसंद, `-1` नापसंद, `0` कोई नहीं। सिर्फ़ स्पष्ट राय को बदलें: जो स्रोत स्कोर रखता है वह उसे किसी दस्तावेज़ी नियम से बदले (आधिकारिक प्लगइन: Jellyfin की सिर्फ़ पसंद या नापसंद; Plex में `8` और ऊपर पसंद, `0` से ऊपर `2` तक नापसंद, बाकी कोई नहीं)। सर्वर चिह्न (sign) रखता है। |
+
+कोई रिकॉर्ड बिना चलाए सिर्फ़ `favorite` या `rating` ले जा सकता है: उपयोगकर्ता
+के पसंदीदा और राय इसी तरह भेजें, उस आइटम के लिए भी जो कभी नहीं देखा गया।
+
+#### SourcePlaylist { #sourceplaylist }
+
+`playlists` उपयोगकर्ता की फ़िल्मों और एपिसोड की प्लेलिस्ट ले जाता है, हर कॉल में
+अधिकतम 50। एक `SourcePlaylist` में `source_user_id`, स्रोत पर उसकी `id`, उसका
+`name`, और क्रम में उसके `items` होते हैं, अधिकतम 2000: हर एक एक `WatchRecord`
+जो किसी भी रिकॉर्ड की तरह मीडिया बताता है (`kind`, IDs, शीर्षक, संख्याएँ,
+`files`), जिसके देखने वाले फ़ील्ड नहीं पढ़े जाते। एक ही `id` के साथ कई कॉल में
+भेजी गई प्लेलिस्ट एक ही है, उसके आइटम पीछे जोड़े जाते हैं। सर्वर आइटम को रिकॉर्ड
+की तरह मिलाता है, क्रम रखता है और न मिले आइटम गिनता है; किसी स्रोत उपयोगकर्ता की
+प्लेलिस्ट की सीमा 200 है।
 
 जो ID स्रोत के पास असल में नहीं है (`0`, `none`, खाली string), उसे छोड़ दें, और
 IMDb ID उसके `tt...` रूप में लिखें।
@@ -318,10 +339,27 @@ IMDb ID उसके `tt...` रूप में लिखें।
   ज़्यादा जब आयात ही आइटम को देखा हुआ चिह्नित करता है; आखिरी बार चलाने की तारीख
   बाद वाली होती है। जिस मीडिया का नतीजा Evey की मौजूदा स्थिति ही हो, वह नहीं
   लिखा जाता।
+- **चुनने पर, हर उपयोगकर्ता के लिए।** इतिहास के अलावा, एडमिन हर स्रोत
+  उपयोगकर्ता के लिए चुनता है कि लागू करना और क्या लिखे, हर एक डिफ़ॉल्ट रूप से
+  अनचेक: पसंदीदा (जोड़े जाते हैं, कभी हटाए नहीं जाते), पसंद (सिर्फ़ वहाँ लगाई जाती
+  है जहाँ प्रोफ़ाइल की कोई राय नहीं; Evey में कोई दूसरी राय रखी जाती है),
+  प्लेलिस्ट (प्रोफ़ाइल पर नाम से: मिले आइटम के साथ क्रम में manual प्लेलिस्ट के रूप
+  में बनाई जाती है, या उन मिले आइटम से पूरी की जाती है जो उसमें नहीं हैं; उस नाम
+  की स्मार्ट प्लेलिस्ट को छुआ नहीं जाता; Evey की 500 आइटम की सीमा लागू रहती है),
+  तस्वीर (वह प्रोफ़ाइल की तस्वीर की जगह लेती है), अभिभावक सीमाएँ (स्रोत की आयु
+  और ब्लॉक किए गए टैग प्रोफ़ाइल वालों की जगह लेते हैं, अभिभावक नियंत्रण चालू;
+  PIN और बच्चों की प्रोफ़ाइल वाला निशान कभी नहीं छुए जाते, इसलिए बिना PIN वाली
+  ऐसी प्रोफ़ाइल पर जो बच्चों की प्रोफ़ाइल नहीं है, सीमा तभी लागू होती है जब PIN
+  सेट हो) और लाइब्रेरी पहुँच (Evey उपयोगकर्ता की, उसकी हर प्रोफ़ाइल की: मिलाई गई
+  लाइब्रेरी तक सीमित, या सब के लिए खोली गई; तब पेश नहीं की जाती जब एक Evey
+  उपयोगकर्ता से मिलाए गए दो स्रोत उपयोगकर्ता असहमत हों)।
 - **ठीक वही जो दिखाया गया।** लागू करना पूर्वावलोकन के मान लिखता है, और पूरे आयात
   को मना कर देता है (`FAILED_PRECONDITION`) जब पूर्वावलोकन एक घंटे से पुराना हो,
-  जब उसमें शामिल किसी उपयोगकर्ता का मिलान बदल गया हो, या जब उसके दायरे की कोई
-  देखने की स्थिति उसकी गणना के बाद Evey में बदल गई हो।
+  जब उसमें शामिल किसी उपयोगकर्ता का मिलान बदल गया हो, जब उसके दायरे की कोई
+  देखने की स्थिति उसकी गणना के बाद Evey में बदल गई हो, या जब कोई प्रोफ़ाइल,
+  उपयोगकर्ता या प्लेलिस्ट जिसमें वह लिखता है बदल गई हो। इस बीच Evey में लगाए गए
+  पसंदीदा या पसंद बस रखे जाते हैं। बाहर किए गए, अनजान, या बिना करने लायक कुछ
+  वाले उपयोगकर्ता के लिए माँगी गई श्रेणी मना कर दी जाती है (`INVALID_ARGUMENT`)।
 
 ### डेटा स्टोर { #data-store }
 
@@ -610,6 +648,7 @@ secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
 api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
+import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
 host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem

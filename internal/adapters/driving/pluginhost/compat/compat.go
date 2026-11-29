@@ -20,6 +20,13 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+// Bounds of a history source user's settings.
+const (
+	maxHistoryUserTags      = 100
+	maxHistoryUserLibraries = 200
+	maxHistoryLibraryPaths  = 32
+)
+
 // Notification builds an event for a plugin in both forms.
 func Notification(pluginID, eventType, source string, payload map[string]any, at time.Time) (*pluginv1.EventNotification, error) {
 	js, err := EncodeObject(payload)
@@ -63,10 +70,24 @@ func Answer(ctx context.Context, usage *plugin.APIUsage, pluginID string, resp *
 	if u := resp.GetHistoryUsers(); u != nil {
 		a.HistoryUsers = &plugin.HistoryUsersAnswer{Error: u.GetError()}
 		for _, hu := range u.GetUsers() {
-			a.HistoryUsers.Users = append(a.HistoryUsers.Users, plugin.HistoryUser{
+			out := plugin.HistoryUser{
 				ID: hu.GetId(), Name: hu.GetName(), AvatarBase64: hu.GetAvatarBase64(),
 				AudioLanguage: hu.GetAudioLanguage(), SubtitleLanguage: hu.GetSubtitleLanguage(), SubtitleMode: hu.GetSubtitleMode(),
-			})
+				HasParentalLimit: hu.GetHasParentalLimit(), ParentalMaxAge: int(hu.GetParentalMaxAge()),
+				AllLibraries: hu.GetAllLibraries(),
+			}
+			// Bounded here: the import reads a household's settings, not a
+			// catalogue, and every value ends in the administrator's page.
+			tags := hu.GetBlockedTags()
+			out.BlockedTags = append([]string(nil), tags[:min(len(tags), maxHistoryUserTags)]...)
+			libs := hu.GetLibraries()
+			for _, l := range libs[:min(len(libs), maxHistoryUserLibraries)] {
+				paths := l.GetPaths()
+				out.Libraries = append(out.Libraries, plugin.SourceLibrary{
+					Name: l.GetName(), Paths: append([]string(nil), paths[:min(len(paths), maxHistoryLibraryPaths)]...),
+				})
+			}
+			a.HistoryUsers.Users = append(a.HistoryUsers.Users, out)
 		}
 	}
 	if e := resp.GetHistoryExport(); e != nil {

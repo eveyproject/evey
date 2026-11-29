@@ -45,6 +45,21 @@ type HistoryUser struct {
 	AudioLanguage    string
 	SubtitleLanguage string
 	SubtitleMode     string
+	// Parental limits on the source: HasParentalLimit with ParentalMaxAge,
+	// and the blocked tags.
+	HasParentalLimit bool
+	ParentalMaxAge   int
+	BlockedTags      []string
+	// AllLibraries, or the libraries the user may see on the source.
+	AllLibraries bool
+	Libraries    []SourceLibrary
+}
+
+// SourceLibrary is a library of a history source server: its name and root
+// paths as the source sees them.
+type SourceLibrary struct {
+	Name  string
+	Paths []string
 }
 
 // HistoryUsersAnswer is the typed answer to "history.users".

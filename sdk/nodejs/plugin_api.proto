@@ -168,6 +168,15 @@ message HistoryUser {
   // subtitle_mode: the source's own name for its subtitle mode ("Always",
   // "OnlyForced", "None", or Plex's number), shown to the administrator.
   string subtitle_mode = 6;
+  // Parental limits set on the source: has_parental_limit with
+  // parental_max_age (the highest age rating allowed, 0 = all ages only),
+  // and the tags blocked for the user.
+  bool has_parental_limit = 7;
+  int32 parental_max_age = 8;
+  repeated string blocked_tags = 9;
+  // Libraries: all_libraries, or the libraries the user may see.
+  bool all_libraries = 10;
+  repeated SourceLibrary libraries = 11;
 }
 
 message HistoryUsersResult {
@@ -453,6 +462,29 @@ message WatchRecord {
   // files: the item's files as the source server sees them, the first thing
   // the host matches on. A film in several versions has several.
   repeated SourceFile files = 17;
+  // favorite: the user marked the item a favorite on the source. A record
+  // may carry only this (or a rating), unplayed.
+  bool favorite = 18;
+  // rating: the user's own opinion, folded to Evey's: 1 likes, -1 dislikes,
+  // 0 none. A plugin maps only an explicit opinion (see the plugin's docs).
+  int32 rating = 19;
+}
+
+// SourcePlaylist is one playlist of a source user. Its items name media
+// like WatchRecord does (kind, ids, titles, files); their watch fields are
+// ignored. Items keep the playlist's order.
+message SourcePlaylist {
+  string source_user_id = 1;
+  string id = 2;                      // the playlist's id on the source
+  string name = 3;
+  repeated WatchRecord items = 4;     // at most 2000
+}
+
+// SourceLibrary is a library of the source server: its name and the root
+// paths of its folders as the source sees them.
+message SourceLibrary {
+  string name = 1;
+  repeated string paths = 2;
 }
 
 // SourceFile is one file of a source item. Absolute paths differ between
@@ -467,6 +499,7 @@ message SourceFile {
 
 message ImportWatchHistoryRequest {
   repeated WatchRecord records = 1;   // at most 500 per call
+  repeated SourcePlaylist playlists = 2; // at most 50 per call
 }
 
 message ImportWatchHistoryResponse {

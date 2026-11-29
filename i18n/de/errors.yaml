@@ -229,6 +229,7 @@ plugin:
   history_mapping_user_not_found: "Dieser Evey-Benutzer existiert nicht: {id}"
   history_mapping_profile_mismatch: "Dieses Profil gehört nicht zum gewählten Evey-Benutzer: {id}"
   history_languages_refused: "Die Sprachen dieses Quellbenutzers können nicht übernommen werden: {id}. Simulieren Sie erneut."
+  history_choice_refused: "Für „{category}“ dieses Quellbenutzers gibt es nichts anzuwenden: {id}. Simulieren Sie erneut."
   history_source_failed: "Das Plugin konnte die Benutzer seines Servers nicht lesen: {reason}"
   history_preview_missing: "Keine Simulation zum Anwenden: simuliere den Import erneut"
   history_preview_expired: "Die Simulation ist abgelaufen: simuliere den Import erneut"
