@@ -1,5 +1,5 @@
 ---
-source_sha: d4b8f0e844a3e0fa2b4747c91eca57f5dffe2e84c699f5e867f0c186d7ecf027
+source_sha: 93db4f6bc1fc188522f6abf4c4f92e4481c12a9f3bd411a192e924f9e132e28d
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -172,8 +172,8 @@ enumeran para que un stub no te confunda.
 | `EmitEvent(event_type, payload_json)` | ninguno | Se publica en el bus de eventos del servidor como `plugin.event.<event_type>`, al que se pueden suscribir los webhooks. `payload_json` es un objeto JSON; cualquier otra cosa responde `INVALID_ARGUMENT`. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` o `media.read` | La ficha completa del medio, con `file_path`, `provider_ids` y `genres`. |
 | `Fetch(url, method, headers)` | `network` | La única salida del sandbox: `http` o `https`, `GET` o `HEAD`, un host de `external_fetch`, las direcciones privadas rechazadas después de la resolución y a través de las redirecciones. El cuerpo se limita a 8 MiB (`truncated` lo indica) y la petición entera a 20 segundos. El servidor no añade ninguna credencial propia. |
-| `FetchLan(path, method, headers)` | `network.lan` | El único servidor de la red del administrador al que el administrador ha dado acceso a este plugin. El plugin da una ruta con su consulta (`/Users?limit=50`); el servidor construye la URL a partir del acceso concedido y añade la clave de API, que el plugin nunca ve. `GET` o `HEAD`; un 3xx se devuelve tal cual, nunca se sigue. Los mismos límites que `Fetch`. Sin acceso concedido, la llamada responde `FAILED_PRECONDITION` ([reglas de destino LAN](security-model.md#lan-destination-rules)). |
-| `ImportWatchHistory(records, playlists)` | `history.import` | Entrega al servidor hasta 500 registros de visionado y 50 listas de reproducción leídos de otro servidor multimedia, solo mientras se ejecuta para este plugin una importación que el administrador ha iniciado ([importación del historial de visionado](#watch-history-import) más abajo). |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | Un servidor de la red del administrador al que el administrador ha dado acceso a este plugin, una *fuente*. Un plugin puede tener varias; `source_id` nombra una, tal como la dan los payloads de `history.users` y `history.export`. Un `source_id` vacío solo funciona cuando el plugin tiene exactamente una fuente; con ninguna, o con varias, la llamada responde `FAILED_PRECONDITION` («several sources: say which one»), igual que para un `source_id` desconocido. El plugin da una ruta con su consulta (`/Users?limit=50`); el servidor construye la URL a partir del acceso concedido de esa fuente y añade su clave de API, que el plugin nunca ve. `GET` o `HEAD`; un 3xx se devuelve tal cual, nunca se sigue. Los mismos límites que `Fetch` ([reglas de destino LAN](security-model.md#lan-destination-rules)). |
+| `ImportWatchHistory(records, playlists, source_id)` | `history.import` | Entrega al servidor hasta 500 registros de visionado y 50 listas de reproducción leídos de otro servidor multimedia, solo mientras se ejecuta para este plugin, y para la fuente que nombra `source_id`, una importación que el administrador ha iniciado ([importación del historial de visionado](#watch-history-import) más abajo). |
 | `GetMediaStreams(id)` | `api.library` o `media.read` | Los flujos de vídeo, audio y subtítulos de un medio tal como se sondearon (sin adjuntos), con todos los campos de `MediaStream` rellenos y `bitrate_bps` y el antiguo `bitrate` ambos informados. Misma regla de acceso que `GetMediaItem`; un id desconocido responde `NOT_FOUND`. |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` o `media.read` | *No servido.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` o `media.write`, y la capacidad `metadata.provider` | Aporta tu texto para una película o una serie sin que te lo pidan, como lo haría una [respuesta de metadatos](#metadata-requests). `fields` lleva `locale` (obligatorio) y cualquiera de `title`, `overview`, `tagline`; el texto sustituye lo que aportaste para ese idioma, y un `fields` que solo lleva `locale` lo quita. `provider_ids` se rechaza: TMDB identifica el elemento. Lo que un plugin guarda tiene un límite: 16 idiomas por elemento, 200 000 textos y 128 MiB en total. Por encima, la llamada responde `RESOURCE_EXHAUSTED`; sustituir o quitar un texto que ya aportaste sigue siendo posible. |
@@ -228,18 +228,26 @@ Un plugin con el permiso `history.import` lee lo que han visto los usuarios de
 otro servidor multimedia y se lo entrega a Evey, que encuentra por sí mismo los
 contenidos y los perfiles. En la práctica lee ese servidor a través de
 [`FetchLan`](security-model.md#lan-destination-rules), así que declara también
-`network.lan`. Es el administrador quien dirige la importación: asocia cada
-usuario de origen a un usuario y un perfil de Evey, simula la importación,
-revisa lo que cambiaría y después la aplica
+`network.lan`. El plugin puede tener varias fuentes (servidores con acceso
+concedido, cada uno con su dirección, su clave, su etiqueta y su tipo de
+servidor), y todo en la importación es por fuente: la asociación, la
+simulación, la aplicación y el informe. El administrador dirige la
+importación de cada fuente: asocia cada uno de sus usuarios a un usuario y un
+perfil de Evey, simula la importación, revisa lo que cambiaría y después la
+aplica
 ([Importar el historial de visionado](../plugins.md#import-watch-history-from-jellyfin-or-plex)).
 El plugin solo participa en la simulación; la aplicación escribe lo que la
 simulación mostró, sin volver a preguntar al plugin.
-El plugin recibe dos `OnEvent`:
+El plugin recibe dos `OnEvent`. Ambos payloads llevan `source_id`, la fuente
+que hay que leer, que se pasa a cada llamada a `FetchLan` y a
+`ImportWatchHistory`, y `server_kind`, lo que el administrador ha dicho que es
+el servidor (`jellyfin`, `plex`), vacío cuando dejó que el plugin lo
+averiguara:
 
 | Evento | `payload_json` | Respuesta (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `history_users`: `users`, una lista de `HistoryUser` (abajo), los usuarios del servidor de origen, en 60 segundos como máximo. Si falla, `error` con una frase que lee el administrador. |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Se envía una vez por cada usuario de origen asociado, uno tras otro; el servidor espera hasta 30 minutos cada respuesta. Lee el historial de ese usuario en el origen, página a página, y llama a `ImportWatchHistory` por cada lote; después responde `history_export` con `sent`, el número de registros entregados, y `error` cuando la exportación se detuvo antes de tiempo. |
+| `history.users` | `{"source_id": "...", "server_kind": "..."}` | `history_users`: `users`, una lista de `HistoryUser` (abajo), los usuarios del servidor de origen, en 60 segundos como máximo. Si falla, `error` con una frase que lee el administrador. |
+| `history.export` | `{"source_id": "...", "server_kind": "...", "source_user_id": "...", "source_user_name": "..."}` | Se envía una vez por cada usuario de origen asociado, uno tras otro; el servidor espera hasta 30 minutos cada respuesta. Lee el historial de ese usuario en el origen, página a página, y llama a `ImportWatchHistory` por cada lote; después responde `history_export` con `sent`, el número de registros entregados, y `error` cuando la exportación se detuvo antes de tiempo. |
 
 Un `HistoryUser` lleva lo que el administrador necesita para asociar al usuario:
 
@@ -260,8 +268,12 @@ deja fuera.
 
 `ImportWatchHistory` solo se acepta entre el inicio de una simulación y su
 final, que es el tiempo durante el que el servidor espera las respuestas a
-`history.export`. No escribe nada: los registros forman la vista previa de la
-simulación. Fuera de esa ventana responde `FAILED_PRECONDITION`, y a un lote
+`history.export`, y solo con el `source_id` de esa simulación. Solo se
+ejecuta una simulación a la vez por plugin, sea cual sea su fuente; las vistas
+previas de dos fuentes de un mismo plugin pueden esperar lado a lado al
+administrador. No escribe nada: los registros forman la vista previa de la
+simulación. Fuera de esa ventana, o para otra fuente, responde
+`FAILED_PRECONDITION`, y a un lote
 de más de 500 registros, de más de 50 listas de reproducción o a una lista de
 más de 2000 elementos, `INVALID_ARGUMENT`. Su respuesta hace el recuento de
 los registros del lote:

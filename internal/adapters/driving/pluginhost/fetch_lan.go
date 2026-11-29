@@ -20,17 +20,21 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// LanDestinationResolver hands FetchLan the destination granted to a plugin
-// (*appplugin.LanDestinationService). It returns plugindomain.ErrLanNotGranted
-// without a grant and plugindomain.ErrLanAddressChanged when a pinned name no
-// longer resolves to the confirmed address.
+// LanDestinationResolver hands FetchLan the source granted to a plugin
+// (*appplugin.LanDestinationService): sourceID names it, empty picks the
+// plugin's only one. It returns plugindomain.ErrLanNotGranted without such a
+// source, plugindomain.ErrLanSourceAmbiguous for an empty sourceID among
+// several, and plugindomain.ErrLanAddressChanged when a pinned name no longer
+// resolves to the confirmed address.
 type LanDestinationResolver interface {
-	ResolveForFetch(ctx context.Context, pluginID string) (*plugindomain.LanDestination, error)
+	ResolveForFetch(ctx context.Context, pluginID, sourceID string) (*plugindomain.LanDestination, error)
 }
 
 const (
 	// maxLanPathBytes caps the path a plugin hands FetchLan.
 	maxLanPathBytes = 8 << 10
+	// maxLanSourceIDBytes caps the source id a plugin names.
+	maxLanSourceIDBytes = 64
 	// minRedactedBodySecret: a shorter key would match ordinary body bytes.
 	minRedactedBodySecret = 8
 	lanRedacted           = "[redacted]"
@@ -59,8 +63,8 @@ func validateLanPath(p string) error {
 	return nil
 }
 
-// FetchLan performs a GET or HEAD toward the one server of the administrator's
-// network granted to the calling plugin. The plugin gives a path; scheme,
+// FetchLan performs a GET or HEAD toward a server of the administrator's
+// network granted to the calling plugin, the source req.source_id names. The plugin gives a path; scheme,
 // host and port come from the grant, the dialer reaches the pinned address
 // (or, for a Docker container name, each answer checked) and nothing else,
 // HTTPS is verified by the confirmed public key, the key is added by the host
@@ -100,10 +104,18 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	if h.lan == nil {
 		return nil, status.Error(codes.FailedPrecondition, "no LAN destination granted")
 	}
-	d, err := h.lan.ResolveForFetch(ctx, pluginID)
+	if len(req.GetSourceId()) > maxLanSourceIDBytes {
+		return nil, status.Error(codes.InvalidArgument, "source_id is too long")
+	}
+	d, err := h.lan.ResolveForFetch(ctx, pluginID, req.GetSourceId())
 	switch {
 	case errors.Is(err, plugindomain.ErrLanNotGranted):
+		if req.GetSourceId() != "" {
+			return nil, status.Error(codes.FailedPrecondition, "no LAN destination granted under this source_id")
+		}
 		return nil, status.Error(codes.FailedPrecondition, "no LAN destination granted")
+	case errors.Is(err, plugindomain.ErrLanSourceAmbiguous):
+		return nil, status.Error(codes.FailedPrecondition, "several sources: say which one (source_id, as the history.users and history.export payloads name it)")
 	case errors.Is(err, plugindomain.ErrLanAddressChanged):
 		return nil, status.Error(codes.FailedPrecondition, "address changed: the administrator must confirm the destination again")
 	case err != nil || d == nil:

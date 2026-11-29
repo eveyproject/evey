@@ -1,6 +1,11 @@
 // Package historyimport brings the watch state of another media server into
 // Evey's profiles, through a plugin holding the "history.import" permission.
 //
+// A plugin may hold several sources (granted LAN servers, see
+// plugin.LanDestination); everything here is per (plugin, source): the
+// mapping, the preview, the apply and the report. Previews of two sources of
+// one plugin may coexist, but one preview runs per plugin at a time.
+//
 // The administrator maps each user of the source server to one Evey profile,
 // then runs an import in two steps. The preview: the core asks the plugin for
 // each mapped user in turn ("history.export"), the plugin pages through its
@@ -19,6 +24,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
@@ -51,6 +57,12 @@ var (
 	ErrPluginNotRunning = errors.New("plugin is not enabled and running")
 	ErrImportRunning    = errors.New("a history import is already running for this plugin")
 	ErrNoImportRunning  = errors.New("no history import is running for this plugin")
+	// ErrSourceRequired: no source id given; ErrSourceNotFound: the plugin
+	// has no such source; ErrSourceMismatch: records for another source than
+	// the running preview's.
+	ErrSourceRequired = errors.New("a source id is required")
+	ErrSourceNotFound = errors.New("no such source for this plugin")
+	ErrSourceMismatch = errors.New("the records name another source than the running history import")
 	// The apply refusals: the administrator simulates again.
 	ErrPreviewMissing = errors.New("no such history import preview")
 	ErrPreviewExpired = errors.New("the history import preview expired")
@@ -396,6 +408,7 @@ func (t *Tally) add(o Tally) {
 type Preview struct {
 	ID           string
 	PluginID     string
+	SourceID     string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
 	Users        []PreviewUser
@@ -463,16 +476,22 @@ type Matcher interface {
 	ItemTitles(ctx context.Context, ids []string) (map[string]ItemTitle, error)
 }
 
-// MappingRepository stores the mapping, one per plugin.
+// MappingRepository stores the mapping, one per (plugin, source).
 type MappingRepository interface {
-	ListMapping(ctx context.Context, pluginID string) ([]MappingEntry, error)
-	// ReplaceMapping swaps the plugin's whole mapping in one transaction.
-	ReplaceMapping(ctx context.Context, pluginID string, entries []MappingEntry) error
+	ListMapping(ctx context.Context, pluginID, sourceID string) ([]MappingEntry, error)
+	// ReplaceMapping swaps the source's whole mapping in one transaction.
+	ReplaceMapping(ctx context.Context, pluginID, sourceID string, entries []MappingEntry) error
 }
 
-// ReportRepository stores the last report of each plugin.
+// ReportRepository stores the last report of each (plugin, source).
 type ReportRepository interface {
-	SaveReport(ctx context.Context, pluginID string, r Report) error
-	// GetReport returns nil and no error when the plugin never ran.
-	GetReport(ctx context.Context, pluginID string) (*Report, error)
+	SaveReport(ctx context.Context, pluginID, sourceID string, r Report) error
+	// GetReport returns nil and no error when the source never ran.
+	GetReport(ctx context.Context, pluginID, sourceID string) (*Report, error)
+}
+
+// SourceReader reads a plugin's source (the LAN grant repository).
+type SourceReader interface {
+	// Get returns shared.ErrNotFound when the plugin has no such source.
+	Get(ctx context.Context, pluginID, sourceID string) (*plugin.LanDestination, error)
 }

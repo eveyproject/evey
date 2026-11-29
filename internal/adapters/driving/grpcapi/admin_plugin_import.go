@@ -20,14 +20,14 @@ import (
 
 // pluginHistoryImport is the watch history import (*historyimport.Service).
 type pluginHistoryImport interface {
-	ListSourceUsers(ctx context.Context, pluginID string) ([]historyimport.SourceUser, error)
-	Mapping(ctx context.Context, pluginID string) ([]historyimport.MappingEntry, error)
-	SetMapping(ctx context.Context, pluginID string, entries []historyimport.MappingEntry) ([]historyimport.MappingEntry, error)
-	StartPreview(ctx context.Context, pluginID, startedBy string) (historyimport.Status, error)
-	GetPreview(ctx context.Context, pluginID string) (*historyimport.Preview, error)
-	ApplyChoices(ctx context.Context, pluginID, previewID string, excluded, languages []string, choices []historyimport.UserChoice, appliedBy string) (historyimport.Status, error)
-	DiscardPreview(ctx context.Context, pluginID string) error
-	Status(ctx context.Context, pluginID string) (historyimport.Status, error)
+	ListSourceUsers(ctx context.Context, pluginID, sourceID string) ([]historyimport.SourceUser, error)
+	Mapping(ctx context.Context, pluginID, sourceID string) ([]historyimport.MappingEntry, error)
+	SetMapping(ctx context.Context, pluginID, sourceID string, entries []historyimport.MappingEntry) ([]historyimport.MappingEntry, error)
+	StartPreview(ctx context.Context, pluginID, sourceID, startedBy string) (historyimport.Status, error)
+	GetPreview(ctx context.Context, pluginID, sourceID string) (*historyimport.Preview, error)
+	ApplyChoices(ctx context.Context, pluginID, sourceID, previewID string, excluded, languages []string, choices []historyimport.UserChoice, appliedBy string) (historyimport.Status, error)
+	DiscardPreview(ctx context.Context, pluginID, sourceID string) error
+	Status(ctx context.Context, pluginID, sourceID string) (historyimport.Status, error)
 }
 
 // Reasons of the refused apply, in the ErrorInfo of a FailedPrecondition: the
@@ -73,7 +73,7 @@ func (d *adminPluginHandler) ListHistoryImportSourceUsers(ctx context.Context, r
 	if err := d.historyImportReady(ctx, req.GetPluginId(), true); err != nil {
 		return nil, err
 	}
-	users, err := d.historyImport.ListSourceUsers(ctx, req.GetPluginId())
+	users, err := d.historyImport.ListSourceUsers(ctx, req.GetPluginId(), req.GetSourceId())
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
@@ -100,13 +100,13 @@ func (d *adminPluginHandler) GetHistoryImportMapping(ctx context.Context, req *e
 	if err := d.historyImportReady(ctx, req.GetPluginId(), false); err != nil {
 		return nil, err
 	}
-	entries, err := d.historyImport.Mapping(ctx, req.GetPluginId())
+	entries, err := d.historyImport.Mapping(ctx, req.GetPluginId(), req.GetSourceId())
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "get history import mapping", err)
 	}
-	return historyMappingProto(req.GetPluginId(), entries), nil
+	return historyMappingProto(req.GetPluginId(), req.GetSourceId(), entries), nil
 }
 
 func (d *adminPluginHandler) SetHistoryImportMapping(ctx context.Context, req *eveyv1.SetHistoryImportMappingRequest) (*eveyv1.HistoryImportMapping, error) {
@@ -124,13 +124,13 @@ func (d *adminPluginHandler) SetHistoryImportMapping(ctx context.Context, req *e
 			ProfileID:      shared.ProfileID(e.GetProfileId()),
 		})
 	}
-	entries, err := d.historyImport.SetMapping(ctx, req.GetPluginId(), in)
+	entries, err := d.historyImport.SetMapping(ctx, req.GetPluginId(), req.GetSourceId(), in)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "set history import mapping", err)
 	}
-	return historyMappingProto(req.GetPluginId(), entries), nil
+	return historyMappingProto(req.GetPluginId(), req.GetSourceId(), entries), nil
 }
 
 func (d *adminPluginHandler) StartHistoryImportPreview(ctx context.Context, req *eveyv1.StartHistoryImportPreviewRequest) (*eveyv1.HistoryImportStatus, error) {
@@ -143,13 +143,13 @@ func (d *adminPluginHandler) StartHistoryImportPreview(ctx context.Context, req 
 	if err != nil {
 		return nil, err
 	}
-	st, err := d.historyImport.StartPreview(ctx, req.GetPluginId(), claims.UserID)
+	st, err := d.historyImport.StartPreview(ctx, req.GetPluginId(), req.GetSourceId(), claims.UserID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "start history import preview", err)
 	}
-	return historyStatusProto(req.GetPluginId(), st), nil
+	return historyStatusProto(req.GetPluginId(), req.GetSourceId(), st), nil
 }
 
 func (d *adminPluginHandler) GetHistoryImportPreview(ctx context.Context, req *eveyv1.GetHistoryImportPreviewRequest) (*eveyv1.HistoryImportPreview, error) {
@@ -158,13 +158,13 @@ func (d *adminPluginHandler) GetHistoryImportPreview(ctx context.Context, req *e
 	if err := d.historyImportReady(ctx, req.GetPluginId(), false); err != nil {
 		return nil, err
 	}
-	pv, err := d.historyImport.GetPreview(ctx, req.GetPluginId())
+	pv, err := d.historyImport.GetPreview(ctx, req.GetPluginId(), req.GetSourceId())
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "get history import preview", err)
 	}
-	return historyPreviewProto(req.GetPluginId(), pv), nil
+	return historyPreviewProto(req.GetPluginId(), req.GetSourceId(), pv), nil
 }
 
 func (d *adminPluginHandler) ApplyHistoryImport(ctx context.Context, req *eveyv1.ApplyHistoryImportRequest) (*eveyv1.HistoryImportStatus, error) {
@@ -184,13 +184,13 @@ func (d *adminPluginHandler) ApplyHistoryImport(ctx context.Context, req *eveyv1
 			Playlists: c.GetPlaylists(), Avatar: c.GetAvatar(), Parental: c.GetParental(), LibraryAccess: c.GetLibraryAccess(),
 		})
 	}
-	st, err := d.historyImport.ApplyChoices(ctx, req.GetPluginId(), req.GetPreviewId(), req.GetExcludedSourceUserIds(), req.GetLanguageSourceUserIds(), choices, claims.UserID)
+	st, err := d.historyImport.ApplyChoices(ctx, req.GetPluginId(), req.GetSourceId(), req.GetPreviewId(), req.GetExcludedSourceUserIds(), req.GetLanguageSourceUserIds(), choices, claims.UserID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "apply history import", err)
 	}
-	return historyStatusProto(req.GetPluginId(), st), nil
+	return historyStatusProto(req.GetPluginId(), req.GetSourceId(), st), nil
 }
 
 func (d *adminPluginHandler) DiscardHistoryImportPreview(ctx context.Context, req *eveyv1.DiscardHistoryImportPreviewRequest) (*eveyv1.DiscardHistoryImportPreviewResponse, error) {
@@ -199,7 +199,7 @@ func (d *adminPluginHandler) DiscardHistoryImportPreview(ctx context.Context, re
 	if err := d.historyImportReady(ctx, req.GetPluginId(), true); err != nil {
 		return nil, err
 	}
-	if err := d.historyImport.DiscardPreview(ctx, req.GetPluginId()); err != nil {
+	if err := d.historyImport.DiscardPreview(ctx, req.GetPluginId(), req.GetSourceId()); err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "discard history import preview", err)
@@ -213,13 +213,13 @@ func (d *adminPluginHandler) GetHistoryImportStatus(ctx context.Context, req *ev
 	if err := d.historyImportReady(ctx, req.GetPluginId(), false); err != nil {
 		return nil, err
 	}
-	st, err := d.historyImport.Status(ctx, req.GetPluginId())
+	st, err := d.historyImport.Status(ctx, req.GetPluginId(), req.GetSourceId())
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return nil, d.historyImportError(ctx, "get history import status", err)
 	}
-	return historyStatusProto(req.GetPluginId(), st), nil
+	return historyStatusProto(req.GetPluginId(), req.GetSourceId(), st), nil
 }
 
 // historyImportError maps the import's refusals.
@@ -231,6 +231,10 @@ func (d *adminPluginHandler) historyImportError(ctx context.Context, op string, 
 	switch {
 	case errors.Is(err, historyimport.ErrPluginNotFound):
 		return d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
+	case errors.Is(err, historyimport.ErrSourceRequired):
+		return d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.lan_source_required")
+	case errors.Is(err, historyimport.ErrSourceNotFound):
+		return d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.lan_source_not_found")
 	case errors.Is(err, historyimport.ErrNotImportPlugin):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.history_not_importer")
 	case errors.Is(err, historyimport.ErrPluginNotRunning):
@@ -284,8 +288,8 @@ func (d *adminPluginHandler) historyApplyRefused(ctx context.Context, reason, ke
 	return st.Err()
 }
 
-func historyMappingProto(pluginID string, entries []historyimport.MappingEntry) *eveyv1.HistoryImportMapping {
-	out := &eveyv1.HistoryImportMapping{PluginId: pluginID, Entries: make([]*eveyv1.HistoryImportMappingEntry, 0, len(entries))}
+func historyMappingProto(pluginID, sourceID string, entries []historyimport.MappingEntry) *eveyv1.HistoryImportMapping {
+	out := &eveyv1.HistoryImportMapping{PluginId: pluginID, SourceId: sourceID, Entries: make([]*eveyv1.HistoryImportMappingEntry, 0, len(entries))}
 	for _, e := range entries {
 		out.Entries = append(out.Entries, &eveyv1.HistoryImportMappingEntry{
 			SourceUserId:   e.SourceUserID,
@@ -297,12 +301,13 @@ func historyMappingProto(pluginID string, entries []historyimport.MappingEntry) 
 	return out
 }
 
-func historyStatusProto(pluginID string, st historyimport.Status) *eveyv1.HistoryImportStatus {
+func historyStatusProto(pluginID, sourceID string, st historyimport.Status) *eveyv1.HistoryImportStatus {
 	if st.NeverRun {
-		return &eveyv1.HistoryImportStatus{PluginId: pluginID, NeverRun: true, Phase: historyimport.PhaseIdle}
+		return &eveyv1.HistoryImportStatus{PluginId: pluginID, SourceId: sourceID, NeverRun: true, Phase: historyimport.PhaseIdle}
 	}
 	out := &eveyv1.HistoryImportStatus{
 		PluginId:          pluginID,
+		SourceId:          sourceID,
 		Running:           st.Running,
 		UsersTotal:        int32(st.UsersTotal),
 		UsersDone:         int32(st.UsersDone),
@@ -352,12 +357,13 @@ func historyStatusProto(pluginID string, st historyimport.Status) *eveyv1.Histor
 	return out
 }
 
-func historyPreviewProto(pluginID string, pv *historyimport.Preview) *eveyv1.HistoryImportPreview {
+func historyPreviewProto(pluginID, sourceID string, pv *historyimport.Preview) *eveyv1.HistoryImportPreview {
 	if pv == nil {
-		return &eveyv1.HistoryImportPreview{PluginId: pluginID}
+		return &eveyv1.HistoryImportPreview{PluginId: pluginID, SourceId: sourceID}
 	}
 	out := &eveyv1.HistoryImportPreview{
 		PluginId:          pluginID,
+		SourceId:          sourceID,
 		Ready:             true,
 		PreviewId:         pv.ID,
 		CreatedAt:         timestamppb.New(pv.CreatedAt),

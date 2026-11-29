@@ -68,6 +68,7 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 	"/evey.v1.AdminPluginService/GetPluginLogs":             "plugin-scoped logs of the seeded plugin, redacted at write time",
 	"/evey.v1.AdminPluginService/GetPluginResourceLimits":   "read of the sandbox limits; changing them is locked",
 	"/evey.v1.AdminPluginService/GetPluginMetadataSettings": "read of the fields a metadata plugin may replace; changing them is locked",
+	"/evey.v1.AdminPluginService/ListPluginLanDestinations": "read of grants nobody can make here, never their keys",
 	"/evey.v1.AdminPluginService/GetPluginLanDestination":   "read of a grant nobody can make here, never its key",
 	"/evey.v1.AdminPluginService/GetHistoryImportMapping":   "read of a mapping nobody can set here",
 	"/evey.v1.AdminPluginService/GetHistoryImportStatus":    "read of an import nobody can start here",

@@ -94,6 +94,7 @@ export type {
   V1PluginResourceLimits,
   V1PluginLanDestination,
   V1PluginLanDestinationProbe,
+  V1ListPluginLanDestinationsResponse,
   V1HistoryImportMappingEntry,
   V1HistoryImportStatus,
   V1HistoryImportAppliedUser,

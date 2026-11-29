@@ -298,36 +298,43 @@ rules are in [Permissions and slots](security-model.md#external-fetch-rules).
     Dashboard, and must approve any addition at update. Keep it to what the plugin needs, and say in your
     README what each host receives.
 
-### One server of the administrator's network
+### Servers of the administrator's network
 
 `Fetch` refuses private addresses, so a plugin that talks to a server of the
 administrator's own network (a Jellyfin, a Plex, a NAS) declares `network.lan`
-instead. The manifest names no host: which server is the administrator's
-choice, made on the plugin's card after the install, together with the API
-key and how it is sent.
+instead. The manifest names no host: which servers is the administrator's
+choice, made on the plugin's card after the install. Each server is a
+*source*: a label, an address, an API key and how it is sent, and optionally
+its kind (`jellyfin`, `plex`, or empty when the plugin finds out itself). The
+administrator may grant several.
 
 ```yaml title="plugin.yaml"
 permissions:
   - network.lan
 ```
 
-The plugin then calls `FetchLan` with a path, never a URL; the server adds
-the scheme, the host, the port and the key:
+The plugin then calls `FetchLan` with a path, never a URL, and the
+`source_id` of the source to read; the server adds the scheme, the host, the
+port and the key. The `history.users` and `history.export` events give the
+`source_id` (and the `server_kind`) in their payload. An empty `source_id`
+works only when the plugin holds exactly one source; with several, the call
+answers `FAILED_PRECONDITION` ("several sources: say which one"):
 
 ```js title="main.js (excerpt)"
-host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
   if (err && err.code === grpc.status.FAILED_PRECONDITION) {
     // no server granted yet, or its address changed: tell the administrator
   }
 });
 ```
 
-The plugin never learns where that server is nor what its key is, so it
+The plugin never learns where a server is nor what its key is, so it
 cannot send them elsewhere. Say in your README which server the plugin
 expects, which key it needs (an API key, a token) and whether it goes in a
 header or a query parameter, so that the administrator fills the form
 right. Until a server is granted, every call answers `FAILED_PRECONDITION`:
-show that state rather than retrying in a loop. The rules, the limits and
+show that state rather than retrying in a loop. Revoking a source makes the
+host forget its import mapping and its last report. The rules, the limits and
 the error codes are in
 [Permissions and slots](security-model.md#lan-destination-rules).
 

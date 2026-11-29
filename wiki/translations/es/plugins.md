@@ -1,5 +1,5 @@
 ---
-source_sha: c2496aa36b7d6068c021c7e55f52578771322fa1e1114ae59a850e12a5f300eb
+source_sha: a3e5f16c6d7f7fb8a89e8f29487a0b4268f8bfdb25e1c9bb14a8500e96eb3434
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -44,8 +44,7 @@ principio.
 | Tiempo | Plugin | El tiempo local en la página de inicio, sobre un cielo que le corresponde. | [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) |
 | Marquee | Plugin | Un muro de carteles hecho con tu biblioteca, con una ruleta para elegir qué ver esta noche. | [evey-plugin-marquee](https://github.com/eveyproject/evey-plugin-marquee) |
 | Librarian | Plugin | Lista los duplicados probables y las películas que faltan en una saga numerada. Lee la biblioteca y nunca toca un archivo. | [evey-plugin-librarian](https://github.com/eveyproject/evey-plugin-librarian) |
-| Importar desde Jellyfin | Plugin | Importa lo que han visto los usuarios de un servidor Jellyfin ([más abajo](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-import-jellyfin](https://github.com/eveyproject/evey-plugin-import-jellyfin) |
-| Importar desde Plex | Plugin | Importa lo que han visto los usuarios de un servidor Plex ([más abajo](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-import-plex](https://github.com/eveyproject/evey-plugin-import-plex) |
+| Switcher | Plugin | Trae lo que han visto los usuarios de un servidor Jellyfin o Plex, y el resto que elijas, desde un servidor o desde varios ([más abajo](#import-watch-history-from-jellyfin-or-plex)). | [evey-plugin-switcher](https://github.com/eveyproject/evey-plugin-switcher) |
 | CShell | Tema | Un aspecto de terminal: negro puro, ámbar, fuente monoespaciada. | [evey-theme-cshell](https://github.com/eveyproject/evey-theme-cshell) |
 | Azul oscuro | Tema | Un tema de color azul oscuro. | [evey-theme-dark-blue](https://github.com/eveyproject/evey-theme-dark-blue) |
 
@@ -227,12 +226,21 @@ encontrando los títulos de TMDB.
 
 ## Dar a un plugin acceso a un servidor de tu red { #give-a-plugin-access-to-a-server-of-your-network }
 
-Un plugin con el permiso `network.lan` puede hablar con **un** servidor de tu
-propia red: un Jellyfin, un Plex, un NAS. Su manifiesto no nombra ningún
-servidor: eres tú quien elige cuál en **Servidor de tu red**, en la tarjeta
-del plugin, después de la instalación, y mientras no lo hagas, el plugin no
-llega a nada. El plugin nunca conoce la dirección del servidor ni su clave;
-pide una ruta al servidor de Evey, y Evey añade el resto.
+Un plugin con el permiso `network.lan` puede hablar con los servidores de tu
+propia red a los que le des acceso: un Jellyfin, un Plex, un NAS, uno o
+varios. Su manifiesto no nombra ningún servidor: eres tú quien añade cada uno
+en **Servidor de tu red**, en la página del plugin, después de la
+instalación, y mientras no lo hagas, el plugin no llega a nada. El plugin
+nunca conoce la dirección de un servidor ni su clave; pide al servidor de Evey
+una ruta en uno de sus servidores, y Evey añade el resto.
+
+Cada servidor es una tarjeta propia, con su nombre, su tipo y su dirección:
+**Añadir un servidor** abre el formulario de abajo, con dos campos más.
+**Etiqueta** es tu nombre para él («Jellyfin del salón»), obligatoria y única
+para el plugin. **Tipo de servidor** (*Detectar automáticamente*, *Jellyfin*,
+*Plex*) indica al plugin con qué habla; elegir un tipo también preselecciona
+la forma de enviar su clave. Si lo dejas en *Detectar automáticamente*, el
+plugin lo averigua por sí mismo.
 
 1. **Escribe la dirección del servidor** en **Dirección del servidor**:
    esquema, host y puerto, sin ruta: `http://192.168.1.10:8096`,
@@ -276,24 +284,29 @@ pide una ruta al servidor de Evey, y Evey añade el resto.
     | Plex (X-Plex-Token) | el parámetro de URL `X-Plex-Token` | El token del propietario del servidor. |
 
     La clave se guarda en el servidor de Evey, no se vuelve a mostrar nunca y
-    solo se envía a ese servidor. **Cambiar** modifica el acceso concedido;
-    cambiar la dirección borra la clave: vuelve a escribirla.
+    solo se envía a ese servidor: la clave de un servidor nunca abre otro.
+    **Cambiar** modifica el acceso concedido; cambiar la dirección borra la
+    clave: vuelve a escribirla.
 
 Lo que recibe el plugin es lo que responde ese servidor, y el plugin puede
 mostrarlo, en sus widgets, a personas que no son administradores. Da acceso a
 un servidor solo a un plugin al que confiarías lo que esa clave puede leer.
 
-**Revocar** elimina a la vez el acceso concedido y la clave guardada. Una
-actualización del plugin que añade o quita un permiso también lo elimina, y
-vuelves a concederlo después de leer los nuevos permisos. Cada concesión,
+**Revocar** elimina ese servidor a la vez, con su clave guardada, la
+asociación de sus usuarios y el informe de su última importación; los demás
+servidores del plugin se quedan como están. Una actualización del plugin que
+añade o quita un permiso elimina todos sus servidores, y vuelves a
+concederlos después de leer los nuevos permisos. Cada concesión,
 cambio y revocación se anota en el registro de auditoría, sin la clave.
 
 ## Importar el historial de visionado desde Jellyfin o Plex { #import-watch-history-from-jellyfin-or-plex }
 
-Los plugins de importación leen lo que ha visto cada usuario de un servidor
-Jellyfin o Plex, y Evey marca las mismas películas y episodios en los perfiles
-que elijas: visto o no, dónde se detuvo la reproducción, cuántas veces y
-cuándo.
+El plugin Switcher lee lo que ha visto cada usuario de un servidor Jellyfin o
+Plex, y Evey marca las mismas películas y episodios en los perfiles que
+elijas: visto o no, dónde se detuvo la reproducción, cuántas veces y cuándo.
+Puede tener varios servidores a la vez, un Jellyfin y un Plex por ejemplo:
+cada uno tiene su propia asociación, su propia simulación y su propio informe,
+en su tarjeta de la página del plugin.
 
 **Lo que copia la importación.** El historial de visionado, siempre. Y, solo
 cuando los marcas para un usuario: los idiomas de audio y de subtítulos, los
@@ -304,20 +317,24 @@ foto, los límites parentales y el acceso a las bibliotecas.
 ya está visto (una importación nunca desmarca nada), las contraseñas y el
 servidor de origen, que solo se lee.
 
-1. **Instala el plugin** de tu servidor desde
+1. **Instala Switcher** desde
    [Plugins oficiales](#official-plugins). Pide `network.lan` e
    `history.import`.
-2. **Dale acceso a tu servidor**, como se explica
-   [más arriba](#give-a-plugin-access-to-a-server-of-your-network).
+2. **Dale acceso a tus servidores**, como se explica
+   [más arriba](#give-a-plugin-access-to-a-server-of-your-network), una
+   tarjeta por servidor.
 3. **Asocia los usuarios.** Abre la página del plugin en la administración,
-   desde el enlace de su tarjeta. **Cargar usuarios** lista los usuarios del
-   servidor de origen. Elige, para cada uno, el **Usuario de Evey** y el **Perfil** al
+   desde el enlace de su tarjeta, y la tarjeta del servidor desde el que
+   importar. **Cargar usuarios** lista los usuarios de ese servidor. Elige, para cada uno, el **Usuario de Evey** y el **Perfil** al
    que va su historial, y guarda la asociación. Un usuario de origen que se
    deja en **No importar** se omite: no se escribe nada suyo.
    La lista muestra también la foto y los ajustes de idioma de cada uno cuando el origen los tiene. Cuando un usuario de origen tiene el nombre de un único usuario de Evey, se sugiere ese usuario, con su perfil del mismo nombre, si no su perfil predeterminado: no se guarda nada hasta que guardas.
 4. **Simula.** El plugin lee el historial de cada usuario asociado, en segundo
    plano, uno tras otro, y Evey calcula lo que cambiaría la importación, sin
-   escribir nada todavía.
+   escribir nada todavía. Solo se ejecuta una simulación a la vez por plugin:
+   la del servidor siguiente espera a que termine. Las vistas previas de dos
+   servidores pueden entonces esperar lado a lado, cada una aplicada por
+   separado.
 5. **Revisa la vista previa.** Por usuario: los contenidos marcados como vistos
    por primera vez, las posiciones de reanudación añadidas, las posiciones de
    Evey que la importación reemplazaría (mostradas aparte: una posición más
@@ -437,8 +454,8 @@ Diga lo que diga su manifiesto, un plugin:
 - ve su propia carpeta, no los datos del servidor ni los archivos de medios;
 - no tiene acceso directo a la red: un plugin con el permiso `network` solo
   llega a los servidores que declaró, a través del servidor de Evey, con `GET`
-  y `HEAD`; un plugin con `network.lan` llega al único servidor de tu red al
-  que le diste acceso, y a nada más;
+  y `HEAD`; un plugin con `network.lan` llega a los servidores de tu red a
+  los que le diste acceso, y a nada más;
 - no puede lanzar procesos hijos salvo que declare `subprocess`;
 - funciona con los límites de recursos de arriba y, si el equipo lo permite,
   con un usuario aparte.
@@ -505,7 +522,7 @@ subprocess: docs/plugins/security-model.md (Permissions catalog)
 slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
-LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
+LAN destination: proto/evey/v1/admin_plugin.proto - ListPluginLanDestinations, GetPluginLanDestination, ProbePluginLanDestination, SetPluginLanDestination ; internal/app/plugin/lan_destination.go - MaxLanSources, checkLabelAndKind, pickSource ; internal/domain/plugin/lan_destination.go - NormalizeLanLabel, NormalizeLanServerKind ; migration 000205 ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
 history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

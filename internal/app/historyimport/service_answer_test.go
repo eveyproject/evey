@@ -23,14 +23,14 @@ func TestListSourceUsers_TypedAnswer(t *testing.T) {
 			JSON: map[string]any{"error": "ignored"},
 		}, nil
 	}
-	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin)
+	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Equal(t, []SourceUser{{ID: "a", Name: "Alice"}, {ID: "1", Name: "Owner"}}, users)
 
 	h.asker.typed = func(context.Context, string, string, map[string]any) (plugin.Answer, error) {
 		return plugin.Answer{Handled: true, HistoryUsers: &plugin.HistoryUsersAnswer{Error: " the source refused the key "}}, nil
 	}
-	_, err = h.svc.ListSourceUsers(context.Background(), testPlugin)
+	_, err = h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	var pe *PluginError
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, "the source refused the key", pe.Message)
@@ -43,7 +43,7 @@ func TestListSourceUsers_RefusedAnswerIsThePluginsError(t *testing.T) {
 	h.asker.typed = func(context.Context, string, string, map[string]any) (plugin.Answer, error) {
 		return plugin.Answer{}, errors.New("plugin p: result_json is not a JSON object")
 	}
-	_, err := h.svc.ListSourceUsers(context.Background(), testPlugin)
+	_, err := h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	var pe *PluginError
 	require.ErrorAs(t, err, &pe)
 	assert.Contains(t, pe.Message, "result_json is not a JSON object")
@@ -54,7 +54,7 @@ func TestListSourceUsers_RefusedAnswerIsThePluginsError(t *testing.T) {
 func TestStartPreview_TypedExportAnswer(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	_, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, bob})
+	_, err := h.svc.SetMapping(ctx, testPlugin, testSource, []MappingEntry{alice, bob})
 	require.NoError(t, err)
 	h.asker.users = []plugin.HistoryUser{}
 	h.asker.typed = func(_ context.Context, _, event string, payload map[string]any) (plugin.Answer, error) {
@@ -64,7 +64,7 @@ func TestStartPreview_TypedExportAnswer(t *testing.T) {
 		}
 		return plugin.Answer{Handled: true, HistoryExport: &plugin.HistoryExportAnswer{Sent: 0}, JSON: map[string]any{"error": "ignored"}}, nil
 	}
-	_, err = h.svc.StartPreview(ctx, testPlugin, "admin")
+	_, err = h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.NoError(t, err)
 	st := waitPhase(t, h.svc)
 	assert.Equal(t, 2, st.UsersDone)

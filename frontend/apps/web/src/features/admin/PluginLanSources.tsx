@@ -1,0 +1,142 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { useAdminPluginServiceListPluginLanDestinations } from "@evey/api";
+import type { V1PluginLanDestination } from "@evey/api";
+import { Button } from "@/components/ui/Button";
+import { Spinner } from "@/components/ui/Spinner";
+import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { HistoryImportScope, PluginHistoryImport } from "./PluginHistoryImport";
+import { PluginLanDestination, destinationUrl, serverKindLabel } from "./PluginLanDestination";
+
+function needsAttention(d: V1PluginLanDestination): boolean {
+  return !!d.addressChanged || !!d.secretNeedsReentry;
+}
+
+function SourceCard({
+  pluginId,
+  source,
+  otherLabels,
+  historyImport,
+  open,
+  onToggle,
+}: {
+  pluginId: string;
+  source: V1PluginLanDestination;
+  otherLabels: string[];
+  historyImport: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const id = source.sourceId ?? "";
+  const bodyId = `lan-source-body-${pluginId}-${id}`;
+  return (
+    <div className="rounded border border-[var(--border)]" data-testid={`lan-source-${id}`}>
+      <button
+        type="button"
+        className="flex w-full items-start gap-2 px-3 py-2 text-left"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        data-testid={`lan-source-toggle-${id}`}
+      >
+        <span className="mt-0.5 text-[var(--text-muted)]" aria-hidden="true">
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-[var(--text)] break-all" data-testid={`lan-source-title-${id}`}>
+            {source.label || destinationUrl(source)}
+          </span>
+          <span className="block text-xs text-[var(--text-muted)] break-all" data-testid={`lan-source-subtitle-${id}`}>
+            {serverKindLabel(source.serverKind, t)} - <span className="font-mono">{destinationUrl(source)}</span>
+          </span>
+        </span>
+        {needsAttention(source) && (
+          <span className="text-xs text-[var(--text)]" data-testid={`lan-source-attention-${id}`}>
+            {t("admin.plugin.page.lanNeedsAttention")}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div id={bodyId} className="flex flex-col gap-4 border-t border-[var(--border)] px-3 py-3">
+          <PluginLanDestination pluginId={pluginId} source={source} otherLabels={otherLabels} />
+          {historyImport && (
+            <section className="flex flex-col gap-2 border-t border-[var(--border)] pt-3" data-testid={`lan-source-import-${id}`}>
+              <h3 className="text-sm font-semibold text-[var(--text)]">{t("admin.plugin.historyImport.title")}</h3>
+              <PluginHistoryImport pluginId={pluginId} sourceId={id} granted={!!source.granted} />
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The servers of the admin's network a plugin holding "network.lan" may reach,
+ * one card per source. For a plugin that also holds "history.import", each
+ * card carries the import from that server: two servers side by side keep
+ * their own mapping, preview and report.
+ */
+export function PluginLanSources({ pluginId, historyImport }: { pluginId: string; historyImport: boolean }) {
+  const { t } = useTranslation();
+  const { lock: setLock } = useDemoLockFor("/evey.v1.AdminPluginService/SetPluginLanDestination");
+  const { data, isLoading } = useAdminPluginServiceListPluginLanDestinations(pluginId);
+  const [adding, setAdding] = useState(false);
+  // Only the cards the admin toggled are stored; the others follow "first one open".
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
+
+  if (isLoading) {
+    return <div className="flex justify-center py-3"><Spinner /></div>;
+  }
+  if (!data?.permissionDeclared) return null;
+
+  const sources = (data.destinations ?? []).filter((d) => d.sourceId);
+  const labels = sources.map((d) => d.label ?? "");
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="plugin-lan-sources">
+      <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.description")}</p>
+      {historyImport && (
+        <>
+          <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.historyImport.description")}</p>
+          <HistoryImportScope />
+        </>
+      )}
+
+      {sources.length === 0 && !adding && (
+        <p className="text-sm text-[var(--text-muted)]" data-testid="lan-no-sources">{t("admin.plugin.lan.noServers")}</p>
+      )}
+
+      {sources.map((d, i) => {
+        const id = d.sourceId!;
+        const open = toggled[id] ?? i === 0;
+        return (
+          <SourceCard
+            key={id}
+            pluginId={pluginId}
+            source={d}
+            otherLabels={labels.filter((_, j) => j !== i)}
+            historyImport={historyImport}
+            open={open}
+            onToggle={() => setToggled((cur) => ({ ...cur, [id]: !open }))}
+          />
+        );
+      })}
+
+      {adding ? (
+        <div className="flex flex-col gap-2 rounded border border-[var(--border)] px-3 py-3" data-testid="lan-add-form">
+          <h3 className="text-sm font-semibold text-[var(--text)]">{t("admin.plugin.lan.addServer")}</h3>
+          <PluginLanDestination pluginId={pluginId} otherLabels={labels} onClose={() => setAdding(false)} />
+        </div>
+      ) : (
+        <div className="flex justify-start">
+          <Button variant="secondary" onClick={() => setAdding(true)} data-testid="lan-add" {...setLock}>
+            <Plus size={14} aria-hidden="true" /> {t("admin.plugin.lan.addServer")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

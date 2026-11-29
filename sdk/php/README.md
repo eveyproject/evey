@@ -46,8 +46,10 @@ public function OnEvent(EventNotification $req, \Grpc\ServerContext $ctx): ?Even
 
 ## A server of the administrator's network
 
-With the `network.lan` permission, `FetchLan` reaches the one server the
-administrator granted to the plugin. The plugin gives a path; the host adds the
+With the `network.lan` permission, `FetchLan` reaches the servers the
+administrator granted to the plugin (its "sources"). The plugin names the
+source with `source_id`, as the host gives it in the event payloads; it may
+leave it empty only when the plugin has exactly one. The plugin gives a path; the host adds the
 scheme, the host, the port and the API key, which the plugin never sees.
 
 ```php

@@ -49,7 +49,8 @@ func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload m
 			pls = append(pls, p)
 		}
 	}
-	if _, err := a.svc.IngestBatch(ctx, pluginID, mine, pls); err != nil {
+	sourceID, _ := payload["source_id"].(string)
+	if _, err := a.svc.IngestBatch(ctx, pluginID, sourceID, mine, pls); err != nil {
 		//nolint:nilerr // the plugin protocol carries a failure in the answer, not in the transport error.
 		return plugin.Answer{Handled: true, HistoryExport: &plugin.HistoryExportAnswer{Error: err.Error()}}, nil
 	}
@@ -66,7 +67,10 @@ type historyFixture struct {
 	dataDir string
 }
 
-const histPlugin = "hi-plugin"
+const (
+	histPlugin = "hi-plugin"
+	histSource = "src-hi"
+)
 
 func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 	t.Helper()
@@ -79,6 +83,8 @@ func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 	p.Permissions = []string{historyimport.Permission}
 	p.Status = plugin.Running
 	require.NoError(t, postgres.NewPluginRepository(db).Create(ctx, p))
+	lan := postgres.NewPluginLanDestinationRepository(db)
+	require.NoError(t, lan.Upsert(ctx, lanRow(histPlugin, histSource, "Source")))
 	f := &historyFixture{
 		db:      db,
 		asker:   &exportAsker{},
@@ -93,6 +99,7 @@ func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 		Profiles:   postgres.NewProfileRepository(db),
 		Mapping:    f.store,
 		Reports:    f.store,
+		Sources:    lan,
 		Matcher:    postgres.NewHistoryMatchRepository(db),
 		States:     postgres.NewHistoryStateRepository(db),
 		UnitOfWork: postgres.NewTxUnit(db),
@@ -101,7 +108,7 @@ func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 		Avatars:    avatarfile.Store{DataDir: f.dataDir},
 	})
 	f.asker.svc = f.svc
-	_, err := f.svc.SetMapping(ctx, histPlugin, []historyimport.MappingEntry{
+	_, err := f.svc.SetMapping(ctx, histPlugin, histSource, []historyimport.MappingEntry{
 		{SourceUserID: "src-1", SourceUserName: "Alice", UserID: u.ID, ProfileID: "hi-p"},
 	})
 	require.NoError(t, err)
@@ -113,14 +120,14 @@ func (f *historyFixture) previewOnce(t *testing.T, records ...historyimport.Reco
 	t.Helper()
 	ctx := context.Background()
 	f.asker.records = records
-	_, err := f.svc.StartPreview(ctx, histPlugin, "admin")
+	_, err := f.svc.StartPreview(ctx, histPlugin, histSource, "admin")
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
-		st, stErr := f.svc.Status(ctx, histPlugin)
+		st, stErr := f.svc.Status(ctx, histPlugin, histSource)
 		require.NoError(t, stErr)
 		return st.Phase != historyimport.PhasePreviewing
 	}, 20*time.Second, 10*time.Millisecond, "the preview did not finish")
-	pv, err := f.svc.GetPreview(ctx, histPlugin)
+	pv, err := f.svc.GetPreview(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	require.NotNil(t, pv)
 	require.Empty(t, pv.Errors)
@@ -131,9 +138,9 @@ func (f *historyFixture) previewOnce(t *testing.T, records ...historyimport.Reco
 func (f *historyFixture) importOnce(t *testing.T, records ...historyimport.Record) historyimport.Report {
 	t.Helper()
 	pv := f.previewOnce(t, records...)
-	_, err := f.svc.Apply(context.Background(), histPlugin, pv.ID, nil, nil, "admin")
+	_, err := f.svc.Apply(context.Background(), histPlugin, histSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
-	rep, err := f.store.GetReport(context.Background(), histPlugin)
+	rep, err := f.store.GetReport(context.Background(), histPlugin, histSource)
 	require.NoError(t, err)
 	require.NotNil(t, rep)
 	require.Empty(t, rep.Errors)
@@ -318,16 +325,16 @@ func TestHistoryImportRepo_MappingAndReport(t *testing.T) {
 	f, cleanup := newHistoryFixture(t)
 	defer cleanup()
 	ctx := context.Background()
-	got, err := f.store.ListMapping(ctx, histPlugin)
+	got, err := f.store.ListMapping(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "Alice", got[0].SourceUserName)
-	require.NoError(t, f.store.ReplaceMapping(ctx, histPlugin, nil))
-	got, err = f.store.ListMapping(ctx, histPlugin)
+	require.NoError(t, f.store.ReplaceMapping(ctx, histPlugin, histSource, nil))
+	got, err = f.store.ListMapping(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
-	none, err := f.store.GetReport(ctx, histPlugin)
+	none, err := f.store.GetReport(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	assert.Nil(t, none)
 	at := time.Now().UTC().Truncate(time.Second)
@@ -335,9 +342,9 @@ func TestHistoryImportRepo_MappingAndReport(t *testing.T) {
 		Counts:         historyimport.Counts{Received: 3, Imported: 1, Unmatched: 2},
 		UnmatchedItems: []historyimport.UnmatchedItem{{Kind: "movie", Title: "X", Year: 2000}},
 		Errors:         []string{"Bob: down"}}
-	require.NoError(t, f.store.SaveReport(ctx, histPlugin, rep))
-	require.NoError(t, f.store.SaveReport(ctx, histPlugin, rep))
-	back, err := f.store.GetReport(ctx, histPlugin)
+	require.NoError(t, f.store.SaveReport(ctx, histPlugin, histSource, rep))
+	require.NoError(t, f.store.SaveReport(ctx, histPlugin, histSource, rep))
+	back, err := f.store.GetReport(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	require.NotNil(t, back)
 	assert.True(t, back.StartedAt.Equal(rep.StartedAt))
@@ -359,8 +366,8 @@ func TestHistoryImportRepo_AppliedReportRoundTripsThroughTheStatus(t *testing.T)
 			NewlyWatched: 5, PositionsNew: 2, PositionsReplaced: 1, PlayCountsRaised: 1, UpToDate: 3,
 			Languages: true, FavoritesAdded: 4, RatingsSet: 2, PlaylistsCreated: 1, Parental: true,
 		}}}
-	require.NoError(t, f.store.SaveReport(ctx, histPlugin, rep))
-	st, err := f.svc.Status(ctx, histPlugin)
+	require.NoError(t, f.store.SaveReport(ctx, histPlugin, histSource, rep))
+	st, err := f.svc.Status(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	assert.Equal(t, historyimport.PhaseApplied, st.Phase)
 	assert.Equal(t, rep.AppliedUsers, st.AppliedUsers)
@@ -373,7 +380,7 @@ func TestHistoryImportRepo_AppliedReportRoundTripsThroughTheStatus(t *testing.T)
 	_, err = f.db.ExecContext(ctx, `UPDATE plugin_history_import_reports SET report = $2 WHERE plugin_id = $1`, histPlugin,
 		`{"users_total":1,"users_done":1,"counts":{"received":3,"imported":2,"unmatched":1,"skipped_user":0,"ignored":0},"unmatched_items":null,"skipped_users":null,"errors":null}`)
 	require.NoError(t, err)
-	old, err := f.svc.Status(ctx, histPlugin)
+	old, err := f.svc.Status(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	assert.Equal(t, 2, old.Counts.Imported)
 	assert.Empty(t, old.AppliedUsers)
@@ -404,7 +411,7 @@ func TestHistoryImport_PreviewWritesNothingAndAStaleRowRefusesTheApply(t *testin
 	}
 	pv := f.previewOnce(t, recs...)
 	assert.Equal(t, before, f.rows(t), "a preview writes nothing")
-	rep, err := f.store.GetReport(ctx, histPlugin)
+	rep, err := f.store.GetReport(ctx, histPlugin, histSource)
 	require.NoError(t, err)
 	assert.Nil(t, rep)
 	require.Len(t, pv.Users, 1)
@@ -425,13 +432,13 @@ func TestHistoryImport_PreviewWritesNothingAndAStaleRowRefusesTheApply(t *testin
 	require.NoError(t, f.wp.Upsert(ctx, &playback.WatchProgress{ID: "wp-l1", ProfileID: "hi-p", MediaItemID: "m1",
 		Position: mustWPDuration(t, 6*60_000), LastPlayedAt: local}))
 	moved := f.rows(t)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
 	assert.Equal(t, moved, f.rows(t), "nothing written")
 
 	// A fresh preview applies exactly what it shows.
 	pv = f.previewOnce(t, recs...)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	after := f.rows(t)
 	for _, it := range pv.Users[0].Items {
@@ -578,7 +585,7 @@ func TestHistoryImport_MatchesByFileFirstAndWritesOnlyWatchProgress(t *testing.T
 	assert.Equal(t, "The Matrix Reloaded", div["m-file"].Title)
 	assert.Equal(t, map[string]string{"show.thetvdb": "500"}, div["e-pilot"].EveyIDs)
 
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	var got []string
 	for id := range f.rows(t) {
@@ -620,7 +627,7 @@ func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) 
 	assert.True(t, u.LanguagesChange)
 
 	// Not listed: the history is written, the languages are not.
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	audio, sub, prefs := f.profileLanguages(t)
 	assert.Equal(t, []string{"de"}, audio)
@@ -632,7 +639,7 @@ func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) 
 	pv = f.previewOnce(t)
 	_, err = f.db.Exec(`UPDATE profiles SET preferences = preferences || '{"subtitle_languages":"it"}' WHERE id = 'hi-p'`)
 	require.NoError(t, err)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, []string{"src-1"}, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, []string{"src-1"}, "admin")
 	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
 	audio, _, prefs = f.profileLanguages(t)
 	assert.Equal(t, []string{"de"}, audio, "nothing written")
@@ -644,7 +651,7 @@ func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) 
 	require.NoError(t, err)
 	pv = f.previewOnce(t, rec)
 	assert.Equal(t, historyimport.Languages{Audio: "de", Subtitle: "it"}, pv.Users[0].ProfileLanguages)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, []string{"src-1"}, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, []string{"src-1"}, "admin")
 	require.NoError(t, err)
 	audio, sub, prefs = f.profileLanguages(t)
 	assert.Equal(t, []string{"fr"}, audio)
@@ -654,7 +661,7 @@ func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) 
 
 	// Listed but excluded: refused, nothing written.
 	pv = f.previewOnce(t)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, []string{"src-1"}, []string{"src-1"}, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, []string{"src-1"}, []string{"src-1"}, "admin")
 	var le *historyimport.LanguagesError
 	require.ErrorAs(t, err, &le)
 }

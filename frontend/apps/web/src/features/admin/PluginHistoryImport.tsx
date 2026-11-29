@@ -10,7 +10,6 @@ import {
   useAdminPluginServiceApplyHistoryImport,
   useAdminPluginServiceDiscardHistoryImportPreview,
   useAdminPluginServiceGetHistoryImportStatus,
-  useAdminPluginServiceGetPluginLanDestination,
   getAdminPluginServiceGetHistoryImportMappingQueryKey,
   getAdminPluginServiceGetHistoryImportPreviewQueryKey,
   getAdminPluginServiceGetHistoryImportStatusQueryKey,
@@ -372,7 +371,8 @@ function Parts({ parts, testPrefix }: { parts: Part[]; testPrefix: string }) {
   );
 }
 
-function ScopeBox() {
+/** What an import copies and never touches; drawn once above the plugin's sources. */
+export function HistoryImportScope() {
   const { t } = useTranslation();
   return (
     <div
@@ -402,11 +402,21 @@ function ScopeBox() {
 type ProfileLite = { id?: string; userId?: string; name?: string; avatarPath?: string; isDefault?: boolean };
 
 /**
- * Watch history import for a plugin holding "history.import", in two steps:
- * map each user of the source server to an Evey profile, simulate (nothing is
- * written), review the result per user, then apply exactly what was shown.
+ * Watch history import from one source (a granted LAN server) of a plugin
+ * holding "history.import", in two steps: map each user of that server to an
+ * Evey profile, simulate (nothing is written), review the result per user,
+ * then apply exactly what was shown. Every call names the source, so two
+ * servers of the same plugin keep their own mapping, preview and report.
  */
-export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
+export function PluginHistoryImport({
+  pluginId,
+  sourceId,
+  granted,
+}: {
+  pluginId: string;
+  sourceId: string;
+  granted: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const tf: Tfn = (k, o) => t(k, o ?? {}) as string;
   const queryClient = useQueryClient();
@@ -421,18 +431,17 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const [checked, setChecked] = useState<Record<string, Set<Category>>>({});
   const [refusal, setRefusal] = useState<string | null>(null);
 
-  // With a granted destination the source can answer, so its users are read
-  // once when the page opens; the button reads them again on demand.
-  const { data: lan } = useAdminPluginServiceGetPluginLanDestination(pluginId);
-  const listEnabled = loadRequested || !!lan?.granted;
-  const sourceUsers = useAdminPluginServiceListHistoryImportSourceUsers(pluginId, {
+  // A granted source can answer, so its users are read once when its section
+  // opens; the button reads them again on demand.
+  const listEnabled = loadRequested || granted;
+  const sourceUsers = useAdminPluginServiceListHistoryImportSourceUsers(pluginId, sourceId, {
     query: { enabled: listEnabled, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false },
   });
-  const { data: mapping, isLoading: mappingLoading } = useAdminPluginServiceGetHistoryImportMapping(pluginId);
-  const { data: status } = useAdminPluginServiceGetHistoryImportStatus(pluginId, {
+  const { data: mapping, isLoading: mappingLoading } = useAdminPluginServiceGetHistoryImportMapping(pluginId, sourceId);
+  const { data: status } = useAdminPluginServiceGetHistoryImportStatus(pluginId, sourceId, {
     query: { refetchInterval: polling ? STATUS_POLL_MS : false },
   });
-  const { data: preview } = useAdminPluginServiceGetHistoryImportPreview(pluginId);
+  const { data: preview } = useAdminPluginServiceGetHistoryImportPreview(pluginId, sourceId);
   const { data: userData } = useUserServiceListUsers();
   const { data: profileData } = useUserServiceListAllProfiles();
   const users = userData?.users ?? [];
@@ -443,7 +452,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const busy = BUSY_PHASES.has(phase) || !!status?.running;
 
   const invalidatePreview = () =>
-    void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportPreviewQueryKey(pluginId) });
+    void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportPreviewQueryKey(pluginId, sourceId) });
 
   useEffect(() => {
     if (!mapping) return;
@@ -464,9 +473,9 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const shownPreviewId = preview?.previewId ?? "";
   useEffect(() => {
     if (phase === "preview_ready" && statusPreviewId && statusPreviewId !== shownPreviewId) {
-      void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportPreviewQueryKey(pluginId) });
+      void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportPreviewQueryKey(pluginId, sourceId) });
     }
-  }, [phase, statusPreviewId, shownPreviewId, pluginId, queryClient]);
+  }, [phase, statusPreviewId, shownPreviewId, pluginId, sourceId, queryClient]);
 
   // A new preview starts with every user included and nothing optional ticked.
   const readyId = preview?.ready ? shownPreviewId : "";
@@ -484,7 +493,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const save = useAdminPluginServiceSetHistoryImportMapping({
     mutation: {
       onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportMappingQueryKey(pluginId) });
+        void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportMappingQueryKey(pluginId, sourceId) });
         toast.success(t(`${K}.saved`));
       },
       onError: (err: Error) => toast.error(apiErrorMessage(err, t, t(`${K}.saveFailed`))),
@@ -493,7 +502,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const simulate = useAdminPluginServiceStartHistoryImportPreview({
     mutation: {
       onSuccess: (res: V1HistoryImportStatus) => {
-        queryClient.setQueryData(getAdminPluginServiceGetHistoryImportStatusQueryKey(pluginId), res);
+        queryClient.setQueryData(getAdminPluginServiceGetHistoryImportStatusQueryKey(pluginId, sourceId), res);
         setRefusal(null);
         setPolling(true);
         invalidatePreview();
@@ -505,7 +514,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const apply = useAdminPluginServiceApplyHistoryImport({
     mutation: {
       onSuccess: (res: V1HistoryImportStatus) => {
-        queryClient.setQueryData(getAdminPluginServiceGetHistoryImportStatusQueryKey(pluginId), res);
+        queryClient.setQueryData(getAdminPluginServiceGetHistoryImportStatusQueryKey(pluginId, sourceId), res);
         setRefusal(null);
         setPolling(BUSY_PHASES.has(res.phase ?? "") || !!res.running);
         invalidatePreview();
@@ -526,7 +535,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
       onSuccess: () => {
         setRefusal(null);
         invalidatePreview();
-        void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportStatusQueryKey(pluginId) });
+        void queryClient.invalidateQueries({ queryKey: getAdminPluginServiceGetHistoryImportStatusQueryKey(pluginId, sourceId) });
         toast.success(t(`${K}.discarded`));
       },
       onError: (err: Error) => toast.error(apiErrorMessage(err, t, t(`${K}.discardFailed`))),
@@ -599,7 +608,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
       return next;
     });
 
-  const runSimulate = () => simulate.mutate({ pluginId, data: {} });
+  const runSimulate = () => simulate.mutate({ pluginId, sourceId, data: {} });
   const simulateDisabled = !!simulateLock.disabled || !!simulateBlocked || busy;
   const readyPreview = preview?.ready && !busy ? preview : undefined;
   const previewUsers = readyPreview?.users ?? [];
@@ -608,8 +617,6 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
 
   return (
     <div className="flex flex-col gap-4" data-testid="plugin-history-import">
-      <p className="text-xs text-[var(--text-muted)]">{t(`${K}.description`)}</p>
-      <ScopeBox />
 
       <section className="flex flex-col gap-3" aria-label={t(`${K}.mappingTitle`)}>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -737,7 +744,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
           )}
           <Button
             variant="secondary"
-            onClick={() => save.mutate({ pluginId, data: { entries } })}
+            onClick={() => save.mutate({ pluginId, sourceId, data: { entries } })}
             loading={save.isPending}
             data-testid="history-save"
             {...saveLock}
@@ -803,7 +810,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
               )}
               <Button
                 variant="ghost"
-                onClick={() => discard.mutate({ pluginId })}
+                onClick={() => discard.mutate({ pluginId, sourceId })}
                 loading={discard.isPending}
                 data-testid="history-discard"
                 {...discardLock}
@@ -814,6 +821,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
                 onClick={() =>
                   apply.mutate({
                     pluginId,
+                    sourceId,
                     data: {
                       previewId: readyPreview.previewId ?? "",
                       excludedSourceUserIds: [...excluded].sort(),

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"math/big"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/eveyproject/evey/internal/pkg/ssrf"
 )
 
+// memLanRepo keys its rows by "plugin/source".
 type memLanRepo struct {
 	mu   sync.Mutex
 	rows map[string]plugin.LanDestination
@@ -27,10 +29,23 @@ type memLanRepo struct {
 
 func newMemLanRepo() *memLanRepo { return &memLanRepo{rows: map[string]plugin.LanDestination{}} }
 
-func (r *memLanRepo) Get(_ context.Context, id string) (*plugin.LanDestination, error) {
+func (r *memLanRepo) List(_ context.Context, pluginID string) ([]*plugin.LanDestination, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d, ok := r.rows[id]
+	var out []*plugin.LanDestination
+	for _, d := range r.rows {
+		if d.PluginID == pluginID {
+			out = append(out, &d)
+		}
+	}
+	slices.SortFunc(out, func(a, b *plugin.LanDestination) int { return strings.Compare(a.SourceID, b.SourceID) })
+	return out, nil
+}
+
+func (r *memLanRepo) Get(_ context.Context, pluginID, sourceID string) (*plugin.LanDestination, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d, ok := r.rows[pluginID+"/"+sourceID]
 	if !ok {
 		return nil, shared.ErrNotFound
 	}
@@ -40,16 +55,30 @@ func (r *memLanRepo) Get(_ context.Context, id string) (*plugin.LanDestination, 
 func (r *memLanRepo) Upsert(_ context.Context, d *plugin.LanDestination) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.rows[d.PluginID] = *d
+	r.rows[d.PluginID+"/"+d.SourceID] = *d
 	return nil
 }
 
-func (r *memLanRepo) Delete(_ context.Context, id string) (bool, error) {
+func (r *memLanRepo) Delete(_ context.Context, pluginID, sourceID string) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	_, ok := r.rows[id]
-	delete(r.rows, id)
+	_, ok := r.rows[pluginID+"/"+sourceID]
+	delete(r.rows, pluginID+"/"+sourceID)
 	return ok, nil
+}
+
+// one is the plugin's only source; the zero value when it has none.
+func (r *memLanRepo) one(pluginID string) plugin.LanDestination {
+	all, _ := r.List(context.Background(), pluginID)
+	if len(all) != 1 {
+		return plugin.LanDestination{}
+	}
+	return *all[0]
+}
+
+func (r *memLanRepo) has(pluginID string) bool {
+	all, _ := r.List(context.Background(), pluginID)
+	return len(all) > 0
 }
 
 type mapPlugins map[string]*plugin.Plugin
@@ -125,9 +154,25 @@ func newLanFixture(t *testing.T, perms ...string) *lanFixture {
 	return f
 }
 
+// set is Set on the plugin's single source: it names the existing source,
+// if any (a change), and gives a new one a label.
+func (f *lanFixture) set(in LanSetInput) (*LanSetResult, error) {
+	if in.SourceID == "" {
+		if d := f.repo.one(in.PluginID); d.SourceID != "" {
+			in.SourceID = d.SourceID
+		} else if in.Revoke {
+			in.SourceID = "src-none"
+		}
+	}
+	if in.Label == "" && in.SourceID == "" {
+		in.Label = "Media"
+	}
+	return f.svc.Set(context.Background(), in)
+}
+
 func (f *lanFixture) grantHTTPS(t *testing.T, secret string) {
 	t.Helper()
-	_, err := f.svc.Set(context.Background(), LanSetInput{
+	_, err := f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", InjectMode: "header", InjectName: "X-Api-Key",
 		Secret: secret, ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert), ActorID: "u1",
 	})
@@ -138,7 +183,7 @@ func (f *lanFixture) grantHTTPS(t *testing.T, secret string) {
 
 func TestLanSet_RefusedWithoutPermission(t *testing.T) {
 	f := newLanFixture(t, "network")
-	_, err := f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"})
+	_, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"})
 	if !errors.Is(err, ErrLanPermissionMissing) {
 		t.Fatalf("want ErrLanPermissionMissing, got %v", err)
 	}
@@ -153,7 +198,7 @@ func TestLanSet_RefusedWithoutPermission(t *testing.T) {
 func TestLanSet_GrantStoresPinnedDestination(t *testing.T) {
 	f := newLanFixture(t)
 	f.grantHTTPS(t, "key-123456")
-	d := f.repo.rows["plg-1"]
+	d := f.repo.one("plg-1")
 	if d.PinnedIP != "192.168.1.20" || d.Port != 8920 || d.Scheme != "https" || d.CertSHA256 != ssrf.SPKISHA256(f.cert) || d.Secret != "key-123456" || d.GrantedBy != "u1" {
 		t.Fatalf("stored %+v", d)
 	}
@@ -161,11 +206,11 @@ func TestLanSet_GrantStoresPinnedDestination(t *testing.T) {
 
 func TestLanSet_IPChangedSinceConfirmation(t *testing.T) {
 	f := newLanFixture(t)
-	_, err := f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.99"})
+	_, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.99"})
 	if !errors.Is(err, ErrLanIPChanged) {
 		t.Fatalf("want ErrLanIPChanged, got %v", err)
 	}
-	_, err = f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096"})
+	_, err = f.set(LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096"})
 	if !errors.Is(err, ErrLanIPChanged) {
 		t.Fatalf("empty confirmation: want ErrLanIPChanged, got %v", err)
 	}
@@ -173,14 +218,14 @@ func TestLanSet_IPChangedSinceConfirmation(t *testing.T) {
 
 func TestLanSet_FingerprintDifferentFromConfirmed(t *testing.T) {
 	f := newLanFixture(t)
-	_, err := f.svc.Set(context.Background(), LanSetInput{
+	_, err := f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", ConfirmedIP: "192.168.1.20",
 		ConfirmedCertSHA256: strings.Repeat("ab", 32),
 	})
 	if !errors.Is(err, ErrLanCertChanged) {
 		t.Fatalf("want ErrLanCertChanged, got %v", err)
 	}
-	_, err = f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "https://media.lan:8920", ConfirmedIP: "192.168.1.20"})
+	_, err = f.set(LanSetInput{PluginID: "plg-1", URL: "https://media.lan:8920", ConfirmedIP: "192.168.1.20"})
 	if !errors.Is(err, ErrLanCertChanged) {
 		t.Fatalf("empty fingerprint: want ErrLanCertChanged, got %v", err)
 	}
@@ -191,19 +236,19 @@ func TestLanSet_SecretKeptOnlyForTheSameEndpoint(t *testing.T) {
 	f.grantHTTPS(t, "key-123456")
 
 	// Same endpoint, empty secret, another header name: the key stays.
-	_, err := f.svc.Set(context.Background(), LanSetInput{
+	_, err := f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", InjectMode: "query", InjectName: "ApiKey",
 		ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	})
 	if err != nil {
 		t.Fatalf("same endpoint: %v", err)
 	}
-	if got := f.repo.rows["plg-1"].Secret; got != "key-123456" {
+	if got := f.repo.one("plg-1").Secret; got != "key-123456" {
 		t.Fatalf("secret = %q, want kept", got)
 	}
 
 	// Another port: the stored key is dropped, so a mode needing it fails.
-	_, err = f.svc.Set(context.Background(), LanSetInput{
+	_, err = f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8921", InjectMode: "header", InjectName: "X-Api-Key",
 		ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	})
@@ -212,7 +257,7 @@ func TestLanSet_SecretKeptOnlyForTheSameEndpoint(t *testing.T) {
 	}
 	// Another address with no key needed: stored without the old key.
 	f.answers["media.lan"] = []net.IP{net.ParseIP("192.168.1.30")}
-	res, err := f.svc.Set(context.Background(), LanSetInput{
+	res, err := f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", ConfirmedIP: "192.168.1.30", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	})
 	if err != nil {
@@ -221,7 +266,7 @@ func TestLanSet_SecretKeptOnlyForTheSameEndpoint(t *testing.T) {
 	if res.Action != LanActionChange {
 		t.Fatalf("action = %q", res.Action)
 	}
-	if got := f.repo.rows["plg-1"].Secret; got != "" {
+	if got := f.repo.one("plg-1").Secret; got != "" {
 		t.Fatalf("secret survived a destination change: %q", got)
 	}
 }
@@ -229,18 +274,18 @@ func TestLanSet_SecretKeptOnlyForTheSameEndpoint(t *testing.T) {
 func TestLanSet_Revoke(t *testing.T) {
 	f := newLanFixture(t)
 	f.grantHTTPS(t, "key-123456")
-	res, err := f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", Revoke: true})
+	res, err := f.set(LanSetInput{PluginID: "plg-1", Revoke: true})
 	if err != nil || res.Action != LanActionRevoke || res.Previous == nil {
 		t.Fatalf("revoke: %+v %v", res, err)
 	}
-	if _, ok := f.repo.rows["plg-1"]; ok {
+	if f.repo.has("plg-1") {
 		t.Fatal("row survived the revoke")
 	}
-	res, err = f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", Revoke: true})
+	res, err = f.set(LanSetInput{PluginID: "plg-1", Revoke: true})
 	if err != nil || res.Action != "" {
 		t.Fatalf("second revoke: %+v %v", res, err)
 	}
-	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1"); !errors.Is(err, ErrLanNotGranted) {
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); !errors.Is(err, ErrLanNotGranted) {
 		t.Fatalf("fetch after revoke: %v", err)
 	}
 }
@@ -277,7 +322,7 @@ func TestLanSet_Validations(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.in.PluginID = "plg-1"
-			if _, err := f.svc.Set(context.Background(), tc.in); !errors.Is(err, tc.want) {
+			if _, err := f.set(tc.in); !errors.Is(err, tc.want) {
 				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})
@@ -289,17 +334,17 @@ func TestLanSet_Validations(t *testing.T) {
 
 func TestLanSet_TemplateStoredAndHandedToTheBroker(t *testing.T) {
 	f := newLanFixture(t)
-	_, err := f.svc.Set(context.Background(), LanSetInput{
+	_, err := f.set(LanSetInput{
 		PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20",
 		InjectMode: "header", InjectName: "Authorization", InjectTemplate: `MediaBrowser Token="{key}"`, Secret: "key-123456",
 	})
 	if err != nil {
 		t.Fatalf("grant: %v", err)
 	}
-	if d := f.repo.rows["plg-1"]; d.InjectTemplate != `MediaBrowser Token="{key}"` {
+	if d := f.repo.one("plg-1"); d.InjectTemplate != `MediaBrowser Token="{key}"` {
 		t.Fatalf("stored %+v", d)
 	}
-	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1")
+	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1", "")
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -307,24 +352,24 @@ func TestLanSet_TemplateStoredAndHandedToTheBroker(t *testing.T) {
 		t.Fatalf("injected %q", got)
 	}
 	// No template: the bare key.
-	if _, err := f.svc.Set(context.Background(), LanSetInput{
+	if _, err := f.set(LanSetInput{
 		PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20",
 		InjectMode: "query", InjectName: "X-Plex-Token",
 	}); err != nil {
 		t.Fatalf("change: %v", err)
 	}
-	if d := f.repo.rows["plg-1"]; d.InjectTemplate != plugin.LanInjectKeyPlaceholder || d.Secret != "key-123456" {
+	if d := f.repo.one("plg-1"); d.InjectTemplate != plugin.LanInjectKeyPlaceholder || d.Secret != "key-123456" {
 		t.Fatalf("stored %+v", d)
 	}
 }
 
 func TestLanSet_PlainHTTPNeedsNoCertificate(t *testing.T) {
 	f := newLanFixture(t)
-	res, err := f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"})
+	res, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"})
 	if err != nil || res.Action != LanActionGrant {
 		t.Fatalf("grant: %+v %v", res, err)
 	}
-	if d := f.repo.rows["plg-1"]; d.CertSHA256 != "" || d.InjectMode != plugin.LanInjectNone {
+	if d := f.repo.one("plg-1"); d.CertSHA256 != "" || d.InjectMode != plugin.LanInjectNone {
 		t.Fatalf("stored %+v", d)
 	}
 	p, err := f.svc.Probe(context.Background(), "plg-1", "http://media.lan:8096")
@@ -355,10 +400,10 @@ func TestLan_DockerEmbeddedDNSIsDynamic(t *testing.T) {
 	if err != nil || !p.Dynamic {
 		t.Fatalf("probe: %+v %v", p, err)
 	}
-	if _, err := f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "http://jellyfin:8096"}); err != nil {
+	if _, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://jellyfin:8096"}); err != nil {
 		t.Fatalf("set: %v", err)
 	}
-	d := f.repo.rows["plg-1"]
+	d := f.repo.one("plg-1")
 	if !d.DynamicDNS || d.PinnedIP != "" {
 		t.Fatalf("stored %+v", d)
 	}
@@ -368,21 +413,21 @@ func TestLan_DockerEmbeddedDNSIsDynamic(t *testing.T) {
 	}
 	// The container answering moves: still reachable, no address_changed.
 	f.answers["jellyfin"] = []net.IP{net.ParseIP("172.20.0.9")}
-	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1"); err != nil {
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); err != nil {
 		t.Fatalf("dynamic fetch: %v", err)
 	}
 }
 
 func TestLan_AddressChangedAfterGrant(t *testing.T) {
 	f := newLanFixture(t)
-	if _, err := f.svc.Set(context.Background(), LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"}); err != nil {
+	if _, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1"); err != nil {
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); err != nil {
 		t.Fatalf("fetch before move: %v", err)
 	}
 	f.answers["media.lan"] = []net.IP{net.ParseIP("192.168.1.50")}
-	v, err := f.svc.Get(context.Background(), "plg-1")
+	v, err := f.svc.Get(context.Background(), "plg-1", f.repo.one("plg-1").SourceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -390,13 +435,13 @@ func TestLan_AddressChangedAfterGrant(t *testing.T) {
 		t.Fatalf("view %+v", v)
 	}
 	// Get refreshed the cache, so the broker sees the move at once.
-	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1"); !errors.Is(err, ErrLanAddressChanged) {
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); !errors.Is(err, ErrLanAddressChanged) {
 		t.Fatalf("fetch after move: %v", err)
 	}
 	// A name that stops resolving fails closed too.
 	delete(f.answers, "media.lan")
 	f.svc.cache = map[string]lanCacheEntry{}
-	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1"); !errors.Is(err, ErrLanAddressChanged) {
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); !errors.Is(err, ErrLanAddressChanged) {
 		t.Fatalf("fetch with no answer: %v", err)
 	}
 }
@@ -412,7 +457,7 @@ func TestLan_RevokeOnPermissionChange(t *testing.T) {
 	if removed, err := f.svc.RevokeOnPermissionChange(ctx, "plg-1", same, append(same, "media.files"), "update to 1.1.0"); err != nil || !removed {
 		t.Fatalf("added permission: removed=%v err=%v", removed, err)
 	}
-	if _, ok := f.repo.rows["plg-1"]; ok {
+	if f.repo.has("plg-1") {
 		t.Fatal("grant survived a permission change")
 	}
 	if len(f.revoked) != 1 || !strings.Contains(f.revoked[0], "update to 1.1.0") {

@@ -1,5 +1,5 @@
 ---
-source_sha: d4b8f0e844a3e0fa2b4747c91eca57f5dffe2e84c699f5e867f0c186d7ecf027
+source_sha: 93db4f6bc1fc188522f6abf4c4f92e4481c12a9f3bd411a192e924f9e132e28d
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -173,8 +173,8 @@ und stehen hier, damit ein Stub Sie nicht in die Irre führt.
 | `EmitEvent(event_type, payload_json)` | keine | Auf dem Ereignisbus des Servers als `plugin.event.<event_type>` veröffentlicht, wo Webhooks es abonnieren können. `payload_json` ist ein JSON-Objekt; alles andere antwortet `INVALID_ARGUMENT`. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` oder `media.read` | Der vollständige Datensatz des Mediums, mit `file_path`, `provider_ids` und `genres`. |
 | `Fetch(url, method, headers)` | `network` | Die einzige Verbindung aus der Sandbox nach außen: `http` oder `https`, `GET` oder `HEAD`, ein Host aus `external_fetch`, private Adressen nach der Auflösung und bei Weiterleitungen abgelehnt. Der Inhalt ist auf 8 MiB begrenzt (`truncated` zeigt es an), die ganze Anfrage auf 20 Sekunden. Der Server hängt keine eigenen Zugangsdaten an. |
-| `FetchLan(path, method, headers)` | `network.lan` | Der eine Server aus dem Netzwerk des Administrators, für den der Administrator diesem Plugin Zugriff erteilt hat. Das Plugin gibt einen Pfad mit seiner Query an (`/Users?limit=50`); der Server baut die URL aus der Freigabe und fügt den API-Schlüssel hinzu, den das Plugin nie sieht. `GET` oder `HEAD`; ein 3xx wird unverändert zurückgegeben und nie verfolgt. Dieselben Grenzen wie bei `Fetch`. Ohne Freigabe antwortet der Aufruf mit `FAILED_PRECONDITION` ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
-| `ImportWatchHistory(records, playlists)` | `history.import` | Übergibt dem Server bis zu 500 Verlaufseinträge und 50 Playlists, die von einem anderen Medienserver gelesen wurden, nur solange ein vom Administrator gestarteter Import für dieses Plugin läuft ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | Ein Server aus dem Netzwerk des Administrators, für den der Administrator diesem Plugin Zugriff erteilt hat, eine *Quelle*. Ein Plugin kann mehrere haben; `source_id` benennt eine, so wie die Payloads von `history.users` und `history.export` sie angeben. Eine leere `source_id` funktioniert nur, wenn das Plugin genau eine Quelle hat; bei keiner oder mehreren antwortet der Aufruf mit `FAILED_PRECONDITION` („several sources: say which one“), ebenso bei einer unbekannten `source_id`. Das Plugin gibt einen Pfad mit seiner Query an (`/Users?limit=50`); der Server baut die URL aus der Freigabe dieser Quelle und fügt ihren API-Schlüssel hinzu, den das Plugin nie sieht. `GET` oder `HEAD`; ein 3xx wird unverändert zurückgegeben und nie verfolgt. Dieselben Grenzen wie bei `Fetch` ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
+| `ImportWatchHistory(records, playlists, source_id)` | `history.import` | Übergibt dem Server bis zu 500 Verlaufseinträge und 50 Playlists, die von einem anderen Medienserver gelesen wurden, nur solange ein vom Administrator gestarteter Import für dieses Plugin und für die Quelle läuft, die `source_id` benennt ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). |
 | `GetMediaStreams(id)` | `api.library` oder `media.read` | Die Video-, Audio- und Untertitelströme eines Mediums wie geprüft (ohne Anhänge), jedes Feld von `MediaStream` gefüllt, `bitrate_bps` und das veraltete `bitrate` beide gesetzt. Gleiche Zugriffsregel wie `GetMediaItem`; eine unbekannte ID antwortet `NOT_FOUND`. |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` oder `media.read` | *Nicht bedient.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` oder `media.write`, und die Capability `metadata.provider` | Liefert Ihren Text für einen Film oder eine Serie unaufgefordert, so wie es eine [Metadatenantwort](#metadata-requests) täte. `fields` enthält `locale` (Pflicht) und beliebige von `title`, `overview`, `tagline`; der Text ersetzt, was Sie für diese Sprache geliefert haben, und ein `fields` nur mit `locale` entfernt ihn. `provider_ids` wird abgelehnt: TMDB identifiziert das Element. Was ein Plugin speichert, ist begrenzt: 16 Sprachen pro Element, 200 000 Texte und 128 MiB insgesamt. Darüber hinaus antwortet der Aufruf mit `RESOURCE_EXHAUSTED`; einen bereits gelieferten Text zu ersetzen oder zu entfernen, bleibt möglich. |
@@ -230,18 +230,26 @@ Ein Plugin mit der Berechtigung `history.import` liest, was die Benutzer eines
 anderen Medienservers gesehen haben, und übergibt es Evey, das die Medien und
 die Profile selbst findet. In der Praxis liest es diesen Server über
 [`FetchLan`](security-model.md#lan-destination-rules), also gibt es auch
-`network.lan` an. Der Administrator steuert den Import: Er ordnet jeden
-Quellbenutzer einem Evey-Benutzer und -Profil zu, simuliert den Import, prüft,
+`network.lan` an. Das Plugin kann mehrere Quellen haben (freigegebene Server,
+jeder mit eigener Adresse, eigenem Schlüssel, eigener Bezeichnung und eigenem
+Servertyp), und alles am Import gilt pro Quelle: die Zuordnung, die
+Simulation, das Anwenden und der Bericht. Der Administrator steuert den Import
+jeder Quelle: Er ordnet jeden ihrer Benutzer einem Evey-Benutzer und -Profil
+zu, simuliert den Import, prüft,
 was er ändern würde, und wendet ihn dann an
 ([Wiedergabeverlauf importieren](../plugins.md#import-watch-history-from-jellyfin-or-plex)).
 Das Plugin wirkt nur an der Simulation mit; das Anwenden schreibt, was die
 Simulation gezeigt hat, ohne das Plugin erneut zu fragen.
-Das Plugin erhält zwei `OnEvent`:
+Das Plugin erhält zwei `OnEvent`. Beide Payloads tragen `source_id`, die zu
+lesende Quelle, die an jeden Aufruf von `FetchLan` und `ImportWatchHistory`
+weiterzugeben ist, und `server_kind`, was der Administrator über den Server
+gesagt hat (`jellyfin`, `plex`), leer, wenn er es dem Plugin überlassen hat,
+es herauszufinden:
 
 | Ereignis | `payload_json` | Antwort (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `history_users`: `users`, eine Liste von `HistoryUser` (siehe unten), die Benutzer des Quellservers, innerhalb von 60 Sekunden. Bei einem Fehler `error` mit einem Satz, den der Administrator liest. |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Einmal pro zugeordnetem Quellbenutzer gesendet, einer nach dem anderen; der Server wartet bis zu 30 Minuten auf jede Antwort. Lesen Sie den Verlauf dieses Benutzers Seite für Seite aus der Quelle und rufen Sie für jeden Stapel `ImportWatchHistory` auf; antworten Sie dann `history_export` mit `sent`, der Zahl der übergebenen Einträge, und `error`, wenn der Export vorzeitig abgebrochen ist. |
+| `history.users` | `{"source_id": "...", "server_kind": "..."}` | `history_users`: `users`, eine Liste von `HistoryUser` (siehe unten), die Benutzer des Quellservers, innerhalb von 60 Sekunden. Bei einem Fehler `error` mit einem Satz, den der Administrator liest. |
+| `history.export` | `{"source_id": "...", "server_kind": "...", "source_user_id": "...", "source_user_name": "..."}` | Einmal pro zugeordnetem Quellbenutzer gesendet, einer nach dem anderen; der Server wartet bis zu 30 Minuten auf jede Antwort. Lesen Sie den Verlauf dieses Benutzers Seite für Seite aus der Quelle und rufen Sie für jeden Stapel `ImportWatchHistory` auf; antworten Sie dann `history_export` mit `sent`, der Zahl der übergebenen Einträge, und `error`, wenn der Export vorzeitig abgebrochen ist. |
 
 Ein `HistoryUser` enthält, was der Administrator braucht, um den Benutzer zuzuordnen:
 
@@ -261,8 +269,11 @@ er in der Vorschau zeigt; ein Fehler dabei lässt sie nur weg.
 
 `ImportWatchHistory` wird nur zwischen dem Start einer Simulation und ihrem
 Ende angenommen, also in der Zeit, in der der Server auf die Antworten zu
-`history.export` wartet. Es schreibt nichts: Die Einträge ergeben die Vorschau
-der Simulation. Außerhalb dieses Fensters antwortet er mit
+`history.export` wartet, und nur mit der `source_id` dieser Simulation. Pro
+Plugin läuft immer nur eine Simulation, gleich welche Quelle; die Vorschauen
+zweier Quellen eines Plugins können nebeneinander auf den Administrator
+warten. Es schreibt nichts: Die Einträge ergeben die Vorschau
+der Simulation. Außerhalb dieses Fensters oder für eine andere Quelle antwortet er mit
 `FAILED_PRECONDITION`, und auf einen Stapel von mehr als 500 Einträgen, mehr
 als 50 Playlists oder eine Playlist mit mehr als 2000 Elementen mit
 `INVALID_ARGUMENT`. Seine Antwort zählt die Einträge des Stapels:

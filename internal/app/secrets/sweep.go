@@ -25,10 +25,12 @@ const (
 
 // Unreadable is one stored secret the server cannot decrypt.
 type Unreadable struct {
-	Kind  string
-	Ref   string // config key, plugin id or webhook id
-	Field string // plugin config field, "secret" or "header:<name>" of a webhook
-	Label string // plugin or webhook name
+	Kind string
+	Ref  string // config key, plugin id or webhook id
+	// Field is the plugin config field, the LAN source id, or "secret" or
+	// "header:<name>" of a webhook.
+	Field string
+	Label string // plugin or webhook name; for a LAN source "<plugin> - <source label>"
 }
 
 // SweepReport is what one pass did.
@@ -50,8 +52,8 @@ type (
 		UpdateConfig(ctx context.Context, id string, config map[string]any) error
 	}
 	LanStore interface {
-		ListSecrets(ctx context.Context) (map[string]string, error)
-		SetSecret(ctx context.Context, pluginID, secret string) error
+		ListSecrets(ctx context.Context) ([]plugin.LanStoredSecret, error)
+		SetSecret(ctx context.Context, pluginID, sourceID, secret string) error
 	}
 	WebhookStore interface {
 		List(ctx context.Context) ([]*webhook.Config, error)
@@ -235,21 +237,26 @@ func (w *Sweeper) sweepLan(ctx context.Context, write bool, rep *SweepReport) er
 	if err != nil {
 		return fmt.Errorf("lan destinations: %w", err)
 	}
-	ids := make([]string, 0, len(secrets))
-	for id := range secrets {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
 	labels := w.pluginNames(ctx)
-	for _, id := range ids {
-		s := slot{where: Unreadable{Kind: KindPluginLan, Ref: id, Label: labels[id]}, aad: secretbox.PluginLanAAD(id), value: secrets[id]}
+	for _, ls := range secrets {
+		label := labels[ls.PluginID]
+		switch {
+		case label == "":
+			label = ls.Label
+		case ls.Label != "":
+			label += " - " + ls.Label
+		}
+		s := slot{
+			where: Unreadable{Kind: KindPluginLan, Ref: ls.PluginID, Field: ls.SourceID, Label: label},
+			aad:   secretbox.PluginLanAAD(ls.PluginID, ls.SourceID), value: ls.Secret,
+		}
 		next, change, derr := w.decide(s, rep)
 		if derr != nil {
 			return derr
 		}
 		if change && write {
-			if err := w.lan.SetSecret(ctx, id, next); err != nil {
-				return fmt.Errorf("lan destination %s: %w", id, err)
+			if err := w.lan.SetSecret(ctx, ls.PluginID, ls.SourceID, next); err != nil {
+				return fmt.Errorf("lan destination %s/%s: %w", ls.PluginID, ls.SourceID, err)
 			}
 		}
 	}

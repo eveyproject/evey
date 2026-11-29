@@ -20,15 +20,22 @@ import (
 // fakeIngester is a run of one plugin, or none.
 type fakeIngester struct {
 	running string
-	got     []historyimport.Record
-	gotPl   []historyimport.Playlist
-	gotFrom string
+	// source, when set, is the running source; another one is refused.
+	source    string
+	got       []historyimport.Record
+	gotPl     []historyimport.Playlist
+	gotFrom   string
+	gotSource string
 }
 
-func (f *fakeIngester) IngestBatch(_ context.Context, pluginID string, records []historyimport.Record, playlists []historyimport.Playlist) (historyimport.Counts, error) {
+func (f *fakeIngester) IngestBatch(_ context.Context, pluginID, sourceID string, records []historyimport.Record, playlists []historyimport.Playlist) (historyimport.Counts, error) {
 	if pluginID != f.running {
 		return historyimport.Counts{}, historyimport.ErrNoImportRunning
 	}
+	if f.source != "" && sourceID != f.source {
+		return historyimport.Counts{}, historyimport.ErrSourceMismatch
+	}
+	f.gotSource = sourceID
 	for _, r := range records {
 		if r.Kind != historyimport.KindMovie && r.Kind != historyimport.KindEpisode {
 			return historyimport.Counts{}, fmt.Errorf("%w: %q", historyimport.ErrUnknownKind, r.Kind)
@@ -200,4 +207,20 @@ func TestHostServiceCannotWriteTheHistoryMapping(t *testing.T) {
 	}
 	m := methods.ByName("ImportWatchHistory")
 	walk(m.Input(), map[protoreflect.FullName]bool{})
+}
+
+func TestImportWatchHistory_CarriesTheSourceAndRefusesAnother(t *testing.T) {
+	ing := &fakeIngester{running: "plg-1", source: "src-living"}
+	h := newTestHostServer().WithHistoryImport(ing)
+	_, err := h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{
+		SourceId: "src-home", Records: []*pluginv1.WatchRecord{{Kind: "movie"}},
+	})
+	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
+	assert.Contains(t, err.Error(), "source_id")
+	assert.Nil(t, ing.got)
+	_, err = h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{
+		SourceId: "src-living", Records: []*pluginv1.WatchRecord{{Kind: "movie"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "src-living", ing.gotSource)
 }

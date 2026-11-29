@@ -1,21 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
-import { useAdminPluginServiceGetPluginLanDestination } from "@evey/api";
+import { useAdminPluginServiceListPluginLanDestinations } from "@evey/api";
 
 /**
  * The plugin card's short summary of what Evey draws on the plugin's own page
- * (LAN server, history import), with the link to it. The panels themselves
- * live on that page only.
+ * (its LAN servers, history import), with the link to it. The panels
+ * themselves live on that page only.
  */
 export function PluginPageLink({ pluginId, lan, historyImport }: { pluginId: string; lan: boolean; historyImport: boolean }) {
   const { t } = useTranslation();
-  const { data: dest } = useAdminPluginServiceGetPluginLanDestination(pluginId, { query: { enabled: lan } });
+  const { data } = useAdminPluginServiceListPluginLanDestinations(pluginId, { query: { enabled: lan } });
   let lanState = "";
-  if (lan && dest) {
-    if (!dest.granted) lanState = t("admin.plugin.page.lanNotSet");
-    else if (dest.addressChanged || dest.secretNeedsReentry) lanState = t("admin.plugin.page.lanNeedsAttention");
-    else lanState = `${dest.scheme}://${dest.host}:${dest.port}`;
+  if (lan && data) {
+    const sources = (data.destinations ?? []).filter((d) => d.sourceId);
+    if (sources.length === 0) lanState = t("admin.plugin.page.lanNotSet");
+    else if (sources.some((d) => d.addressChanged || d.secretNeedsReentry)) {
+      lanState = `${t("admin.plugin.page.lanServers", { count: sources.length })} - ${t("admin.plugin.page.lanNeedsAttention")}`;
+    } else lanState = t("admin.plugin.page.lanServers", { count: sources.length });
   }
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] px-3 py-2 text-xs" data-testid="plugin-page-summary">

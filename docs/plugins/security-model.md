@@ -41,7 +41,7 @@ Whatever the manifest declares:
 - the plugin sees its own directory, not the server's data;
 - it has no direct network access: a plugin with the `network` permission
   reaches the hosts of its `external_fetch` list through the host's `Fetch`
-  call, and nothing else; with `network.lan`, it also reaches the one server
+  call, and nothing else; with `network.lan`, it also reaches the servers
   of the administrator's network the administrator granted to it, through
   `FetchLan`;
 - without `subprocess`, it cannot start child processes (threads work);
@@ -62,7 +62,7 @@ install. Receiving webhooks (`webhook.receiver`) and providing metadata
 | Permission | What it grants |
 |---|---|
 | `network` | The backend may call `Fetch`. Must be combined with a non-empty `external_fetch` list; refused at install without it. The process itself still has no socket. |
-| `network.lan` | The backend may call `FetchLan`, toward one server of the administrator's network that the administrator grants after the install. The manifest names no host. Without a grant every call is refused. See [LAN destination rules](#lan-destination-rules). |
+| `network.lan` | The backend may call `FetchLan`, toward the servers of the administrator's network that the administrator grants after the install, each one a source with its own address and key. The manifest names no host. Without a grant every call is refused. See [LAN destination rules](#lan-destination-rules). |
 | `history.import` | The backend may call `ImportWatchHistory` and receives the `history.users` and `history.export` events, only while the administrator prepares or runs an import for this plugin. See [Watch history import](api-reference.md#watch-history-import). |
 | `subprocess` | The backend may spawn child processes. Without it, the launcher's kernel filter refuses `fork`, `vfork` and `clone` without `CLONE_THREAD`, and the seccomp shim refuses `execve` for interpreted plugins. Threads keep working either way. The administrator sees a dedicated warning. |
 | `native-binary` | The package may ship `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, embedded archives or native code the analysis cannot read. The administrator sees and must accept opaque code. Required for a `go` plugin. |
@@ -112,14 +112,18 @@ The same host list is the `connect-src` of the plugin's frame, prefixed with
 
 ## LAN destination rules
 
-`network.lan` lets a plugin reach **one** server of the administrator's
-network, such as a Jellyfin or a Plex on `192.168.1.10`. The manifest names
-no host: the administrator types the server's address on the plugin's card
+`network.lan` lets a plugin reach servers of the administrator's network,
+such as a Jellyfin or a Plex on `192.168.1.10`. Each granted server is a
+*source* of the plugin, with its own id, label, address, key and server kind;
+a plugin holds 16 at most. The manifest names
+no host: the administrator types each server's address on the plugin's page
 after the install, sees what it resolves to and, over HTTPS, the fingerprint
 of its certificate's public key, and confirms both
 ([Give a plugin access to a server of your network](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)).
 Only that confirmation writes the grant; the plugin can neither read nor
-change it.
+change it. The plugin names the source of each request by its `source_id`,
+which the host gives it in the `history.users` and `history.export` events;
+an empty one is accepted only when the plugin holds exactly one source.
 
 What the plugin gives, and what it never sees:
 
@@ -138,7 +142,8 @@ What the plugin gives, and what it never sees:
   query) and, when 8 characters or longer, out of the body.
 - The key is stored encrypted in the database (see
   [Secrets encrypted at rest](../backups.md#secrets-encrypted-at-rest)) and
-  decrypted only for the request it is added to. The master key file lives in
+  decrypted only for the request it is added to. It is bound to its plugin
+  and its source: a sealed key copied onto another source does not open. The master key file lives in
   the data folder's `keys` directory, which no plugin sandbox can read.
 - `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` and the header the server
   reads the client's address from are dropped from the plugin's headers, on
@@ -166,13 +171,16 @@ What the server enforces at each request:
 - Plain HTTP is accepted: the administrator is warned that the key and the
   data travel unencrypted.
 
-The grant is deleted when an update adds or removes a permission of the
-plugin, and the administrator grants it again. On a demo instance `FetchLan`
+Revoking a source deletes it with its key, the import mapping of its users
+and its last import report. Every source of the plugin is deleted when an
+update adds or removes a permission of the plugin, and the administrator
+grants them again. On a demo instance `FetchLan`
 is always refused.
 
 | Case | Code |
 |---|---|
-| No destination granted, or the grant was revoked | `FAILED_PRECONDITION` |
+| No destination granted, the grant was revoked, or `source_id` names none of the plugin's sources | `FAILED_PRECONDITION` |
+| `source_id` empty while the plugin holds several sources ("several sources: say which one") | `FAILED_PRECONDITION` |
 | The name no longer resolves to the address the administrator confirmed | `FAILED_PRECONDITION` |
 | The server's certificate no longer carries the pinned key | `FAILED_PRECONDITION` |
 | The plugin is disabled, the instance is a demo, or the address is one that is always refused | `PERMISSION_DENIED` |
@@ -232,8 +240,8 @@ server refuses by default every method that token does not name.
 3. The hash of the package is captured at preview and verified at apply: the
    ZIP that was analysed is the ZIP that gets installed.
 4. When the difference adds or removes a permission, the plugin's
-   [LAN destination](#lan-destination-rules), if any, is revoked at apply:
-   the administrator grants it again.
+   [LAN destinations](#lan-destination-rules), if any, are revoked at apply:
+   the administrator grants them again.
 5. The signing key is checked for continuity: an update signed by another
    key than the installed version, or no longer signed, is refused until the
    administrator accepts the new publisher. Under

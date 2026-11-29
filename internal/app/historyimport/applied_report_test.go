@@ -28,7 +28,7 @@ func TestApply_ReportKeepsWhatEachUserGot(t *testing.T) {
 		movieFor(alice, "104", true, 0, 1, old),
 		movieFor(bob, "105", false, 20*60_000, 0, old),
 	)
-	st, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "u2")
+	st, err := h.svc.Apply(ctx, testPlugin, testSource, pv.ID, nil, nil, "u2")
 	require.NoError(t, err)
 
 	rep := waitReport(t, h.store)
@@ -42,7 +42,7 @@ func TestApply_ReportKeepsWhatEachUserGot(t *testing.T) {
 	assert.Equal(t, "u2", rep.AppliedByName, "the applier's user name")
 	assert.Equal(t, rep.AppliedUsers, st.AppliedUsers, "the apply answers the stored report")
 
-	again, err := h.svc.Status(ctx, testPlugin)
+	again, err := h.svc.Status(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Equal(t, rep.AppliedUsers, again.AppliedUsers)
 	assert.Equal(t, 3, again.Written)
@@ -55,7 +55,7 @@ func TestApply_ReportExcludedUserIsNotListedAndAnUnknownApplierHasNoName(t *test
 		movieFor(alice, "101", true, 0, 1, testNow.Add(-time.Hour)),
 		movieFor(bob, "101", true, 0, 1, testNow.Add(-time.Hour)),
 	)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, []string{bob.SourceUserID}, nil, "gone")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, []string{bob.SourceUserID}, nil, "gone")
 	require.NoError(t, err)
 	rep := waitReport(t, h.store)
 	require.Len(t, rep.AppliedUsers, 1)
@@ -81,7 +81,7 @@ func TestApply_ReportCountsTheOptInWrites(t *testing.T) {
 			{SourceUserID: alice.SourceUserID, ID: "a", Name: "Night", Items: []Record{item("101")}},
 			{SourceUserID: alice.SourceUserID, ID: "b", Name: "sunday", Items: []Record{item("101"), item("102")}},
 		})
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Favorites: true, Ratings: true, Playlists: true}}, "u1")
 	require.NoError(t, err)
 	rep := waitReport(t, h.store)

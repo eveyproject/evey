@@ -86,7 +86,7 @@ func TestListSourceUsers_NormalizesAndSuggests(t *testing.T) {
 		{ID: "3", Name: "carol", SubtitleMode: strings.Repeat("x", 40)},
 		{ID: "4", Name: "dave"},
 	}
-	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin)
+	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	require.Len(t, users, 4)
 
@@ -204,7 +204,7 @@ func TestApply_WritesLanguagesOnlyForTheListedUsers(t *testing.T) {
 	pv := h.preview(t, []MappingEntry{alice, carol}, movieFor(alice, "101", true, 0, 1, testNow.Add(-1)))
 	require.True(t, pv.Users[1].LanguagesChange)
 
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, []string{alice.SourceUserID}, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, []string{alice.SourceUserID}, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, map[shared.ProfileID]Languages{"p1": {Audio: "fr", Subtitle: "en"}}, langs.writes, "carol not listed: her profile untouched")
 	assert.Equal(t, Languages{Audio: "fr", Subtitle: "en"}, langs.m["p1"])
@@ -214,7 +214,7 @@ func TestApply_WritesLanguagesOnlyForTheListedUsers(t *testing.T) {
 	// Not listed: nothing written.
 	h2, langs2 := languageHarness(t)
 	pv2 := h2.preview(t, []MappingEntry{alice})
-	_, err = h2.svc.Apply(context.Background(), testPlugin, pv2.ID, nil, nil, "admin")
+	_, err = h2.svc.Apply(context.Background(), testPlugin, testSource, pv2.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	assert.Empty(t, langs2.writes)
 	assert.Zero(t, langs2.locked)
@@ -228,7 +228,7 @@ func TestApply_LanguagesOfAUserWithoutAChangeAreRefused(t *testing.T) {
 		"no language change":    {listed: []string{bob.SourceUserID}},
 		"not a user of the run": {listed: []string{"src-nobody"}},
 	} {
-		_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, tc.excluded, tc.listed, "admin")
+		_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, tc.excluded, tc.listed, "admin")
 		var le *LanguagesError
 		require.ErrorAs(t, err, &le, name)
 		assert.Empty(t, langs.writes, name)
@@ -240,11 +240,11 @@ func TestApply_LanguagesChangedSinceThePreviewRefuseEverything(t *testing.T) {
 	h, langs := languageHarness(t)
 	pv := h.preview(t, []MappingEntry{alice}, movieFor(alice, "101", true, 0, 1, testNow.Add(-1)))
 	langs.beforeLock = func() { langs.set("p1", Languages{Audio: "it"}) }
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, []string{alice.SourceUserID}, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, []string{alice.SourceUserID}, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Empty(t, langs.writes)
 	assert.Zero(t, h.states.writes, "no watch row either")
-	rep, _ := h.store.GetReport(context.Background(), testPlugin)
+	rep, _ := h.store.GetReport(context.Background(), testPlugin, testSource)
 	assert.Nil(t, rep)
 }
 
@@ -253,7 +253,7 @@ func TestApply_TwoSourceUsersOnOneProfileWithOtherLanguagesAreRefused(t *testing
 	alt := MappingEntry{SourceUserID: "src-alt", SourceUserName: "Alt", UserID: "u1", ProfileID: "p1"}
 	h.asker.users = append(h.asker.users, plugin.HistoryUser{ID: alt.SourceUserID, Name: "Alt", AudioLanguage: "ita"})
 	pv := h.preview(t, []MappingEntry{alice, alt})
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, []string{alice.SourceUserID, alt.SourceUserID}, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, []string{alice.SourceUserID, alt.SourceUserID}, "admin")
 	var le *LanguagesError
 	require.ErrorAs(t, err, &le)
 	assert.Equal(t, alt.SourceUserID, le.SourceUserID)

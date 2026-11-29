@@ -1,5 +1,5 @@
 ---
-source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
+source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -229,30 +229,34 @@ external_fetch:
     管理员在更新时和**安全仪表板**里会看到主机列表，更新时新增的任何主机都必须经过批准。只写插件真正需要的主机，
     并在 README 里说明每个主机会收到什么。
 
-### 管理员网络中的一台服务器 { #one-server-of-the-administrators-network }
+### 管理员网络中的服务器 { #servers-of-the-administrators-network }
 
-`Fetch` 会拒绝私有地址，所以要与管理员自己网络中的服务器（一台 Jellyfin、一台 Plex、一台 NAS）通信的插件，
-要改为声明 `network.lan`。清单不指定任何主机：选哪台服务器由管理员决定，在安装之后于插件卡片上选择，
-同时填写 API 密钥及其发送方式。
+`Fetch` 会拒绝私有地址，所以要与管理员自己网络中的服务器（Jellyfin、Plex、NAS）通信的插件，
+要改为声明 `network.lan`。清单不指定任何主机：选哪些服务器由管理员决定，在安装之后于插件卡片上选择。
+每台服务器是一个*来源*（source）：一个标签、一个地址、一个 API 密钥及其发送方式，还可以有服务器类型
+（`jellyfin`、`plex`，或留空由插件自行判断）。管理员可以授予多个。
 
 ```yaml title="plugin.yaml"
 permissions:
   - network.lan
 ```
 
-之后，插件用一个路径调用 `FetchLan`，绝不用 URL；协议、主机、端口和密钥由服务器补上：
+之后，插件用一个路径和要读取的来源的 `source_id` 调用 `FetchLan`，绝不用 URL；协议、主机、端口和密钥由服务器补上。
+`history.users` 和 `history.export` 事件在负载中给出 `source_id`（以及 `server_kind`）。
+空的 `source_id` 只在插件恰好有一个来源时有效；有多个时，调用返回 `FAILED_PRECONDITION`
+（"several sources: say which one"）：
 
 ```js title="main.js（节选）"
-host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
   if (err && err.code === grpc.status.FAILED_PRECONDITION) {
     // 还没有授予任何服务器，或者它的地址变了：告诉管理员
   }
 });
 ```
 
-插件永远不会知道那台服务器在哪里，也不知道它的密钥是什么，所以无法把它们发到别处。请在 README 里说明插件需要哪种服务器、
+插件永远不会知道服务器在哪里，也不知道它的密钥是什么，所以无法把它们发到别处。请在 README 里说明插件需要哪种服务器、
 需要哪种密钥（API 密钥、令牌），以及它放在请求头还是查询参数里，好让管理员正确填写表单。在授予服务器之前，
-每次调用都返回 `FAILED_PRECONDITION`：请显示这个状态，而不要循环重试。规则、限制和错误码见
+每次调用都返回 `FAILED_PRECONDITION`：请显示这个状态，而不要循环重试。撤销一个来源后，主机会忘记它的导入映射和最近一次报告。规则、限制和错误码见
 [权限与插槽](security-model.md#lan-destination-rules)。
 
 ## 7. 给插件签名 { #7-sign-your-plugin }

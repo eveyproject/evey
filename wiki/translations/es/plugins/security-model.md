@@ -1,5 +1,5 @@
 ---
-source_sha: c97c9c566789e28085cc69d55d709d8dfde47d391dcf2c546fcba91e1709ddbe
+source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -49,7 +49,7 @@ Declare lo que declare el manifiesto:
 - no tiene acceso directo a la red: un plugin con el permiso `network` llega
   a los hosts de su lista `external_fetch` a través de la llamada `Fetch` del
   servidor, y a nada más; con `network.lan`, llega además, a través de
-  `FetchLan`, al único servidor de la red del administrador al que el
+  `FetchLan`, a los servidores de la red del administrador a los que el
   administrador le ha dado acceso;
 - sin `subprocess`, no puede lanzar procesos hijos (los hilos sí funcionan);
 - funciona con unos límites de recursos que el administrador puede ajustar:
@@ -71,7 +71,7 @@ metadatos (`metadata.provider`) son capacidades, que se declaran en
 | Permiso | Lo que concede |
 |---|---|
 | `network` | El backend puede llamar a `Fetch`. Tiene que ir con una lista `external_fetch` no vacía; sin ella, se rechaza la instalación. El proceso en sí sigue sin tener ningún socket. |
-| `network.lan` | El backend puede llamar a `FetchLan`, hacia un único servidor de la red del administrador al que el administrador da acceso después de la instalación. El manifiesto no nombra ningún host. Sin acceso concedido, se rechaza cada llamada. Ver [Reglas de destino LAN](#lan-destination-rules). |
+| `network.lan` | El backend puede llamar a `FetchLan`, hacia los servidores de la red del administrador a los que el administrador da acceso después de la instalación, cada uno una fuente con su propia dirección y su propia clave. El manifiesto no nombra ningún host. Sin acceso concedido, se rechaza cada llamada. Ver [Reglas de destino LAN](#lan-destination-rules). |
 | `history.import` | El backend puede llamar a `ImportWatchHistory` y recibe los eventos `history.users` e `history.export`, solo mientras el administrador prepara o ejecuta una importación para este plugin. Ver [Importación del historial de visionado](api-reference.md#watch-history-import). |
 | `subprocess` | El backend puede lanzar procesos hijos. Sin él, el filtro del núcleo del lanzador rechaza `fork`, `vfork` y `clone` sin `CLONE_THREAD`, y la capa seccomp rechaza `execve` en los plugins interpretados. Los hilos siguen funcionando en ambos casos. El administrador ve un aviso específico. |
 | `native-binary` | El paquete puede incluir `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, archivos comprimidos incrustados o código nativo que el análisis no puede leer. El administrador ve ese código opaco y tiene que aceptarlo. Obligatorio para un plugin `go`. |
@@ -124,14 +124,19 @@ prefijo `https://`: un widget puede llamar directamente a esos hosts, solo por
 
 ## Reglas de destino LAN { #lan-destination-rules }
 
-`network.lan` permite a un plugin llegar a **un** servidor de la red del
-administrador, como un Jellyfin o un Plex en `192.168.1.10`. El manifiesto no
-nombra ningún host: el administrador escribe la dirección del servidor en la
-tarjeta del plugin después de la instalación, ve a qué se resuelve y, en
+`network.lan` permite a un plugin llegar a servidores de la red del
+administrador, como un Jellyfin o un Plex en `192.168.1.10`. Cada servidor
+con acceso concedido es una *fuente* del plugin, con su propio id, etiqueta,
+dirección, clave y tipo de servidor; un plugin tiene 16 como máximo. El
+manifiesto no nombra ningún host: el administrador escribe la dirección de
+cada servidor en la página del plugin después de la instalación, ve a qué se resuelve y, en
 HTTPS, la huella de la clave pública de su certificado, y confirma ambas cosas
 ([Dar a un plugin acceso a un servidor de tu red](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)).
 Solo esa confirmación escribe el acceso concedido; el plugin no puede ni
-leerlo ni cambiarlo.
+leerlo ni cambiarlo. El plugin nombra la fuente de cada petición con su
+`source_id`, que el servidor le da en los eventos `history.users` y
+`history.export`; uno vacío solo se acepta cuando el plugin tiene exactamente
+una fuente.
 
 Lo que da el plugin, y lo que nunca ve:
 
@@ -152,7 +157,8 @@ Lo que da el plugin, y lo que nunca ve:
   repite la consulta) y, cuando tienen 8 caracteres o más, del cuerpo.
 - La clave se guarda cifrada en la base de datos (vea
   [Secretos cifrados en reposo](../backups.md#secrets-encrypted-at-rest)) y se
-  descifra solo para la petición a la que se añade. El archivo de la clave
+  descifra solo para la petición a la que se añade. Está ligada a su plugin y a
+  su fuente: una clave sellada copiada a otra fuente no se abre. El archivo de la clave
   maestra está en la carpeta `keys` de la carpeta de datos, que ningún entorno
   aislado de plugin puede leer.
 - `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` y la cabecera de la que el
@@ -182,13 +188,16 @@ Lo que el servidor impone en cada petición:
 - Se acepta HTTP sin cifrar: se avisa al administrador de que la clave y los
   datos viajan sin cifrar.
 
-El acceso concedido se borra cuando una actualización añade o quita un
-permiso del plugin, y el administrador vuelve a concederlo. En una instancia
-de demostración, `FetchLan` siempre se rechaza.
+Revocar una fuente la borra con su clave, la asociación de importación de sus
+usuarios y su último informe de importación. Todas las fuentes del plugin se
+borran cuando una actualización añade o quita un permiso del plugin, y el
+administrador vuelve a concederlas. En una instancia de demostración,
+`FetchLan` siempre se rechaza.
 
 | Caso | Código |
 |---|---|
-| No hay destino concedido, o el acceso se ha revocado | `FAILED_PRECONDITION` |
+| No hay destino concedido, el acceso se ha revocado, o `source_id` no nombra ninguna de las fuentes del plugin | `FAILED_PRECONDITION` |
+| `source_id` vacío mientras el plugin tiene varias fuentes («several sources: say which one») | `FAILED_PRECONDITION` |
 | El nombre ya no se resuelve a la dirección que confirmó el administrador | `FAILED_PRECONDITION` |
 | El certificado del servidor ya no lleva la clave fijada | `FAILED_PRECONDITION` |
 | El plugin está desactivado, la instancia es de demostración, o la dirección es de las que siempre se rechazan | `PERMISSION_DENIED` |
@@ -251,8 +260,8 @@ método que ese token no nombre.
 3. El hash del paquete se toma en la vista previa y se comprueba al aplicar:
    el ZIP que se analizó es el ZIP que se instala.
 4. Cuando la diferencia añade o quita un permiso, el
-   [destino LAN](#lan-destination-rules) del plugin, si lo tiene, se revoca
-   al aplicar: el administrador vuelve a concederlo.
+   [destinos LAN](#lan-destination-rules) del plugin, si los tiene, se
+   revocan al aplicar: el administrador vuelve a concederlos.
 5. Se comprueba la continuidad de la clave de firma: una actualización
    firmada con otra clave distinta de la de la versión instalada, o que ya
    no está firmada, se rechaza hasta que el administrador acepte al nuevo

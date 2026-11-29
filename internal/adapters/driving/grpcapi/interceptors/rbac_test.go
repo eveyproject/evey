@@ -97,6 +97,7 @@ func TestDefaultRBACConfig_AdminMethods(t *testing.T) {
 		"/evey.v1.AdminPluginService/GetPluginMetadataSettings",
 		"/evey.v1.AdminPluginService/UpdatePluginMetadataSettings",
 		"/evey.v1.AdminPluginService/RefreshPluginMetadata",
+		"/evey.v1.AdminPluginService/ListPluginLanDestinations",
 		"/evey.v1.AdminPluginService/GetPluginLanDestination",
 		"/evey.v1.AdminPluginService/ProbePluginLanDestination",
 		"/evey.v1.AdminPluginService/SetPluginLanDestination",

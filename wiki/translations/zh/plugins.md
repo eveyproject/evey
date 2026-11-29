@@ -1,5 +1,5 @@
 ---
-source_sha: c2496aa36b7d6068c021c7e55f52578771322fa1e1114ae59a850e12a5f300eb
+source_sha: a3e5f16c6d7f7fb8a89e8f29487a0b4268f8bfdb25e1c9bb14a8500e96eb3434
 reviewed: true
 ---
 # 插件 { #plugins }
@@ -36,8 +36,7 @@ Evey 项目发布了下面这些插件和主题，每个都有自己的仓库。
 | 天气 | 插件 | 在首页显示本地天气，背景是与之相符的天空。 | [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) |
 | Marquee | 插件 | 用您的媒体库拼成的海报墙，还有一个轮盘帮您挑选今晚看什么。 | [evey-plugin-marquee](https://github.com/eveyproject/evey-plugin-marquee) |
 | Librarian | 插件 | 列出可能重复的影片，以及带编号的系列中缺少的影片。它只读取媒体库，从不改动任何文件。 | [evey-plugin-librarian](https://github.com/eveyproject/evey-plugin-librarian) |
-| 从 Jellyfin 导入 | 插件 | 导入 Jellyfin 服务器上各个用户看过的内容（[见下文](#import-watch-history-from-jellyfin-or-plex)）。 | [evey-plugin-import-jellyfin](https://github.com/eveyproject/evey-plugin-import-jellyfin) |
-| 从 Plex 导入 | 插件 | 导入 Plex 服务器上各个用户看过的内容（[见下文](#import-watch-history-from-jellyfin-or-plex)）。 | [evey-plugin-import-plex](https://github.com/eveyproject/evey-plugin-import-plex) |
+| Switcher | 插件 | 从一台或多台服务器带来 Jellyfin 或 Plex 服务器上各个用户看过的内容，以及您选择的其他内容（[见下文](#import-watch-history-from-jellyfin-or-plex)）。 | [evey-plugin-switcher](https://github.com/eveyproject/evey-plugin-switcher) |
 | CShell | 主题 | 终端风格：纯黑、琥珀色、等宽字体。 | [evey-theme-cshell](https://github.com/eveyproject/evey-theme-cshell) |
 | 深蓝 | 主题 | 一个深蓝色的配色主题。 | [evey-theme-dark-blue](https://github.com/eveyproject/evey-theme-dark-blue) |
 
@@ -163,9 +162,13 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
 
 ## 让插件访问您网络中的一台服务器 { #give-a-plugin-access-to-a-server-of-your-network }
 
-拥有 `network.lan` 权限的插件可以与您自己网络中的**一台**服务器通信：一台 Jellyfin、一台 Plex、一台 NAS。
-它的清单不指定任何服务器：安装之后，由您在插件卡片上的**你网络中的服务器**里选择是哪一台，在您选择之前，
-插件什么也访问不到。插件永远不会知道服务器的地址和密钥；它向 Evey 服务器请求一个路径，其余部分由 Evey 补上。
+拥有 `network.lan` 权限的插件可以与您授予它的、您自己网络中的服务器通信：Jellyfin、Plex、NAS，一台或多台。
+它的清单不指定任何服务器：安装之后，由您在插件页面上的**你网络中的服务器**里逐台添加，在您添加之前，
+插件什么也访问不到。插件永远不会知道服务器的地址和密钥；它向 Evey 服务器请求其某台服务器上的一个路径，其余部分由 Evey 补上。
+
+每台服务器都是一张独立的卡片，带有名称、类型和地址：**添加服务器**会打开下面的表单，并多出两个字段。**标签**是您给它起的名字
+（“客厅的 Jellyfin”），必填，且在该插件内唯一。**服务器类型**（*自动检测*、*Jellyfin*、*Plex*）告诉插件它在与什么通信；
+选择一种类型也会预先选好发送其密钥的方式。保持为*自动检测*时，插件会自行判断。
 
 1. 在**服务器地址**里**输入服务器的地址**，包括协议、主机和端口，不带路径：`http://192.168.1.10:8096`、
    `https://192.168.1.10:8920`，或者同一 Docker 网络中某个容器的名称 `http://jellyfin:8096`。
@@ -191,30 +194,33 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
     | Jellyfin（ApiKey 查询参数，备用方案） | 查询参数 `ApiKey` | 同一个 Jellyfin API 密钥。仅当请求头到不了 Jellyfin 时使用（见下文）。 |
     | Plex（X-Plex-Token） | 查询参数 `X-Plex-Token` | 服务器所有者的令牌。 |
 
-    密钥保存在 Evey 服务器上，不会再显示，也只会发送给那台服务器。**更改**用于修改授权；
-    更改地址会丢弃密钥：需要重新输入。
+    密钥保存在 Evey 服务器上，不会再显示，也只会发送给那台服务器：一台服务器的密钥永远打不开另一台。
+    **更改**用于修改授权；更改地址会丢弃密钥：需要重新输入。
 
 插件收到的是那台服务器返回的内容，插件可能会在它的小部件里把这些内容展示给非管理员用户。
 只把服务器授予您信任的插件，信任它能处理那把密钥可以读取的内容。
 
-**撤销**会立即删除授权和已保存的密钥。增加或删除权限的插件更新也会删除它，您在阅读新的权限之后再重新授予。
+**撤销**会立即删除该服务器，连同已保存的密钥、其用户的对应关系和它上一次导入的报告；插件的其他服务器保持原样。
+增加或删除权限的插件更新会删除它的每一台服务器，您在阅读新的权限之后再重新授予。
 每一次授予、更改和撤销都会写入审计日志，但不包含密钥。
 
 ## 从 Jellyfin 或 Plex 导入观看历史 { #import-watch-history-from-jellyfin-or-plex }
 
-导入插件读取 Jellyfin 或 Plex 服务器上每个用户看过的内容，Evey 则在您选择的档案中标记相同的电影和单集：
-是否看过、播放停在哪里、看了几次，以及什么时候看的。
+Switcher 插件读取 Jellyfin 或 Plex 服务器上每个用户看过的内容，Evey 则在您选择的档案中标记相同的电影和单集：
+是否看过、播放停在哪里、看了几次，以及什么时候看的。它可以同时持有多台服务器，例如一台 Jellyfin 和一台 Plex：
+每一台在插件页面的卡片里都有自己的对应关系、自己的模拟和自己的报告。
 
 **导入会复制什么。** 观看历史，始终复制。此外，只有在您为某个用户勾选时才复制：音频和字幕语言、收藏、喜欢和不喜欢、播放列表、头像、家长限制，以及媒体库访问权限。
 
 **它从不触碰什么。** Evey 的作品及其识别结果、任何已看过的内容（导入从不取消已看标记）、密码，以及只被读取的源服务器。
 
-1. 从[官方插件](#official-plugins)中**安装与您服务器对应的插件**。它会请求 `network.lan` 和 `history.import`。
-2. 按照[上文](#give-a-plugin-access-to-a-server-of-your-network)**把您的服务器授予它**。
-3. **对应用户。** 通过插件卡片上的链接，在管理后台打开插件自己的页面。**加载用户**会列出源服务器的用户。为每个用户选择其历史要写入的
+1. 从[官方插件](#official-plugins)中**安装 Switcher**。它会请求 `network.lan` 和 `history.import`。
+2. 按照[上文](#give-a-plugin-access-to-a-server-of-your-network)**把您的服务器授予它**，每台服务器一张卡片。
+3. **对应用户。** 通过插件卡片上的链接，在管理后台打开插件自己的页面，再打开要从中导入的那台服务器的卡片。**加载用户**会列出该服务器的用户。为每个用户选择其历史要写入的
    **Evey 用户**和**档案**，然后保存对应关系。保持为**不导入**的源用户会被跳过：不会写入他们的任何内容。
    来源有头像和语言设置时，列表也会显示每个用户的头像和语言设置。当某个源用户的名称恰好与一个 Evey 用户相同时，会建议该用户，并建议其同名档案，否则建议其默认档案：在您保存之前，什么都不会保留。
-4. **模拟。** 插件在后台逐个读取每个已对应用户的历史，Evey 计算导入会改变什么，此时还不写入任何内容。
+4. **模拟。** 插件在后台逐个读取每个已对应用户的历史，Evey 计算导入会改变什么，此时还不写入任何内容。同一个插件同一时间只运行一次模拟：下一台服务器的模拟要等到它结束。
+   此时两台服务器的预览可以并排等待，各自单独应用。
 5. **查看预览。** 按用户列出：新标为已看的媒体、新增的续播位置、导入将替换的 Evey 位置（单独显示：来源中较新的位置胜过 Evey 中较旧的位置）、因更新而保留的 Evey 位置、在 Evey 已标为看过的作品上提高的播放次数、更新的最后观看日期，以及未找到的媒体。排除某个用户即可让他不参与这次导入。
    下面列出您可以追加的类别，每个都带一个默认不勾选的复选框，只在有事可做时才显示：
    - **语言**：当来源的音频或字幕语言与档案的不同时。
@@ -256,7 +262,7 @@ Evey 找不到的媒体会列在报告中，不会为它写入任何内容：请
 不管它的清单怎么写，一个插件：
 
 - 只看得到它自己的目录，看不到服务器的数据，也看不到媒体文件；
-- 没有直接的网络访问：有 `network` 权限的插件，也只能经过服务器、用 `GET` 和 `HEAD` 访问它声明过的主机；有 `network.lan` 权限的插件，只能访问您授予它的、您网络中的那一台服务器，别的都访问不到；
+- 没有直接的网络访问：有 `network` 权限的插件，也只能经过服务器、用 `GET` 和 `HEAD` 访问它声明过的主机；有 `network.lan` 权限的插件，只能访问您授予它的、您网络中的那些服务器，别的都访问不到；
 - 不能启动子进程，除非它声明了 `subprocess`；
 - 受上面那些资源限制的约束；如果主机允许，还会以一个单独的用户运行。
 
@@ -307,7 +313,7 @@ subprocess: docs/plugins/security-model.md (Permissions catalog)
 slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
-LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
+LAN destination: proto/evey/v1/admin_plugin.proto - ListPluginLanDestinations, GetPluginLanDestination, ProbePluginLanDestination, SetPluginLanDestination ; internal/app/plugin/lan_destination.go - MaxLanSources, checkLabelAndKind, pickSource ; internal/domain/plugin/lan_destination.go - NormalizeLanLabel, NormalizeLanServerKind ; migration 000205 ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
 history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

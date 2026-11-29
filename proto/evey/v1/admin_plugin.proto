@@ -175,12 +175,19 @@ service AdminPluginService {
     };
   }
 
-  // A plugin holding the "network.lan" permission may be granted ONE server
-  // of the administrator's network. GetPluginLanDestination reads the grant,
-  // never the key.
+  // A plugin holding the "network.lan" permission may be granted servers of
+  // the administrator's network, each one a "source" with its own address,
+  // key and label. ListPluginLanDestinations and GetPluginLanDestination read
+  // the grants, never the keys.
+  rpc ListPluginLanDestinations(ListPluginLanDestinationsRequest) returns (ListPluginLanDestinationsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/plugins/{plugin_id}/lan-destinations"
+    };
+  }
+
   rpc GetPluginLanDestination(GetPluginLanDestinationRequest) returns (PluginLanDestination) {
     option (google.api.http) = {
-      get: "/api/v1/admin/plugins/{plugin_id}/lan-destination"
+      get: "/api/v1/admin/plugins/{plugin_id}/lan-destinations/{source_id}"
     };
   }
 
@@ -189,17 +196,22 @@ service AdminPluginService {
   // confirmed before anything is stored. It stores nothing.
   rpc ProbePluginLanDestination(ProbePluginLanDestinationRequest) returns (PluginLanDestinationProbe) {
     option (google.api.http) = {
-      post: "/api/v1/admin/plugins/{plugin_id}/lan-destination/probe"
+      post: "/api/v1/admin/plugins/{plugin_id}/lan-destinations/probe"
       body: "*"
     };
   }
 
-  // SetPluginLanDestination is the only writer of a grant: it stores the
-  // destination the administrator confirmed, changes it, or revokes it.
+  // SetPluginLanDestination is the only writer of a grant: it adds a source
+  // (POST, source_id empty), changes one (PUT) or revokes it (revoke: the
+  // source goes, with its import mapping and report).
   rpc SetPluginLanDestination(SetPluginLanDestinationRequest) returns (PluginLanDestination) {
     option (google.api.http) = {
-      put: "/api/v1/admin/plugins/{plugin_id}/lan-destination"
+      put: "/api/v1/admin/plugins/{plugin_id}/lan-destinations/{source_id}"
       body: "*"
+      additional_bindings {
+        post: "/api/v1/admin/plugins/{plugin_id}/lan-destinations"
+        body: "*"
+      }
     };
   }
 
@@ -208,13 +220,13 @@ service AdminPluginService {
   // server.
   rpc ListHistoryImportSourceUsers(ListHistoryImportSourceUsersRequest) returns (ListHistoryImportSourceUsersResponse) {
     option (google.api.http) = {
-      get: "/api/v1/admin/plugins/{plugin_id}/history-import/source-users"
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/source-users"
     };
   }
 
   rpc GetHistoryImportMapping(GetHistoryImportMappingRequest) returns (HistoryImportMapping) {
     option (google.api.http) = {
-      get: "/api/v1/admin/plugins/{plugin_id}/history-import/mapping"
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/mapping"
     };
   }
 
@@ -222,7 +234,7 @@ service AdminPluginService {
   // to one Evey user and one of that user's profiles.
   rpc SetHistoryImportMapping(SetHistoryImportMappingRequest) returns (HistoryImportMapping) {
     option (google.api.http) = {
-      put: "/api/v1/admin/plugins/{plugin_id}/history-import/mapping"
+      put: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/mapping"
       body: "*"
     };
   }
@@ -233,14 +245,14 @@ service AdminPluginService {
   // reads its progress; GetHistoryImportPreview reads the preview once ready.
   rpc StartHistoryImportPreview(StartHistoryImportPreviewRequest) returns (HistoryImportStatus) {
     option (google.api.http) = {
-      post: "/api/v1/admin/plugins/{plugin_id}/history-import/preview"
+      post: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/preview"
       body: "*"
     };
   }
 
   rpc GetHistoryImportPreview(GetHistoryImportPreviewRequest) returns (HistoryImportPreview) {
     option (google.api.http) = {
-      get: "/api/v1/admin/plugins/{plugin_id}/history-import/preview"
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/preview"
     };
   }
 
@@ -250,20 +262,20 @@ service AdminPluginService {
   // covers changed in Evey since the preview was built.
   rpc ApplyHistoryImport(ApplyHistoryImportRequest) returns (HistoryImportStatus) {
     option (google.api.http) = {
-      post: "/api/v1/admin/plugins/{plugin_id}/history-import/apply"
+      post: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/apply"
       body: "*"
     };
   }
 
   rpc DiscardHistoryImportPreview(DiscardHistoryImportPreviewRequest) returns (DiscardHistoryImportPreviewResponse) {
     option (google.api.http) = {
-      delete: "/api/v1/admin/plugins/{plugin_id}/history-import/preview"
+      delete: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/preview"
     };
   }
 
   rpc GetHistoryImportStatus(GetHistoryImportStatusRequest) returns (HistoryImportStatus) {
     option (google.api.http) = {
-      get: "/api/v1/admin/plugins/{plugin_id}/history-import/status"
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/{source_id}/status"
     };
   }
 
@@ -640,8 +652,19 @@ message PluginMetadataSettings {
 
 // --- LAN destination ---
 
+message ListPluginLanDestinationsRequest {
+  string plugin_id = 1;
+}
+
+message ListPluginLanDestinationsResponse {
+  // permission_declared: the plugin's manifest asks for "network.lan".
+  bool permission_declared = 1;
+  repeated PluginLanDestination destinations = 2;
+}
+
 message GetPluginLanDestinationRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 // PluginLanDestination is a plugin's grant, without its key.
@@ -676,6 +699,13 @@ message PluginLanDestination {
   // inject_value_template: the value sent, "{key}" standing for the key
   // (e.g. MediaBrowser Token="{key}"). "{key}" alone sends the bare key.
   string inject_value_template = 19;
+  // source_id names this grant among the plugin's sources; label is the
+  // administrator's name for it ("Living room server"); server_kind tells
+  // the plugin what the server is ("jellyfin", "plex"; empty: the plugin
+  // finds out by itself).
+  string source_id = 20;
+  string label = 21;
+  string server_kind = 22;
 }
 
 message ProbePluginLanDestinationRequest {
@@ -714,12 +744,17 @@ message SetPluginLanDestinationRequest {
   // refused when the server no longer matches.
   string confirmed_ip = 7;
   string confirmed_cert_sha256 = 8;
+  // source_id: the source changed or revoked; empty adds a new source.
+  string source_id = 10;
+  string label = 11;
+  string server_kind = 12;
 }
 
 // --- Watch history import ---
 
 message ListHistoryImportSourceUsersRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 message HistoryImportSourceUser {
@@ -759,6 +794,7 @@ message ListHistoryImportSourceUsersResponse {
 
 message GetHistoryImportMappingRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 message HistoryImportMappingEntry {
@@ -771,19 +807,23 @@ message HistoryImportMappingEntry {
 message HistoryImportMapping {
   string plugin_id = 1;
   repeated HistoryImportMappingEntry entries = 2;
+  string source_id = 3;
 }
 
 message SetHistoryImportMappingRequest {
   string plugin_id = 1;
   repeated HistoryImportMappingEntry entries = 2;
+  string source_id = 3;
 }
 
 message StartHistoryImportPreviewRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 message GetHistoryImportPreviewRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 message ApplyHistoryImportRequest {
@@ -799,6 +839,7 @@ message ApplyHistoryImportRequest {
   // choices: what else is written, per included source user. History is
   // always written for an included user; everything here is opt-in.
   repeated HistoryImportUserChoice choices = 5;
+  string source_id = 6;
 }
 
 message HistoryImportUserChoice {
@@ -823,6 +864,7 @@ message HistoryImportPreviewPlaylist {
 
 message DiscardHistoryImportPreviewRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 message DiscardHistoryImportPreviewResponse {}
@@ -960,10 +1002,12 @@ message HistoryImportPreview {
   repeated string errors = 8;
   int32 changes = 9;                 // all users
   int32 positions_replaced = 10;     // all users
+  string source_id = 11;
 }
 
 message GetHistoryImportStatusRequest {
   string plugin_id = 1;
+  string source_id = 2;
 }
 
 message HistoryImportUnmatched {
@@ -1014,6 +1058,7 @@ message HistoryImportStatus {
   repeated HistoryImportAppliedUser applied_users = 20;
   string applied_by_name = 21;
   int32 written = 22;
+  string source_id = 23;
 }
 
 // HistoryImportAppliedUser is what an applied import wrote for one source

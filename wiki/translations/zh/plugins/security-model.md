@@ -1,5 +1,5 @@
 ---
-source_sha: c97c9c566789e28085cc69d55d709d8dfde47d391dcf2c546fcba91e1709ddbe
+source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
 reviewed: true
 ---
 # 权限与插槽 { #permissions-and-slots }
@@ -32,7 +32,7 @@ reviewed: true
 无论清单里声明了什么：
 
 - 插件只看得到它自己的目录，看不到服务器的数据；
-- 它没有直接的网络访问：带 `network` 权限的插件，只能通过宿主的 `Fetch` 调用访问它 `external_fetch` 列表里的主机，不能访问其他任何主机；有 `network.lan` 时，它还能通过 `FetchLan` 访问管理员授予它的、管理员网络中的那一台服务器；
+- 它没有直接的网络访问：带 `network` 权限的插件，只能通过宿主的 `Fetch` 调用访问它 `external_fetch` 列表里的主机，不能访问其他任何主机；有 `network.lan` 时，它还能通过 `FetchLan` 访问管理员授予它的、管理员网络中的那些服务器；
 - 没有 `subprocess` 权限时，它不能启动子进程（线程可以正常使用）；
 - 它在资源限制下运行，管理员可以调整这些限制：默认 256 MiB 内存、64 个进程和线程、它的目录 100 MiB 磁盘空间，以及较低的 CPU 优先级。
 
@@ -46,7 +46,7 @@ reviewed: true
 | 权限 | 授予什么 |
 |---|---|
 | `network` | 后端可以调用 `Fetch`。必须同时提供一个非空的 `external_fetch` 列表；没有的话安装会被拒绝。进程本身仍然没有任何套接字。 |
-| `network.lan` | 后端可以调用 `FetchLan`，访问管理员在安装之后授予的、管理员网络中的一台服务器。清单不指定任何主机。没有授权时，每次调用都会被拒绝。请看[局域网目标规则](#lan-destination-rules)。 |
+| `network.lan` | 后端可以调用 `FetchLan`，访问管理员在安装之后授予的、管理员网络中的那些服务器，每台都是一个有自己地址和密钥的来源。清单不指定任何主机。没有授权时，每次调用都会被拒绝。请看[局域网目标规则](#lan-destination-rules)。 |
 | `history.import` | 后端可以调用 `ImportWatchHistory`，并接收 `history.users` 和 `history.export` 事件，仅限管理员为此插件准备或运行导入时。请看[观看历史导入](api-reference.md#watch-history-import)。 |
 | `subprocess` | 后端可以创建子进程。没有这个权限时，启动器的内核过滤器会拒绝 `fork`、`vfork` 以及不带 `CLONE_THREAD` 的 `clone`；对于解释型插件，seccomp 垫片还会拒绝 `execve`。无论哪种情况，线程都能正常工作。管理员会看到一条专门的警告。 |
 | `native-binary` | 包里可以带 `.so`、`.dll`、`.exe`、`.wasm`、`.jar`、内嵌的压缩包，或分析无法读取的原生代码。管理员会看到这些不透明的代码，并且必须接受。`go` 插件必须声明它。 |
@@ -87,10 +87,12 @@ reviewed: true
 
 ## 局域网目标规则 { #lan-destination-rules }
 
-`network.lan` 让插件可以访问管理员网络中的**一台**服务器，例如 `192.168.1.10` 上的一台 Jellyfin 或 Plex。
-清单不指定任何主机：管理员在安装之后于插件卡片上输入服务器的地址，查看它解析到的地址，以及通过 HTTPS 时其证书公钥的指纹，
+`network.lan` 让插件可以访问管理员网络中的服务器，例如 `192.168.1.10` 上的一台 Jellyfin 或 Plex。
+每台获得授权的服务器都是插件的一个*来源*，有自己的 id、标签、地址、密钥和服务器类型；一个插件最多有 16 个。
+清单不指定任何主机：管理员在安装之后于插件页面上输入每台服务器的地址，查看它解析到的地址，以及通过 HTTPS 时其证书公钥的指纹，
 然后确认这两者（[让插件访问您网络中的一台服务器](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)）。
-只有这次确认才会写入授权；插件既不能读取也不能修改它。
+只有这次确认才会写入授权；插件既不能读取也不能修改它。插件用 `source_id` 指明每个请求的来源，宿主在 `history.users` 和 `history.export` 事件中把它交给插件；
+空的 `source_id` 仅当插件恰好有一个来源时才被接受。
 
 插件提供什么，以及它永远看不到什么：
 
@@ -101,7 +103,7 @@ reviewed: true
   `{key}` 恰好一次，仅限可打印字符，不含换行，最多 256 个）。插件发送的同名请求头或查询参数会先被丢弃。
   返回给插件的错误信息不包含 URL，密钥和发送的完整值都会从响应头中删去（回显查询串的 `Location`），
   长度为 8 个字符或以上时，也会从响应体中删去。
-- 该密钥以加密形式保存在数据库中（见[机密的静态加密](../backups.md#secrets-encrypted-at-rest)），只在把它加入的那一次请求中解密。主密钥文件位于数据文件夹的 `keys` 目录中，任何插件沙箱都无法读取。
+- 该密钥以加密形式保存在数据库中（见[机密的静态加密](../backups.md#secrets-encrypted-at-rest)），只在把它加入的那一次请求中解密。它与所属插件和来源绑定：被复制到另一个来源上的已封存密钥无法打开。主密钥文件位于数据文件夹的 `keys` 目录中，任何插件沙箱都无法读取。
 - `X-Forwarded-*`、`Forwarded`、`X-Real-IP`、`Via`，以及服务器用来读取客户端地址的请求头，都会从插件的请求头中丢弃，
   `FetchLan` 和 `Fetch` 都是如此。
 
@@ -118,11 +120,12 @@ reviewed: true
   这项检查无法关闭。
 - 接受普通 HTTP：管理员会收到警告，密钥和数据将以未加密方式传输。
 
-当更新增加或删除插件的某个权限时，授权会被删除，由管理员重新授予。在演示实例上，`FetchLan` 总是被拒绝。
+撤销一个来源会删除它，连同它的密钥、其用户的导入对应关系和它上一次的导入报告。当更新增加或删除插件的某个权限时，该插件的每个来源都会被删除，由管理员重新授予。在演示实例上，`FetchLan` 总是被拒绝。
 
 | 情况 | 代码 |
 |---|---|
-| 没有授予目标，或者授权已被撤销 | `FAILED_PRECONDITION` |
+| 没有授予目标、授权已被撤销，或者 `source_id` 不是插件任何一个来源 | `FAILED_PRECONDITION` |
+| 插件有多个来源而 `source_id` 为空（"several sources: say which one"） | `FAILED_PRECONDITION` |
 | 名称不再解析到管理员确认过的地址 | `FAILED_PRECONDITION` |
 | 服务器的证书不再带有固定的密钥 | `FAILED_PRECONDITION` |
 | 插件已被禁用、实例是演示实例，或者该地址属于始终被拒绝的地址 | `PERMISSION_DENIED` |
@@ -167,7 +170,7 @@ reviewed: true
 2. 如果有不同，管理员必须先确认，更新才会应用（`requires_ack = true`；通过上传路由时为 `accept_permission_changes=true`）。
 3. 包的哈希值在预览时记下，在应用时核对：被分析的 ZIP，就是被安装的那个 ZIP。
 4. 当差异增加或删除了某个权限时，插件的[局域网目标](#lan-destination-rules)（如果有）会在应用时被撤销：
-   管理员需要重新授予。
+   管理员需要重新授予它们。
 5. 签名密钥要检查连续性：用与已安装版本不同的密钥签名、或不再签名的更新会被拒绝，直到管理员接受新的发布者。在 `EVEY_PLUGINS_COSIGN_POLICY=enforce` 下，即使预览通过了，只要应用这一步的签名不受信任或无效，更新就会被阻止。
 
 ## 自动更新 { #automatic-updates }

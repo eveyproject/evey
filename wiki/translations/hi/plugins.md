@@ -1,5 +1,5 @@
 ---
-source_sha: c2496aa36b7d6068c021c7e55f52578771322fa1e1114ae59a850e12a5f300eb
+source_sha: a3e5f16c6d7f7fb8a89e8f29487a0b4268f8bfdb25e1c9bb14a8500e96eb3434
 reviewed: true
 ---
 # प्लगइन { #plugins }
@@ -42,8 +42,7 @@ Evey प्रोजेक्ट नीचे दिए प्लगइन औ�
 | मौसम | प्लगइन | होम पेज पर स्थानीय मौसम, उससे मेल खाते आसमान के सामने। | [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) |
 | Marquee | प्लगइन | आपकी लाइब्रेरी से बनी पोस्टरों की दीवार, और आज रात क्या देखें यह चुनने के लिए एक रूलेट। | [evey-plugin-marquee](https://github.com/eveyproject/evey-plugin-marquee) |
 | Librarian | प्लगइन | संभावित डुप्लिकेट और नंबर वाली फ़िल्म शृंखला में छूटी फ़िल्मों की सूची देता है। यह लाइब्रेरी को पढ़ता है और किसी फ़ाइल को कभी नहीं छूता। | [evey-plugin-librarian](https://github.com/eveyproject/evey-plugin-librarian) |
-| Jellyfin से आयात | प्लगइन | किसी Jellyfin सर्वर के उपयोगकर्ताओं ने जो देखा, उसे आयात करता है ([नीचे](#import-watch-history-from-jellyfin-or-plex))। | [evey-plugin-import-jellyfin](https://github.com/eveyproject/evey-plugin-import-jellyfin) |
-| Plex से आयात | प्लगइन | किसी Plex सर्वर के उपयोगकर्ताओं ने जो देखा, उसे आयात करता है ([नीचे](#import-watch-history-from-jellyfin-or-plex))। | [evey-plugin-import-plex](https://github.com/eveyproject/evey-plugin-import-plex) |
+| Switcher | प्लगइन | किसी Jellyfin या Plex सर्वर के उपयोगकर्ताओं ने जो देखा, और बाकी जो आप चुनें, उसे एक सर्वर से या कई से लाता है ([नीचे](#import-watch-history-from-jellyfin-or-plex))। | [evey-plugin-switcher](https://github.com/eveyproject/evey-plugin-switcher) |
 | CShell | थीम | टर्मिनल जैसा रूप: गहरा काला, ऐंबर, मोनोस्पेस फ़ॉन्ट। | [evey-theme-cshell](https://github.com/eveyproject/evey-theme-cshell) |
 | गहरा नीला | थीम | गहरे नीले रंग की थीम। | [evey-theme-dark-blue](https://github.com/eveyproject/evey-theme-dark-blue) |
 
@@ -221,12 +220,20 @@ TMDB से आते हैं। प्लगइन का टेक्स्�
 
 ## प्लगइन को अपने नेटवर्क के किसी सर्वर तक पहुँच दें { #give-a-plugin-access-to-a-server-of-your-network }
 
-`network.lan` अनुमति वाला प्लगइन आपके अपने नेटवर्क के **एक** सर्वर से बात कर
-सकता है: कोई Jellyfin, कोई Plex, कोई NAS। उसका manifest किसी सर्वर का नाम नहीं
-लेता: इंस्टॉल के बाद, प्लगइन के कार्ड पर **आपके नेटवर्क का सर्वर** में आप चुनते
-हैं कि कौन-सा, और जब तक आप नहीं चुनते, प्लगइन किसी तक नहीं पहुँचता। प्लगइन को
-सर्वर का पता या उसकी कुंजी कभी पता नहीं चलती; वह Evey सर्वर से एक पाथ माँगता है,
-और बाकी Evey जोड़ता है।
+`network.lan` अनुमति वाला प्लगइन आपके अपने नेटवर्क के उन सर्वरों से बात कर सकता
+है जिन तक आप उसे पहुँच दें: कोई Jellyfin, कोई Plex, कोई NAS, एक या कई। उसका
+manifest किसी सर्वर का नाम नहीं लेता: इंस्टॉल के बाद, प्लगइन के पेज पर **आपके
+नेटवर्क का सर्वर** में आप हर एक को जोड़ते हैं, और जब तक आप नहीं जोड़ते, प्लगइन
+किसी तक नहीं पहुँचता। प्लगइन को किसी सर्वर का पता या उसकी कुंजी कभी पता नहीं
+चलती; वह Evey सर्वर से अपने किसी सर्वर पर एक पाथ माँगता है, और बाकी Evey जोड़ता
+है।
+
+हर सर्वर का अपना कार्ड होता है, उसके नाम, प्रकार और पते के साथ: **सर्वर जोड़ें**
+नीचे वाला फ़ॉर्म खोलता है, दो और फ़ील्ड के साथ। **लेबल** उसके लिए आपका अपना नाम
+है ("बैठक का Jellyfin"), ज़रूरी और प्लगइन के लिए अनोखा। **सर्वर का प्रकार**
+(*अपने आप पता लगाएँ*, *Jellyfin*, *Plex*) प्लगइन को बताता है कि वह किससे बात कर
+रहा है; कोई प्रकार चुनने पर कुंजी भेजने का तरीका भी पहले से चुन लिया जाता है।
+*अपने आप पता लगाएँ* पर छोड़ने से प्लगइन खुद पता लगा लेता है।
 
 1. **सर्वर का पता लिखें** **सर्वर का पता** में, scheme, होस्ट और पोर्ट, बिना
    पाथ के: `http://192.168.1.10:8096`, `https://192.168.1.10:8920`, या उसी
@@ -265,23 +272,28 @@ TMDB से आते हैं। प्लगइन का टेक्स्�
     | Plex (X-Plex-Token) | क्वेरी पैरामीटर `X-Plex-Token` | सर्वर के मालिक का token। |
 
     कुंजी Evey सर्वर पर सहेजी जाती है, फिर कभी नहीं दिखाई जाती, और सिर्फ़ उसी
-    सर्वर को भेजी जाती है। **बदलें** अनुमति को संपादित करता है; पता बदलने पर
-    कुंजी हट जाती है: उसे फिर से लिखें।
+    सर्वर को भेजी जाती है: एक सर्वर की कुंजी कभी दूसरे के लिए नहीं खुलती।
+    **बदलें** अनुमति को संपादित करता है; पता बदलने पर कुंजी हट जाती है: उसे फिर से
+    लिखें।
 
 प्लगइन को वही मिलता है जो वह सर्वर जवाब देता है, और प्लगइन उसे अपने widget में
 उन लोगों को दिखा सकता है जो व्यवस्थापक नहीं हैं। सर्वर सिर्फ़ उसी प्लगइन को दें
 जिस पर आप उस कुंजी से पढ़ी जा सकने वाली चीज़ों के लिए भरोसा करते हैं।
 
-**रद्द करें** अनुमति और सहेजी गई कुंजी को एक साथ हटा देता है। प्लगइन का कोई
-अपडेट जो कोई अनुमति जोड़ता या हटाता है, वह भी इसे हटा देता है, और नई अनुमतियाँ
-पढ़ने के बाद आप इसे फिर से देते हैं। हर अनुमति, बदलाव और रद्दीकरण audit log में
+**रद्द करें** उस सर्वर को तुरंत हटा देता है, उसकी सहेजी गई कुंजी, उसके
+उपयोगकर्ताओं के मिलान और उसके पिछले आयात की रिपोर्ट के साथ; प्लगइन के बाकी सर्वर
+जैसे हैं वैसे रहते हैं। प्लगइन का कोई अपडेट जो कोई अनुमति जोड़ता या हटाता है, वह
+उसके हर सर्वर को हटा देता है, और नई अनुमतियाँ पढ़ने के बाद आप उन्हें फिर से देते
+हैं। हर अनुमति, बदलाव और रद्दीकरण audit log में
 लिखा जाता है, कुंजी के बिना।
 
 ## Jellyfin या Plex से देखने का इतिहास आयात करें { #import-watch-history-from-jellyfin-or-plex }
 
-आयात वाले प्लगइन पढ़ते हैं कि किसी Jellyfin या Plex सर्वर के हर उपयोगकर्ता ने
-क्या देखा, और Evey आपके चुने हुए प्रोफ़ाइलों में वही फ़िल्में और एपिसोड चिह्नित
-करता है: देखा गया या नहीं, प्लेबैक कहाँ रुका, कितनी बार, और कब।
+Switcher प्लगइन पढ़ता है कि किसी Jellyfin या Plex सर्वर के हर उपयोगकर्ता ने क्या
+देखा, और Evey आपके चुने हुए प्रोफ़ाइलों में वही फ़िल्में और एपिसोड चिह्नित करता
+है: देखा गया या नहीं, प्लेबैक कहाँ रुका, कितनी बार, और कब। वह कई सर्वर साथ-साथ
+रख सकता है, जैसे एक Jellyfin और एक Plex: हर एक का अपना मिलान, अपना सिमुलेशन और
+अपनी रिपोर्ट होती है, प्लगइन के पेज पर उसके कार्ड में।
 
 **आयात क्या कॉपी करता है।** देखने का इतिहास, हमेशा। और, सिर्फ़ तब जब आप किसी
 उपयोगकर्ता के लिए उन्हें चेक करें: ऑडियो और सबटाइटल भाषाएँ, पसंदीदा, पसंद और
@@ -291,20 +303,23 @@ TMDB से आते हैं। प्लगइन का टेक्स्�
 हुआ है (आयात कभी भी कुछ अनदेखा नहीं करता), पासवर्ड, और स्रोत सर्वर, जिसे सिर्फ़
 पढ़ा जाता है।
 
-1. अपने सर्वर का **प्लगइन इंस्टॉल करें**
+1. **Switcher इंस्टॉल करें**
    [आधिकारिक प्लगइन](#official-plugins) से। यह `network.lan` और
    `history.import` माँगता है।
-2. **उसे अपना सर्वर दें**, जैसा [ऊपर](#give-a-plugin-access-to-a-server-of-your-network) बताया गया है।
+2. **उसे अपने सर्वर दें**, जैसा [ऊपर](#give-a-plugin-access-to-a-server-of-your-network) बताया गया है,
+   हर सर्वर के लिए एक कार्ड।
 3. **उपयोगकर्ताओं का मिलान करें।** एडमिन में प्लगइन का अपना पेज खोलें, उसके
-   कार्ड पर दिए लिंक से। **उपयोगकर्ता लोड करें** स्रोत सर्वर के उपयोगकर्ता
-   दिखाता है। हर
+   कार्ड पर दिए लिंक से, और जिस सर्वर से आयात करना है उसका कार्ड। **उपयोगकर्ता
+   लोड करें** उस सर्वर के उपयोगकर्ता दिखाता है। हर
    एक के लिए वह **Evey उपयोगकर्ता** और वह **प्रोफ़ाइल** चुनें जिसमें उसका इतिहास
    जाएगा, फिर मिलान सहेजें। **आयात न करें** पर छोड़ा गया स्रोत उपयोगकर्ता छोड़
    दिया जाता है: उसका कुछ भी नहीं लिखा जाता।
    सूची में हर उपयोगकर्ता की तस्वीर और भाषा सेटिंग्स भी दिखती हैं, जब स्रोत के पास हों। जब किसी स्रोत उपयोगकर्ता का नाम ठीक एक Evey उपयोगकर्ता का हो, तो वह उपयोगकर्ता सुझाया जाता है, उसी नाम की उसकी प्रोफ़ाइल के साथ, वरना उसकी डिफ़ॉल्ट प्रोफ़ाइल के साथ: जब तक आप सहेजते नहीं, कुछ नहीं रखा जाता।
 4. **सिमुलेट करें।** प्लगइन हर मिलाए गए उपयोगकर्ता का इतिहास पृष्ठभूमि में, एक
    के बाद एक पढ़ता है, और Evey हिसाब लगाता है कि आयात क्या बदलेगा, अभी कुछ लिखे
-   बिना।
+   बिना। प्लगइन के लिए एक समय में एक ही सिमुलेशन चलता है: अगले सर्वर वाला उसके
+   खत्म होने तक रुकता है। तब दो सर्वरों के पूर्वावलोकन साथ-साथ इंतज़ार कर सकते हैं,
+   हर एक अलग से लागू किया जाता है।
 5. **पूर्वावलोकन देखें।** हर उपयोगकर्ता के लिए: पहली बार देखे गए के रूप में
    चिह्नित मीडिया, जोड़ी गई फिर से शुरू करने की स्थितियाँ, Evey की वे स्थितियाँ
    जिन्हें आयात बदल देगा (अलग से दिखाई जाती हैं: स्रोत की नई स्थिति Evey की
@@ -410,8 +425,8 @@ id किसी दूसरे शीर्षक की ओर इशारा
 - सिर्फ़ अपना फ़ोल्डर देखता है, सर्वर का डेटा या मीडिया फ़ाइलें नहीं;
 - के पास सीधा नेटवर्क नहीं होता: `network` अनुमति वाला प्लगइन सिर्फ़ अपने बताए
   होस्ट तक, सर्वर के ज़रिए, `GET` और `HEAD` से पहुँचता है; `network.lan`
-  अनुमति वाला प्लगइन आपके नेटवर्क के उसी एक सर्वर तक पहुँचता है जो आपने उसे
-  दिया है, और किसी और तक नहीं;
+  अनुमति वाला प्लगइन आपके नेटवर्क के उन सर्वरों तक पहुँचता है जो आपने उसे
+  दिए हैं, और किसी और तक नहीं;
 - child process शुरू नहीं कर सकता, जब तक वह `subprocess` न बताए;
 - ऊपर की संसाधन सीमाओं के अंदर चलता है, और जब होस्ट अनुमति दे, एक अलग
   उपयोगकर्ता के रूप में।
@@ -473,7 +488,7 @@ subprocess: docs/plugins/security-model.md (Permissions catalog)
 slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
-LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
+LAN destination: proto/evey/v1/admin_plugin.proto - ListPluginLanDestinations, GetPluginLanDestination, ProbePluginLanDestination, SetPluginLanDestination ; internal/app/plugin/lan_destination.go - MaxLanSources, checkLabelAndKind, pickSource ; internal/domain/plugin/lan_destination.go - NormalizeLanLabel, NormalizeLanServerKind ; migration 000205 ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
 history import: internal/app/historyimport/ (resolve.go - Resolve, tally, preview.go - ApplyChoices, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages, extras.go - previewExtras, resolveSourceLibraries, gatherExtras, writeExtras, libraryConflicts) ; internal/adapters/driven/postgres/history_import_extras.go ; internal/pkg/avatarfile ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

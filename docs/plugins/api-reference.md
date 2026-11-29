@@ -163,8 +163,8 @@ does not mislead you.
 | `EmitEvent(event_type, payload_json)` | none | Published on the server's event bus as `plugin.event.<event_type>`, where webhooks can subscribe to it. `payload_json` is a JSON object; anything else answers `INVALID_ARGUMENT`. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` or `media.read` | The full media record, including `file_path`, `provider_ids` and `genres`. |
 | `Fetch(url, method, headers)` | `network` | The only way out of the sandbox: `http` or `https`, `GET` or `HEAD`, a host of `external_fetch`, private addresses refused after resolution and through redirects. The body is capped at 8 MiB (`truncated` says so) and the whole request at 20 seconds. The server attaches no credential of its own. |
-| `FetchLan(path, method, headers)` | `network.lan` | The one server of the administrator's network the administrator granted to this plugin. The plugin gives a path with its query (`/Users?limit=50`); the server builds the URL from the grant and adds the API key, which the plugin never sees. `GET` or `HEAD`; a 3xx is returned as it is, never followed. The same limits as `Fetch`. Without a grant the call answers `FAILED_PRECONDITION` ([LAN destination rules](security-model.md#lan-destination-rules)). |
-| `ImportWatchHistory(records, playlists)` | `history.import` | Hands the server up to 500 watch records and 50 playlists read from another media server, only while an import the administrator started is running for this plugin ([watch history import](#watch-history-import) below). |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | A server of the administrator's network the administrator granted to this plugin, a *source*. A plugin may hold several; `source_id` names one, as the `history.users` and `history.export` payloads give it. An empty `source_id` works only when the plugin holds exactly one source; with none, or several, the call answers `FAILED_PRECONDITION` ("several sources: say which one"), as it does for an unknown `source_id`. The plugin gives a path with its query (`/Users?limit=50`); the server builds the URL from that source's grant and adds its API key, which the plugin never sees. `GET` or `HEAD`; a 3xx is returned as it is, never followed. The same limits as `Fetch` ([LAN destination rules](security-model.md#lan-destination-rules)). |
+| `ImportWatchHistory(records, playlists, source_id)` | `history.import` | Hands the server up to 500 watch records and 50 playlists read from another media server, only while an import the administrator started is running for this plugin and for the source `source_id` names ([watch history import](#watch-history-import) below). |
 | `GetMediaStreams(id)` | `api.library` or `media.read` | The video, audio and subtitle streams of a media item as probed (attachments left out), every `MediaStream` field filled, with `bitrate_bps` and the deprecated `bitrate` both set. Same access rule as `GetMediaItem`; an unknown id answers `NOT_FOUND`. |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` or `media.read` | *Not served.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` or `media.write`, and the `metadata.provider` capability | Gives your text for one movie or series unasked, as a [metadata answer](#metadata-requests) would. `fields` carries `locale` (required) and any of `title`, `overview`, `tagline`; the text replaces what you gave for that locale, and `fields` holding only `locale` removes it. `provider_ids` is refused: TMDB identifies the item. What one plugin stores is bounded: 16 locales per item, 200 000 texts and 128 MiB in all. Past a bound the call answers `RESOURCE_EXHAUSTED`; replacing or removing a text you already gave stays possible. |
@@ -218,18 +218,24 @@ A plugin with the `history.import` permission reads what the users of another
 media server watched and hands it to Evey, which finds the media and the
 profiles itself. In practice it reads that server through
 [`FetchLan`](security-model.md#lan-destination-rules), so it declares
-`network.lan` too. The administrator drives the import: they map each source
-user to an Evey user and profile, simulate the import, review what it would
+`network.lan` too. The plugin may hold several sources (granted servers, each
+with its own address, key, label and server kind), and everything of the
+import is per source: the mapping, the simulation, the apply and the report.
+The administrator drives the import of each source: they map each of its
+users to an Evey user and profile, simulate the import, review what it would
 change, and apply it
 ([Import watch history](../plugins.md#import-watch-history-from-jellyfin-or-plex)).
 The plugin only takes part in the simulation; the apply writes what the
 simulation showed, without asking the plugin again.
-The plugin receives two `OnEvent`:
+The plugin receives two `OnEvent`. Both payloads carry `source_id`, the
+source to read, to pass on to every `FetchLan` and `ImportWatchHistory` call,
+and `server_kind`, what the administrator said the server is (`jellyfin`,
+`plex`), empty when they left it to the plugin to find out:
 
 | Event | `payload_json` | Answer (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `history_users`: `users`, a list of `HistoryUser` (below), the users of the source server, within 60 seconds. On failure, `error` with a sentence the administrator reads. |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Sent once per mapped source user, one after the other; the server waits up to 30 minutes for each answer. Read that user's history from the source, page by page, and call `ImportWatchHistory` for each batch; then answer `history_export` with `sent`, the number of records handed over, and `error` when the export stopped early. |
+| `history.users` | `{"source_id": "...", "server_kind": "..."}` | `history_users`: `users`, a list of `HistoryUser` (below), the users of the source server, within 60 seconds. On failure, `error` with a sentence the administrator reads. |
+| `history.export` | `{"source_id": "...", "server_kind": "...", "source_user_id": "...", "source_user_name": "..."}` | Sent once per mapped source user, one after the other; the server waits up to 30 minutes for each answer. Read that user's history from the source, page by page, and call `ImportWatchHistory` for each batch; then answer `history_export` with `sent`, the number of records handed over, and `error` when the export stopped early. |
 
 A `HistoryUser` carries what the administrator needs to map the user:
 
@@ -248,9 +254,12 @@ for the languages, the picture, the parental limits and the libraries it shows
 in the preview; a failure there only leaves them out.
 
 `ImportWatchHistory` is accepted only between the start of a simulation and
-its end, which is the time the server waits on the `history.export` answers.
+its end, which is the time the server waits on the `history.export` answers,
+and only with the `source_id` of that simulation. One simulation runs per
+plugin at a time, whatever its source; the previews of two sources of one
+plugin may wait side by side for the administrator.
 It writes nothing: the records make the simulation's preview.
-Outside that window it answers `FAILED_PRECONDITION`, and a batch of more than
+Outside that window, or for another source, it answers `FAILED_PRECONDITION`, and a batch of more than
 500 records, more than 50 playlists or a playlist of more than 2000 items
 `INVALID_ARGUMENT`. Its response counts the batch's records:
 

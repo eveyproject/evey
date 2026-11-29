@@ -19,7 +19,8 @@ import (
 // pluginLanDestinations is the LAN grant service
 // (*appplugin.LanDestinationService).
 type pluginLanDestinations interface {
-	Get(ctx context.Context, pluginID string) (*appplugin.LanView, error)
+	List(ctx context.Context, pluginID string) (*appplugin.LanList, error)
+	Get(ctx context.Context, pluginID, sourceID string) (*appplugin.LanView, error)
 	Probe(ctx context.Context, pluginID, rawURL string) (*appplugin.LanProbeResult, error)
 	Set(ctx context.Context, in appplugin.LanSetInput) (*appplugin.LanSetResult, error)
 }
@@ -44,6 +45,34 @@ func lanUserNamesOrNil(q *appuser.QueryService) lanUserNames {
 	return q
 }
 
+func (d *adminPluginHandler) ListPluginLanDestinations(ctx context.Context, req *eveyv1.ListPluginLanDestinationsRequest) (*eveyv1.ListPluginLanDestinationsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.ListPluginLanDestinations")
+	defer span.End()
+	if _, err := requireClaims(ctx); err != nil {
+		return nil, err
+	}
+	if d.lanDestinations == nil {
+		return nil, d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.system_disabled")
+	}
+	if req.GetPluginId() == "" {
+		return nil, d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.id_required")
+	}
+	list, err := d.lanDestinations.List(ctx, req.GetPluginId())
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return nil, d.pluginLanError(ctx, "list plugin lan destinations", err)
+	}
+	out := &eveyv1.ListPluginLanDestinationsResponse{
+		PermissionDeclared: list.PermissionDeclared,
+		Destinations:       make([]*eveyv1.PluginLanDestination, 0, len(list.Sources)),
+	}
+	for _, v := range list.Sources {
+		out.Destinations = append(out.Destinations, d.lanDestinationProto(ctx, req.GetPluginId(), v))
+	}
+	return out, nil
+}
+
 func (d *adminPluginHandler) GetPluginLanDestination(ctx context.Context, req *eveyv1.GetPluginLanDestinationRequest) (*eveyv1.PluginLanDestination, error) {
 	ctx, span := tracing.StartSpan(ctx, "grpc.admin.GetPluginLanDestination")
 	defer span.End()
@@ -56,7 +85,7 @@ func (d *adminPluginHandler) GetPluginLanDestination(ctx context.Context, req *e
 	if req.GetPluginId() == "" {
 		return nil, d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.id_required")
 	}
-	view, err := d.lanDestinations.Get(ctx, req.GetPluginId())
+	view, err := d.lanDestinations.Get(ctx, req.GetPluginId(), req.GetSourceId())
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
@@ -122,6 +151,9 @@ func (d *adminPluginHandler) SetPluginLanDestination(ctx context.Context, req *e
 	}
 	res, err := d.lanDestinations.Set(ctx, appplugin.LanSetInput{
 		PluginID:            req.GetPluginId(),
+		SourceID:            req.GetSourceId(),
+		Label:               req.GetLabel(),
+		ServerKind:          req.GetServerKind(),
 		Revoke:              req.GetRevoke(),
 		URL:                 req.GetUrl(),
 		InjectMode:          req.GetInjectMode(),
@@ -147,7 +179,15 @@ func (d *adminPluginHandler) SetPluginLanDestination(ctx context.Context, req *e
 	case appplugin.LanActionRevoke:
 		d.auditPlugin(ctx, "plugin_lan_revoke", req.GetPluginId(), appplugin.LanAuditDetails(res.Previous))
 	}
-	view, err := d.lanDestinations.Get(ctx, req.GetPluginId())
+	if res.Current == nil {
+		// Revoked (or nothing to revoke): the source is no more.
+		out := &eveyv1.PluginLanDestination{PluginId: req.GetPluginId(), SourceId: req.GetSourceId()}
+		if list, lerr := d.lanDestinations.List(ctx, req.GetPluginId()); lerr == nil {
+			out.PermissionDeclared = list.PermissionDeclared
+		}
+		return out, nil
+	}
+	view, err := d.lanDestinations.Get(ctx, req.GetPluginId(), res.Current.SourceID)
 	if err != nil {
 		return nil, d.pluginLanError(ctx, "get plugin lan destination", err)
 	}
@@ -173,6 +213,12 @@ func (d *adminPluginHandler) pluginLanError(ctx context.Context, op string, err 
 		{appplugin.ErrLanInvalidTemplate, codes.InvalidArgument, "errors.plugin.lan_invalid_template"},
 		{appplugin.ErrLanSecretRequired, codes.InvalidArgument, "errors.plugin.lan_secret_required"},
 		{appplugin.ErrLanSecretInvalid, codes.InvalidArgument, "errors.plugin.lan_secret_invalid"},
+		{appplugin.ErrLanInvalidLabel, codes.InvalidArgument, "errors.plugin.lan_invalid_label"},
+		{appplugin.ErrLanLabelTaken, codes.InvalidArgument, "errors.plugin.lan_label_taken"},
+		{appplugin.ErrLanInvalidServerKind, codes.InvalidArgument, "errors.plugin.lan_invalid_server_kind"},
+		{appplugin.ErrLanSourceNotFound, codes.NotFound, "errors.plugin.lan_source_not_found"},
+		{appplugin.ErrLanSourceRequired, codes.InvalidArgument, "errors.plugin.lan_source_required"},
+		{appplugin.ErrLanTooManySources, codes.InvalidArgument, "errors.plugin.lan_too_many_sources"},
 		{shared.ErrSecretKeyUnavailable, codes.FailedPrecondition, "errors.secrets.key_unavailable"},
 	}
 	for _, k := range keys {
@@ -192,6 +238,9 @@ func (d *adminPluginHandler) lanDestinationProto(ctx context.Context, pluginID s
 		return out
 	}
 	out.Granted = true
+	out.SourceId = dest.SourceID
+	out.Label = dest.Label
+	out.ServerKind = dest.ServerKind
 	out.Scheme = dest.Scheme
 	out.Host = dest.Host
 	out.Port = int32(dest.Port)

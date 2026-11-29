@@ -1,5 +1,5 @@
 ---
-source_sha: c97c9c566789e28085cc69d55d709d8dfde47d391dcf2c546fcba91e1709ddbe
+source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -51,8 +51,8 @@ Egal, was das Manifest angibt:
 - es hat keinen direkten Netzzugang: Ein Plugin mit der Berechtigung
   `network` erreicht die Hosts seiner Liste `external_fetch` über den Aufruf
   `Fetch` des Hosts, und sonst nichts; mit `network.lan` erreicht es
-  außerdem über `FetchLan` den einen Server aus dem Netzwerk des
-  Administrators, für den der Administrator ihm Zugriff erteilt hat;
+  außerdem über `FetchLan` die Server aus dem Netzwerk des
+  Administrators, für die der Administrator ihm Zugriff erteilt hat;
 - ohne `subprocess` kann es keine Kindprozesse starten (Threads
   funktionieren);
 - es läuft unter Ressourcenlimits, die der Administrator anpassen kann:
@@ -74,7 +74,7 @@ unter `capabilities` angegeben: siehe
 | Berechtigung | Was sie gewährt |
 |---|---|
 | `network` | Das Backend darf `Fetch` aufrufen. Nur zusammen mit einer nicht leeren Liste `external_fetch`; ohne sie wird die Installation abgelehnt. Der Prozess selbst hat weiterhin keinen Socket. |
-| `network.lan` | Das Backend darf `FetchLan` aufrufen, zu einem Server aus dem Netzwerk des Administrators, den der Administrator nach der Installation freigibt. Das Manifest nennt keinen Host. Ohne Freigabe wird jeder Aufruf abgelehnt. Siehe [Regeln für LAN-Ziele](#lan-destination-rules). |
+| `network.lan` | Das Backend darf `FetchLan` aufrufen, zu den Servern aus dem Netzwerk des Administrators, die der Administrator nach der Installation freigibt, jeder eine Quelle mit eigener Adresse und eigenem Schlüssel. Das Manifest nennt keinen Host. Ohne Freigabe wird jeder Aufruf abgelehnt. Siehe [Regeln für LAN-Ziele](#lan-destination-rules). |
 | `history.import` | Das Backend darf `ImportWatchHistory` aufrufen und erhält die Ereignisse `history.users` und `history.export`, nur solange der Administrator für dieses Plugin einen Import vorbereitet oder ausführt. Siehe [Import des Wiedergabeverlaufs](api-reference.md#watch-history-import). |
 | `subprocess` | Das Backend darf Kindprozesse starten. Ohne diese Berechtigung lehnt der Kernel-Filter des Launchers `fork`, `vfork` und `clone` ohne `CLONE_THREAD` ab, und die seccomp-Zwischenschicht lehnt `execve` für interpretierte Plugins ab. Threads funktionieren in beiden Fällen. Der Administrator sieht eine eigene Warnung. |
 | `native-binary` | Das Paket darf `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, eingebettete Archive oder nativen Code enthalten, den die Analyse nicht lesen kann. Der Administrator sieht Code, den die Analyse nicht prüfen kann, und muss ihn akzeptieren. Pflicht für ein `go`-Plugin. |
@@ -127,15 +127,20 @@ Dieselbe Hostliste ist das `connect-src` des Frames des Plugins, jeweils mit
 
 ## Regeln für LAN-Ziele { #lan-destination-rules }
 
-`network.lan` lässt ein Plugin **einen** Server aus dem Netzwerk des
-Administrators erreichen, etwa ein Jellyfin oder ein Plex auf
-`192.168.1.10`. Das Manifest nennt keinen Host: Der Administrator gibt die
-Adresse des Servers nach der Installation auf der Karte des Plugins ein,
+`network.lan` lässt ein Plugin Server aus dem Netzwerk des Administrators
+erreichen, etwa ein Jellyfin oder ein Plex auf `192.168.1.10`. Jeder
+freigegebene Server ist eine *Quelle* des Plugins, mit eigener ID,
+Bezeichnung, Adresse, eigenem Schlüssel und Servertyp; ein Plugin hat höchstens
+16. Das Manifest nennt keinen Host: Der Administrator gibt die Adresse jedes
+Servers nach der Installation auf der Seite des Plugins ein,
 sieht, wohin sie aufgelöst wird, und bei HTTPS den Fingerabdruck des
 öffentlichen Schlüssels seines Zertifikats, und bestätigt beides
 ([Einem Plugin Zugriff auf einen Server Ihres Netzwerks geben](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)).
 Nur diese Bestätigung schreibt die Freigabe; das Plugin kann sie weder lesen
-noch ändern.
+noch ändern. Das Plugin benennt die Quelle jeder Anfrage mit ihrer
+`source_id`, die der Host ihm in den Ereignissen `history.users` und
+`history.export` gibt; eine leere wird nur akzeptiert, wenn das Plugin genau
+eine Quelle hat.
 
 Was das Plugin angibt und was es nie sieht:
 
@@ -157,7 +162,7 @@ Was das Plugin angibt und was es nie sieht:
   länger sind, aus dem Inhalt.
 - Der Schlüssel wird verschlüsselt in der Datenbank gespeichert (siehe
   [Geheimnisse verschlüsselt gespeichert](../backups.md#secrets-encrypted-at-rest))
-  und nur für die Anfrage entschlüsselt, der er hinzugefügt wird. Die Datei des
+  und nur für die Anfrage entschlüsselt, der er hinzugefügt wird. Er ist an sein Plugin und seine Quelle gebunden: Ein versiegelter Schlüssel, der auf eine andere Quelle kopiert wird, lässt sich nicht öffnen. Die Datei des
   Hauptschlüssels liegt im Ordner `keys` des Datenordners, den keine
   Plugin-Sandbox lesen kann.
 - `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` und der Header, aus dem
@@ -189,13 +194,16 @@ Was der Server bei jeder Anfrage durchsetzt:
 - Einfaches HTTP wird angenommen: Der Administrator wird gewarnt, dass
   Schlüssel und Daten unverschlüsselt übertragen werden.
 
-Die Freigabe wird gelöscht, wenn ein Update eine Berechtigung des Plugins
+Das Widerrufen einer Quelle löscht sie mit ihrem Schlüssel, der Zuordnung
+ihrer Benutzer für den Import und ihrem letzten Importbericht. Alle Quellen
+des Plugins werden gelöscht, wenn ein Update eine Berechtigung des Plugins
 hinzufügt oder entfernt, und der Administrator erteilt sie erneut. Auf einer
 Demo-Instanz wird `FetchLan` immer abgelehnt.
 
 | Fall | Code |
 |---|---|
-| Kein Ziel freigegeben, oder die Freigabe wurde widerrufen | `FAILED_PRECONDITION` |
+| Kein Ziel freigegeben, die Freigabe wurde widerrufen, oder `source_id` benennt keine der Quellen des Plugins | `FAILED_PRECONDITION` |
+| `source_id` leer, obwohl das Plugin mehrere Quellen hat („several sources: say which one“) | `FAILED_PRECONDITION` |
 | Der Name wird nicht mehr zu der Adresse aufgelöst, die der Administrator bestätigt hat | `FAILED_PRECONDITION` |
 | Das Zertifikat des Servers trägt den festgelegten Schlüssel nicht mehr | `FAILED_PRECONDITION` |
 | Das Plugin ist deaktiviert, die Instanz ist eine Demo, oder die Adresse gehört zu denen, die immer abgelehnt werden | `PERMISSION_DENIED` |
@@ -257,8 +265,8 @@ lehnt standardmäßig jede Methode ab, die dieser Token nicht nennt.
 3. Der Hash des Pakets wird bei der Vorschau festgehalten und beim Anwenden
    geprüft: Das analysierte ZIP ist genau das ZIP, das installiert wird.
 4. Fügt der Unterschied eine Berechtigung hinzu oder entfernt er eine, wird
-   das [LAN-Ziel](#lan-destination-rules) des Plugins, falls vorhanden, beim
-   Anwenden widerrufen: Der Administrator erteilt es erneut.
+   die [LAN-Ziele](#lan-destination-rules) des Plugins, falls vorhanden, beim
+   Anwenden widerrufen: Der Administrator erteilt sie erneut.
 5. Der Signaturschlüssel wird auf Kontinuität geprüft: Ein Update, das mit
    einem anderen Schlüssel als die installierte Version signiert oder nicht
    mehr signiert ist, wird abgelehnt, bis der Administrator den neuen

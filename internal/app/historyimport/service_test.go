@@ -74,23 +74,24 @@ type fakeStore struct {
 	reports map[string]Report
 }
 
-func (f *fakeStore) ListMapping(_ context.Context, pluginID string) ([]MappingEntry, error) {
+// fakeStore keys its rows by "plugin/source".
+func (f *fakeStore) ListMapping(_ context.Context, pluginID, sourceID string) ([]MappingEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]MappingEntry(nil), f.mapping[pluginID]...), nil
+	return append([]MappingEntry(nil), f.mapping[pluginID+"/"+sourceID]...), nil
 }
 
-func (f *fakeStore) ReplaceMapping(_ context.Context, pluginID string, entries []MappingEntry) error {
+func (f *fakeStore) ReplaceMapping(_ context.Context, pluginID, sourceID string, entries []MappingEntry) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.mapping[pluginID] = append([]MappingEntry(nil), entries...)
+	f.mapping[pluginID+"/"+sourceID] = append([]MappingEntry(nil), entries...)
 	return nil
 }
 
-func (f *fakeStore) SaveReport(_ context.Context, pluginID string, r Report) error {
+func (f *fakeStore) SaveReport(_ context.Context, pluginID, sourceID string, r Report) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.reports[pluginID] = r
+	f.reports[pluginID+"/"+sourceID] = r
 	return nil
 }
 
@@ -100,16 +101,16 @@ func waitReport(t *testing.T, f *fakeStore) Report {
 	t.Helper()
 	var rep *Report
 	require.Eventually(t, func() bool {
-		rep, _ = f.GetReport(context.Background(), testPlugin)
+		rep, _ = f.GetReport(context.Background(), testPlugin, testSource)
 		return rep != nil
 	}, 2*time.Second, 5*time.Millisecond, "the report is stored")
 	return *rep
 }
 
-func (f *fakeStore) GetReport(_ context.Context, pluginID string) (*Report, error) {
+func (f *fakeStore) GetReport(_ context.Context, pluginID, sourceID string) (*Report, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if r, ok := f.reports[pluginID]; ok {
+	if r, ok := f.reports[pluginID+"/"+sourceID]; ok {
 		return &r, nil
 	}
 	return nil, nil
@@ -243,7 +244,10 @@ func (h *harness) advance(d time.Duration) {
 	h.clockMu.Unlock()
 }
 
-const testPlugin = "plg-import"
+const (
+	testPlugin = "plg-import"
+	testSource = "src-a"
+)
 
 var testNow = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 
@@ -283,7 +287,7 @@ func newHarness(t *testing.T) *harness {
 
 // begin opens a run by hand, with the mapping given, for the Ingest tests.
 func (h *harness) begin(entries ...MappingEntry) {
-	rn := &run{byUser: map[string]MappingEntry{}, cache: newMatchCache(), users: map[string]*userAcc{},
+	rn := &run{src: source{id: testSource}, byUser: map[string]MappingEntry{}, cache: newMatchCache(), users: map[string]*userAcc{},
 		skipped: map[string]int{}, status: &Status{Running: true}}
 	for _, e := range entries {
 		rn.byUser[e.SourceUserID] = e
@@ -350,11 +354,11 @@ func TestIngest_UnmappedUserWritesNothingAndIsReported(t *testing.T) {
 	h.movieAt("10", "m1")
 	r := movie("10")
 	r.SourceUserID = "src-bob"
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r, r})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r, r})
 	require.NoError(t, err)
 	assert.Equal(t, Counts{Received: 2, SkippedUser: 2}, c)
 	assert.Empty(t, h.staged())
-	st, err := h.svc.Status(context.Background(), testPlugin)
+	st, err := h.svc.Status(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	require.Len(t, st.SkippedUsers, 1)
 	assert.Equal(t, SkippedUser{SourceUserID: "src-bob", Records: 2}, st.SkippedUsers[0])
@@ -367,13 +371,13 @@ func TestIngest_PositionUnderAMinuteIsIgnored(t *testing.T) {
 	r := movie("10")
 	r.Played = false
 	r.PositionMs = 59_999
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Ignored)
 	assert.Empty(t, h.staged())
 
 	r.PositionMs = 60_000
-	c, err = h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	c, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Imported)
 	got := h.staged()
@@ -390,7 +394,7 @@ func TestIngest_NinetyPercentCountsAsPlayed(t *testing.T) {
 	r.Played = false
 	r.DurationMs = 100 * 60_000
 	r.PositionMs = 90 * 60_000
-	_, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	_, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	got := h.staged()
 	require.Len(t, got, 1)
@@ -400,7 +404,7 @@ func TestIngest_NinetyPercentCountsAsPlayed(t *testing.T) {
 
 	h.unstage()
 	r.PositionMs = 89 * 60_000
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	got = h.staged()
 	require.Len(t, got, 1)
@@ -418,7 +422,7 @@ func TestIngest_PlayedKeepsARewatchPositionAndAtLeastOnePlay(t *testing.T) {
 	rewatch.PlayCount = 3
 	short := movie("11")
 	short.PositionMs = 30_000
-	_, err := h.svc.Ingest(context.Background(), testPlugin, []Record{rewatch, short})
+	_, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{rewatch, short})
 	require.NoError(t, err)
 	got := h.staged()
 	require.Len(t, got, 2)
@@ -436,7 +440,7 @@ func TestIngest_UnknownDateIsTheEpochAndAFutureOneIsNow(t *testing.T) {
 	unknown := movie("10")
 	future := movie("11")
 	future.LastPlayedAt = testNow.Add(24 * time.Hour)
-	_, err := h.svc.Ingest(context.Background(), testPlugin, []Record{unknown, future})
+	_, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{unknown, future})
 	require.NoError(t, err)
 	got := h.staged()
 	require.Len(t, got, 2)
@@ -453,14 +457,14 @@ func TestIngest_MultiEpisodeRangeIsCapped(t *testing.T) {
 	}
 	r := Record{SourceUserID: alice.SourceUserID, Kind: KindEpisode, ShowIDs: map[string]string{"tvdb": "500"},
 		Season: 2, Episode: 1, EpisodeEnd: 2, Played: true}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Imported, "one record, however many rows")
 	assert.Len(t, h.staged(), 2)
 
 	h.unstage()
 	r.EpisodeEnd = 15
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Len(t, h.staged(), maxEpisodeSpan)
 }
@@ -477,9 +481,9 @@ func TestIngest_BatchDedupesKeepingTheNewestAndCompleted(t *testing.T) {
 	newer.Played = false
 	newer.PositionMs = 5 * 60_000
 	newer.LastPlayedAt = testNow.Add(-time.Hour)
-	_, err := h.svc.Ingest(context.Background(), testPlugin, []Record{older})
+	_, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{older})
 	require.NoError(t, err)
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{newer})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{newer})
 	require.NoError(t, err)
 	batch := h.staged()
 	require.Len(t, batch, 1, "one row per (profile, item) across the batches")
@@ -491,14 +495,14 @@ func TestIngest_BatchDedupesKeepingTheNewestAndCompleted(t *testing.T) {
 
 func TestIngest_RefusedOutsideARunAndOverTheCap(t *testing.T) {
 	h := newHarness(t)
-	_, err := h.svc.Ingest(context.Background(), testPlugin, []Record{movie("10")})
+	_, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{movie("10")})
 	require.ErrorIs(t, err, ErrNoImportRunning)
 	h.begin(alice)
-	_, err = h.svc.Ingest(context.Background(), testPlugin, make([]Record, MaxRecordsPerCall+1))
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, make([]Record, MaxRecordsPerCall+1))
 	require.ErrorIs(t, err, ErrTooManyRecords)
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{{SourceUserID: alice.SourceUserID, Kind: "track"}})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{{SourceUserID: alice.SourceUserID, Kind: "track"}})
 	require.ErrorIs(t, err, ErrUnknownKind)
-	_, err = h.svc.Ingest(context.Background(), "plg-other", []Record{movie("10")})
+	_, err = h.svc.Ingest(context.Background(), "plg-other", testSource, []Record{movie("10")})
 	assert.ErrorIs(t, err, ErrNoImportRunning, "a run is one plugin's")
 }
 
@@ -516,7 +520,7 @@ func TestIngest_MovieByIDsThenTitleAndYear(t *testing.T) {
 	byImdb := Record{SourceUserID: alice.SourceUserID, Kind: KindMovie, IDs: map[string]string{"Imdb": "133093"}, Played: true}
 	byTitle := Record{SourceUserID: alice.SourceUserID, Kind: KindMovie, Title: "AMELIE!", Year: 2001, Played: true}
 	noYear := Record{SourceUserID: alice.SourceUserID, Kind: KindMovie, Title: "Amelie", Played: true}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{byImdb, byTitle, noYear})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{byImdb, byTitle, noYear})
 	require.NoError(t, err)
 	assert.Equal(t, 2, c.Imported)
 	assert.Equal(t, 1, c.Unmatched)
@@ -524,7 +528,7 @@ func TestIngest_MovieByIDsThenTitleAndYear(t *testing.T) {
 	require.Len(t, got, 2)
 	assert.Equal(t, shared.MediaItemID("m-imdb"), got[0].MediaItemID)
 	assert.Equal(t, shared.MediaItemID("m-title"), got[1].MediaItemID)
-	st, _ := h.svc.Status(context.Background(), testPlugin)
+	st, _ := h.svc.Status(context.Background(), testPlugin, testSource)
 	require.Len(t, st.UnmatchedItems, 1)
 	assert.Equal(t, UnmatchedItem{SourceUserName: "Alice", Kind: KindMovie, Title: "Amelie"}, st.UnmatchedItems[0])
 }
@@ -535,7 +539,7 @@ func TestIngest_EpisodeOwnIDsEqualToTheShowsAreDropped(t *testing.T) {
 	h.matcher.byID[typeEpisode][ProviderID{Key: keyTVDB, Value: "500"}] = []string{"wrong-episode"}
 	r := Record{SourceUserID: alice.SourceUserID, Kind: KindEpisode, IDs: map[string]string{"tvdb": "500"},
 		ShowIDs: map[string]string{"tvdb": "500"}, Season: 1, Episode: 1, Played: true}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Unmatched)
 	assert.Empty(t, h.staged())
@@ -558,7 +562,7 @@ func TestIngest_SeriesTitleWithoutYearNeedsOneShow(t *testing.T) {
 	}
 	office := Record{SourceUserID: alice.SourceUserID, Kind: KindEpisode, Title: "The Office", Season: 1, Episode: 1, Played: true}
 	dark := Record{SourceUserID: alice.SourceUserID, Kind: KindEpisode, Title: "Dark", Season: 1, Episode: 1, Played: true}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{office, dark})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{office, dark})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Unmatched, "two shows named The Office, no year: not guessed")
 	var ids []string
@@ -568,7 +572,7 @@ func TestIngest_SeriesTitleWithoutYearNeedsOneShow(t *testing.T) {
 	assert.ElementsMatch(t, []string{"c11", "c2-11"}, ids, "the same show in two libraries, one without season rows")
 	assert.Equal(t, 1, h.matcher.titleIdx)
 
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{dark})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{dark})
 	require.NoError(t, err)
 	assert.Equal(t, 1, h.matcher.titleIdx, "the title index is read once per run")
 }
@@ -581,7 +585,7 @@ func TestIngest_SeriesRenamedByMetadataMatchesItsFolderName(t *testing.T) {
 	}
 	h.matcher.episodes = []EpisodeRef{{SeriesID: "s-1", ID: "e-1-2", Season: 1, Episode: 2}}
 	r := Record{SourceUserID: alice.SourceUserID, Kind: KindEpisode, Title: "Bulk Show", Season: 1, Episode: 2, Played: true}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Equal(t, 0, c.Unmatched)
 	require.Len(t, h.staged(), 1)
@@ -592,10 +596,10 @@ func TestIngest_IDProbesAreCachedPerRun(t *testing.T) {
 	h := newHarness(t)
 	h.begin(alice)
 	h.movieAt("10", "m1")
-	_, err := h.svc.Ingest(context.Background(), testPlugin, []Record{movie("10"), movie("11")})
+	_, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{movie("10"), movie("11")})
 	require.NoError(t, err)
 	calls := h.matcher.idCalls
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{movie("10"), movie("11")})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{movie("10"), movie("11")})
 	require.NoError(t, err)
 	assert.Equal(t, calls, h.matcher.idCalls, "a hit and a miss are both remembered")
 }
@@ -622,18 +626,18 @@ func TestSetMapping_Validates(t *testing.T) {
 		{"too large", make([]MappingEntry, MaxMappingEntries+1), MappingTooLarge},
 	}
 	for _, tc := range cases {
-		_, err := h.svc.SetMapping(ctx, testPlugin, tc.entries)
+		_, err := h.svc.SetMapping(ctx, testPlugin, testSource, tc.entries)
 		var me *MappingError
 		require.ErrorAs(t, err, &me, tc.name)
 		assert.Equal(t, tc.reason, me.Reason, tc.name)
 	}
-	assert.Empty(t, h.store.mapping[testPlugin])
-	got, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice})
+	assert.Empty(t, h.store.mapping[testPlugin+"/"+testSource])
+	got, err := h.svc.SetMapping(ctx, testPlugin, testSource, []MappingEntry{alice})
 	require.NoError(t, err)
 	assert.Equal(t, []MappingEntry{alice}, got)
 
 	h.plugins.m["plg-plain"] = &plugin.Plugin{ID: "plg-plain", Enabled: true, Status: plugin.Running}
-	_, err = h.svc.SetMapping(ctx, "plg-plain", []MappingEntry{alice})
+	_, err = h.svc.SetMapping(ctx, "plg-plain", testSource, []MappingEntry{alice})
 	assert.ErrorIs(t, err, ErrNotImportPlugin)
 }
 
@@ -643,7 +647,7 @@ func TestListSourceUsers_SurfacesThePluginsError(t *testing.T) {
 		require.Equal(t, UsersEvent, event)
 		return map[string]any{"error": "blocked by the server's network settings"}, true, nil
 	}
-	_, err := h.svc.ListSourceUsers(context.Background(), testPlugin)
+	_, err := h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	var pe *PluginError
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, "blocked by the server's network settings", pe.Message)
@@ -654,12 +658,12 @@ func TestListSourceUsers_SurfacesThePluginsError(t *testing.T) {
 			map[string]any{"id": "", "name": "nobody"}, "junk",
 		}}, true, nil
 	}
-	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin)
+	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Equal(t, []SourceUser{{ID: "a", Name: "Alice"}, {ID: "1", Name: "Owner"}}, users)
 
 	h.plugins.m[testPlugin].Enabled = false
-	_, err = h.svc.ListSourceUsers(context.Background(), testPlugin)
+	_, err = h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	assert.ErrorIs(t, err, ErrPluginNotRunning)
 }
 
@@ -671,7 +675,7 @@ func waitPhase(t *testing.T, s *Service) Status {
 	var st Status
 	require.Eventually(t, func() bool {
 		var err error
-		st, err = s.Status(context.Background(), testPlugin)
+		st, err = s.Status(context.Background(), testPlugin, testSource)
 		require.NoError(t, err)
 		return st.Phase != PhasePreviewing
 	}, 5*time.Second, 5*time.Millisecond, "the preview run ends")
@@ -683,7 +687,7 @@ func waitPhase(t *testing.T, s *Service) Status {
 func (h *harness) preview(t *testing.T, entries []MappingEntry, records ...Record) *Preview {
 	t.Helper()
 	ctx := context.Background()
-	_, err := h.svc.SetMapping(ctx, testPlugin, entries)
+	_, err := h.svc.SetMapping(ctx, testPlugin, testSource, entries)
 	require.NoError(t, err)
 	h.asker.fn = func(ctx context.Context, pluginID, event string, payload map[string]any) (map[string]any, bool, error) {
 		var mine []Record
@@ -692,16 +696,16 @@ func (h *harness) preview(t *testing.T, entries []MappingEntry, records ...Recor
 				mine = append(mine, r)
 			}
 		}
-		if _, ingErr := h.svc.Ingest(ctx, pluginID, mine); ingErr != nil {
+		if _, ingErr := h.svc.Ingest(ctx, pluginID, testSource, mine); ingErr != nil {
 			return nil, false, ingErr
 		}
 		return map[string]any{"sent": float64(len(mine))}, true, nil
 	}
-	_, err = h.svc.StartPreview(ctx, testPlugin, "admin")
+	_, err = h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.NoError(t, err)
 	st := waitPhase(t, h.svc)
 	require.Equal(t, PhasePreviewReady, st.Phase, "errors: %v", st.Errors)
-	pv, err := h.svc.GetPreview(ctx, testPlugin)
+	pv, err := h.svc.GetPreview(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	require.NotNil(t, pv)
 	return pv
@@ -720,14 +724,14 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 	h.movieAt("10", "m1")
 	carol := MappingEntry{SourceUserID: "src-carol", SourceUserName: "Carol", UserID: "u2", ProfileID: "p2"}
 
-	_, err := h.svc.StartPreview(ctx, testPlugin, "admin")
+	_, err := h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.ErrorIs(t, err, ErrEmptyMapping)
-	st, err := h.svc.Status(ctx, testPlugin)
+	st, err := h.svc.Status(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	assert.True(t, st.NeverRun)
 	assert.Equal(t, PhaseIdle, st.Phase)
 
-	_, err = h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, bob, carol})
+	_, err = h.svc.SetMapping(ctx, testPlugin, testSource, []MappingEntry{alice, bob, carol})
 	require.NoError(t, err)
 	var asked []string
 	release := make(chan struct{})
@@ -739,7 +743,7 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 		switch src {
 		case "src-alice":
 			<-release
-			if _, ingErr := h.svc.Ingest(ctx, pluginID, []Record{movie("10")}); ingErr != nil {
+			if _, ingErr := h.svc.Ingest(ctx, pluginID, testSource, []Record{movie("10")}); ingErr != nil {
 				return nil, false, ingErr
 			}
 			return map[string]any{"sent": float64(1)}, true, nil
@@ -748,15 +752,15 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 		}
 		r := movie("10")
 		r.SourceUserID = "src-carol"
-		_, ingErr := h.svc.Ingest(ctx, pluginID, []Record{r, {SourceUserID: "src-nobody", Kind: KindMovie}})
+		_, ingErr := h.svc.Ingest(ctx, pluginID, testSource, []Record{r, {SourceUserID: "src-nobody", Kind: KindMovie}})
 		return map[string]any{"sent": float64(2)}, true, ingErr
 	}
-	started, err := h.svc.StartPreview(ctx, testPlugin, "admin")
+	started, err := h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.NoError(t, err)
 	assert.True(t, started.Running)
 	assert.Equal(t, PhasePreviewing, started.Phase)
 	assert.Equal(t, 3, started.UsersTotal)
-	_, err = h.svc.StartPreview(ctx, testPlugin, "admin")
+	_, err = h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.ErrorIs(t, err, ErrImportRunning)
 	close(release)
 	st = waitPhase(t, h.svc)
@@ -771,10 +775,10 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 
 	assert.Zero(t, h.states.writes, "a preview writes nothing")
 	assert.Zero(t, h.states.locked)
-	rep, _ := h.store.GetReport(ctx, testPlugin)
+	rep, _ := h.store.GetReport(ctx, testPlugin, testSource)
 	assert.Nil(t, rep, "no report before an apply")
 
-	pv, err := h.svc.GetPreview(ctx, testPlugin)
+	pv, err := h.svc.GetPreview(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	require.Len(t, pv.Users, 3)
 	assert.Equal(t, st.PreviewID, pv.ID)
@@ -785,7 +789,7 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 	require.Len(t, pv.SkippedUsers, 1)
 	assert.Equal(t, "src-nobody", pv.SkippedUsers[0].SourceUserID)
 
-	_, err = h.svc.Ingest(ctx, testPlugin, []Record{movie("10")})
+	_, err = h.svc.Ingest(ctx, testPlugin, testSource, []Record{movie("10")})
 	require.ErrorIs(t, err, ErrNoImportRunning, "a batch after the run is refused")
 	assert.False(t, h.svc.Active(testPlugin))
 }
@@ -793,7 +797,7 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 func TestStartPreview_AskFailureIsRecordedAndTheRunGoesOn(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()
-	_, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, bob})
+	_, err := h.svc.SetMapping(ctx, testPlugin, testSource, []MappingEntry{alice, bob})
 	require.NoError(t, err)
 	n := 0
 	h.asker.users = []plugin.HistoryUser{}
@@ -804,13 +808,13 @@ func TestStartPreview_AskFailureIsRecordedAndTheRunGoesOn(t *testing.T) {
 		}
 		return map[string]any{"sent": float64(0)}, true, nil
 	}
-	_, err = h.svc.StartPreview(ctx, testPlugin, "admin")
+	_, err = h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.NoError(t, err)
 	st := waitPhase(t, h.svc)
 	assert.Equal(t, 2, n)
 	assert.Equal(t, 2, st.UsersDone)
 	assert.Equal(t, []string{"Alice: plugin crashed"}, st.Errors)
-	pv, err := h.svc.GetPreview(ctx, testPlugin)
+	pv, err := h.svc.GetPreview(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Alice: plugin crashed"}, pv.Errors)
 }
@@ -818,9 +822,9 @@ func TestStartPreview_AskFailureIsRecordedAndTheRunGoesOn(t *testing.T) {
 func TestStartPreview_RefusesAPluginThatIsNotRunning(t *testing.T) {
 	h := newHarness(t)
 	h.plugins.m[testPlugin].Status = plugin.Stopped
-	_, err := h.svc.StartPreview(context.Background(), testPlugin, "admin")
+	_, err := h.svc.StartPreview(context.Background(), testPlugin, testSource, "admin")
 	require.ErrorIs(t, err, ErrPluginNotRunning)
-	_, err = h.svc.StartPreview(context.Background(), "plg-missing", "admin")
+	_, err = h.svc.StartPreview(context.Background(), "plg-missing", testSource, "admin")
 	assert.ErrorIs(t, err, ErrPluginNotFound)
 }
 
@@ -903,7 +907,7 @@ func TestApply_WritesExactlyThePreviewRowsAndConsumesIt(t *testing.T) {
 	assert.Equal(t, 1, pv.Tally.PositionsReplaced)
 	before := h.states.get("p1", "m2")
 
-	st, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
+	st, err := h.svc.Apply(ctx, testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, PhaseApplied, st.Phase)
 	assert.Equal(t, 1, h.states.writes)
@@ -919,14 +923,14 @@ func TestApply_WritesExactlyThePreviewRowsAndConsumesIt(t *testing.T) {
 	rep := waitReport(t, h.store)
 	assert.Equal(t, Counts{Received: 4, Imported: 4}, rep.Counts)
 	assert.Equal(t, 1, rep.UsersDone)
-	st, err = h.svc.Status(ctx, testPlugin)
+	st, err = h.svc.Status(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Equal(t, PhaseApplied, st.Phase)
 	assert.Empty(t, st.PreviewID)
 
-	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing, "a preview applies once")
-	gone, err := h.svc.GetPreview(ctx, testPlugin)
+	gone, err := h.svc.GetPreview(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Nil(t, gone)
 }
@@ -943,13 +947,13 @@ func TestApply_RePreviewAfterApplyShowsNoChange(t *testing.T) {
 	}
 	pv := h.preview(t, []MappingEntry{alice}, recs...)
 	require.Equal(t, 2, pv.Tally.Changes)
-	_, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
+	_, err := h.svc.Apply(ctx, testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 
 	again := h.preview(t, []MappingEntry{alice}, recs...)
 	assert.Zero(t, again.Tally.Changes, "the same history twice changes nothing")
 	assert.Empty(t, again.Users[0].Items)
-	_, err = h.svc.Apply(ctx, testPlugin, again.ID, nil, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, testSource, again.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, 1, h.states.writes, "an empty apply writes no row")
 }
@@ -959,20 +963,20 @@ func TestApply_ExpiredPreviewIsRefused(t *testing.T) {
 	h.movieAt("101", "m1")
 	pv := h.preview(t, []MappingEntry{alice}, movieFor(alice, "101", true, 0, 1, testNow.Add(-time.Hour)))
 	h.advance(PreviewTTL)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewExpired)
 	assert.Zero(t, h.states.writes)
-	got, err := h.svc.GetPreview(context.Background(), testPlugin)
+	got, err := h.svc.GetPreview(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Nil(t, got)
-	st, err := h.svc.Status(context.Background(), testPlugin)
+	st, err := h.svc.Status(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	assert.Equal(t, PhaseIdle, st.Phase)
 
-	h.svc.dropExpired(testPlugin, pv.ID)
-	_, err = h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
+	h.svc.dropExpired(srcKey{testPlugin, testSource}, pv.ID)
+	_, err = h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewExpired, "still told apart from a missing one once its rows are freed")
-	_, err = h.svc.Apply(context.Background(), testPlugin, "hip-other", nil, nil, "admin")
+	_, err = h.svc.Apply(context.Background(), testPlugin, testSource, "hip-other", nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing)
 }
 
@@ -984,7 +988,7 @@ func TestApply_ExcludedUserIsNotWritten(t *testing.T) {
 		movieFor(bob, "101", true, 0, 1, testNow.Add(-time.Hour)),
 	)
 	require.Equal(t, 2, pv.Tally.Changes)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, []string{bob.SourceUserID}, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, []string{bob.SourceUserID}, nil, "admin")
 	require.NoError(t, err)
 	assert.True(t, h.states.get("p1", "m1").Completed)
 	assert.False(t, h.states.get("p2", "m1").Exists, "the excluded user is not written")
@@ -1003,11 +1007,11 @@ func TestApply_StaleEveyStateRefusesEverything(t *testing.T) {
 	)
 	// Watched on: the position moved after the preview.
 	h.states.set("p1", "m1", WatchState{PositionMs: 6 * 60_000, LastPlayedAt: testNow.Add(-time.Minute)})
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Zero(t, h.states.writes)
 	assert.False(t, h.states.get("p1", "m2").Exists, "nothing written, not even the rows that did not move")
-	rep, _ := h.store.GetReport(context.Background(), testPlugin)
+	rep, _ := h.store.GetReport(context.Background(), testPlugin, testSource)
 	assert.Nil(t, rep)
 
 	// A row the preview saw absent that appears before the lock.
@@ -1015,7 +1019,7 @@ func TestApply_StaleEveyStateRefusesEverything(t *testing.T) {
 	h2.movieAt("101", "m1")
 	pv2 := h2.preview(t, []MappingEntry{alice}, movieFor(alice, "101", true, 0, 1, testNow.Add(-time.Hour)))
 	h2.states.beforeLock = func() { h2.states.set("p1", "m1", WatchState{PositionMs: 1, LastPlayedAt: testNow}) }
-	_, err = h2.svc.Apply(context.Background(), testPlugin, pv2.ID, nil, nil, "admin")
+	_, err = h2.svc.Apply(context.Background(), testPlugin, testSource, pv2.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Zero(t, h2.states.writes)
 }
@@ -1030,13 +1034,13 @@ func TestApply_MappingChangedIsRefused(t *testing.T) {
 	)
 	moved := bob
 	moved.UserID, moved.ProfileID = "u1", "p1"
-	_, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, moved})
+	_, err := h.svc.SetMapping(ctx, testPlugin, testSource, []MappingEntry{alice, moved})
 	require.NoError(t, err)
-	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrMappingChanged)
 	assert.Zero(t, h.states.writes)
 
-	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, []string{bob.SourceUserID}, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, testSource, pv.ID, []string{bob.SourceUserID}, nil, "admin")
 	require.NoError(t, err, "the changed user excluded, the others apply")
 	assert.True(t, h.states.get("p1", "m1").Completed)
 	assert.False(t, h.states.get("p2", "m1").Exists)
@@ -1050,7 +1054,7 @@ func TestApply_TwoSourceUsersOnOneProfileWriteOneMergedRow(t *testing.T) {
 		movieFor(alice, "101", true, 0, 2, testNow.Add(-48*time.Hour)),
 		movieFor(alt, "101", false, 30*60_000, 0, testNow.Add(-time.Hour)),
 	)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, testSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	got := h.states.get("p1", "m1")
 	assert.True(t, got.Completed)
@@ -1067,10 +1071,10 @@ func TestDiscardAndNewPreviewReplaceTheOld(t *testing.T) {
 	first := h.preview(t, []MappingEntry{alice}, rec)
 	second := h.preview(t, []MappingEntry{alice}, rec)
 	assert.NotEqual(t, first.ID, second.ID)
-	_, err := h.svc.Apply(ctx, testPlugin, first.ID, nil, nil, "admin")
+	_, err := h.svc.Apply(ctx, testPlugin, testSource, first.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing, "a new preview replaces the old one")
-	require.NoError(t, h.svc.DiscardPreview(ctx, testPlugin))
-	_, err = h.svc.Apply(ctx, testPlugin, second.ID, nil, nil, "admin")
+	require.NoError(t, h.svc.DiscardPreview(ctx, testPlugin, testSource))
+	_, err = h.svc.Apply(ctx, testPlugin, testSource, second.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing)
 	assert.Zero(t, h.states.writes)
 }
@@ -1127,11 +1131,11 @@ func TestIngest_RelativePathMatchesAcrossDifferentMounts(t *testing.T) {
 	// case-insensitive compare naming one item.
 	same := fileRec(KindMovie, SourceFile{Path: "/data/movies/Ame\u0301lie (2001)/Ame\u0301lie.mkv", RelativePath: "/Ame\u0301lie (2001)/Ame\u0301lie.mkv"})
 	folded := fileRec(KindMovie, SourceFile{Path: "/srv/x/brazil (1985)/Brazil.MKV", RelativePath: "brazil (1985)/Brazil.MKV"})
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{same, folded})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{same, folded})
 	require.NoError(t, err)
 	assert.Equal(t, 2, c.Imported)
 	assert.Equal(t, []string{"m-a", "m-b"}, stagedIDs(h))
-	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{same})
+	_, err = h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{same})
 	require.NoError(t, err)
 	assert.Equal(t, 1, h.matcher.fileIdx, "the file index is read once per run")
 }
@@ -1143,7 +1147,7 @@ func TestIngest_CaseInsensitivePathNamingTwoItemsIsNotGuessed(t *testing.T) {
 		{MediaItemID: "m-1", RelativePath: "Film/film.mkv"},
 		{MediaItemID: "m-2", RelativePath: "film/Film.mkv"},
 	}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{fileRec(KindMovie, SourceFile{RelativePath: "FILM/FILM.mkv"})})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{fileRec(KindMovie, SourceFile{RelativePath: "FILM/FILM.mkv"})})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Unmatched)
 }
@@ -1161,7 +1165,7 @@ func TestIngest_FileNameAndSizeWhenTheRelativePathIsUnknown(t *testing.T) {
 	outside := fileRec(KindMovie, SourceFile{Path: `C:\films\outside.mkv`, Size: 42})
 	noSize := fileRec(KindMovie, SourceFile{Path: "/other/movie.mkv"})
 	wrongSize := fileRec(KindMovie, SourceFile{Path: "/other/movie.mkv", Size: 800})
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{big, moved, outside, noSize, wrongSize})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{big, moved, outside, noSize, wrongSize})
 	require.NoError(t, err)
 	assert.Equal(t, 3, c.Imported)
 	assert.Equal(t, 2, c.Unmatched, "a shared file name needs its size to tell the files apart")
@@ -1175,7 +1179,7 @@ func TestIngest_FileNameAndSizeOfTwoItemsIsNotGuessed(t *testing.T) {
 		{MediaItemID: "m-1", RelativePath: "A/movie.mkv", Size: 700},
 		{MediaItemID: "m-2", RelativePath: "B/movie.mkv", Size: 700},
 	}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{fileRec(KindMovie, SourceFile{Path: "/x/movie.mkv", Size: 700})})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{fileRec(KindMovie, SourceFile{Path: "/x/movie.mkv", Size: 700})})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Unmatched)
 }
@@ -1210,7 +1214,7 @@ func TestIngest_MultiVersionFilmMatchesBothFiles(t *testing.T) {
 		SourceFile{RelativePath: "Dune (2021)/Dune - 1080p.mkv", Size: 10},
 		SourceFile{Path: "/films/Dune - 2160p.mkv", Size: 50})
 	r.IDs = map[string]string{"tmdb": "438631"}
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{r})
 	require.NoError(t, err)
 	assert.Equal(t, 1, c.Imported)
 	assert.Equal(t, []string{"m-hd", "m-4k"}, stagedIDs(h))

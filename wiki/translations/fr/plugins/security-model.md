@@ -1,5 +1,5 @@
 ---
-source_sha: c97c9c566789e28085cc69d55d709d8dfde47d391dcf2c546fcba91e1709ddbe
+source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -50,9 +50,9 @@ Quoi que déclare le manifeste :
 - le plugin voit son propre dossier, pas les données du serveur ;
 - il n'a aucun accès direct au réseau : un plugin qui a la permission
   `network` atteint les hôtes de sa liste `external_fetch` par l'appel
-  `Fetch` de l'hôte, et rien d'autre ; avec `network.lan`, il atteint aussi le
-  seul serveur du réseau de l'administrateur que l'administrateur lui a
-  accordé, par `FetchLan` ;
+  `Fetch` de l'hôte, et rien d'autre ; avec `network.lan`, il atteint aussi les
+  serveurs du réseau de l'administrateur que l'administrateur lui a
+  accordés, par `FetchLan` ;
 - sans `subprocess`, il ne peut pas lancer de processus enfants (les threads
   fonctionnent) ;
 - il tourne sous des limites de ressources que l'administrateur peut
@@ -74,7 +74,7 @@ métadonnées (`metadata.provider`) sont des capacités, déclarées sous
 | Permission | Ce qu'elle accorde |
 |---|---|
 | `network` | Le backend peut appeler `Fetch`. Doit être combinée avec une liste `external_fetch` non vide ; refusée à l'installation sans elle. Le processus lui-même n'a toujours aucun socket. |
-| `network.lan` | Le backend peut appeler `FetchLan`, vers un seul serveur du réseau de l'administrateur que l'administrateur accorde après l'installation. Le manifeste ne nomme aucun hôte. Sans accès accordé, chaque appel est refusé. Voir les [règles des destinations du réseau local](#lan-destination-rules). |
+| `network.lan` | Le backend peut appeler `FetchLan`, vers les serveurs du réseau de l'administrateur que l'administrateur accorde après l'installation, chacun une source avec son adresse et sa clé. Le manifeste ne nomme aucun hôte. Sans accès accordé, chaque appel est refusé. Voir les [règles des destinations du réseau local](#lan-destination-rules). |
 | `history.import` | Le backend peut appeler `ImportWatchHistory` et reçoit les événements `history.users` et `history.export`, uniquement pendant que l'administrateur prépare ou lance un import pour ce plugin. Voir [Import de l'historique de visionnage](api-reference.md#watch-history-import). |
 | `subprocess` | Le backend peut créer des processus enfants. Sans elle, le filtre noyau du lanceur refuse `fork`, `vfork` et `clone` sans `CLONE_THREAD`, et la couche seccomp refuse `execve` pour les plugins interprétés. Les threads fonctionnent dans les deux cas. L'administrateur voit un avertissement dédié. |
 | `native-binary` | Le paquet peut livrer des `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, des archives embarquées ou du code natif que l'analyse ne sait pas lire. L'administrateur voit et doit accepter du code opaque. Obligatoire pour un plugin `go`. |
@@ -126,15 +126,20 @@ seulement.
 
 ## Règles des destinations du réseau local { #lan-destination-rules }
 
-`network.lan` permet à un plugin d'atteindre **un seul** serveur du réseau de
-l'administrateur, par exemple un Jellyfin ou un Plex sur `192.168.1.10`. Le
-manifeste ne nomme aucun hôte : l'administrateur saisit l'adresse du serveur
-sur la carte du plugin après l'installation, voit vers quoi elle se résout et,
+`network.lan` permet à un plugin d'atteindre des serveurs du réseau de
+l'administrateur, par exemple un Jellyfin ou un Plex sur `192.168.1.10`.
+Chaque serveur accordé est une *source* du plugin, avec son identifiant, son
+libellé, son adresse, sa clé et son type de serveur ; un plugin en a 16 au
+plus. Le manifeste ne nomme aucun hôte : l'administrateur saisit l'adresse de
+chaque serveur sur la page du plugin après l'installation, voit vers quoi elle se résout et,
 en HTTPS, l'empreinte de la clé publique de son certificat, et confirme les
 deux
 ([Donner à un plugin l'accès à un serveur de votre réseau](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)).
 Seule cette confirmation écrit l'accès accordé ; le plugin ne peut ni le lire
-ni le modifier.
+ni le modifier. Le plugin désigne la source de chaque requête par son
+`source_id`, que l'hôte lui donne dans les événements `history.users` et
+`history.export` ; un identifiant vide n'est accepté que si le plugin a
+exactement une source.
 
 Ce que le plugin fournit, et ce qu'il ne voit jamais :
 
@@ -155,7 +160,7 @@ Ce que le plugin fournit, et ce qu'il ne voit jamais :
   8 caractères ou plus, du corps.
 - La clé est stockée chiffrée dans la base de données (voir
   [Secrets chiffrés au repos](../backups.md#secrets-encrypted-at-rest)) et
-  déchiffrée seulement pour la requête à laquelle elle est ajoutée. Le fichier
+  déchiffrée seulement pour la requête à laquelle elle est ajoutée. Elle est liée à son plugin et à sa source : une clé scellée copiée sur une autre source ne s'ouvre pas. Le fichier
   de clé maîtresse se trouve dans le dossier `keys` du dossier de données,
   qu'aucun bac à sable de plugin ne peut lire.
 - `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` et l'en-tête dans lequel
@@ -185,13 +190,16 @@ Ce que le serveur impose à chaque requête :
 - Le HTTP simple est accepté : l'administrateur est averti que la clé et les
   données circulent en clair.
 
-L'accès accordé est supprimé quand une mise à jour ajoute ou retire une
-permission du plugin, et l'administrateur l'accorde à nouveau. Sur une
+Révoquer une source la supprime avec sa clé, l'association de ses
+utilisateurs pour l'import et son dernier rapport d'import. Toutes les sources
+du plugin sont supprimées quand une mise à jour ajoute ou retire une
+permission du plugin, et l'administrateur les accorde à nouveau. Sur une
 instance de démonstration, `FetchLan` est toujours refusé.
 
 | Cas | Code |
 |---|---|
-| Aucune destination accordée, ou l'accès a été révoqué | `FAILED_PRECONDITION` |
+| Aucune destination accordée, l'accès a été révoqué, ou `source_id` ne désigne aucune des sources du plugin | `FAILED_PRECONDITION` |
+| `source_id` vide alors que le plugin a plusieurs sources (« several sources: say which one ») | `FAILED_PRECONDITION` |
 | Le nom ne se résout plus vers l'adresse que l'administrateur a confirmée | `FAILED_PRECONDITION` |
 | Le certificat du serveur ne porte plus la clé épinglée | `FAILED_PRECONDITION` |
 | Le plugin est désactivé, l'instance est une démonstration, ou l'adresse fait partie de celles qui sont toujours refusées | `PERMISSION_DENIED` |
@@ -255,8 +263,8 @@ jeton ne nomme pas.
 3. L'empreinte du paquet est relevée à l'aperçu et vérifiée à l'application :
    le ZIP analysé est le ZIP installé.
 4. Quand la différence ajoute ou retire une permission, la
-   [destination du réseau local](#lan-destination-rules) du plugin, s'il en a
-   une, est révoquée à l'application : l'administrateur l'accorde à nouveau.
+   [destinations du réseau local](#lan-destination-rules) du plugin, s'il en a,
+   sont révoquées à l'application : l'administrateur les accorde à nouveau.
 5. La clé de signature est contrôlée pour la continuité : une mise à jour
    signée par une autre clé que la version installée, ou qui n'est plus
    signée, est refusée tant que l'administrateur n'a pas accepté le nouvel

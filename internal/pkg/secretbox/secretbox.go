@@ -179,7 +179,11 @@ func PluginConfigAAD(pluginID, field string) string {
 	return "plugin_config:" + pluginID + ":" + field
 }
 
-func PluginLanAAD(pluginID string) string { return "plugin_lan:" + pluginID }
+// PluginLanAAD binds a LAN source's key to its plugin and its source: a key
+// copied onto another source of the same plugin does not open.
+func PluginLanAAD(pluginID, sourceID string) string {
+	return "plugin_lan:" + pluginID + ":" + sourceID
+}
 
 func WebhookSecretAAD(webhookID string) string { return "webhook:" + webhookID + ":secret" }
 

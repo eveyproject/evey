@@ -27,7 +27,7 @@ func movieRef(tmdb string) historyimport.Record {
 func (f *historyFixture) applyChoices(t *testing.T, pv *historyimport.Preview, c historyimport.UserChoice) error {
 	t.Helper()
 	c.SourceUserID = "src-1"
-	_, err := f.svc.ApplyChoices(context.Background(), histPlugin, pv.ID, nil, nil, []historyimport.UserChoice{c}, "admin")
+	_, err := f.svc.ApplyChoices(context.Background(), histPlugin, histSource, pv.ID, nil, nil, []historyimport.UserChoice{c}, "admin")
 	return err
 }
 
@@ -108,7 +108,7 @@ func TestHistoryImport_ExtrasWrittenOnlyWhenChosen(t *testing.T) {
 	assert.True(t, x.LibraryAccessChange)
 
 	// History only: none of the categories is written.
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"m102"}, f.strings(t, `SELECT media_item_id FROM favorites WHERE profile_id = 'hi-p'`))
 	assert.Equal(t, []string{"Sunday"}, f.strings(t, `SELECT name FROM playlists WHERE profile_id = 'hi-p'`))
@@ -131,7 +131,7 @@ func TestHistoryImport_ExtrasWrittenOnlyWhenChosen(t *testing.T) {
 	pv = f.previewOnce(t, recs...)
 	_, err = f.db.Exec(`INSERT INTO favorites (id, profile_id, media_item_id) VALUES ('fav-z', 'hi-p', 'm104')`)
 	require.NoError(t, err)
-	_, err = f.svc.ApplyChoices(ctx, histPlugin, pv.ID, nil, nil, []historyimport.UserChoice{{
+	_, err = f.svc.ApplyChoices(ctx, histPlugin, histSource, pv.ID, nil, nil, []historyimport.UserChoice{{
 		SourceUserID: "src-1", Favorites: true, Ratings: true, Playlists: true, Avatar: true, Parental: true, LibraryAccess: true,
 	}}, "admin")
 	require.NoError(t, err)

@@ -5,6 +5,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"net"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -26,12 +28,24 @@ import (
 
 const lanTestSecret = "very-secret-api-key"
 
+// memLanRows keys its rows by "plugin/source".
 type memLanRows struct {
 	rows map[string]plugindomain.LanDestination
 }
 
-func (m *memLanRows) Get(_ context.Context, id string) (*plugindomain.LanDestination, error) {
-	d, ok := m.rows[id]
+func (m *memLanRows) List(_ context.Context, pluginID string) ([]*plugindomain.LanDestination, error) {
+	var out []*plugindomain.LanDestination
+	for _, d := range m.rows {
+		if d.PluginID == pluginID {
+			out = append(out, &d)
+		}
+	}
+	slices.SortFunc(out, func(a, b *plugindomain.LanDestination) int { return strings.Compare(a.Label, b.Label) })
+	return out, nil
+}
+
+func (m *memLanRows) Get(_ context.Context, pluginID, sourceID string) (*plugindomain.LanDestination, error) {
+	d, ok := m.rows[pluginID+"/"+sourceID]
 	if !ok {
 		return nil, shared.ErrNotFound
 	}
@@ -39,13 +53,13 @@ func (m *memLanRows) Get(_ context.Context, id string) (*plugindomain.LanDestina
 }
 
 func (m *memLanRows) Upsert(_ context.Context, d *plugindomain.LanDestination) error {
-	m.rows[d.PluginID] = *d
+	m.rows[d.PluginID+"/"+d.SourceID] = *d
 	return nil
 }
 
-func (m *memLanRows) Delete(_ context.Context, id string) (bool, error) {
-	_, ok := m.rows[id]
-	delete(m.rows, id)
+func (m *memLanRows) Delete(_ context.Context, pluginID, sourceID string) (bool, error) {
+	_, ok := m.rows[pluginID+"/"+sourceID]
+	delete(m.rows, pluginID+"/"+sourceID)
 	return ok, nil
 }
 
@@ -63,6 +77,8 @@ type lanHandlerFixture struct {
 	audit *activityfakes.FakeAuditLogRepository
 	rows  *memLanRows
 	ips   map[string][]net.IP
+	// sourceID is the source grant added.
+	sourceID string
 }
 
 func newLanHandlerFixture(t *testing.T, perms ...string) *lanHandlerFixture {
@@ -101,11 +117,13 @@ func newLanHandlerFixture(t *testing.T, perms ...string) *lanHandlerFixture {
 
 func (f *lanHandlerFixture) grant(t *testing.T) {
 	t.Helper()
-	_, err := f.h.SetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.SetPluginLanDestinationRequest{
-		PluginId: "plg-lan", Url: "http://media.lan:8096", InjectMode: "header", InjectName: "X-Emby-Token",
-		Secret: lanTestSecret, ConfirmedIp: "192.168.1.20",
+	resp, err := f.h.SetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.SetPluginLanDestinationRequest{
+		PluginId: "plg-lan", Label: "Media", Url: "http://media.lan:8096", InjectMode: "header", InjectName: "X-Emby-Token",
+		Secret: lanTestSecret, ConfirmedIp: "192.168.1.20", ServerKind: "jellyfin",
 	})
 	require.NoError(t, err)
+	f.sourceID = resp.GetSourceId()
+	require.NotEmpty(t, f.sourceID)
 }
 
 func entriesJSON(t *testing.T, f *lanHandlerFixture, action string) []string {
@@ -131,7 +149,7 @@ func TestSetPluginLanDestination_GrantAuditedWithoutTheSecret(t *testing.T) {
 
 	// A change with a new key: neither key in the entry.
 	_, err := f.h.SetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.SetPluginLanDestinationRequest{
-		PluginId: "plg-lan", Url: "http://media.lan:8097", InjectMode: "query", InjectName: "ApiKey",
+		PluginId: "plg-lan", SourceId: f.sourceID, Url: "http://media.lan:8097", InjectMode: "query", InjectName: "ApiKey",
 		Secret: "another-secret-key", ConfirmedIp: "192.168.1.20",
 	})
 	require.NoError(t, err)
@@ -141,7 +159,7 @@ func TestSetPluginLanDestination_GrantAuditedWithoutTheSecret(t *testing.T) {
 	assert.NotContains(t, got[0], "another-secret-key")
 	assert.Contains(t, got[0], `"previous"`)
 
-	_, err = f.h.SetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Revoke: true})
+	_, err = f.h.SetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", SourceId: f.sourceID, Revoke: true})
 	require.NoError(t, err)
 	got = entriesJSON(t, f, "plugin_lan_revoke")
 	require.Len(t, got, 1)
@@ -152,7 +170,7 @@ func TestSetPluginLanDestination_TemplateRoundTrip(t *testing.T) {
 	f := newLanHandlerFixture(t)
 	ctx := ctxWithClaims("adm-1", "prf-adm", true)
 	resp, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
-		PluginId: "plg-lan", Url: "http://media.lan:8096", InjectMode: "header", InjectName: "Authorization",
+		PluginId: "plg-lan", Label: "Media", Url: "http://media.lan:8096", InjectMode: "header", InjectName: "Authorization",
 		InjectValueTemplate: `MediaBrowser Token="{key}"`, Secret: lanTestSecret, ConfirmedIp: "192.168.1.20",
 	})
 	require.NoError(t, err)
@@ -168,7 +186,7 @@ func TestSetPluginLanDestination_TemplateRoundTrip(t *testing.T) {
 func TestGetPluginLanDestination_NeverReturnsTheKey(t *testing.T) {
 	f := newLanHandlerFixture(t)
 	f.grant(t)
-	resp, err := f.h.GetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.GetPluginLanDestinationRequest{PluginId: "plg-lan"})
+	resp, err := f.h.GetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.GetPluginLanDestinationRequest{PluginId: "plg-lan", SourceId: f.sourceID})
 	require.NoError(t, err)
 	assert.True(t, resp.Granted)
 	assert.True(t, resp.HasSecret)
@@ -179,7 +197,7 @@ func TestGetPluginLanDestination_NeverReturnsTheKey(t *testing.T) {
 	assert.NotContains(t, string(b), lanTestSecret)
 
 	f.ips["media.lan"] = []net.IP{net.ParseIP("192.168.1.77")}
-	resp, err = f.h.GetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.GetPluginLanDestinationRequest{PluginId: "plg-lan"})
+	resp, err = f.h.GetPluginLanDestination(ctxWithClaims("adm-1", "prf-adm", true), &eveyv1.GetPluginLanDestinationRequest{PluginId: "plg-lan", SourceId: f.sourceID})
 	require.NoError(t, err)
 	assert.True(t, resp.AddressChanged)
 	assert.Equal(t, "192.168.1.77", resp.CurrentIp)
@@ -189,26 +207,26 @@ func TestSetPluginLanDestination_Refusals(t *testing.T) {
 	ctx := ctxWithClaims("adm-1", "prf-adm", true)
 	t.Run("permission missing", func(t *testing.T) {
 		f := newLanHandlerFixture(t, "network")
-		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20"})
+		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Label: "Media", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20"})
 		assert.Equal(t, codes.FailedPrecondition, status.Code(err))
 		assert.Contains(t, status.Convert(err).Message(), "lan_permission_missing")
 		assert.Empty(t, f.rows.rows)
 	})
 	t.Run("ip changed", func(t *testing.T) {
 		f := newLanHandlerFixture(t)
-		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.21"})
+		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Label: "Media", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.21"})
 		assert.Equal(t, codes.FailedPrecondition, status.Code(err))
 		assert.Contains(t, status.Convert(err).Message(), "lan_ip_changed")
 	})
 	t.Run("invalid url", func(t *testing.T) {
 		f := newLanHandlerFixture(t)
-		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Url: "http://u:p@media.lan", ConfirmedIp: "192.168.1.20"})
+		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Label: "Media", Url: "http://u:p@media.lan", ConfirmedIp: "192.168.1.20"})
 		assert.Equal(t, codes.InvalidArgument, status.Code(err))
 	})
 	t.Run("secret never in an error", func(t *testing.T) {
 		f := newLanHandlerFixture(t)
 		_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
-			PluginId: "plg-lan", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20",
+			PluginId: "plg-lan", Label: "Media", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20",
 			InjectMode: "header", InjectName: "Bad Name", Secret: lanTestSecret,
 		})
 		require.Error(t, err)
@@ -218,7 +236,7 @@ func TestSetPluginLanDestination_Refusals(t *testing.T) {
 		f := newLanHandlerFixture(t)
 		for _, tpl := range []string{"MediaBrowser Token", "{key}{key}", "{key}\r\nX-Evil: 1"} {
 			_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
-				PluginId: "plg-lan", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20",
+				PluginId: "plg-lan", Label: "Media", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20",
 				InjectMode: "header", InjectName: "Authorization", InjectValueTemplate: tpl, Secret: lanTestSecret,
 			})
 			assert.Equal(t, codes.InvalidArgument, status.Code(err), tpl)
@@ -277,4 +295,68 @@ func TestLanAutoRevokeAuditor_EmptyUserAndReason(t *testing.T) {
 	b, _ := json.Marshal(got[0])
 	assert.NotContains(t, string(b), lanTestSecret)
 	assert.Contains(t, string(b), "1.0.0 to 1.1.0")
+}
+
+func TestPluginLanDestinations_SeveralSourcesListedGotAndRevoked(t *testing.T) {
+	f := newLanHandlerFixture(t)
+	ctx := ctxWithClaims("adm-1", "prf-adm", true)
+	f.ips["plex.lan"] = []net.IP{net.ParseIP("192.168.1.21")}
+	living, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
+		PluginId: "plg-lan", Label: "Living room", ServerKind: "Jellyfin", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20",
+		InjectMode: "header", InjectName: "Authorization", InjectValueTemplate: `MediaBrowser Token="{key}"`, Secret: lanTestSecret,
+	})
+	require.NoError(t, err)
+	home, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
+		PluginId: "plg-lan", Label: "Home", ServerKind: "plex", Url: "http://plex.lan:32400", ConfirmedIp: "192.168.1.21",
+		InjectMode: "header", InjectName: "X-Plex-Token", Secret: "another-secret-key",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "jellyfin", living.ServerKind)
+	assert.Equal(t, "Living room", living.Label)
+	assert.NotEqual(t, living.SourceId, home.SourceId)
+
+	list, err := f.h.ListPluginLanDestinations(ctx, &eveyv1.ListPluginLanDestinationsRequest{PluginId: "plg-lan"})
+	require.NoError(t, err)
+	assert.True(t, list.PermissionDeclared)
+	require.Len(t, list.Destinations, 2)
+	assert.Equal(t, "Home", list.Destinations[0].Label)
+	assert.Equal(t, "plex", list.Destinations[0].ServerKind)
+	assert.Equal(t, "Living room", list.Destinations[1].Label)
+	b, _ := json.Marshal(list)
+	assert.NotContains(t, string(b), lanTestSecret)
+	assert.NotContains(t, string(b), "another-secret-key")
+
+	got, err := f.h.GetPluginLanDestination(ctx, &eveyv1.GetPluginLanDestinationRequest{PluginId: "plg-lan", SourceId: home.SourceId})
+	require.NoError(t, err)
+	assert.Equal(t, "plex.lan", got.Host)
+	_, err = f.h.GetPluginLanDestination(ctx, &eveyv1.GetPluginLanDestinationRequest{PluginId: "plg-lan", SourceId: "src-gone"})
+	assert.Equal(t, codes.NotFound, status.Code(err))
+
+	_, err = f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
+		PluginId: "plg-lan", Label: " home ", Url: "http://plex.lan:32400", ConfirmedIp: "192.168.1.21",
+	})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+	assert.Contains(t, status.Convert(err).Message(), "lan_label_taken")
+	_, err = f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
+		PluginId: "plg-lan", Url: "http://plex.lan:32400", ConfirmedIp: "192.168.1.21",
+	})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+	assert.Contains(t, status.Convert(err).Message(), "lan_invalid_label")
+
+	revoked, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", SourceId: living.SourceId, Revoke: true})
+	require.NoError(t, err)
+	assert.False(t, revoked.Granted)
+	assert.Equal(t, living.SourceId, revoked.SourceId)
+	assert.True(t, revoked.PermissionDeclared)
+	entries := entriesJSON(t, f, "plugin_lan_revoke")
+	require.Len(t, entries, 1)
+	assert.Contains(t, entries[0], living.SourceId)
+	assert.Contains(t, entries[0], `"label":"Living room"`)
+	list, err = f.h.ListPluginLanDestinations(ctx, &eveyv1.ListPluginLanDestinationsRequest{PluginId: "plg-lan"})
+	require.NoError(t, err)
+	require.Len(t, list.Destinations, 1)
+	assert.Equal(t, home.SourceId, list.Destinations[0].SourceId)
+
+	_, err = f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{PluginId: "plg-lan", Revoke: true})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err), "a revoke names its source")
 }

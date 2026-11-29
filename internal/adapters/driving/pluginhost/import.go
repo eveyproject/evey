@@ -18,7 +18,7 @@ import (
 // historyIngester applies the records of a running import
 // (*historyimport.Service).
 type historyIngester interface {
-	IngestBatch(ctx context.Context, pluginID string, records []historyimport.Record, playlists []historyimport.Playlist) (historyimport.Counts, error)
+	IngestBatch(ctx context.Context, pluginID, sourceID string, records []historyimport.Record, playlists []historyimport.Playlist) (historyimport.Counts, error)
 }
 
 const (
@@ -40,7 +40,8 @@ func (h *HostServer) WithHistoryImport(svc historyIngester) *HostServer {
 
 // ImportWatchHistory hands the core a batch of the source server's watch
 // records. Accepted only while an import the administrator started is running
-// for the calling plugin; the permission is checked by the interceptor.
+// for the calling plugin and for the source req.source_id names; the
+// permission is checked by the interceptor.
 func (h *HostServer) ImportWatchHistory(ctx context.Context, req *pluginv1.ImportWatchHistoryRequest) (*pluginv1.ImportWatchHistoryResponse, error) {
 	ctx, span := tracing.StartSpan(ctx, "pluginhost.ImportWatchHistory")
 	defer span.End()
@@ -76,13 +77,15 @@ func (h *HostServer) ImportWatchHistory(ctx context.Context, req *pluginv1.Impor
 		}
 		playlists = append(playlists, out)
 	}
-	counts, err := h.historyImport.IngestBatch(ctx, pluginIDFromCtx(ctx), records, playlists)
+	counts, err := h.historyImport.IngestBatch(ctx, pluginIDFromCtx(ctx), req.GetSourceId(), records, playlists)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		switch {
 		case errors.Is(err, historyimport.ErrNoImportRunning):
 			return nil, status.Error(codes.FailedPrecondition, "no history import is running for this plugin: an administrator starts it")
+		case errors.Is(err, historyimport.ErrSourceMismatch):
+			return nil, status.Error(codes.FailedPrecondition, "source_id is not the source of the running history import (the history.export payload names it)")
 		case errors.Is(err, historyimport.ErrTooManyRecords):
 			return nil, status.Errorf(codes.InvalidArgument, "at most %d records per call", historyimport.MaxRecordsPerCall)
 		case errors.Is(err, historyimport.ErrUnknownKind):

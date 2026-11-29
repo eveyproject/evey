@@ -59,7 +59,7 @@ func TestSealIsRandomized(t *testing.T) {
 func TestOpenWrongAADFails(t *testing.T) {
 	r := mustRing(t, mustKey(t))
 	sealed, _ := r.Seal(PluginConfigAAD("a", "token"), "s3cret")
-	for _, aad := range []string{PluginConfigAAD("b", "token"), PluginConfigAAD("a", "other"), PluginLanAAD("a"), ""} {
+	for _, aad := range []string{PluginConfigAAD("b", "token"), PluginConfigAAD("a", "other"), PluginLanAAD("a", "src-1"), ""} {
 		if _, err := r.Open(aad, sealed); !errors.Is(err, ErrOpen) {
 			t.Fatalf("aad %q: err = %v, want ErrOpen", aad, err)
 		}

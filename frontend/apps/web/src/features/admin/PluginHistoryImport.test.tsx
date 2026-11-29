@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { PluginHistoryImport, applyRefusal, formatPosition } from "./PluginHistoryImport";
+import { HistoryImportScope, PluginHistoryImport, applyRefusal, formatPosition } from "./PluginHistoryImport";
 
 type MutOpts = { mutation?: { onSuccess?: (...a: unknown[]) => void; onError?: (e: Error) => void } };
 
@@ -14,24 +14,36 @@ let mockSourceUsers: Record<string, string>[] | undefined;
 let mockStatus: Record<string, unknown> | undefined;
 let mockPreview: Record<string, unknown> | undefined;
 let mockLan: Record<string, unknown> | undefined;
+// Every query hook records the (plugin, source) it was asked for.
+const queryArgs: [string, string, string][] = [];
+const q = (name: string, id: string, src: string) => queryArgs.push([name, id, src]);
 
 vi.mock("@evey/api", () => ({
   // The list answers only once the component enables the query, like react-query.
-  useAdminPluginServiceListHistoryImportSourceUsers: (_id: string, opts?: { query?: { enabled?: boolean } }) => {
+  useAdminPluginServiceListHistoryImportSourceUsers: (id: string, src: string, opts?: { query?: { enabled?: boolean } }) => {
+    q("users", id, src);
     const on = !!opts?.query?.enabled && !!mockSourceUsers;
     return { data: on ? { users: mockSourceUsers } : undefined, isSuccess: on, isFetching: false, error: null, refetch: vi.fn() };
   },
-  useAdminPluginServiceGetPluginLanDestination: () => ({ data: mockLan }),
-  useAdminPluginServiceGetHistoryImportMapping: () => ({ data: mockMapping, isLoading: false }),
+  useAdminPluginServiceGetHistoryImportMapping: (id: string, src: string) => {
+    q("mapping", id, src);
+    return { data: mockMapping, isLoading: false };
+  },
   useAdminPluginServiceSetHistoryImportMapping: () => ({ mutate: mockSave, isPending: false }),
   useAdminPluginServiceStartHistoryImportPreview: () => ({ mutate: mockSimulate, isPending: false }),
-  useAdminPluginServiceGetHistoryImportPreview: () => ({ data: mockPreview }),
+  useAdminPluginServiceGetHistoryImportPreview: (id: string, src: string) => {
+    q("preview", id, src);
+    return { data: mockPreview };
+  },
   useAdminPluginServiceApplyHistoryImport: (opts: MutOpts) => {
     applyOpts = opts;
     return { mutate: mockApply, isPending: false };
   },
   useAdminPluginServiceDiscardHistoryImportPreview: () => ({ mutate: mockDiscard, isPending: false }),
-  useAdminPluginServiceGetHistoryImportStatus: () => ({ data: mockStatus }),
+  useAdminPluginServiceGetHistoryImportStatus: (id: string, src: string) => {
+    q("status", id, src);
+    return { data: mockStatus };
+  },
   getAdminPluginServiceGetHistoryImportMappingQueryKey: (id: string) => ["map", id],
   getAdminPluginServiceGetHistoryImportPreviewQueryKey: (id: string) => ["preview", id],
   getAdminPluginServiceGetHistoryImportStatusQueryKey: (id: string) => ["status", id],
@@ -108,7 +120,7 @@ describe("PluginHistoryImport", () => {
   });
 
   it("saves only the mapped rows of the table", () => {
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-mapping-table")).toBeInTheDocument();
     fireEvent.change(screen.getByTestId("history-user-s1"), { target: { value: "u1" } });
     expect((screen.getByTestId("history-profile-s1") as HTMLSelectElement).value).toBe("p1");
@@ -117,6 +129,7 @@ describe("PluginHistoryImport", () => {
     fireEvent.click(screen.getByTestId("history-save"));
     expect(mockSave).toHaveBeenCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { entries: [
         { sourceUserId: "s1", sourceUserName: "Mum", userId: "u1", profileId: "p1k" },
         { sourceUserId: "s3", sourceUserName: "Guest", userId: "u2", profileId: "p2" },
@@ -124,14 +137,25 @@ describe("PluginHistoryImport", () => {
     });
   });
 
+  it("asks every query for the source it shows", () => {
+    queryArgs.length = 0;
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-9" granted />);
+    expect(queryArgs.length).toBeGreaterThanOrEqual(4);
+    for (const [, id, src] of queryArgs) {
+      expect(id).toBe("bridge");
+      expect(src).toBe("src-9");
+    }
+    expect(new Set(queryArgs.map((a) => a[0]))).toEqual(new Set(["users", "mapping", "preview", "status"]));
+  });
+
   it("keeps a mapped user the server no longer lists", () => {
     mockMapping = { entries: [{ sourceUserId: "old", sourceUserName: "Gone", userId: "u1", profileId: "p1" }] };
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-row-old")).toHaveTextContent("no longer listed");
   });
 
   it("simulate needs a saved mapping, then starts the preview", () => {
-    const { unmount } = render(<PluginHistoryImport pluginId="bridge" />);
+    const { unmount } = render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect((screen.getByTestId("history-simulate") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("history-simulate-hint")).toHaveTextContent("Map at least one user");
     expect(screen.queryByTestId("history-report")).toBeNull();
@@ -139,11 +163,11 @@ describe("PluginHistoryImport", () => {
     unmount();
 
     mockMapping = SAVED;
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const simulate = screen.getByTestId("history-simulate") as HTMLButtonElement;
     expect(simulate.disabled).toBe(false);
     fireEvent.click(simulate);
-    expect(mockSimulate).toHaveBeenCalledWith({ pluginId: "bridge", data: {} });
+    expect(mockSimulate).toHaveBeenCalledWith({ pluginId: "bridge", sourceId: "src-1", data: {} });
     fireEvent.change(screen.getByTestId("history-user-s3"), { target: { value: "u2" } });
     expect(simulate.disabled).toBe(true);
     expect(screen.getByTestId("history-simulate-hint")).toHaveTextContent("Save the mapping first");
@@ -153,7 +177,7 @@ describe("PluginHistoryImport", () => {
     mockMapping = SAVED;
     mockStatus = { phase: "previewing", running: true, usersDone: 1, usersTotal: 2, currentSourceUser: "Dad", received: 500 };
     mockPreview = readyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-progress")).toHaveTextContent("1 of 2");
     expect(screen.getByTestId("history-progress")).toHaveTextContent("Dad");
     expect((screen.getByTestId("history-simulate") as HTMLButtonElement).disabled).toBe(true);
@@ -163,7 +187,7 @@ describe("PluginHistoryImport", () => {
 
   it("shows the preview per user with replaced positions highlighted", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-preview-totals")).toHaveTextContent(
       "2 users: 3 titles become watched, 1 resume point added, 1 resume point replaced, nothing is unwatched.",
     );
@@ -193,7 +217,7 @@ describe("PluginHistoryImport", () => {
 
   it("tells how records were matched and lists the ids that disagree with Evey", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const mum = screen.getByTestId("history-preview-user-s1");
     expect(within(mum).getByTestId("history-match-methods-s1")).toHaveTextContent("Matched by file: 5, by ids: 2, by title and year: 1");
     const div = within(mum).getByTestId("history-divergent-s1");
@@ -204,12 +228,13 @@ describe("PluginHistoryImport", () => {
 
   it("applies the preview id with the excluded users", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     fireEvent.click(screen.getByTestId("history-include-s2"));
     expect(screen.getByTestId("history-preview-user-s2")).toHaveTextContent("excluded");
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { previewId: "pv1", excludedSourceUserIds: ["s2"], languageSourceUserIds: [], choices: [] },
     });
     fireEvent.click(screen.getByTestId("history-include-s1"));
@@ -223,7 +248,7 @@ describe("PluginHistoryImport", () => {
       { id: "s1", name: "Mum", avatarDataUrl: "data:image/png;base64,AAAA", audioLanguage: "fr", subtitleLanguage: "en", subtitleMode: "Always" },
       { id: "s2", name: "Dad" },
     ];
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const img = screen.getByTestId("history-source-avatar-s1").querySelector("img")!;
     expect(img.getAttribute("src")).toBe("data:image/png;base64,AAAA");
     expect(screen.getByTestId("history-source-avatar-s2").querySelector("img")).toBeNull();
@@ -236,7 +261,7 @@ describe("PluginHistoryImport", () => {
 
   it("pre-selects a suggestion, marks it, and saves it only on Save", () => {
     mockSourceUsers = [{ id: "s3", name: "Guest", suggestedUserId: "u2", suggestedProfileId: "p2" }, { id: "s4", name: "Zed" }];
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect((screen.getByTestId("history-user-s3") as HTMLSelectElement).value).toBe("u2");
     expect((screen.getByTestId("history-profile-s3") as HTMLSelectElement).value).toBe("p2");
     expect(screen.getByTestId("history-suggested-s3")).toBeInTheDocument();
@@ -245,6 +270,7 @@ describe("PluginHistoryImport", () => {
     fireEvent.click(screen.getByTestId("history-save"));
     expect(mockSave).toHaveBeenCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { entries: [{ sourceUserId: "s3", sourceUserName: "Guest", userId: "u2", profileId: "p2" }] },
     });
     fireEvent.change(screen.getByTestId("history-user-s3"), { target: { value: "u1" } });
@@ -254,14 +280,14 @@ describe("PluginHistoryImport", () => {
   it("does not suggest over a saved mapping", () => {
     mockMapping = { entries: [{ sourceUserId: "s3", sourceUserName: "Guest", userId: "u1", profileId: "p1" }] };
     mockSourceUsers = [{ id: "s3", name: "Guest", suggestedUserId: "u2", suggestedProfileId: "p2" }];
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect((screen.getByTestId("history-user-s3") as HTMLSelectElement).value).toBe("u1");
     expect(screen.queryByTestId("history-suggested-s3")).toBeNull();
   });
 
   it("offers the language checkbox only when the languages change and sends the checked ids", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-cat-languages-s1")).toHaveTextContent(
       "Languagesaudio: profile none -> source French, subtitles: profile German -> source English",
     );
@@ -272,27 +298,29 @@ describe("PluginHistoryImport", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { previewId: "pv1", excludedSourceUserIds: [], languageSourceUserIds: ["s1"], choices: [] },
     });
   });
 
   it("never sends the languages of an excluded user", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     fireEvent.click(screen.getByTestId("history-apply-languages-s1"));
     fireEvent.click(screen.getByTestId("history-include-s1"));
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { previewId: "pv1", excludedSourceUserIds: ["s1"], languageSourceUserIds: [], choices: [] },
     });
   });
 
   it("discards the preview", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     fireEvent.click(screen.getByTestId("history-discard"));
-    expect(mockDiscard).toHaveBeenCalledWith({ pluginId: "bridge" });
+    expect(mockDiscard).toHaveBeenCalledWith({ pluginId: "bridge", sourceId: "src-1" });
   });
 
   it.each([
@@ -305,17 +333,17 @@ describe("PluginHistoryImport", () => {
     mockApply.mockImplementation(() =>
       applyOpts.mutation?.onError?.(new Error(`rpc error: code = FailedPrecondition desc = ${reason}`)),
     );
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(screen.getByTestId("history-refusal")).toHaveTextContent(text);
     fireEvent.click(screen.getByTestId("history-simulate-again"));
-    expect(mockSimulate).toHaveBeenCalledWith({ pluginId: "bridge", data: {} });
+    expect(mockSimulate).toHaveBeenCalledWith({ pluginId: "bridge", sourceId: "src-1", data: {} });
   });
 
   it("flags a preview past its expiry time", () => {
     withReadyPreview();
     mockPreview = { ...readyPreview(), expiresAt: new Date(Date.now() - 1000).toISOString() };
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-preview-expired")).toHaveTextContent("This simulation expired");
     expect(screen.queryByTestId("history-preview-expires")).toBeNull();
   });
@@ -337,7 +365,7 @@ describe("PluginHistoryImport", () => {
       skippedUsers: [{ sourceUserId: "s9", sourceUserName: "Guest", records: 7 }],
       errors: [],
     };
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const head = screen.getByTestId("history-applied-headline");
     expect(head).toHaveTextContent(/^Import applied on .*2030.* by admin$/);
     const mum = screen.getByTestId("history-applied-user-0");
@@ -368,7 +396,7 @@ describe("PluginHistoryImport", () => {
       unmatchedItems: [{ sourceUserName: "Mum", kind: "episode", title: "Some Show", year: 2010, season: 1, episode: 2 }],
       errors: ["Dad: timeout"],
     };
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-applied-headline")).toHaveTextContent(/^Import applied on .+$/);
     expect(screen.getByTestId("history-applied-headline")).not.toHaveTextContent(" by ");
     expect(screen.queryByTestId("history-applied-users")).toBeNull();
@@ -420,7 +448,7 @@ describe("PluginHistoryImport readability", () => {
   });
 
   it("says what the import copies and what it never touches", () => {
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<HistoryImportScope />);
     const box = screen.getByTestId("history-scope");
     expect(box).toHaveTextContent("What the import copies");
     expect(box).toHaveTextContent("What it never touches");
@@ -428,13 +456,13 @@ describe("PluginHistoryImport readability", () => {
   });
 
   it("loads the source users on its own when the destination is granted, else waits for the button", () => {
-    const { unmount } = render(<PluginHistoryImport pluginId="bridge" />);
+    const { unmount } = render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-row-s1")).toBeInTheDocument();
     expect(screen.getByTestId("history-load-users")).toHaveTextContent("Reload users");
     unmount();
 
     mockLan = { permissionDeclared: true, granted: false };
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.queryByTestId("history-mapping-table")).toBeNull();
     expect(screen.getByTestId("history-load-users")).toHaveTextContent("Load users");
     fireEvent.click(screen.getByTestId("history-load-users"));
@@ -443,7 +471,7 @@ describe("PluginHistoryImport readability", () => {
 
   it("falls back to the initial when a picture fails to load", () => {
     mockMapping = SAVED;
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const holder = screen.getByTestId("history-profile-avatar-s1");
     const img = holder.querySelector("img")!;
     expect(img.getAttribute("src")).toBe("/api/v1/profiles/p1/avatar");
@@ -458,7 +486,7 @@ describe("PluginHistoryImport readability", () => {
       { id: "s2", name: "Dad", allLibraries: true } as unknown as Record<string, string>,
       { id: "s3", name: "Guest" },
     ];
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-parental-s1")).toHaveTextContent("Parental: limited to 12+, blocked tags: horror, gore");
     expect(screen.getByTestId("history-libraries-s1")).toHaveTextContent("Libraries: Films, Concerts (not in Evey)");
     expect(screen.queryByTestId("history-parental-s2")).toBeNull();
@@ -469,7 +497,7 @@ describe("PluginHistoryImport readability", () => {
 
   it("the summary sentences leave out the zero numbers and follow the included users", () => {
     withReadyPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const dad = screen.getByTestId("history-user-summary-s2");
     expect(dad).toHaveTextContent(/^1 title becomes watched\.$/);
     fireEvent.click(screen.getByTestId("history-include-s1"));
@@ -481,7 +509,7 @@ describe("PluginHistoryImport readability", () => {
   it("shows only the categories with something to do, unchecked, and sends the checked ones as choices", () => {
     withReadyPreview();
     mockPreview = optionsPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     expect(screen.getByTestId("history-cat-favorites-s1")).toHaveTextContent("3 new, 2 already there");
     expect(screen.queryByTestId("history-cat-ratings-s1")).toBeNull();
     expect(screen.queryByTestId("history-cat-languages-s1")).toBeNull();
@@ -502,6 +530,7 @@ describe("PluginHistoryImport readability", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { previewId: "pv1", excludedSourceUserIds: [], languageSourceUserIds: [], choices: [] },
     });
 
@@ -511,6 +540,7 @@ describe("PluginHistoryImport readability", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: {
         previewId: "pv1",
         excludedSourceUserIds: [],
@@ -526,7 +556,7 @@ describe("PluginHistoryImport readability", () => {
   it("never puts an excluded user in the choices", () => {
     withReadyPreview();
     mockPreview = optionsPreview();
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     fireEvent.click(screen.getByTestId("history-apply-favorites-s1"));
     fireEvent.click(screen.getByTestId("history-apply-playlists-s2"));
     fireEvent.click(screen.getByTestId("history-include-s1"));
@@ -534,6 +564,7 @@ describe("PluginHistoryImport readability", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenLastCalledWith({
       pluginId: "bridge",
+      sourceId: "src-1",
       data: { previewId: "pv1", excludedSourceUserIds: ["s1"], languageSourceUserIds: [], choices: [{ sourceUserId: "s2", playlists: true }] },
     });
   });
@@ -544,7 +575,7 @@ describe("PluginHistoryImport readability", () => {
     const [mum, dad] = pv.users as Record<string, unknown>[];
     pv.users = [mum, { ...dad, userId: "u1", libraryAccessChange: true, sourceAllLibraries: true }];
     mockPreview = pv;
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     fireEvent.click(screen.getByTestId("history-apply-libraryAccess-s1"));
     expect((screen.getByTestId("history-apply") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId("history-apply-libraryAccess-s2"));
@@ -571,7 +602,7 @@ describe("PluginHistoryImport readability", () => {
       dad,
     ];
     mockPreview = pv;
-    render(<PluginHistoryImport pluginId="bridge" />);
+    render(<PluginHistoryImport pluginId="bridge" sourceId="src-1" granted={!!mockLan?.granted} />);
     const list = screen.getByTestId("history-items-s1");
     const rows = [...list.children];
     expect(rows).toHaveLength(3);

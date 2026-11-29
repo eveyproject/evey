@@ -454,6 +454,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		Profiles:    r.Profile,
 		Mapping:     historyImportStore,
 		Reports:     historyImportStore,
+		Sources:     postgres.NewPluginLanDestinationRepository(db),
 		Matcher:     postgres.NewHistoryMatchRepository(db),
 		States:      postgres.NewHistoryStateRepository(db),
 		UnitOfWork:  postgres.NewTxUnit(db),
@@ -467,6 +468,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	})
 	pluginHostSrv.WithHistoryImport(historyImportSvc)
 	pluginLanDestinations := wireLanDestinations(cfg, db, r.Plugin, activityCmdSvc, pluginInstallerSvc, pluginHostSrv, infra.secretBox)
+	// A revoked source takes its preview with it, not only its stored rows.
+	pluginLanDestinations.SetSourceForgetter(historyImportSvc)
 
 	webhookLog := eveylogger.NewWith(rootLog, "webhook")
 	var webhookSender webhook.Sender = webhooksender.New()

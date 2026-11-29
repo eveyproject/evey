@@ -24,13 +24,16 @@ const lanSecret = "s3cr3t-key-value"
 type fakeLanResolver struct {
 	d   *plugindomain.LanDestination
 	err error
+	// asked is every source id FetchLan asked for.
+	asked []string
 }
 
-func (f *fakeLanResolver) ResolveForFetch(context.Context, string) (*plugindomain.LanDestination, error) {
+func (f *fakeLanResolver) ResolveForFetch(_ context.Context, _, sourceID string) (*plugindomain.LanDestination, error) {
+	f.asked = append(f.asked, sourceID)
 	if f.err != nil {
 		return nil, f.err
 	}
-	if f.d == nil {
+	if f.d == nil || (sourceID != "" && sourceID != f.d.SourceID) {
 		return nil, plugindomain.ErrLanNotGranted
 	}
 	d := *f.d
@@ -112,7 +115,7 @@ func newLanSetup(t *testing.T, handler http.HandlerFunc, tlsServer bool) *lanSet
 	u, _ := url.Parse(s.srv.URL)
 	port, _ := strconv.Atoi(u.Port())
 	s.dest = &plugindomain.LanDestination{
-		PluginID: "plg-lan", Scheme: u.Scheme, Host: "media.lan", Port: port, PinnedIP: "192.168.1.20",
+		PluginID: "plg-lan", SourceID: "src-living", Scheme: u.Scheme, Host: "media.lan", Port: port, PinnedIP: "192.168.1.20",
 		InjectMode: plugindomain.LanInjectHeader, InjectName: "X-Api-Key", Secret: lanSecret,
 	}
 	if tlsServer {
@@ -573,5 +576,29 @@ func TestFetchLan_UnauthorizedIsReturnedWithoutRetry(t *testing.T) {
 	}
 	if got := s.rec.headers.Get("Authorization"); got != `MediaBrowser Token="`+lanSecret+`"` {
 		t.Fatalf("Authorization = %q", got)
+	}
+}
+
+func TestFetchLan_SourceSelection(t *testing.T) {
+	s := newLanSetup(t, nil, false)
+	ctx := authCtx("plg-lan")
+	if _, err := s.h.FetchLan(ctx, &pluginv1.FetchLanRequest{Path: "/x", SourceId: "src-living"}); err != nil {
+		t.Fatalf("named source: %v", err)
+	}
+	_, err := s.h.FetchLan(ctx, &pluginv1.FetchLanRequest{Path: "/x", SourceId: "src-other"})
+	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "source_id") {
+		t.Fatalf("unknown source: %v", err)
+	}
+	_, err = s.h.FetchLan(ctx, &pluginv1.FetchLanRequest{Path: "/x", SourceId: strings.Repeat("s", maxLanSourceIDBytes+1)})
+	if status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("long source id: %v", err)
+	}
+	if got := s.lan.asked; len(got) != 2 || got[0] != "src-living" || got[1] != "src-other" {
+		t.Fatalf("asked %v", got)
+	}
+	s.lan.err = plugindomain.ErrLanSourceAmbiguous
+	_, err = s.h.FetchLan(ctx, &pluginv1.FetchLanRequest{Path: "/x"})
+	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "several sources: say which one") {
+		t.Fatalf("ambiguous: %v", err)
 	}
 }

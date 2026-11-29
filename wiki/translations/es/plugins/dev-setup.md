@@ -1,5 +1,5 @@
 ---
-source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
+source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -289,37 +289,45 @@ directamente a esos hosts por `https`. Las reglas están en
     cualquier añadido al actualizar. Limítala a lo que necesita el plugin, y
     explica en tu README lo que recibe cada host.
 
-### Un servidor de la red del administrador { #one-server-of-the-administrators-network }
+### Servidores de la red del administrador { #servers-of-the-administrators-network }
 
-`Fetch` rechaza las direcciones privadas, así que un plugin que habla con un
-servidor de la propia red del administrador (un Jellyfin, un Plex, un NAS)
+`Fetch` rechaza las direcciones privadas, así que un plugin que habla con
+servidores de la propia red del administrador (un Jellyfin, un Plex, un NAS)
 declara en su lugar `network.lan`. El manifiesto no nombra ningún host: qué
-servidor es lo elige el administrador, en la tarjeta del plugin después de la
-instalación, junto con la clave de API y la forma de enviarla.
+servidores son lo elige el administrador, en la tarjeta del plugin después de
+la instalación. Cada servidor es una *fuente*: una etiqueta, una dirección,
+una clave de API y la forma de enviarla, y opcionalmente su tipo (`jellyfin`,
+`plex`, o vacío si el plugin lo averigua por sí mismo). El administrador puede
+conceder varias.
 
 ```yaml title="plugin.yaml"
 permissions:
   - network.lan
 ```
 
-El plugin llama entonces a `FetchLan` con una ruta, nunca con una URL; el
-servidor añade el esquema, el host, el puerto y la clave:
+El plugin llama entonces a `FetchLan` con una ruta, nunca con una URL, y con
+el `source_id` de la fuente que debe leer; el servidor añade el esquema, el
+host, el puerto y la clave. Los eventos `history.users` y `history.export`
+dan el `source_id` (y el `server_kind`) en su payload. Un `source_id` vacío
+solo vale cuando el plugin tiene exactamente una fuente; con varias, la
+llamada responde `FAILED_PRECONDITION` ("several sources: say which one"):
 
 ```js title="main.js (extracto)"
-host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
   if (err && err.code === grpc.status.FAILED_PRECONDITION) {
     // todavía no hay servidor concedido, o su dirección ha cambiado: avisa al administrador
   }
 });
 ```
 
-El plugin nunca sabe dónde está ese servidor ni cuál es su clave, así que no
+El plugin nunca sabe dónde está un servidor ni cuál es su clave, así que no
 puede enviarlos a otro sitio. Indica en tu README qué servidor espera el
 plugin, qué clave necesita (una clave de API, un token) y si va en una
 cabecera o en un parámetro de URL, para que el administrador rellene bien el
 formulario. Mientras no se conceda un servidor, cada llamada responde
-`FAILED_PRECONDITION`: muestra ese estado en lugar de reintentar en bucle. Las
-reglas, los límites y los códigos de error están en
+`FAILED_PRECONDITION`: muestra ese estado en lugar de reintentar en bucle. Al
+revocar una fuente, el host olvida su correspondencia de importación y su
+último informe. Las reglas, los límites y los códigos de error están en
 [Permisos y slots](security-model.md#lan-destination-rules).
 
 ## 7. Firma tu plugin { #7-sign-your-plugin }

@@ -5,8 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Spinner } from "@/components/ui/Spinner";
-import { PluginHistoryImport } from "@/features/admin/PluginHistoryImport";
-import { PluginLanDestination } from "@/features/admin/PluginLanDestination";
+import { PluginLanSources } from "@/features/admin/PluginLanSources";
 import { useCorePagePlugins } from "@/features/admin/pluginCorePage";
 import { PluginIframe } from "@/features/plugins/PluginIframe";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
@@ -18,7 +17,7 @@ export const Route = createLazyFileRoute("/_auth/admin/extensions/$pluginId")({
 
 // Dedicated full-page route for a plugin: its admin.nav module, and the
 // sections Evey draws itself for a plugin holding "history.import" or
-// "network.lan" (the LAN server and the history import). The sidebar entry
+// "network.lan" (its LAN servers, each carrying the history import from it). The sidebar entry
 // links here (instead of embedding the iframe inline), giving the plugin a
 // real /admin URL to render into. The bridge's navigate() cannot be used to
 // reach this or any other /admin/* route from inside the iframe - the
@@ -60,13 +59,15 @@ function PluginExtensionPage() {
               {core.lan && (
                 <Card>
                   <h2 className="text-sm font-semibold mb-2 text-[var(--text)]">{t("admin.plugin.lan.title")}</h2>
-                  <PluginLanDestination pluginId={core.pluginId} />
+                  <PluginLanSources pluginId={core.pluginId} historyImport={core.historyImport} />
                 </Card>
               )}
-              {core.historyImport && (
+              {core.historyImport && !core.lan && (
                 <Card>
                   <h2 className="text-sm font-semibold mb-2 text-[var(--text)]">{t("admin.plugin.historyImport.title")}</h2>
-                  <PluginHistoryImport pluginId={core.pluginId} />
+                  <p className="text-xs text-[var(--text-muted)]" data-testid="history-needs-lan">
+                    {t("admin.plugin.historyImport.needsLan")}
+                  </p>
                 </Card>
               )}
             </div>

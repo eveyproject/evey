@@ -22,11 +22,9 @@ const core = vi.hoisted(() => ({ list: [] as any[], loading: false }));
 vi.mock("@/features/admin/pluginCorePage", () => ({
   useCorePagePlugins: () => ({ plugins: core.list, isLoading: core.loading }),
 }));
-vi.mock("@/features/admin/PluginLanDestination", () => ({
-  PluginLanDestination: (p: any) => React.createElement("div", { "data-testid": "lan-panel", "data-plugin": p.pluginId }),
-}));
-vi.mock("@/features/admin/PluginHistoryImport", () => ({
-  PluginHistoryImport: (p: any) => React.createElement("div", { "data-testid": "import-panel", "data-plugin": p.pluginId }),
+vi.mock("@/features/admin/PluginLanSources", () => ({
+  PluginLanSources: (p: any) =>
+    React.createElement("div", { "data-testid": "lan-panel", "data-plugin": p.pluginId, "data-import": String(p.historyImport) }),
 }));
 
 import { Route } from "./extensions.$pluginId.lazy";
@@ -72,8 +70,9 @@ describe("plugin extension page", () => {
     core.list = [{ pluginId: "p1", name: "Bridge", enabled: true, historyImport: true, lan: true }];
     render(<Page />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bridge");
-    expect(screen.getByTestId("import-panel").getAttribute("data-plugin")).toBe("p1");
+    // The import lives inside each LAN source's card.
     expect(screen.getByTestId("lan-panel").getAttribute("data-plugin")).toBe("p1");
+    expect(screen.getByTestId("lan-panel").getAttribute("data-import")).toBe("true");
     expect(screen.queryByTestId("frame")).toBeNull();
   });
 
@@ -81,7 +80,8 @@ describe("plugin extension page", () => {
     entries.list = [{ pluginId: "p1", name: "Bridge", entryPath: "/plugins/p1/admin.html", externalFetch: false }];
     core.list = [{ pluginId: "p1", name: "Bridge", enabled: true, historyImport: true, lan: false }];
     render(<Page />);
-    expect(screen.getByTestId("import-panel")).toBeInTheDocument();
+    // Without network.lan there is no source to import from: a notice says so.
+    expect(screen.getByTestId("history-needs-lan")).toBeInTheDocument();
     expect(screen.queryByTestId("lan-panel")).toBeNull();
     expect(screen.getByTestId("frame")).toBeInTheDocument();
   });

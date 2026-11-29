@@ -280,7 +280,7 @@ var (
 	_ historyimport.ReportRepository  = (*HistoryImportRepository)(nil)
 )
 
-func (r *HistoryImportRepository) ListMapping(ctx context.Context, pluginID string) ([]historyimport.MappingEntry, error) {
+func (r *HistoryImportRepository) ListMapping(ctx context.Context, pluginID, sourceID string) ([]historyimport.MappingEntry, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.history_import.ListMapping")
 	defer span.End()
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
@@ -288,8 +288,8 @@ func (r *HistoryImportRepository) ListMapping(ctx context.Context, pluginID stri
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
 		`SELECT source_user_id, source_user_name, user_id, profile_id
 		   FROM plugin_history_user_map
-		  WHERE plugin_id = $1
-		  ORDER BY source_user_name, source_user_id`, pluginID)
+		  WHERE plugin_id = $1 AND source_id = $2
+		  ORDER BY source_user_name, source_user_id`, pluginID, sourceID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -311,7 +311,7 @@ func (r *HistoryImportRepository) ListMapping(ctx context.Context, pluginID stri
 
 // ReplaceMapping swaps the whole mapping in one transaction (the ambient one
 // when the caller holds it).
-func (r *HistoryImportRepository) ReplaceMapping(ctx context.Context, pluginID string, entries []historyimport.MappingEntry) error {
+func (r *HistoryImportRepository) ReplaceMapping(ctx context.Context, pluginID, sourceID string, entries []historyimport.MappingEntry) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.history_import.ReplaceMapping")
 	defer span.End()
 	span.SetAttributes(attribute.Int("entries", len(entries)))
@@ -319,7 +319,7 @@ func (r *HistoryImportRepository) ReplaceMapping(ctx context.Context, pluginID s
 	defer cancel()
 	err := NewTxUnit(r.db).Do(ctx, func(ctx context.Context) error {
 		ex := txFromCtx(ctx, r.db)
-		if _, err := ex.ExecContext(ctx, `DELETE FROM plugin_history_user_map WHERE plugin_id = $1`, pluginID); err != nil {
+		if _, err := ex.ExecContext(ctx, `DELETE FROM plugin_history_user_map WHERE plugin_id = $1 AND source_id = $2`, pluginID, sourceID); err != nil {
 			return err
 		}
 		if len(entries) == 0 {
@@ -333,9 +333,9 @@ func (r *HistoryImportRepository) ReplaceMapping(ctx context.Context, pluginID s
 			src[i], names[i], users[i], profiles[i] = e.SourceUserID, e.SourceUserName, string(e.UserID), string(e.ProfileID)
 		}
 		_, err := ex.ExecContext(ctx,
-			`INSERT INTO plugin_history_user_map (plugin_id, source_user_id, source_user_name, user_id, profile_id)
-			 SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[])`,
-			pluginID, pq.Array(src), pq.Array(names), pq.Array(users), pq.Array(profiles))
+			`INSERT INTO plugin_history_user_map (plugin_id, source_id, source_user_id, source_user_name, user_id, profile_id)
+			 SELECT $1, $2, * FROM unnest($3::text[], $4::text[], $5::text[], $6::text[])`,
+			pluginID, sourceID, pq.Array(src), pq.Array(names), pq.Array(users), pq.Array(profiles))
 		return err
 	})
 	if err != nil {
@@ -346,7 +346,7 @@ func (r *HistoryImportRepository) ReplaceMapping(ctx context.Context, pluginID s
 	return nil
 }
 
-func (r *HistoryImportRepository) SaveReport(ctx context.Context, pluginID string, rep historyimport.Report) error {
+func (r *HistoryImportRepository) SaveReport(ctx context.Context, pluginID, sourceID string, rep historyimport.Report) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.history_import.SaveReport")
 	defer span.End()
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
@@ -356,13 +356,13 @@ func (r *HistoryImportRepository) SaveReport(ctx context.Context, pluginID strin
 		return fmt.Errorf("HistoryImportRepo.SaveReport marshal: %w", err)
 	}
 	_, err = txFromCtx(ctx, r.db).ExecContext(ctx,
-		`INSERT INTO plugin_history_import_reports (plugin_id, started_at, finished_at, report)
-		 VALUES ($1, $2, $3, $4)
-		 ON CONFLICT (plugin_id) DO UPDATE SET
+		`INSERT INTO plugin_history_import_reports (plugin_id, source_id, started_at, finished_at, report)
+		 VALUES ($1, $2, $3, $4, $5)
+		 ON CONFLICT (plugin_id, source_id) DO UPDATE SET
 		   started_at = EXCLUDED.started_at,
 		   finished_at = EXCLUDED.finished_at,
 		   report = EXCLUDED.report`,
-		pluginID, rep.StartedAt, rep.FinishedAt, body)
+		pluginID, sourceID, rep.StartedAt, rep.FinishedAt, body)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -371,8 +371,8 @@ func (r *HistoryImportRepository) SaveReport(ctx context.Context, pluginID strin
 	return nil
 }
 
-// GetReport returns nil and no error when the plugin never ran.
-func (r *HistoryImportRepository) GetReport(ctx context.Context, pluginID string) (*historyimport.Report, error) {
+// GetReport returns nil and no error when the source never ran.
+func (r *HistoryImportRepository) GetReport(ctx context.Context, pluginID, sourceID string) (*historyimport.Report, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.history_import.GetReport")
 	defer span.End()
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
@@ -380,7 +380,7 @@ func (r *HistoryImportRepository) GetReport(ctx context.Context, pluginID string
 	var rep historyimport.Report
 	var body []byte
 	err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT started_at, finished_at, report FROM plugin_history_import_reports WHERE plugin_id = $1`, pluginID).
+		`SELECT started_at, finished_at, report FROM plugin_history_import_reports WHERE plugin_id = $1 AND source_id = $2`, pluginID, sourceID).
 		Scan(&rep.StartedAt, &rep.FinishedAt, &body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

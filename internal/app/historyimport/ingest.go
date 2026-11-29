@@ -181,13 +181,14 @@ func decide(r Record, now time.Time) (decision, bool) {
 }
 
 // Ingest takes a batch of records the plugin sent during its preview run.
-func (s *Service) Ingest(ctx context.Context, pluginID string, records []Record) (Counts, error) {
-	return s.IngestBatch(ctx, pluginID, records, nil)
+func (s *Service) Ingest(ctx context.Context, pluginID, sourceID string, records []Record) (Counts, error) {
+	return s.IngestBatch(ctx, pluginID, sourceID, records, nil)
 }
 
 // IngestBatch takes a batch the plugin sent during its preview run: records
-// and playlists.
-func (s *Service) IngestBatch(ctx context.Context, pluginID string, records []Record, playlists []Playlist) (Counts, error) {
+// and playlists. sourceID must be the running preview's source: a plugin
+// with several servers never mixes one's records into another's preview.
+func (s *Service) IngestBatch(ctx context.Context, pluginID, sourceID string, records []Record, playlists []Playlist) (Counts, error) {
 	if len(records) > MaxRecordsPerCall || len(playlists) > MaxPlaylistsPerCall {
 		return Counts{}, ErrTooManyRecords
 	}
@@ -208,9 +209,13 @@ func (s *Service) IngestBatch(ctx context.Context, pluginID string, records []Re
 	}
 	s.mu.Lock()
 	rn := s.runs[pluginID]
+	forgotten := rn != nil && rn.forgotten
 	s.mu.Unlock()
-	if rn == nil {
+	if rn == nil || forgotten {
 		return Counts{}, ErrNoImportRunning
+	}
+	if strings.TrimSpace(sourceID) != rn.src.id {
+		return Counts{}, ErrSourceMismatch
 	}
 	// One batch at a time per run: the cache and the staged rows are the
 	// run's.

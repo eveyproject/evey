@@ -10,13 +10,13 @@ vi.mock("@tanstack/react-router", () => ({
   useRouterState: () => ({ location: { pathname: "/" } }),
 }));
 
-let mockLan: Record<string, unknown> = { permissionDeclared: true, granted: false };
+let mockLan: Record<string, unknown> = { permissionDeclared: true, destinations: [] };
 vi.mock("@evey/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@evey/api")>()),
   useAdminPluginServiceGetPluginConfig: () => ({ data: undefined, isLoading: false }),
   useAdminPluginServiceUpdatePluginConfig: () => ({ mutate: vi.fn(), isPending: false }),
   useAdminPluginServiceGetPluginLogs: () => ({ data: undefined, isLoading: false }),
-  useAdminPluginServiceGetPluginLanDestination: () => ({ data: mockLan, isLoading: false }),
+  useAdminPluginServiceListPluginLanDestinations: () => ({ data: mockLan, isLoading: false }),
   useAdminPluginServiceProbePluginLanDestination: () => ({ mutate: vi.fn(), isPending: false }),
   useAdminPluginServiceSetPluginLanDestination: () => ({ mutate: vi.fn(), isPending: false }),
   eveyFetch: vi.fn().mockReturnValue(new Promise(() => {})),
@@ -51,19 +51,30 @@ describe("PluginCard permission sections", () => {
   });
 
   it("links an import plugin to its page instead of embedding the panels", () => {
-    mockLan = { permissionDeclared: true, granted: true, scheme: "http", host: "media", port: 8096 };
+    mockLan = { permissionDeclared: true, destinations: [
+      { sourceId: "a", granted: true, scheme: "http", host: "media", port: 8096 },
+      { sourceId: "b", granted: true, scheme: "http", host: "plex", port: 32400 },
+    ] };
     renderCard(["network.lan", "history.import"]);
     expect(screen.getByTestId("plugin-page-link").getAttribute("href")).toBe("/admin/extensions/p1");
-    expect(screen.getByTestId("plugin-page-summary-lan")).toHaveTextContent("http://media:8096");
+    expect(screen.getByTestId("plugin-page-summary-lan")).toHaveTextContent("2 servers");
     expect(screen.getByTestId("plugin-page-summary-history")).toBeInTheDocument();
     expect(screen.queryByTestId("plugin-lan-destination")).toBeNull();
     expect(screen.queryByTestId("plugin-history-import")).toBeNull();
   });
 
   it("says when the LAN server needs attention", () => {
-    mockLan = { permissionDeclared: true, granted: true, scheme: "http", host: "media", port: 8096, secretNeedsReentry: true };
+    mockLan = { permissionDeclared: true, destinations: [
+      { sourceId: "a", granted: true, scheme: "http", host: "media", port: 8096, secretNeedsReentry: true },
+    ] };
     renderCard(["network.lan"]);
-    expect(screen.getByTestId("plugin-page-summary-lan")).toHaveTextContent("needs your attention");
+    expect(screen.getByTestId("plugin-page-summary-lan")).toHaveTextContent("1 server - needs your attention");
     expect(screen.queryByTestId("plugin-page-summary-history")).toBeNull();
+  });
+
+  it("says when no server is set", () => {
+    mockLan = { permissionDeclared: true, destinations: [] };
+    renderCard(["network.lan"]);
+    expect(screen.getByTestId("plugin-page-summary-lan")).toHaveTextContent("not set");
   });
 });

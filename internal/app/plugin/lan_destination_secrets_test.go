@@ -34,38 +34,38 @@ func TestLanSecretEncryptedAtRest(t *testing.T) {
 	f.svc.box = lanTestBox(t)
 	f.grantHTTPS(t, "key-123456")
 
-	stored := f.repo.rows["plg-1"].Secret
+	stored := f.repo.one("plg-1").Secret
 	if !secretbox.IsSealed(stored) || strings.Contains(stored, "key-123456") {
 		t.Fatalf("key stored in clear: %q", stored)
 	}
-	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1")
+	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if d.Secret != "key-123456" {
 		t.Fatalf("broker got %q", d.Secret)
 	}
-	if f.repo.rows["plg-1"].Secret != stored {
+	if f.repo.one("plg-1").Secret != stored {
 		t.Fatal("resolving for a fetch changed the stored key")
 	}
-	view, err := f.svc.Get(context.Background(), "plg-1")
+	view, err := f.svc.Get(context.Background(), "plg-1", f.repo.one("plg-1").SourceID)
 	if err != nil || view.SecretNeedsReentry {
 		t.Fatalf("view %+v, %v", view, err)
 	}
 
 	// Same endpoint, no key typed: the encrypted key is kept as is.
-	if _, err = f.svc.Set(context.Background(), LanSetInput{
+	if _, err = f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", InjectMode: "query", InjectName: "ApiKey",
 		ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if f.repo.rows["plg-1"].Secret != stored {
+	if f.repo.one("plg-1").Secret != stored {
 		t.Fatal("kept key was re-encrypted or lost")
 	}
 
 	// A typed value shaped like a sealed one is refused, never stored.
-	_, err = f.svc.Set(context.Background(), LanSetInput{
+	_, err = f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", InjectMode: "header", InjectName: "X-Api-Key",
 		Secret: stored, ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	})
@@ -81,16 +81,16 @@ func TestLanSecretUnreadableAndKeyUnavailable(t *testing.T) {
 
 	// Key lost: another master key.
 	f.svc.box = lanTestBox(t)
-	view, err := f.svc.Get(context.Background(), "plg-1")
+	view, err := f.svc.Get(context.Background(), "plg-1", f.repo.one("plg-1").SourceID)
 	if err != nil || !view.SecretNeedsReentry {
 		t.Fatalf("view %+v, %v", view, err)
 	}
-	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1")
+	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1", "")
 	if err != nil || d.Secret != "" {
 		t.Fatalf("unreadable key must reach the broker as unset: %q, %v", d.Secret, err)
 	}
 	// An unreadable key is not kept: the admin must type it again.
-	_, err = f.svc.Set(context.Background(), LanSetInput{
+	_, err = f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", InjectMode: "header", InjectName: "X-Api-Key",
 		ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	})
@@ -99,16 +99,16 @@ func TestLanSecretUnreadableAndKeyUnavailable(t *testing.T) {
 	}
 
 	// No master key: the write is refused, the stored row left alone.
-	before := f.repo.rows["plg-1"].Secret
+	before := f.repo.one("plg-1").Secret
 	f.svc.box = appsecrets.New(secretbox.LoadResult{Err: secretbox.ErrMalformedKeyFile})
-	_, err = f.svc.Set(context.Background(), LanSetInput{
+	_, err = f.set(LanSetInput{
 		PluginID: "plg-1", URL: "https://media.lan:8920", InjectMode: "header", InjectName: "X-Api-Key",
 		Secret: "new-key-1", ConfirmedIP: "192.168.1.20", ConfirmedCertSHA256: ssrf.SPKISHA256(f.cert),
 	})
 	if !errors.Is(err, shared.ErrSecretKeyUnavailable) {
 		t.Fatalf("want ErrSecretKeyUnavailable, got %v", err)
 	}
-	if f.repo.rows["plg-1"].Secret != before {
+	if f.repo.one("plg-1").Secret != before {
 		t.Fatal("refused write changed the stored key")
 	}
 }

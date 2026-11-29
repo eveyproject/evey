@@ -76,6 +76,7 @@ func DefaultRBACConfig() RBACConfig {
 			"/evey.v1.AdminPluginService/GetPluginMetadataSettings":    RoleAdmin,
 			"/evey.v1.AdminPluginService/UpdatePluginMetadataSettings": RoleAdmin,
 			"/evey.v1.AdminPluginService/RefreshPluginMetadata":        RoleAdmin,
+			"/evey.v1.AdminPluginService/ListPluginLanDestinations":    RoleAdmin,
 			"/evey.v1.AdminPluginService/GetPluginLanDestination":      RoleAdmin,
 			"/evey.v1.AdminPluginService/ProbePluginLanDestination":    RoleAdmin,
 			"/evey.v1.AdminPluginService/SetPluginLanDestination":      RoleAdmin,

@@ -11,22 +11,28 @@ line - earlier history lives in git.
 - Plugins: the HostService call `GetMediaStreams` is served. It returns the
   video, audio and subtitle streams of a media item as probed, under the
   same access rule as `GetMediaItem`.
-- Plugins: a plugin with the new `network.lan` permission may reach one
-  server of the administrator's network, a Jellyfin or a Plex for instance,
-  through the new HostService call `FetchLan`. Its manifest names no host:
-  the administrator types the server's address on the plugin's card,
+- Plugins: a plugin with the new `network.lan` permission may reach the
+  servers of the administrator's network granted to it, a Jellyfin and a
+  Plex for instance, through the new HostService call `FetchLan`. Each
+  server is a source of the plugin with its own label (unique per plugin),
+  server kind, address and key, and `FetchLan.source_id` says which one; an
+  empty `source_id` works only for a plugin with exactly one source. Its
+  manifest names no host: the administrator adds each server on the
+  plugin's page, types its address,
   confirms the address it resolves to and, over HTTPS, the fingerprint of its
   certificate's public key, which is then pinned, and gives the API key and
   how it is sent (a header or a query parameter). The plugin sends a path and
   never sees the address nor the key; a 3xx is returned, never followed, and
   a name that starts resolving elsewhere is refused until the administrator
-  confirms it. An update that adds or removes a permission revokes the grant
-  (migration 000205).
+  confirms it. Revoking a source also forgets its import mapping and its
+  last report; an update that adds or removes a permission revokes every
+  source (migration 000205).
 - Plugins: watch history import. A plugin with the new `history.import`
   permission lists the users of another media server and hands their watch
   state to the server through the new HostService call
   `ImportWatchHistory`; the administrator maps each source user to an Evey
-  user and profile on the plugin's own admin page, runs a simulation that
+  user and profile on the plugin's own admin page, server by server, runs a
+  simulation that
   writes nothing and shows, per user, the items marked watched, the resume
   positions (and how many Evey positions a more recent one replaces), the
   media not found and the skipped users, may leave a user out, then applies
@@ -34,8 +40,12 @@ line - earlier history lives in git.
   watch state it covers changes in Evey. Media are found by their file
   first (its path within the library, or its name and size), then by their
   ids, then by title and year; Evey's own identification is never changed. Running it again changes nothing already imported, and
-  an import never unmarks an item. The import plugins for Jellyfin and Plex
-  are published on their own.
+  an import never unmarks an item. Everything of the import is per source:
+  the `history.users` and `history.export` payloads carry `source_id` and
+  `server_kind`, and `ImportWatchHistory` takes the records of the running
+  simulation's source only; one simulation runs per plugin at a time, while
+  the previews of two sources may wait side by side. The Switcher plugin,
+  published on its own, imports from Jellyfin and Plex servers.
 - Plugins: the history import lists each source user with its picture
   (PNG, JPEG, GIF or WebP, 32 KiB at most, checked by the server) and its
   audio and subtitle language settings, normalized to the codes Evey stores,

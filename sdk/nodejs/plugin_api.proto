@@ -437,6 +437,10 @@ message FetchLanRequest {
   string path = 1;                  // "/path?query", joined to the granted destination; never a full URL
   string method = 2;                // GET (default) or HEAD
   map<string, string> headers = 3;  // request headers; forwarding headers and the key's own name are dropped
+  // source_id: which granted server, as the host names it in the
+  // "history.users" / "history.export" payloads; empty works only when the
+  // plugin has exactly one.
+  string source_id = 4;
 }
 
 // --- Watch history import messages ---
@@ -500,6 +504,9 @@ message SourceFile {
 message ImportWatchHistoryRequest {
   repeated WatchRecord records = 1;   // at most 500 per call
   repeated SourcePlaylist playlists = 2; // at most 50 per call
+  // source_id: the source of the import the host asked ("history.export"
+  // payload); records for another source are refused.
+  string source_id = 3;
 }
 
 message ImportWatchHistoryResponse {

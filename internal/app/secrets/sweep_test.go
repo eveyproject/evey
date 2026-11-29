@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,14 +20,21 @@ import (
 	"github.com/eveyproject/evey/internal/pkg/secretbox"
 )
 
+// fakeLan holds the stored keys by "plugin/source"; every source is
+// labelled "Living room".
 type fakeLan map[string]string
 
-func (f fakeLan) ListSecrets(context.Context) (map[string]string, error) {
-	return maps.Clone(map[string]string(f)), nil
+func (f fakeLan) ListSecrets(context.Context) ([]plugin.LanStoredSecret, error) {
+	var out []plugin.LanStoredSecret
+	for _, k := range slices.Sorted(maps.Keys(f)) {
+		pid, sid, _ := strings.Cut(k, "/")
+		out = append(out, plugin.LanStoredSecret{PluginID: pid, SourceID: sid, Label: "Living room", Secret: f[k]})
+	}
+	return out, nil
 }
 
-func (f fakeLan) SetSecret(_ context.Context, id, secret string) error {
-	f[id] = secret
+func (f fakeLan) SetSecret(_ context.Context, pluginID, sourceID, secret string) error {
+	f[pluginID+"/"+sourceID] = secret
 	return nil
 }
 
@@ -43,7 +51,7 @@ func newWorld(t *testing.T) *world {
 	w := &world{
 		config:   sharedfakes.NewFakeServerConfigRepository(),
 		plugins:  pluginfakes.NewFakePluginRepository(),
-		lan:      fakeLan{"p1": "lan-secret"},
+		lan:      fakeLan{"p1/src-1": "lan-secret"},
 		webhooks: webhookfakes.NewFakeRepository(),
 	}
 	for k, v := range map[string]string{
@@ -95,7 +103,7 @@ func (w *world) stored(t *testing.T) map[string]string {
 	p, _ := w.plugins.GetByID(ctx, "p1")
 	out["plugin:token"] = p.Config["token"].(string)
 	out["plugin:url"] = p.Config["url"].(string)
-	out["lan:p1"] = w.lan["p1"]
+	out["lan:p1"] = w.lan["p1/src-1"]
 	h, _ := w.webhooks.GetByID(ctx, "w1")
 	out["webhook:secret"] = h.Secret
 	out["webhook:Authorization"] = h.Headers["Authorization"]
@@ -124,7 +132,7 @@ var aads = map[string]string{
 	"config:api.tmdb_key":   secretbox.ServerConfigAAD("api.tmdb_key"),
 	"config:smtp.password":  secretbox.ServerConfigAAD("smtp.password"),
 	"plugin:token":          secretbox.PluginConfigAAD("p1", "token"),
-	"lan:p1":                secretbox.PluginLanAAD("p1"),
+	"lan:p1":                secretbox.PluginLanAAD("p1", "src-1"),
 	"webhook:secret":        secretbox.WebhookSecretAAD("w1"),
 	"webhook:Authorization": secretbox.WebhookHeaderAAD("w1", "Authorization"),
 }
@@ -311,7 +319,7 @@ func TestSweepKeyLostReportsReentry(t *testing.T) {
 	}
 	for _, want := range []string{
 		"server_config|api.tmdb_key||", "server_config|smtp.password||",
-		"plugin_config|p1|token|Importer", "plugin_lan|p1||Importer",
+		"plugin_config|p1|token|Importer", "plugin_lan|p1|src-1|Importer - Living room",
 		"webhook|w1|secret|Hook", "webhook|w1|header:Authorization|Hook",
 	} {
 		if !got[want] {
@@ -350,5 +358,30 @@ func TestSealedValueDoesNotOpenElsewhere(t *testing.T) {
 	again, _ := box.Seal(secretbox.ServerConfigAAD("api.tmdb_key"), sealed)
 	if again != sealed {
 		t.Fatal("sealed twice")
+	}
+}
+
+// A LAN key is bound to its source: one source's sealed key copied onto
+// another source of the same plugin is reported there, the original opens.
+func TestSweepLanKeyBoundToItsSource(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	box := boxWith(t, newKey(t))
+	if _, err := w.sweeper(box).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.lan["p1/src-2"] = w.lan["p1/src-1"]
+	un, err := w.sweeper(box).Unreadable(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lan []string
+	for _, u := range un {
+		if u.Kind == KindPluginLan {
+			lan = append(lan, u.Ref+"|"+u.Field)
+		}
+	}
+	if !slices.Equal(lan, []string{"p1|src-2"}) {
+		t.Fatalf("unreadable LAN keys %v", lan)
 	}
 }

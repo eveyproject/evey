@@ -2,11 +2,13 @@ package historyimport
 
 // service.go - the source users, the mapping and the preview run.
 //
-// A run is one plugin's, in the background on the server's lifetime: one
-// mapped source user after the other, the plugin asked to export that user
-// ("history.export") and sending its records meanwhile. Only while a run is
-// active are the plugin's records accepted. The run ends in a preview
-// (preview.go), held in memory; the report of an applied import is stored.
+// A run is one source's of one plugin, in the background on the server's
+// lifetime: one mapped source user after the other, the plugin asked to
+// export that user ("history.export", with the source id) and sending its
+// records meanwhile. Only while a run is active are the plugin's records for
+// that source accepted, and one run is active per plugin at a time. The run
+// ends in a preview (preview.go), held in memory per source; the report of an
+// applied import is stored per source.
 
 import (
 	"context"
@@ -33,6 +35,8 @@ const (
 	// users, not thousands.
 	MaxMappingEntries = 500
 	maxSourceIDLength = 256
+	// maxPluginSourceID bounds the id of a plugin's source (the LAN grant id).
+	maxPluginSourceID = 64
 	maxSourceUsers    = 1000
 	maxErrorsKept     = 50
 	maxErrorLength    = 500
@@ -64,12 +68,15 @@ type profileReader interface {
 
 // Deps are the service's collaborators. UnitOfWork and Waker may be nil.
 type Deps struct {
-	Plugins    pluginReader
-	Runner     pluginAsker
-	Users      userReader
-	Profiles   profileReader
-	Mapping    MappingRepository
-	Reports    ReportRepository
+	Plugins  pluginReader
+	Runner   pluginAsker
+	Users    userReader
+	Profiles profileReader
+	Mapping  MappingRepository
+	Reports  ReportRepository
+	// Sources reads the plugin's sources; nil accepts any non-empty source
+	// id, with no server kind (tests).
+	Sources    SourceReader
 	Matcher    Matcher
 	States     WatchStates
 	UnitOfWork shared.TransactionalUnit
@@ -95,6 +102,7 @@ type Service struct {
 	profiles    profileReader
 	mapping     MappingRepository
 	reports     ReportRepository
+	sources     SourceReader
 	matcher     Matcher
 	states      WatchStates
 	uow         shared.TransactionalUnit
@@ -111,17 +119,36 @@ type Service struct {
 	exportTimeout time.Duration
 
 	mu       sync.Mutex
-	runs     map[string]*run     // the active preview run of each plugin
-	previews map[string]*preview // the current preview of each plugin
-	applying map[string]bool     // an apply is writing
-	failed   map[string]*Status  // a run that ended without a preview, this process
+	runs     map[string]*run     // the active preview run of each plugin (one source)
+	previews map[srcKey]*preview // the current preview of each source
+	applying map[srcKey]bool     // an apply is writing
+	failed   map[srcKey]*Status  // a run that ended without a preview, this process
+}
+
+// srcKey names one source of one plugin.
+type srcKey struct{ plugin, source string }
+
+// source is a plugin's source as a run tells the plugin about it.
+type source struct {
+	id   string
+	kind string // "jellyfin", "plex"; empty: the plugin detects the server
+}
+
+// payload is what every event of the source carries, so the plugin knows
+// which server to reach and how to talk to it.
+func (src source) payload() map[string]any {
+	return map[string]any{"source_id": src.id, "server_kind": src.kind}
 }
 
 // run is one active preview run.
 type run struct {
-	byUser   map[string]MappingEntry
-	cache    *matchCache
-	ingestMu sync.Mutex
+	src source
+	// forgotten: the source was revoked during the run; its records are
+	// refused and its preview is not kept. Guarded by Service.mu.
+	forgotten bool
+	byUser    map[string]MappingEntry
+	cache     *matchCache
+	ingestMu  sync.Mutex
 	// users is guarded by ingestMu.
 	users map[string]*userAcc
 	// sources is the source users as the run read them when it started,
@@ -139,13 +166,13 @@ func NewService(parent context.Context, d Deps) *Service {
 	bgtasks.Register(bgTask)
 	return &Service{
 		plugins: d.Plugins, runner: d.Runner, users: d.Users, profiles: d.Profiles,
-		mapping: d.Mapping, reports: d.Reports, matcher: d.Matcher, states: d.States,
+		mapping: d.Mapping, reports: d.Reports, sources: d.Sources, matcher: d.Matcher, states: d.States,
 		uow: d.UnitOfWork, waker: d.Waker, parent: parent, now: time.Now,
 		userList: d.UserList, profileList: d.ProfileList, languages: d.Languages,
 		extras: d.Extras, avatars: d.Avatars,
 		usersTimeout: usersAskTimeout, exportTimeout: exportAskTimeout,
-		runs: map[string]*run{}, previews: map[string]*preview{},
-		applying: map[string]bool{}, failed: map[string]*Status{},
+		runs: map[string]*run{}, previews: map[srcKey]*preview{},
+		applying: map[srcKey]bool{}, failed: map[srcKey]*Status{},
 	}
 }
 
@@ -168,6 +195,36 @@ func (s *Service) importPlugin(ctx context.Context, pluginID string) (*plugin.Pl
 	return p, nil
 }
 
+// source checks the plugin holds the source and reads its server kind.
+func (s *Service) source(ctx context.Context, pluginID, sourceID string) (source, error) {
+	sourceID = strings.TrimSpace(sourceID)
+	if sourceID == "" {
+		return source{}, ErrSourceRequired
+	}
+	if len(sourceID) > maxPluginSourceID {
+		return source{}, ErrSourceNotFound
+	}
+	if s.sources == nil {
+		return source{id: sourceID}, nil
+	}
+	d, err := s.sources.Get(ctx, pluginID, sourceID)
+	if errors.Is(err, shared.ErrNotFound) || (err == nil && d == nil) {
+		return source{}, ErrSourceNotFound
+	}
+	if err != nil {
+		return source{}, err
+	}
+	return source{id: d.SourceID, kind: d.ServerKind}, nil
+}
+
+// importSource is importPlugin and source together.
+func (s *Service) importSource(ctx context.Context, pluginID, sourceID string) (source, error) {
+	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+		return source{}, err
+	}
+	return s.source(ctx, pluginID, sourceID)
+}
+
 // runningPlugin is importPlugin for a plugin that must answer events.
 func (s *Service) runningPlugin(ctx context.Context, pluginID string) (*plugin.Plugin, error) {
 	p, err := s.importPlugin(ctx, pluginID)
@@ -187,12 +244,16 @@ func (s *Service) runningPlugin(ctx context.Context, pluginID string) (*plugin.P
 	return p, nil
 }
 
-// ListSourceUsers asks the plugin for the users of its source server.
-func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]SourceUser, error) {
+// ListSourceUsers asks the plugin for the users of one of its source servers.
+func (s *Service) ListSourceUsers(ctx context.Context, pluginID, sourceID string) ([]SourceUser, error) {
 	if _, err := s.runningPlugin(ctx, pluginID); err != nil {
 		return nil, err
 	}
-	users, err := s.askSourceUsers(ctx, pluginID)
+	src, err := s.source(ctx, pluginID, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	users, err := s.askSourceUsers(ctx, pluginID, src)
 	if err != nil {
 		return nil, err
 	}
@@ -202,8 +263,8 @@ func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]Sourc
 
 // askSourceUsers asks the plugin for its source users, checked and
 // normalized.
-func (s *Service) askSourceUsers(ctx context.Context, pluginID string) ([]SourceUser, error) {
-	result, err := s.runner.Ask(ctx, pluginID, UsersEvent, map[string]any{}, s.usersTimeout)
+func (s *Service) askSourceUsers(ctx context.Context, pluginID string, src source) ([]SourceUser, error) {
+	result, err := s.runner.Ask(ctx, pluginID, UsersEvent, src.payload(), s.usersTimeout)
 	if err != nil {
 		return nil, &PluginError{Message: clip(err.Error())}
 	}
@@ -239,12 +300,12 @@ func (s *Service) askSourceUsers(ctx context.Context, pluginID string) ([]Source
 
 // readSources is the source users a run keeps for its preview's languages.
 // A failure only leaves them out: the history is what the run is for.
-func (s *Service) readSources(ctx context.Context, pluginID string) map[string]SourceUser {
+func (s *Service) readSources(ctx context.Context, pluginID string, src source) map[string]SourceUser {
 	if s.waker != nil {
 		s.waker.EnsureStarted(ctx, pluginID)
 		s.waker.Touch(pluginID)
 	}
-	users, err := s.askSourceUsers(ctx, pluginID)
+	users, err := s.askSourceUsers(ctx, pluginID, src)
 	if err != nil {
 		slog.WarnContext(ctx, "history import: the source users could not be read, the preview shows no languages",
 			slog.String("plugin", pluginID), slog.Any("err", err))
@@ -276,17 +337,19 @@ func historyUsers(a plugin.Answer) ([]plugin.HistoryUser, string) {
 	return users, ""
 }
 
-// Mapping is the plugin's stored mapping.
-func (s *Service) Mapping(ctx context.Context, pluginID string) ([]MappingEntry, error) {
-	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+// Mapping is the source's stored mapping.
+func (s *Service) Mapping(ctx context.Context, pluginID, sourceID string) ([]MappingEntry, error) {
+	src, err := s.importSource(ctx, pluginID, sourceID)
+	if err != nil {
 		return nil, err
 	}
-	return s.mapping.ListMapping(ctx, pluginID)
+	return s.mapping.ListMapping(ctx, pluginID, src.id)
 }
 
-// SetMapping validates and replaces the plugin's whole mapping.
-func (s *Service) SetMapping(ctx context.Context, pluginID string, entries []MappingEntry) ([]MappingEntry, error) {
-	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+// SetMapping validates and replaces the source's whole mapping.
+func (s *Service) SetMapping(ctx context.Context, pluginID, sourceID string, entries []MappingEntry) ([]MappingEntry, error) {
+	src, err := s.importSource(ctx, pluginID, sourceID)
+	if err != nil {
 		return nil, err
 	}
 	if len(entries) > MaxMappingEntries {
@@ -325,19 +388,24 @@ func (s *Service) SetMapping(ctx context.Context, pluginID string, entries []Map
 		}
 		clean = append(clean, e)
 	}
-	if err := s.mapping.ReplaceMapping(ctx, pluginID, clean); err != nil {
+	if err := s.mapping.ReplaceMapping(ctx, pluginID, src.id, clean); err != nil {
 		return nil, err
 	}
 	return clean, nil
 }
 
-// StartPreview begins the plugin's preview run in the background. It drops
-// the plugin's current preview: a new one replaces it.
-func (s *Service) StartPreview(ctx context.Context, pluginID, startedBy string) (Status, error) {
+// StartPreview begins the source's preview run in the background. It drops
+// the source's current preview: a new one replaces it. One run per plugin at
+// a time, whatever its source.
+func (s *Service) StartPreview(ctx context.Context, pluginID, sourceID, startedBy string) (Status, error) {
 	if _, err := s.runningPlugin(ctx, pluginID); err != nil {
 		return Status{}, err
 	}
-	entries, err := s.mapping.ListMapping(ctx, pluginID)
+	src, err := s.source(ctx, pluginID, sourceID)
+	if err != nil {
+		return Status{}, err
+	}
+	entries, err := s.mapping.ListMapping(ctx, pluginID, src.id)
 	if err != nil {
 		return Status{}, err
 	}
@@ -345,6 +413,7 @@ func (s *Service) StartPreview(ctx context.Context, pluginID, startedBy string) 
 		return Status{}, ErrEmptyMapping
 	}
 	rn := &run{
+		src:     src,
 		byUser:  make(map[string]MappingEntry, len(entries)),
 		cache:   newMatchCache(),
 		users:   map[string]*userAcc{},
@@ -359,17 +428,18 @@ func (s *Service) StartPreview(ctx context.Context, pluginID, startedBy string) 
 	for _, e := range entries {
 		rn.byUser[e.SourceUserID] = e
 	}
+	key := srcKey{pluginID, src.id}
 	s.mu.Lock()
-	if s.runs[pluginID] != nil || s.applying[pluginID] {
+	if s.runs[pluginID] != nil || s.applying[key] {
 		s.mu.Unlock()
 		return Status{}, ErrImportRunning
 	}
 	s.runs[pluginID] = rn
-	delete(s.previews, pluginID)
-	delete(s.failed, pluginID)
+	delete(s.previews, key)
+	delete(s.failed, key)
 	st := copyStatus(rn.status)
 	s.mu.Unlock()
-	slog.InfoContext(ctx, "history import preview started", slog.String("plugin", pluginID),
+	slog.InfoContext(ctx, "history import preview started", slog.String("plugin", pluginID), slog.String("source", src.id),
 		slog.String("started_by", startedBy), slog.Int("users", len(entries)))
 	go s.execute(pluginID, rn, entries)
 	return st, nil
@@ -379,7 +449,7 @@ func (s *Service) StartPreview(ctx context.Context, pluginID, startedBy string) 
 func (s *Service) execute(pluginID string, rn *run, entries []MappingEntry) {
 	ctx := s.parent
 	bgtasks.Queue(bgTask, len(entries))
-	rn.sources = s.readSources(ctx, pluginID)
+	rn.sources = s.readSources(ctx, pluginID, rn.src)
 	for _, e := range entries {
 		if ctx.Err() != nil {
 			s.addError(rn, "", "the server stopped during the import")
@@ -409,30 +479,35 @@ func (s *Service) execute(pluginID string, rn *run, entries []MappingEntry) {
 	rn.ingestMu.Unlock() //nolint:staticcheck // SA2001: only waits for the batch in flight
 	pv, buildErr := s.buildPreview(ctx, pluginID, rn, entries)
 
+	key := srcKey{pluginID, rn.src.id}
 	s.mu.Lock()
 	delete(s.runs, pluginID)
 	rn.status.Running = false
 	rn.status.FinishedAt = s.now().UTC()
-	if buildErr != nil {
+	switch {
+	case rn.forgotten:
+		// The source was revoked meanwhile: nothing of it is kept.
+		pv = nil
+	case buildErr != nil:
 		slog.WarnContext(ctx, "history import: build preview", slog.String("plugin", pluginID), slog.Any("err", buildErr))
 		if len(rn.status.Errors) < maxErrorsKept {
 			rn.status.Errors = append(rn.status.Errors, "the preview could not be computed")
 		}
 		final := copyStatus(rn.status)
 		final.Phase = PhaseIdle
-		s.failed[pluginID] = &final
-	} else {
+		s.failed[key] = &final
+	default:
 		pv.status = copyStatus(rn.status)
-		s.previews[pluginID] = pv
+		s.previews[key] = pv
 	}
 	final := copyStatus(rn.status)
 	s.mu.Unlock()
 	if pv != nil {
 		// Frees the rows of a preview nobody applied; the expiry itself is
 		// judged on the service's clock.
-		time.AfterFunc(time.Until(pv.ExpiresAt)+time.Minute, func() { s.dropExpired(pluginID, pv.ID) })
+		time.AfterFunc(time.Until(pv.ExpiresAt)+time.Minute, func() { s.dropExpired(key, pv.ID) })
 	}
-	slog.InfoContext(ctx, "history import preview finished", slog.String("plugin", pluginID),
+	slog.InfoContext(ctx, "history import preview finished", slog.String("plugin", pluginID), slog.String("source", rn.src.id),
 		slog.Int("received", final.Counts.Received), slog.Int("matched", final.Counts.Imported),
 		slog.Int("unmatched", final.Counts.Unmatched), slog.Int("errors", len(final.Errors)))
 }
@@ -444,7 +519,8 @@ func (s *Service) exportUser(ctx context.Context, pluginID string, rn *run, e Ma
 		s.waker.EnsureStarted(ctx, pluginID)
 		s.waker.Touch(pluginID)
 	}
-	payload := map[string]any{"source_user_id": e.SourceUserID, "source_user_name": e.SourceUserName}
+	payload := rn.src.payload()
+	payload["source_user_id"], payload["source_user_name"] = e.SourceUserID, e.SourceUserName
 	result, err := s.runner.Ask(ctx, pluginID, ExportEvent, payload, s.exportTimeout)
 	switch {
 	case err != nil:
@@ -504,32 +580,37 @@ func (s *Service) recordBatch(rn *run, c Counts, unmatched []UnmatchedItem, skip
 	}
 }
 
-// Status is the running preview, else the ready preview, else a run that
-// failed to build one, else the last applied import, else NeverRun.
-func (s *Service) Status(ctx context.Context, pluginID string) (Status, error) {
+// Status is the source's running preview, else its ready preview, else a run
+// that failed to build one, else its last applied import, else NeverRun.
+func (s *Service) Status(ctx context.Context, pluginID, sourceID string) (Status, error) {
+	src, err := s.source(ctx, pluginID, sourceID)
+	if err != nil {
+		return Status{}, err
+	}
+	key := srcKey{pluginID, src.id}
 	s.mu.Lock()
-	if rn := s.runs[pluginID]; rn != nil {
+	if rn := s.runs[pluginID]; rn != nil && rn.src.id == src.id {
 		st := copyStatus(rn.status)
 		s.mu.Unlock()
 		return st, nil
 	}
-	if pv := s.currentPreview(pluginID); pv != nil {
+	if pv := s.currentPreview(key); pv != nil {
 		st := copyStatus(&pv.status)
 		st.Phase = PhasePreviewReady
-		if s.applying[pluginID] {
+		if s.applying[key] {
 			st.Phase = PhaseApplying
 		}
 		st.PreviewID, st.PreviewExpiresAt = pv.ID, pv.ExpiresAt
 		s.mu.Unlock()
 		return st, nil
 	}
-	if f := s.failed[pluginID]; f != nil {
+	if f := s.failed[key]; f != nil {
 		st := copyStatus(f)
 		s.mu.Unlock()
 		return st, nil
 	}
 	s.mu.Unlock()
-	rep, err := s.reports.GetReport(ctx, pluginID)
+	rep, err := s.reports.GetReport(ctx, pluginID, src.id)
 	if err != nil {
 		return Status{}, err
 	}
@@ -544,7 +625,21 @@ func (s *Service) Active(pluginID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rn := s.runs[pluginID]
-	return rn != nil && !rn.closed
+	return rn != nil && !rn.closed && !rn.forgotten
+}
+
+// ForgetSource drops what the service keeps in memory of a revoked source:
+// its preview, its failed run, and a running preview's records from now on.
+// The stored mapping and report went with the source's row.
+func (s *Service) ForgetSource(pluginID, sourceID string) {
+	key := srcKey{pluginID, sourceID}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.previews, key)
+	delete(s.failed, key)
+	if rn := s.runs[pluginID]; rn != nil && rn.src.id == sourceID {
+		rn.forgotten = true
+	}
 }
 
 func copyStatus(st *Status) Status {

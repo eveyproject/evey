@@ -41,16 +41,16 @@ func TestPluginLanDestinationRepo_ListAndSetSecret(t *testing.T) {
 	seedPlugin(t, db, "p1")
 	repo := postgres.NewPluginLanDestinationRepository(db)
 	ctx := context.Background()
-	d := &plugin.LanDestination{PluginID: "p1", Scheme: "http", Host: "media.lan", Port: 8096, PinnedIP: "192.168.1.20",
+	d := &plugin.LanDestination{PluginID: "p1", SourceID: "src-a", Label: "Media", Scheme: "http", Host: "media.lan", Port: 8096, PinnedIP: "192.168.1.20",
 		InjectMode: plugin.LanInjectHeader, InjectName: "X-Api-Key", Secret: "clear", GrantedAt: time.Now().UTC().Truncate(time.Second)}
 	require.NoError(t, repo.Upsert(ctx, d))
 
 	got, err := repo.ListSecrets(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"p1": "clear"}, got)
+	assert.Equal(t, []plugin.LanStoredSecret{{PluginID: "p1", SourceID: "src-a", Label: "Media", Secret: "clear"}}, got)
 
-	require.NoError(t, repo.SetSecret(ctx, "p1", "evey:enc:v1:abcd:xyz"))
-	back, err := repo.Get(ctx, "p1")
+	require.NoError(t, repo.SetSecret(ctx, "p1", "src-a", "evey:enc:v1:abcd:xyz"))
+	back, err := repo.Get(ctx, "p1", "src-a")
 	require.NoError(t, err)
 	assert.Equal(t, "evey:enc:v1:abcd:xyz", back.Secret)
 	assert.Equal(t, "media.lan", back.Host, "SetSecret must touch the key alone")

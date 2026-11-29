@@ -1,5 +1,5 @@
 ---
-source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
+source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -275,36 +275,43 @@ broker `http` और `https`, `GET` और `HEAD` स्वीकार कर�
     मंज़ूरी देनी होती है। सूची में सिर्फ़ वही रखें जिसकी प्लगइन को ज़रूरत है, और
     अपनी README में बताएँ कि हर होस्ट को क्या मिलता है।
 
-### एडमिन के नेटवर्क का एक सर्वर { #one-server-of-the-administrators-network }
+### एडमिन के नेटवर्क के सर्वर { #servers-of-the-administrators-network }
 
-`Fetch` निजी पतों को मना करता है, इसलिए जो प्लगइन एडमिन के अपने नेटवर्क के किसी
-सर्वर (कोई Jellyfin, कोई Plex, कोई NAS) से बात करता है, वह इसकी जगह `network.lan`
-बताता है। manifest किसी होस्ट का नाम नहीं लेता: कौन-सा सर्वर, यह एडमिन का चुनाव
-है, जो इंस्टॉल के बाद प्लगइन के कार्ड पर किया जाता है, API कुंजी और उसे भेजने के
-तरीके के साथ।
+`Fetch` निजी पतों को मना करता है, इसलिए जो प्लगइन एडमिन के अपने नेटवर्क के
+सर्वरों (कोई Jellyfin, कोई Plex, कोई NAS) से बात करता है, वह इसकी जगह `network.lan`
+बताता है। manifest किसी होस्ट का नाम नहीं लेता: कौन-से सर्वर, यह एडमिन का चुनाव
+है, जो इंस्टॉल के बाद प्लगइन के कार्ड पर किया जाता है। हर सर्वर एक *source* है:
+एक लेबल, एक पता, एक API कुंजी और उसे भेजने का तरीका, और वैकल्पिक रूप से उसका
+प्रकार (`jellyfin`, `plex`, या खाली, यदि प्लगइन खुद पता लगाता है)। एडमिन कई दे
+सकता है।
 
 ```yaml title="plugin.yaml"
 permissions:
   - network.lan
 ```
 
-फिर प्लगइन `FetchLan` को एक path के साथ कॉल करता है, कभी URL के साथ नहीं; सर्वर
-scheme, होस्ट, port और कुंजी जोड़ता है:
+फिर प्लगइन `FetchLan` को एक path के साथ कॉल करता है, कभी URL के साथ नहीं, और
+उस source के `source_id` के साथ जिसे पढ़ना है; सर्वर scheme, होस्ट, port और कुंजी
+जोड़ता है। `history.users` और `history.export` इवेंट अपने payload में `source_id`
+(और `server_kind`) देते हैं। खाली `source_id` केवल तब चलता है जब प्लगइन के पास
+ठीक एक source हो; कई होने पर कॉल `FAILED_PRECONDITION` ("several sources: say which
+one") लौटाता है:
 
 ```js title="main.js (excerpt)"
-host.FetchLan({ path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
   if (err && err.code === grpc.status.FAILED_PRECONDITION) {
     // अभी कोई सर्वर नहीं दिया गया, या उसका पता बदल गया: एडमिन को बताएँ
   }
 });
 ```
 
-प्लगइन को कभी पता नहीं चलता कि वह सर्वर कहाँ है या उसकी कुंजी क्या है, इसलिए वह
+प्लगइन को कभी पता नहीं चलता कि कोई सर्वर कहाँ है या उसकी कुंजी क्या है, इसलिए वह
 उन्हें कहीं और नहीं भेज सकता। अपनी README में बताएँ कि प्लगइन किस सर्वर की
 अपेक्षा करता है, उसे कौन-सी कुंजी चाहिए (API कुंजी, token) और वह हेडर में जाती
 है या क्वेरी पैरामीटर में, ताकि एडमिन फ़ॉर्म सही भरे। जब तक कोई सर्वर नहीं दिया
 जाता, हर कॉल `FAILED_PRECONDITION` लौटाता है: loop में दोबारा कोशिश करने के बजाय
-यह स्थिति दिखाएँ। नियम, सीमाएँ और error code
+यह स्थिति दिखाएँ। किसी source को रद्द करने पर होस्ट उसका import mapping और आख़िरी
+रिपोर्ट भूल जाता है। नियम, सीमाएँ और error code
 [अनुमतियाँ और स्लॉट](security-model.md#lan-destination-rules) में हैं।
 
 ## 7. अपने प्लगइन पर सिग्नेचर करें { #7-sign-your-plugin }

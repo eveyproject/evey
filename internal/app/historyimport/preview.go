@@ -71,7 +71,7 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 	}
 	now := s.now().UTC()
 	pv := &preview{
-		ID: id.New("hip-"), PluginID: pluginID,
+		ID: id.New("hip-"), PluginID: pluginID, SourceID: rn.src.id,
 		CreatedAt: now, ExpiresAt: now.Add(PreviewTTL),
 		mapping: make(map[string]MappingEntry, len(entries)),
 		rows:    map[string][]previewRow{},
@@ -216,10 +216,10 @@ func compareItems(a, b PreviewItem) int {
 	)
 }
 
-// currentPreview is the plugin's preview while it can be applied. Caller
+// currentPreview is the source's preview while it can be applied. Caller
 // holds s.mu.
-func (s *Service) currentPreview(pluginID string) *preview {
-	pv := s.previews[pluginID]
+func (s *Service) currentPreview(key srcKey) *preview {
+	pv := s.previews[key]
 	if pv == nil || !s.now().Before(pv.ExpiresAt) {
 		return nil
 	}
@@ -228,23 +228,24 @@ func (s *Service) currentPreview(pluginID string) *preview {
 
 // dropExpired frees an expired preview's rows, keeping what tells "expired"
 // from "missing".
-func (s *Service) dropExpired(pluginID, previewID string) {
+func (s *Service) dropExpired(key srcKey, previewID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if pv := s.previews[pluginID]; pv != nil && pv.ID == previewID && !s.applying[pluginID] && !s.now().Before(pv.ExpiresAt) {
-		s.previews[pluginID] = &preview{ID: pv.ID, PluginID: pluginID, CreatedAt: pv.CreatedAt, ExpiresAt: pv.ExpiresAt}
+	if pv := s.previews[key]; pv != nil && pv.ID == previewID && !s.applying[key] && !s.now().Before(pv.ExpiresAt) {
+		s.previews[key] = &preview{ID: pv.ID, PluginID: key.plugin, SourceID: key.source, CreatedAt: pv.CreatedAt, ExpiresAt: pv.ExpiresAt}
 	}
 }
 
-// GetPreview is the plugin's current preview; nil when there is none or it
+// GetPreview is the source's current preview; nil when there is none or it
 // expired.
-func (s *Service) GetPreview(ctx context.Context, pluginID string) (*Preview, error) {
-	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+func (s *Service) GetPreview(ctx context.Context, pluginID, sourceID string) (*Preview, error) {
+	src, err := s.importSource(ctx, pluginID, sourceID)
+	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pv := s.currentPreview(pluginID)
+	pv := s.currentPreview(srcKey{pluginID, src.id})
 	if pv == nil {
 		return nil, nil
 	}
@@ -255,40 +256,45 @@ func (s *Service) GetPreview(ctx context.Context, pluginID string) (*Preview, er
 	return &out, nil
 }
 
-// DiscardPreview drops the plugin's preview, if any.
-func (s *Service) DiscardPreview(ctx context.Context, pluginID string) error {
-	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+// DiscardPreview drops the source's preview, if any.
+func (s *Service) DiscardPreview(ctx context.Context, pluginID, sourceID string) error {
+	src, err := s.importSource(ctx, pluginID, sourceID)
+	if err != nil {
 		return err
 	}
+	key := srcKey{pluginID, src.id}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.applying[pluginID] {
+	if s.applying[key] {
 		return ErrImportRunning
 	}
-	delete(s.previews, pluginID)
-	delete(s.failed, pluginID)
+	delete(s.previews, key)
+	delete(s.failed, key)
 	return nil
 }
 
 // Apply is ApplyChoices without opt-in categories.
-func (s *Service) Apply(ctx context.Context, pluginID, previewID string, excluded, languages []string, appliedBy string) (Status, error) {
-	return s.ApplyChoices(ctx, pluginID, previewID, excluded, languages, nil, appliedBy)
+func (s *Service) Apply(ctx context.Context, pluginID, sourceID, previewID string, excluded, languages []string, appliedBy string) (Status, error) {
+	return s.ApplyChoices(ctx, pluginID, sourceID, previewID, excluded, languages, nil, appliedBy)
 }
 
 // ApplyChoices writes the preview, minus the excluded source users, exactly
 // as it was shown, the languages of the source users listed in languages to
 // their profile, and the opt-in categories of choices. The preview is
 // consumed on success and the report stored.
-func (s *Service) ApplyChoices(ctx context.Context, pluginID, previewID string, excluded, languages []string, choices []UserChoice, appliedBy string) (Status, error) {
-	if _, err := s.importPlugin(ctx, pluginID); err != nil {
-		return Status{}, err
+func (s *Service) ApplyChoices(ctx context.Context, pluginID, sourceID, previewID string, excluded, languages []string, choices []UserChoice, appliedBy string) (Status, error) {
+	src, srcErr := s.importSource(ctx, pluginID, sourceID)
+	if srcErr != nil {
+		return Status{}, srcErr
 	}
+	key := srcKey{pluginID, src.id}
 	s.mu.Lock()
-	if s.runs[pluginID] != nil || s.applying[pluginID] {
+	// A run of another source of the plugin does not touch this preview.
+	if rn := s.runs[pluginID]; (rn != nil && rn.src.id == src.id) || s.applying[key] {
 		s.mu.Unlock()
 		return Status{}, ErrImportRunning
 	}
-	pv := s.previews[pluginID]
+	pv := s.previews[key]
 	switch {
 	case pv == nil || previewID == "" || pv.ID != previewID:
 		s.mu.Unlock()
@@ -297,11 +303,11 @@ func (s *Service) ApplyChoices(ctx context.Context, pluginID, previewID string, 
 		s.mu.Unlock()
 		return Status{}, ErrPreviewExpired
 	}
-	s.applying[pluginID] = true
+	s.applying[key] = true
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		delete(s.applying, pluginID)
+		delete(s.applying, key)
 		s.mu.Unlock()
 	}()
 
@@ -323,7 +329,7 @@ func (s *Service) ApplyChoices(ctx context.Context, pluginID, previewID string, 
 	if chErr != nil {
 		return Status{}, chErr
 	}
-	if err := s.checkMapping(ctx, pluginID, pv, included); err != nil {
+	if err := s.checkMapping(ctx, key, pv, included); err != nil {
 		return Status{}, err
 	}
 	updates, inserts, expected := applyRows(pv, included)
@@ -382,7 +388,7 @@ func (s *Service) ApplyChoices(ctx context.Context, pluginID, previewID string, 
 				return err
 			}
 		}
-		return s.reports.SaveReport(ctx, pluginID, rep)
+		return s.reports.SaveReport(ctx, pluginID, src.id, rep)
 	}
 	var err error
 	if s.uow != nil {
@@ -408,11 +414,11 @@ func (s *Service) ApplyChoices(ctx context.Context, pluginID, previewID string, 
 		return Status{}, fmt.Errorf("historyimport: apply: %w", err)
 	}
 	s.mu.Lock()
-	if s.previews[pluginID] == pv {
-		delete(s.previews, pluginID)
+	if s.previews[key] == pv {
+		delete(s.previews, key)
 	}
 	s.mu.Unlock()
-	slog.InfoContext(ctx, "history import applied", slog.String("plugin", pluginID),
+	slog.InfoContext(ctx, "history import applied", slog.String("plugin", pluginID), slog.String("source", src.id),
 		slog.String("applied_by", appliedBy), slog.Int("users", len(included)),
 		slog.Int("excluded", len(pv.Users)-len(included)), slog.Int("rows", len(updates)+len(inserts)),
 		slog.Int("profiles_languages", len(langWrites)), slog.Int("favorites", len(extra.favorites)),
@@ -507,8 +513,8 @@ func (s *Service) lockLanguages(ctx context.Context, writes []languageWrite) err
 
 // checkMapping refuses the apply when an included user's mapping is not the
 // one the preview was built with, or its user or profile is gone.
-func (s *Service) checkMapping(ctx context.Context, pluginID string, pv *preview, included []PreviewUser) error {
-	current, err := s.mapping.ListMapping(ctx, pluginID)
+func (s *Service) checkMapping(ctx context.Context, key srcKey, pv *preview, included []PreviewUser) error {
+	current, err := s.mapping.ListMapping(ctx, key.plugin, key.source)
 	if err != nil {
 		return err
 	}

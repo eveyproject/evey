@@ -16,14 +16,23 @@ import (
 	sharedfakes "github.com/eveyproject/evey/internal/domain/shared/fakes"
 )
 
+// lanRowRepo holds at most one source per plugin, keyed by plugin id.
 type lanRowRepo struct {
 	rows      map[string]plugindomain.LanDestination
 	deleteErr error
 }
 
-func (r *lanRowRepo) Get(_ context.Context, id string) (*plugindomain.LanDestination, error) {
-	d, ok := r.rows[id]
+func (r *lanRowRepo) List(_ context.Context, pluginID string) ([]*plugindomain.LanDestination, error) {
+	d, ok := r.rows[pluginID]
 	if !ok {
+		return nil, nil
+	}
+	return []*plugindomain.LanDestination{&d}, nil
+}
+
+func (r *lanRowRepo) Get(_ context.Context, pluginID, sourceID string) (*plugindomain.LanDestination, error) {
+	d, ok := r.rows[pluginID]
+	if !ok || d.SourceID != sourceID {
 		return nil, shared.ErrNotFound
 	}
 	return &d, nil
@@ -34,13 +43,16 @@ func (r *lanRowRepo) Upsert(_ context.Context, d *plugindomain.LanDestination) e
 	return nil
 }
 
-func (r *lanRowRepo) Delete(_ context.Context, id string) (bool, error) {
+func (r *lanRowRepo) Delete(_ context.Context, pluginID, sourceID string) (bool, error) {
 	if r.deleteErr != nil {
 		return false, r.deleteErr
 	}
-	_, ok := r.rows[id]
-	delete(r.rows, id)
-	return ok, nil
+	d, ok := r.rows[pluginID]
+	if !ok || d.SourceID != sourceID {
+		return false, nil
+	}
+	delete(r.rows, pluginID)
+	return true, nil
 }
 
 type lanRevokeFixture struct {
@@ -77,7 +89,7 @@ func newLanRevokeFixture(t *testing.T, perms []string) *lanRevokeFixture {
 	v1, err := f.svc.InstallPlugin(context.Background(), tmpZip(t, "v1"))
 	require.NoError(t, err)
 	f.id = v1.ID
-	f.lanRows.rows[f.id] = plugindomain.LanDestination{PluginID: f.id, Scheme: "http", Host: "media.lan", Port: 8096, PinnedIP: "192.168.1.20", InjectMode: "none", GrantedAt: time.Now()}
+	f.lanRows.rows[f.id] = plugindomain.LanDestination{PluginID: f.id, SourceID: "src-1", Label: "Media", Scheme: "http", Host: "media.lan", Port: 8096, PinnedIP: "192.168.1.20", InjectMode: "none", GrantedAt: time.Now()}
 	return f
 }
 

@@ -52,3 +52,26 @@ func TestLanDestinationInjectValue(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestNormalizeLanLabelAndServerKind(t *testing.T) {
+	for in, want := range map[string]string{" Living room ": "Living room", "Salon": "Salon", strings.Repeat("é", MaxLanLabelLen): strings.Repeat("é", MaxLanLabelLen)} {
+		if got, err := NormalizeLanLabel(in); err != nil || got != want {
+			t.Errorf("label %q: got %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "   ", strings.Repeat("a", MaxLanLabelLen+1), "a\tb", "a\x00b", "\xff"} {
+		if _, err := NormalizeLanLabel(in); !errors.Is(err, ErrLanInvalidLabel) {
+			t.Errorf("label %q: %v", in, err)
+		}
+	}
+	for in, want := range map[string]string{"": "", " Jellyfin ": "jellyfin", "plex": "plex", "my_server-2": "my_server-2"} {
+		if got, err := NormalizeLanServerKind(in); err != nil || got != want {
+			t.Errorf("kind %q: got %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"jelly fin", "plex!", strings.Repeat("k", MaxLanServerKindLen+1), "émby"} {
+		if _, err := NormalizeLanServerKind(in); !errors.Is(err, ErrLanInvalidServerKind) {
+			t.Errorf("kind %q: %v", in, err)
+		}
+	}
+}

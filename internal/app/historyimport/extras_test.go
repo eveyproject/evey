@@ -212,7 +212,7 @@ func (h *harness) withExtras() (*fakeExtras, *fakeAvatars) {
 func (h *harness) previewWith(t *testing.T, entries []MappingEntry, records []Record, playlists []Playlist) *Preview {
 	t.Helper()
 	ctx := context.Background()
-	_, err := h.svc.SetMapping(ctx, testPlugin, entries)
+	_, err := h.svc.SetMapping(ctx, testPlugin, testSource, entries)
 	require.NoError(t, err)
 	h.asker.fn = func(ctx context.Context, pluginID, _ string, payload map[string]any) (map[string]any, bool, error) {
 		var recs []Record
@@ -227,16 +227,16 @@ func (h *harness) previewWith(t *testing.T, entries []MappingEntry, records []Re
 				pls = append(pls, p)
 			}
 		}
-		if _, ingErr := h.svc.IngestBatch(ctx, pluginID, recs, pls); ingErr != nil {
+		if _, ingErr := h.svc.IngestBatch(ctx, pluginID, testSource, recs, pls); ingErr != nil {
 			return nil, false, ingErr
 		}
 		return map[string]any{"sent": float64(len(recs))}, true, nil
 	}
-	_, err = h.svc.StartPreview(ctx, testPlugin, "admin")
+	_, err = h.svc.StartPreview(ctx, testPlugin, testSource, "admin")
 	require.NoError(t, err)
 	st := waitPhase(t, h.svc)
 	require.Equal(t, PhasePreviewReady, st.Phase, "errors: %v", st.Errors)
-	pv, err := h.svc.GetPreview(ctx, testPlugin)
+	pv, err := h.svc.GetPreview(ctx, testPlugin, testSource)
 	require.NoError(t, err)
 	require.NotNil(t, pv)
 	return pv
@@ -294,7 +294,7 @@ func TestIngest_AFavoriteOrALikeAloneIsNotIgnored(t *testing.T) {
 	h.begin(alice)
 	h.movieAt("10", "m1")
 	h.movieAt("11", "m2")
-	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{markRec(alice, "10", true, 0), markRec(alice, "11", false, 7)})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, testSource, []Record{markRec(alice, "10", true, 0), markRec(alice, "11", false, 7)})
 	require.NoError(t, err)
 	assert.Equal(t, Counts{Received: 2, Imported: 2}, c)
 	assert.Empty(t, h.staged(), "no watch state from an unplayed record")
@@ -324,7 +324,7 @@ func TestApply_FavoritesAddOnlyAndRatingsOnlyWhereNone(t *testing.T) {
 	assert.Equal(t, [3]int{1, 1, 1}, [3]int{e.RatingsNew, e.RatingsPresent, e.RatingsKept})
 	assert.Zero(t, pv.Tally.Changes, "marks are not watch states")
 
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Favorites: true, Ratings: true}}, "admin")
 	require.NoError(t, err)
 	assert.True(t, x.favs[k("m1")])
@@ -355,12 +355,12 @@ func TestApply_ChoicesAreCheckedAgainstThePreview(t *testing.T) {
 		{"no playlist", nil, UserChoice{SourceUserID: alice.SourceUserID, Playlists: true}, CategoryPlaylists},
 	}
 	for _, tc := range cases {
-		_, err := h.svc.ApplyChoices(ctx, testPlugin, pv.ID, tc.excluded, nil, []UserChoice{tc.choice}, "admin")
+		_, err := h.svc.ApplyChoices(ctx, testPlugin, testSource, pv.ID, tc.excluded, nil, []UserChoice{tc.choice}, "admin")
 		var ce *ChoiceError
 		require.ErrorAs(t, err, &ce, tc.name)
 		assert.Equal(t, tc.wantCateg, ce.Category, tc.name)
 	}
-	_, err := h.svc.ApplyChoices(ctx, testPlugin, pv.ID, nil, nil, []UserChoice{{SourceUserID: bob.SourceUserID}}, "admin")
+	_, err := h.svc.ApplyChoices(ctx, testPlugin, testSource, pv.ID, nil, nil, []UserChoice{{SourceUserID: bob.SourceUserID}}, "admin")
 	require.NoError(t, err, "a choice of nothing is no choice")
 }
 
@@ -393,7 +393,7 @@ func TestApply_PlaylistsCreatedOrCompletedByNameInOrder(t *testing.T) {
 		{Name: "Recent", Exists: true, ItemsTotal: 1, ItemsMatched: 1},
 	}, got, "a smart playlist of that name is left alone")
 
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Playlists: true}}, "admin")
 	require.NoError(t, err)
 	lists, _ := x.ListPlaylists(context.Background(), "p1", false)
@@ -414,7 +414,7 @@ func TestApply_APlaylistCreatedMeanwhileRefusesEverything(t *testing.T) {
 	pv := h.previewWith(t, []MappingEntry{alice}, []Record{movieFor(alice, "101", true, 0, 1, testNow.Add(-time.Hour))},
 		[]Playlist{{SourceUserID: alice.SourceUserID, ID: "a", Name: "Night", Items: []Record{{Kind: KindMovie, IDs: map[string]string{"tmdb": "101"}}}}})
 	x.playlists["p1"] = []PlaylistState{{ID: "pl-x", Name: "Night", Manual: true}}
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Playlists: true}}, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Zero(t, h.states.writes, "nothing written")
@@ -432,7 +432,7 @@ func TestApply_PictureStoredAndTheOldOneRemoved(t *testing.T) {
 	assert.True(t, e.AvatarAvailable)
 	assert.True(t, e.ProfileHasAvatar)
 
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Avatar: true}}, "admin")
 	require.NoError(t, err)
 	p := x.profile("p1").AvatarPath
@@ -452,7 +452,7 @@ func TestApply_AProfileChangedMeanwhileRefusesAndDropsTheNewPicture(t *testing.T
 		x.profiles["p1"] = ProfileState{AvatarPath: "avatars/p1.png"}
 		x.mu.Unlock()
 	}
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Avatar: true, Parental: true}}, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Empty(t, av.saved, "checked before anything is stored")
@@ -476,7 +476,7 @@ func TestPreviewAndApply_ParentalLimitsKeepThePINAndTheKidsFlag(t *testing.T) {
 	assert.True(t, b.ParentalChange)
 	assert.False(t, b.ProfileParentalEffective, "without a PIN or a kids flag it stays without effect")
 
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, Parental: true}, {SourceUserID: bob.SourceUserID, Parental: true}}, "admin")
 	require.NoError(t, err)
 	age := 12
@@ -512,7 +512,7 @@ func TestListSourceUsers_ResolvesLibrariesAndAnOlderPluginSaysNothing(t *testing
 		{ID: "b", AllLibraries: true},
 		{ID: "c"},
 	}
-	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin)
+	users, err := h.svc.ListSourceUsers(context.Background(), testPlugin, testSource)
 	require.NoError(t, err)
 	require.Len(t, users, 3)
 	assert.Equal(t, []string{"Films"}, users[0].Libraries.Names)
@@ -539,7 +539,7 @@ func TestApply_LibraryAccessPerEveyUser(t *testing.T) {
 	assert.True(t, b.LibraryAccessChange)
 	assert.Equal(t, []string{"TV"}, b.UserLibraries)
 
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, LibraryAccess: true}, {SourceUserID: bob.SourceUserID, LibraryAccess: true}}, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, LibraryAccess{Restricted: true, IDs: []string{"lib-films"}}, x.access["u1"])
@@ -564,7 +564,7 @@ func TestPreview_TwoSourceUsersOnOneEveyUserWithOtherLibrariesAreNotOffered(t *t
 	}
 	require.NotEmpty(t, pv.Errors)
 	assert.Contains(t, pv.Errors[len(pv.Errors)-1], "library access")
-	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, pv.ID, nil, nil,
+	_, err := h.svc.ApplyChoices(context.Background(), testPlugin, testSource, pv.ID, nil, nil,
 		[]UserChoice{{SourceUserID: alice.SourceUserID, LibraryAccess: true}}, "admin")
 	var ce *ChoiceError
 	require.ErrorAs(t, err, &ce)

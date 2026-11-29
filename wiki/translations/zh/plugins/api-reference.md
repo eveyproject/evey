@@ -1,5 +1,5 @@
 ---
-source_sha: d4b8f0e844a3e0fa2b4747c91eca57f5dffe2e84c699f5e867f0c186d7ecf027
+source_sha: 93db4f6bc1fc188522f6abf4c4f92e4481c12a9f3bd411a192e924f9e132e28d
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -129,8 +129,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `EmitEvent(event_type, payload_json)` | 无 | 以 `plugin.event.<event_type>` 的名字发布到服务器的事件总线上，Webhook 可以订阅它。`payload_json` 是一个 JSON 对象；其他内容会返回 `INVALID_ARGUMENT`。 |
 | `GetMediaItem(id)`、`ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` 或 `media.read` | 完整的媒体记录，包括 `file_path`、`provider_ids` 和 `genres`。 |
 | `Fetch(url, method, headers)` | `network` | 访问沙箱外部的唯一途径：`http` 或 `https`，`GET` 或 `HEAD`，目标是 `external_fetch` 里的主机；私有地址在解析后和重定向时都会被拒绝。响应体最大 8 MiB（`truncated` 会注明是否被截断），整个请求最长 20 秒。服务器不会附加自己的任何凭据。 |
-| `FetchLan(path, method, headers)` | `network.lan` | 管理员授予此插件的、管理员网络中的那一台服务器。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据授权构建 URL 并添加 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同。没有授权时调用返回 `FAILED_PRECONDITION`（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
-| `ImportWatchHistory(records, playlists)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录和 50 个播放列表交给服务器，仅限管理员为此插件启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | 管理员授予此插件的、管理员网络中的一台服务器，即一个*来源*。一个插件可以有多个；`source_id` 指明其中一个，如 `history.users` 和 `history.export` 的载荷所给出的那样。空的 `source_id` 仅当插件恰好有一个来源时可用；没有来源或有多个来源时，调用返回 `FAILED_PRECONDITION`（"several sources: say which one"），未知的 `source_id` 同样如此。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据该来源的授权构建 URL 并添加它的 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
+| `ImportWatchHistory(records, playlists, source_id)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录和 50 个播放列表交给服务器，仅限管理员为此插件、并为 `source_id` 所指的来源启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
 | `GetMediaStreams(id)` | `api.library` 或 `media.read` | 媒体的视频、音频和字幕流，按探测结果返回（不含附件），`MediaStream` 的每个字段都已填写，`bitrate_bps` 和已弃用的 `bitrate` 都已设置。访问规则与 `GetMediaItem` 相同；未知 id 返回 `NOT_FOUND`。 |
 | `SearchMedia`、`GetChapters`、`GetSubtitles` | `api.library` 或 `media.read` | *未提供。* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` 或 `media.write`，以及 `metadata.provider` 能力 | 主动为一部电影或剧集提供您的文本，与[元数据回答](#metadata-requests)相同。`fields` 包含 `locale`（必填）以及 `title`、`overview`、`tagline` 中的任意几项；该文本替换您为这种语言提供过的内容，只含 `locale` 的 `fields` 会将其删除。`provider_ids` 会被拒绝：作品由 TMDB 识别。一个插件能存储的内容有上限：每个作品 16 种语言，总共 200 000 条文本和 128 MiB。超出后调用返回 `RESOURCE_EXHAUSTED`；替换或删除您已经提供的文本仍然可以。 |
@@ -168,14 +168,16 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 
 具有 `history.import` 权限的插件读取另一台媒体服务器上各个用户看过的内容，并交给 Evey，由 Evey 自己找到对应的媒体和档案。
 实际上，插件通过 [`FetchLan`](security-model.md#lan-destination-rules) 读取那台服务器，所以它也要声明 `network.lan`。
-导入由管理员主导：管理员把每个源用户对应到一个 Evey 用户和档案，模拟导入，查看它会改变什么，然后应用
+插件可以有多个来源（获得授权的服务器，各有自己的地址、密钥、标签和服务器类型），导入的一切都按来源进行：对应关系、模拟、应用和报告。
+管理员逐个来源主导导入：管理员把它的每个用户对应到一个 Evey 用户和档案，模拟导入，查看它会改变什么，然后应用
 （[导入观看历史](../plugins.md#import-watch-history-from-jellyfin-or-plex)）。
-插件只参与模拟；应用时写入的就是模拟所显示的内容，不会再询问插件。插件会收到两种 `OnEvent`：
+插件只参与模拟；应用时写入的就是模拟所显示的内容，不会再询问插件。插件会收到两种 `OnEvent`。两者的载荷都带有 `source_id`，即要读取的来源，需传给每一次 `FetchLan` 和 `ImportWatchHistory` 调用；
+还带有 `server_kind`，即管理员所说的服务器类型（`jellyfin`、`plex`），管理员交由插件自行判断时为空：
 
 | 事件 | `payload_json` | 回答（`handled: true`） |
 |---|---|---|
-| `history.users` | `{}` | `history_users`：`users`，一个 `HistoryUser`（见下文）列表，即源服务器的用户，须在 60 秒内回答。失败时填写 `error`，附上一句给管理员看的说明。 |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | 每个已对应的源用户发送一次，一个接一个；服务器为每个回答最多等待 30 分钟。从源服务器逐页读取该用户的历史，并为每一批调用 `ImportWatchHistory`；然后回答 `history_export`，其中 `sent` 为交出的记录数，导出提前中止时再填写 `error`。 |
+| `history.users` | `{"source_id": "...", "server_kind": "..."}` | `history_users`：`users`，一个 `HistoryUser`（见下文）列表，即源服务器的用户，须在 60 秒内回答。失败时填写 `error`，附上一句给管理员看的说明。 |
+| `history.export` | `{"source_id": "...", "server_kind": "...", "source_user_id": "...", "source_user_name": "..."}` | 每个已对应的源用户发送一次，一个接一个；服务器为每个回答最多等待 30 分钟。从源服务器逐页读取该用户的历史，并为每一批调用 `ImportWatchHistory`；然后回答 `history_export`，其中 `sent` 为交出的记录数，导出提前中止时再填写 `error`。 |
 
 `HistoryUser` 携带管理员对应该用户所需的信息：
 
@@ -191,9 +193,10 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 
 服务器还会在每次模拟开始时读取一次 `history.users`，用于预览中显示的语言、头像、家长限制和媒体库；此时失败只会让这些内容不显示。
 
-`ImportWatchHistory` 只在模拟开始到结束之间被接受，也就是服务器等待 `history.export` 回答的这段时间。
+`ImportWatchHistory` 只在模拟开始到结束之间被接受，也就是服务器等待 `history.export` 回答的这段时间，并且只接受该次模拟的 `source_id`。
+同一个插件同一时间只运行一次模拟，无论它的来源是哪一个；同一插件两个来源的预览可以并排等待管理员处理。
 它不写入任何内容：这些记录构成模拟的预览。
-在这段时间之外，它返回 `FAILED_PRECONDITION`；超过 500 条记录、超过 50 个播放列表或某个播放列表超过 2000 项的批次返回 `INVALID_ARGUMENT`。它的响应会统计这一批的记录：
+在这段时间之外，或针对另一个来源，它返回 `FAILED_PRECONDITION`；超过 500 条记录、超过 50 个播放列表或某个播放列表超过 2000 项的批次返回 `INVALID_ARGUMENT`。它的响应会统计这一批的记录：
 
 | 字段 | 记录 |
 |---|---|
