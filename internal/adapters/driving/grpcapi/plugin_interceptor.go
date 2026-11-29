@@ -39,6 +39,10 @@ var methodPermissions = map[string][]string{
 	// the "network" permission may reach the network, and only through the
 	// host's SSRF-safe, allow-list-checked broker.
 	"/plugin.v1.HostService/Fetch": {"network"},
+	// The administrator's own network: one granted server, nothing else.
+	"/plugin.v1.HostService/FetchLan": {"network.lan"},
+	// Watch records from another server, written to the mapped profiles.
+	"/plugin.v1.HostService/ImportWatchHistory": {"history.import"},
 }
 
 // PluginPermissionInterceptor returns a gRPC UnaryServerInterceptor that

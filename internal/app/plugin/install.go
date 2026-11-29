@@ -661,6 +661,16 @@ func (s *InstallerService) swapAndPersistPlugin(ctx context.Context, p *plugin.P
 		return false, nil
 	}
 
+	// A LAN grant was given to the code the admin saw, with the permissions it
+	// asked for then: a new permission set drops it, before the new version
+	// can run. Failing to drop it aborts the upgrade (fail closed).
+	if s.lanGrants != nil {
+		reason := fmt.Sprintf("permissions changed by the update from %s to %s", existing.Version, p.Version)
+		if _, rerr := s.lanGrants.RevokeOnPermissionChange(ctx, existing.ID, existing.Permissions, p.Permissions, reason); rerr != nil {
+			return false, fmt.Errorf("revoke LAN destination before upgrade: %w", rerr)
+		}
+	}
+
 	// All validation on the staging dir passed: swap it over the live version.
 	// Any failure before this point left the live version fully intact - files,
 	// DB row and config all untouched.

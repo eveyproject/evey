@@ -636,3 +636,23 @@ func TestValidateExternalFetch_RejectsNonHostSyntax(t *testing.T) {
 		}
 	}
 }
+
+// network.lan names no host: the administrator grants the destination, so
+// the manifest needs no external_fetch for it.
+func TestParse_NetworkLanAndHistoryImportWithoutExtfetch_OK(t *testing.T) {
+	yml := `
+name: test
+kind: plugin
+version: "1.0.0"
+language: go
+entrypoint: ./plugin
+permissions:
+  - network.lan
+  - history.import
+`
+	zipPath := createTestZip(t, "plugin.yaml", yml)
+	m, err := NewManifestParser().Parse(zipPath)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"network.lan", "history.import"}, m.Permissions)
+	assert.Empty(t, m.ExternalFetch)
+}

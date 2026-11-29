@@ -84,6 +84,58 @@ func acquireFetchSlot(ctx context.Context, pluginID string) (func(), error) {
 // client; detected with errors.Is.
 var errFetchRedirectOffList = errors.New("redirect target not in external_fetch allow-list")
 
+// errFetchRedirectCredentials refuses a hop whose URL carries userinfo: the
+// client would turn it into an Authorization header the plugin never chose
+// to send.
+var errFetchRedirectCredentials = errors.New("redirect target carries credentials")
+
+// checkHeaderBytes caps the total size of the headers a plugin sets.
+func checkHeaderBytes(headers map[string]string) error {
+	var n int
+	for k, v := range headers {
+		n += len(k) + len(v)
+	}
+	if n > maxFetchHeaderBytes {
+		return status.Error(codes.InvalidArgument, "request headers too large")
+	}
+	return nil
+}
+
+// forwardingHeaders claim something about the client the request comes
+// from. A plugin setting one would make a server that trusts it (a reverse
+// proxy, a media server's LAN check) believe the request comes from
+// elsewhere.
+var forwardingHeaders = map[string]bool{
+	"forwarded": true,
+	"x-real-ip": true,
+	"via":       true,
+	"host":      true,
+}
+
+// droppedPluginHeader reports a header a plugin may never set: Host, the
+// forwarding headers, the operator's real-IP header and, on FetchLan, the
+// name the key is injected under.
+func droppedPluginHeader(name, realIPHeader, keyName string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if forwardingHeaders[lower] || strings.HasPrefix(lower, "x-forwarded-") {
+		return true
+	}
+	if realIPHeader != "" && strings.EqualFold(lower, strings.TrimSpace(realIPHeader)) {
+		return true
+	}
+	return keyName != "" && strings.EqualFold(lower, keyName)
+}
+
+// copyPluginHeaders sets the plugin's headers on dst, minus the dropped ones.
+func copyPluginHeaders(dst http.Header, src map[string]string, realIPHeader, keyName string) {
+	for k, v := range src {
+		if droppedPluginHeader(k, realIPHeader, keyName) {
+			continue
+		}
+		dst.Set(k, v)
+	}
+}
+
 // errFetchClient is overridable in tests so the allow-list / validation logic
 // can be exercised without real network I/O. Production leaves it nil, which
 // selects the SSRF-safe client. NoProxy: the broker fetches untrusted,
@@ -186,6 +238,9 @@ func (h *HostServer) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pl
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "invalid url")
 	}
+	if u.User != nil {
+		return nil, status.Error(codes.InvalidArgument, "credentials in the url are not allowed")
+	}
 	scheme := strings.ToLower(u.Scheme)
 	if scheme != "http" && scheme != "https" {
 		return nil, status.Error(codes.InvalidArgument, "only http and https are allowed")
@@ -207,18 +262,17 @@ func (h *HostServer) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pl
 	if err != nil {
 		return nil, status.Errorf(codes.NotFound, "plugin %s not found", pluginID)
 	}
+	if !p.Enabled {
+		return nil, status.Error(codes.PermissionDenied, "plugin is disabled")
+	}
 	if !hostAllowed(host, targetPort(u), p.ExternalFetch) {
 		// Indistinguishable-ish from a genuine denial; the plugin declared its
 		// hosts at install, so this only trips on an off-list target.
 		return nil, status.Errorf(codes.PermissionDenied, "host %q port %s not in external_fetch allow-list", host, targetPort(u))
 	}
 
-	var headerBytes int
-	for k, v := range req.Headers {
-		headerBytes += len(k) + len(v)
-	}
-	if headerBytes > maxFetchHeaderBytes {
-		return nil, status.Error(codes.InvalidArgument, "request headers too large")
+	if hdrErr := checkHeaderBytes(req.Headers); hdrErr != nil {
+		return nil, hdrErr
 	}
 
 	release, err := acquireFetchSlot(ctx, pluginID)
@@ -231,14 +285,9 @@ func (h *HostServer) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pl
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "cannot build request")
 	}
-	for k, v := range req.Headers {
-		// Never let a plugin set Host via header injection; hop-by-hop and auth
-		// headers from the plugin are its own business (no ambient host creds).
-		if strings.EqualFold(k, "Host") {
-			continue
-		}
-		httpReq.Header.Set(k, v)
-	}
+	// Host and the forwarding headers are the host's to set; auth headers
+	// from the plugin are its own business (no ambient host creds).
+	copyPluginHeaders(httpReq.Header, req.Headers, h.realIPHeader, "")
 
 	// Re-apply the allow-list on EVERY redirect hop. The SSRF dialer re-checks
 	// the resolved IP on each connect (so the internal network stays out of
@@ -252,6 +301,9 @@ func (h *HostServer) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pl
 		if len(via) >= maxFetchRedirects {
 			return errors.New("stopped after too many redirects")
 		}
+		if req.URL.User != nil {
+			return errFetchRedirectCredentials
+		}
 		if !hostAllowed(strings.ToLower(req.URL.Hostname()), targetPort(req.URL), allow) {
 			return errFetchRedirectOffList
 		}
@@ -262,6 +314,9 @@ func (h *HostServer) Fetch(ctx context.Context, req *pluginv1.FetchRequest) (*pl
 	if err != nil {
 		if errors.Is(err, errFetchRedirectOffList) {
 			return nil, status.Error(codes.PermissionDenied, "redirect target not in external_fetch allow-list")
+		}
+		if errors.Is(err, errFetchRedirectCredentials) {
+			return nil, status.Error(codes.PermissionDenied, "redirect target carries credentials")
 		}
 		// The SSRF dialer rejects private/reserved IPs here; surface a clean
 		// error without leaking internal addresses.

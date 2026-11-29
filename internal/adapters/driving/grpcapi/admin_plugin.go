@@ -12,11 +12,13 @@ import (
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
+	"github.com/eveyproject/evey/internal/pkg/secretbox"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"google.golang.org/grpc/codes"
@@ -57,9 +59,19 @@ type adminPluginHandler struct {
 	// nil when not wired (the RPCs then answer FailedPrecondition).
 	metadataSettings pluginMetadataSettings
 	metadataRefresh  pluginMetadataRefresher
+	// historyImport is the watch history import; nil when not wired.
+	historyImport pluginHistoryImport
 	// autoUpdater runs a plugin's update check on demand; nil when the plugin
 	// system is disabled.
 	autoUpdater *appplugin.AutoUpdater
+	// lanDestinations is the LAN grant of the network.lan plugins; nil when
+	// not wired (the RPCs then answer FailedPrecondition).
+	lanDestinations pluginLanDestinations
+	// userNames resolves the admin who granted a LAN destination.
+	userNames lanUserNames
+	// activitySvc records who installed, updated, removed, switched,
+	// configured a plugin or granted it a LAN destination.
+	activitySvc *appactivity.CommandService
 }
 
 // requireEnabled gates state-changing or executing plugin operations.
@@ -203,6 +215,7 @@ func (d *adminPluginHandler) InstallPlugin(ctx context.Context, req *eveyv1.Inst
 		}
 		return nil, d.installPluginError(ctx, err)
 	}
+	d.auditPlugin(ctx, "install_plugin", p.ID, pluginAuditDetails(p, req.Source))
 	return pluginToProto(d.withLiveTrust(ctx, p)), nil
 }
 
@@ -242,6 +255,7 @@ func (d *adminPluginHandler) UninstallPlugin(ctx context.Context, req *eveyv1.Un
 		}
 		return nil, internalError(ctx, "uninstall plugin", err)
 	}
+	d.auditPlugin(ctx, "uninstall_plugin", req.Id, nil)
 	return &eveyv1.UninstallPluginResponse{}, nil
 }
 
@@ -267,6 +281,7 @@ func (d *adminPluginHandler) EnablePlugin(ctx context.Context, req *eveyv1.Enabl
 			return nil, internalError(ctx, "enable plugin", err)
 		}
 	}
+	d.auditPlugin(ctx, "enable_plugin", req.Id, nil)
 	return &eveyv1.Plugin{Id: req.Id, Enabled: true}, nil
 }
 
@@ -292,6 +307,7 @@ func (d *adminPluginHandler) DisablePlugin(ctx context.Context, req *eveyv1.Disa
 			return nil, internalError(ctx, "disable plugin", err)
 		}
 	}
+	d.auditPlugin(ctx, "disable_plugin", req.Id, nil)
 	return &eveyv1.Plugin{Id: req.Id, Enabled: false}, nil
 }
 
@@ -432,8 +448,9 @@ func (d *adminPluginHandler) GetPluginConfig(ctx context.Context, req *eveyv1.Ge
 		return nil, d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
 	}
 	resp := &eveyv1.PluginConfig{
-		PluginId: req.PluginId,
-		Values:   maskedPluginConfig(result.Config, result.ConfigSchema),
+		PluginId:     req.PluginId,
+		Values:       maskedPluginConfig(result.Config, result.ConfigSchema),
+		NeedsReentry: result.NeedsReentry,
 	}
 	if len(result.ConfigSchema) > 0 {
 		schemaJSON, err := json.Marshal(result.ConfigSchema)
@@ -468,12 +485,22 @@ func (d *adminPluginHandler) UpdatePluginConfig(ctx context.Context, req *eveyv1
 	if err := d.pluginRuntime.UpdatePluginConfig(ctx, req.PluginId, cfg); err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, secretKeyUnavailableError(ctx, d.translator)
+		}
 		return nil, internalError(ctx, "update config", err)
 	}
-	return &eveyv1.PluginConfig{
+	d.auditPlugin(ctx, "update_plugin_config", req.PluginId, map[string]any{"keys": changedConfigKeys(result.Config, cfg)})
+	resp := &eveyv1.PluginConfig{
 		PluginId: req.PluginId,
 		Values:   maskedPluginConfig(cfg, result.ConfigSchema),
-	}, nil
+	}
+	// Read back: what is stored now is encrypted, and a field typed again
+	// no longer needs re-entry.
+	if after, aerr := d.pluginQuery.GetPluginConfig(ctx, req.PluginId); aerr == nil {
+		resp.NeedsReentry = after.NeedsReentry
+	}
+	return resp, nil
 }
 
 // maskedPluginConfig renders a config for a client: secret fields (password
@@ -482,7 +509,7 @@ func maskedPluginConfig(cfg, schema map[string]any) map[string]string {
 	out := make(map[string]string, len(cfg))
 	for k, v := range cfg {
 		s := stringFromInterface(v)
-		if s != "" && plugin.IsSecretConfigField(schema[k]) {
+		if s != "" && (plugin.IsSecretConfigField(schema[k]) || secretbox.IsSealed(s)) {
 			s = appconfig.SecretMask
 		}
 		out[k] = s
@@ -496,7 +523,7 @@ func maskedPluginConfig(cfg, schema map[string]any) map[string]string {
 func restoreMaskedSecrets(values map[string]string, stored, schema map[string]any) map[string]string {
 	out := make(map[string]string, len(values))
 	for k, v := range values {
-		if v == appconfig.SecretMask && plugin.IsSecretConfigField(schema[k]) {
+		if v == appconfig.SecretMask && (plugin.IsSecretConfigField(schema[k]) || secretbox.IsSealed(stringFromInterface(stored[k]))) {
 			v = stringFromInterface(stored[k])
 		}
 		out[k] = v
@@ -601,6 +628,7 @@ func (d *adminPluginHandler) ApplyPluginUpdate(ctx context.Context, req *eveyv1.
 			return nil, d.installPluginError(ctx, err)
 		}
 	}
+	d.auditPlugin(ctx, "update_plugin", p.ID, pluginAuditDetails(p, req.Source))
 	return pluginToProto(d.withLiveTrust(ctx, p)), nil
 }
 

@@ -175,6 +175,98 @@ service AdminPluginService {
     };
   }
 
+  // A plugin holding the "network.lan" permission may be granted ONE server
+  // of the administrator's network. GetPluginLanDestination reads the grant,
+  // never the key.
+  rpc GetPluginLanDestination(GetPluginLanDestinationRequest) returns (PluginLanDestination) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/plugins/{plugin_id}/lan-destination"
+    };
+  }
+
+  // ProbePluginLanDestination resolves the address the administrator typed
+  // and, over HTTPS, reads the server's certificate, so both can be shown and
+  // confirmed before anything is stored. It stores nothing.
+  rpc ProbePluginLanDestination(ProbePluginLanDestinationRequest) returns (PluginLanDestinationProbe) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/plugins/{plugin_id}/lan-destination/probe"
+      body: "*"
+    };
+  }
+
+  // SetPluginLanDestination is the only writer of a grant: it stores the
+  // destination the administrator confirmed, changes it, or revokes it.
+  rpc SetPluginLanDestination(SetPluginLanDestinationRequest) returns (PluginLanDestination) {
+    option (google.api.http) = {
+      put: "/api/v1/admin/plugins/{plugin_id}/lan-destination"
+      body: "*"
+    };
+  }
+
+  // Watch history import, for a plugin holding "history.import".
+  // ListHistoryImportSourceUsers asks the plugin for the users of its source
+  // server.
+  rpc ListHistoryImportSourceUsers(ListHistoryImportSourceUsersRequest) returns (ListHistoryImportSourceUsersResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/source-users"
+    };
+  }
+
+  rpc GetHistoryImportMapping(GetHistoryImportMappingRequest) returns (HistoryImportMapping) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/mapping"
+    };
+  }
+
+  // SetHistoryImportMapping replaces the whole mapping: each source user goes
+  // to one Evey user and one of that user's profiles.
+  rpc SetHistoryImportMapping(SetHistoryImportMappingRequest) returns (HistoryImportMapping) {
+    option (google.api.http) = {
+      put: "/api/v1/admin/plugins/{plugin_id}/history-import/mapping"
+      body: "*"
+    };
+  }
+
+  // StartHistoryImportPreview is the first step of an import: it asks the
+  // plugin for the history of every mapped source user, in the background,
+  // and builds a preview WITHOUT writing anything. GetHistoryImportStatus
+  // reads its progress; GetHistoryImportPreview reads the preview once ready.
+  rpc StartHistoryImportPreview(StartHistoryImportPreviewRequest) returns (HistoryImportStatus) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/plugins/{plugin_id}/history-import/preview"
+      body: "*"
+    };
+  }
+
+  rpc GetHistoryImportPreview(GetHistoryImportPreviewRequest) returns (HistoryImportPreview) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/preview"
+    };
+  }
+
+  // ApplyHistoryImport writes exactly what the preview showed, minus the
+  // excluded source users. It is refused (FailedPrecondition) when the
+  // preview expired, when the mapping changed, or when a watch state it
+  // covers changed in Evey since the preview was built.
+  rpc ApplyHistoryImport(ApplyHistoryImportRequest) returns (HistoryImportStatus) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/plugins/{plugin_id}/history-import/apply"
+      body: "*"
+    };
+  }
+
+  rpc DiscardHistoryImportPreview(DiscardHistoryImportPreviewRequest) returns (DiscardHistoryImportPreviewResponse) {
+    option (google.api.http) = {
+      delete: "/api/v1/admin/plugins/{plugin_id}/history-import/preview"
+    };
+  }
+
+  rpc GetHistoryImportStatus(GetHistoryImportStatusRequest) returns (HistoryImportStatus) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/plugins/{plugin_id}/history-import/status"
+    };
+  }
+
   // Trusted publishers are the plugin signing keys this instance accepts: a
   // plugin signed by one of them shows its publisher's name, an unknown key
   // shows its fingerprint, and the enforce policy admits trusted keys only.
@@ -346,6 +438,9 @@ message PluginConfig {
   string plugin_id = 1;
   map<string, string> values = 2;
   string config_schema_json = 3;
+  // needs_reentry: secret fields stored encrypted that the server cannot
+  // decrypt (master key missing or changed); the administrator types them again.
+  repeated string needs_reentry = 4;
 }
 
 message GetPluginResourceLimitsRequest {}
@@ -535,4 +630,245 @@ message PluginMetadataSettings {
   // order: title, overview, tagline.
   repeated string available_fields = 3;
   PluginMetadataRefresh refresh = 4;
+}
+
+// --- LAN destination ---
+
+message GetPluginLanDestinationRequest {
+  string plugin_id = 1;
+}
+
+// PluginLanDestination is a plugin's grant, without its key.
+message PluginLanDestination {
+  string plugin_id = 1;
+  // permission_declared: the plugin's manifest asks for "network.lan".
+  // Without it no destination can be stored.
+  bool permission_declared = 2;
+  bool granted = 3;
+  string scheme = 4;                 // "http" or "https"
+  string host = 5;                   // as the administrator typed it
+  int32 port = 6;
+  // pinned_ip is the address confirmed at the grant; empty when the name is
+  // one Docker's own DNS answers (dynamic_resolution), resolved at each
+  // connection.
+  string pinned_ip = 7;
+  bool dynamic_resolution = 8;
+  string cert_sha256 = 9;            // HTTPS: SHA-256 of the server's public key, hex
+  string inject_mode = 10;           // "none", "header" or "query"
+  string inject_name = 11;           // the header or query parameter carrying the key
+  bool has_secret = 12;
+  string granted_by = 13;            // user id
+  string granted_by_name = 14;
+  google.protobuf.Timestamp granted_at = 15;
+  // address_changed: the name no longer resolves to pinned_ip; the plugin's
+  // requests are refused until the administrator confirms current_ip.
+  bool address_changed = 16;
+  string current_ip = 17;
+  // secret_needs_reentry: a key is stored but the server cannot decrypt it
+  // (master key missing or changed); the administrator types it again.
+  bool secret_needs_reentry = 18;
+}
+
+message ProbePluginLanDestinationRequest {
+  string plugin_id = 1;
+  string url = 2;                    // scheme://host[:port], no path, no credentials
+}
+
+message PluginLanDestinationProbe {
+  string scheme = 1;
+  string host = 2;
+  int32 port = 3;
+  string resolved_ip = 4;
+  bool dynamic_resolution = 5;
+  bool plain_http = 6;               // the key and the data travel unencrypted
+  bool reachable = 7;
+  string cert_sha256 = 8;            // HTTPS, when reachable
+  string cert_subject = 9;
+  google.protobuf.Timestamp cert_not_after = 10;
+  string error = 11;                 // why it is not reachable, when it is not
+}
+
+message SetPluginLanDestinationRequest {
+  string plugin_id = 1;
+  // revoke removes the grant; every other field is then ignored.
+  bool revoke = 2;
+  string url = 3;
+  string inject_mode = 4;
+  string inject_name = 5;
+  // secret: the key. Empty keeps the stored one, which is only possible when
+  // scheme, host, port and address are unchanged.
+  string secret = 6;
+  // What the administrator saw in the probe and confirmed. The grant is
+  // refused when the server no longer matches.
+  string confirmed_ip = 7;
+  string confirmed_cert_sha256 = 8;
+}
+
+// --- Watch history import ---
+
+message ListHistoryImportSourceUsersRequest {
+  string plugin_id = 1;
+}
+
+message HistoryImportSourceUser {
+  string id = 1;
+  string name = 2;
+}
+
+message ListHistoryImportSourceUsersResponse {
+  repeated HistoryImportSourceUser users = 1;
+}
+
+message GetHistoryImportMappingRequest {
+  string plugin_id = 1;
+}
+
+message HistoryImportMappingEntry {
+  string source_user_id = 1;
+  string source_user_name = 2;
+  string user_id = 3;
+  string profile_id = 4;
+}
+
+message HistoryImportMapping {
+  string plugin_id = 1;
+  repeated HistoryImportMappingEntry entries = 2;
+}
+
+message SetHistoryImportMappingRequest {
+  string plugin_id = 1;
+  repeated HistoryImportMappingEntry entries = 2;
+}
+
+message StartHistoryImportPreviewRequest {
+  string plugin_id = 1;
+}
+
+message GetHistoryImportPreviewRequest {
+  string plugin_id = 1;
+}
+
+message ApplyHistoryImportRequest {
+  string plugin_id = 1;
+  string preview_id = 2;
+  // excluded_source_user_ids: source users of the preview that are not
+  // written. Every other user of the preview is written as shown.
+  repeated string excluded_source_user_ids = 3;
+}
+
+message DiscardHistoryImportPreviewRequest {
+  string plugin_id = 1;
+}
+
+message DiscardHistoryImportPreviewResponse {}
+
+// HistoryImportPreviewItem is one watch state the import would change.
+message HistoryImportPreviewItem {
+  string media_item_id = 1;
+  string kind = 2;                   // "movie" or "episode"
+  string title = 3;                  // the film, or the episode
+  string series_title = 4;           // episodes only
+  int32 season = 5;
+  int32 episode = 6;
+  // change: "watched" (marked watched, not watched in Evey yet),
+  // "position_new" (a resume position where Evey has none),
+  // "position_replaced" (an Evey position replaced by a more recent one),
+  // "play_count" (only the play count or the last played date grows).
+  string change = 7;
+  // The Evey state before (exists false: no state at all) and after.
+  bool evey_exists = 8;
+  bool evey_completed = 9;
+  int64 evey_position_ms = 10;
+  int32 evey_play_count = 11;
+  google.protobuf.Timestamp evey_last_played_at = 12;
+  bool final_completed = 13;
+  int64 final_position_ms = 14;
+  int32 final_play_count = 15;
+  google.protobuf.Timestamp final_last_played_at = 16;
+}
+
+// HistoryImportPreviewUser is what the import would do to one Evey profile.
+message HistoryImportPreviewUser {
+  string source_user_id = 1;
+  string source_user_name = 2;
+  string user_id = 3;
+  string user_name = 4;
+  string profile_id = 5;
+  string profile_name = 6;
+  int32 received = 7;                // records the plugin sent for this user
+  int32 matched = 8;                 // records whose media was found
+  int32 unmatched = 9;
+  int32 ignored = 10;                // records with nothing worth keeping
+  int32 newly_watched = 11;
+  int32 already_watched = 12;        // watched on both sides: nothing changes
+  int32 positions_new = 13;
+  int32 positions_replaced = 14;     // Evey positions the import replaces
+  int32 positions_kept = 15;         // Evey positions more recent than the import's: kept
+  int32 play_counts_raised = 16;
+  int32 changes = 17;                // watch states that would be written
+  repeated HistoryImportPreviewItem items = 18;       // the changes, capped
+  bool items_truncated = 19;
+  repeated HistoryImportUnmatched unmatched_items = 20; // capped
+  bool unmatched_truncated = 21;
+}
+
+message HistoryImportPreview {
+  string plugin_id = 1;
+  // ready: a preview exists and can be applied; nothing else is set when false.
+  bool ready = 2;
+  string preview_id = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  repeated HistoryImportPreviewUser users = 6;
+  repeated HistoryImportSkippedUser skipped_users = 7;
+  repeated string errors = 8;
+  int32 changes = 9;                 // all users
+  int32 positions_replaced = 10;     // all users
+}
+
+message GetHistoryImportStatusRequest {
+  string plugin_id = 1;
+}
+
+message HistoryImportUnmatched {
+  string source_user_name = 1;
+  string kind = 2;
+  string title = 3;
+  int32 year = 4;
+  int32 season = 5;
+  int32 episode = 6;
+}
+
+message HistoryImportSkippedUser {
+  string source_user_id = 1;
+  string source_user_name = 2;
+  int32 records = 3;
+}
+
+// HistoryImportStatus is the progress of a running import, then the report
+// of the last one.
+message HistoryImportStatus {
+  string plugin_id = 1;
+  bool running = 2;
+  // never_run: no import has run for this plugin; nothing else is set.
+  bool never_run = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+  int32 users_total = 6;
+  int32 users_done = 7;
+  string current_source_user = 8;
+  int32 received = 9;                // records the plugin sent
+  int32 imported = 10;               // records written to a watch state
+  int32 unmatched = 11;              // records whose media is not in the libraries
+  int32 skipped_user = 12;           // records of a source user that is not mapped
+  int32 ignored = 13;                // records with nothing worth keeping
+  repeated HistoryImportUnmatched unmatched_items = 14; // the first ones, capped
+  repeated HistoryImportSkippedUser skipped_users = 15;
+  repeated string errors = 16;       // what went wrong, per source user
+  // phase: "idle", "previewing" (the plugin is sending its records),
+  // "preview_ready", "applying", "applied" (the report above is the last
+  // applied import).
+  string phase = 17;
+  string preview_id = 18;
+  google.protobuf.Timestamp preview_expires_at = 19;
 }
