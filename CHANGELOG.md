@@ -18,7 +18,7 @@ line - earlier history lives in git.
   never sees the address nor the key; a 3xx is returned, never followed, and
   a name that starts resolving elsewhere is refused until the administrator
   confirms it. An update that adds or removes a permission revokes the grant
-  (migration 000206).
+  (migration 000205).
 - Plugins: watch history import. A plugin with the new `history.import`
   permission lists the users of another media server and hands their watch
   state to the server through the new HostService call
