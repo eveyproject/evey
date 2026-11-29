@@ -23,15 +23,21 @@ const NAME_SUGGESTIONS = ["Authorization", "X-Api-Key", "X-Plex-Token", "ApiKey"
 const KEY_PLACEHOLDER = "{key}";
 const MAX_TEMPLATE_LEN = 256;
 
-/** Ready-made inject settings; "custom" leaves every field to the admin. */
+/**
+ * Ready-made inject settings; "custom" leaves every field to the admin.
+ * jellyfinQuery is chosen by hand only, for a proxy that drops the
+ * Authorization header: nothing ever switches to it on its own.
+ */
 export const LAN_PRESETS = {
   jellyfin: { mode: "header", name: "Authorization", template: `MediaBrowser Token="${KEY_PLACEHOLDER}"` },
+  jellyfinQuery: { mode: "query", name: "ApiKey", template: KEY_PLACEHOLDER },
   plex: { mode: "query", name: "X-Plex-Token", template: KEY_PLACEHOLDER },
 } as const;
 type Preset = keyof typeof LAN_PRESETS | "custom";
 
 const PRESET_KEYS: Record<Preset, string> = {
   jellyfin: "admin.plugin.lan.presetJellyfin",
+  jellyfinQuery: "admin.plugin.lan.presetJellyfinQuery",
   plex: "admin.plugin.lan.presetPlex",
   custom: "admin.plugin.lan.presetCustom",
 };
@@ -344,6 +350,11 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
             options={(Object.keys(PRESET_KEYS) as Preset[]).map((value) => ({ value, label: t(PRESET_KEYS[value]) }))}
             data-testid="lan-preset"
           />
+          {preset === "jellyfinQuery" && (
+            <p className="text-xs text-[var(--text-muted)]" data-testid="lan-preset-fallback">
+              {t("admin.plugin.lan.presetJellyfinQueryHint")}
+            </p>
+          )}
           {preset === "custom" && (
             <Select
               label={t("admin.plugin.lan.injectMode")}

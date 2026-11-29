@@ -125,6 +125,37 @@ describe("PluginLanDestination", () => {
     }));
   });
 
+  it("the Jellyfin ApiKey preset is an explicit fallback that sends the key as ApiKey in the query", () => {
+    probeResult = { scheme: "http", host: "jellyfin", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
+    render(<PluginLanDestination pluginId="bridge" />);
+    check("http://jellyfin:8096");
+    fireEvent.click(screen.getByTestId("lan-confirm-ip"));
+    expect(screen.queryByTestId("lan-preset-fallback")).toBeNull();
+    fireEvent.change(screen.getByTestId("lan-preset"), { target: { value: "jellyfinQuery" } });
+    expect(screen.getByTestId("lan-preset-fallback")).toHaveTextContent("Authorization header");
+    fireEvent.change(screen.getByTestId("lan-secret"), { target: { value: "jf-key" } });
+    fireEvent.click(screen.getByTestId("lan-grant"));
+    expect(mockSet).toHaveBeenCalledTimes(1);
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ injectMode: "query", injectName: "ApiKey", injectValueTemplate: "{key}", secret: "jf-key" }),
+    }));
+  });
+
+  it("the header preset stays the default choice for Jellyfin: the fallback is never picked on its own", () => {
+    probeResult = { scheme: "http", host: "jellyfin", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
+    render(<PluginLanDestination pluginId="bridge" />);
+    check("http://jellyfin:8096");
+    fireEvent.click(screen.getByTestId("lan-confirm-ip"));
+    fireEvent.change(screen.getByTestId("lan-preset"), { target: { value: "jellyfin" } });
+    fireEvent.change(screen.getByTestId("lan-secret"), { target: { value: "jf-key" } });
+    fireEvent.click(screen.getByTestId("lan-grant"));
+    expect(mockSet).toHaveBeenCalledTimes(1);
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ injectMode: "header", injectName: "Authorization" }),
+    }));
+    expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("jellyfin");
+  });
+
   it("custom mode shows the template and blocks an invalid one", () => {
     probeResult = { scheme: "http", host: "jf", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
     render(<PluginLanDestination pluginId="bridge" />);
@@ -161,7 +192,8 @@ describe("PluginLanDestination", () => {
   it("presetOf and validTemplate mirror the server rules", () => {
     expect(presetOf("header", "authorization", 'MediaBrowser Token="{key}"')).toBe("jellyfin");
     expect(presetOf("query", "X-Plex-Token", "")).toBe("plex");
-    expect(presetOf("query", "ApiKey", "{key}")).toBe("custom");
+    expect(presetOf("query", "ApiKey", "{key}")).toBe("jellyfinQuery");
+    expect(presetOf("header", "ApiKey", "{key}")).toBe("custom");
     expect(validTemplate("")).toBe(true);
     expect(validTemplate('MediaBrowser Token="{key}"')).toBe(true);
     expect(validTemplate("{key}{key}")).toBe(false);

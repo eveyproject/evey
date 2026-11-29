@@ -548,3 +548,30 @@ func TestFetchLan_BodyCapTruncates(t *testing.T) {
 		t.Fatalf("truncated=%v len=%d", resp.Truncated, len(resp.Body))
 	}
 }
+
+// A refused key is the server's answer, not a cue to try another form: the
+// host sends one request in the form the administrator chose and hands the
+// 401 back, never retrying with the key in the query string.
+func TestFetchLan_UnauthorizedIsReturnedWithoutRetry(t *testing.T) {
+	s := newLanSetup(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}, false)
+	s.dest.InjectName = "Authorization"
+	s.dest.InjectTemplate = `MediaBrowser Token="{key}"`
+	resp, err := s.fetch("/Users", nil)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", resp.StatusCode)
+	}
+	if len(s.rec.paths) != 1 {
+		t.Fatalf("the host sent %d requests, want exactly one: %v", len(s.rec.paths), s.rec.paths)
+	}
+	if q := s.rec.query.Encode(); q != "" {
+		t.Fatalf("the key moved to the query string: %q", q)
+	}
+	if got := s.rec.headers.Get("Authorization"); got != `MediaBrowser Token="`+lanSecret+`"` {
+		t.Fatalf("Authorization = %q", got)
+	}
+}
