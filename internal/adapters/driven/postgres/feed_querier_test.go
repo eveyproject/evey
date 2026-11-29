@@ -346,14 +346,20 @@ func TestFeedQuerier_RecentlyAdded_WindowAndWatchedFilter(t *testing.T) {
 	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, lib))
 	itemRepo := postgres.NewMediaItemRepository(db)
 	fq := postgres.NewFeedQuerier(db)
-	now := time.Now().UTC().Truncate(time.Millisecond)
+	// The window is measured against the database's NOW(), so the reference
+	// date is read there, and every date sits hours away from a window edge:
+	// neither a clock gap with the test process nor the run time moves an
+	// item across it.
+	var now time.Time
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT NOW()`).Scan(&now))
+	now = now.UTC().Truncate(time.Millisecond)
 
 	mkMovie := func(id string, added time.Time) {
 		it := newTestMediaItem(id, lib.ID)
 		it.AddedAt = added
 		require.NoError(t, itemRepo.Create(ctx, it))
 	}
-	mkMovie("ra-fresh", now.Add(-24*time.Hour))
+	mkMovie("ra-fresh", now.Add(-36*time.Hour))
 	mkMovie("ra-old", now.Add(-90*24*time.Hour))
 	mkMovie("ra-watched", now.Add(-2*time.Hour))
 	seedProgress(t, db, "ra-p", "ra-watched", 2*time.Hour, true, now)
@@ -399,7 +405,8 @@ func TestFeedQuerier_RecentlyAdded_WindowAndWatchedFilter(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{seriesID, "ra-fresh"}, ids(items), "an unwatched new episode re-surfaces the series, first")
 
-	// The window is honoured: a 1-day window drops yesterday's film.
+	// The window is honoured: a 1-day window drops the film added a day and a
+	// half ago.
 	items, err = fq.RecentlyAdded(ctx, "", 1, 20)
 	require.NoError(t, err)
 	assert.Equal(t, []string{seriesID, "ra-watched"}, ids(items))
