@@ -1,5 +1,5 @@
 ---
-source_sha: 9e6e3700e4bbac5ad4591f0c68ca8fa07624e5ecb30bfdd991f6e078d4fc4895
+source_sha: d0302b4e0a5fccf96f65b1b9ce4a9789fdb7e6ba524746b83161bff377890b00
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -145,11 +145,14 @@ Ce que le plugin fournit, et ce qu'il ne voit jamais :
   accordés : exactement ceux-là, sans joker.
 - Le plugin ne voit jamais l'hôte, l'adresse ni la clé. L'administrateur
   saisit la clé et choisit comment le serveur l'ajoute : un en-tête ou un
-  paramètre d'URL, sous le nom qu'il a choisi. Un en-tête ou un paramètre de
-  même nom envoyé par le plugin est d'abord retiré. Les messages d'erreur
-  renvoyés au plugin ne portent aucune URL, et la clé est retirée des
-  en-têtes de la réponse (un `Location` qui reprend la requête) et, quand
-  elle fait 8 caractères ou plus, du corps.
+  paramètre d'URL, sous le nom qu'il a choisi, avec la clé seule ou dans une
+  valeur qu'il écrit autour (`MediaBrowser Token="{key}"` : `{key}` une seule
+  fois, caractères imprimables uniquement, sans retour à la ligne, 256 au
+  plus). Un en-tête ou un paramètre de même nom envoyé par le plugin est
+  d'abord retiré. Les messages d'erreur renvoyés au plugin ne portent aucune
+  URL, et la clé comme la valeur entière envoyée sont retirées des en-têtes
+  de la réponse (un `Location` qui reprend la requête) et, quand elles font
+  8 caractères ou plus, du corps.
 - La clé est stockée chiffrée dans la base de données (voir
   [Secrets chiffrés au repos](../backups.md#secrets-encrypted-at-rest)) et
   déchiffrée seulement pour la requête à laquelle elle est ajoutée. Le fichier

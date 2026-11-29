@@ -216,6 +216,7 @@ plugin:
   lan_cert_changed: "Das Zertifikat des Servers hat sich seit der Prüfung geändert - prüfen Sie den Server erneut und bestätigen Sie den neuen Schlüssel"
   lan_unreachable: "Der Server antwortet nicht über HTTPS, sein Zertifikat konnte nicht gelesen werden"
   lan_invalid_inject: "Der Schlüssel steht in einem Header oder Parameter mit gültigem Namen (Buchstaben, Ziffern und - . _ ~), nie in einem reservierten Header"
+  lan_invalid_template: "Der gesendete Wert muss {key} genau einmal enthalten, in druckbaren Zeichen ohne Zeilenumbruch, höchstens 256"
   lan_secret_required: "Geben Sie den Schlüssel ein: Das Ziel hat sich geändert, der gespeicherte Schlüssel wurde daher verworfen"
   lan_secret_invalid: "Der Schlüssel ist zu lang oder enthält ein Steuerzeichen"
   history_not_importer: "Dieses Plugin kann keinen Wiedergabeverlauf importieren"

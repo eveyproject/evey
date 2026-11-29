@@ -216,6 +216,7 @@ plugin:
   lan_cert_changed: "The server's certificate changed since the check - check the server again and confirm the new key"
   lan_unreachable: "The server does not answer over HTTPS, its certificate could not be read"
   lan_invalid_inject: "The key goes in a header or a query parameter with a valid name (letters, digits and - . _ ~), not in a reserved header"
+  lan_invalid_template: "The value sent must hold {key} exactly once, in printable characters without a line break, 256 at most"
   lan_secret_required: "Type the key: the destination changed, so the stored key was dropped"
   lan_secret_invalid: "The key is too long or contains a control character"
   history_not_importer: "This plugin cannot import watch history"

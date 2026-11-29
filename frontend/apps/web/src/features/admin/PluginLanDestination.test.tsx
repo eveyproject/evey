@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { PluginLanDestination, groupFingerprint } from "./PluginLanDestination";
+import { PluginLanDestination, groupFingerprint, presetOf, validTemplate } from "./PluginLanDestination";
 
 const mockProbe = vi.fn();
 const mockSet = vi.fn();
@@ -82,7 +82,7 @@ describe("PluginLanDestination", () => {
     expect(mockSet).toHaveBeenCalledWith({
       pluginId: "bridge",
       data: {
-        url: "https://plex.lan:32400", injectMode: "header", injectName: "X-Plex-Token", secret: "s3cret-token",
+        url: "https://plex.lan:32400", injectMode: "header", injectName: "X-Plex-Token", injectValueTemplate: "{key}", secret: "s3cret-token",
         confirmedIp: "192.168.1.20", confirmedCertSha256: FP,
       },
     });
@@ -91,6 +91,83 @@ describe("PluginLanDestination", () => {
     fireEvent.change(screen.getByTestId("lan-url"), { target: { value: "https://other:32400" } });
     expect(grant().disabled).toBe(true);
     expect(screen.queryByTestId("lan-probe")).toBeNull();
+  });
+
+  it("the Jellyfin preset sends the key in the Authorization header through its template", () => {
+    probeResult = { scheme: "http", host: "jellyfin", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
+    render(<PluginLanDestination pluginId="bridge" />);
+    check("http://jellyfin:8096");
+    fireEvent.click(screen.getByTestId("lan-confirm-ip"));
+    fireEvent.change(screen.getByTestId("lan-preset"), { target: { value: "jellyfin" } });
+    expect(screen.queryByTestId("lan-mode")).toBeNull();
+    expect(screen.queryByTestId("lan-template")).toBeNull();
+    fireEvent.change(screen.getByTestId("lan-secret"), { target: { value: "jf-key" } });
+    fireEvent.click(screen.getByTestId("lan-grant"));
+    expect(mockSet).toHaveBeenCalledWith({
+      pluginId: "bridge",
+      data: {
+        url: "http://jellyfin:8096", injectMode: "header", injectName: "Authorization",
+        injectValueTemplate: 'MediaBrowser Token="{key}"', secret: "jf-key", confirmedIp: "172.18.0.5", confirmedCertSha256: "",
+      },
+    });
+  });
+
+  it("the Plex preset sends the bare key as X-Plex-Token in the query", () => {
+    probeResult = { scheme: "http", host: "plex", port: 32400, resolvedIp: "172.18.0.6", plainHttp: true, reachable: true };
+    render(<PluginLanDestination pluginId="bridge" />);
+    check("http://plex:32400");
+    fireEvent.click(screen.getByTestId("lan-confirm-ip"));
+    fireEvent.change(screen.getByTestId("lan-preset"), { target: { value: "plex" } });
+    fireEvent.change(screen.getByTestId("lan-secret"), { target: { value: "plex-key" } });
+    fireEvent.click(screen.getByTestId("lan-grant"));
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ injectMode: "query", injectName: "X-Plex-Token", injectValueTemplate: "{key}" }),
+    }));
+  });
+
+  it("custom mode shows the template and blocks an invalid one", () => {
+    probeResult = { scheme: "http", host: "jf", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
+    render(<PluginLanDestination pluginId="bridge" />);
+    check("http://jf:8096");
+    fireEvent.click(screen.getByTestId("lan-confirm-ip"));
+    fireEvent.change(screen.getByTestId("lan-mode"), { target: { value: "header" } });
+    fireEvent.change(screen.getByTestId("lan-name"), { target: { value: "Authorization" } });
+    fireEvent.change(screen.getByTestId("lan-secret"), { target: { value: "k" } });
+    const grant = () => screen.getByTestId("lan-grant") as HTMLButtonElement;
+    expect(grant().disabled).toBe(false);
+    fireEvent.change(screen.getByTestId("lan-template"), { target: { value: "Bearer" } });
+    expect(grant().disabled).toBe(true);
+    expect(screen.getByText(/must hold \{key\} exactly once/)).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("lan-template"), { target: { value: "Bearer {key}" } });
+    expect(grant().disabled).toBe(false);
+    fireEvent.click(grant());
+    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ injectName: "Authorization", injectValueTemplate: "Bearer {key}" }),
+    }));
+  });
+
+  it("a stored Jellyfin grant reopens on its preset and shows its template", () => {
+    mockData = {
+      pluginId: "bridge", permissionDeclared: true, granted: true, scheme: "http", host: "jf", port: 8096,
+      pinnedIp: "172.18.0.5", injectMode: "header", injectName: "Authorization",
+      injectValueTemplate: 'MediaBrowser Token="{key}"', hasSecret: true,
+    };
+    render(<PluginLanDestination pluginId="bridge" />);
+    expect(screen.getByTestId("lan-summary-template")).toHaveTextContent('MediaBrowser Token="{key}"');
+    fireEvent.click(screen.getByTestId("lan-change"));
+    expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("jellyfin");
+  });
+
+  it("presetOf and validTemplate mirror the server rules", () => {
+    expect(presetOf("header", "authorization", 'MediaBrowser Token="{key}"')).toBe("jellyfin");
+    expect(presetOf("query", "X-Plex-Token", "")).toBe("plex");
+    expect(presetOf("query", "ApiKey", "{key}")).toBe("custom");
+    expect(validTemplate("")).toBe(true);
+    expect(validTemplate('MediaBrowser Token="{key}"')).toBe(true);
+    expect(validTemplate("{key}{key}")).toBe(false);
+    expect(validTemplate("no placeholder")).toBe(false);
+    expect(validTemplate("{key}\r\nX-Evil: 1")).toBe(false);
+    expect(validTemplate("x".repeat(256) + "{key}")).toBe(false);
   });
 
   it("an unreachable server shows its error and blocks the grant", () => {

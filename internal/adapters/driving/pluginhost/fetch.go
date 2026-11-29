@@ -104,12 +104,21 @@ func checkHeaderBytes(headers map[string]string) error {
 // forwardingHeaders claim something about the client the request comes
 // from. A plugin setting one would make a server that trusts it (a reverse
 // proxy, a media server's LAN check) believe the request comes from
-// elsewhere.
+// elsewhere. The client IP headers of the common proxies and CDNs are
+// listed too: a reverse proxy configured for one of them trusts it.
 var forwardingHeaders = map[string]bool{
-	"forwarded": true,
-	"x-real-ip": true,
-	"via":       true,
-	"host":      true,
+	"forwarded":                true,
+	"x-real-ip":                true,
+	"via":                      true,
+	"host":                     true,
+	"x-client-ip":              true,
+	"x-cluster-client-ip":      true,
+	"client-ip":                true,
+	"true-client-ip":           true,
+	"cf-connecting-ip":         true,
+	"cf-connecting-ipv6":       true,
+	"fastly-client-ip":         true,
+	"x-original-forwarded-for": true,
 }
 
 // droppedPluginHeader reports a header a plugin may never set: Host, the

@@ -36,6 +36,7 @@ var (
 	ErrLanCertChanged       = errors.New("LAN destination certificate differs from the confirmed one")
 	ErrLanUnreachable       = errors.New("LAN destination unreachable")
 	ErrLanInvalidInject     = errors.New("invalid key injection")
+	ErrLanInvalidTemplate   = plugin.ErrLanInvalidTemplate
 	ErrLanSecretRequired    = errors.New("a key is required for this injection mode")
 	ErrLanSecretInvalid     = errors.New("invalid key")
 	// ErrLanNotGranted and ErrLanAddressChanged are the FetchLan refusals.
@@ -504,6 +505,7 @@ type LanSetInput struct {
 	URL                 string
 	InjectMode          string
 	InjectName          string
+	InjectTemplate      string
 	Secret              string
 	ConfirmedIP         string
 	ConfirmedCertSHA256 string
@@ -563,6 +565,12 @@ func (s *LanDestinationService) Set(ctx context.Context, in LanSetInput) (*LanSe
 	if err != nil {
 		return nil, err
 	}
+	template := plugin.LanInjectKeyPlaceholder
+	if mode != plugin.LanInjectNone {
+		if template, err = plugin.NormalizeLanInjectTemplate(in.InjectTemplate); err != nil {
+			return nil, err
+		}
+	}
 
 	ip, _, err := s.pickAddress(ctx, u.Host)
 	if err != nil {
@@ -579,6 +587,8 @@ func (s *LanDestinationService) Set(ctx context.Context, in LanSetInput) (*LanSe
 		InjectName: name,
 		GrantedBy:  in.ActorID,
 		GrantedAt:  s.now().UTC(),
+		// The template is no secret: the key is substituted at each request.
+		InjectTemplate: template,
 	}
 	if !dynamic {
 		confirmed := net.ParseIP(strings.TrimSpace(in.ConfirmedIP))
@@ -731,12 +741,13 @@ func LanAuditDetails(d *plugin.LanDestination) map[string]any {
 		return map[string]any{}
 	}
 	return map[string]any{
-		"scheme":      d.Scheme,
-		"host":        d.Host,
-		"port":        d.Port,
-		"ip":          d.PinnedIP,
-		"dynamic_dns": d.DynamicDNS,
-		"inject_mode": d.InjectMode,
-		"inject_name": d.InjectName,
+		"scheme":          d.Scheme,
+		"host":            d.Host,
+		"port":            d.Port,
+		"ip":              d.PinnedIP,
+		"dynamic_dns":     d.DynamicDNS,
+		"inject_mode":     d.InjectMode,
+		"inject_name":     d.InjectName,
+		"inject_template": d.InjectTemplate,
 	}
 }

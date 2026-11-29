@@ -667,6 +667,9 @@ message PluginLanDestination {
   // secret_needs_reentry: a key is stored but the server cannot decrypt it
   // (master key missing or changed); the administrator types it again.
   bool secret_needs_reentry = 18;
+  // inject_value_template: the value sent, "{key}" standing for the key
+  // (e.g. MediaBrowser Token="{key}"). "{key}" alone sends the bare key.
+  string inject_value_template = 19;
 }
 
 message ProbePluginLanDestinationRequest {
@@ -698,6 +701,9 @@ message SetPluginLanDestinationRequest {
   // secret: the key. Empty keeps the stored one, which is only possible when
   // scheme, host, port and address are unchanged.
   string secret = 6;
+  // inject_value_template: the value sent, with "{key}" exactly once where
+  // the key goes; printable ASCII, at most 256 bytes. Empty means "{key}".
+  string inject_value_template = 9;
   // What the administrator saw in the probe and confirmed. The grant is
   // refused when the server no longer matches.
   string confirmed_ip = 7;

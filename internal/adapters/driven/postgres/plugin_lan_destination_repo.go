@@ -37,10 +37,10 @@ func (r *PluginLanDestinationRepository) Get(ctx context.Context, pluginID strin
 	)
 	err := txFromCtx(ctx, r.db).QueryRowContext(ctx, `
 		SELECT plugin_id, scheme, host, port, pinned_ip, dynamic_dns, cert_sha256,
-		       inject_mode, inject_name, secret, granted_by, granted_at
+		       inject_mode, inject_name, inject_template, secret, granted_by, granted_at
 		FROM plugin_lan_destinations WHERE plugin_id = $1
 	`, pluginID).Scan(&d.PluginID, &d.Scheme, &d.Host, &d.Port, &d.PinnedIP, &d.DynamicDNS, &d.CertSHA256,
-		&d.InjectMode, &d.InjectName, &d.Secret, &grantedBy, &d.GrantedAt)
+		&d.InjectMode, &d.InjectName, &d.InjectTemplate, &d.Secret, &grantedBy, &d.GrantedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
 	}
@@ -63,19 +63,24 @@ func (r *PluginLanDestinationRepository) Upsert(ctx context.Context, d *plugin.L
 	if d.GrantedBy != "" {
 		grantedBy = d.GrantedBy
 	}
+	injectTemplate := d.InjectTemplate
+	if injectTemplate == "" {
+		injectTemplate = plugin.LanInjectKeyPlaceholder
+	}
 	_, err := txFromCtx(ctx, r.db).ExecContext(ctx, `
 		INSERT INTO plugin_lan_destinations
 			(plugin_id, scheme, host, port, pinned_ip, dynamic_dns, cert_sha256,
-			 inject_mode, inject_name, secret, granted_by, granted_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			 inject_mode, inject_name, inject_template, secret, granted_by, granted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (plugin_id) DO UPDATE SET
 			scheme = EXCLUDED.scheme, host = EXCLUDED.host, port = EXCLUDED.port,
 			pinned_ip = EXCLUDED.pinned_ip, dynamic_dns = EXCLUDED.dynamic_dns,
 			cert_sha256 = EXCLUDED.cert_sha256, inject_mode = EXCLUDED.inject_mode,
-			inject_name = EXCLUDED.inject_name, secret = EXCLUDED.secret,
+			inject_name = EXCLUDED.inject_name, inject_template = EXCLUDED.inject_template,
+			secret = EXCLUDED.secret,
 			granted_by = EXCLUDED.granted_by, granted_at = EXCLUDED.granted_at
 	`, d.PluginID, d.Scheme, d.Host, d.Port, d.PinnedIP, d.DynamicDNS, d.CertSHA256,
-		d.InjectMode, d.InjectName, d.Secret, grantedBy, d.GrantedAt)
+		d.InjectMode, d.InjectName, injectTemplate, d.Secret, grantedBy, d.GrantedAt)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

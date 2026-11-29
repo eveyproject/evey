@@ -270,6 +270,9 @@ func TestLanSet_Validations(t *testing.T) {
 		{"unknown mode", LanSetInput{URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20", InjectMode: "cookie", InjectName: "k", Secret: "k"}, ErrLanInvalidInject},
 		{"missing secret", LanSetInput{URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20", InjectMode: "header", InjectName: "X-Api-Key"}, ErrLanSecretRequired},
 		{"secret with newline", LanSetInput{URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20", InjectMode: "header", InjectName: "X-Api-Key", Secret: "a\r\nX-Evil: 1"}, ErrLanSecretInvalid},
+		{"template without placeholder", LanSetInput{URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20", InjectMode: "header", InjectName: "Authorization", InjectTemplate: "MediaBrowser", Secret: "k"}, ErrLanInvalidTemplate},
+		{"template with two placeholders", LanSetInput{URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20", InjectMode: "header", InjectName: "Authorization", InjectTemplate: "{key} {key}", Secret: "k"}, ErrLanInvalidTemplate},
+		{"template with newline", LanSetInput{URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20", InjectMode: "header", InjectName: "Authorization", InjectTemplate: "{key}\r\nX-Evil: 1", Secret: "k"}, ErrLanInvalidTemplate},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -281,6 +284,37 @@ func TestLanSet_Validations(t *testing.T) {
 	}
 	if len(f.repo.rows) != 0 {
 		t.Fatal("a refused Set wrote a row")
+	}
+}
+
+func TestLanSet_TemplateStoredAndHandedToTheBroker(t *testing.T) {
+	f := newLanFixture(t)
+	_, err := f.svc.Set(context.Background(), LanSetInput{
+		PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20",
+		InjectMode: "header", InjectName: "Authorization", InjectTemplate: `MediaBrowser Token="{key}"`, Secret: "key-123456",
+	})
+	if err != nil {
+		t.Fatalf("grant: %v", err)
+	}
+	if d := f.repo.rows["plg-1"]; d.InjectTemplate != `MediaBrowser Token="{key}"` {
+		t.Fatalf("stored %+v", d)
+	}
+	d, err := f.svc.ResolveForFetch(context.Background(), "plg-1")
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if got := d.InjectValue(d.Secret); got != `MediaBrowser Token="key-123456"` {
+		t.Fatalf("injected %q", got)
+	}
+	// No template: the bare key.
+	if _, err := f.svc.Set(context.Background(), LanSetInput{
+		PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20",
+		InjectMode: "query", InjectName: "X-Plex-Token",
+	}); err != nil {
+		t.Fatalf("change: %v", err)
+	}
+	if d := f.repo.rows["plg-1"]; d.InjectTemplate != plugin.LanInjectKeyPlaceholder || d.Secret != "key-123456" {
+		t.Fatalf("stored %+v", d)
 	}
 }
 

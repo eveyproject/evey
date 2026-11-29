@@ -216,6 +216,7 @@ plugin:
   lan_cert_changed: "El certificado del servidor cambió desde la comprobación - compruebe el servidor de nuevo y confirme la nueva clave"
   lan_unreachable: "El servidor no responde por HTTPS, no se pudo leer su certificado"
   lan_invalid_inject: "La clave va en una cabecera o un parámetro con un nombre válido (letras, cifras y - . _ ~), nunca en una cabecera reservada"
+  lan_invalid_template: "El valor enviado debe contener {key} una sola vez, con caracteres imprimibles sin salto de línea, 256 como máximo"
   lan_secret_required: "Escriba la clave: el destino cambió, así que la clave guardada se descartó"
   lan_secret_invalid: "La clave es demasiado larga o contiene un carácter de control"
   history_not_importer: "Este plugin no puede importar el historial de reproducción"

@@ -1,5 +1,5 @@
 ---
-source_sha: 9e6e3700e4bbac5ad4591f0c68ca8fa07624e5ecb30bfdd991f6e078d4fc4895
+source_sha: d0302b4e0a5fccf96f65b1b9ce4a9789fdb7e6ba524746b83161bff377890b00
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -142,11 +142,14 @@ Lo que da el plugin, y lo que nunca ve:
   exactamente esos, sin comodín.
 - El plugin nunca ve el host, la dirección ni la clave. El administrador
   escribe la clave y elige cómo la añade el servidor: una cabecera o un
-  parámetro de URL, con el nombre que haya elegido. Antes se descarta una
-  cabecera o un parámetro de URL con el mismo nombre enviado por el plugin.
-  Los mensajes de error devueltos al plugin no llevan ninguna URL, y la clave
-  se recorta de las cabeceras de la respuesta (un `Location` que repite la
-  consulta) y, cuando tiene 8 caracteres o más, del cuerpo.
+  parámetro de URL, con el nombre que haya elegido, con la clave sola o
+  dentro de un valor que escribe alrededor (`MediaBrowser Token="{key}"`:
+  `{key}` una sola vez, solo caracteres imprimibles, sin salto de línea, 256
+  como máximo). Antes se descarta una cabecera o un parámetro de URL con el
+  mismo nombre enviado por el plugin. Los mensajes de error devueltos al
+  plugin no llevan ninguna URL, y tanto la clave como el valor completo
+  enviado se recortan de las cabeceras de la respuesta (un `Location` que
+  repite la consulta) y, cuando tienen 8 caracteres o más, del cuerpo.
 - La clave se guarda cifrada en la base de datos (vea
   [Secretos cifrados en reposo](../backups.md#secrets-encrypted-at-rest)) y se
   descifra solo para la petición a la que se añade. El archivo de la clave

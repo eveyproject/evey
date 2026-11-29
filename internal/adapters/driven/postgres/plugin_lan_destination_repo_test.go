@@ -28,7 +28,8 @@ func TestPluginLanDestinationRepo_RoundTripUpsertDelete(t *testing.T) {
 	d := &plugin.LanDestination{
 		PluginID: "p1", Scheme: "https", Host: "media.lan", Port: 8920,
 		PinnedIP: "192.168.1.20", CertSHA256: "ab", InjectMode: plugin.LanInjectHeader,
-		InjectName: "X-Api-Key", Secret: "s3cret-value", GrantedBy: "u1", GrantedAt: at,
+		InjectName: "Authorization", InjectTemplate: `MediaBrowser Token="{key}"`,
+		Secret: "s3cret-value", GrantedBy: "u1", GrantedAt: at,
 	}
 	require.NoError(t, repo.Upsert(ctx, d))
 	got, err := repo.Get(ctx, "p1")
@@ -37,7 +38,8 @@ func TestPluginLanDestinationRepo_RoundTripUpsertDelete(t *testing.T) {
 	assert.Equal(t, "media.lan", got.Host)
 	assert.Equal(t, 8920, got.Port)
 	assert.Equal(t, "192.168.1.20", got.PinnedIP)
-	assert.Equal(t, "X-Api-Key", got.InjectName)
+	assert.Equal(t, "Authorization", got.InjectName)
+	assert.Equal(t, `MediaBrowser Token="{key}"`, got.InjectTemplate)
 	assert.Equal(t, "s3cret-value", got.Secret)
 	assert.Equal(t, "u1", got.GrantedBy)
 	assert.True(t, got.GrantedAt.Equal(at))
@@ -50,6 +52,13 @@ func TestPluginLanDestinationRepo_RoundTripUpsertDelete(t *testing.T) {
 	assert.True(t, got.DynamicDNS)
 	assert.Empty(t, got.PinnedIP)
 	assert.Empty(t, got.GrantedBy)
+
+	// An empty template is stored as the bare key.
+	d.InjectTemplate = ""
+	require.NoError(t, repo.Upsert(ctx, d))
+	got, err = repo.Get(ctx, "p1")
+	require.NoError(t, err)
+	assert.Equal(t, plugin.LanInjectKeyPlaceholder, got.InjectTemplate)
 
 	removed, err := repo.Delete(ctx, "p1")
 	require.NoError(t, err)

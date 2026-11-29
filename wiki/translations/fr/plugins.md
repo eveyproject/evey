@@ -1,5 +1,5 @@
 ---
-source_sha: 733493afa0842865118cc89482a75245c6e4bb75bd76951ded9440d91e57dd1d
+source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -267,16 +267,19 @@ reste.
    jusqu'à ce que vous confirmiez la nouvelle empreinte. Le HTTP simple est
    permis, avec un avertissement : la clé et les données traversent alors
    votre réseau en clair.
-4. **Donnez la clé et dites comment elle est envoyée.** Dans **Envoi de la
-   clé**, choisissez **Dans un en-tête** ou **Dans un paramètre d'URL**,
-   saisissez son nom dans **Nom de l'en-tête ou du paramètre** et collez la
-   clé dans **Clé**, puis **Accorder l'accès**. Le README du plugin dit ce
-   dont il a besoin ; pour les deux serveurs courants :
+4. **Donnez la clé et dites comment elle est envoyée.** Dans **Type de
+   serveur**, choisissez votre serveur, collez la clé dans **Clé**, puis
+   **Accorder l'accès**. Pour un autre serveur, choisissez **Personnalisé** :
+   prenez **Dans un en-tête** ou **Dans un paramètre d'URL** dans **Envoi de
+   la clé**, saisissez son nom dans **Nom de l'en-tête ou du paramètre** et,
+   quand le serveur attend plus que la clé seule, écrivez la valeur entière
+   dans **Valeur envoyée**, avec `{key}` une fois à la place de la clé. Le
+   README du plugin dit ce dont il a besoin ; pour les deux serveurs courants :
 
-    | Serveur | Comment | Nom | Clé |
-    | --- | --- | --- | --- |
-    | Jellyfin | Paramètre d'URL | `ApiKey` | Une clé d'API créée dans **Dashboard > API Keys** de Jellyfin. |
-    | Plex | En-tête | `X-Plex-Token` | Le jeton du propriétaire du serveur. |
+    | Type de serveur | Envoyée comme | Clé |
+    | --- | --- | --- |
+    | Jellyfin (en-tête Authorization) | l'en-tête `Authorization: MediaBrowser Token="<clé>"` | Une clé d'API créée dans **Dashboard > API Keys** de Jellyfin. |
+    | Plex (X-Plex-Token) | le paramètre d'URL `X-Plex-Token` | Le jeton du propriétaire du serveur. |
 
     La clé est enregistrée sur le serveur Evey, n'est plus jamais affichée, et
     n'est envoyée qu'à ce serveur. **Modifier** change l'accès accordé ;
@@ -357,9 +360,17 @@ l'import.
   reprise, et un élément marqué vu à la main sans avoir été lu est manqué. Si
   **Secure connections** est réglé sur **Required** dans Plex, utilisez
   l'adresse `https` : le `http` simple est refusé.
-- **Jellyfin.** L'état complet de chaque utilisateur. Utilisez le paramètre
-  d'URL `ApiKey` pour la clé : les anciens en-têtes sont refusés par défaut à
-  partir de Jellyfin 12.
+  Donnez le jeton même à un serveur qui n'est lié à aucun compte Plex : un
+  tel serveur ne répond sans jeton qu'aux réseaux qu'il juge locaux, et dans
+  Docker c'est le seul sous-réseau de son premier réseau, si bien qu'une
+  requête venue d'un autre réseau Docker reçoit une *401*.
+- **Jellyfin.** L'état complet de chaque utilisateur. Utilisez le type de
+  serveur **Jellyfin (en-tête Authorization)**. `X-Emby-Token` et `api_key`
+  sont refusés par défaut à partir de Jellyfin 12. Le paramètre d'URL
+  `ApiKey` (**Personnalisé**, **Dans un paramètre d'URL**, `ApiKey`) marche
+  aussi, mais il met la clé dans l'URL, où les journaux d'un proxy peuvent la
+  garder : ne l'utilisez que si l'en-tête n'arrive pas à Jellyfin, derrière
+  un proxy inverse qui retire ou remplace `Authorization`.
 
 !!! tip "Jellyfin répond un 503 vide"
     Quand **LAN networks** est renseigné dans Jellyfin et que les connexions

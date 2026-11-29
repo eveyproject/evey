@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS plugin_lan_destinations (
     cert_sha256 TEXT NOT NULL DEFAULT '',
     inject_mode TEXT NOT NULL DEFAULT 'none' CHECK (inject_mode IN ('none', 'header', 'query')),
     inject_name TEXT NOT NULL DEFAULT '',
+    -- The value sent, "{key}" standing for the key, e.g. MediaBrowser Token="{key}".
+    inject_template TEXT NOT NULL DEFAULT '{key}'
+        CHECK (length(inject_template) <= 256 AND inject_template LIKE '%{key}%'),
     secret      TEXT NOT NULL DEFAULT '',
     granted_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
     granted_at  TIMESTAMPTZ NOT NULL DEFAULT now()

@@ -18,7 +18,44 @@ import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
 
-const NAME_SUGGESTIONS = ["X-Api-Key", "X-Emby-Token", "X-Plex-Token", "ApiKey"];
+const NAME_SUGGESTIONS = ["Authorization", "X-Api-Key", "X-Plex-Token", "ApiKey"];
+
+const KEY_PLACEHOLDER = "{key}";
+const MAX_TEMPLATE_LEN = 256;
+
+/** Ready-made inject settings; "custom" leaves every field to the admin. */
+export const LAN_PRESETS = {
+  jellyfin: { mode: "header", name: "Authorization", template: `MediaBrowser Token="${KEY_PLACEHOLDER}"` },
+  plex: { mode: "query", name: "X-Plex-Token", template: KEY_PLACEHOLDER },
+} as const;
+type Preset = keyof typeof LAN_PRESETS | "custom";
+
+const PRESET_KEYS: Record<Preset, string> = {
+  jellyfin: "admin.plugin.lan.presetJellyfin",
+  plex: "admin.plugin.lan.presetPlex",
+  custom: "admin.plugin.lan.presetCustom",
+};
+
+/** The preset the stored settings match, "custom" otherwise. */
+export function presetOf(mode: string, name: string, template: string): Preset {
+  for (const [id, p] of Object.entries(LAN_PRESETS)) {
+    if (p.mode === mode && p.name.toLowerCase() === name.toLowerCase() && p.template === (template || KEY_PLACEHOLDER)) {
+      return id as Preset;
+    }
+  }
+  return "custom";
+}
+
+/** Mirrors the server: {key} exactly once, printable ASCII, bounded. */
+export function validTemplate(template: string): boolean {
+  const tpl = template.trim();
+  if (tpl === "") return true;
+  return (
+    tpl.length <= MAX_TEMPLATE_LEN &&
+    tpl.split(KEY_PLACEHOLDER).length === 2 &&
+    /^[\x20-\x7e]+$/.test(tpl)
+  );
+}
 
 const MODE_KEYS: Record<string, string> = {
   none: "admin.plugin.lan.injectModeNone",
@@ -70,6 +107,8 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
   const [url, setUrl] = useState("");
   const [mode, setMode] = useState("none");
   const [name, setName] = useState("");
+  const [template, setTemplate] = useState(KEY_PLACEHOLDER);
+  const [preset, setPreset] = useState<Preset>("custom");
   const [secret, setSecret] = useState("");
   const [probe, setProbe] = useState<V1PluginLanDestinationProbe | null>(null);
   const [probedUrl, setProbedUrl] = useState("");
@@ -125,6 +164,8 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
     setUrl(destinationUrl(data));
     setMode(data.injectMode || "none");
     setName(data.injectName ?? "");
+    setTemplate(data.injectValueTemplate || KEY_PLACEHOLDER);
+    setPreset(presetOf(data.injectMode || "none", data.injectName ?? "", data.injectValueTemplate ?? ""));
     setSecret("");
     resetProbe();
     setEditing(true);
@@ -138,7 +179,17 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
     granted && fresh && !!data.hasSecret && !data.secretNeedsReentry &&
     probe?.scheme === data.scheme && probe?.host === data.host && probe?.port === data.port &&
     (probe?.resolvedIp ?? "") === (data.pinnedIp ?? "");
-  const keyOk = mode === "none" || (!!name.trim() && (!!secret || sameDestination));
+  const templateOk = mode === "none" || validTemplate(template);
+  const keyOk = mode === "none" || (!!name.trim() && templateOk && (!!secret || sameDestination));
+
+  const choosePreset = (next: Preset) => {
+    setPreset(next);
+    if (next === "custom") return;
+    const p = LAN_PRESETS[next];
+    setMode(p.mode);
+    setName(p.name);
+    setTemplate(p.template);
+  };
   const confirmed = ipConfirmed && (!https || certConfirmed);
   const canGrant = reachable && confirmed && keyOk && (!https || !!probe?.certSha256);
 
@@ -150,6 +201,7 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
         url: url.trim(),
         injectMode: mode,
         injectName: mode === "none" ? "" : name.trim(),
+        injectValueTemplate: mode === "none" ? "" : template.trim() || KEY_PLACEHOLDER,
         secret: mode === "none" ? "" : secret,
         confirmedIp: probe.resolvedIp ?? "",
         confirmedCertSha256: https ? probe.certSha256 ?? "" : "",
@@ -190,6 +242,9 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
             {data.injectMode && data.injectMode !== "none" && (
               <>
                 {" "}<span className="font-mono">{data.injectName}</span>
+                {data.injectValueTemplate && data.injectValueTemplate !== KEY_PLACEHOLDER && (
+                  <>{" "}<span className="font-mono" data-testid="lan-summary-template">{data.injectValueTemplate}</span></>
+                )}
                 {" - "}
                 {data.secretNeedsReentry
                   ? t("admin.plugin.lan.keyNeedsReentry")
@@ -283,25 +338,49 @@ export function PluginLanDestination({ pluginId }: { pluginId: string }) {
           )}
 
           <Select
-            label={t("admin.plugin.lan.injectMode")}
-            value={mode}
-            onChange={setMode}
-            options={Object.entries(MODE_KEYS).map(([value, key]) => ({ value, label: t(key) }))}
-            data-testid="lan-mode"
+            label={t("admin.plugin.lan.injectPreset")}
+            value={preset}
+            onChange={(v) => choosePreset(v as Preset)}
+            options={(Object.keys(PRESET_KEYS) as Preset[]).map((value) => ({ value, label: t(PRESET_KEYS[value]) }))}
+            data-testid="lan-preset"
           />
+          {preset === "custom" && (
+            <Select
+              label={t("admin.plugin.lan.injectMode")}
+              value={mode}
+              onChange={setMode}
+              options={Object.entries(MODE_KEYS).map(([value, key]) => ({ value, label: t(key) }))}
+              data-testid="lan-mode"
+            />
+          )}
           {mode !== "none" && (
             <>
-              <Input
-                label={t("admin.plugin.lan.injectName")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                list={`lan-names-${pluginId}`}
-                autoComplete="off"
-                data-testid="lan-name"
-              />
-              <datalist id={`lan-names-${pluginId}`}>
-                {NAME_SUGGESTIONS.map((n) => <option key={n} value={n} />)}
-              </datalist>
+              {preset === "custom" && (
+                <>
+                  <Input
+                    label={t("admin.plugin.lan.injectName")}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    list={`lan-names-${pluginId}`}
+                    autoComplete="off"
+                    data-testid="lan-name"
+                  />
+                  <datalist id={`lan-names-${pluginId}`}>
+                    {NAME_SUGGESTIONS.map((n) => <option key={n} value={n} />)}
+                  </datalist>
+                  <Input
+                    label={t("admin.plugin.lan.injectTemplate")}
+                    value={template}
+                    onChange={(e) => setTemplate(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={MAX_TEMPLATE_LEN}
+                    error={templateOk ? undefined : t("admin.plugin.lan.injectTemplateInvalid")}
+                    data-testid="lan-template"
+                  />
+                  <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.injectTemplateHint")}</p>
+                </>
+              )}
               <Input
                 label={t("admin.plugin.lan.secret")}
                 type="password"

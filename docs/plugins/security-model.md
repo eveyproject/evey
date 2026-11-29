@@ -129,11 +129,13 @@ What the plugin gives, and what it never sees:
   from the granted scheme, host and port: exactly those, no wildcard.
 - The plugin never sees the host, the address or the key. The administrator
   types the key and chooses how the server adds it: a header or a query
-  parameter, under the name they chose. A header or query parameter of the
-  same name sent by the plugin is dropped first. Error messages returned to
-  the plugin carry no URL, and the key is cut out of the response headers
-  (a `Location` echoing the query) and, when it is 8 characters or longer, out
-  of the body.
+  parameter, under the name they chose, as the bare key or inside a value
+  they write around it (`MediaBrowser Token="{key}"`: `{key}` exactly once,
+  printable characters only, no line break, 256 at most). A header or query
+  parameter of the same name sent by the plugin is dropped first. Error
+  messages returned to the plugin carry no URL, and the key and the whole
+  value sent are cut out of the response headers (a `Location` echoing the
+  query) and, when 8 characters or longer, out of the body.
 - The key is stored encrypted in the database (see
   [Secrets encrypted at rest](../backups.md#secrets-encrypted-at-rest)) and
   decrypted only for the request it is added to. The master key file lives in

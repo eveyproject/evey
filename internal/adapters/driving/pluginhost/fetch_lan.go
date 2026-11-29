@@ -131,8 +131,9 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	}
 	copyPluginHeaders(httpReq.Header, req.GetHeaders(), h.realIPHeader, d.InjectName)
 	if d.InjectMode == plugindomain.LanInjectHeader && d.InjectName != "" && d.Secret != "" {
-		httpReq.Header.Set(d.InjectName, d.Secret)
+		httpReq.Header.Set(d.InjectName, d.InjectValue(d.Secret))
 	}
+	secrets := lanSecrets(d)
 
 	opts := ssrf.LanOptions{Port: d.Port, CertSHA256: d.CertSHA256, Timeout: fetchTimeout}
 	if !d.DynamicDNS {
@@ -146,7 +147,7 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 
 	resp, err := client.Do(httpReq)
 	if err != nil {
-		return nil, lanFetchError(err, d.Secret)
+		return nil, lanFetchError(err, secrets)
 	}
 	defer resp.Body.Close()
 
@@ -154,8 +155,10 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, "read body failed")
 	}
-	if len(d.Secret) >= minRedactedBodySecret {
-		body = redactBytes(body, d.Secret)
+	for _, sec := range secrets {
+		if len(sec) >= minRedactedBodySecret {
+			body = redactBytes(body, sec)
+		}
 	}
 	truncated := false
 	if len(body) > maxFetchBytes {
@@ -168,7 +171,11 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 
 	respHeaders := make(map[string]string, len(resp.Header))
 	for k := range resp.Header {
-		respHeaders[k] = redactString(resp.Header.Get(k), d.Secret)
+		v := resp.Header.Get(k)
+		for _, sec := range secrets {
+			v = redactString(v, sec)
+		}
+		respHeaders[k] = v
 	}
 	// Redaction and the cap change the body: the server's length would lie.
 	delete(respHeaders, "Content-Length")
@@ -212,7 +219,7 @@ func buildLanURL(d *plugindomain.LanDestination, path string) (*url.URL, error) 
 		if err != nil {
 			return nil, errors.New("invalid query")
 		}
-		q.Set(d.InjectName, d.Secret)
+		q.Set(d.InjectName, d.InjectValue(d.Secret))
 		u.RawQuery = q.Encode()
 	}
 	return u, nil
@@ -220,7 +227,7 @@ func buildLanURL(d *plugindomain.LanDestination, path string) (*url.URL, error) 
 
 // lanFetchError maps a client error to a status that never carries the URL
 // (Go's url.Error embeds it, query and key included) nor the key itself.
-func lanFetchError(err error, secret string) error {
+func lanFetchError(err error, secrets []string) error {
 	switch {
 	case errors.Is(err, ssrf.ErrLanRefused):
 		return status.Error(codes.PermissionDenied, "the LAN destination policy refused the address")
@@ -235,9 +242,25 @@ func lanFetchError(err error, secret string) error {
 	}
 	msg := "fetch failed"
 	if cause != nil {
-		msg += ": " + redactString(cause.Error(), secret)
+		m := cause.Error()
+		for _, sec := range secrets {
+			m = redactString(m, sec)
+		}
+		msg += ": " + m
 	}
 	return status.Error(codes.Unavailable, msg)
+}
+
+// lanSecrets lists what never goes back to the plugin, longest first: the
+// injected value (the template filled in) and the key alone.
+func lanSecrets(d *plugindomain.LanDestination) []string {
+	if d.Secret == "" {
+		return nil
+	}
+	if v := d.InjectValue(d.Secret); v != d.Secret {
+		return []string{v, d.Secret}
+	}
+	return []string{d.Secret}
 }
 
 // secretForms are the spellings a key can come back in: raw, and encoded

@@ -1259,6 +1259,10 @@
           "type": "string",
           "description": "secret: the key. Empty keeps the stored one, which is only possible when\nscheme, host, port and address are unchanged."
         },
+        "injectValueTemplate": {
+          "type": "string",
+          "description": "inject_value_template: the value sent, with \"{key}\" exactly once where\nthe key goes; printable ASCII, at most 256 bytes. Empty means \"{key}\"."
+        },
         "confirmedIp": {
           "type": "string",
           "description": "What the administrator saw in the probe and confirmed. The grant is\nrefused when the server no longer matches."
@@ -2102,6 +2106,10 @@
         "secretNeedsReentry": {
           "type": "boolean",
           "description": "secret_needs_reentry: a key is stored but the server cannot decrypt it\n(master key missing or changed); the administrator types it again."
+        },
+        "injectValueTemplate": {
+          "type": "string",
+          "description": "inject_value_template: the value sent, \"{key}\" standing for the key\n(e.g. MediaBrowser Token=\"{key}\"). \"{key}\" alone sends the bare key."
         }
       },
       "description": "PluginLanDestination is a plugin's grant, without its key."

@@ -242,16 +242,18 @@ its key; it asks the Evey server for a path, and Evey adds the rest.
    certificate renewed with a new key) is refused until you confirm the new
    fingerprint. Plain HTTP is allowed, with a warning: the key and the data
    then cross your network unencrypted.
-4. **Give the key and say how it is sent.** In **How the key is sent**,
-   choose **In a header** or **In a query parameter**, type its name in
-   **Header or parameter name** and paste the key in **Key**, then **Grant
-   access**. The plugin's README says what it needs; for the two common
-   servers:
+4. **Give the key and say how it is sent.** In **Server type**, choose
+   your server, paste the key in **Key**, then **Grant access**. For another
+   server, choose **Custom**: pick **In a header** or **In a query parameter**
+   in **How the key is sent**, type its name in **Header or parameter name**
+   and, when the server wants more than the bare key, write the whole value
+   in **Value sent**, with `{key}` once where the key goes. The plugin's
+   README says what it needs; for the two common servers:
 
-    | Server | How | Name | Key |
-    | --- | --- | --- | --- |
-    | Jellyfin | Query parameter | `ApiKey` | An API key from Jellyfin's **Dashboard > API Keys**. |
-    | Plex | Header | `X-Plex-Token` | The server owner's token. |
+    | Server type | Sent as | Key |
+    | --- | --- | --- |
+    | Jellyfin (Authorization header) | the header `Authorization: MediaBrowser Token="<key>"` | An API key from Jellyfin's **Dashboard > API Keys**. |
+    | Plex (X-Plex-Token) | the query parameter `X-Plex-Token` | The server owner's token. |
 
     The key is stored on the Evey server, never shown again, and sent only to
     that server. **Change** edits the grant; changing the address drops the
@@ -322,8 +324,16 @@ again.
   count and date, but without a resume position, and an item marked watched
   by hand without being played is missed. If Plex's **Secure connections** is
   set to **Required**, use the `https` address: plain `http` is refused.
-- **Jellyfin.** Every user's full state. Use the `ApiKey` query parameter for
-  the key: the older headers are refused by default from Jellyfin 12.
+  Give the token even on a server not linked to a Plex account: such a
+  server answers without one only to the networks it counts as local, and in
+  Docker that is the subnet of its first network alone, so a request from
+  another Docker network gets a *401*.
+- **Jellyfin.** Every user's full state. Use the **Jellyfin (Authorization
+  header)** server type. `X-Emby-Token` and `api_key` are refused by default
+  from Jellyfin 12. The `ApiKey` query parameter (**Custom**, **In a query
+  parameter**, `ApiKey`) also works, but it puts the key in the URL, where a
+  proxy's logs can keep it: use it only when the header does not reach
+  Jellyfin, behind a reverse proxy that drops or replaces `Authorization`.
 
 !!! tip "Jellyfin answers an empty 503"
     When Jellyfin's **LAN networks** is filled in and remote connections are

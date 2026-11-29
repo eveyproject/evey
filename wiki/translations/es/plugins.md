@@ -1,5 +1,5 @@
 ---
-source_sha: 733493afa0842865118cc89482a75245c6e4bb75bd76951ded9440d91e57dd1d
+source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -260,16 +260,19 @@ pide una ruta al servidor de Evey, y Evey añade el resto.
    renovado con una clave nueva) se rechaza hasta que confirmes la nueva
    huella. HTTP sin cifrar está permitido, con una advertencia: la clave y los
    datos cruzan entonces tu red sin cifrar.
-4. **Da la clave e indica cómo se envía.** En **Cómo se envía la clave**,
-   elige **En una cabecera** o **En un parámetro de URL**, escribe su nombre
-   en **Nombre de la cabecera o del parámetro** y pega la clave en **Clave**,
-   y después **Conceder acceso**. El README del plugin indica lo que
+4. **Da la clave e indica cómo se envía.** En **Tipo de servidor**, elige tu
+   servidor, pega la clave en **Clave** y después **Conceder acceso**. Para
+   otro servidor, elige **Personalizado**: toma **En una cabecera** o **En un
+   parámetro de URL** en **Cómo se envía la clave**, escribe su nombre en
+   **Nombre de la cabecera o del parámetro** y, cuando el servidor espera algo
+   más que la clave sola, escribe el valor completo en **Valor enviado**, con
+   `{key}` una vez donde va la clave. El README del plugin indica lo que
    necesita; para los dos servidores más habituales:
 
-    | Servidor | Cómo | Nombre | Clave |
-    | --- | --- | --- | --- |
-    | Jellyfin | Parámetro de URL | `ApiKey` | Una clave de API de **Dashboard > API Keys** de Jellyfin. |
-    | Plex | Cabecera | `X-Plex-Token` | El token del propietario del servidor. |
+    | Tipo de servidor | Se envía como | Clave |
+    | --- | --- | --- |
+    | Jellyfin (cabecera Authorization) | la cabecera `Authorization: MediaBrowser Token="<clave>"` | Una clave de API de **Dashboard > API Keys** de Jellyfin. |
+    | Plex (X-Plex-Token) | el parámetro de URL `X-Plex-Token` | El token del propietario del servidor. |
 
     La clave se guarda en el servidor de Evey, no se vuelve a mostrar nunca y
     solo se envía a ese servidor. **Cambiar** modifica el acceso concedido;
@@ -349,9 +352,17 @@ la importación.
   mano sin haberlo reproducido se pierde. Si **Secure connections** de Plex
   está en **Required**, usa la dirección `https`: `http` sin cifrar se
   rechaza.
-- **Jellyfin.** El estado completo de cada usuario. Usa el parámetro de URL
-  `ApiKey` para la clave: las cabeceras antiguas se rechazan por defecto a
-  partir de Jellyfin 12.
+  Indica el token incluso en un servidor no vinculado a ninguna cuenta de
+  Plex: un servidor así solo responde sin token a las redes que considera
+  locales, y en Docker es únicamente la subred de su primera red, de modo que
+  una petición desde otra red de Docker recibe un *401*.
+- **Jellyfin.** El estado completo de cada usuario. Usa el tipo de servidor
+  **Jellyfin (cabecera Authorization)**. `X-Emby-Token` y `api_key` se
+  rechazan por defecto a partir de Jellyfin 12. El parámetro de URL `ApiKey`
+  (**Personalizado**, **En un parámetro de URL**, `ApiKey`) también funciona,
+  pero pone la clave en la URL, donde los registros de un proxy pueden
+  guardarla: úsalo solo cuando la cabecera no llega a Jellyfin, detrás de un
+  proxy inverso que quita o reemplaza `Authorization`.
 
 !!! tip "Jellyfin responde con un 503 vacío"
     Cuando **LAN networks** de Jellyfin está rellenado y las conexiones

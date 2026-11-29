@@ -126,6 +126,7 @@ func (d *adminPluginHandler) SetPluginLanDestination(ctx context.Context, req *e
 		URL:                 req.GetUrl(),
 		InjectMode:          req.GetInjectMode(),
 		InjectName:          req.GetInjectName(),
+		InjectTemplate:      req.GetInjectValueTemplate(),
 		Secret:              req.GetSecret(),
 		ConfirmedIP:         req.GetConfirmedIp(),
 		ConfirmedCertSHA256: req.GetConfirmedCertSha256(),
@@ -169,6 +170,7 @@ func (d *adminPluginHandler) pluginLanError(ctx context.Context, op string, err 
 		{appplugin.ErrLanCertChanged, codes.FailedPrecondition, "errors.plugin.lan_cert_changed"},
 		{appplugin.ErrLanUnreachable, codes.FailedPrecondition, "errors.plugin.lan_unreachable"},
 		{appplugin.ErrLanInvalidInject, codes.InvalidArgument, "errors.plugin.lan_invalid_inject"},
+		{appplugin.ErrLanInvalidTemplate, codes.InvalidArgument, "errors.plugin.lan_invalid_template"},
 		{appplugin.ErrLanSecretRequired, codes.InvalidArgument, "errors.plugin.lan_secret_required"},
 		{appplugin.ErrLanSecretInvalid, codes.InvalidArgument, "errors.plugin.lan_secret_invalid"},
 		{shared.ErrSecretKeyUnavailable, codes.FailedPrecondition, "errors.secrets.key_unavailable"},
@@ -198,6 +200,7 @@ func (d *adminPluginHandler) lanDestinationProto(ctx context.Context, pluginID s
 	out.CertSha256 = dest.CertSHA256
 	out.InjectMode = dest.InjectMode
 	out.InjectName = dest.InjectName
+	out.InjectValueTemplate = dest.InjectTemplate
 	out.HasSecret = dest.Secret != ""
 	out.GrantedBy = dest.GrantedBy
 	out.AddressChanged = v.AddressChanged

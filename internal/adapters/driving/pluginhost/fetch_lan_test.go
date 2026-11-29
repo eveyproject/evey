@@ -205,15 +205,19 @@ func TestFetchLan_RedirectReturnedNotFollowed(t *testing.T) {
 }
 
 var forwardingProbe = map[string]string{
-	"X-Forwarded-For":   "10.0.0.1",
-	"X-Forwarded-Host":  "evil",
-	"X-Forwarded-Proto": "https",
-	"Forwarded":         "for=10.0.0.1",
-	"X-Real-IP":         "10.0.0.1",
-	"Via":               "1.1 proxy",
-	"x-client-ip":       "10.0.0.1",
-	"Host":              "spoofed",
-	"X-Test":            "kept",
+	"X-Forwarded-For":     "10.0.0.1",
+	"X-Forwarded-Host":    "evil",
+	"X-Forwarded-Proto":   "https",
+	"Forwarded":           "for=10.0.0.1",
+	"X-Real-IP":           "10.0.0.1",
+	"Via":                 "1.1 proxy",
+	"x-client-ip":         "10.0.0.1",
+	"True-Client-IP":      "10.0.0.1",
+	"CF-Connecting-IP":    "10.0.0.1",
+	"Fastly-Client-IP":    "10.0.0.1",
+	"X-Cluster-Client-IP": "10.0.0.1",
+	"Host":                "spoofed",
+	"X-Test":              "kept",
 }
 
 func assertForwardingDropped(t *testing.T, got http.Header) {
@@ -287,6 +291,62 @@ func TestFetchLan_KeyInjectedAsQueryPluginDuplicateDropped(t *testing.T) {
 	}
 	if s.rec.headers.Get("ApiKey") != "" {
 		t.Fatal("a header named like the key reached the server")
+	}
+}
+
+func TestFetchLan_KeyInjectedThroughATemplate(t *testing.T) {
+	s := newLanSetup(t, func(w http.ResponseWriter, r *http.Request) {
+		// A server that echoes what it got, in a header and in the body.
+		got := r.Header.Get("Authorization")
+		w.Header().Set("X-Echo", got)
+		_, _ = io.WriteString(w, `{"auth":"`+strings.ReplaceAll(got, `"`, `\"`)+`","raw":"secret-of-the-admin"}`)
+	}, false)
+	s.dest.InjectName = "Authorization"
+	s.dest.InjectTemplate = `MediaBrowser Token="{key}"`
+	s.dest.Secret = "secret-of-the-admin"
+	resp, err := s.fetch("/Users", map[string]string{"authorization": "plugin-chosen"})
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if got := s.rec.headers.Values("Authorization"); len(got) != 1 || got[0] != `MediaBrowser Token="secret-of-the-admin"` {
+		t.Fatalf("Authorization = %q", got)
+	}
+	for k, v := range resp.Headers {
+		if strings.Contains(v, s.dest.Secret) || strings.Contains(v, "MediaBrowser Token=") {
+			t.Fatalf("header %s leaks the injected value: %q", k, v)
+		}
+	}
+	if strings.Contains(string(resp.Body), s.dest.Secret) {
+		t.Fatalf("body leaks the key: %q", resp.Body)
+	}
+	if !strings.Contains(string(resp.Body), lanRedacted) {
+		t.Fatalf("body not redacted: %q", resp.Body)
+	}
+}
+
+func TestFetchLan_QueryTemplateEncoded(t *testing.T) {
+	s := newLanSetup(t, nil, false)
+	s.dest.InjectMode, s.dest.InjectName = plugindomain.LanInjectQuery, "token"
+	s.dest.InjectTemplate = "Bearer {key}"
+	if _, err := s.fetch("/x", nil); err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if got := s.rec.query.Get("token"); got != "Bearer "+lanSecret {
+		t.Fatalf("token = %q", got)
+	}
+}
+
+func TestLanSecrets(t *testing.T) {
+	d := &plugindomain.LanDestination{Secret: "abc"}
+	if got := lanSecrets(d); len(got) != 1 || got[0] != "abc" {
+		t.Fatalf("bare key: %v", got)
+	}
+	d.InjectTemplate = "Token {key}"
+	if got := lanSecrets(d); len(got) != 2 || got[0] != "Token abc" || got[1] != "abc" {
+		t.Fatalf("template: %v", got)
+	}
+	if got := lanSecrets(&plugindomain.LanDestination{InjectTemplate: "T {key}"}); got != nil {
+		t.Fatalf("no key: %v", got)
 	}
 }
 

@@ -1,5 +1,5 @@
 ---
-source_sha: 9e6e3700e4bbac5ad4591f0c68ca8fa07624e5ecb30bfdd991f6e078d4fc4895
+source_sha: d0302b4e0a5fccf96f65b1b9ce4a9789fdb7e6ba524746b83161bff377890b00
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -147,11 +147,14 @@ Was das Plugin angibt und was es nie sieht:
 - Das Plugin sieht nie den Host, die Adresse oder den Schlüssel. Der
   Administrator gibt den Schlüssel ein und wählt, wie der Server ihn
   hinzufügt: als Header oder als URL-Parameter, unter dem Namen, den er
-  gewählt hat. Ein Header oder URL-Parameter desselben Namens, den das Plugin
-  sendet, wird vorher entfernt. Fehlermeldungen an das Plugin enthalten keine
-  URL, und der Schlüssel wird aus den Antwort-Headern herausgeschnitten (ein
-  `Location`, das die Query wiederholt) und, wenn er 8 Zeichen oder länger
-  ist, aus dem Inhalt.
+  gewählt hat, als bloßer Schlüssel oder in einem Wert, den er darum schreibt
+  (`MediaBrowser Token="{key}"`: `{key}` genau einmal, nur druckbare Zeichen,
+  kein Zeilenumbruch, höchstens 256). Ein Header oder URL-Parameter
+  desselben Namens, den das Plugin sendet, wird vorher entfernt.
+  Fehlermeldungen an das Plugin enthalten keine URL, und der Schlüssel wie
+  der ganze gesendete Wert werden aus den Antwort-Headern herausgeschnitten
+  (ein `Location`, das die Query wiederholt) und, wenn sie 8 Zeichen oder
+  länger sind, aus dem Inhalt.
 - Der Schlüssel wird verschlüsselt in der Datenbank gespeichert (siehe
   [Geheimnisse verschlüsselt gespeichert](../backups.md#secrets-encrypted-at-rest))
   und nur für die Anfrage entschlüsselt, der er hinzugefügt wird. Die Datei des

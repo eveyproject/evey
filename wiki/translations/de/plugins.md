@@ -1,5 +1,5 @@
 ---
-source_sha: 733493afa0842865118cc89482a75245c6e4bb75bd76951ded9440d91e57dd1d
+source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -272,16 +272,19 @@ Pfad an, und Evey ergänzt den Rest.
    Einfaches HTTP ist erlaubt, mit einer Warnung: Schlüssel und Daten gehen
    dann unverschlüsselt durch Ihr Netzwerk.
 4. **Geben Sie den Schlüssel an und wie er gesendet wird.** Wählen Sie unter
-   **Wie der Schlüssel gesendet wird** **In einem Header** oder **In einem
-   URL-Parameter**, geben Sie seinen Namen unter **Name des Headers oder
-   Parameters** ein und fügen Sie den Schlüssel unter **Schlüssel** ein, dann
-   **Zugriff erteilen**. Die README des Plugins sagt, was es braucht; für die
-   zwei gängigen Server:
+   **Servertyp** Ihren Server, fügen Sie den Schlüssel unter **Schlüssel**
+   ein, dann **Zugriff erteilen**. Für einen anderen Server wählen Sie
+   **Benutzerdefiniert**: Nehmen Sie unter **Wie der Schlüssel gesendet wird**
+   **In einem Header** oder **In einem URL-Parameter**, geben Sie seinen Namen
+   unter **Name des Headers oder Parameters** ein und schreiben Sie, wenn der
+   Server mehr als den bloßen Schlüssel erwartet, den ganzen Wert unter
+   **Gesendeter Wert**, mit `{key}` genau einmal an der Stelle des Schlüssels.
+   Die README des Plugins sagt, was es braucht; für die zwei gängigen Server:
 
-    | Server | Wie | Name | Schlüssel |
-    | --- | --- | --- | --- |
-    | Jellyfin | URL-Parameter | `ApiKey` | Ein API-Schlüssel aus **Dashboard > API Keys** von Jellyfin. |
-    | Plex | Header | `X-Plex-Token` | Das Token des Server-Eigentümers. |
+    | Servertyp | Gesendet als | Schlüssel |
+    | --- | --- | --- |
+    | Jellyfin (Authorization-Header) | der Header `Authorization: MediaBrowser Token="<Schlüssel>"` | Ein API-Schlüssel aus **Dashboard > API Keys** von Jellyfin. |
+    | Plex (X-Plex-Token) | der URL-Parameter `X-Plex-Token` | Das Token des Server-Eigentümers. |
 
     Der Schlüssel wird auf dem Evey-Server gespeichert, nie wieder angezeigt
     und nur an diesen Server gesendet. **Ändern** bearbeitet den Zugriff; eine
@@ -365,9 +368,19 @@ dann erneut.
   gesehen markiert wurde, ohne abgespielt zu werden, fehlt. Steht
   **Secure connections** von Plex auf **Required**, verwenden Sie die
   `https`-Adresse: Einfaches `http` wird abgelehnt.
-- **Jellyfin.** Der vollständige Zustand jedes Benutzers. Verwenden Sie für
-  den Schlüssel den URL-Parameter `ApiKey`: Die älteren Header werden ab
-  Jellyfin 12 standardmäßig abgelehnt.
+  Geben Sie das Token auch bei einem Server an, der mit keinem Plex-Konto
+  verknüpft ist: Ein solcher Server antwortet ohne Token nur den Netzen, die
+  er als lokal betrachtet, und in Docker ist das allein das Subnetz seines
+  ersten Netzwerks, sodass eine Anfrage aus einem anderen Docker-Netzwerk eine
+  *401* erhält.
+- **Jellyfin.** Der vollständige Zustand jedes Benutzers. Verwenden Sie den
+  Servertyp **Jellyfin (Authorization-Header)**. `X-Emby-Token` und `api_key`
+  werden ab Jellyfin 12 standardmäßig abgelehnt. Der URL-Parameter `ApiKey`
+  (**Benutzerdefiniert**, **In einem URL-Parameter**, `ApiKey`) funktioniert
+  auch, legt den Schlüssel aber in die URL, wo die Logs eines Proxys ihn
+  behalten können: Verwenden Sie ihn nur, wenn der Header Jellyfin nicht
+  erreicht, hinter einem Reverse Proxy, der `Authorization` entfernt oder
+  ersetzt.
 
 !!! tip "Jellyfin antwortet mit einem leeren 503"
     Ist in Jellyfin **LAN networks** ausgefüllt und sind Fernverbindungen

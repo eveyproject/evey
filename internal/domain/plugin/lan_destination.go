@@ -6,6 +6,7 @@ import (
 	"net"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -36,14 +37,57 @@ type LanDestination struct {
 	CertSHA256 string // https: hex SHA-256 of the leaf's SubjectPublicKeyInfo
 	InjectMode string // LanInjectNone, LanInjectHeader or LanInjectQuery
 	InjectName string
-	Secret     string
-	GrantedBy  string // user id; empty when that user is gone
-	GrantedAt  time.Time
+	// InjectTemplate is the value sent, with LanInjectKeyPlaceholder standing
+	// for the key; empty means the bare key.
+	InjectTemplate string
+	Secret         string
+	GrantedBy      string // user id; empty when that user is gone
+	GrantedAt      time.Time
 }
 
 // Origin is scheme://host:port, the only base a FetchLan URL is built on.
 func (d *LanDestination) Origin() string {
 	return d.Scheme + "://" + net.JoinHostPort(d.Host, strconv.Itoa(d.Port))
+}
+
+// LanInjectKeyPlaceholder marks where the key goes in an inject template.
+const LanInjectKeyPlaceholder = "{key}"
+
+// MaxLanInjectTemplateLen bounds an inject template, in bytes.
+const MaxLanInjectTemplateLen = 256
+
+// ErrLanInvalidTemplate: the template does not hold the placeholder exactly
+// once, is too long, or carries a non-printable character.
+var ErrLanInvalidTemplate = errors.New("invalid key injection template")
+
+// NormalizeLanInjectTemplate trims the template, defaults it to the bare key
+// and checks it: LanInjectKeyPlaceholder exactly once, at most
+// MaxLanInjectTemplateLen bytes, printable ASCII only (no CR, LF or other
+// control character, which could split a header).
+func NormalizeLanInjectTemplate(t string) (string, error) {
+	t = strings.TrimSpace(t)
+	if t == "" {
+		return LanInjectKeyPlaceholder, nil
+	}
+	if len(t) > MaxLanInjectTemplateLen || strings.Count(t, LanInjectKeyPlaceholder) != 1 {
+		return "", ErrLanInvalidTemplate
+	}
+	for i := range len(t) {
+		if t[i] < 0x20 || t[i] > 0x7e {
+			return "", ErrLanInvalidTemplate
+		}
+	}
+	return t, nil
+}
+
+// InjectValue is what travels to the destination: the template with the key
+// in place of LanInjectKeyPlaceholder.
+func (d *LanDestination) InjectValue(secret string) string {
+	t := d.InjectTemplate
+	if t == "" {
+		t = LanInjectKeyPlaceholder
+	}
+	return strings.Replace(t, LanInjectKeyPlaceholder, secret, 1)
 }
 
 // LanInjectNameRe is the grammar of a header name carrying the key: an HTTP

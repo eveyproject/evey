@@ -216,6 +216,7 @@ plugin:
   lan_cert_changed: "自检查以来服务器证书已更改 - 请重新检查服务器并确认新密钥"
   lan_unreachable: "服务器未通过 HTTPS 响应，无法读取其证书"
   lan_invalid_inject: "密钥放在名称有效的请求头或参数中（字母、数字和 - . _ ~），不能放在保留的请求头中"
+  lan_invalid_template: "发送的值必须恰好包含一次 {key}，仅限可打印字符且不含换行，最多 256 个"
   lan_secret_required: "请填写密钥：目标已更改，已保存的密钥已被丢弃"
   lan_secret_invalid: "密钥过长或包含控制字符"
   history_not_importer: "此插件无法导入观看历史"

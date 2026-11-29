@@ -148,6 +148,23 @@ func TestSetPluginLanDestination_GrantAuditedWithoutTheSecret(t *testing.T) {
 	assert.NotContains(t, got[0], "another-secret-key")
 }
 
+func TestSetPluginLanDestination_TemplateRoundTrip(t *testing.T) {
+	f := newLanHandlerFixture(t)
+	ctx := ctxWithClaims("adm-1", "prf-adm", true)
+	resp, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
+		PluginId: "plg-lan", Url: "http://media.lan:8096", InjectMode: "header", InjectName: "Authorization",
+		InjectValueTemplate: `MediaBrowser Token="{key}"`, Secret: lanTestSecret, ConfirmedIp: "192.168.1.20",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, `MediaBrowser Token="{key}"`, resp.InjectValueTemplate)
+	b, _ := json.Marshal(resp)
+	assert.NotContains(t, string(b), lanTestSecret)
+	got := entriesJSON(t, f, "plugin_lan_grant")
+	require.Len(t, got, 1)
+	assert.Contains(t, got[0], `MediaBrowser Token=\"{key}\"`)
+	assert.NotContains(t, got[0], lanTestSecret)
+}
+
 func TestGetPluginLanDestination_NeverReturnsTheKey(t *testing.T) {
 	f := newLanHandlerFixture(t)
 	f.grant(t)
@@ -196,6 +213,19 @@ func TestSetPluginLanDestination_Refusals(t *testing.T) {
 		})
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), lanTestSecret)
+	})
+	t.Run("invalid template", func(t *testing.T) {
+		f := newLanHandlerFixture(t)
+		for _, tpl := range []string{"MediaBrowser Token", "{key}{key}", "{key}\r\nX-Evil: 1"} {
+			_, err := f.h.SetPluginLanDestination(ctx, &eveyv1.SetPluginLanDestinationRequest{
+				PluginId: "plg-lan", Url: "http://media.lan:8096", ConfirmedIp: "192.168.1.20",
+				InjectMode: "header", InjectName: "Authorization", InjectValueTemplate: tpl, Secret: lanTestSecret,
+			})
+			assert.Equal(t, codes.InvalidArgument, status.Code(err), tpl)
+			assert.Contains(t, status.Convert(err).Message(), "lan_invalid_template")
+			assert.NotContains(t, err.Error(), lanTestSecret)
+		}
+		assert.Empty(t, f.rows.rows)
 	})
 	t.Run("plugin system disabled", func(t *testing.T) {
 		f := newLanHandlerFixture(t)
