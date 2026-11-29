@@ -21,7 +21,7 @@ server.addService(proto.PluginService.service, {
   Shutdown(call, cb) { cb(null, {}); setTimeout(() => process.exit(0), 500); },
   OnEvent(call, cb) { cb(null, { handled: false }); },
   HealthCheck(_call, cb) { cb(null, { healthy: true, status: "ok" }); },
-  GetCapabilities(_call, cb) { cb(null, { api_version: "2", capabilities: [] }); },
+  GetCapabilities(_call, cb) { cb(null, { api_version: "1", capabilities: [] }); },
 });
 
 server.bindAsync(`unix://${PLUGIN_SOCK}`, grpc.ServerCredentials.createInsecure(), (err) => {

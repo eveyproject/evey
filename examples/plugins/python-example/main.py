@@ -53,7 +53,7 @@ class PluginServicer(rpc.PluginServiceServicer):
 
     def GetCapabilities(self, request, context):
         return pb.GetCapabilitiesResponse(
-            api_version="2",
+            api_version="1.0.0",
             capabilities=[
                 pb.PluginCapability(
                     name="media.read",

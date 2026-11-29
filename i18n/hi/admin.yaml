@@ -325,7 +325,7 @@ plugin:
   subprocess: "सबप्रोसेस"
   sandboxed: "सैंडबॉक्स्ड"
   deprecatedApi: "पुराना API"
-  deprecatedApiHint: "यह प्लगिन प्लगिन API संस्करण {{version}} (google.protobuf.Struct फ़ील्ड) का उपयोग करता है। Evey {{retiredIn}} और उसके बाद के संस्करण इसे शुरू करने से मना करते हैं: प्लगिन अपडेट करें, या इसके लेखक से API 2 वाला संस्करण माँगें।"
+  deprecatedApiHint: "यह प्लगिन अब भी प्लगिन API के पुराने फ़ील्ड भेजता है, जो अभी भी काम करते हैं: {{fields}}। प्लगिन अपडेट करें, या इसके लेखक से बताए गए फ़ील्ड पर जाने को कहें।"
   hash: "हैश"
   hashCopied: "हैश कॉपी हो गया"
   sandboxedFront: "सैंडबॉक्स्ड विजेट"

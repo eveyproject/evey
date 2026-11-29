@@ -10,16 +10,15 @@ protoc --dart_out=grpc:lib/src/generated plugin_api.proto
 
 Requires `protoc-gen-dart` (`dart pub global activate protoc_plugin`).
 
-## Plugin API version 2
+## Typed fields and deprecated fields
 
-Declare `apiVersion: '2'` in `getCapabilities`. The API then uses only
-strings, `int32`, `double`, booleans, messages, lists and string maps: an
-event's payload arrives as a JSON object in `payloadJson` and its date as an
-RFC 3339 string in `occurredAt`; an answer goes in its typed field
-(`metadata`, `historyUsers`, `historyExport`) or, for an event without one,
-as a JSON object in `resultJson`. Never use the `google.protobuf.Struct`
-fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
-0.2.0 refuses to start a plugin that does not declare version 2.
+Prefer the typed fields of the plugin API: an event's payload arrives as a
+JSON object in `payloadJson` and its date as an RFC 3339 string in
+`occurredAt`; an answer goes in its typed field (`metadata`, `historyUsers`,
+`historyExport`) or, for an event without one, as a JSON object in
+`resultJson`. The `google.protobuf.Struct` fields (`payload`, `timestamp`,
+`result`) are deprecated: they are still filled and read, but a plugin that
+sends one is logged and flagged **Deprecated API** on its card.
 
 ```dart
 import 'dart:convert';
@@ -27,7 +26,7 @@ import 'dart:convert';
 class Plugin extends PluginServiceBase {
   @override
   Future<GetCapabilitiesResponse> getCapabilities(ServiceCall call, GetCapabilitiesRequest req) async =>
-      GetCapabilitiesResponse(apiVersion: '2', capabilities: [PluginCapability(name: 'metadata.provider')]);
+      GetCapabilitiesResponse(apiVersion: '1', capabilities: [PluginCapability(name: 'metadata.provider')]);
 
   @override
   Future<EventResponse> onEvent(ServiceCall call, EventNotification req) async {

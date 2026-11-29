@@ -146,10 +146,10 @@ hour; when the quota is spent, the check stops until its next run.
 ## Manage the installed plugins
 
 Each card shows the plugin's state (**Enabled** or **Disabled**) and offers
-the actions below. A **Deprecated API** badge marks a plugin written against
-the first version of the plugin API: it works today, Evey 0.2.0 will refuse
-to start it, and its tooltip says so. Update the plugin, or ask its author
-for a version on the current API.
+the actions below. A **Deprecated API** badge appears when the running
+plugin has sent a deprecated field of the plugin API since it started: it
+works as before, and its tooltip names the field and its replacement. Update
+the plugin, or ask its author to use the current fields.
 
 | Action | What it does |
 | --- | --- |
@@ -417,7 +417,7 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtim
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
 card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
-deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go
 metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
  secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*

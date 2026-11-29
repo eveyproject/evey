@@ -2043,9 +2043,12 @@
           "$ref": "#/definitions/v1PluginUpdateState",
           "description": "update_state is the last look at update_source; unset before the first."
         },
-        "apiVersion": {
-          "type": "string",
-          "description": "api_version is the plugin API version the running plugin declared (\"1\",\n\"2\"); empty before it first answered. deprecated_api: it still uses the\ngoogle.protobuf.Struct fields (api_version \"1\", or a Struct seen in one\nof its answers), which a later Evey version stops accepting."
+        "deprecatedFields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "deprecated_fields lists the deprecated plugin API fields the running\nplugin sent since it started (\"EventResponse.result\",\n\"EmitEventRequest.payload\"), each with its replacement after \" -\u003e \".\ndeprecated_api is true when that list is not empty. Memory only."
         },
         "deprecatedApi": {
           "type": "boolean"

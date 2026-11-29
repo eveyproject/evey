@@ -1,7 +1,7 @@
 // Package pluginjson reads and writes the free payloads of the plugin API:
 // JSON objects carried in *_json strings, and the deprecated
 // google.protobuf.Struct fields they replace.
-package pluginjson
+package compat
 
 import (
 	"encoding/json"

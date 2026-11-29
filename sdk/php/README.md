@@ -9,16 +9,15 @@ protoc --php_out=. --grpc_out=. plugin_api.proto
 The server side (`PluginServiceStub`, which `OnEvent` below overrides) is
 generated with `--grpc_out=generate_server:.`.
 
-## Plugin API version 2
+## Typed fields and deprecated fields
 
-Declare `api_version` `"2"` in `GetCapabilities`. The API then uses only
-strings, `int32`, `double`, booleans, messages, lists and string maps: an
-event's payload arrives as a JSON object in `payload_json` and its date as an
-RFC 3339 string in `occurred_at`; an answer goes in its typed field
-(`metadata`, `history_users`, `history_export`) or, for an event without one,
-as a JSON object in `result_json`. Never use the `Google\Protobuf\Struct`
-fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
-0.2.0 refuses to start a plugin that does not declare version 2.
+Prefer the typed fields of the plugin API: an event's payload arrives as a
+JSON object in `payload_json` and its date as an RFC 3339 string in
+`occurred_at`; an answer goes in its typed field (`metadata`,
+`history_users`, `history_export`) or, for an event without one, as a JSON
+object in `result_json`. The `Google\Protobuf\Struct` fields (`payload`,
+`timestamp`, `result`) are deprecated: they are still filled and read, but a
+plugin that sends one is logged and flagged **Deprecated API** on its card.
 
 ```php
 use Plugin\V1\{EventNotification, EventResponse, GetCapabilitiesRequest, GetCapabilitiesResponse,
@@ -27,7 +26,7 @@ use Plugin\V1\{EventNotification, EventResponse, GetCapabilitiesRequest, GetCapa
 public function GetCapabilities(GetCapabilitiesRequest $req, \Grpc\ServerContext $ctx): ?GetCapabilitiesResponse
 {
     return new GetCapabilitiesResponse([
-        'api_version' => '2',
+        'api_version' => '1',
         'capabilities' => [new PluginCapability(['name' => 'metadata.provider'])],
     ]);
 }

@@ -398,11 +398,11 @@ message Plugin {
   bool auto_update = 23;
   // update_state is the last look at update_source; unset before the first.
   PluginUpdateState update_state = 24;
-  // api_version is the plugin API version the running plugin declared ("1",
-  // "2"); empty before it first answered. deprecated_api: it still uses the
-  // google.protobuf.Struct fields (api_version "1", or a Struct seen in one
-  // of its answers), which a later Evey version stops accepting.
-  string api_version = 25;
+  // deprecated_fields lists the deprecated plugin API fields the running
+  // plugin sent since it started ("EventResponse.result",
+  // "EmitEventRequest.payload"), each with its replacement after " -> ".
+  // deprecated_api is true when that list is not empty. Memory only.
+  repeated string deprecated_fields = 25;
   bool deprecated_api = 26;
 }
 

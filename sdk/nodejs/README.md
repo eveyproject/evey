@@ -11,21 +11,20 @@ const pkgDef = protoLoader.loadSync("plugin_api.proto", { keepCase: true });
 const proto = grpc.loadPackageDefinition(pkgDef).plugin.v1;
 ```
 
-## Plugin API version 2
+## Typed fields and deprecated fields
 
-Declare `api_version: "2"` in `GetCapabilities`. The API then uses only
-strings, `int32`, `double`, booleans, messages, lists and string maps: an
-event's payload arrives as a JSON object in `payload_json` and its date as an
-RFC 3339 string in `occurred_at`; an answer goes in its typed field
-(`metadata`, `history_users`, `history_export`) or, for an event without one,
-as a JSON object in `result_json`. Never use the `google.protobuf.Struct`
-fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
-0.2.0 refuses to start a plugin that does not declare version 2.
+Prefer the typed fields of the plugin API: an event's payload arrives as a
+JSON object in `payload_json` and its date as an RFC 3339 string in
+`occurred_at`; an answer goes in its typed field (`metadata`,
+`history_users`, `history_export`) or, for an event without one, as a JSON
+object in `result_json`. The `google.protobuf.Struct` fields (`payload`,
+`timestamp`, `result`) are deprecated: they are still filled and read, but a
+plugin that sends one is logged and flagged **Deprecated API** on its card.
 
 ```js
 const pluginImpl = {
   GetCapabilities(_call, callback) {
-    callback(null, { api_version: "2", capabilities: [{ name: "metadata.provider" }] });
+    callback(null, { api_version: "1", capabilities: [{ name: "metadata.provider" }] });
   },
   OnEvent(call, callback) {
     const { event_type, payload_json, occurred_at } = call.request;

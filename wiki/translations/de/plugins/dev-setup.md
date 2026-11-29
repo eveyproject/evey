@@ -1,5 +1,5 @@
 ---
-source_sha: 60e0bf423f02085ffa0a62f0644a82f3a0ae68c98dd5281c53597da48eac86ce
+source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
 reviewed: true
 ---
 # Ein Plugin schreiben { #writing-a-plugin }
@@ -179,20 +179,13 @@ kopieren es, ändern eine Sache und installieren es.
     },
     ```
 
-    In `GetCapabilities` gibt das Plugin an, welche Version der Plugin-API
-    es spricht; der Server fragt es zuerst, vor `Initialize`. Antworten Sie
-    mit Version `"2"`: Die Inhalte der Ereignisse kommen dann als JSON-Objekt
-    in `payload_json`, Daten als RFC-3339-Zeichenketten, und Antworten gehen
-    in typisierte Felder oder in `result_json`, nie in ein
-    `google.protobuf.Struct`. Ein Plugin auf Version 1 trägt auf seiner Karte
-    das Abzeichen **Veraltete API**, und Evey 0.2.0 verweigert seinen Start
-    ([API-Version und Typen](api-reference.md#api-version-and-types)).
-
-    ```js title="main.js (excerpt)"
-    GetCapabilities(_call, callback) {
-      callback(null, { api_version: "2", capabilities: [] });
-    },
-    ```
+    Neuer Code liest den Inhalt eines Ereignisses aus `payload_json` und
+    sein Datum aus `occurred_at` und antwortet in einem typisierten Feld
+    oder in `result_json`; die `google.protobuf.Struct`-Felder sind
+    veraltet, werden aber weiter gefüllt und gelesen. Ein Plugin, das
+    eines sendet, erhält das Abzeichen **Veraltete API** auf seiner
+    Karte ([Typen und veraltete
+    Felder](api-reference.md#types-and-deprecated-fields)).
 
 4. **Packen Sie es als ZIP.** Das Manifest muss auf oberster Ebene des
    Archivs liegen, nicht in einem Unterverzeichnis:

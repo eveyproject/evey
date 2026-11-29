@@ -31,18 +31,15 @@ permissions:
 Requires a JRE in the server image (Debian 13: `openjdk-21-jre-headless`, see
 `docker/Dockerfile.plugins.example`); without one the install is refused.
 
-## Plugin API version 2
+## Typed fields and deprecated fields
 
-Declare `api_version` `"2"` in `getCapabilities`. The API then uses only
-strings, `int32`, `double`, booleans, messages, lists and string maps: an
-event's payload arrives as a JSON object in `payload_json` and its date as an
-RFC 3339 string in `occurred_at`; an answer goes in its typed field
-(`metadata`, `history_users`, `history_export`) or, for an event without one,
-as a JSON object in `result_json`. Never use the `com.google.protobuf.Struct`
-fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
-0.2.0 refuses to start a plugin that does not declare version 2. The
-generated classes are nested in `plugin.v1.PluginApi`; read `payload_json`
-with any JSON library (Gson here).
+Prefer the typed fields of the plugin API: an event's payload arrives as a
+JSON object in `payload_json` and its date as an RFC 3339 string in
+`occurred_at`; an answer goes in its typed field (`metadata`,
+`history_users`, `history_export`) or, for an event without one, as a JSON
+object in `result_json`. The `com.google.protobuf.Struct` fields (`payload`,
+`timestamp`, `result`) are deprecated: they are still filled and read, but a
+plugin that sends one is logged and flagged **Deprecated API** on its card.
 
 ```java
 import com.google.gson.JsonParser;
@@ -51,7 +48,7 @@ import static plugin.v1.PluginApi.*;
 
 @Override
 public void getCapabilities(GetCapabilitiesRequest req, StreamObserver<GetCapabilitiesResponse> out) {
-    out.onNext(GetCapabilitiesResponse.newBuilder().setApiVersion("2")
+    out.onNext(GetCapabilitiesResponse.newBuilder().setApiVersion("1")
         .addCapabilities(PluginCapability.newBuilder().setName("metadata.provider")).build());
     out.onCompleted();
 }

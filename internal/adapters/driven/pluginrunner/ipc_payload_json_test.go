@@ -22,19 +22,19 @@ import (
 // fakePluginServer plays a plugin over a real unix socket.
 type fakePluginServer struct {
 	pluginv1.UnimplementedPluginServiceServer
-	apiVersion string // "" with noCaps false still answers GetCapabilities
-	noCaps     bool   // GetCapabilities left Unimplemented
+	apiVersion string // what GetCapabilities would answer; the host never asks
 	reply      *pluginv1.EventResponse
 
 	mu          sync.Mutex
 	received    []*pluginv1.EventNotification
 	initialized bool
+	capsCalls   int
 }
 
 func (s *fakePluginServer) GetCapabilities(context.Context, *pluginv1.GetCapabilitiesRequest) (*pluginv1.GetCapabilitiesResponse, error) {
-	if s.noCaps {
-		return s.UnimplementedPluginServiceServer.GetCapabilities(context.Background(), nil)
-	}
+	s.mu.Lock()
+	s.capsCalls++
+	s.mu.Unlock()
 	return &pluginv1.GetCapabilitiesResponse{ApiVersion: s.apiVersion}, nil
 }
 
@@ -94,8 +94,7 @@ func serveFakePlugin(t *testing.T, srv *fakePluginServer) string {
 	return sock
 }
 
-// fakeClient connects to srv as the runner does, after the version
-// negotiation.
+// fakeClient connects to srv as the runner does.
 func fakeClient(t *testing.T, srv *fakePluginServer, usage *plugin.APIUsage) *ipcClient {
 	t.Helper()
 	c, err := newIPCClient(serveFakePlugin(t, srv), nil, 0)
@@ -105,11 +104,6 @@ func fakeClient(t *testing.T, srv *fakePluginServer, usage *plugin.APIUsage) *ip
 	t.Cleanup(func() { _ = c.Close() })
 	c.pluginID = "plg"
 	c.usage = usage
-	r := NewRunner()
-	r.apiUsage = usage
-	if err := r.negotiateAPIVersion(context.Background(), c, "plg"); err != nil {
-		t.Fatal(err)
-	}
 	return c
 }
 
@@ -130,55 +124,60 @@ func checkOccurredAt(t *testing.T, n *pluginv1.EventNotification) {
 	}
 }
 
-// A version 2 plugin gets payload_json and occurred_at only.
-func TestNotification_V2PluginGetsJSONOnly(t *testing.T) {
-	srv := &fakePluginServer{apiVersion: "2"}
-	c := fakeClient(t, srv, plugin.NewAPIUsage())
-	if err := c.OnEvent(context.Background(), "media.added", map[string]any{"id": "m1", "n": 2}, "host"); err != nil {
-		t.Fatal(err)
-	}
-	n := srv.last(t)
-	if n.GetPayloadJson() != `{"id":"m1","n":2}` {
-		t.Errorf("payload_json %q", n.GetPayloadJson())
-	}
-	checkOccurredAt(t, n)
-	if n.Payload != nil || n.Timestamp != nil { //nolint:staticcheck // checking the deprecated fields are left out
-		t.Error("a version 2 plugin must not get the Struct payload or the Timestamp")
-	}
-	if _, err := c.Ask(context.Background(), "history.users", nil, "host", time.Second); err != nil {
-		t.Fatal(err)
-	}
-	if n := srv.last(t); n.GetPayloadJson() != "{}" || n.Payload != nil { //nolint:staticcheck // deprecated field left out
-		t.Errorf("empty Ask payload: %q %v", n.GetPayloadJson(), n.Payload) //nolint:staticcheck // idem
-	}
-}
-
-// A version 1 plugin, or one that does not serve GetCapabilities, gets both
-// forms.
-func TestNotification_V1PluginGetsBothForms(t *testing.T) {
-	for name, srv := range map[string]*fakePluginServer{
-		"declared 1": {apiVersion: "1"},
-		"no caps":    {noCaps: true},
-		"empty":      {apiVersion: ""},
-	} {
-		t.Run(name, func(t *testing.T) {
+// Every plugin gets both forms of an event, whatever version it declares:
+// payload_json and occurred_at, and the deprecated Struct payload and
+// Timestamp. Receiving them is no deprecated use.
+func TestNotification_EveryPluginGetsBothForms(t *testing.T) {
+	for _, v := range []string{"", "1", "1.0.0", "2"} {
+		t.Run("api_version "+v, func(t *testing.T) {
+			srv := &fakePluginServer{apiVersion: v}
 			usage := plugin.NewAPIUsage()
 			c := fakeClient(t, srv, usage)
-			if _, err := c.Ask(context.Background(), "metadata.request", map[string]any{"title": "Heat"}, "host", time.Second); err != nil {
+			if _, err := c.Ask(context.Background(), "metadata.request", map[string]any{"title": "Heat", "n": 2}, "host", time.Second); err != nil {
 				t.Fatal(err)
 			}
 			n := srv.last(t)
-			if n.GetPayloadJson() != `{"title":"Heat"}` {
+			if n.GetPayloadJson() != `{"n":2,"title":"Heat"}` {
 				t.Errorf("payload_json %q", n.GetPayloadJson())
 			}
 			checkOccurredAt(t, n)
 			if n.GetPayload().AsMap()["title"] != "Heat" || n.GetTimestamp() == nil { //nolint:staticcheck // the deprecated form is still sent
-				t.Error("a version 1 plugin also gets the Struct payload and the Timestamp")
+				t.Error("the Struct payload and the Timestamp are still sent")
 			}
-			if _, deprecated := usage.Get("plg"); !deprecated {
-				t.Error("a version 1 plugin is on the deprecated API")
+			if !n.GetTimestamp().AsTime().Truncate(time.Second).Equal(mustRFC3339(t, n.GetOccurredAt())) { //nolint:staticcheck // both forms carry the same date
+				t.Errorf("timestamp %v vs occurred_at %s", n.GetTimestamp().AsTime(), n.GetOccurredAt()) //nolint:staticcheck // idem
+			}
+			if f := usage.Fields("plg"); len(f) != 0 {
+				t.Errorf("receiving both forms is no deprecated use: %v", f)
 			}
 		})
+	}
+	srv := &fakePluginServer{}
+	if err := fakeClient(t, srv, plugin.NewAPIUsage()).OnEvent(context.Background(), "media.added", nil, "host"); err != nil {
+		t.Fatal(err)
+	}
+	if n := srv.last(t); n.GetPayloadJson() != "{}" || n.GetPayload() == nil { //nolint:staticcheck // deprecated form of an empty payload
+		t.Errorf("empty payload: %q %v", n.GetPayloadJson(), n.GetPayload()) //nolint:staticcheck // idem
+	}
+}
+
+func mustRFC3339(t *testing.T, s string) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
+}
+
+// A payload the Struct cannot hold still reaches the plugin as JSON.
+func TestNotification_PayloadWithoutStructForm(t *testing.T) {
+	srv := &fakePluginServer{}
+	if err := fakeClient(t, srv, plugin.NewAPIUsage()).OnEvent(context.Background(), "x", map[string]any{"ids": []string{"a", "b"}}, "host"); err != nil {
+		t.Fatal(err)
+	}
+	if n := srv.last(t); n.GetPayloadJson() != `{"ids":["a","b"]}` {
+		t.Errorf("payload_json %q", n.GetPayloadJson())
 	}
 }
 
@@ -206,8 +205,8 @@ func TestAsk_TypedAnswers(t *testing.T) {
 	if *a.HistoryExport != (plugin.HistoryExportAnswer{Sent: 12, Error: "stopped"}) {
 		t.Errorf("history export %+v", a.HistoryExport)
 	}
-	if v, deprecated := usage.Get("plg"); v != "2" || deprecated {
-		t.Errorf("usage %q %v", v, deprecated)
+	if f := usage.Fields("plg"); len(f) != 0 {
+		t.Errorf("typed answers are no deprecated use: %v", f)
 	}
 }
 
@@ -222,8 +221,8 @@ func TestAsk_ResultJSON(t *testing.T) {
 	if a.JSON["from"] != "json" || a.JSON["n"] != float64(1) || a.LegacyStruct {
 		t.Errorf("result_json comes before the Struct: %+v", a)
 	}
-	if _, deprecated := usage.Get("plg"); !deprecated {
-		t.Error("a Struct result, even unread, is deprecated API use")
+	if f := usage.Fields("plg"); len(f) != 1 || f[0] != plugin.FieldEventResponseResult {
+		t.Errorf("a Struct result, even unread, is deprecated use: %v", f)
 	}
 }
 
@@ -243,8 +242,9 @@ func TestAsk_RefusesResultJSONThatIsNotAnObject(t *testing.T) {
 	}
 }
 
-// The Struct result is still read when nothing else is sent, logged when a
-// value carries no kind, and marks the plugin deprecated.
+// The Struct result is still read when nothing else is sent. It logs one WARN
+// naming the plugin, the field and its replacement (once per start), one for
+// a value with no kind, and marks the plugin deprecated.
 func TestAsk_StructFallbackWarnsAndMarksDeprecated(t *testing.T) {
 	logs := captureSlog(t)
 	legacy, _ := structpb.NewStruct(map[string]any{"sent": 3})
@@ -258,12 +258,34 @@ func TestAsk_StructFallbackWarnsAndMarksDeprecated(t *testing.T) {
 	if !a.LegacyStruct || a.JSON["sent"] != float64(3) {
 		t.Errorf("answer %+v", a)
 	}
-	if _, deprecated := usage.Get("plg"); !deprecated {
-		t.Error("deprecated_api not set")
+	if f := usage.Fields("plg"); len(f) != 1 || f[0] != plugin.FieldEventResponseResult {
+		t.Errorf("deprecated fields %v", f)
 	}
 	out := logs.String()
-	if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "plugin=plg") || !strings.Contains(out, "error") {
-		t.Errorf("no WARN naming the plugin and the field path: %s", out)
+	if !strings.Contains(out, `level=WARN msg="plugin uses a deprecated plugin API field" plugin=plg field=EventResponse.result use_instead="a typed result`) {
+		t.Errorf("no WARN naming the plugin, the field and its replacement: %s", out)
+	}
+	if !strings.Contains(out, `msg="plugin sent a Struct value with no kind set, read as null" plugin=plg field=EventResponse.result paths=[error]`) {
+		t.Errorf("no WARN for the value with no kind: %s", out)
+	}
+	if _, err := fakeClient(t, srv, usage).Ask(context.Background(), "history.export", nil, "host", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(logs.String(), "plugin uses a deprecated plugin API field"); n != 1 {
+		t.Errorf("the deprecated-field WARN is logged once per start, got %d", n)
+	}
+}
+
+// A plugin that answers only with the current fields logs no WARN.
+func TestAsk_CurrentFieldsNoWarn(t *testing.T) {
+	logs := captureSlog(t)
+	srv := &fakePluginServer{reply: &pluginv1.EventResponse{Handled: true, ResultJson: `{"a":1}`, HistoryExport: &pluginv1.HistoryExportResult{Sent: 1}}}
+	usage := plugin.NewAPIUsage()
+	if _, err := fakeClient(t, srv, usage).Ask(context.Background(), "history.export", nil, "host", time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(logs.String(), "level=WARN") || len(usage.Fields("plg")) != 0 {
+		t.Errorf("no WARN and no record expected: %s %v", logs.String(), usage.Fields("plg"))
 	}
 }
 
@@ -308,52 +330,24 @@ func runConnectIPC(t *testing.T, r *Runner, srv *fakePluginServer) (running bool
 	return running, err
 }
 
-func TestConnectIPC_RetiredStructAPIRefusesVersion1(t *testing.T) {
-	srv := &fakePluginServer{apiVersion: "1"}
-	running, err := runConnectIPC(t, NewRunner().WithStructAPIRetired(true), srv)
-	want := "This plugin uses plugin API version 1, which Evey 0.2.0 and later no longer accept: update the plugin."
-	if err == nil || err.Error() != want {
-		t.Fatalf("err %v, want %q", err, want)
-	}
-	if running {
-		t.Error("a refused plugin is stopped")
-	}
-	if srv.initDone() {
-		t.Error("a refused plugin must not get its configuration")
-	}
-}
-
-func TestConnectIPC_Version1AcceptedWhenNotRetired(t *testing.T) {
-	srv := &fakePluginServer{noCaps: true}
-	r := NewRunner().WithStructAPIRetired(false)
-	running, err := runConnectIPC(t, r, srv)
-	if err != nil || !running || !srv.initDone() {
-		t.Fatalf("err %v running %v initialized %v", err, running, srv.initDone())
-	}
-	if v, deprecated := r.PluginAPIUsage("plg"); v != "" || !deprecated {
-		t.Errorf("usage %q %v", v, deprecated)
-	}
-}
-
-func TestConnectIPC_Version2AcceptedWhenRetired(t *testing.T) {
-	srv := &fakePluginServer{apiVersion: "2"}
-	r := NewRunner().WithStructAPIRetired(true)
-	running, err := runConnectIPC(t, r, srv)
-	if err != nil || !running || !srv.initDone() {
-		t.Fatalf("err %v running %v initialized %v", err, running, srv.initDone())
-	}
-	if v, deprecated := r.PluginAPIUsage("plg"); v != "2" || deprecated {
-		t.Errorf("usage %q %v", v, deprecated)
-	}
-}
-
-func TestStructAPIRetirementByServerVersion(t *testing.T) {
-	for v, want := range map[string]bool{
-		"dev": false, "": false, "unknown": false, "0.1.17": false, "v0.1.99": false,
-		"0.2.0-rc.1": false, "0.2.0": true, "v0.2.0": true, "0.2.1": true, "1.0.0": true, "0.10.0": true,
-	} {
-		if got := NewRunner().WithServerVersion(v).structAPIIsRetired(); got != want {
-			t.Errorf("%q: retired %v, want %v", v, got, want)
-		}
+// No plugin is refused at start for its API version, and the start does not
+// ask it (Initialize only, as before the typed fields).
+func TestConnectIPC_NoPluginRefusedForItsAPIVersion(t *testing.T) {
+	for _, v := range []string{"", "1", "1.0.0", "2", "99"} {
+		t.Run("api_version "+v, func(t *testing.T) {
+			srv := &fakePluginServer{apiVersion: v}
+			r := NewRunner()
+			r.apiUsage.MarkDeprecated("plg", plugin.FieldEmitEventPayload)
+			running, err := runConnectIPC(t, r, srv)
+			if err != nil || !running || !srv.initDone() {
+				t.Fatalf("err %v running %v initialized %v", err, running, srv.initDone())
+			}
+			if srv.capsCalls != 0 {
+				t.Errorf("GetCapabilities called %d times at start", srv.capsCalls)
+			}
+			if f := r.PluginDeprecatedFields("plg"); len(f) != 0 {
+				t.Errorf("a start resets the record of the previous run: %v", f)
+			}
+		})
 	}
 }

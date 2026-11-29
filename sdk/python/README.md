@@ -13,16 +13,15 @@ import plugin_api_pb2_grpc as rpc
 
 Requires `grpcio` at runtime (provided by the Evey image).
 
-## Plugin API version 2
+## Typed fields and deprecated fields
 
-Declare `api_version="2"` in `GetCapabilities`. The API then uses only
-strings, `int32`, `double`, booleans, messages, lists and string maps: an
-event's payload arrives as a JSON object in `payload_json` and its date as an
-RFC 3339 string in `occurred_at`; an answer goes in its typed field
-(`metadata`, `history_users`, `history_export`) or, for an event without one,
-as a JSON object in `result_json`. Never use the `google.protobuf.Struct`
-fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
-0.2.0 refuses to start a plugin that does not declare version 2.
+Prefer the typed fields of the plugin API: an event's payload arrives as a
+JSON object in `payload_json` and its date as an RFC 3339 string in
+`occurred_at`; an answer goes in its typed field (`metadata`,
+`history_users`, `history_export`) or, for an event without one, as a JSON
+object in `result_json`. The `google.protobuf.Struct` fields (`payload`,
+`timestamp`, `result`) are deprecated: they are still filled and read, but a
+plugin that sends one is logged and flagged **Deprecated API** on its card.
 
 ```python
 import json
@@ -30,7 +29,7 @@ import json
 class Plugin(rpc.PluginServiceServicer):
     def GetCapabilities(self, request, context):
         return pb.GetCapabilitiesResponse(
-            api_version="2", capabilities=[pb.PluginCapability(name="metadata.provider")])
+            api_version="1", capabilities=[pb.PluginCapability(name="metadata.provider")])
 
     def OnEvent(self, request, context):
         if request.event_type != "metadata.request":

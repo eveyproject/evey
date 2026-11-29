@@ -325,7 +325,7 @@ plugin:
   subprocess: "子进程"
   sandboxed: "沙箱"
   deprecatedApi: "已弃用的 API"
-  deprecatedApiHint: "此插件使用插件 API 版本 {{version}}（google.protobuf.Struct 字段）。Evey {{retiredIn}} 及以后的版本拒绝启动它：请更新插件，或请作者提供基于 API 2 的版本。"
+  deprecatedApiHint: "此插件仍在发送已弃用的插件 API 字段，这些字段仍然可用：{{fields}}。请更新插件，或请作者改用所列的字段。"
   hash: "哈希值"
   hashCopied: "哈希值已复制"
   sandboxedFront: "沙箱小部件"

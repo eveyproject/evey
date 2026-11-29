@@ -1,14 +1,11 @@
 package plugin
 
-import "sync"
-
-// APIVersionCurrent is the plugin API version without google.protobuf.Struct:
-// payloads and free answers travel as JSON strings, dates as RFC 3339.
-const APIVersionCurrent = "2"
-
-// StructAPIRetiredIn is the first Evey version that refuses a plugin still on
-// api_version "1" (the Struct fields then become reserved in the proto).
-const StructAPIRetiredIn = "0.2.0"
+import (
+	"context"
+	"log/slog"
+	"slices"
+	"sync"
+)
 
 // Answer is a plugin's reply to an Ask. The typed field matching the event
 // asked comes first, then JSON (result_json, or the deprecated Struct result
@@ -56,54 +53,77 @@ type HistoryExportAnswer struct {
 	Error string
 }
 
-// APIUsage is what each started plugin showed of the plugin API: the version
-// it declared and whether it still relies on the Struct fields. Memory only,
-// reset at each start. A nil *APIUsage records nothing.
-type APIUsage struct {
-	mu sync.RWMutex
-	m  map[string]apiUsageEntry
+// Deprecated plugin API fields a plugin can send, and what replaces each.
+// The host fills both forms of what it sends itself, so only these are
+// seen.
+const (
+	FieldEventResponseResult = "EventResponse.result"
+	FieldEmitEventPayload    = "EmitEventRequest.payload"
+)
+
+// DeprecatedFieldReplacement names the field to use instead of a deprecated one.
+var DeprecatedFieldReplacement = map[string]string{
+	FieldEventResponseResult: "a typed result (metadata, history_users, history_export) or result_json",
+	FieldEmitEventPayload:    "payload_json",
 }
 
-type apiUsageEntry struct {
-	version    string
-	deprecated bool
+// APIUsage records, per plugin, the deprecated API fields it sent since it
+// last started. Memory only. A nil *APIUsage records nothing.
+type APIUsage struct {
+	mu sync.RWMutex
+	m  map[string][]string
 }
 
 func NewAPIUsage() *APIUsage {
-	return &APIUsage{m: map[string]apiUsageEntry{}}
+	return &APIUsage{m: map[string][]string{}}
 }
 
-// Declare records the version a plugin declared at start; anything other than
-// the current version is deprecated.
-func (u *APIUsage) Declare(pluginID, version string) {
+// Reset forgets a plugin's record; called when it starts.
+func (u *APIUsage) Reset(pluginID string) {
 	if u == nil {
 		return
 	}
 	u.mu.Lock()
-	u.m[pluginID] = apiUsageEntry{version: version, deprecated: version != APIVersionCurrent}
+	delete(u.m, pluginID)
 	u.mu.Unlock()
 }
 
-// MarkDeprecated records that the plugin used a Struct field.
-func (u *APIUsage) MarkDeprecated(pluginID string) {
+// MarkDeprecated records that the plugin sent a deprecated field. first is
+// true the first time since the plugin started, so the caller logs once.
+func (u *APIUsage) MarkDeprecated(pluginID, field string) (first bool) {
 	if u == nil {
-		return
+		return false
 	}
 	u.mu.Lock()
-	e := u.m[pluginID]
-	e.deprecated = true
-	u.m[pluginID] = e
-	u.mu.Unlock()
+	defer u.mu.Unlock()
+	if slices.Contains(u.m[pluginID], field) {
+		return false
+	}
+	u.m[pluginID] = append(u.m[pluginID], field)
+	return true
 }
 
-// Get returns the declared version ("" before the plugin answered) and
-// whether the plugin uses the deprecated API.
-func (u *APIUsage) Get(pluginID string) (version string, deprecated bool) {
+// Use records a deprecated field the plugin sent and logs a WARN naming the
+// plugin, the field and its replacement, once per field since the plugin
+// started (an event a plugin emits often would flood the log otherwise).
+func (u *APIUsage) Use(ctx context.Context, pluginID, field string) {
+	if !u.MarkDeprecated(pluginID, field) {
+		return
+	}
+	slog.WarnContext(ctx, "plugin uses a deprecated plugin API field",
+		slog.String("plugin", pluginID),
+		slog.String("field", field),
+		slog.String("use_instead", DeprecatedFieldReplacement[field]))
+}
+
+// Fields returns the deprecated fields the plugin sent, sorted.
+func (u *APIUsage) Fields(pluginID string) []string {
 	if u == nil {
-		return "", false
+		return nil
 	}
 	u.mu.RLock()
 	defer u.mu.RUnlock()
-	e := u.m[pluginID]
-	return e.version, e.deprecated
+	out := slices.Clone(u.m[pluginID])
+	slices.Sort(out)
+	return out
 }

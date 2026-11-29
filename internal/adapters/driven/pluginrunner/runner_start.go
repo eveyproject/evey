@@ -562,18 +562,7 @@ func (r *Runner) connectIPC(parentCtx context.Context, entry *processEntry, p *p
 	entry.ipc = client
 	r.mu.Unlock()
 
-	// The API version comes first: a plugin on the retired API is stopped
-	// before it is handed its configuration.
-	if apiErr := r.negotiateAPIVersion(parentCtx, client, p.ID); apiErr != nil {
-		slog.WarnContext(parentCtx, "plugin API version refused", slog.String("pluginID", p.ID), slog.Any("err", apiErr))
-		if stopErr := r.Stop(parentCtx, p.ID); stopErr != nil {
-			slog.WarnContext(parentCtx, "stop refused plugin", slog.String("pluginID", p.ID), slog.Any("err", stopErr))
-		}
-		if r.onIPCResult != nil {
-			r.onIPCResult(p.ID, apiErr)
-		}
-		return
-	}
+	r.apiUsage.Reset(p.ID)
 
 	// Decrypted for this call only; a value that cannot be decrypted is left
 	// out, as if unset.

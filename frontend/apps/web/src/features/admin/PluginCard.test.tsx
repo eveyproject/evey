@@ -60,10 +60,14 @@ describe("PluginCard", () => {
     expect(screen.getByText("v1.0.0 - go")).toBeInTheDocument();
   });
 
-  it("shows the Deprecated API badge with the version and the retirement release in its tooltip", () => {
+  it("shows the Deprecated API badge with the deprecated fields the plugin sent and their replacements", () => {
     render(
       <PluginCard
-        plugin={{ ...basePlugin, apiVersion: "1", deprecatedApi: true } as never}
+        plugin={{
+          ...basePlugin,
+          deprecatedApi: true,
+          deprecatedFields: ["EmitEventRequest.payload -> payload_json", "EventResponse.result -> result_json"],
+        } as never}
         onEnable={vi.fn()}
         onDisable={vi.fn()}
         onUninstall={vi.fn()}
@@ -72,14 +76,15 @@ describe("PluginCard", () => {
     );
     const badge = screen.getByTestId("plugin-deprecated-api");
     expect(badge).toHaveTextContent("Deprecated API");
-    expect(badge.getAttribute("title")).toContain("plugin API version 1");
-    expect(badge.getAttribute("title")).toContain("Evey 0.2.0 and later");
+    expect(badge.getAttribute("title")).toContain("EmitEventRequest.payload -> payload_json; EventResponse.result -> result_json");
+    expect(badge.getAttribute("title")).toContain("keep working");
+    expect(badge.getAttribute("title")).not.toMatch(/0\.2\.0|refuse/);
   });
 
-  it("shows no Deprecated API badge for a plugin on API 2", () => {
+  it("shows no Deprecated API badge for a plugin that sent no deprecated field", () => {
     render(
       <PluginCard
-        plugin={{ ...basePlugin, apiVersion: "2", deprecatedApi: false } as never}
+        plugin={{ ...basePlugin, deprecatedApi: false, deprecatedFields: [] } as never}
         onEnable={vi.fn()}
         onDisable={vi.fn()}
         onUninstall={vi.fn()}

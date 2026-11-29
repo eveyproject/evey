@@ -1,5 +1,5 @@
 ---
-source_sha: 60e0bf423f02085ffa0a62f0644a82f3a0ae68c98dd5281c53597da48eac86ce
+source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -170,20 +170,12 @@ make dev                        # postgres, meilisearch, सर्वर (Air), 
     },
     ```
 
-    `GetCapabilities` वह जगह है जहाँ प्लगइन बताता है कि वह प्लगइन API का कौन सा
-    संस्करण बोलता है; सर्वर इसे सबसे पहले, `Initialize` से पहले पूछता है।
-    संस्करण `"2"` लौटाएँ: तब event payload `payload_json` में JSON object के रूप
-    में आते हैं, तारीखें RFC 3339 string के रूप में, और जवाब typed फ़ील्ड में या
-    `result_json` में जाते हैं, कभी `google.protobuf.Struct` में नहीं। संस्करण 1
-    वाले प्लगइन के कार्ड पर **पुराना API** बैज होता है, और Evey 0.2.0 उसे शुरू
-    करने से मना कर देता है
-    ([API संस्करण और प्रकार](api-reference.md#api-version-and-types))।
-
-    ```js title="main.js (excerpt)"
-    GetCapabilities(_call, callback) {
-      callback(null, { api_version: "2", capabilities: [] });
-    },
-    ```
+    नया कोड किसी इवेंट का पेलोड `payload_json` से और उसकी तारीख
+    `occurred_at` से पढ़ता है, और टाइप किए गए फ़ील्ड में या
+    `result_json` में जवाब देता है; `google.protobuf.Struct` फ़ील्ड
+    deprecated हैं, पर अब भी भरे और पढ़े जाते हैं। जो प्लगइन उनमें से
+    कोई भेजता है, उसके कार्ड पर **पुराना API** बैज लगता है ([टाइप और
+    deprecated फ़ील्ड](api-reference.md#types-and-deprecated-fields))।
 
 4. **ZIP बनाएँ।** manifest आर्काइव के root में होना चाहिए, किसी सब-फ़ोल्डर में
    नहीं:

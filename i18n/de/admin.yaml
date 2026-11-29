@@ -325,7 +325,7 @@ plugin:
   subprocess: Unterprozess
   sandboxed: Sandboxed
   deprecatedApi: "Veraltete API"
-  deprecatedApiHint: "Dieses Plugin nutzt die Plugin-API-Version {{version}} (google.protobuf.Struct-Felder). Evey {{retiredIn}} und neuer verweigern den Start: Aktualisiere das Plugin oder bitte den Autor um eine Version für API 2."
+  deprecatedApiHint: "Dieses Plugin sendet noch veraltete Felder der Plugin-API, die weiterhin funktionieren: {{fields}}. Aktualisiere das Plugin oder bitte den Autor, auf die genannten Felder umzusteigen."
   hash: "Hash"
   hashCopied: "Hash kopiert"
   sandboxedFront: Sandboxed-Front-Modul

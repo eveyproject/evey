@@ -37,10 +37,6 @@ type PluginWithPermissions = V1Plugin & {
 
 type BadgeVariant = "default" | "success" | "warning" | "error" | "info";
 
-// The Evey version that stops starting a plugin still on the Struct fields
-// (StructAPIRetiredIn on the server).
-const STRUCT_API_RETIRED_IN = "0.2.0";
-
 function stateBadgeVariant(state?: V1PluginState | string): BadgeVariant {
   switch (state) {
     case "PLUGIN_STATE_RUNNING": return "success";
@@ -407,7 +403,7 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
           {plugin.deprecatedApi && (
             <Badge
               variant="warning"
-              title={t("admin.plugin.deprecatedApiHint", { version: plugin.apiVersion || "1", retiredIn: STRUCT_API_RETIRED_IN })}
+              title={t("admin.plugin.deprecatedApiHint", { fields: (plugin.deprecatedFields ?? []).join("; ") })}
               data-testid="plugin-deprecated-api"
             >
               {t("admin.plugin.deprecatedApi")}

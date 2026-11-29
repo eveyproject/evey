@@ -769,7 +769,7 @@
   "admin.plugin.configuration": "Configuration",
   "admin.plugin.copySourceHash": "Copy source hash",
   "admin.plugin.deprecatedApi": "Deprecated API",
-  "admin.plugin.deprecatedApiHint": "This plugin uses plugin API version {{version}} (google.protobuf.Struct fields). Evey {{retiredIn}} and later refuse to start it: update the plugin, or ask its author for a version on API 2.",
+  "admin.plugin.deprecatedApiHint": "This plugin still sends deprecated plugin API fields, which keep working: {{fields}}. Update the plugin, or ask its author to move to the fields named.",
   "admin.plugin.disabled": "Disabled",
   "admin.plugin.enabled": "Enabled",
   "admin.plugin.errorDetails": "Error details",

@@ -1,5 +1,5 @@
 ---
-source_sha: 60e0bf423f02085ffa0a62f0644a82f3a0ae68c98dd5281c53597da48eac86ce
+source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -152,18 +152,7 @@ make dev                        # postgres、meilisearch、服务器（Air）、
     },
     ```
 
-    插件在 `GetCapabilities` 中说明它使用哪个版本的插件 API；服务器最先询问它，在
-    `Initialize` 之前。请回答版本 `"2"`：这样事件载荷以 JSON 对象的形式放在
-    `payload_json` 中，日期是 RFC 3339 字符串，回答放在类型化字段或 `result_json`
-    中，绝不放在 `google.protobuf.Struct` 中。版本 1 的插件在卡片上带有
-    **已弃用的 API** 徽章，Evey 0.2.0 会拒绝启动它
-    （[API 版本与类型](api-reference.md#api-version-and-types)）。
-
-    ```js title="main.js（节选）"
-    GetCapabilities(_call, callback) {
-      callback(null, { api_version: "2", capabilities: [] });
-    },
-    ```
+    新代码从 `payload_json` 读取事件的内容，从 `occurred_at` 读取其日期，并在带类型的字段或 `result_json` 中作答；`google.protobuf.Struct` 字段已弃用，但仍会被填充和读取。发送其中任何一个的插件，其卡片上会显示 **已弃用的 API** 徽章（[类型与已弃用字段](api-reference.md#types-and-deprecated-fields)）。
 
 4. **打包成 ZIP。** 清单必须位于压缩包的根目录，不能放在子目录里：
 

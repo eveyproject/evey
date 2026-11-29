@@ -8,6 +8,9 @@ line - earlier history lives in git.
 ## [Unreleased]
 
 ### Added
+- Plugins: the HostService call `GetMediaStreams` is served. It returns the
+  video, audio and subtitle streams of a media item as probed, under the
+  same access rule as `GetMediaItem`.
 - Plugins: a plugin with the new `network.lan` permission may reach one
   server of the administrator's network, a Jellyfin or a Plex for instance,
   through the new HostService call `FetchLan`. Its manifest names no host:
@@ -54,23 +57,25 @@ line - earlier history lives in git.
   (https TMDB and IMDb only, on a click, web only) in a new tab.
 
 ### Changed
-- Plugins: plugin API version 2 uses only types every language reads the
-  same way: strings, `int32`, `double`, booleans, messages, lists and string
-  maps. An event's payload arrives as a JSON object in `payload_json` and its
-  date as an RFC 3339 string in `occurred_at`; a plugin answers in a typed
-  field (`metadata` for `metadata.request`, `history_users` and
-  `history_export` for the history import) or, for another event, with a JSON
-  object in `result_json`, and `EmitEvent` takes `payload_json`. A
-  `result_json` or `payload_json` that is not a JSON object is refused with
-  an error naming the field. A media stream carries `bitrate_bps` (`int32`);
-  a watch record carries its date as an RFC 3339 string, its position and
-  duration as `int32`, and its files. A plugin declares `api_version` `"2"`
-  in `GetCapabilities`, which the server now calls at start.
-- Plugins: the `google.protobuf.Struct` fields (`payload`, `timestamp`,
-  `result`, `extra_fields`) are deprecated. A plugin on version 1 still gets
-  them beside the new fields, and its card shows a **Deprecated API** badge;
-  Evey 0.2.0 refuses to start a plugin that does not declare version 2, and
-  their field numbers become reserved.
+- Plugins: the plugin API adds fields that use only types every language
+  reads the same way (strings, `int32`, `double`, booleans, messages, lists
+  and string maps). An event's payload arrives as a JSON object in
+  `payload_json` and its date as an RFC 3339 string in `occurred_at`; a
+  plugin answers in a typed field (`metadata` for `metadata.request`,
+  `history_users` and `history_export` for the history import) or, for
+  another event, with a JSON object in `result_json`, and `EmitEvent` takes
+  `payload_json`. A `result_json` or `payload_json` that is not a JSON
+  object is refused with an error naming the field. A media item carries
+  `extra_fields_json` and a media stream `bitrate_bps` (`int32`); a watch
+  record carries its date as an RFC 3339 string, its position and duration
+  as `int32`, and its files.
+- Plugins: six fields are deprecated, each with its replacement:
+  `EventNotification.payload` and `timestamp`, `EventResponse.result`,
+  `EmitEventRequest.payload`, `MediaItem.extra_fields` and
+  `MediaStream.bitrate`. They are not removed: Evey still fills them for
+  every plugin beside the new fields and still reads them from a plugin
+  that sends them. A plugin that sends one is logged once per start and its
+  card shows a **Deprecated API** badge while it runs.
 - Plugins: the network destination of a plugin offers the explicit server
   type *Jellyfin (ApiKey query parameter, fallback)*, for a Jellyfin behind
   a proxy that drops the Authorization header. Evey never switches to it on

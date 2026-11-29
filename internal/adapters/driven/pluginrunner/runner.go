@@ -148,12 +148,8 @@ type Runner struct {
 	// them over as stored.
 	secrets shared.SecretBox
 
-	// apiUsage records each plugin's declared API version and Struct use.
+	// apiUsage records the deprecated API fields each plugin sends.
 	apiUsage *plugin.APIUsage
-	// serverVersion is the running Evey version, judged against
-	// plugin.StructAPIRetiredIn; structAPIRetired (tests) forces the verdict.
-	serverVersion    string
-	structAPIRetired *bool
 
 	// limMu guards the live-editable runtime knobs below. They are read by the
 	// resource-monitor sweeper and by Start while the admin may update them at
@@ -194,40 +190,17 @@ func (r *Runner) WithSecretBox(box shared.SecretBox) *Runner {
 	return r
 }
 
-// WithServerVersion sets the running Evey version: from
-// plugin.StructAPIRetiredIn on, a plugin on api_version "1" is refused at
-// start. A non-release version ("dev") never retires it.
-func (r *Runner) WithServerVersion(v string) *Runner {
-	r.serverVersion = v
-	return r
-}
-
-// WithStructAPIRetired forces the retirement verdict whatever the version.
-// Tests only.
-func (r *Runner) WithStructAPIRetired(retired bool) *Runner {
-	r.structAPIRetired = &retired
-	return r
-}
-
-// APIUsage is the per-plugin record of the declared API version and of the
-// deprecated Struct use, shared with the host server.
+// APIUsage is the per-plugin record of the deprecated API fields sent,
+// shared with the host server.
 func (r *Runner) APIUsage() *plugin.APIUsage { return r.apiUsage }
 
-// PluginAPIUsage returns the plugin's declared API version and whether it
-// uses the deprecated API.
-func (r *Runner) PluginAPIUsage(pluginID string) (version string, deprecated bool) {
+// PluginDeprecatedFields returns the deprecated API fields the plugin sent
+// since it started.
+func (r *Runner) PluginDeprecatedFields(pluginID string) []string {
 	if r == nil {
-		return "", false
+		return nil
 	}
-	return r.apiUsage.Get(pluginID)
-}
-
-// structAPIIsRetired reports whether api_version "1" plugins are refused.
-func (r *Runner) structAPIIsRetired() bool {
-	if r.structAPIRetired != nil {
-		return *r.structAPIRetired
-	}
-	return versionAtLeast(r.serverVersion, plugin.StructAPIRetiredIn)
+	return r.apiUsage.Fields(pluginID)
 }
 
 // PluginDirs returns the directories plugins are installed under.

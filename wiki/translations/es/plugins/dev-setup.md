@@ -1,5 +1,5 @@
 ---
-source_sha: 60e0bf423f02085ffa0a62f0644a82f3a0ae68c98dd5281c53597da48eac86ce
+source_sha: cc58288f8fa60561d68972050e1ececccda6c76be647e9889a7f04301af4d63d
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -178,21 +178,12 @@ una cosa y lo instalamos.
     },
     ```
 
-    `GetCapabilities` es donde el plugin dice qué versión de la API de
-    plugins habla; el servidor se lo pregunta primero, antes de
-    `Initialize`. Responde la versión `"2"`: el contenido de los eventos
-    llega entonces como objeto JSON en `payload_json`, las fechas como
-    cadenas RFC 3339, y las respuestas van en campos tipados o en
-    `result_json`, nunca en un `google.protobuf.Struct`. Un plugin en la
-    versión 1 lleva una insignia **API obsoleta** en su tarjeta, y Evey 0.2.0
-    se niega a iniciarlo
-    ([versión de la API y tipos](api-reference.md#api-version-and-types)).
-
-    ```js title="main.js (excerpt)"
-    GetCapabilities(_call, callback) {
-      callback(null, { api_version: "2", capabilities: [] });
-    },
-    ```
+    El código nuevo lee el contenido de un evento en `payload_json` y su
+    fecha en `occurred_at`, y responde en un campo tipado o en
+    `result_json`; los campos `google.protobuf.Struct` están obsoletos,
+    pero se siguen rellenando y leyendo. Un plugin que envía uno recibe
+    la insignia **API obsoleta** en su tarjeta ([tipos y campos
+    obsoletos](api-reference.md#types-and-deprecated-fields)).
 
 4. **Comprímelo en un ZIP.** El manifiesto tiene que estar en la raíz del
    archivo, no en una subcarpeta:

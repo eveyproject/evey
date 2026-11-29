@@ -1,5 +1,5 @@
 ---
-source_sha: 9a8bd1569a484da118a1781a5d72b71b8c83ec9844da1131561689c02779f45c
+source_sha: ae7a78ad931922a4f904f4afea70c0a393d588d3a7c06868bfc5f622e90e1b1e
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -82,14 +82,13 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 每个插件每分钟最多调用 600 次。约定以 `proto/plugin/v1/plugin_api.proto` 为准；插件启动时，
 自带语言的存根会被复制到入口旁边（[准备工作](dev-setup.md#1-prerequisites)）。
 
-### API 版本与类型 { #api-version-and-types }
+### 类型与已弃用字段 { #types-and-deprecated-fields }
 
-插件 API 只使用每种语言都以同样方式读取的类型：`string`、`int32`、`double`、`bool`、消息、`repeated` 和 `map<string, string>`。
-它不使用 `google.protobuf.Struct`、`Value`、`Any` 或 `Timestamp`，也不使用 64 位整数。ID 是字符串，日期是 UTC 的 RFC 3339 字符串，自由载荷是一个 JSON 对象，放在名称以 `_json` 结尾的字符串字段中。
+插件 API 的新字段只使用每种语言都以同样方式读取的类型：`string`、`int32`、`double`、`bool`、消息、`repeated` 和 `map<string, string>`。它们不使用 `google.protobuf.Struct`、`Value`、`Any` 或 `Timestamp`，也不使用 64 位整数。ID 是字符串，日期是 UTC 的 RFC 3339 字符串，自由载荷是一个 JSON 对象，放在名称以 `_json` 结尾的字符串字段中。
 
-插件在 `GetCapabilities` 中声明它使用的版本；服务器在插件启动时、`Initialize` 之前调用它：请回答 `api_version: "2"`。版本 2 只读写 proto 中未标记为 deprecated 的字段：
+早于这条规则的六个字段已弃用（proto 中为 `[deprecated = true]`）。它们仍然有效，每个都有应优先使用的替代项：
 
-| 版本 1（已弃用） | 版本 2 |
+| 已弃用字段 | 替代项 |
 |---|---|
 | `EventNotification.payload`（Struct） | `payload_json`，一个 JSON 对象（为空时为 `{}`） |
 | `EventNotification.timestamp`（Timestamp） | `occurred_at`，RFC 3339 |
@@ -103,9 +102,9 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 **服务器读取什么。** 对于一个回答，先读与所询问事件对应的类型化字段，然后是 `result_json`，最后是已弃用的 `result`。
 `result_json` 和 `payload_json` 必须是一个 JSON 对象（两侧有空白没关系；空字符串视为不存在）。其他任何内容都会被拒绝，绝不猜测：`result_json` 不是对象的回答会使该请求失败，错误中写明插件和字段；`payload_json` 不是对象的 `EmitEvent` 会返回 `INVALID_ARGUMENT`。两者的上限都是 1 MiB。
 
-**服务器发送什么。** 声明了 `"2"` 的插件只收到 `payload_json` 和 `occurred_at`。版本 1 的插件，或什么都没声明的插件，会收到两种形式（Struct 的 `payload` 和 `timestamp`，以及 `payload_json` 和 `occurred_at`），以便逐个字段迁移。
+**服务器发送什么。** 始终发送两种形式，对每个插件都一样：事件的 Struct `payload` 和 `timestamp` 与 `payload_json` 和 `occurred_at` 并存，`MediaItem.extra_fields` 与 `extra_fields_json` 并存，`MediaStream.bitrate` 与 `bitrate_bps` 并存。插件可以逐个字段迁移，也没有插件需要声明或协商任何东西。
 
-**弃用。** 声明版本 1 或未声明版本的插件，或在回答或 `EmitEvent` 中填写了 Struct 字段的插件，会在 **Admin > Plugins** 中它的卡片上显示 **已弃用的 API** 徽章；徽章的提示写明它的版本以及将其停用的版本。没有设置 kind 的 Struct 值（一个空的 `Value`，有些库用它表示 null）会作为警告记录，附上插件和字段路径。版本 1 在 Evey 0.2.0 之前继续可用。从 0.2.0 起，未声明 `"2"` 的插件在启动时被拒绝，状态为 *This plugin uses plugin API version 1, which Evey 0.2.0 and later no longer accept: update the plugin.*，并且已弃用的字段编号在 proto 中变为 `reserved`。
+**弃用通知。** 当插件发送已弃用的字段（`EventResponse.result` 或 `EmitEventRequest.payload`）时，服务器会记录一条警告，写明插件、字段及其替代项，每个字段、每次插件启动一次；该插件运行期间，它在 **Admin > Plugins** 中的卡片会显示 **已弃用的 API** 徽章。徽章反映运行中的插件实际发送了什么，绝不依据声明的版本：收到两种形式但只发送当前字段的插件没有徽章。没有设置 kind 的 Struct 值（一个空的 `Value`，某些库用它表示 null）会作为警告记录，并带上插件和字段路径。
 
 ### PluginService：服务器调用什么 { #pluginservice-what-the-server-calls }
 
@@ -115,7 +114,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `HealthCheck()` | 定期调用，用来区分正常运行的进程和无响应的进程。只要还能提供服务，就回答 `healthy: true`。 |
 | `Shutdown(reason)` | 插件被禁用、更新、卸载，或服务器停止时。回答之后请尽快退出。 |
 | `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）；`history.users` 和 `history.export`，在管理员准备或运行导入时，发给具有 `history.import` 权限的插件（见下文[观看历史导入](#watch-history-import)）。对其他任何事件都回答 `handled: false`。 |
-| `GetCapabilities()` | 插件启动时，在 `Initialize` 之前。请回答 `api_version: "2"`（[API 版本与类型](#api-version-and-types)）；不提供它的插件按版本 1 计。 |
+| `GetCapabilities()` | 在契约中定义；服务器目前不调用它。 |
 
 ### HostService：插件能调用什么 { #hostservice-what-the-plugin-can-call }
 
@@ -132,7 +131,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `Fetch(url, method, headers)` | `network` | 访问沙箱外部的唯一途径：`http` 或 `https`，`GET` 或 `HEAD`，目标是 `external_fetch` 里的主机；私有地址在解析后和重定向时都会被拒绝。响应体最大 8 MiB（`truncated` 会注明是否被截断），整个请求最长 20 秒。服务器不会附加自己的任何凭据。 |
 | `FetchLan(path, method, headers)` | `network.lan` | 管理员授予此插件的、管理员网络中的那一台服务器。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据授权构建 URL 并添加 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同。没有授权时调用返回 `FAILED_PRECONDITION`（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
 | `ImportWatchHistory(records)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录交给服务器，仅限管理员为此插件启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
-| `SearchMedia`、`GetMediaStreams`、`GetChapters`、`GetSubtitles` | `api.library` 或 `media.read` | *未提供。* |
+| `GetMediaStreams(id)` | `api.library` 或 `media.read` | 媒体的视频、音频和字幕流，按探测结果返回（不含附件），`MediaStream` 的每个字段都已填写，`bitrate_bps` 和已弃用的 `bitrate` 都已设置。访问规则与 `GetMediaItem` 相同；未知 id 返回 `NOT_FOUND`。 |
+| `SearchMedia`、`GetChapters`、`GetSubtitles` | `api.library` 或 `media.read` | *未提供。* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` 或 `media.write`，以及 `metadata.provider` 能力 | 主动为一部电影或剧集提供您的文本，与[元数据回答](#metadata-requests)相同。`fields` 包含 `locale`（必填）以及 `title`、`overview`、`tagline` 中的任意几项；该文本替换您为这种语言提供过的内容，只含 `locale` 的 `fields` 会将其删除。`provider_ids` 会被拒绝：作品由 TMDB 识别。一个插件能存储的内容有上限：每个作品 16 种语言，总共 200 000 条文本和 128 MiB。超出后调用返回 `RESOURCE_EXHAUSTED`；替换或删除您已经提供的文本仍然可以。 |
 | `GetUserPreferences` | `api.user` | *未提供。* |
 | `SendNotification` | `notification.sender` | *未提供。* |
@@ -446,10 +446,10 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
-api version: internal/adapters/driven/pluginrunner/pluginjson/pluginjson.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go - APIVersionCurrent, StructAPIRetiredIn ; internal/adapters/driven/pluginrunner/api_version.go - negotiateAPIVersion, StructAPIRefusal ; ipc_client.go - GetCapabilities ; internal/adapters/driving/grpcapi/admin_plugin.go - PluginAPIUsage ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

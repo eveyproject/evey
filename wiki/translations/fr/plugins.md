@@ -1,5 +1,5 @@
 ---
-source_sha: 543c585d93c150f79a1cf24e6e8fabc2172dd19ac6ffb3d05075eb13a2e551fb
+source_sha: c92709355dcfcf9bda7476cb4bf8195281efb8144e871810aef08e4397a0159f
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -159,10 +159,7 @@ passage.
 ## Gérer les plugins installés { #manage-the-installed-plugins }
 
 Chaque carte montre l'état du plugin (**Activé** ou **Désactivé**) et propose
-les actions ci-dessous. Un badge **API obsolète** signale un plugin écrit pour
-la première version de l'API des plugins : il fonctionne aujourd'hui, Evey
-0.2.0 refusera de le démarrer, et son infobulle le dit. Mettez le plugin à
-jour, ou demandez à son auteur une version sur l'API actuelle.
+les actions ci-dessous. Un badge **API obsolète** apparaît quand le plugin en cours d'exécution a envoyé un champ obsolète de l'API des plugins depuis son démarrage : il fonctionne comme avant, et son infobulle nomme le champ et son remplaçant. Mettez le plugin à jour, ou demandez à son auteur d'utiliser les champs actuels.
 
 | Action | Effet |
 | --- | --- |
@@ -458,7 +455,7 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtim
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
 card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ;
-deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

@@ -3,8 +3,8 @@ package plugin
 // metadata_source.go - asking the metadata plugins about an item.
 //
 // A plugin with the metadata.provider capability is sent the event
-// "metadata.request" (in payload_json; an api_version 1 plugin also gets the
-// Struct payload) and answers in OnEvent's response. No new RPC: every SDK
+// "metadata.request" (in payload_json, and in the deprecated Struct payload
+// too) and answers in OnEvent's response. No new RPC: every SDK
 // already serves OnEvent, so a plugin in any of its languages can answer.
 //
 // Request payload:

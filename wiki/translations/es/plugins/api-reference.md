@@ -1,5 +1,5 @@
 ---
-source_sha: 9a8bd1569a484da118a1781a5d72b71b8c83ec9844da1131561689c02779f45c
+source_sha: ae7a78ad931922a4f904f4afea70c0a393d588d3a7c06868bfc5f622e90e1b1e
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -95,21 +95,20 @@ llamadas se limitan a 600 por minuto por plugin.
 lenguajes incluidos se copian junto al entrypoint cuando arranca el plugin
 ([requisitos previos](dev-setup.md#1-prerequisites)).
 
-### Versión de la API y tipos { #api-version-and-types }
+### Tipos y campos obsoletos { #types-and-deprecated-fields }
 
-La API de plugins solo usa tipos que todos los lenguajes leen igual: `string`,
-`int32`, `double`, `bool`, mensajes, `repeated` y `map<string, string>`. No
-tiene `google.protobuf.Struct`, `Value`, `Any` ni `Timestamp`, ni enteros de
-64 bits. Los ids son cadenas, las fechas son cadenas RFC 3339 en UTC, y un
-contenido libre es un objeto JSON llevado en un campo de cadena cuyo nombre
-termina en `_json`.
+Los campos nuevos de la API de plugins solo usan tipos que todos los lenguajes
+leen igual: `string`, `int32`, `double`, `bool`, mensajes, `repeated` y
+`map<string, string>`. No tienen `google.protobuf.Struct`, `Value`, `Any` ni
+`Timestamp`, ni enteros de 64 bits. Los ids son cadenas, las fechas son
+cadenas RFC 3339 en UTC, y un contenido libre es un objeto JSON en un campo de
+texto cuyo nombre termina en `_json`.
 
-Un plugin declara la versión que habla en `GetCapabilities`, que el servidor
-llama cuando arranca el plugin, antes de `Initialize`: responde
-`api_version: "2"`. La versión 2 solo lee y escribe los campos que no están
-marcados como obsoletos en el proto:
+Seis campos anteriores a esta regla están obsoletos (`[deprecated = true]` en
+el proto). Siguen funcionando, y cada uno tiene un sustituto que conviene
+preferir:
 
-| Versión 1 (obsoleta) | Versión 2 |
+| Campo obsoleto | Sustituto |
 |---|---|
 | `EventNotification.payload` (Struct) | `payload_json`, un objeto JSON (`{}` cuando está vacío) |
 | `EventNotification.timestamp` (Timestamp) | `occurred_at`, RFC 3339 |
@@ -131,22 +130,22 @@ un objeto hace fallar esa petición con un error que nombra el plugin y el
 campo, y un `EmitEvent` cuyo `payload_json` no lo es responde
 `INVALID_ARGUMENT`. Ambos se limitan a 1 MiB.
 
-**Lo que envía el servidor.** Un plugin que declaró `"2"` solo recibe
-`payload_json` y `occurred_at`. Un plugin en la versión 1, o uno que no
-declaró nada, recibe las dos formas (el Struct `payload` y `timestamp`, y
-`payload_json` y `occurred_at`), para que pueda migrar campo a campo.
+**Lo que envía el servidor.** Siempre las dos formas, a todos los plugins: el
+`payload` y el `timestamp` Struct de un evento junto a `payload_json` y
+`occurred_at`, `MediaItem.extra_fields` junto a `extra_fields_json`, y
+`MediaStream.bitrate` junto a `bitrate_bps`. Un plugin puede migrar campo a
+campo, y ningún plugin declara ni negocia nada.
 
-**Obsolescencia.** Un plugin que declara la versión 1 o ninguna versión, o que
-rellena un campo Struct en una respuesta o en un `EmitEvent`, se muestra con
-una insignia **API obsoleta** en su tarjeta de **Admin > Plugins**; la
-descripción emergente de la insignia indica su versión y la versión de Evey
-que la retira. Un valor Struct sin tipo definido (un `Value` vacío, que
-algunas bibliotecas escriben para un null) se registra como advertencia con
-el plugin y la ruta del campo. La versión 1 sigue funcionando hasta Evey
-0.2.0. A partir de 0.2.0, un plugin que no declara `"2"` se rechaza al
-arrancar, con el estado *This plugin uses plugin API version 1, which Evey
-0.2.0 and later no longer accept: update the plugin.*, y los números de campo
-obsoletos pasan a `reserved` en el proto.
+**Aviso de obsolescencia.** Cuando un plugin envía un campo obsoleto
+(`EventResponse.result` o `EmitEventRequest.payload`), el servidor registra
+una advertencia con el plugin, el campo y su sustituto, una vez por campo y
+por arranque del plugin, y la tarjeta del plugin en **Admin > Plugins**
+muestra una insignia **API obsoleta** mientras ese plugin se ejecuta. La
+insignia refleja lo que el plugin en ejecución envió de verdad, nunca una
+versión declarada: un plugin que recibe las dos formas pero solo envía campos
+actuales no la tiene. Un valor Struct sin tipo definido (un `Value` vacío, que
+algunas bibliotecas escriben para un null) se registra como advertencia con el
+plugin y la ruta del campo.
 
 ### PluginService: lo que llama el servidor { #pluginservice-what-the-server-calls }
 
@@ -156,7 +155,7 @@ obsoletos pasan a `reserved` en el proto.
 | `HealthCheck()` | De vez en cuando, para distinguir un proceso vivo de uno bloqueado. Responde `healthy: true` mientras puedas dar servicio. |
 | `Shutdown(reason)` | Cuando el plugin se desactiva, se actualiza, se desinstala o el servidor se para. Termina poco después de responder. |
 | `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, a un plugin con la capacidad `metadata.provider` ([peticiones de metadatos](#metadata-requests) más abajo); `history.users` y `history.export`, a un plugin con el permiso `history.import` mientras el administrador prepara o ejecuta una importación ([importación del historial de visionado](#watch-history-import) más abajo). Responde `handled: false` a cualquier otro evento. |
-| `GetCapabilities()` | Cuando arranca el plugin, antes de `Initialize`. Responde `api_version: "2"` ([versión de la API y tipos](#api-version-and-types)); un plugin que no lo sirve cuenta como versión 1. |
+| `GetCapabilities()` | Definido en el contrato; hoy el servidor no lo llama. |
 
 ### HostService: lo que puede llamar el plugin { #hostservice-what-the-plugin-can-call }
 
@@ -175,7 +174,8 @@ enumeran para que un stub no te confunda.
 | `Fetch(url, method, headers)` | `network` | La única salida del sandbox: `http` o `https`, `GET` o `HEAD`, un host de `external_fetch`, las direcciones privadas rechazadas después de la resolución y a través de las redirecciones. El cuerpo se limita a 8 MiB (`truncated` lo indica) y la petición entera a 20 segundos. El servidor no añade ninguna credencial propia. |
 | `FetchLan(path, method, headers)` | `network.lan` | El único servidor de la red del administrador al que el administrador ha dado acceso a este plugin. El plugin da una ruta con su consulta (`/Users?limit=50`); el servidor construye la URL a partir del acceso concedido y añade la clave de API, que el plugin nunca ve. `GET` o `HEAD`; un 3xx se devuelve tal cual, nunca se sigue. Los mismos límites que `Fetch`. Sin acceso concedido, la llamada responde `FAILED_PRECONDITION` ([reglas de destino LAN](security-model.md#lan-destination-rules)). |
 | `ImportWatchHistory(records)` | `history.import` | Entrega al servidor hasta 500 registros de visionado leídos de otro servidor multimedia, solo mientras se ejecuta para este plugin una importación que el administrador ha iniciado ([importación del historial de visionado](#watch-history-import) más abajo). |
-| `SearchMedia`, `GetMediaStreams`, `GetChapters`, `GetSubtitles` | `api.library` o `media.read` | *No servido.* |
+| `GetMediaStreams(id)` | `api.library` o `media.read` | Los flujos de vídeo, audio y subtítulos de un medio tal como se sondearon (sin adjuntos), con todos los campos de `MediaStream` rellenos y `bitrate_bps` y el antiguo `bitrate` ambos informados. Misma regla de acceso que `GetMediaItem`; un id desconocido responde `NOT_FOUND`. |
+| `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` o `media.read` | *No servido.* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` o `media.write`, y la capacidad `metadata.provider` | Aporta tu texto para una película o una serie sin que te lo pidan, como lo haría una [respuesta de metadatos](#metadata-requests). `fields` lleva `locale` (obligatorio) y cualquiera de `title`, `overview`, `tagline`; el texto sustituye lo que aportaste para ese idioma, y un `fields` que solo lleva `locale` lo quita. `provider_ids` se rechaza: TMDB identifica el elemento. Lo que un plugin guarda tiene un límite: 16 idiomas por elemento, 200 000 textos y 128 MiB en total. Por encima, la llamada responde `RESOURCE_EXHAUSTED`; sustituir o quitar un texto que ya aportaste sigue siendo posible. |
 | `GetUserPreferences` | `api.user` | *No servido.* |
 | `SendNotification` | `notification.sender` | *No servido.* |
@@ -635,10 +635,10 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
-api version: internal/adapters/driven/pluginrunner/pluginjson/pluginjson.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go - APIVersionCurrent, StructAPIRetiredIn ; internal/adapters/driven/pluginrunner/api_version.go - negotiateAPIVersion, StructAPIRefusal ; ipc_client.go - GetCapabilities ; internal/adapters/driving/grpcapi/admin_plugin.go - PluginAPIUsage ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

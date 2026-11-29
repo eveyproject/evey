@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -14,8 +13,8 @@ import (
 	"sync"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
-	"github.com/eveyproject/evey/internal/adapters/driven/pluginrunner/pluginjson"
 	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
+	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost/compat"
 	"github.com/eveyproject/evey/internal/domain/library"
 	plugindomain "github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -140,8 +139,8 @@ func (h *HostServer) WithSecretBox(box shared.SecretBox) *HostServer {
 	return h
 }
 
-// WithAPIUsage records the plugins that still send Struct payloads (the
-// runner's record, shown on the admin plugin card).
+// WithAPIUsage records the deprecated fields each plugin sends (the runner's
+// record, shown on the admin plugin card).
 func (h *HostServer) WithAPIUsage(u *plugindomain.APIUsage) *HostServer {
 	h.apiUsage = u
 	return h
@@ -408,7 +407,7 @@ func (h *HostServer) GetMediaItem(ctx context.Context, req *pluginv1.GetMediaIte
 	if err != nil || item == nil {
 		return nil, status.Errorf(codes.NotFound, "media item %s not found", req.Id)
 	}
-	return mediaItemToProto(item), nil
+	return compat.MediaItem(item, nil), nil
 }
 
 func (h *HostServer) ListMediaItems(ctx context.Context, req *pluginv1.ListMediaItemsRequest) (*pluginv1.ListMediaItemsResponse, error) {
@@ -443,7 +442,7 @@ func (h *HostServer) ListMediaItems(ctx context.Context, req *pluginv1.ListMedia
 
 	pbItems := make([]*pluginv1.MediaItem, 0, len(items))
 	for _, item := range items {
-		pbItems = append(pbItems, mediaItemToProto(item))
+		pbItems = append(pbItems, compat.MediaItem(item, nil))
 	}
 	return &pluginv1.ListMediaItemsResponse{Items: pbItems, Total: int32(total)}, nil
 }
@@ -547,22 +546,9 @@ func (h *HostServer) EmitEvent(ctx context.Context, req *pluginv1.EmitEventReque
 	defer span.End()
 	pluginID := pluginIDFromCtx(ctx)
 
-	payload, err := pluginjson.DecodeObject("payload_json", req.GetPayloadJson())
+	payload, err := compat.EmitPayload(ctx, h.apiUsage, pluginID, req)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
-	}
-	if legacy := req.Payload; legacy != nil { //nolint:staticcheck // api_version 1 plugins send the Struct payload
-		h.apiUsage.MarkDeprecated(pluginID)
-		if paths := pluginjson.KindlessPaths(legacy); len(paths) > 0 {
-			slog.WarnContext(ctx, "plugin event carries a Struct value with no kind set, read as null",
-				slog.String("plugin", pluginID), slog.String("field", "payload"), slog.Any("paths", paths))
-		}
-		if payload == nil {
-			payload = legacy.AsMap()
-		}
-	}
-	if payload == nil {
-		payload = map[string]any{}
 	}
 
 	evt := pluginEmittedEvent{
@@ -749,74 +735,6 @@ func (h *HostServer) ListDataKeys(ctx context.Context, _ *pluginv1.ListDataKeysR
 		keys = append(keys, e.Key)
 	}
 	return &pluginv1.ListDataKeysResponse{Keys: keys}, nil
-}
-
-func mediaItemToProto(item *library.MediaItem) *pluginv1.MediaItem {
-	if item == nil {
-		return nil
-	}
-	pb := &pluginv1.MediaItem{
-		Id:        string(item.ID),
-		LibraryId: string(item.LibraryID),
-		ParentId:  item.ParentID,
-		Type:      string(item.Type),
-		Title:     item.Title,
-		Overview:  item.Overview,
-	}
-	if item.File != nil {
-		pb.FilePath = item.File.Path
-	}
-	if item.Catalog != nil {
-		pb.Genres = item.Catalog.Genres
-		if item.Catalog.Year != nil {
-			pb.Year = int32(*item.Catalog.Year)
-		}
-		if item.Catalog.ProviderIDs != nil {
-			pb.ProviderIds = item.Catalog.ProviderIDs
-		}
-	}
-	return pb
-}
-
-// mediaStreamToProto is a stream as the plugin API carries it: bitrate_bps
-// (int32, clamped) next to the deprecated int64 bitrate.
-func mediaStreamToProto(st *library.MediaStream) *pluginv1.MediaStream {
-	if st == nil {
-		return nil
-	}
-	pb := &pluginv1.MediaStream{
-		Index:      clampInt32(int64(st.StreamIndex)),
-		StreamType: string(st.StreamType),
-		Codec:      st.Codec,
-		Language:   st.Language,
-		Title:      st.Title,
-		Default:    st.IsDefault,
-	}
-	if st.Width != nil {
-		pb.Width = clampInt32(int64(*st.Width))
-	}
-	if st.Height != nil {
-		pb.Height = clampInt32(int64(*st.Height))
-	}
-	if st.BitDepth != nil {
-		pb.BitDepth = clampInt32(int64(*st.BitDepth))
-	}
-	if st.Channels != nil {
-		pb.Channels = clampInt32(int64(*st.Channels))
-	}
-	if st.HDRType != nil {
-		pb.HdrType = *st.HDRType
-	}
-	if st.Bitrate != nil {
-		pb.Bitrate = *st.Bitrate //nolint:staticcheck // api_version 1 plugins read the int64 bitrate
-		pb.BitrateBps = clampInt32(*st.Bitrate)
-	}
-	return pb
-}
-
-// clampInt32 keeps v in the int32 range the plugin API uses.
-func clampInt32(v int64) int32 {
-	return int32(max(min(v, math.MaxInt32), math.MinInt32))
 }
 
 type pluginEmittedEvent struct {

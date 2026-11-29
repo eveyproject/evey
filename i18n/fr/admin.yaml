@@ -324,7 +324,7 @@ plugin:
   subprocess: Sous-processus
   sandboxed: Isolé
   deprecatedApi: "API obsolète"
-  deprecatedApiHint: "Ce plugin utilise la version {{version}} de l'API des plugins (champs google.protobuf.Struct). Evey {{retiredIn}} et les versions suivantes refusent de le démarrer : mettez le plugin à jour, ou demandez à son auteur une version sur l'API 2."
+  deprecatedApiHint: "Ce plugin envoie encore des champs dépréciés de l'API des plugins, qui fonctionnent toujours : {{fields}}. Mettez le plugin à jour, ou demandez à son auteur de passer aux champs indiqués."
   hash: "Empreinte"
   hashCopied: "Empreinte copiée"
   sandboxedFront: Module frontal isolé

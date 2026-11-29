@@ -337,24 +337,27 @@ func (d *adminPluginHandler) publisherService() *appplugin.TrustedPublisherServi
 	return d.pluginInstaller.Publishers()
 }
 
-// withLiveTrust returns p with its install-time signature verdict re-judged
-// against the current keyring (name, trusted). The stored plugin is not touched.
-// pluginAPIUsageReader is the runner's record of the API each plugin
-// declared and its deprecated Struct use.
+// pluginAPIUsageReader is the runner's record of the deprecated API fields
+// each running plugin sent.
 type pluginAPIUsageReader interface {
-	PluginAPIUsage(pluginID string) (version string, deprecated bool)
+	PluginDeprecatedFields(pluginID string) []string
 }
 
-// pluginProto is the admin view of p: the live trust verdict and the API the
-// running plugin declared.
+// pluginProto is the admin view of p: the live trust verdict and the
+// deprecated API fields the running plugin sent, each with its replacement.
 func (d *adminPluginHandler) pluginProto(ctx context.Context, p *plugin.Plugin) *eveyv1.Plugin {
 	pb := pluginToProto(d.withLiveTrust(ctx, p))
 	if u, ok := d.pluginRes.(pluginAPIUsageReader); ok {
-		pb.ApiVersion, pb.DeprecatedApi = u.PluginAPIUsage(p.ID)
+		for _, f := range u.PluginDeprecatedFields(p.ID) {
+			pb.DeprecatedFields = append(pb.DeprecatedFields, f+" -> "+plugin.DeprecatedFieldReplacement[f])
+		}
+		pb.DeprecatedApi = len(pb.DeprecatedFields) > 0
 	}
 	return pb
 }
 
+// withLiveTrust returns p with its install-time signature verdict re-judged
+// against the current keyring (name, trusted). The stored plugin is not touched.
 func (d *adminPluginHandler) withLiveTrust(ctx context.Context, p *plugin.Plugin) *plugin.Plugin {
 	pub := d.publisherService()
 	if pub == nil || p.Signature == nil {

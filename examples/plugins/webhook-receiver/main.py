@@ -48,7 +48,7 @@ class WebhookPlugin(rpc.PluginServiceServicer):
             return pb.EventResponse(handled=False)
 
         # Log the raw webhook payload
-        # api_version "2": the payload is a JSON object in payload_json.
+        # The payload is a JSON object in payload_json.
         payload = json.loads(request.payload_json) if request.payload_json else {}
         log.info("webhook received: %s", json.dumps(payload, indent=2))
 
@@ -62,7 +62,7 @@ class WebhookPlugin(rpc.PluginServiceServicer):
 
     def GetCapabilities(self, request, context):
         return pb.GetCapabilitiesResponse(
-            api_version="2",
+            api_version="1",
             capabilities=[
                 pb.PluginCapability(
                     name="webhook.receiver",

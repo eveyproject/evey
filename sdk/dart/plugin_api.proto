@@ -113,14 +113,16 @@ message ShutdownResponse {}
 // No google.protobuf.Struct, Value, Any or Timestamp, no 64-bit integers:
 // ids are strings, dates are RFC 3339 strings, free payloads are JSON.
 //
-// api_version "2" (GetCapabilitiesResponse) reads and writes only the fields
-// below that are not deprecated. A plugin still on api_version "1" receives
-// both forms until the Struct fields are retired (see docs/plugins/api-reference.md).
+// The fields marked deprecated below are kept and still work: the host fills
+// both forms of what it sends, and reads a plugin's answer from the typed
+// field first, then the *_json field, then the deprecated one. A plugin that
+// sends a deprecated field is logged and flagged on its admin card
+// (see docs/plugins/api-reference.md).
 
 message EventNotification {
   string event_type = 1;
-  google.protobuf.Struct payload = 2 [deprecated = true];      // api_version 1: use payload_json
-  google.protobuf.Timestamp timestamp = 3 [deprecated = true]; // api_version 1: use occurred_at
+  google.protobuf.Struct payload = 2 [deprecated = true];      // use payload_json
+  google.protobuf.Timestamp timestamp = 3 [deprecated = true]; // use occurred_at
   string source = 4;
   string payload_json = 5;  // the event's payload, a JSON object ("{}" when empty)
   string occurred_at = 6;   // RFC 3339, UTC
@@ -128,7 +130,7 @@ message EventNotification {
 
 message EventResponse {
   bool handled = 1;
-  google.protobuf.Struct result = 2 [deprecated = true]; // api_version 1: use a typed result or result_json
+  google.protobuf.Struct result = 2 [deprecated = true]; // use a typed result or result_json
   // result_json: the answer to an event whose result has no typed field
   // below, a JSON object. The host refuses a value that is not one.
   string result_json = 3;
@@ -331,7 +333,7 @@ message SendNotificationResponse {
 
 message EmitEventRequest {
   string event_type = 1;
-  google.protobuf.Struct payload = 2 [deprecated = true]; // api_version 1: use payload_json
+  google.protobuf.Struct payload = 2 [deprecated = true]; // use payload_json
   string payload_json = 3; // a JSON object; the host refuses a value that is not one
 }
 

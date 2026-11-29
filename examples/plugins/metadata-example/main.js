@@ -1,8 +1,7 @@
-// Example Metadata Provider Plugin (plugin API version 2)
+// Example Metadata Provider Plugin
 //
 // Flow:
-// 1. Evey host starts this process and calls Initialize via gRPC; this
-//    plugin declares api_version "2" in GetCapabilities.
+// 1. Evey host starts this process and calls Initialize via gRPC.
 // 2. Each time Evey enriches a movie or a series from TMDB, it sends an
 //    OnEvent with event_type="metadata.request". payload_json is a JSON
 //    object with the item's media_item_id, type ("movie" or "series"),
@@ -77,7 +76,7 @@ const pluginImpl = {
 
   GetCapabilities(_call, callback) {
     callback(null, {
-      api_version: "2",
+      api_version: "1",
       capabilities: [{ name: "metadata.provider", description: "Provides metadata lookups" }],
     });
   },

@@ -207,7 +207,6 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 		WithCPUNice(cfg.Plugins.CPUNice).
 		WithDiskQuota(int64(cfg.Plugins.DiskMaxMB) * 1024 * 1024).
 		WithUIDSeparation(cfg.Plugins.UIDSeparation).
-		WithServerVersion(buildID().Version).
 		WithEventBus(bus)
 	// A previous instance's plugin processes can outlive it (pdeathsig is
 	// cleared by the launcher's file caps on older builds, and its delivery

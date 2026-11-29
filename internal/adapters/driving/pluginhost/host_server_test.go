@@ -678,23 +678,6 @@ func TestHostSetConfig_UpdateError(t *testing.T) {
 	assert.Equal(t, codes.Internal, st.Code())
 }
 
-// --- mediaItemToProto ---
-
-func TestMediaItemToProto_NoYear(t *testing.T) {
-	item := &library.MediaItem{
-		ID: "m2", LibraryID: "lib1", Title: "No Year",
-	}
-	pb := mediaItemToProto(item)
-	assert.Equal(t, int32(0), pb.Year)
-	assert.Nil(t, pb.ProviderIds)
-}
-
-func TestMediaItemToProto_Nil(t *testing.T) {
-	assert.NotPanics(t, func() {
-		assert.Nil(t, mediaItemToProto(nil))
-	})
-}
-
 // nilItemMediaQuerier simulates a repo returning a nil item with a nil error,
 // a contract violation GetByID's error-based callers don't guard against on
 // their own - GetMediaItem must not panic dereferencing the result.

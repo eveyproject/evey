@@ -3,12 +3,10 @@ package pluginhost
 import (
 	"bytes"
 	"log/slog"
-	"math"
 	"strings"
 	"testing"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
-	"github.com/eveyproject/evey/internal/domain/library"
 	plugindomain "github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,7 +27,6 @@ func captureSlog(t *testing.T) *bytes.Buffer {
 
 func TestHostEmitEvent_PayloadJSON(t *testing.T) {
 	usage := plugindomain.NewAPIUsage()
-	usage.Declare("plg-1", "2")
 	h := newTestHostServer().WithAPIUsage(usage)
 	bus := h.events.(*fakeEventBus)
 
@@ -41,8 +38,7 @@ func TestHostEmitEvent_PayloadJSON(t *testing.T) {
 	require.Len(t, bus.published, 1)
 	evt := bus.published[0].(pluginEmittedEvent)
 	assert.Equal(t, map[string]any{"key": "value", "n": float64(3), "nested": map[string]any{"ok": true}}, evt.payload)
-	_, deprecated := usage.Get("plg-1")
-	assert.False(t, deprecated, "payload_json alone is the current API")
+	assert.Empty(t, usage.Fields("plg-1"), "payload_json alone is the current API")
 }
 
 func TestHostEmitEvent_NoPayloadIsEmptyObject(t *testing.T) {
@@ -73,12 +69,12 @@ func TestHostEmitEvent_RefusesPayloadJSONThatIsNotAnObject(t *testing.T) {
 	}
 }
 
-// A Struct payload still works, marks the plugin deprecated, and a value with
-// no kind is logged with its path.
+// A Struct payload still works, marks the plugin deprecated, logs a WARN
+// naming the plugin, the field and its replacement, and one for a value with
+// no kind, with its path.
 func TestHostEmitEvent_StructFallbackWarnsAndMarksDeprecated(t *testing.T) {
 	logs := captureSlog(t)
 	usage := plugindomain.NewAPIUsage()
-	usage.Declare("plg-1", "2")
 	h := newTestHostServer().WithAPIUsage(usage)
 	bus := h.events.(*fakeEventBus)
 
@@ -89,12 +85,21 @@ func TestHostEmitEvent_StructFallbackWarnsAndMarksDeprecated(t *testing.T) {
 	_, err = h.EmitEvent(ctxWithPluginID("plg-1"), &pluginv1.EmitEventRequest{EventType: "e", Payload: payload}) //nolint:staticcheck // the deprecated payload under test
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"key": "value", "broken": nil}, bus.published[0].(pluginEmittedEvent).payload)
-	_, deprecated := usage.Get("plg-1")
-	assert.True(t, deprecated)
+	assert.Equal(t, []string{plugindomain.FieldEmitEventPayload}, usage.Fields("plg-1"))
 	out := logs.String()
-	assert.Contains(t, out, "level=WARN")
-	assert.Contains(t, out, "plugin=plg-1")
-	assert.Contains(t, out, "broken")
+	assert.Contains(t, out, `level=WARN msg="plugin uses a deprecated plugin API field" plugin=plg-1 field=EmitEventRequest.payload use_instead=payload_json`)
+	assert.Contains(t, out, `msg="plugin sent a Struct value with no kind set, read as null" plugin=plg-1 field=EmitEventRequest.payload paths=[broken]`)
+}
+
+// payload_json alone: no WARN at all.
+func TestHostEmitEvent_PayloadJSONNoWarn(t *testing.T) {
+	logs := captureSlog(t)
+	usage := plugindomain.NewAPIUsage()
+	h := newTestHostServer().WithAPIUsage(usage)
+	_, err := h.EmitEvent(ctxWithPluginID("plg-1"), &pluginv1.EmitEventRequest{EventType: "e", PayloadJson: `{"a":1}`})
+	require.NoError(t, err)
+	assert.NotContains(t, logs.String(), "level=WARN")
+	assert.Empty(t, usage.Fields("plg-1"))
 }
 
 // payload_json wins over a Struct sent next to it, which still counts as
@@ -108,31 +113,5 @@ func TestHostEmitEvent_PayloadJSONWinsOverStruct(t *testing.T) {
 	_, err = h.EmitEvent(ctxWithPluginID("plg-1"), &pluginv1.EmitEventRequest{EventType: "e", Payload: payload, PayloadJson: `{"from":"json"}`}) //nolint:staticcheck // the deprecated payload under test
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"from": "json"}, bus.published[0].(pluginEmittedEvent).payload)
-	_, deprecated := usage.Get("plg-1")
-	assert.True(t, deprecated)
-}
-
-func TestMediaStreamToProto_BitrateBpsClamped(t *testing.T) {
-	ptr := func(v int64) *int64 { return &v }
-	for _, tc := range []struct {
-		in   *int64
-		want int32
-	}{
-		{nil, 0},
-		{ptr(8_000_000), 8_000_000},
-		{ptr(math.MaxInt32 + 1), math.MaxInt32},
-		{ptr(-5), -5},
-	} {
-		pb := mediaStreamToProto(&library.MediaStream{StreamType: library.StreamTypeVideo, Codec: "hevc", Bitrate: tc.in})
-		assert.Equal(t, tc.want, pb.GetBitrateBps())
-		if tc.in != nil {
-			assert.Equal(t, *tc.in, pb.GetBitrate()) //nolint:staticcheck // the deprecated field stays filled
-		}
-	}
-	w, h := 3840, 2160
-	pb := mediaStreamToProto(&library.MediaStream{StreamIndex: 2, Width: &w, Height: &h})
-	assert.Equal(t, int32(2), pb.GetIndex())
-	assert.Equal(t, int32(3840), pb.GetWidth())
-	assert.Equal(t, int32(2160), pb.GetHeight())
-	assert.Nil(t, mediaStreamToProto(nil))
+	assert.Equal(t, []string{plugindomain.FieldEmitEventPayload}, usage.Fields("plg-1"))
 }

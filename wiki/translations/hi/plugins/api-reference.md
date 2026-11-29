@@ -1,5 +1,5 @@
 ---
-source_sha: 9a8bd1569a484da118a1781a5d72b71b8c83ec9844da1131561689c02779f45c
+source_sha: ae7a78ad931922a4f904f4afea70c0a393d588d3a7c06868bfc5f622e90e1b1e
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -92,21 +92,19 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 वाली भाषाओं के stub प्लगइन शुरू होने पर entrypoint के बगल में कॉपी हो जाते हैं
 ([पहले से क्या चाहिए](dev-setup.md#1-prerequisites))।
 
-### API संस्करण और प्रकार { #api-version-and-types }
+### टाइप और deprecated फ़ील्ड { #types-and-deprecated-fields }
 
-प्लगइन API सिर्फ़ वे प्रकार इस्तेमाल करता है जिन्हें हर भाषा एक ही तरह पढ़ती है:
-`string`, `int32`, `double`, `bool`, messages, `repeated` और
-`map<string, string>`। इसमें कोई `google.protobuf.Struct`, `Value`, `Any` या
-`Timestamp` नहीं है, और कोई 64-bit integer नहीं। ID string हैं, तारीखें UTC में
-RFC 3339 string हैं, और मुक्त payload एक JSON object है जो ऐसे string फ़ील्ड में
-जाता है जिसका नाम `_json` पर खत्म होता है।
+प्लगइन API के नए फ़ील्ड सिर्फ़ वे प्रकार इस्तेमाल करते हैं जिन्हें हर भाषा एक
+ही तरह पढ़ती है: `string`, `int32`, `double`, `bool`, messages, `repeated` और
+`map<string, string>`। इनमें कोई `google.protobuf.Struct`, `Value`, `Any` या
+`Timestamp` नहीं है, और कोई 64-बिट पूर्णांक नहीं। ID string होते हैं, तारीखें
+UTC में RFC 3339 string, और मुक्त payload एक JSON object है जो ऐसे string
+फ़ील्ड में रहता है जिसका नाम `_json` पर ख़त्म होता है।
 
-प्लगइन `GetCapabilities` में बताता है कि वह कौन सा संस्करण बोलता है; सर्वर इसे
-प्लगइन शुरू होने पर, `Initialize` से पहले कॉल करता है: `api_version: "2"`
-लौटाएँ। संस्करण 2 सिर्फ़ वे फ़ील्ड पढ़ता और लिखता है जो proto में deprecated
-चिह्नित नहीं हैं:
+इस नियम से पहले के छह फ़ील्ड deprecated हैं (proto में `[deprecated = true]`)।
+वे काम करते रहते हैं, और हर एक का एक विकल्प है जिसे चुनना बेहतर है:
 
-| संस्करण 1 (deprecated) | संस्करण 2 |
+| Deprecated फ़ील्ड | विकल्प |
 |---|---|
 | `EventNotification.payload` (Struct) | `payload_json`, एक JSON object (खाली हो तो `{}`) |
 | `EventNotification.timestamp` (Timestamp) | `occurred_at`, RFC 3339 |
@@ -128,21 +126,21 @@ string को अनुपस्थित माना जाता है)। �
 `EmitEvent` का `payload_json` object नहीं है, वह `INVALID_ARGUMENT` लौटाता है।
 दोनों की सीमा 1 MiB है।
 
-**सर्वर क्या भेजता है।** जिस प्लगइन ने `"2"` बताया, उसे सिर्फ़ `payload_json`
-और `occurred_at` मिलते हैं। संस्करण 1 वाले प्लगइन को, या जिसने कुछ नहीं बताया,
-दोनों रूप मिलते हैं (Struct `payload` और `timestamp`, और `payload_json` और
-`occurred_at`), ताकि वह फ़ील्ड दर फ़ील्ड आगे बढ़ सके।
+**सर्वर क्या भेजता है।** हमेशा दोनों रूप, हर प्लगइन को: event का Struct
+`payload` और `timestamp` `payload_json` और `occurred_at` के साथ,
+`MediaItem.extra_fields` `extra_fields_json` के साथ, और `MediaStream.bitrate`
+`bitrate_bps` के साथ। प्लगइन फ़ील्ड-दर-फ़ील्ड बदल सकता है, और कोई प्लगइन कुछ
+घोषित या तय नहीं करता।
 
-**Deprecation।** जो प्लगइन संस्करण 1 बताता है या कोई संस्करण नहीं बताता, या
-किसी जवाब या `EmitEvent` में Struct फ़ील्ड भरता है, वह **Admin > Plugins** में
-अपने कार्ड पर **पुराना API** बैज के साथ दिखता है; बैज का tooltip उसका संस्करण और
-उसे हटाने वाली release बताता है। बिना kind वाला Struct value (एक खाली `Value`,
-जिसे कुछ libraries null के लिए लिखती हैं) प्लगइन और फ़ील्ड path के साथ
-चेतावनी के रूप में log होता है। संस्करण 1 Evey 0.2.0 तक काम करता रहता है।
-0.2.0 से, जो प्लगइन `"2"` नहीं बताता उसे शुरू होते समय मना कर दिया जाता है, इस
-status के साथ *This plugin uses plugin API version 1, which Evey 0.2.0 and
-later no longer accept: update the plugin.*, और deprecated फ़ील्ड नंबर proto में
-`reserved` बन जाते हैं।
+**Deprecation की सूचना।** जब कोई प्लगइन deprecated फ़ील्ड
+(`EventResponse.result` या `EmitEventRequest.payload`) भेजता है, सर्वर प्लगइन,
+फ़ील्ड और उसके विकल्प के नाम के साथ एक चेतावनी दर्ज करता है, प्रति फ़ील्ड और
+प्रति प्लगइन शुरुआत एक बार, और **Admin > Plugins** में प्लगइन के कार्ड पर, जब
+तक वह प्लगइन चल रहा है, **पुराना API** बैज दिखता है। बैज वही दिखाता है जो चल
+रहे प्लगइन ने सच में भेजा, घोषित संस्करण कभी नहीं: जो प्लगइन दोनों रूप पाता है
+पर सिर्फ़ मौजूदा फ़ील्ड भेजता है, उस पर बैज नहीं होता। बिना kind वाला Struct
+value (एक खाली `Value`, जिसे कुछ लाइब्रेरी null के लिए लिखती हैं) प्लगइन और
+फ़ील्ड पथ के साथ चेतावनी के रूप में दर्ज होता है।
 
 ### PluginService: सर्वर क्या कॉल करता है { #pluginservice-what-the-server-calls }
 
@@ -152,7 +150,7 @@ later no longer accept: update the plugin.*, और deprecated फ़ील्�
 | `HealthCheck()` | समय-समय पर, ताकि चलता हुआ प्रोसेस अटके हुए प्रोसेस से अलग पहचाना जा सके। जब तक आप जवाब दे सकते हैं, `healthy: true` लौटाएँ। |
 | `Shutdown(reason)` | जब प्लगइन अक्षम, अपडेट या अनइंस्टॉल हो, या सर्वर रुके। जवाब देने के बाद जल्दी बंद हो जाएँ। |
 | `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests)); `history.users` और `history.export`, `history.import` अनुमति वाले प्लगइन को, जब एडमिन कोई आयात तैयार करता या चलाता है (नीचे [देखने के इतिहास का आयात](#watch-history-import))। किसी भी दूसरे event पर `handled: false` लौटाएँ। |
-| `GetCapabilities()` | प्लगइन शुरू होने पर, `Initialize` से पहले। `api_version: "2"` लौटाएँ ([API संस्करण और प्रकार](#api-version-and-types)); जो प्लगइन इसे नहीं देता वह संस्करण 1 गिना जाता है। |
+| `GetCapabilities()` | अनुबंध में परिभाषित; सर्वर आज इसे कॉल नहीं करता। |
 
 ### HostService: प्लगइन क्या कॉल कर सकता है { #hostservice-what-the-plugin-can-call }
 
@@ -171,7 +169,8 @@ later no longer accept: update the plugin.*, और deprecated फ़ील्�
 | `Fetch(url, method, headers)` | `network` | सैंडबॉक्स से बाहर जाने का अकेला रास्ता: `http` या `https`, `GET` या `HEAD`, `external_fetch` का कोई होस्ट; पता निकालने के बाद और redirect में भी निजी पते मना हैं। body 8 MiB तक सीमित है (`truncated` यह बताता है) और पूरा request 20 सेकंड तक। सर्वर अपनी तरफ़ से कोई credential नहीं जोड़ता। |
 | `FetchLan(path, method, headers)` | `network.lan` | एडमिन के नेटवर्क का वह एक सर्वर जिसकी अनुमति एडमिन ने इस प्लगइन को दी है। प्लगइन अपनी query के साथ एक path देता है (`/Users?limit=50`); सर्वर अनुमति से URL बनाता है और API कुंजी जोड़ता है, जिसे प्लगइन कभी नहीं देखता। `GET` या `HEAD`; 3xx जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता। `Fetch` जैसी ही सीमाएँ। बिना अनुमति के कॉल `FAILED_PRECONDITION` लौटाता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
 | `ImportWatchHistory(records)` | `history.import` | किसी दूसरे मीडिया सर्वर से पढ़े गए ज़्यादा से ज़्यादा 500 देखने के रिकॉर्ड सर्वर को देता है, सिर्फ़ तब जब एडमिन का शुरू किया कोई आयात इस प्लगइन के लिए चल रहा हो (नीचे [देखने के इतिहास का आयात](#watch-history-import))। |
-| `SearchMedia`, `GetMediaStreams`, `GetChapters`, `GetSubtitles` | `api.library` या `media.read` | *दिया नहीं जाता।* |
+| `GetMediaStreams(id)` | `api.library` या `media.read` | किसी मीडिया की वीडियो, ऑडियो और सबटाइटल स्ट्रीम, जैसी जाँची गई (attachments छोड़कर), `MediaStream` का हर फ़ील्ड भरा हुआ, `bitrate_bps` और पुराना `bitrate` दोनों भरे। पहुँच का नियम `GetMediaItem` जैसा ही; अज्ञात id पर `NOT_FOUND`। |
+| `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` या `media.read` | *दिया नहीं जाता।* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` या `media.write`, और `metadata.provider` क्षमता | बिना पूछे किसी फ़िल्म या सीरीज़ के लिए आपका टेक्स्ट देता है, जैसे [मेटाडेटा जवाब](#metadata-requests) देता। `fields` में `locale` (ज़रूरी) और `title`, `overview`, `tagline` में से कोई भी होता है; टेक्स्ट उस भाषा के लिए आपके पहले दिए टेक्स्ट की जगह लेता है, और सिर्फ़ `locale` वाला `fields` उसे हटा देता है। `provider_ids` मना है: आइटम की पहचान TMDB करता है। एक प्लगइन जो सहेजता है उसकी सीमा है: हर आइटम पर 16 भाषाएँ, कुल 200 000 टेक्स्ट और 128 MiB। इससे ऊपर कॉल `RESOURCE_EXHAUSTED` लौटाता है; पहले दिया गया टेक्स्ट बदलना या हटाना फिर भी संभव रहता है। |
 | `GetUserPreferences` | `api.user` | *दिया नहीं जाता।* |
 | `SendNotification` | `notification.sender` | *दिया नहीं जाता।* |
@@ -596,10 +595,10 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
-api version: internal/adapters/driven/pluginrunner/pluginjson/pluginjson.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go - APIVersionCurrent, StructAPIRetiredIn ; internal/adapters/driven/pluginrunner/api_version.go - negotiateAPIVersion, StructAPIRefusal ; ipc_client.go - GetCapabilities ; internal/adapters/driving/grpcapi/admin_plugin.go - PluginAPIUsage ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor
