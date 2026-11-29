@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"sync"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
+	"github.com/eveyproject/evey/internal/adapters/driven/pluginrunner/pluginjson"
 	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
 	"github.com/eveyproject/evey/internal/domain/library"
 	plugindomain "github.com/eveyproject/evey/internal/domain/plugin"
@@ -72,6 +74,7 @@ type HostServer struct {
 	demo            bool                              // demo instance: FetchLan refused whatever is stored
 	realIPHeader    string                            // EVEY_REAL_IP_HEADER, dropped from brokered requests
 	secrets         shared.SecretBox                  // config secret fields encrypted at rest; nil keeps them as given
+	apiUsage        *plugindomain.APIUsage            // deprecated API use per plugin; nil records nothing
 
 	mu       sync.RWMutex
 	registry map[string]*pluginEntry
@@ -134,6 +137,13 @@ func (h *HostServer) WithLanDestinations(r LanDestinationResolver) *HostServer {
 // and decrypts them for GetConfig.
 func (h *HostServer) WithSecretBox(box shared.SecretBox) *HostServer {
 	h.secrets = box
+	return h
+}
+
+// WithAPIUsage records the plugins that still send Struct payloads (the
+// runner's record, shown on the admin plugin card).
+func (h *HostServer) WithAPIUsage(u *plugindomain.APIUsage) *HostServer {
+	h.apiUsage = u
 	return h
 }
 
@@ -537,9 +547,22 @@ func (h *HostServer) EmitEvent(ctx context.Context, req *pluginv1.EmitEventReque
 	defer span.End()
 	pluginID := pluginIDFromCtx(ctx)
 
-	payload := make(map[string]any)
-	if req.Payload != nil {
-		payload = req.Payload.AsMap()
+	payload, err := pluginjson.DecodeObject("payload_json", req.GetPayloadJson())
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
+	}
+	if legacy := req.Payload; legacy != nil { //nolint:staticcheck // api_version 1 plugins send the Struct payload
+		h.apiUsage.MarkDeprecated(pluginID)
+		if paths := pluginjson.KindlessPaths(legacy); len(paths) > 0 {
+			slog.WarnContext(ctx, "plugin event carries a Struct value with no kind set, read as null",
+				slog.String("plugin", pluginID), slog.String("field", "payload"), slog.Any("paths", paths))
+		}
+		if payload == nil {
+			payload = legacy.AsMap()
+		}
+	}
+	if payload == nil {
+		payload = map[string]any{}
 	}
 
 	evt := pluginEmittedEvent{
@@ -753,6 +776,47 @@ func mediaItemToProto(item *library.MediaItem) *pluginv1.MediaItem {
 		}
 	}
 	return pb
+}
+
+// mediaStreamToProto is a stream as the plugin API carries it: bitrate_bps
+// (int32, clamped) next to the deprecated int64 bitrate.
+func mediaStreamToProto(st *library.MediaStream) *pluginv1.MediaStream {
+	if st == nil {
+		return nil
+	}
+	pb := &pluginv1.MediaStream{
+		Index:      clampInt32(int64(st.StreamIndex)),
+		StreamType: string(st.StreamType),
+		Codec:      st.Codec,
+		Language:   st.Language,
+		Title:      st.Title,
+		Default:    st.IsDefault,
+	}
+	if st.Width != nil {
+		pb.Width = clampInt32(int64(*st.Width))
+	}
+	if st.Height != nil {
+		pb.Height = clampInt32(int64(*st.Height))
+	}
+	if st.BitDepth != nil {
+		pb.BitDepth = clampInt32(int64(*st.BitDepth))
+	}
+	if st.Channels != nil {
+		pb.Channels = clampInt32(int64(*st.Channels))
+	}
+	if st.HDRType != nil {
+		pb.HdrType = *st.HDRType
+	}
+	if st.Bitrate != nil {
+		pb.Bitrate = *st.Bitrate //nolint:staticcheck // api_version 1 plugins read the int64 bitrate
+		pb.BitrateBps = clampInt32(*st.Bitrate)
+	}
+	return pb
+}
+
+// clampInt32 keeps v in the int32 range the plugin API uses.
+func clampInt32(v int64) int32 {
+	return int32(max(min(v, math.MaxInt32), math.MinInt32))
 }
 
 type pluginEmittedEvent struct {

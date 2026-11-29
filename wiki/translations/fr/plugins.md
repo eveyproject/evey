@@ -1,5 +1,5 @@
 ---
-source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
+source_sha: 543c585d93c150f79a1cf24e6e8fabc2172dd19ac6ffb3d05075eb13a2e551fb
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -158,7 +158,11 @@ passage.
 
 ## Gérer les plugins installés { #manage-the-installed-plugins }
 
-Chaque carte montre l'état du plugin (**Activé** ou **Désactivé**) et propose :
+Chaque carte montre l'état du plugin (**Activé** ou **Désactivé**) et propose
+les actions ci-dessous. Un badge **API obsolète** signale un plugin écrit pour
+la première version de l'API des plugins : il fonctionne aujourd'hui, Evey
+0.2.0 refusera de le démarrer, et son infobulle le dit. Mettez le plugin à
+jour, ou demandez à son auteur une version sur l'API actuelle.
 
 | Action | Effet |
 | --- | --- |
@@ -279,6 +283,7 @@ reste.
     | Type de serveur | Envoyée comme | Clé |
     | --- | --- | --- |
     | Jellyfin (en-tête Authorization) | l'en-tête `Authorization: MediaBrowser Token="<clé>"` | Une clé d'API créée dans **Dashboard > API Keys** de Jellyfin. |
+    | Jellyfin (paramètre ApiKey dans l'adresse, solution de repli) | le paramètre d'URL `ApiKey` | La même clé d'API Jellyfin. Seulement quand l'en-tête n'arrive pas jusqu'à Jellyfin (plus bas). |
     | Plex (X-Plex-Token) | le paramètre d'URL `X-Plex-Token` | Le jeton du propriétaire du serveur. |
 
     La clé est enregistrée sur le serveur Evey, n'est plus jamais affichée, et
@@ -340,10 +345,14 @@ baisse jamais un nombre de lectures, et ne remplace jamais une date plus
 récente, donc un second passage ne change rien de ce que le premier a déjà
 fait, et ajoute ce qui a été regardé depuis.
 
-**Comment les médias sont retrouvés.** D'abord par leurs identifiants (TMDB,
-IMDb, TVDB), tels que le serveur source les connaît, puis par titre et année
-(un film dont la source ne connaît pas l'année n'est retrouvé que par ses
-identifiants). Un épisode est retrouvé par sa série, puis par sa saison et son
+**Comment les médias sont retrouvés.** D'abord par leur fichier : le chemin
+du fichier dans sa bibliothèque, puis son nom et sa taille. Un fichier
+retrouvé ainsi décide, même quand les identifiants de la source désignent un
+autre titre, et l'identification du titre par Evey n'est jamais modifiée.
+Sans fichier, par leurs identifiants (TMDB, IMDb, TVDB), tels que le serveur
+source les connaît, puis par titre et année (un film dont la source ne
+connaît pas l'année n'est retrouvé que par ses identifiants). Un épisode est
+retrouvé par son fichier, sinon par sa série, puis par sa saison et son
 numéro. Un média présent dans deux de vos bibliothèques est marqué dans les
 deux. Un média qu'Evey ne retrouve pas est listé dans le rapport et rien n'est
 écrit pour lui : vérifiez son identification dans Evey, puis relancez
@@ -366,11 +375,13 @@ l'import.
   requête venue d'un autre réseau Docker reçoit une *401*.
 - **Jellyfin.** L'état complet de chaque utilisateur. Utilisez le type de
   serveur **Jellyfin (en-tête Authorization)**. `X-Emby-Token` et `api_key`
-  sont refusés par défaut à partir de Jellyfin 12. Le paramètre d'URL
-  `ApiKey` (**Personnalisé**, **Dans un paramètre d'URL**, `ApiKey`) marche
+  sont refusés par défaut à partir de Jellyfin 12. Le type de serveur
+  **Jellyfin (paramètre ApiKey dans l'adresse, solution de repli)** marche
   aussi, mais il met la clé dans l'URL, où les journaux d'un proxy peuvent la
-  garder : ne l'utilisez que si l'en-tête n'arrive pas à Jellyfin, derrière
-  un proxy inverse qui retire ou remplace `Authorization`.
+  garder : ne le choisissez que si l'en-tête n'arrive pas à Jellyfin,
+  derrière un proxy inverse qui retire ou remplace `Authorization`. Evey n'y
+  passe jamais de lui-même : une *401* reste une *401* tant que vous ne
+  changez pas le type de serveur.
 
 !!! tip "Jellyfin répond un 503 vide"
     Quand **LAN networks** est renseigné dans Jellyfin et que les connexions
@@ -446,7 +457,8 @@ critical findings refuse, warnings: internal/app/plugin/install.go - validateSta
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ;
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

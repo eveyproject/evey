@@ -51,7 +51,7 @@ type pluginReader interface {
 }
 
 type pluginAsker interface {
-	Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (map[string]any, bool, error)
+	Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (plugin.Answer, error)
 }
 
 type userReader interface {
@@ -171,25 +171,21 @@ func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]Sourc
 	if _, err := s.runningPlugin(ctx, pluginID); err != nil {
 		return nil, err
 	}
-	result, handled, err := s.runner.Ask(ctx, pluginID, UsersEvent, map[string]any{}, s.usersTimeout)
+	result, err := s.runner.Ask(ctx, pluginID, UsersEvent, map[string]any{}, s.usersTimeout)
 	if err != nil {
 		return nil, &PluginError{Message: clip(err.Error())}
 	}
-	if !handled {
+	if !result.Handled {
 		return nil, &PluginError{Message: "the plugin did not answer " + UsersEvent}
 	}
-	if msg := answerString(result, "error"); msg != "" {
+	raw, msg := historyUsers(result)
+	if msg != "" {
 		return nil, &PluginError{Message: clip(msg)}
 	}
-	raw, _ := result["users"].([]any)
 	users := make([]SourceUser, 0, min(len(raw), maxSourceUsers))
 	seen := map[string]bool{}
-	for _, v := range raw {
-		m, ok := v.(map[string]any)
-		if !ok {
-			continue
-		}
-		u := SourceUser{ID: answerString(m, "id"), Name: answerString(m, "name")}
+	for _, hu := range raw {
+		u := SourceUser{ID: strings.TrimSpace(hu.ID), Name: strings.TrimSpace(hu.Name)}
 		if u.ID == "" || len(u.ID) > maxSourceIDLength || seen[u.ID] {
 			continue
 		}
@@ -201,6 +197,25 @@ func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]Sourc
 		}
 	}
 	return users, nil
+}
+
+// historyUsers reads the answer to UsersEvent: the typed history_users,
+// else the JSON {"users": [{"id", "name"}], "error"}.
+func historyUsers(a plugin.Answer) ([]plugin.HistoryUser, string) {
+	if a.HistoryUsers != nil {
+		return a.HistoryUsers.Users, strings.TrimSpace(a.HistoryUsers.Error)
+	}
+	if msg := answerString(a.JSON, "error"); msg != "" {
+		return nil, msg
+	}
+	raw, _ := a.JSON["users"].([]any)
+	users := make([]plugin.HistoryUser, 0, min(len(raw), maxSourceUsers))
+	for _, v := range raw {
+		if m, ok := v.(map[string]any); ok {
+			users = append(users, plugin.HistoryUser{ID: answerString(m, "id"), Name: answerString(m, "name")})
+		}
+	}
+	return users, ""
 }
 
 // Mapping is the plugin's stored mapping.
@@ -371,14 +386,18 @@ func (s *Service) exportUser(ctx context.Context, pluginID string, rn *run, e Ma
 		s.waker.Touch(pluginID)
 	}
 	payload := map[string]any{"source_user_id": e.SourceUserID, "source_user_name": e.SourceUserName}
-	result, handled, err := s.runner.Ask(ctx, pluginID, ExportEvent, payload, s.exportTimeout)
+	result, err := s.runner.Ask(ctx, pluginID, ExportEvent, payload, s.exportTimeout)
 	switch {
 	case err != nil:
 		s.addError(rn, name, err.Error())
-	case !handled:
+	case !result.Handled:
 		s.addError(rn, name, "the plugin did not answer "+ExportEvent)
+	case result.HistoryExport != nil:
+		if msg := strings.TrimSpace(result.HistoryExport.Error); msg != "" {
+			s.addError(rn, name, msg)
+		}
 	default:
-		if msg := answerString(result, "error"); msg != "" {
+		if msg := answerString(result.JSON, "error"); msg != "" {
 			s.addError(rn, name, msg)
 		}
 	}

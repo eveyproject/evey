@@ -1,5 +1,5 @@
 ---
-source_sha: 264a9c1f1de7bb4aa70f3bac7cdadabaf838d3ccd14e3c5f083296e142c0e6ed
+source_sha: 60e0bf423f02085ffa0a62f0644a82f3a0ae68c98dd5281c53597da48eac86ce
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -149,6 +149,19 @@ make dev                        # postgres、meilisearch、服务器（Air）、
     Initialize(call, callback) {
       hostLog("LOG_LEVEL_INFO", `hello from ${process.env.EVEY_PLUGIN_ID}`);
       callback(null, { success: true });
+    },
+    ```
+
+    插件在 `GetCapabilities` 中说明它使用哪个版本的插件 API；服务器最先询问它，在
+    `Initialize` 之前。请回答版本 `"2"`：这样事件载荷以 JSON 对象的形式放在
+    `payload_json` 中，日期是 RFC 3339 字符串，回答放在类型化字段或 `result_json`
+    中，绝不放在 `google.protobuf.Struct` 中。版本 1 的插件在卡片上带有
+    **已弃用的 API** 徽章，Evey 0.2.0 会拒绝启动它
+    （[API 版本与类型](api-reference.md#api-version-and-types)）。
+
+    ```js title="main.js（节选）"
+    GetCapabilities(_call, callback) {
+      callback(null, { api_version: "2", capabilities: [] });
     },
     ```
 

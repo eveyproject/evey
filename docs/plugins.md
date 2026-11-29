@@ -145,7 +145,11 @@ hour; when the quota is spent, the check stops until its next run.
 
 ## Manage the installed plugins
 
-Each card shows the plugin's state (**Enabled** or **Disabled**) and offers:
+Each card shows the plugin's state (**Enabled** or **Disabled**) and offers
+the actions below. A **Deprecated API** badge marks a plugin written against
+the first version of the plugin API: it works today, Evey 0.2.0 will refuse
+to start it, and its tooltip says so. Update the plugin, or ask its author
+for a version on the current API.
 
 | Action | What it does |
 | --- | --- |
@@ -253,6 +257,7 @@ its key; it asks the Evey server for a path, and Evey adds the rest.
     | Server type | Sent as | Key |
     | --- | --- | --- |
     | Jellyfin (Authorization header) | the header `Authorization: MediaBrowser Token="<key>"` | An API key from Jellyfin's **Dashboard > API Keys**. |
+    | Jellyfin (ApiKey query parameter, fallback) | the query parameter `ApiKey` | The same Jellyfin API key. Only when the header does not reach Jellyfin (below). |
     | Plex (X-Plex-Token) | the query parameter `X-Plex-Token` | The server owner's token. |
 
     The key is stored on the Evey server, never shown again, and sent only to
@@ -306,10 +311,13 @@ Running it again is safe: an import never unmarks a watched item, never lowers
 a play count, and never replaces a more recent date, so a second run changes
 nothing that the first one already did, and adds what was watched since.
 
-**How the media are found.** By their ids first (TMDB, IMDb, TVDB), as the
-source server knows them, then by title and year (a movie whose year the
-source does not know is found by its ids only). An episode is found through
-its series, then by its season and number. A media that is in two of your
+**How the media are found.** By their file first: the path of the file
+inside its library, then its name and size. A file found this way decides,
+even when the source's ids point to another title, and Evey's own match of
+the title is never changed. Without a file, by their ids (TMDB, IMDb, TVDB),
+as the source server knows them, then by title and year (a movie whose year
+the source does not know is found by its ids only). An episode is found
+through its file, else through its series, then by its season and number. A media that is in two of your
 libraries is marked in both. A media Evey cannot find is listed in the report
 and nothing is written for it: check its match in Evey, then run the import
 again.
@@ -330,10 +338,12 @@ again.
   another Docker network gets a *401*.
 - **Jellyfin.** Every user's full state. Use the **Jellyfin (Authorization
   header)** server type. `X-Emby-Token` and `api_key` are refused by default
-  from Jellyfin 12. The `ApiKey` query parameter (**Custom**, **In a query
-  parameter**, `ApiKey`) also works, but it puts the key in the URL, where a
-  proxy's logs can keep it: use it only when the header does not reach
-  Jellyfin, behind a reverse proxy that drops or replaces `Authorization`.
+  from Jellyfin 12. The **Jellyfin (ApiKey query parameter, fallback)**
+  server type also works, but it puts the key in the URL, where a proxy's
+  logs can keep it: choose it only when the header does not reach Jellyfin,
+  behind a reverse proxy that drops or replaces `Authorization`. Evey never
+  switches to it on its own: a *401* stays a *401* until you change the
+  server type.
 
 !!! tip "Jellyfin answers an empty 503"
     When Jellyfin's **LAN networks** is filled in and remote connections are
@@ -407,6 +417,7 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtim
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
 card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn
 metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
  secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*

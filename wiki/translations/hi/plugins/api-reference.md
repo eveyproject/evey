@@ -1,5 +1,5 @@
 ---
-source_sha: e06b7d4fd8d9ddf812f32bae8a18f3e593877967cb8a519dacbd37ad154e7376
+source_sha: 9a8bd1569a484da118a1781a5d72b71b8c83ec9844da1131561689c02779f45c
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -92,6 +92,58 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 वाली भाषाओं के stub प्लगइन शुरू होने पर entrypoint के बगल में कॉपी हो जाते हैं
 ([पहले से क्या चाहिए](dev-setup.md#1-prerequisites))।
 
+### API संस्करण और प्रकार { #api-version-and-types }
+
+प्लगइन API सिर्फ़ वे प्रकार इस्तेमाल करता है जिन्हें हर भाषा एक ही तरह पढ़ती है:
+`string`, `int32`, `double`, `bool`, messages, `repeated` और
+`map<string, string>`। इसमें कोई `google.protobuf.Struct`, `Value`, `Any` या
+`Timestamp` नहीं है, और कोई 64-bit integer नहीं। ID string हैं, तारीखें UTC में
+RFC 3339 string हैं, और मुक्त payload एक JSON object है जो ऐसे string फ़ील्ड में
+जाता है जिसका नाम `_json` पर खत्म होता है।
+
+प्लगइन `GetCapabilities` में बताता है कि वह कौन सा संस्करण बोलता है; सर्वर इसे
+प्लगइन शुरू होने पर, `Initialize` से पहले कॉल करता है: `api_version: "2"`
+लौटाएँ। संस्करण 2 सिर्फ़ वे फ़ील्ड पढ़ता और लिखता है जो proto में deprecated
+चिह्नित नहीं हैं:
+
+| संस्करण 1 (deprecated) | संस्करण 2 |
+|---|---|
+| `EventNotification.payload` (Struct) | `payload_json`, एक JSON object (खाली हो तो `{}`) |
+| `EventNotification.timestamp` (Timestamp) | `occurred_at`, RFC 3339 |
+| `EventResponse.result` (Struct) | event का typed जवाब (`metadata`, `history_users`, `history_export`), वरना `result_json` |
+| `EmitEventRequest.payload` (Struct) | `payload_json` |
+| `MediaItem.extra_fields` (Struct) | `extra_fields_json` |
+| `MediaStream.bitrate` (int64) | `bitrate_bps` (int32, bits प्रति सेकंड) |
+
+`WatchRecord` के तीन फ़ील्ड का प्रकार उसी जगह बदला, पुराना रूप नहीं रखा गया:
+`last_played_at` एक RFC 3339 string है (पता न हो तो खाली), और `position_ms` व
+`duration_ms` `int32` हैं।
+
+**सर्वर क्या पढ़ता है।** जवाब में पहले वह typed फ़ील्ड आता है जो पूछे गए event
+से मेल खाता है, फिर `result_json`, फिर deprecated `result`। `result_json` और
+`payload_json` में एक JSON object होना चाहिए (आसपास की खाली जगह ठीक है; खाली
+string को अनुपस्थित माना जाता है)। कुछ और हो तो उसे मना कर दिया जाता है, कभी
+अनुमान नहीं लगाया जाता: जिस जवाब का `result_json` object नहीं है, वह अनुरोध
+प्लगइन और फ़ील्ड का नाम बताने वाली error के साथ विफल होता है, और जिस
+`EmitEvent` का `payload_json` object नहीं है, वह `INVALID_ARGUMENT` लौटाता है।
+दोनों की सीमा 1 MiB है।
+
+**सर्वर क्या भेजता है।** जिस प्लगइन ने `"2"` बताया, उसे सिर्फ़ `payload_json`
+और `occurred_at` मिलते हैं। संस्करण 1 वाले प्लगइन को, या जिसने कुछ नहीं बताया,
+दोनों रूप मिलते हैं (Struct `payload` और `timestamp`, और `payload_json` और
+`occurred_at`), ताकि वह फ़ील्ड दर फ़ील्ड आगे बढ़ सके।
+
+**Deprecation।** जो प्लगइन संस्करण 1 बताता है या कोई संस्करण नहीं बताता, या
+किसी जवाब या `EmitEvent` में Struct फ़ील्ड भरता है, वह **Admin > Plugins** में
+अपने कार्ड पर **पुराना API** बैज के साथ दिखता है; बैज का tooltip उसका संस्करण और
+उसे हटाने वाली release बताता है। बिना kind वाला Struct value (एक खाली `Value`,
+जिसे कुछ libraries null के लिए लिखती हैं) प्लगइन और फ़ील्ड path के साथ
+चेतावनी के रूप में log होता है। संस्करण 1 Evey 0.2.0 तक काम करता रहता है।
+0.2.0 से, जो प्लगइन `"2"` नहीं बताता उसे शुरू होते समय मना कर दिया जाता है, इस
+status के साथ *This plugin uses plugin API version 1, which Evey 0.2.0 and
+later no longer accept: update the plugin.*, और deprecated फ़ील्ड नंबर proto में
+`reserved` बन जाते हैं।
+
 ### PluginService: सर्वर क्या कॉल करता है { #pluginservice-what-the-server-calls }
 
 | Method | कब |
@@ -99,8 +151,8 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `Initialize(plugin_id, config, host_version)` | जब प्रोसेस अपने socket से जुड़ जाए, एक बार। `config` में `config_schema` के वे मान होते हैं जो एडमिन ने सेट किए। शुरू होने से मना करने के लिए `error` के साथ `success: false` लौटाएँ। |
 | `HealthCheck()` | समय-समय पर, ताकि चलता हुआ प्रोसेस अटके हुए प्रोसेस से अलग पहचाना जा सके। जब तक आप जवाब दे सकते हैं, `healthy: true` लौटाएँ। |
 | `Shutdown(reason)` | जब प्लगइन अक्षम, अपडेट या अनइंस्टॉल हो, या सर्वर रुके। जवाब देने के बाद जल्दी बंद हो जाएँ। |
-| `OnEvent(event_type, payload, source)` | `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests)); `history.users` और `history.export`, `history.import` अनुमति वाले प्लगइन को, जब एडमिन कोई आयात तैयार करता या चलाता है (नीचे [देखने के इतिहास का आयात](#watch-history-import))। किसी भी दूसरे event पर `handled: false` लौटाएँ। |
-| `GetCapabilities()` | अनुबंध में है; सर्वर आज इसे कॉल नहीं करता। |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests)); `history.users` और `history.export`, `history.import` अनुमति वाले प्लगइन को, जब एडमिन कोई आयात तैयार करता या चलाता है (नीचे [देखने के इतिहास का आयात](#watch-history-import))। किसी भी दूसरे event पर `handled: false` लौटाएँ। |
+| `GetCapabilities()` | प्लगइन शुरू होने पर, `Initialize` से पहले। `api_version: "2"` लौटाएँ ([API संस्करण और प्रकार](#api-version-and-types)); जो प्लगइन इसे नहीं देता वह संस्करण 1 गिना जाता है। |
 
 ### HostService: प्लगइन क्या कॉल कर सकता है { #hostservice-what-the-plugin-can-call }
 
@@ -114,7 +166,7 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `Log(level, message, fields)` | कोई नहीं | प्लगइन के लॉग में लिखा जाता है, जो उसके कार्ड पर **लॉग** में दिखता है। |
 | `GetConfig(key)` / `SetConfig(key, value)` | कोई नहीं | प्लगइन का कॉन्फ़िगरेशन: **कॉन्फ़िग** पैनल के मान, और वे कुंजियाँ जो प्लगइन खुद लिखता है। ज़्यादा से ज़्यादा 256 कुंजियाँ, 256 बाइट की कुंजी, 16 KiB का मान। |
 | `GetData`, `SetData`, `DeleteData`, `ListDataKeys` | कोई नहीं | नीचे वाला [डेटा स्टोर](#data-store)। |
-| `EmitEvent(event_type, payload)` | कोई नहीं | सर्वर की event bus पर `plugin.event.<event_type>` के रूप में प्रकाशित होता है, जहाँ वेबहुक इसकी सदस्यता ले सकते हैं। |
+| `EmitEvent(event_type, payload_json)` | कोई नहीं | सर्वर की event bus पर `plugin.event.<event_type>` के रूप में प्रकाशित होता है, जहाँ वेबहुक इसकी सदस्यता ले सकते हैं। `payload_json` एक JSON object है; कुछ और हो तो `INVALID_ARGUMENT` लौटता है। |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` या `media.read` | मीडिया का पूरा रिकॉर्ड, `file_path`, `provider_ids` और `genres` के साथ। |
 | `Fetch(url, method, headers)` | `network` | सैंडबॉक्स से बाहर जाने का अकेला रास्ता: `http` या `https`, `GET` या `HEAD`, `external_fetch` का कोई होस्ट; पता निकालने के बाद और redirect में भी निजी पते मना हैं। body 8 MiB तक सीमित है (`truncated` यह बताता है) और पूरा request 20 सेकंड तक। सर्वर अपनी तरफ़ से कोई credential नहीं जोड़ता। |
 | `FetchLan(path, method, headers)` | `network.lan` | एडमिन के नेटवर्क का वह एक सर्वर जिसकी अनुमति एडमिन ने इस प्लगइन को दी है। प्लगइन अपनी query के साथ एक path देता है (`/Users?limit=50`); सर्वर अनुमति से URL बनाता है और API कुंजी जोड़ता है, जिसे प्लगइन कभी नहीं देखता। `GET` या `HEAD`; 3xx जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता। `Fetch` जैसी ही सीमाएँ। बिना अनुमति के कॉल `FAILED_PRECONDITION` लौटाता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
@@ -129,7 +181,7 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 जब भी सर्वर TMDB से किसी फ़िल्म या सीरीज़ का मिलान या रीफ़्रेश करता है, वह हर
 सक्षम `metadata.provider` प्लगइन को `event_type` `metadata.request` वाला
 `OnEvent` भेजता है, एक के बाद एक प्लगइन को, और हर एक के लिए 15 सेकंड तक इंतज़ार
-करता है। सामग्री:
+करता है। `payload_json` में होता है:
 
 | फ़ील्ड | सामग्री |
 |---|---|
@@ -141,23 +193,21 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `language` | TMDB के टेक्स्ट की भाषा, जैसे `fr`। |
 | `locales` | सर्वर जो भी भाषाएँ दिखाता है। |
 
-`handled: true` के साथ इस रूप का `result` लौटाएँ:
+`handled: true` के साथ `metadata` लौटाएँ, एक `MetadataResult` जिसके `texts` में
+हर भाषा के लिए एक `MetadataText` हो:
 
-```json
-{
-  "locale": "fr",
-  "title": "...",
-  "overview": "...",
-  "tagline": "...",
-  "translations": {
-    "de": { "overview": "..." }
-  }
-}
+```js
+{ handled: true, metadata: { texts: [
+  { locale: "fr", title: "...", overview: "...", tagline: "..." },
+  { locale: "de", overview: "..." },
+] } }
 ```
 
-ऊपरी स्तर के फ़ील्ड `locale` की भाषा में होते हैं, या `locale` न हो तो अनुरोध
-की `language` में; `translations` दूसरी भाषाएँ जोड़ता है। जो फ़ील्ड आप नहीं देते,
-उसे छोड़ दें। भाषा टैग सिर्फ़ भाषा तक छोटे किए जाते हैं (`fr-FR` को `fr` पढ़ा
+बिना `locale` वाला टेक्स्ट अनुरोध की `language` में माना जाता है। जो फ़ील्ड आप
+नहीं देते, उसे खाली छोड़ें। typed फ़ील्ड के बिना प्लगइन वही बात `result_json` में
+JSON object के रूप में भी लौटा सकता है: `{"locale": "fr", "title": "...",
+"overview": "...", "tagline": "...", "translations": {"de": {"overview":
+"..."}}}`। भाषा टैग सिर्फ़ भाषा तक छोटे किए जाते हैं (`fr-FR` को `fr` पढ़ा
 जाता है), और 8 KiB से बड़ा फ़ील्ड अनदेखा किया जाता है। एक जवाब उस आइटम के लिए
 आपके पहले दिए सब कुछ की जगह लेता है; `handled: false`, या बिना टेक्स्ट वाला
 जवाब, बताता है कि आप आइटम को नहीं जानते और आपका दिया टेक्स्ट मिटा देता है। कोई error या
@@ -182,10 +232,10 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 दिखाया, प्लगइन से दोबारा पूछे बिना।
 प्लगइन को दो `OnEvent` मिलते हैं:
 
-| Event | Payload | जवाब (`handled: true`, `result`) |
+| Event | `payload_json` | जवाब (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `{"users": [{"id": "...", "name": "..."}]}`, स्रोत सर्वर के उपयोगकर्ता, 60 सेकंड के अंदर। विफल होने पर `{"error": "..."}`, एक वाक्य के साथ जिसे एडमिन पढ़ता है। |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | मिलान किए गए हर स्रोत उपयोगकर्ता के लिए एक बार, एक के बाद एक भेजा जाता है; सर्वर हर जवाब के लिए 30 मिनट तक इंतज़ार करता है। स्रोत से उस उपयोगकर्ता का इतिहास पेज दर पेज पढ़ें, और हर batch के लिए `ImportWatchHistory` कॉल करें; फिर `{"sent": <n>}` लौटाएँ, या export बीच में रुक जाए तो `{"sent": <n>, "error": "..."}`। |
+| `history.users` | `{}` | `history_users`: `users`, `{id, name}` की सूची, स्रोत सर्वर के उपयोगकर्ता, 60 सेकंड के अंदर। विफल होने पर `error`, एक वाक्य के साथ जिसे एडमिन पढ़ता है। |
+| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | मिलान किए गए हर स्रोत उपयोगकर्ता के लिए एक बार, एक के बाद एक भेजा जाता है; सर्वर हर जवाब के लिए 30 मिनट तक इंतज़ार करता है। स्रोत से उस उपयोगकर्ता का इतिहास पेज दर पेज पढ़ें, और हर batch के लिए `ImportWatchHistory` कॉल करें; फिर `history_export` लौटाएँ, `sent` में सौंपे गए रिकॉर्ड की संख्या के साथ, और export बीच में रुक जाए तो `error` के साथ। |
 
 `ImportWatchHistory` सिर्फ़ सिमुलेशन की शुरुआत और उसके अंत के बीच स्वीकार होता
 है, यानी उतने समय जितना सर्वर `history.export` के जवाबों का इंतज़ार करता है। वह
@@ -218,21 +268,28 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `season`, `episode` | सिर्फ़ एपिसोड। सीज़न `0` विशेष एपिसोड हैं। |
 | `episode_end` | सिर्फ़ एपिसोड: कई एपिसोड वाली फ़ाइल का आखिरी एपिसोड (`episode` 1, `episode_end` 2); वरना `0`। range 10 एपिसोड तक काट दी जाती है। |
 | `played` | स्रोत इसे देखा गया मानता है। |
-| `position_ms`, `duration_ms` | रिज़्यूम की स्थिति और अवधि; न हो या पता न हो तो `0`। |
+| `position_ms`, `duration_ms` | रिज़्यूम की स्थिति और अवधि, `int32` मिलीसेकंड (ज़्यादा से ज़्यादा लगभग 24 दिन); न हो या पता न हो तो `0`। |
 | `play_count` | कितनी बार देखा गया। |
-| `last_played_at` | आखिरी बार कब देखा गया। स्रोत न जानता हो तो इसे खाली छोड़ें: यहाँ कभी export का समय न डालें। |
+| `last_played_at` | आखिरी बार कब देखा गया, RFC 3339 (`2023-11-14T22:13:20Z`)। स्रोत न जानता हो तो इसे खाली छोड़ें: यहाँ कभी export का समय न डालें। |
 | `source_item_id` | स्रोत पर आइटम की ID, रिपोर्ट के लिए। |
+| `files` | आइटम की फ़ाइलें जैसी स्रोत उन्हें देखता है, हर संस्करण के लिए एक `SourceFile`: `path` (स्रोत पर absolute), `library_relative_path` (उसकी स्रोत लाइब्रेरी के root के सापेक्ष, `/` से अलग; पता न हो तो खाली) और `size_bytes` (एक `double`, 2^53 तक सटीक; पता न हो तो `0`)। |
 
 जो ID स्रोत के पास असल में नहीं है (`0`, `none`, खाली string), उसे छोड़ दें, और
 IMDb ID उसके `tt...` रूप में लिखें।
 
 सर्वर किसी रिकॉर्ड के साथ क्या करता है:
 
-- **मीडिया ढूँढना।** फ़िल्म उसकी ID से ढूँढी जाती है, फिर उसके शीर्षक (या मूल
-  शीर्षक) और वर्ष से; बिना वर्ष वाली फ़िल्म सिर्फ़ उसकी ID से ढूँढी जाती है।
-  एपिसोड उसके शो के ज़रिए ढूँढा जाता है (`show_ids` से, फिर शो के शीर्षक और वर्ष
-  से), फिर उसके सीज़न और नंबर से, और आखिर में उसकी अपनी `ids` से। मिले हुए
-  मीडिया की हर कॉपी लिखी जाती है, हर लाइब्रेरी में।
+- **मीडिया ढूँढना।** पहले फ़ाइल: ऐसा `library_relative_path` जो किसी Evey फ़ाइल
+  के उसकी लाइब्रेरी root के सापेक्ष path के बराबर हो (पहले बिल्कुल वैसा, फिर
+  अक्षरों के case को अनदेखा करके जब सिर्फ़ एक फ़ाइल मेल खाए), वरना वही फ़ाइल नाम
+  उसी आकार के साथ। इस तरह मिली फ़ाइल आइटम तय करती है, तब भी जब रिकॉर्ड की ID कहीं
+  और इशारा करें; preview ऐसी अलग ID को जानकारी के लिए गिनता है, और फ़ाइल से मिले
+  एपिसोड को सीज़न या नंबर की ज़रूरत नहीं होती। फ़ाइल न मिले तो फ़िल्म उसकी ID से
+  ढूँढी जाती है, फिर उसके शीर्षक (या मूल शीर्षक) और वर्ष से; बिना वर्ष वाली
+  फ़िल्म सिर्फ़ उसकी ID से ढूँढी जाती है। एपिसोड उसके शो के ज़रिए ढूँढा जाता है
+  (`show_ids` से, फिर शो के शीर्षक और वर्ष से), फिर उसके सीज़न और नंबर से, और
+  आखिर में उसकी अपनी `ids` से। मिले हुए मीडिया की हर कॉपी लिखी जाती है, हर
+  लाइब्रेरी में। आयात Evey के मेटाडेटा या पहचान को कभी नहीं बदलता।
 - **जो मायने रखता है उसे रखना।** जो रिकॉर्ड चलाया नहीं गया और एक मिनट से कम
   देखा गया, वह अनदेखा किया जाता है। ज्ञात अवधि के 90% या उससे आगे की स्थिति
   देखी गई मानी जाती है। देखा गया रिकॉर्ड आइटम को देखा गया चिह्नित करता है, कम से
@@ -539,6 +596,8 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
+api version: internal/adapters/driven/pluginrunner/pluginjson/pluginjson.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go - APIVersionCurrent, StructAPIRetiredIn ; internal/adapters/driven/pluginrunner/api_version.go - negotiateAPIVersion, StructAPIRefusal ; ipc_client.go - GetCapabilities ; internal/adapters/driving/grpcapi/admin_plugin.go - PluginAPIUsage ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+import matching: internal/app/historyimport
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
 host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem

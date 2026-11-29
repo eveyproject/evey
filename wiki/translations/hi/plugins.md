@@ -1,5 +1,5 @@
 ---
-source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
+source_sha: 543c585d93c150f79a1cf24e6e8fabc2172dd19ac6ffb3d05075eb13a2e551fb
 reviewed: true
 ---
 # प्लगइन { #plugins }
@@ -151,8 +151,11 @@ API से पूछती है और सिर्फ़ रिपॉज़�
 
 ## इंस्टॉल किए गए प्लगइन संभालें { #manage-the-installed-plugins }
 
-हर कार्ड प्लगइन की स्थिति (**सक्षम** या **अक्षम**) दिखाता है और ये विकल्प देता
-है:
+हर कार्ड प्लगइन की स्थिति (**सक्षम** या **अक्षम**) दिखाता है और नीचे के विकल्प
+देता है। **पुराना API** बैज उस प्लगइन को चिह्नित करता है जो प्लगइन API के पहले
+संस्करण पर लिखा गया है: वह आज काम करता है, Evey 0.2.0 उसे शुरू करने से मना कर
+देगा, और उसका tooltip यही बताता है। प्लगइन अपडेट करें, या उसके लेखक से मौजूदा
+API वाला संस्करण माँगें।
 
 | कार्रवाई | यह क्या करती है |
 | --- | --- |
@@ -262,6 +265,7 @@ TMDB से आते हैं। प्लगइन का टेक्स्�
     | सर्वर का प्रकार | किस रूप में भेजी जाती है | कुंजी |
     | --- | --- | --- |
     | Jellyfin (Authorization हेडर) | हेडर `Authorization: MediaBrowser Token="<कुंजी>"` | Jellyfin के **Dashboard > API Keys** से एक API कुंजी। |
+    | Jellyfin (ApiKey क्वेरी पैरामीटर, विकल्प) | क्वेरी पैरामीटर `ApiKey` | वही Jellyfin API कुंजी। सिर्फ़ तब जब हेडर Jellyfin तक नहीं पहुँचता (नीचे देखें)। |
     | Plex (X-Plex-Token) | क्वेरी पैरामीटर `X-Plex-Token` | सर्वर के मालिक का token। |
 
     कुंजी Evey सर्वर पर सहेजी जाती है, फिर कभी नहीं दिखाई जाती, और सिर्फ़ उसी
@@ -318,10 +322,13 @@ TMDB से आते हैं। प्लगइन का टेक्स्�
 इसलिए दूसरी बार चलाने से वह कुछ नहीं बदलता जो पहली बार हो चुका है, और उसके
 बाद जो देखा गया वह जुड़ जाता है।
 
-**मीडिया कैसे ढूँढे जाते हैं।** पहले उनकी id से (TMDB, IMDb, TVDB), जैसा स्रोत
-सर्वर उन्हें जानता है, फिर शीर्षक और वर्ष से (जिस फ़िल्म का वर्ष स्रोत नहीं
-जानता, वह सिर्फ़ अपनी id से ढूँढी जाती है)। एपिसोड उसकी सीरीज़ के ज़रिए ढूँढा
-जाता है, फिर उसके सीज़न और नंबर से। जो मीडिया आपकी दो लाइब्रेरी में है, वह
+**मीडिया कैसे ढूँढे जाते हैं।** पहले उनकी फ़ाइल से: लाइब्रेरी के अंदर फ़ाइल का
+path, फिर उसका नाम और आकार। इस तरह मिली फ़ाइल फ़ैसला करती है, तब भी जब स्रोत की
+id किसी दूसरे शीर्षक की ओर इशारा करें, और Evey का अपना मिलान कभी नहीं बदला जाता।
+फ़ाइल न हो तो उनकी id से (TMDB, IMDb, TVDB), जैसा स्रोत सर्वर उन्हें जानता है,
+फिर शीर्षक और वर्ष से (जिस फ़िल्म का वर्ष स्रोत नहीं जानता, वह सिर्फ़ अपनी id से
+ढूँढी जाती है)। एपिसोड उसकी फ़ाइल से ढूँढा जाता है, वरना उसकी सीरीज़ के ज़रिए,
+फिर उसके सीज़न और नंबर से। जो मीडिया आपकी दो लाइब्रेरी में है, वह
 दोनों में चिह्नित होता है। जो मीडिया Evey नहीं ढूँढ पाता, वह रिपोर्ट में
 सूचीबद्ध होता है और उसके लिए कुछ नहीं लिखा जाता: Evey में उसका मिलान जाँचें,
 फिर आयात फिर से चलाएँ।
@@ -342,11 +349,12 @@ TMDB से आते हैं। प्लगइन का टेक्स्�
   नेटवर्क से आए अनुरोध को *401* मिलता है।
 - **Jellyfin.** हर उपयोगकर्ता की पूरी स्थिति। **Jellyfin (Authorization हेडर)**
   सर्वर प्रकार इस्तेमाल करें। Jellyfin 12 से `X-Emby-Token` और `api_key` डिफ़ॉल्ट
-  रूप से अस्वीकार किए जाते हैं। `ApiKey` क्वेरी पैरामीटर (**कस्टम**, **एक क्वेरी
-  पैरामीटर में**, `ApiKey`) भी काम करता है, पर वह कुंजी को URL में रखता है, जहाँ
-  किसी प्रॉक्सी के लॉग उसे रख सकते हैं: इसे सिर्फ़ तब इस्तेमाल करें जब हेडर
-  Jellyfin तक नहीं पहुँचता, किसी ऐसे रिवर्स प्रॉक्सी के पीछे जो `Authorization`
-  को हटा देता है या बदल देता है।
+  रूप से अस्वीकार किए जाते हैं। **Jellyfin (ApiKey क्वेरी पैरामीटर, विकल्प)**
+  सर्वर प्रकार भी काम करता है, पर वह कुंजी को URL में रखता है, जहाँ किसी प्रॉक्सी
+  के लॉग उसे रख सकते हैं: इसे सिर्फ़ तब चुनें जब हेडर Jellyfin तक नहीं पहुँचता,
+  किसी ऐसे रिवर्स प्रॉक्सी के पीछे जो `Authorization` को हटा देता है या बदल देता
+  है। Evey अपने आप कभी इस पर नहीं जाता: जब तक आप सर्वर प्रकार नहीं बदलते, *401*
+  *401* ही रहता है।
 
 !!! tip "Jellyfin एक खाली 503 लौटाता है"
     जब Jellyfin का **LAN networks** भरा हो और रिमोट कनेक्शन बंद हों, तो Jellyfin
@@ -417,6 +425,7 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtim
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
 card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

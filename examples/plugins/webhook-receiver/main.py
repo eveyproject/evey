@@ -48,10 +48,8 @@ class WebhookPlugin(rpc.PluginServiceServicer):
             return pb.EventResponse(handled=False)
 
         # Log the raw webhook payload
-        payload = {}
-        if request.payload:
-            for key, val in request.payload.fields.items():
-                payload[key] = val.string_value
+        # api_version "2": the payload is a JSON object in payload_json.
+        payload = json.loads(request.payload_json) if request.payload_json else {}
         log.info("webhook received: %s", json.dumps(payload, indent=2))
 
         # Example: use the host API to read a media item
@@ -64,7 +62,7 @@ class WebhookPlugin(rpc.PluginServiceServicer):
 
     def GetCapabilities(self, request, context):
         return pb.GetCapabilitiesResponse(
-            api_version="1",
+            api_version="2",
             capabilities=[
                 pb.PluginCapability(
                     name="webhook.receiver",

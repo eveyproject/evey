@@ -108,16 +108,62 @@ message ShutdownRequest {
 
 message ShutdownResponse {}
 
+// Contract rule for this API: only types every language reads the same way
+// (string, int32, double, bool, messages, repeated, map<string, string>).
+// No google.protobuf.Struct, Value, Any or Timestamp, no 64-bit integers:
+// ids are strings, dates are RFC 3339 strings, free payloads are JSON.
+//
+// api_version "2" (GetCapabilitiesResponse) reads and writes only the fields
+// below that are not deprecated. A plugin still on api_version "1" receives
+// both forms until the Struct fields are retired (see docs/plugins/api-reference.md).
+
 message EventNotification {
   string event_type = 1;
-  google.protobuf.Struct payload = 2;
-  google.protobuf.Timestamp timestamp = 3;
+  google.protobuf.Struct payload = 2 [deprecated = true];      // api_version 1: use payload_json
+  google.protobuf.Timestamp timestamp = 3 [deprecated = true]; // api_version 1: use occurred_at
   string source = 4;
+  string payload_json = 5;  // the event's payload, a JSON object ("{}" when empty)
+  string occurred_at = 6;   // RFC 3339, UTC
 }
 
 message EventResponse {
   bool handled = 1;
-  google.protobuf.Struct result = 2;
+  google.protobuf.Struct result = 2 [deprecated = true]; // api_version 1: use a typed result or result_json
+  // result_json: the answer to an event whose result has no typed field
+  // below, a JSON object. The host refuses a value that is not one.
+  string result_json = 3;
+  // Typed answers: the host reads the one that matches the event it asked.
+  MetadataResult metadata = 4;            // "metadata.request"
+  HistoryUsersResult history_users = 5;   // "history.users"
+  HistoryExportResult history_export = 6; // "history.export"
+}
+
+// MetadataText is one locale's texts for a media item; an empty field is
+// left to the other sources.
+message MetadataText {
+  string locale = 1;   // "fr", "en-US"...
+  string title = 2;
+  string overview = 3;
+  string tagline = 4;
+}
+
+message MetadataResult {
+  repeated MetadataText texts = 1;
+}
+
+message HistoryUser {
+  string id = 1;       // the user's id on the source server
+  string name = 2;
+}
+
+message HistoryUsersResult {
+  repeated HistoryUser users = 1;
+  string error = 2;    // why the source could not be read; users is then empty
+}
+
+message HistoryExportResult {
+  int32 sent = 1;      // records handed to ImportWatchHistory
+  string error = 2;    // why the export stopped
 }
 
 message HealthCheckRequest {}
@@ -154,7 +200,8 @@ message MediaItem {
   map<string, string> provider_ids = 8;
   repeated string genres = 9;
   string file_path = 10;
-  google.protobuf.Struct extra_fields = 11;
+  google.protobuf.Struct extra_fields = 11 [deprecated = true]; // use extra_fields_json
+  string extra_fields_json = 12; // a JSON object
 }
 
 message GetMediaItemRequest {
@@ -197,8 +244,9 @@ message MediaStream {
   int32 height = 8;
   int32 bit_depth = 9;
   int32 channels = 10;
-  int64 bitrate = 11;
+  int64 bitrate = 11 [deprecated = true]; // use bitrate_bps
   string hdr_type = 12;
+  int32 bitrate_bps = 13;  // bits per second
 }
 
 message GetMediaStreamsRequest {
@@ -283,7 +331,8 @@ message SendNotificationResponse {
 
 message EmitEventRequest {
   string event_type = 1;
-  google.protobuf.Struct payload = 2;
+  google.protobuf.Struct payload = 2 [deprecated = true]; // api_version 1: use payload_json
+  string payload_json = 3; // a JSON object; the host refuses a value that is not one
 }
 
 message EmitEventResponse {}
@@ -382,11 +431,24 @@ message WatchRecord {
   string original_title = 9;
   int32 year = 10;                    // the movie's year, or the show's first year; 0 when unknown
   bool played = 11;
-  int64 position_ms = 12;             // resume position; 0 when none
-  int64 duration_ms = 13;             // 0 when unknown
+  int32 position_ms = 12;             // resume position; 0 when none
+  int32 duration_ms = 13;             // 0 when unknown
   int32 play_count = 14;
-  google.protobuf.Timestamp last_played_at = 15; // unset when the source does not know it
+  string last_played_at = 15;         // RFC 3339; empty when the source does not know it
   string source_item_id = 16;         // the item's id on the source server, for the report
+  // files: the item's files as the source server sees them, the first thing
+  // the host matches on. A film in several versions has several.
+  repeated SourceFile files = 17;
+}
+
+// SourceFile is one file of a source item. Absolute paths differ between
+// servers (each mounts the media its own way), so the host compares the
+// path relative to the root of the source library, then the file name and
+// its size.
+message SourceFile {
+  string path = 1;                    // absolute, as the source server sees it
+  string library_relative_path = 2;   // relative to the root of its source library, "/" separated; empty when unknown
+  double size_bytes = 3;              // 0 when unknown; exact up to 2^53
 }
 
 message ImportWatchHistoryRequest {

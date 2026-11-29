@@ -1399,6 +1399,50 @@
         }
       }
     },
+    "v1HistoryImportDivergentItem": {
+      "type": "object",
+      "properties": {
+        "mediaItemId": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "title": "\"movie\" or \"episode\""
+        },
+        "title": {
+          "type": "string",
+          "title": "the Evey item"
+        },
+        "seriesTitle": {
+          "type": "string"
+        },
+        "season": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "episode": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "sourceTitle": {
+          "type": "string",
+          "title": "what the source server calls it"
+        },
+        "sourceIds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "eveyIds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "HistoryImportDivergentItem is a record matched by its file whose ids\ndisagree with those of the Evey item."
+    },
     "v1HistoryImportMapping": {
       "type": "object",
       "properties": {
@@ -1643,6 +1687,34 @@
           "title": "capped"
         },
         "unmatchedTruncated": {
+          "type": "boolean"
+        },
+        "matchedByFile": {
+          "type": "integer",
+          "format": "int32",
+          "description": "How the matched records were found: by their file, by their ids, by\ntitle and year. divergent_ids: records matched by file whose ids name\nsomething else than the Evey item; for information, Evey's\nidentification wins and is never changed."
+        },
+        "matchedByIds": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "matchedByTitle": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "divergentIds": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "divergentItems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1HistoryImportDivergentItem"
+          },
+          "title": "capped"
+        },
+        "divergentTruncated": {
           "type": "boolean"
         }
       },
@@ -1970,6 +2042,13 @@
         "updateState": {
           "$ref": "#/definitions/v1PluginUpdateState",
           "description": "update_state is the last look at update_source; unset before the first."
+        },
+        "apiVersion": {
+          "type": "string",
+          "description": "api_version is the plugin API version the running plugin declared (\"1\",\n\"2\"); empty before it first answered. deprecated_api: it still uses the\ngoogle.protobuf.Struct fields (api_version \"1\", or a Struct seen in one\nof its answers), which a later Evey version stops accepting."
+        },
+        "deprecatedApi": {
+          "type": "boolean"
         }
       }
     },

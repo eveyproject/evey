@@ -58,7 +58,7 @@ const pluginImpl = {
 
   GetCapabilities(call, callback) {
     callback(null, {
-      api_version: "1.0.0",
+      api_version: "2",
       capabilities: [
         {
           name: "media.read",

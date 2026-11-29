@@ -425,7 +425,7 @@ func TestHostEmitEvent_WithPayload(t *testing.T) {
 
 	_, err = h.EmitEvent(ctx, &pluginv1.EmitEventRequest{
 		EventType: "test.payload",
-		Payload:   payload,
+		Payload:   payload, //nolint:staticcheck // the deprecated payload still works
 	})
 	require.NoError(t, err)
 	require.Len(t, bus.published, 1)

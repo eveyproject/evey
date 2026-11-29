@@ -4,14 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
+	"github.com/eveyproject/evey/internal/adapters/driven/pluginrunner/pluginjson"
+	"github.com/eveyproject/evey/internal/domain/plugin"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -31,6 +38,10 @@ const (
 type ipcClient struct {
 	conn   *grpc.ClientConn
 	plugin pluginv1.PluginServiceClient
+	// pluginID and usage are set before the client is published.
+	pluginID   string
+	usage      *plugin.APIUsage
+	apiVersion atomic.Value // string: the version GetCapabilities declared
 }
 
 // newIPCClient waits for the socket to bind then opens the gRPC connection.
@@ -102,44 +113,124 @@ func (c *ipcClient) OnEvent(ctx context.Context, eventType string, payload map[s
 	callCtx, cancel := context.WithTimeout(ctx, ipcCallTimeout)
 	defer cancel()
 
-	pbPayload, err := structpb.NewStruct(payload)
+	n, err := c.notification(eventType, payload, source, time.Now())
 	if err != nil {
-		return fmt.Errorf("marshal event payload: %w", err)
+		return err
 	}
-
-	_, err = c.plugin.OnEvent(callCtx, &pluginv1.EventNotification{
-		EventType: eventType,
-		Payload:   pbPayload,
-		Timestamp: timestamppb.Now(),
-		Source:    source,
-	})
+	_, err = c.plugin.OnEvent(callCtx, n)
 	return err
 }
 
 // Ask is OnEvent with the plugin's answer kept, under its own timeout: a
 // metadata lookup goes out to the network and takes longer than a
 // notification.
-func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[string]any, source string, timeout time.Duration) (map[string]any, bool, error) {
+func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[string]any, source string, timeout time.Duration) (plugin.Answer, error) {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	n, err := c.notification(eventType, payload, source, time.Now())
+	if err != nil {
+		return plugin.Answer{}, err
+	}
+	resp, err := c.plugin.OnEvent(callCtx, n)
+	if err != nil {
+		return plugin.Answer{}, err
+	}
+	return c.answer(ctx, resp)
+}
+
+// notification builds the event as the plugin's API version reads it: a
+// version 2 plugin gets payload_json and occurred_at only, any other both
+// those and the deprecated Struct payload and Timestamp.
+func (c *ipcClient) notification(eventType string, payload map[string]any, source string, at time.Time) (*pluginv1.EventNotification, error) {
+	js, err := pluginjson.EncodeObject(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshal event payload: %w", err)
+	}
+	n := &pluginv1.EventNotification{
+		EventType:   eventType,
+		Source:      source,
+		PayloadJson: js,
+		OccurredAt:  pluginjson.OccurredAt(at),
+	}
+	if c.getAPIVersion() == plugin.APIVersionCurrent {
+		return n, nil
+	}
 	pbPayload, err := structpb.NewStruct(payload)
 	if err != nil {
-		return nil, false, fmt.Errorf("marshal event payload: %w", err)
+		return nil, fmt.Errorf("marshal event payload: %w", err)
 	}
-	resp, err := c.plugin.OnEvent(callCtx, &pluginv1.EventNotification{
-		EventType: eventType,
-		Payload:   pbPayload,
-		Timestamp: timestamppb.Now(),
-		Source:    source,
-	})
-	if err != nil {
-		return nil, false, err
-	}
+	n.Payload = pbPayload             //nolint:staticcheck // api_version 1 plugins read the Struct payload
+	n.Timestamp = timestamppb.New(at) //nolint:staticcheck // api_version 1 plugins read the Timestamp
+	return n, nil
+}
+
+// answer reads a plugin's EventResponse: the typed results as sent, JSON from
+// result_json, else from the deprecated Struct result (logged and recorded as
+// deprecated API use).
+func (c *ipcClient) answer(ctx context.Context, resp *pluginv1.EventResponse) (plugin.Answer, error) {
 	if !resp.GetHandled() {
-		return nil, false, nil
+		return plugin.Answer{}, nil
 	}
-	return resp.GetResult().AsMap(), true, nil
+	a := plugin.Answer{Handled: true}
+	if m := resp.GetMetadata(); m != nil {
+		a.Metadata = &plugin.MetadataAnswer{}
+		for _, t := range m.GetTexts() {
+			a.Metadata.Texts = append(a.Metadata.Texts, plugin.MetadataText{
+				Locale: t.GetLocale(), Title: t.GetTitle(), Overview: t.GetOverview(), Tagline: t.GetTagline(),
+			})
+		}
+	}
+	if u := resp.GetHistoryUsers(); u != nil {
+		a.HistoryUsers = &plugin.HistoryUsersAnswer{Error: u.GetError()}
+		for _, hu := range u.GetUsers() {
+			a.HistoryUsers.Users = append(a.HistoryUsers.Users, plugin.HistoryUser{ID: hu.GetId(), Name: hu.GetName()})
+		}
+	}
+	if e := resp.GetHistoryExport(); e != nil {
+		a.HistoryExport = &plugin.HistoryExportAnswer{Sent: int(e.GetSent()), Error: e.GetError()}
+	}
+	js, err := pluginjson.DecodeObject("result_json", resp.GetResultJson())
+	if err != nil {
+		return plugin.Answer{}, fmt.Errorf("plugin %s: %w", c.pluginID, err)
+	}
+	a.JSON = js
+	legacy := resp.Result //nolint:staticcheck // api_version 1 answers
+	if legacy == nil {
+		return a, nil
+	}
+	c.usage.MarkDeprecated(c.pluginID)
+	if paths := pluginjson.KindlessPaths(legacy); len(paths) > 0 {
+		slog.WarnContext(ctx, "plugin answer carries a Struct value with no kind set, read as null",
+			slog.String("plugin", c.pluginID), slog.String("field", "result"), slog.Any("paths", paths))
+	}
+	if a.JSON == nil {
+		a.JSON = legacy.AsMap()
+		a.LegacyStruct = true
+	}
+	return a, nil
+}
+
+func (c *ipcClient) setAPIVersion(v string) { c.apiVersion.Store(v) }
+
+func (c *ipcClient) getAPIVersion() string {
+	v, _ := c.apiVersion.Load().(string)
+	return v
+}
+
+// GetCapabilities asks the plugin for the API version it speaks. A plugin
+// that does not serve the RPC is on version 1.
+func (c *ipcClient) GetCapabilities(ctx context.Context) (string, error) {
+	callCtx, cancel := context.WithTimeout(ctx, ipcCallTimeout)
+	defer cancel()
+	resp, err := c.plugin.GetCapabilities(callCtx, &pluginv1.GetCapabilitiesRequest{})
+	if status.Code(err) == codes.Unimplemented {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(resp.GetApiVersion()), nil
 }
 
 func (c *ipcClient) HealthCheck(ctx context.Context) (bool, error) {

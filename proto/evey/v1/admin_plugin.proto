@@ -398,6 +398,12 @@ message Plugin {
   bool auto_update = 23;
   // update_state is the last look at update_source; unset before the first.
   PluginUpdateState update_state = 24;
+  // api_version is the plugin API version the running plugin declared ("1",
+  // "2"); empty before it first answered. deprecated_api: it still uses the
+  // google.protobuf.Struct fields (api_version "1", or a Struct seen in one
+  // of its answers), which a later Evey version stops accepting.
+  string api_version = 25;
+  bool deprecated_api = 26;
 }
 
 // PluginUpdateState is the last look at a followed repository.
@@ -816,6 +822,30 @@ message HistoryImportPreviewUser {
   bool items_truncated = 19;
   repeated HistoryImportUnmatched unmatched_items = 20; // capped
   bool unmatched_truncated = 21;
+  // How the matched records were found: by their file, by their ids, by
+  // title and year. divergent_ids: records matched by file whose ids name
+  // something else than the Evey item; for information, Evey's
+  // identification wins and is never changed.
+  int32 matched_by_file = 22;
+  int32 matched_by_ids = 23;
+  int32 matched_by_title = 24;
+  int32 divergent_ids = 25;
+  repeated HistoryImportDivergentItem divergent_items = 26; // capped
+  bool divergent_truncated = 27;
+}
+
+// HistoryImportDivergentItem is a record matched by its file whose ids
+// disagree with those of the Evey item.
+message HistoryImportDivergentItem {
+  string media_item_id = 1;
+  string kind = 2;                   // "movie" or "episode"
+  string title = 3;                  // the Evey item
+  string series_title = 4;
+  int32 season = 5;
+  int32 episode = 6;
+  string source_title = 7;           // what the source server calls it
+  map<string, string> source_ids = 8;
+  map<string, string> evey_ids = 9;
 }
 
 message HistoryImportPreview {

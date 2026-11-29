@@ -163,6 +163,8 @@ plugin:
     injectName: "Header or parameter name"
     injectPreset: "Server type"
     presetJellyfin: "Jellyfin (Authorization header)"
+    presetJellyfinQuery: "Jellyfin (ApiKey query parameter, fallback)"
+    presetJellyfinQueryHint: "Only when the Authorization header does not reach Jellyfin, for example behind a reverse proxy that drops it. The key then travels in the address of every request, where proxies and logs can see it."
     presetPlex: "Plex (X-Plex-Token)"
     presetCustom: "Custom"
     injectTemplate: "Value sent"
@@ -243,6 +245,10 @@ plugin:
     countPositionsNew: "New positions"
     countPositionsReplaced: "Positions replaced"
     countPositionsKept: "Positions kept"
+    matchMethods: "Matched by file: {{file}}, by ids: {{ids}}, by title and year: {{title}}"
+    divergentList: "Ids that disagree with Evey ({{shown}} of {{total}})"
+    divergentHelp: "The file is the same, so the history goes to the Evey item; Evey keeps its own identification."
+    divergentSource: "source: {{title}} ({{ids}}), Evey: {{evey}}"
     countPlayCounts: "Play counts raised"
     itemsList: "Changes ({{shown}} of {{total}} listed)"
     truncated: "Only the first changes are listed."
@@ -318,6 +324,8 @@ plugin:
   configSaveFailed: Failed to save config
   subprocess: Subprocess
   sandboxed: Sandboxed
+  deprecatedApi: "Deprecated API"
+  deprecatedApiHint: "This plugin uses plugin API version {{version}} (google.protobuf.Struct fields). Evey {{retiredIn}} and later refuse to start it: update the plugin, or ask its author for a version on API 2."
   hash: "Hash"
   hashCopied: "Hash copied"
   sandboxedFront: Sandboxed front module

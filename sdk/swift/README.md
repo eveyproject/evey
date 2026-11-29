@@ -8,6 +8,41 @@ Add `grpc-swift` to your `Package.swift` and use `protoc-gen-swift` + `protoc-ge
 
 The compiled binary is self-contained.
 
+## Plugin API version 2
+
+Declare `apiVersion = "2"` in `getCapabilities`. The API then uses only
+strings, `int32`, `double`, booleans, messages, lists and string maps: an
+event's payload arrives as a JSON object in `payloadJson` and its date as an
+RFC 3339 string in `occurredAt`; an answer goes in its typed field
+(`metadata`, `historyUsers`, `historyExport`) or, for an event without one,
+as a JSON object in `resultJson`. Never use the `Google_Protobuf_Struct`
+fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
+0.2.0 refuses to start a plugin that does not declare version 2.
+
+```swift
+import Foundation
+
+func getCapabilities(request: Plugin_V1_GetCapabilitiesRequest,
+                     context: GRPCAsyncServerCallContext) async throws -> Plugin_V1_GetCapabilitiesResponse {
+    .with {
+        $0.apiVersion = "2"
+        $0.capabilities = [.with { $0.name = "metadata.provider" }]
+    }
+}
+
+func onEvent(request: Plugin_V1_EventNotification,
+             context: GRPCAsyncServerCallContext) async throws -> Plugin_V1_EventResponse {
+    guard request.eventType == "metadata.request" else { return .with { $0.handled = false } }
+    let data = Data((request.payloadJson.isEmpty ? "{}" : request.payloadJson).utf8)
+    let item = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+    print("asked at \(request.occurredAt) for \(item["title"] ?? "")")
+    return .with {
+        $0.handled = true
+        $0.metadata.texts = [.with { $0.locale = "fr"; $0.overview = "..." }]
+    }
+}
+```
+
 ## A server of the administrator's network
 
 With the `network.lan` permission, `fetchLan` reaches the one server the
@@ -38,44 +73,52 @@ do {
 
 With the `history.import` permission, the server sends two events to
 `onEvent` while the administrator runs an import: `history.users` (answer the
-source server's users) and `history.export` (send one user's history with
-`importWatchHistory`, at most 500 records per call, then answer). Calls made
-outside a running import are refused with `failedPrecondition`.
+source server's users in `historyUsers`) and `history.export` (send one
+user's history with `importWatchHistory`, at most 500 records per call, then
+answer in `historyExport`). Calls made outside a running import are refused
+with `failedPrecondition`.
 
 ```swift
-import SwiftProtobuf
-
 final class Plugin: Plugin_V1_PluginServiceAsyncProvider {
     func onEvent(request: Plugin_V1_EventNotification,
                  context: GRPCAsyncServerCallContext) async throws -> Plugin_V1_EventResponse {
-        var result = Google_Protobuf_Struct()
         switch request.eventType {
         case "history.users":
-            let user = Google_Protobuf_Struct(fields: ["id": .init(stringValue: "a1b2"), "name": .init(stringValue: "alice")])
-            result.fields["users"] = .init(listValue: .init(values: [.init(structValue: user)]))
+            return .with { // users read from the source server
+                $0.handled = true
+                $0.historyUsers.users = [.with { $0.id = "a1b2"; $0.name = "alice" }]
+            }
         case "history.export":
-            let userId = request.payload.fields["source_user_id"]?.stringValue ?? ""
+            let data = Data((request.payloadJson.isEmpty ? "{}" : request.payloadJson).utf8)
+            let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
             let rec = Plugin_V1_WatchRecord.with {
-                $0.sourceUserID = userId
+                $0.sourceUserID = payload["source_user_id"] as? String ?? ""
                 $0.kind = "movie"
                 $0.ids = ["tmdb": "603", "imdb": "tt0133093"]
                 $0.title = "The Matrix"
                 $0.year = 1999
                 $0.played = true
                 $0.playCount = 2
-                $0.lastPlayedAt = Google_Protobuf_Timestamp(seconds: 1_700_000_000)
+                $0.lastPlayedAt = "2023-11-14T22:13:20Z" // RFC 3339; "" when unknown
+                $0.files = [.with {
+                    $0.path = "/media/movies/The Matrix (1999)/The Matrix.mkv"
+                    $0.libraryRelativePath = "The Matrix (1999)/The Matrix.mkv"
+                    $0.sizeBytes = 8_589_934_592
+                }]
             }
             do {
                 _ = try await host.importWatchHistory(.with { $0.records = [rec] })
-                result.fields["sent"] = .init(numberValue: 1)
+                return .with { $0.handled = true; $0.historyExport.sent = 1 }
             } catch let status as GRPCStatus {
-                result.fields["sent"] = .init(numberValue: 0)
-                result.fields["error"] = .init(stringValue: status.message ?? "\(status.code)")
+                return .with {
+                    $0.handled = true
+                    $0.historyExport.sent = 0
+                    $0.historyExport.error = status.message ?? "\(status.code)"
+                }
             }
         default:
             return .with { $0.handled = false }
         }
-        return .with { $0.handled = true; $0.result = result }
     }
     // initialize, shutdown, healthCheck, getCapabilities...
 }

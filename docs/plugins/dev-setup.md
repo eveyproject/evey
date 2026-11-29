@@ -192,6 +192,21 @@ when the server starts it. We copy it, change one thing, and install it.
     },
     ```
 
+    `GetCapabilities` is where the plugin says which version of the plugin
+    API it speaks; the server asks it first, before `Initialize`. Answer
+    version `"2"`: event payloads then arrive as a JSON object in
+    `payload_json`, dates as RFC 3339 strings, and answers go in typed
+    fields or in `result_json`, never in a `google.protobuf.Struct`. A
+    plugin on version 1 carries a **Deprecated API** badge on its card, and
+    Evey 0.2.0 refuses to start it
+    ([API version and types](api-reference.md#api-version-and-types)).
+
+    ```js title="main.js (excerpt)"
+    GetCapabilities(_call, callback) {
+      callback(null, { api_version: "2", capabilities: [] });
+    },
+    ```
+
 4. **Zip it.** The manifest must sit at the root of the archive, not in a
    sub-directory:
 

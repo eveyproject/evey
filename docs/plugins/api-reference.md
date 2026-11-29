@@ -88,6 +88,58 @@ to 600 per minute per plugin. `proto/plugin/v1/plugin_api.proto` is the
 contract; stubs for the bundled languages are copied next to the entrypoint
 when the plugin starts ([prerequisites](dev-setup.md#1-prerequisites)).
 
+### API version and types
+
+The plugin API uses only types every language reads the same way: `string`,
+`int32`, `double`, `bool`, messages, `repeated` and `map<string, string>`.
+It has no `google.protobuf.Struct`, `Value`, `Any` or `Timestamp`, and no
+64-bit integer. Ids are strings, dates are RFC 3339 strings in UTC, and a
+free payload is a JSON object carried in a string field whose name ends in
+`_json`.
+
+A plugin declares the version it speaks in `GetCapabilities`, which the
+server calls when the plugin starts, before `Initialize`: answer
+`api_version: "2"`. Version 2 reads and writes only the fields that are not
+marked deprecated in the proto:
+
+| Version 1 (deprecated) | Version 2 |
+|---|---|
+| `EventNotification.payload` (Struct) | `payload_json`, a JSON object (`{}` when empty) |
+| `EventNotification.timestamp` (Timestamp) | `occurred_at`, RFC 3339 |
+| `EventResponse.result` (Struct) | the typed answer of the event (`metadata`, `history_users`, `history_export`), else `result_json` |
+| `EmitEventRequest.payload` (Struct) | `payload_json` |
+| `MediaItem.extra_fields` (Struct) | `extra_fields_json` |
+| `MediaStream.bitrate` (int64) | `bitrate_bps` (int32, bits per second) |
+
+Three fields of `WatchRecord` changed type in place, with no old form kept:
+`last_played_at` is an RFC 3339 string (empty when unknown), and
+`position_ms` and `duration_ms` are `int32`.
+
+**What the server reads.** For an answer, the typed field that matches the
+event it asked comes first, then `result_json`, then the deprecated `result`.
+`result_json` and `payload_json` must hold a JSON object (spaces around it
+are fine; an empty string counts as absent). Anything else is refused,
+never guessed at: an answer whose `result_json` is not an object fails that
+request with an error naming the plugin and the field, and an `EmitEvent`
+whose `payload_json` is not one answers `INVALID_ARGUMENT`. Both are bounded
+to 1 MiB.
+
+**What the server sends.** A plugin that declared `"2"` receives
+`payload_json` and `occurred_at` only. A plugin on version 1, or one that
+declared nothing, receives both forms (the Struct `payload` and `timestamp`,
+and `payload_json` and `occurred_at`), so it can move field by field.
+
+**Deprecation.** A plugin that declares version 1 or no version, or that
+fills a Struct field in an answer or an `EmitEvent`, is shown with a
+**Deprecated API** badge on its card in **Admin > Plugins**; the badge's
+tooltip names its version and the release that retires it. A Struct value
+with no kind set (an empty `Value`, which some libraries write for a null)
+is logged as a warning with the plugin and the field path. Version 1 keeps
+working until Evey 0.2.0. From 0.2.0 on, a plugin that does not declare
+`"2"` is refused at start, with the status *This plugin uses plugin API
+version 1, which Evey 0.2.0 and later no longer accept: update the plugin.*,
+and the deprecated field numbers become `reserved` in the proto.
+
 ### PluginService: what the server calls
 
 | Method | When |
@@ -95,8 +147,8 @@ when the plugin starts ([prerequisites](dev-setup.md#1-prerequisites)).
 | `Initialize(plugin_id, config, host_version)` | Once the process has bound its socket. `config` carries the values of `config_schema` the administrator set. Answer `success: false` with an `error` to refuse to start. |
 | `HealthCheck()` | Periodically, to tell a live process from a hung one. Answer `healthy: true` while you can serve. |
 | `Shutdown(reason)` | When the plugin is disabled, updated, uninstalled or the server stops. Exit soon after answering. |
-| `OnEvent(event_type, payload, source)` | `metadata.request`, to a plugin with the `metadata.provider` capability ([metadata requests](#metadata-requests) below); `history.users` and `history.export`, to a plugin with the `history.import` permission while the administrator prepares or runs an import ([watch history import](#watch-history-import) below). Answer `handled: false` to any other event. |
-| `GetCapabilities()` | Defined in the contract; the server does not call it today. |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, to a plugin with the `metadata.provider` capability ([metadata requests](#metadata-requests) below); `history.users` and `history.export`, to a plugin with the `history.import` permission while the administrator prepares or runs an import ([watch history import](#watch-history-import) below). Answer `handled: false` to any other event. |
+| `GetCapabilities()` | When the plugin starts, before `Initialize`. Answer `api_version: "2"` ([API version and types](#api-version-and-types)); a plugin that does not serve it counts as version 1. |
 
 ### HostService: what the plugin can call
 
@@ -110,7 +162,7 @@ does not mislead you.
 | `Log(level, message, fields)` | none | Written to the plugin's log, shown under **Logs** on its card. |
 | `GetConfig(key)` / `SetConfig(key, value)` | none | The plugin's configuration: the values from the **Config** panel, plus keys the plugin writes itself. At most 256 keys, keys of 256 bytes, values of 16 KiB. |
 | `GetData`, `SetData`, `DeleteData`, `ListDataKeys` | none | The [data store](#data-store) below. |
-| `EmitEvent(event_type, payload)` | none | Published on the server's event bus as `plugin.event.<event_type>`, where webhooks can subscribe to it. |
+| `EmitEvent(event_type, payload_json)` | none | Published on the server's event bus as `plugin.event.<event_type>`, where webhooks can subscribe to it. `payload_json` is a JSON object; anything else answers `INVALID_ARGUMENT`. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` or `media.read` | The full media record, including `file_path`, `provider_ids` and `genres`. |
 | `Fetch(url, method, headers)` | `network` | The only way out of the sandbox: `http` or `https`, `GET` or `HEAD`, a host of `external_fetch`, private addresses refused after resolution and through redirects. The body is capped at 8 MiB (`truncated` says so) and the whole request at 20 seconds. The server attaches no credential of its own. |
 | `FetchLan(path, method, headers)` | `network.lan` | The one server of the administrator's network the administrator granted to this plugin. The plugin gives a path with its query (`/Users?limit=50`); the server builds the URL from the grant and adds the API key, which the plugin never sees. `GET` or `HEAD`; a 3xx is returned as it is, never followed. The same limits as `Fetch`. Without a grant the call answers `FAILED_PRECONDITION` ([LAN destination rules](security-model.md#lan-destination-rules)). |
@@ -125,7 +177,7 @@ does not mislead you.
 Each time the server matches or refreshes a movie or a series from TMDB, it
 sends every enabled `metadata.provider` plugin an `OnEvent` with
 `event_type` `metadata.request`, one plugin after the other, and waits up to
-15 seconds for each. The payload:
+15 seconds for each. `payload_json` holds:
 
 | Field | Content |
 |---|---|
@@ -137,23 +189,21 @@ sends every enabled `metadata.provider` plugin an `OnEvent` with
 | `language` | The language of TMDB's text, for example `fr`. |
 | `locales` | Every language the server shows. |
 
-Answer `handled: true` with a `result` of:
+Answer `handled: true` with `metadata`, a `MetadataResult` whose `texts`
+hold one `MetadataText` per language:
 
-```json
-{
-  "locale": "fr",
-  "title": "...",
-  "overview": "...",
-  "tagline": "...",
-  "translations": {
-    "de": { "overview": "..." }
-  }
-}
+```js
+{ handled: true, metadata: { texts: [
+  { locale: "fr", title: "...", overview: "...", tagline: "..." },
+  { locale: "de", overview: "..." },
+] } }
 ```
 
-The top-level fields are in `locale`, or in the request's `language` when
-`locale` is absent; `translations` adds other languages. Leave out a field you
-do not cover. Language tags are cut to their language (`fr-FR` reads `fr`),
+A text without `locale` is in the request's `language`. Leave a field empty
+when you do not cover it. A plugin without the typed field can still answer
+the same thing as a JSON object in `result_json`: `{"locale": "fr", "title":
+"...", "overview": "...", "tagline": "...", "translations": {"de":
+{"overview": "..."}}}`. Language tags are cut to their language (`fr-FR` reads `fr`),
 and a field over 8 KiB is ignored. An answer replaces everything you gave for
 the item before; `handled: false`, or an answer with no text, says you do not
 know the item and clears what you gave for it. An error or a timeout keeps what you gave.
@@ -177,10 +227,10 @@ The plugin only takes part in the simulation; the apply writes what the
 simulation showed, without asking the plugin again.
 The plugin receives two `OnEvent`:
 
-| Event | Payload | Answer (`handled: true`, `result`) |
+| Event | `payload_json` | Answer (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `{"users": [{"id": "...", "name": "..."}]}`, the users of the source server, within 60 seconds. On failure, `{"error": "..."}` with a sentence the administrator reads. |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Sent once per mapped source user, one after the other; the server waits up to 30 minutes for each answer. Read that user's history from the source, page by page, and call `ImportWatchHistory` for each batch; then answer `{"sent": <n>}`, or `{"sent": <n>, "error": "..."}` when the export stopped early. |
+| `history.users` | `{}` | `history_users`: `users`, a list of `{id, name}`, the users of the source server, within 60 seconds. On failure, `error` with a sentence the administrator reads. |
+| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Sent once per mapped source user, one after the other; the server waits up to 30 minutes for each answer. Read that user's history from the source, page by page, and call `ImportWatchHistory` for each batch; then answer `history_export` with `sent`, the number of records handed over, and `error` when the export stopped early. |
 
 `ImportWatchHistory` is accepted only between the start of a simulation and
 its end, which is the time the server waits on the `history.export` answers.
@@ -213,22 +263,29 @@ One record is what one source user did with one movie or one episode.
 | `season`, `episode` | Episode only. Season `0` is the specials. |
 | `episode_end` | Episode only: the last episode of a file that holds several (`episode` 1, `episode_end` 2); `0` otherwise. A range is cut to 10 episodes. |
 | `played` | The source counts it as watched. |
-| `position_ms`, `duration_ms` | The resume position and the duration; `0` when there is none or it is unknown. |
+| `position_ms`, `duration_ms` | The resume position and the duration, `int32` milliseconds (about 24 days at most); `0` when there is none or it is unknown. |
 | `play_count` | How many times it was watched. |
-| `last_played_at` | When it was last watched. Leave it unset when the source does not know: never put the time of the export there. |
+| `last_played_at` | When it was last watched, RFC 3339 (`2023-11-14T22:13:20Z`). Leave it empty when the source does not know: never put the time of the export there. |
 | `source_item_id` | The item's id on the source, for the report. |
+| `files` | The item's files as the source sees them, one `SourceFile` per version: `path` (absolute, on the source), `library_relative_path` (relative to the root of its source library, `/` separated; empty when unknown) and `size_bytes` (a `double`, exact up to 2^53; `0` when unknown). |
 
 Leave out an id the source does not really have (`0`, `none`, an empty
 string), and write an IMDb id in its `tt...` form.
 
 What the server does with a record:
 
-- **Finding the media.** A movie is looked up by its ids, then by its title
-  (or original title) and year; a movie without a year is found by its ids
-  only. An episode is looked up through its show (by
-  `show_ids`, then by the show's title and year), then by its season and
-  number, and last by its own `ids`. Every copy of the media found is
-  written, in every library.
+- **Finding the media.** The file comes first: a `library_relative_path`
+  equal to the path of an Evey file relative to its library root (exact
+  first, then ignoring case when only one file matches), else the same file
+  name with the same size. A file found this way decides the item, even
+  when the record's ids point elsewhere; the preview counts such divergent
+  ids for information, and an episode found by its file needs no season or
+  number. Without a file match, a movie is looked up by its ids, then by its
+  title (or original title) and year; a movie without a year is found by its
+  ids only. An episode is looked up through its show (by `show_ids`, then by
+  the show's title and year), then by its season and number, and last by
+  its own `ids`. Every copy of the media found is written, in every library.
+  The import never changes Evey's metadata or identification.
 - **Keeping what counts.** A record not played and less than a minute in is
   ignored. A position at 90% or more of a known duration counts as played. A
   played record marks the item watched, with a play count of at least one,
@@ -544,6 +601,8 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent, Ask ; runner_control.go - SendEvent (no caller), Ask
+api version: internal/adapters/driven/pluginrunner/pluginjson/pluginjson.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go - APIVersionCurrent, StructAPIRetiredIn ; internal/adapters/driven/pluginrunner/api_version.go - negotiateAPIVersion, StructAPIRefusal ; ipc_client.go - GetCapabilities ; internal/adapters/driving/grpcapi/admin_plugin.go - PluginAPIUsage ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+import matching: internal/app/historyimport
 metadata requests: internal/app/plugin/metadata_source.go - MetadataRequestEvent, metadataAskTimeout, metadataRequestPayload, parseMetadataAnswer, maxAnswerField, normalizeLocale ; internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/plugin/metadata_source_test.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
 host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout

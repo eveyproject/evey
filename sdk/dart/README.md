@@ -10,6 +10,39 @@ protoc --dart_out=grpc:lib/src/generated plugin_api.proto
 
 Requires `protoc-gen-dart` (`dart pub global activate protoc_plugin`).
 
+## Plugin API version 2
+
+Declare `apiVersion: '2'` in `getCapabilities`. The API then uses only
+strings, `int32`, `double`, booleans, messages, lists and string maps: an
+event's payload arrives as a JSON object in `payloadJson` and its date as an
+RFC 3339 string in `occurredAt`; an answer goes in its typed field
+(`metadata`, `historyUsers`, `historyExport`) or, for an event without one,
+as a JSON object in `resultJson`. Never use the `google.protobuf.Struct`
+fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
+0.2.0 refuses to start a plugin that does not declare version 2.
+
+```dart
+import 'dart:convert';
+
+class Plugin extends PluginServiceBase {
+  @override
+  Future<GetCapabilitiesResponse> getCapabilities(ServiceCall call, GetCapabilitiesRequest req) async =>
+      GetCapabilitiesResponse(apiVersion: '2', capabilities: [PluginCapability(name: 'metadata.provider')]);
+
+  @override
+  Future<EventResponse> onEvent(ServiceCall call, EventNotification req) async {
+    if (req.eventType != 'metadata.request') return EventResponse(handled: false);
+    final item = jsonDecode(req.payloadJson.isEmpty ? '{}' : req.payloadJson) as Map<String, dynamic>;
+    print('asked at ${req.occurredAt} for ${item['title']}');
+    return EventResponse(
+      handled: true,
+      metadata: MetadataResult(texts: [MetadataText(locale: 'fr', overview: '...')]),
+    );
+  }
+  // initialize, shutdown, healthCheck...
+}
+```
+
 ## A server of the administrator's network
 
 With the `network.lan` permission, `fetchLan` reaches the one server the
@@ -41,37 +74,42 @@ try {
 
 With the `history.import` permission, the server sends two events to
 `onEvent` while the administrator runs an import: `history.users` (answer the
-source server's users) and `history.export` (send one user's history with
-`importWatchHistory`, at most 500 records per call, then answer). Calls made
-outside a running import are refused with `FAILED_PRECONDITION`.
+source server's users in `historyUsers`) and `history.export` (send one
+user's history with `importWatchHistory`, at most 500 records per call, then
+answer in `historyExport`). Calls made outside a running import are refused
+with `FAILED_PRECONDITION`.
 
 ```dart
-class Plugin extends PluginServiceBase {
+class HistoryPlugin extends PluginServiceBase {
   @override
   Future<EventResponse> onEvent(ServiceCall call, EventNotification req) async {
-    final Map<String, Object> result;
     switch (req.eventType) {
       case 'history.users':
-        result = {'users': [{'id': 'a1b2', 'name': 'alice'}]}; // read from the source server
+        return EventResponse(
+          handled: true, // users read from the source server
+          historyUsers: HistoryUsersResult(users: [HistoryUser(id: 'a1b2', name: 'alice')]),
+        );
       case 'history.export':
-        final userId = req.payload.fields['source_user_id']!.stringValue;
+        final payload = jsonDecode(req.payloadJson.isEmpty ? '{}' : req.payloadJson) as Map<String, dynamic>;
         final rec = WatchRecord(
-          sourceUserId: userId, kind: 'movie',
+          sourceUserId: payload['source_user_id'] as String? ?? '', kind: 'movie',
           title: 'The Matrix', year: 1999, played: true, playCount: 2,
+          lastPlayedAt: '2023-11-14T22:13:20Z', // RFC 3339; '' when unknown
+          files: [SourceFile(
+            path: '/media/movies/The Matrix (1999)/The Matrix.mkv',
+            libraryRelativePath: 'The Matrix (1999)/The Matrix.mkv',
+            sizeBytes: 8589934592,
+          )],
         )..ids.addAll({'tmdb': '603', 'imdb': 'tt0133093'});
-        rec.ensureLastPlayedAt().mergeFromProto3Json('2023-11-14T22:13:20Z');
         try {
           await host.importWatchHistory(ImportWatchHistoryRequest()..records.add(rec));
-          result = {'sent': 1};
+          return EventResponse(handled: true, historyExport: HistoryExportResult(sent: 1));
         } on GrpcError catch (e) {
-          result = {'sent': 0, 'error': e.message ?? e.codeName};
+          return EventResponse(handled: true, historyExport: HistoryExportResult(sent: 0, error: e.message ?? e.codeName));
         }
       default:
         return EventResponse(handled: false);
     }
-    final res = EventResponse(handled: true);
-    res.ensureResult().mergeFromProto3Json(result);
-    return res;
   }
   // initialize, shutdown, healthCheck, getCapabilities...
 }

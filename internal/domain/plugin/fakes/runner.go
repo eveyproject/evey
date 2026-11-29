@@ -16,7 +16,7 @@ type FakePluginRunner struct {
 	StopErr error
 	KillErr error
 	// AskFunc answers Ask; nil declines every event.
-	AskFunc func(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (map[string]any, bool, error)
+	AskFunc func(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (plugin.Answer, error)
 }
 
 func NewFakePluginRunner() *FakePluginRunner {
@@ -71,9 +71,9 @@ func (r *FakePluginRunner) SendEvent(_ context.Context, _ string, _ any) error {
 }
 
 // Ask answers with AskFunc when set, else declines.
-func (r *FakePluginRunner) Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (map[string]any, bool, error) {
+func (r *FakePluginRunner) Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (plugin.Answer, error) {
 	if r.AskFunc != nil {
 		return r.AskFunc(ctx, pluginID, eventType, payload, timeout)
 	}
-	return nil, false, nil
+	return plugin.Answer{}, nil
 }

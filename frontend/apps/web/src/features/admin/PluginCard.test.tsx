@@ -60,6 +60,35 @@ describe("PluginCard", () => {
     expect(screen.getByText("v1.0.0 - go")).toBeInTheDocument();
   });
 
+  it("shows the Deprecated API badge with the version and the retirement release in its tooltip", () => {
+    render(
+      <PluginCard
+        plugin={{ ...basePlugin, apiVersion: "1", deprecatedApi: true } as never}
+        onEnable={vi.fn()}
+        onDisable={vi.fn()}
+        onUninstall={vi.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    const badge = screen.getByTestId("plugin-deprecated-api");
+    expect(badge).toHaveTextContent("Deprecated API");
+    expect(badge.getAttribute("title")).toContain("plugin API version 1");
+    expect(badge.getAttribute("title")).toContain("Evey 0.2.0 and later");
+  });
+
+  it("shows no Deprecated API badge for a plugin on API 2", () => {
+    render(
+      <PluginCard
+        plugin={{ ...basePlugin, apiVersion: "2", deprecatedApi: false } as never}
+        onEnable={vi.fn()}
+        onDisable={vi.fn()}
+        onUninstall={vi.fn()}
+      />,
+      { wrapper: Wrapper },
+    );
+    expect(screen.queryByTestId("plugin-deprecated-api")).toBeNull();
+  });
+
   it("renders description when present", () => {
     render(
       <PluginCard

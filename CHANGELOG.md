@@ -28,8 +28,9 @@ line - earlier history lives in git.
   positions (and how many Evey positions a more recent one replaces), the
   media not found and the skipped users, may leave a user out, then applies
   exactly what was shown. A preview expires after an hour, or as soon as a
-  watch state it covers changes in Evey. Media are found by their ids, then
-  by title and year. Running it again changes nothing already imported, and
+  watch state it covers changes in Evey. Media are found by their file
+  first (its path within the library, or its name and size), then by their
+  ids, then by title and year; Evey's own identification is never changed. Running it again changes nothing already imported, and
   an import never unmarks an item. The import plugins for Jellyfin and Plex
   are published on their own.
 - Security: the secrets the server stores in its database (metadata provider
@@ -53,6 +54,27 @@ line - earlier history lives in git.
   (https TMDB and IMDb only, on a click, web only) in a new tab.
 
 ### Changed
+- Plugins: plugin API version 2 uses only types every language reads the
+  same way: strings, `int32`, `double`, booleans, messages, lists and string
+  maps. An event's payload arrives as a JSON object in `payload_json` and its
+  date as an RFC 3339 string in `occurred_at`; a plugin answers in a typed
+  field (`metadata` for `metadata.request`, `history_users` and
+  `history_export` for the history import) or, for another event, with a JSON
+  object in `result_json`, and `EmitEvent` takes `payload_json`. A
+  `result_json` or `payload_json` that is not a JSON object is refused with
+  an error naming the field. A media stream carries `bitrate_bps` (`int32`);
+  a watch record carries its date as an RFC 3339 string, its position and
+  duration as `int32`, and its files. A plugin declares `api_version` `"2"`
+  in `GetCapabilities`, which the server now calls at start.
+- Plugins: the `google.protobuf.Struct` fields (`payload`, `timestamp`,
+  `result`, `extra_fields`) are deprecated. A plugin on version 1 still gets
+  them beside the new fields, and its card shows a **Deprecated API** badge;
+  Evey 0.2.0 refuses to start a plugin that does not declare version 2, and
+  their field numbers become reserved.
+- Plugins: the network destination of a plugin offers the explicit server
+  type *Jellyfin (ApiKey query parameter, fallback)*, for a Jellyfin behind
+  a proxy that drops the Authorization header. Evey never switches to it on
+  its own.
 - Plugins: `Fetch` drops the forwarding headers a plugin sets
   (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` and the header the
   server reads the client's address from), as `FetchLan` does.

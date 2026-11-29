@@ -1,5 +1,5 @@
 ---
-source_sha: 264a9c1f1de7bb4aa70f3bac7cdadabaf838d3ccd14e3c5f083296e142c0e6ed
+source_sha: 60e0bf423f02085ffa0a62f0644a82f3a0ae68c98dd5281c53597da48eac86ce
 reviewed: true
 ---
 # Écrire un plugin { #writing-a-plugin }
@@ -176,6 +176,22 @@ et l'installons.
     Initialize(call, callback) {
       hostLog("LOG_LEVEL_INFO", `bonjour de ${process.env.EVEY_PLUGIN_ID}`);
       callback(null, { success: true });
+    },
+    ```
+
+    `GetCapabilities` est l'endroit où le plugin dit quelle version de l'API
+    des plugins il parle ; le serveur le lui demande en premier, avant
+    `Initialize`. Répondez la version `"2"` : le contenu des événements
+    arrive alors en objet JSON dans `payload_json`, les dates en chaînes
+    RFC 3339, et les réponses vont dans des champs typés ou dans
+    `result_json`, jamais dans un `google.protobuf.Struct`. Un plugin en
+    version 1 porte un badge **API obsolète** sur sa carte, et Evey 0.2.0
+    refuse de le démarrer
+    ([version de l'API et types](api-reference.md#api-version-and-types)).
+
+    ```js title="main.js (extrait)"
+    GetCapabilities(_call, callback) {
+      callback(null, { api_version: "2", capabilities: [] });
     },
     ```
 

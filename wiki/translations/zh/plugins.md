@@ -1,5 +1,5 @@
 ---
-source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
+source_sha: 543c585d93c150f79a1cf24e6e8fabc2172dd19ac6ffb3d05075eb13a2e551fb
 reviewed: true
 ---
 # 插件 { #plugins }
@@ -116,7 +116,7 @@ release 在任一方都没有变化之前不会被重新下载。Evey 不使用�
 
 ## 管理已安装的插件 { #manage-the-installed-plugins }
 
-每张卡片都显示插件的状态（**已启用**或**已禁用**），并提供：
+每张卡片都显示插件的状态（**已启用**或**已禁用**），并提供下列操作。**已弃用的 API** 徽章标记按插件 API 第一版编写的插件：它目前可以工作，Evey 0.2.0 将拒绝启动它，徽章的提示也会这样说明。请更新插件，或请作者提供基于当前 API 的版本。
 
 | 操作 | 作用 |
 | --- | --- |
@@ -188,6 +188,7 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
     | 服务器类型 | 发送形式 | 密钥 |
     | --- | --- | --- |
     | Jellyfin（Authorization 请求头） | 请求头 `Authorization: MediaBrowser Token="<密钥>"` | 在 Jellyfin 的 **Dashboard > API Keys** 中创建的 API 密钥。 |
+    | Jellyfin（ApiKey 查询参数，备用方案） | 查询参数 `ApiKey` | 同一个 Jellyfin API 密钥。仅当请求头到不了 Jellyfin 时使用（见下文）。 |
     | Plex（X-Plex-Token） | 查询参数 `X-Plex-Token` | 服务器所有者的令牌。 |
 
     密钥保存在 Evey 服务器上，不会再显示，也只会发送给那台服务器。**更改**用于修改授权；
@@ -216,8 +217,9 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
 再次运行是安全的：导入永远不会取消标记已看过的内容，永远不会降低播放次数，也永远不会替换更近的日期，
 所以第二次运行不会改动第一次已经做过的任何事，只会补上此后看过的内容。
 
-**如何找到媒体。** 先按源服务器所知道的 ID（TMDB、IMDb、TVDB），再按标题和年份（源服务器不知道年份的电影只按 ID 查找）。
-单集先通过它的剧集找到，再按季和集号找到。同时存在于您两个媒体库中的媒体会在两个库中都被标记。
+**如何找到媒体。** 先按文件：文件在其媒体库中的路径，然后是文件名和大小。这样找到的文件起决定作用，即使源服务器的 ID 指向另一部作品，Evey 自身对该作品的匹配也永远不会被改变。
+没有文件时，按源服务器所知道的 ID（TMDB、IMDb、TVDB），再按标题和年份（源服务器不知道年份的电影只按 ID 查找）。
+单集先通过它的文件找到，否则通过它的剧集找到，再按季和集号找到。同时存在于您两个媒体库中的媒体会在两个库中都被标记。
 Evey 找不到的媒体会列在报告中，不会为它写入任何内容：请检查它在 Evey 中的匹配，然后再次运行导入。
 
 **每种来源能提供什么。**
@@ -226,7 +228,7 @@ Evey 找不到的媒体会列在报告中，不会为它写入任何内容：请
   是否看过、续播位置、播放次数和日期。对于其他账户（受管用户、在该服务器上播放过的朋友），Plex 的历史中只保留
   播放到结尾的记录：这些记录会以已看过的状态导入，带有次数和日期，但没有续播位置，而未经播放、手动标记为已看过的内容会被遗漏。
   如果 Plex 的 **Secure connections** 设置为 **Required**，请使用 `https` 地址：普通的 `http` 会被拒绝。即使服务器没有关联任何 Plex 账户，也请填写令牌：这样的服务器只对它认为是本地的网络免令牌应答，而在 Docker 中，这只是它第一个网络的子网，因此来自另一个 Docker 网络的请求会收到 *401*。
-- **Jellyfin。** 每个用户的完整状态。请使用**Jellyfin（Authorization 请求头）**服务器类型。从 Jellyfin 12 起，`X-Emby-Token` 和 `api_key` 默认会被拒绝。`ApiKey` 查询参数（**自定义**、**放在查询参数中**、`ApiKey`）也可用，但它会把密钥放进 URL，代理的日志可能会留下它：只有在请求头到不了 Jellyfin 时才使用它，例如在会删除或替换 `Authorization` 的反向代理之后。
+- **Jellyfin。** 每个用户的完整状态。请使用**Jellyfin（Authorization 请求头）**服务器类型。从 Jellyfin 12 起，`X-Emby-Token` 和 `api_key` 默认会被拒绝。**Jellyfin（ApiKey 查询参数，备用方案）**服务器类型也可用，但它会把密钥放进 URL，代理的日志可能会留下它：只有在请求头到不了 Jellyfin 时才选择它，例如在会删除或替换 `Authorization` 的反向代理之后。Evey 绝不会自行切换到它：在您更改服务器类型之前，*401* 始终是 *401*。
 
 !!! tip "Jellyfin 返回空的 503"
     当 Jellyfin 的 **LAN networks** 已填写且远程连接已关闭时，Jellyfin 会以空的 `503` 拒绝这些网络之外的任何客户端，
@@ -281,6 +283,7 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtim
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
 card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

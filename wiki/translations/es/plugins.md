@@ -1,5 +1,5 @@
 ---
-source_sha: e3153fb719fd5fff4730efb07fb8a42601e5dcb8e4dae62005db367b33cd2180
+source_sha: 543c585d93c150f79a1cf24e6e8fabc2172dd19ac6ffb3d05075eb13a2e551fb
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -156,7 +156,10 @@ hasta su siguiente ejecución.
 ## Gestionar los plugins instalados { #manage-the-installed-plugins }
 
 Cada tarjeta muestra el estado del plugin (**Activado** o **Desactivado**) y
-ofrece:
+ofrece las acciones siguientes. Una insignia **API obsoleta** marca un plugin
+escrito para la primera versión de la API de plugins: funciona hoy, Evey 0.2.0
+se negará a iniciarlo, y su descripción emergente lo dice. Actualiza el
+plugin, o pide a su autor una versión con la API actual.
 
 | Acción | Qué hace |
 | --- | --- |
@@ -272,6 +275,7 @@ pide una ruta al servidor de Evey, y Evey añade el resto.
     | Tipo de servidor | Se envía como | Clave |
     | --- | --- | --- |
     | Jellyfin (cabecera Authorization) | la cabecera `Authorization: MediaBrowser Token="<clave>"` | Una clave de API de **Dashboard > API Keys** de Jellyfin. |
+    | Jellyfin (parámetro ApiKey en la consulta, alternativa) | el parámetro de URL `ApiKey` | La misma clave de API de Jellyfin. Solo cuando la cabecera no llega a Jellyfin (más abajo). |
     | Plex (X-Plex-Token) | el parámetro de URL `X-Plex-Token` | El token del propietario del servidor. |
 
     La clave se guarda en el servidor de Evey, no se vuelve a mostrar nunca y
@@ -331,11 +335,14 @@ elemento visto, nunca reduce un número de reproducciones y nunca sustituye una
 fecha más reciente, así que una segunda ejecución no cambia nada de lo que ya
 hizo la primera, y añade lo que se ha visto desde entonces.
 
-**Cómo se encuentran los contenidos.** Primero por sus identificadores (TMDB,
-IMDb, TVDB), tal como los conoce el servidor de origen, y después por título y
-año (una película cuyo año no conoce el origen solo se encuentra por sus
-identificadores). Un episodio se encuentra a través de su serie, y después por
-su temporada y su número. Un contenido que está en dos de tus bibliotecas se
+**Cómo se encuentran los contenidos.** Primero por su archivo: la ruta del
+archivo dentro de su biblioteca, y después su nombre y su tamaño. Un archivo
+encontrado así decide, aunque los identificadores del origen apunten a otro
+título, y la identificación del título en Evey nunca cambia. Sin archivo, por
+sus identificadores (TMDB, IMDb, TVDB), tal como los conoce el servidor de
+origen, y después por título y año (una película cuyo año no conoce el origen
+solo se encuentra por sus identificadores). Un episodio se encuentra por su
+archivo, si no a través de su serie, y después por su temporada y su número. Un contenido que está en dos de tus bibliotecas se
 marca en ambas. Un contenido que Evey no encuentra aparece en el informe y no
 se escribe nada para él: comprueba su identificación en Evey y vuelve a lanzar
 la importación.
@@ -358,11 +365,13 @@ la importación.
   una petición desde otra red de Docker recibe un *401*.
 - **Jellyfin.** El estado completo de cada usuario. Usa el tipo de servidor
   **Jellyfin (cabecera Authorization)**. `X-Emby-Token` y `api_key` se
-  rechazan por defecto a partir de Jellyfin 12. El parámetro de URL `ApiKey`
-  (**Personalizado**, **En un parámetro de URL**, `ApiKey`) también funciona,
-  pero pone la clave en la URL, donde los registros de un proxy pueden
-  guardarla: úsalo solo cuando la cabecera no llega a Jellyfin, detrás de un
-  proxy inverso que quita o reemplaza `Authorization`.
+  rechazan por defecto a partir de Jellyfin 12. El tipo de servidor
+  **Jellyfin (parámetro ApiKey en la consulta, alternativa)** también
+  funciona, pero pone la clave en la URL, donde los registros de un proxy
+  pueden guardarla: elígelo solo cuando la cabecera no llega a Jellyfin,
+  detrás de un proxy inverso que quita o reemplaza `Authorization`. Evey nunca
+  cambia a él por su cuenta: un *401* sigue siendo un *401* hasta que cambies
+  el tipo de servidor.
 
 !!! tip "Jellyfin responde con un 503 vacío"
     Cuando **LAN networks** de Jellyfin está rellenado y las conexiones
@@ -438,7 +447,8 @@ critical findings refuse, warnings: internal/app/plugin/install.go - validateSta
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ;
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go - StructAPIRetiredIn ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

@@ -1,5 +1,5 @@
 ---
-source_sha: e06b7d4fd8d9ddf812f32bae8a18f3e593877967cb8a519dacbd37ad154e7376
+source_sha: 9a8bd1569a484da118a1781a5d72b71b8c83ec9844da1131561689c02779f45c
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -82,6 +82,31 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 每个插件每分钟最多调用 600 次。约定以 `proto/plugin/v1/plugin_api.proto` 为准；插件启动时，
 自带语言的存根会被复制到入口旁边（[准备工作](dev-setup.md#1-prerequisites)）。
 
+### API 版本与类型 { #api-version-and-types }
+
+插件 API 只使用每种语言都以同样方式读取的类型：`string`、`int32`、`double`、`bool`、消息、`repeated` 和 `map<string, string>`。
+它不使用 `google.protobuf.Struct`、`Value`、`Any` 或 `Timestamp`，也不使用 64 位整数。ID 是字符串，日期是 UTC 的 RFC 3339 字符串，自由载荷是一个 JSON 对象，放在名称以 `_json` 结尾的字符串字段中。
+
+插件在 `GetCapabilities` 中声明它使用的版本；服务器在插件启动时、`Initialize` 之前调用它：请回答 `api_version: "2"`。版本 2 只读写 proto 中未标记为 deprecated 的字段：
+
+| 版本 1（已弃用） | 版本 2 |
+|---|---|
+| `EventNotification.payload`（Struct） | `payload_json`，一个 JSON 对象（为空时为 `{}`） |
+| `EventNotification.timestamp`（Timestamp） | `occurred_at`，RFC 3339 |
+| `EventResponse.result`（Struct） | 该事件的类型化回答（`metadata`、`history_users`、`history_export`），否则为 `result_json` |
+| `EmitEventRequest.payload`（Struct） | `payload_json` |
+| `MediaItem.extra_fields`（Struct） | `extra_fields_json` |
+| `MediaStream.bitrate`（int64） | `bitrate_bps`（int32，每秒比特数） |
+
+`WatchRecord` 的三个字段就地改变了类型，不保留旧形式：`last_played_at` 是 RFC 3339 字符串（未知时为空），`position_ms` 和 `duration_ms` 是 `int32`。
+
+**服务器读取什么。** 对于一个回答，先读与所询问事件对应的类型化字段，然后是 `result_json`，最后是已弃用的 `result`。
+`result_json` 和 `payload_json` 必须是一个 JSON 对象（两侧有空白没关系；空字符串视为不存在）。其他任何内容都会被拒绝，绝不猜测：`result_json` 不是对象的回答会使该请求失败，错误中写明插件和字段；`payload_json` 不是对象的 `EmitEvent` 会返回 `INVALID_ARGUMENT`。两者的上限都是 1 MiB。
+
+**服务器发送什么。** 声明了 `"2"` 的插件只收到 `payload_json` 和 `occurred_at`。版本 1 的插件，或什么都没声明的插件，会收到两种形式（Struct 的 `payload` 和 `timestamp`，以及 `payload_json` 和 `occurred_at`），以便逐个字段迁移。
+
+**弃用。** 声明版本 1 或未声明版本的插件，或在回答或 `EmitEvent` 中填写了 Struct 字段的插件，会在 **Admin > Plugins** 中它的卡片上显示 **已弃用的 API** 徽章；徽章的提示写明它的版本以及将其停用的版本。没有设置 kind 的 Struct 值（一个空的 `Value`，有些库用它表示 null）会作为警告记录，附上插件和字段路径。版本 1 在 Evey 0.2.0 之前继续可用。从 0.2.0 起，未声明 `"2"` 的插件在启动时被拒绝，状态为 *This plugin uses plugin API version 1, which Evey 0.2.0 and later no longer accept: update the plugin.*，并且已弃用的字段编号在 proto 中变为 `reserved`。
+
 ### PluginService：服务器调用什么 { #pluginservice-what-the-server-calls }
 
 | 方法 | 何时调用 |
@@ -89,8 +114,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `Initialize(plugin_id, config, host_version)` | 进程绑定好自己的套接字之后，调用一次。`config` 带着管理员设置的 `config_schema` 的值。回答 `success: false` 并附上 `error`，就表示拒绝启动。 |
 | `HealthCheck()` | 定期调用，用来区分正常运行的进程和无响应的进程。只要还能提供服务，就回答 `healthy: true`。 |
 | `Shutdown(reason)` | 插件被禁用、更新、卸载，或服务器停止时。回答之后请尽快退出。 |
-| `OnEvent(event_type, payload, source)` | `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）；`history.users` 和 `history.export`，在管理员准备或运行导入时，发给具有 `history.import` 权限的插件（见下文[观看历史导入](#watch-history-import)）。对其他任何事件都回答 `handled: false`。 |
-| `GetCapabilities()` | 约定里有定义；服务器目前不调用它。 |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）；`history.users` 和 `history.export`，在管理员准备或运行导入时，发给具有 `history.import` 权限的插件（见下文[观看历史导入](#watch-history-import)）。对其他任何事件都回答 `handled: false`。 |
+| `GetCapabilities()` | 插件启动时，在 `Initialize` 之前。请回答 `api_version: "2"`（[API 版本与类型](#api-version-and-types)）；不提供它的插件按版本 1 计。 |
 
 ### HostService：插件能调用什么 { #hostservice-what-the-plugin-can-call }
 
@@ -102,7 +127,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `Log(level, message, fields)` | 无 | 写入插件的日志，显示在插件卡片的**日志**下。 |
 | `GetConfig(key)` / `SetConfig(key, value)` | 无 | 插件的配置：**配置**面板里的值，加上插件自己写入的键。最多 256 个键，键最长 256 字节，值最大 16 KiB。 |
 | `GetData`、`SetData`、`DeleteData`、`ListDataKeys` | 无 | 下面介绍的[数据存储](#data-store)。 |
-| `EmitEvent(event_type, payload)` | 无 | 以 `plugin.event.<event_type>` 的名字发布到服务器的事件总线上，Webhook 可以订阅它。 |
+| `EmitEvent(event_type, payload_json)` | 无 | 以 `plugin.event.<event_type>` 的名字发布到服务器的事件总线上，Webhook 可以订阅它。`payload_json` 是一个 JSON 对象；其他内容会返回 `INVALID_ARGUMENT`。 |
 | `GetMediaItem(id)`、`ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` 或 `media.read` | 完整的媒体记录，包括 `file_path`、`provider_ids` 和 `genres`。 |
 | `Fetch(url, method, headers)` | `network` | 访问沙箱外部的唯一途径：`http` 或 `https`，`GET` 或 `HEAD`，目标是 `external_fetch` 里的主机；私有地址在解析后和重定向时都会被拒绝。响应体最大 8 MiB（`truncated` 会注明是否被截断），整个请求最长 20 秒。服务器不会附加自己的任何凭据。 |
 | `FetchLan(path, method, headers)` | `network.lan` | 管理员授予此插件的、管理员网络中的那一台服务器。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据授权构建 URL 并添加 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同。没有授权时调用返回 `FAILED_PRECONDITION`（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
@@ -114,7 +139,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 
 ### 元数据请求 { #metadata-requests }
 
-每当服务器从 TMDB 识别或刷新一部电影或剧集时，它会向每个已启用的 `metadata.provider` 插件逐个发送 `event_type` 为 `metadata.request` 的 `OnEvent`，每个插件最多等待 15 秒。内容如下：
+每当服务器从 TMDB 识别或刷新一部电影或剧集时，它会向每个已启用的 `metadata.provider` 插件逐个发送 `event_type` 为 `metadata.request` 的 `OnEvent`，每个插件最多等待 15 秒。`payload_json` 包含：
 
 | 字段 | 内容 |
 |---|---|
@@ -126,21 +151,16 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `language` | TMDB 文本的语言，例如 `fr`。 |
 | `locales` | 服务器显示的所有语言。 |
 
-回答 `handled: true`，并附上如下形式的 `result`：
+回答 `handled: true`，并附上 `metadata`：一个 `MetadataResult`，其 `texts` 中每种语言一个 `MetadataText`：
 
-```json
-{
-  "locale": "fr",
-  "title": "...",
-  "overview": "...",
-  "tagline": "...",
-  "translations": {
-    "de": { "overview": "..." }
-  }
-}
+```js
+{ handled: true, metadata: { texts: [
+  { locale: "fr", title: "...", overview: "...", tagline: "..." },
+  { locale: "de", overview: "..." },
+] } }
 ```
 
-顶层字段使用 `locale` 指定的语言；没有 `locale` 时使用请求中的 `language`。`translations` 用于添加其他语言。您不覆盖的字段请省略。语言标签会被截为语言部分（`fr-FR` 视为 `fr`），超过 8 KiB 的字段会被忽略。一个回答会替换您之前为该作品提供的全部内容；`handled: false` 或不含文本的回答表示您不认识该作品，并会清除您为该作品提供的内容。出错或超时则保留您之前提供的内容。
+没有 `locale` 的文本使用请求中的 `language`。您不覆盖的字段请留空。没有类型化字段的插件仍可以在 `result_json` 中以 JSON 对象给出同样的回答：`{"locale": "fr", "title": "...", "overview": "...", "tagline": "...", "translations": {"de": {"overview": "..."}}}`。语言标签会被截为语言部分（`fr-FR` 视为 `fr`），超过 8 KiB 的字段会被忽略。一个回答会替换您之前为该作品提供的全部内容；`handled: false` 或不含文本的回答表示您不认识该作品，并会清除您为该作品提供的内容。出错或超时则保留您之前提供的内容。
 
 管理员选择您的文本替换 `title`、`overview` 和 `tagline` 中的哪些字段，并可以一次性就整个媒体库向您查询（[元数据插件](../plugins.md#metadata-plugins)）。季和单集不会发送。
 
@@ -152,10 +172,10 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 （[导入观看历史](../plugins.md#import-watch-history-from-jellyfin-or-plex)）。
 插件只参与模拟；应用时写入的就是模拟所显示的内容，不会再询问插件。插件会收到两种 `OnEvent`：
 
-| 事件 | 载荷 | 回答（`handled: true`，`result`） |
+| 事件 | `payload_json` | 回答（`handled: true`） |
 |---|---|---|
-| `history.users` | `{}` | `{"users": [{"id": "...", "name": "..."}]}`，即源服务器的用户，须在 60 秒内回答。失败时回答 `{"error": "..."}`，附上一句给管理员看的说明。 |
-| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | 每个已对应的源用户发送一次，一个接一个；服务器为每个回答最多等待 30 分钟。从源服务器逐页读取该用户的历史，并为每一批调用 `ImportWatchHistory`；然后回答 `{"sent": <n>}`，导出提前中止时回答 `{"sent": <n>, "error": "..."}`。 |
+| `history.users` | `{}` | `history_users`：`users`，一个 `{id, name}` 列表，即源服务器的用户，须在 60 秒内回答。失败时填写 `error`，附上一句给管理员看的说明。 |
+| `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | 每个已对应的源用户发送一次，一个接一个；服务器为每个回答最多等待 30 分钟。从源服务器逐页读取该用户的历史，并为每一批调用 `ImportWatchHistory`；然后回答 `history_export`，其中 `sent` 为交出的记录数，导出提前中止时再填写 `error`。 |
 
 `ImportWatchHistory` 只在模拟开始到结束之间被接受，也就是服务器等待 `history.export` 回答的这段时间。
 它不写入任何内容：这些记录构成模拟的预览。
@@ -185,18 +205,21 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `season`、`episode` | 仅限单集。第 `0` 季是特别篇。 |
 | `episode_end` | 仅限单集：一个文件包含多集时的最后一集（`episode` 1，`episode_end` 2）；否则为 `0`。范围最多截为 10 集。 |
 | `played` | 源服务器认为它已看过。 |
-| `position_ms`、`duration_ms` | 续播位置和时长；没有或未知时为 `0`。 |
+| `position_ms`、`duration_ms` | 续播位置和时长，`int32` 毫秒（最多约 24 天）；没有或未知时为 `0`。 |
 | `play_count` | 看过的次数。 |
-| `last_played_at` | 最后一次观看的时间。源服务器不知道时请不要设置：绝不要填入导出的时间。 |
+| `last_played_at` | 最后一次观看的时间，RFC 3339（`2023-11-14T22:13:20Z`）。源服务器不知道时请留空：绝不要填入导出的时间。 |
 | `source_item_id` | 该条目在源服务器上的 ID，用于报告。 |
+| `files` | 源服务器看到的该条目的文件，每个版本一个 `SourceFile`：`path`（源服务器上的绝对路径）、`library_relative_path`（相对于其源媒体库根目录，以 `/` 分隔；未知时为空）和 `size_bytes`（一个 `double`，在 2^53 以内精确；未知时为 `0`）。 |
 
 源服务器实际上没有的 ID（`0`、`none`、空字符串）请省略，IMDb ID 请写成 `tt...` 形式。
 
 服务器如何处理一条记录：
 
-- **查找媒体。** 电影先按 ID 查找，再按标题（或原标题）和年份查找；没有年份的电影只按 ID 查找。
+- **查找媒体。** 先按文件：`library_relative_path` 等于某个 Evey 文件相对于其媒体库根目录的路径（先精确比较，只有一个文件匹配时再忽略大小写），否则按相同的文件名和相同的大小。
+  这样找到的文件决定条目，即使记录的 ID 指向别处；预览会把这类不一致的 ID 计数以供参考，通过文件找到的单集不需要季和集号。
+  没有匹配的文件时，电影先按 ID 查找，再按标题（或原标题）和年份查找；没有年份的电影只按 ID 查找。
   单集先通过它的剧集查找（按 `show_ids`，再按剧集的标题和年份），然后按季和集号查找，最后按它自己的 `ids` 查找。
-  找到的该媒体的每一个副本都会被写入，在每一个媒体库中。
+  找到的该媒体的每一个副本都会被写入，在每一个媒体库中。导入永远不会改变 Evey 的元数据或识别结果。
 - **保留有意义的内容。** 未播放且播放不足一分钟的记录会被忽略。在已知时长的 90% 或之后的位置算作已播放。
   已播放的记录会把条目标记为已看过，播放次数至少为一，并且只有在位置超过第一分钟时才保留它（正在重看）。
 - **从不倒退。** 记录永远不会取消标记已看过的条目，永远不会降低播放次数，也永远不会替换更近的日期：
@@ -423,6 +446,8 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
+api version: internal/adapters/driven/pluginrunner/pluginjson/pluginjson.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go - APIVersionCurrent, StructAPIRetiredIn ; internal/adapters/driven/pluginrunner/api_version.go - negotiateAPIVersion, StructAPIRefusal ; ipc_client.go - GetCapabilities ; internal/adapters/driving/grpcapi/admin_plugin.go - PluginAPIUsage ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+import matching: internal/app/historyimport
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
 host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem

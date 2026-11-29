@@ -216,7 +216,7 @@ func (d *adminPluginHandler) InstallPlugin(ctx context.Context, req *eveyv1.Inst
 		return nil, d.installPluginError(ctx, err)
 	}
 	d.auditPlugin(ctx, "install_plugin", p.ID, pluginAuditDetails(p, req.Source))
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 // installPluginError separates a refused archive (the caller's problem, said
@@ -324,7 +324,7 @@ func (d *adminPluginHandler) ListPlugins(ctx context.Context, _ *eveyv1.ListPlug
 	}
 	resp := &eveyv1.ListPluginsResponse{}
 	for _, p := range plugins {
-		resp.Plugins = append(resp.Plugins, pluginToProto(d.withLiveTrust(ctx, p)))
+		resp.Plugins = append(resp.Plugins, d.pluginProto(ctx, p))
 	}
 	return resp, nil
 }
@@ -339,6 +339,22 @@ func (d *adminPluginHandler) publisherService() *appplugin.TrustedPublisherServi
 
 // withLiveTrust returns p with its install-time signature verdict re-judged
 // against the current keyring (name, trusted). The stored plugin is not touched.
+// pluginAPIUsageReader is the runner's record of the API each plugin
+// declared and its deprecated Struct use.
+type pluginAPIUsageReader interface {
+	PluginAPIUsage(pluginID string) (version string, deprecated bool)
+}
+
+// pluginProto is the admin view of p: the live trust verdict and the API the
+// running plugin declared.
+func (d *adminPluginHandler) pluginProto(ctx context.Context, p *plugin.Plugin) *eveyv1.Plugin {
+	pb := pluginToProto(d.withLiveTrust(ctx, p))
+	if u, ok := d.pluginRes.(pluginAPIUsageReader); ok {
+		pb.ApiVersion, pb.DeprecatedApi = u.PluginAPIUsage(p.ID)
+	}
+	return pb
+}
+
 func (d *adminPluginHandler) withLiveTrust(ctx context.Context, p *plugin.Plugin) *plugin.Plugin {
 	pub := d.publisherService()
 	if pub == nil || p.Signature == nil {
@@ -631,7 +647,7 @@ func (d *adminPluginHandler) ApplyPluginUpdate(ctx context.Context, req *eveyv1.
 		}
 	}
 	d.auditPlugin(ctx, "update_plugin", p.ID, pluginAuditDetails(p, req.Source))
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 // SetPluginUpdateFollow records the repository a plugin follows and whether
@@ -664,7 +680,7 @@ func (d *adminPluginHandler) SetPluginUpdateFollow(ctx context.Context, req *eve
 			return nil, internalError(ctx, "set plugin update follow", err)
 		}
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 // CheckPluginUpdate runs the check now for one plugin.
@@ -700,7 +716,7 @@ func (d *adminPluginHandler) CheckPluginUpdate(ctx context.Context, req *eveyv1.
 	if err != nil {
 		return nil, internalError(ctx, "check plugin update", err)
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 func (d *adminPluginHandler) GetPluginLogs(ctx context.Context, req *eveyv1.GetPluginLogsRequest) (*eveyv1.GetPluginLogsResponse, error) {

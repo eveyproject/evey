@@ -3,7 +3,8 @@ package plugin
 // metadata_source.go - asking the metadata plugins about an item.
 //
 // A plugin with the metadata.provider capability is sent the event
-// "metadata.request" and answers in OnEvent's result. No new RPC: every SDK
+// "metadata.request" (in payload_json; an api_version 1 plugin also gets the
+// Struct payload) and answers in OnEvent's response. No new RPC: every SDK
 // already serves OnEvent, so a plugin in any of its languages can answer.
 //
 // Request payload:
@@ -12,13 +13,15 @@ package plugin
 //	 "year" (absent when unknown), "provider_ids": {"tmdb", "imdb", ...},
 //	 "language": the locale of the TMDB text, "locales": the server's locales}
 //
-// Answer (handled true):
+// Answer (handled true): the typed EventResponse.metadata (MetadataResult,
+// one MetadataText per locale; no locale = the request's "language"), else
+// the JSON object of result_json (or of the deprecated Struct result):
 //
 //	{"locale": "fr", "title", "overview", "tagline",
 //	 "translations": {"de": {"title", "overview", "tagline"}, ...}}
 //
-// Top-level fields are for "locale", or for the request's "language" when the
-// answer names none; "translations" adds other locales. A field left out or
+// In the JSON form, top-level fields are for "locale", or for the request's
+// "language" when the answer names none; "translations" adds other locales. A field left out or
 // empty is one the plugin does not cover. handled false, or an answer with no
 // text, means the plugin knows nothing of the item.
 
@@ -117,17 +120,36 @@ func (m *MetadataSource) ask(ctx context.Context, p *plugin.Plugin, payload map[
 		m.waker.EnsureStarted(ctx, p.ID)
 		m.waker.Touch(p.ID)
 	}
-	result, handled, err := m.runner.Ask(ctx, p.ID, MetadataRequestEvent, payload, m.timeout)
+	result, err := m.runner.Ask(ctx, p.ID, MetadataRequestEvent, payload, m.timeout)
 	if err != nil {
 		slog.WarnContext(ctx, "metadata plugin did not answer",
 			slog.String("plugin", p.Name), slog.String("media_item_id", req.MediaItemID), slog.Any("err", err))
 		return metadata.PluginTextAnswer{}, false
 	}
 	answer := metadata.PluginTextAnswer{PluginID: p.ID}
-	if handled {
-		answer.Texts = parseMetadataAnswer(result, req.Language)
+	switch {
+	case !result.Handled:
+	case result.Metadata != nil:
+		answer.Texts = typedMetadataAnswer(result.Metadata, req.Language)
+	default:
+		answer.Texts = parseMetadataAnswer(result.JSON, req.Language)
 	}
 	return answer, true
+}
+
+// typedMetadataAnswer reads a MetadataResult under the same rules as the
+// JSON answer: one text per locale (a text with no locale is the request's
+// language), later fields filling the empty ones, bounded fields.
+func typedMetadataAnswer(res *plugin.MetadataAnswer, language string) []metadata.PluginLocaleText {
+	byLocale := map[string]metadata.PluginLocaleText{}
+	for _, in := range res.Texts {
+		locale := in.Locale
+		if strings.TrimSpace(locale) == "" {
+			locale = language
+		}
+		addLocaleText(byLocale, locale, map[string]any{"title": in.Title, "overview": in.Overview, "tagline": in.Tagline})
+	}
+	return localeTexts(byLocale)
 }
 
 // metadataRequestPayload is the request as the plugin reads it.
@@ -162,36 +184,42 @@ func metadataRequestPayload(req metadata.PluginTextRequest) map[string]any {
 // error: a plugin's answer is data from outside.
 func parseMetadataAnswer(result map[string]any, language string) []metadata.PluginLocaleText {
 	byLocale := map[string]metadata.PluginLocaleText{}
-	add := func(locale string, fields map[string]any) {
-		locale = normalizeLocale(locale)
-		if locale == "" {
-			return
-		}
-		t := byLocale[locale]
-		t.Locale = locale
-		if s := answerString(fields, "title"); s != "" {
-			t.Title = s
-		}
-		if s := answerString(fields, "overview"); s != "" {
-			t.Overview = s
-		}
-		if s := answerString(fields, "tagline"); s != "" {
-			t.Tagline = s
-		}
-		byLocale[locale] = t
-	}
 	top := answerString(result, "locale")
 	if top == "" {
 		top = language
 	}
-	add(top, result)
+	addLocaleText(byLocale, top, result)
 	if tr, ok := result["translations"].(map[string]any); ok {
 		for locale, v := range tr {
 			if fields, ok := v.(map[string]any); ok {
-				add(locale, fields)
+				addLocaleText(byLocale, locale, fields)
 			}
 		}
 	}
+	return localeTexts(byLocale)
+}
+
+func addLocaleText(byLocale map[string]metadata.PluginLocaleText, locale string, fields map[string]any) {
+	locale = normalizeLocale(locale)
+	if locale == "" {
+		return
+	}
+	t := byLocale[locale]
+	t.Locale = locale
+	if s := answerString(fields, "title"); s != "" {
+		t.Title = s
+	}
+	if s := answerString(fields, "overview"); s != "" {
+		t.Overview = s
+	}
+	if s := answerString(fields, "tagline"); s != "" {
+		t.Tagline = s
+	}
+	byLocale[locale] = t
+}
+
+// localeTexts keeps the locales with at least one field, sorted.
+func localeTexts(byLocale map[string]metadata.PluginLocaleText) []metadata.PluginLocaleText {
 	out := make([]metadata.PluginLocaleText, 0, len(byLocale))
 	for _, t := range byLocale {
 		if t.Title != "" || t.Overview != "" || t.Tagline != "" {

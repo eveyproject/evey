@@ -512,7 +512,8 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	pluginHostSrv := pluginhost.NewHostServer(r.MediaItemQuery, r.Plugin, bus, infra.pluginLogger, permInterceptor).
 		WithDataStore(r.PluginData).
 		WithSecretBox(infra.secretBox).
-		WithActivityFunc(pluginIdleMgr.Touch)
+		WithActivityFunc(pluginIdleMgr.Touch).
+		WithAPIUsage(infra.pluginRunner.APIUsage())
 	infra.pluginRunner.WithHostRegistry(pluginHostSrv)
 	infra.pluginLogger.StartCleanup(ctx, &pluginIDLister{repo: r.Plugin})
 

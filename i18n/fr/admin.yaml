@@ -162,6 +162,8 @@ plugin:
     injectName: "Nom de l'en-tête ou du paramètre"
     injectPreset: "Type de serveur"
     presetJellyfin: "Jellyfin (en-tête Authorization)"
+    presetJellyfinQuery: "Jellyfin (paramètre ApiKey dans l'adresse, solution de repli)"
+    presetJellyfinQueryHint: "Seulement quand l'en-tête Authorization n'arrive pas jusqu'à Jellyfin, par exemple derrière un proxy inverse qui le retire. La clé passe alors dans l'adresse de chaque requête, où les proxys et les journaux peuvent la voir."
     presetPlex: "Plex (X-Plex-Token)"
     presetCustom: "Personnalisé"
     injectTemplate: "Valeur envoyée"
@@ -242,6 +244,10 @@ plugin:
     countPositionsNew: "Nouvelles positions"
     countPositionsReplaced: "Positions remplacées"
     countPositionsKept: "Positions conservées"
+    matchMethods: "Retrouvés par fichier : {{file}}, par identifiants : {{ids}}, par titre et année : {{title}}"
+    divergentList: "Identifiants en désaccord avec Evey ({{shown}} sur {{total}})"
+    divergentHelp: "Le fichier est le même : l'historique va sur le média Evey, qui garde sa propre identification."
+    divergentSource: "source : {{title}} ({{ids}}), Evey : {{evey}}"
     countPlayCounts: "Compteurs de lecture augmentés"
     itemsList: "Changements ({{shown}} sur {{total}} listés)"
     truncated: "Seuls les premiers changements sont listés."
@@ -317,6 +323,8 @@ plugin:
   configSaveFailed: "Échec de la sauvegarde de la config"
   subprocess: Sous-processus
   sandboxed: Isolé
+  deprecatedApi: "API obsolète"
+  deprecatedApiHint: "Ce plugin utilise la version {{version}} de l'API des plugins (champs google.protobuf.Struct). Evey {{retiredIn}} et les versions suivantes refusent de le démarrer : mettez le plugin à jour, ou demandez à son auteur une version sur l'API 2."
   hash: "Empreinte"
   hashCopied: "Empreinte copiée"
   sandboxedFront: Module frontal isolé

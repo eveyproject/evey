@@ -13,6 +13,34 @@ import plugin_api_pb2_grpc as rpc
 
 Requires `grpcio` at runtime (provided by the Evey image).
 
+## Plugin API version 2
+
+Declare `api_version="2"` in `GetCapabilities`. The API then uses only
+strings, `int32`, `double`, booleans, messages, lists and string maps: an
+event's payload arrives as a JSON object in `payload_json` and its date as an
+RFC 3339 string in `occurred_at`; an answer goes in its typed field
+(`metadata`, `history_users`, `history_export`) or, for an event without one,
+as a JSON object in `result_json`. Never use the `google.protobuf.Struct`
+fields (`payload`, `timestamp`, `result`): they are deprecated, and Evey
+0.2.0 refuses to start a plugin that does not declare version 2.
+
+```python
+import json
+
+class Plugin(rpc.PluginServiceServicer):
+    def GetCapabilities(self, request, context):
+        return pb.GetCapabilitiesResponse(
+            api_version="2", capabilities=[pb.PluginCapability(name="metadata.provider")])
+
+    def OnEvent(self, request, context):
+        if request.event_type != "metadata.request":
+            return pb.EventResponse(handled=False)
+        req = json.loads(request.payload_json or "{}")  # {media_item_id, type, title, year, ...}
+        print("asked at", request.occurred_at, "for", req.get("title"))
+        return pb.EventResponse(handled=True, metadata=pb.MetadataResult(
+            texts=[pb.MetadataText(locale="fr", overview="...")]))
+```
+
 ## A server of the administrator's network
 
 With the `network.lan` permission, `FetchLan` reaches the one server the
@@ -36,33 +64,34 @@ else:
 
 With the `history.import` permission, the server sends two events to
 `OnEvent` while the administrator runs an import: `history.users` (answer the
-source server's users) and `history.export` (send one user's history with
-`ImportWatchHistory`, at most 500 records per call, then answer). Calls made
-outside a running import are refused with `FAILED_PRECONDITION`.
+source server's users in `history_users`) and `history.export` (send one
+user's history with `ImportWatchHistory`, at most 500 records per call, then
+answer in `history_export`). Calls made outside a running import are refused
+with `FAILED_PRECONDITION`.
 
 ```python
-from google.protobuf import struct_pb2, timestamp_pb2
-
 def OnEvent(self, request, context):
-    result = struct_pb2.Struct()
     if request.event_type == "history.users":
-        result.update({"users": [{"id": "a1b2", "name": "alice"}]})  # read from the source server
-        return pb.EventResponse(handled=True, result=result)
+        users = [pb.HistoryUser(id="a1b2", name="alice")]  # read from the source server
+        return pb.EventResponse(handled=True, history_users=pb.HistoryUsersResult(users=users))
     if request.event_type == "history.export":
-        user_id = request.payload["source_user_id"]
+        user_id = json.loads(request.payload_json or "{}").get("source_user_id", "")
         batch = [pb.WatchRecord(
             source_user_id=user_id, kind="movie",
             ids={"tmdb": "603", "imdb": "tt0133093"},
             title="The Matrix", year=1999,
             played=True, play_count=2,
-            last_played_at=timestamp_pb2.Timestamp(seconds=1700000000),
+            last_played_at="2023-11-14T22:13:20Z",  # RFC 3339; "" when unknown
+            files=[pb.SourceFile(path="/media/movies/The Matrix (1999)/The Matrix.mkv",
+                                 library_relative_path="The Matrix (1999)/The Matrix.mkv",
+                                 size_bytes=8589934592)],
         )]
         try:
             self.host.ImportWatchHistory(pb.ImportWatchHistoryRequest(records=batch))
-            result.update({"sent": len(batch)})
+            result = pb.HistoryExportResult(sent=len(batch))
         except grpc.RpcError as e:
-            result.update({"sent": 0, "error": e.details()})
-        return pb.EventResponse(handled=True, result=result)
+            result = pb.HistoryExportResult(sent=0, error=e.details())
+        return pb.EventResponse(handled=True, history_export=result)
     return pb.EventResponse(handled=False)
 ```
 
