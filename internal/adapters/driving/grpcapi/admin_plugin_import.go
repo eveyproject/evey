@@ -358,6 +358,18 @@ func historyPreviewProto(pluginID string, pv *historyimport.Preview) *eveyv1.His
 			Changes:            int32(u.Tally.Changes),
 			ItemsTruncated:     u.ItemsTruncated,
 			UnmatchedTruncated: u.UnmatchedTruncated,
+			MatchedByFile:      int32(u.MatchedByFile),
+			MatchedByIds:       int32(u.MatchedByIDs),
+			MatchedByTitle:     int32(u.MatchedByTitle),
+			DivergentIds:       int32(u.DivergentIDs),
+			DivergentTruncated: u.DivergentTruncated,
+		}
+		for _, d := range u.DivergentItems {
+			pu.DivergentItems = append(pu.DivergentItems, &eveyv1.HistoryImportDivergentItem{
+				MediaItemId: d.MediaItemID, Kind: d.Kind, Title: d.Title, SeriesTitle: d.SeriesTitle,
+				Season: int32(d.Season), Episode: int32(d.Episode), SourceTitle: d.SourceTitle,
+				SourceIds: d.SourceIDs, EveyIds: d.EveyIDs,
+			})
 		}
 		for _, it := range u.Items {
 			pi := &eveyv1.HistoryImportPreviewItem{

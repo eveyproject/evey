@@ -115,6 +115,16 @@ type Record struct {
 	PlayCount     int
 	LastPlayedAt  time.Time
 	SourceItemID  string
+	// Files are the item's files on the source server, matched first.
+	Files []SourceFile
+}
+
+// SourceFile is one file of a source item. RelativePath is relative to the
+// root of its source library ("" when unknown); Size is 0 when unknown.
+type SourceFile struct {
+	Path         string
+	RelativePath string
+	Size         int64
 }
 
 // Counts is what a batch, or a whole run, did with its records.
@@ -142,6 +152,17 @@ type UnmatchedItem struct {
 	Year           int    `json:"year"`
 	Season         int    `json:"season,omitempty"`
 	Episode        int    `json:"episode,omitempty"`
+}
+
+// DivergentItem is a record matched by its file to an Evey item whose
+// provider ids disagree with the record's. The history went to the file's
+// item; Evey's identification is left as it is.
+type DivergentItem struct {
+	MediaItemID string
+	ItemTitle
+	SourceTitle string
+	SourceIDs   map[string]string // the record's ids, in the core's keys
+	EveyIDs     map[string]string // the Evey item's ids
 }
 
 // SkippedUser counts the records of a source user that is not mapped.
@@ -246,13 +267,21 @@ type PreviewItem struct {
 // PreviewUser is what the import would do to one mapped source user's
 // profile.
 type PreviewUser struct {
-	Entry              MappingEntry
-	UserName           string
-	ProfileName        string
-	Received           int
-	Matched            int
-	Unmatched          int
-	Ignored            int
+	Entry       MappingEntry
+	UserName    string
+	ProfileName string
+	Received    int
+	Matched     int
+	Unmatched   int
+	Ignored     int
+	// How the matched records were matched, and the file matches whose ids
+	// disagree with the Evey item's (the file wins; listed for information).
+	MatchedByFile      int
+	MatchedByIDs       int
+	MatchedByTitle     int
+	DivergentIDs       int
+	DivergentItems     []DivergentItem // capped
+	DivergentTruncated bool
 	Tally              Tally
 	Items              []PreviewItem // capped
 	ItemsTruncated     bool
@@ -323,6 +352,19 @@ type EpisodeRef struct {
 	Direct   bool
 }
 
+// FileEntry is one Evey file as the file match reads it. RelativePath is the
+// file's path relative to the root of its library that contains it, "/"
+// separated ("" when no root does). IDs are the item's provider ids, ShowIDs
+// an episode's series ids, in the core's keys.
+type FileEntry struct {
+	MediaItemID  string
+	Path         string // absolute, in Evey's file system
+	RelativePath string
+	Size         int64
+	IDs          map[string]string
+	ShowIDs      map[string]string
+}
+
 // Matcher reads the libraries for the matching.
 type Matcher interface {
 	// FindByProviderIDs answers, for each probe, every item of itemType
@@ -332,6 +374,9 @@ type Matcher interface {
 	TitleIndex(ctx context.Context) ([]TitleEntry, error)
 	// EpisodesOf lists the numbered episodes of the series.
 	EpisodesOf(ctx context.Context, seriesIDs []string) ([]EpisodeRef, error)
+	// FileIndex lists every movie and episode file with its library
+	// relative path, size and ids.
+	FileIndex(ctx context.Context) ([]FileEntry, error)
 	// ItemTitles names the items, for the preview; an unknown id is absent.
 	ItemTitles(ctx context.Context, ids []string) (map[string]ItemTitle, error)
 }

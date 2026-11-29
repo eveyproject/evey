@@ -30,11 +30,17 @@ func (f *fakePlugins) GetByID(_ context.Context, id string) (*plugin.Plugin, err
 }
 
 type fakeAsker struct {
-	fn func(ctx context.Context, pluginID, event string, payload map[string]any) (map[string]any, bool, error)
+	fn    func(ctx context.Context, pluginID, event string, payload map[string]any) (map[string]any, bool, error)
+	typed func(ctx context.Context, pluginID, event string, payload map[string]any) (plugin.Answer, error)
 }
 
-func (f *fakeAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (map[string]any, bool, error) {
-	return f.fn(ctx, pluginID, event, payload)
+// Ask answers in JSON (result_json) unless typed is set.
+func (f *fakeAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (plugin.Answer, error) {
+	if f.typed != nil {
+		return f.typed(ctx, pluginID, event, payload)
+	}
+	m, handled, err := f.fn(ctx, pluginID, event, payload)
+	return plugin.Answer{Handled: handled, JSON: m}, err
 }
 
 type fakeUsers struct{ m map[shared.UserID]bool }
@@ -110,8 +116,10 @@ type fakeMatcher struct {
 	titles   []TitleEntry
 	episodes []EpisodeRef
 	names    map[string]ItemTitle
+	files    []FileEntry
 	idCalls  int
 	titleIdx int
+	fileIdx  int
 }
 
 func (f *fakeMatcher) FindByProviderIDs(_ context.Context, itemType string, probes []ProviderID) (map[ProviderID][]string, error) {
@@ -1057,4 +1065,175 @@ func TestDiscardAndNewPreviewReplaceTheOld(t *testing.T) {
 	_, err = h.svc.Apply(ctx, testPlugin, second.ID, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing)
 	assert.Zero(t, h.states.writes)
+}
+
+// --- matching by file ---
+
+func (f *fakeMatcher) FileIndex(context.Context) ([]FileEntry, error) {
+	f.fileIdx++
+	return f.files, nil
+}
+
+func fileRec(kind string, files ...SourceFile) Record {
+	return Record{SourceUserID: alice.SourceUserID, Kind: kind, Files: files, Played: true}
+}
+
+func stagedIDs(h *harness) []string {
+	var out []string
+	for _, wp := range h.staged() {
+		out = append(out, string(wp.MediaItemID))
+	}
+	return out
+}
+
+func TestIngest_FileMatchWinsOverDivergentIDs(t *testing.T) {
+	h := newHarness(t)
+	h.movieAt("603", "m-other")
+	h.matcher.files = []FileEntry{{MediaItemID: "m-file", Path: "/media/films/The Matrix (1999)/matrix.mkv",
+		RelativePath: "The Matrix (1999)/matrix.mkv", Size: 1000, IDs: map[string]string{"tmdb": "604"}}}
+	h.matcher.names = map[string]ItemTitle{"m-file": {Kind: KindMovie, Title: "The Matrix Reloaded"}}
+	r := fileRec(KindMovie, SourceFile{Path: `D:\Movies\The Matrix (1999)\matrix.mkv`, RelativePath: `The Matrix (1999)\matrix.mkv`})
+	r.IDs, r.Title, r.Year = map[string]string{"tmdb": "603"}, "The Matrix", 1999
+	pv := h.preview(t, []MappingEntry{alice}, r)
+	require.Len(t, pv.Users, 1)
+	u := pv.Users[0]
+	require.Len(t, u.Items, 1)
+	assert.Equal(t, "m-file", u.Items[0].MediaItemID, "the history goes to the file's item, the ids pointing elsewhere are ignored")
+	assert.Equal(t, 1, u.MatchedByFile)
+	assert.Zero(t, u.MatchedByIDs)
+	assert.Equal(t, 1, u.DivergentIDs)
+	require.Len(t, u.DivergentItems, 1)
+	assert.Equal(t, DivergentItem{MediaItemID: "m-file", Kind: KindMovie, Title: "The Matrix Reloaded",
+		SourceTitle: "The Matrix", SourceIDs: map[string]string{"tmdb": "603"}, EveyIDs: map[string]string{"tmdb": "604"}}, u.DivergentItems[0])
+	assert.Zero(t, h.matcher.idCalls, "a record its file matched asks no id")
+}
+
+func TestIngest_RelativePathMatchesAcrossDifferentMounts(t *testing.T) {
+	h := newHarness(t)
+	h.begin(alice)
+	h.matcher.files = []FileEntry{
+		{MediaItemID: "m-a", Path: "/media/films/Amélie (2001)/Amélie.mkv", RelativePath: "Amélie (2001)/Amélie.mkv", Size: 5},
+		{MediaItemID: "m-b", Path: "/media/films/Brazil (1985)/brazil.mkv", RelativePath: "Brazil (1985)/brazil.mkv", Size: 6},
+	}
+	// Decomposed accents and another case on the source: NFC, then a
+	// case-insensitive compare naming one item.
+	same := fileRec(KindMovie, SourceFile{Path: "/data/movies/Ame\u0301lie (2001)/Ame\u0301lie.mkv", RelativePath: "/Ame\u0301lie (2001)/Ame\u0301lie.mkv"})
+	folded := fileRec(KindMovie, SourceFile{Path: "/srv/x/brazil (1985)/Brazil.MKV", RelativePath: "brazil (1985)/Brazil.MKV"})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{same, folded})
+	require.NoError(t, err)
+	assert.Equal(t, 2, c.Imported)
+	assert.Equal(t, []string{"m-a", "m-b"}, stagedIDs(h))
+	_, err = h.svc.Ingest(context.Background(), testPlugin, []Record{same})
+	require.NoError(t, err)
+	assert.Equal(t, 1, h.matcher.fileIdx, "the file index is read once per run")
+}
+
+func TestIngest_CaseInsensitivePathNamingTwoItemsIsNotGuessed(t *testing.T) {
+	h := newHarness(t)
+	h.begin(alice)
+	h.matcher.files = []FileEntry{
+		{MediaItemID: "m-1", RelativePath: "Film/film.mkv"},
+		{MediaItemID: "m-2", RelativePath: "film/Film.mkv"},
+	}
+	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{fileRec(KindMovie, SourceFile{RelativePath: "FILM/FILM.mkv"})})
+	require.NoError(t, err)
+	assert.Equal(t, 1, c.Unmatched)
+}
+
+func TestIngest_FileNameAndSizeWhenTheRelativePathIsUnknown(t *testing.T) {
+	h := newHarness(t)
+	h.begin(alice)
+	h.matcher.files = []FileEntry{
+		{MediaItemID: "m-small", Path: "/media/a/Heat (1995)/movie.mkv", RelativePath: "Heat (1995)/movie.mkv", Size: 700},
+		{MediaItemID: "m-big", Path: "/media/a/Ran (1985)/movie.mkv", RelativePath: "Ran (1985)/movie.mkv", Size: 900},
+		{MediaItemID: "m-out", Path: "/elsewhere/outside.mkv", Size: 42},
+	}
+	big := fileRec(KindMovie, SourceFile{Path: "/other/server/movie.mkv", Size: 900})
+	moved := fileRec(KindMovie, SourceFile{Path: "/x/Renamed folder/movie.mkv", RelativePath: "Renamed folder/movie.mkv", Size: 700})
+	outside := fileRec(KindMovie, SourceFile{Path: `C:\films\outside.mkv`, Size: 42})
+	noSize := fileRec(KindMovie, SourceFile{Path: "/other/movie.mkv"})
+	wrongSize := fileRec(KindMovie, SourceFile{Path: "/other/movie.mkv", Size: 800})
+	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{big, moved, outside, noSize, wrongSize})
+	require.NoError(t, err)
+	assert.Equal(t, 3, c.Imported)
+	assert.Equal(t, 2, c.Unmatched, "a shared file name needs its size to tell the files apart")
+	assert.Equal(t, []string{"m-big", "m-small", "m-out"}, stagedIDs(h))
+}
+
+func TestIngest_FileNameAndSizeOfTwoItemsIsNotGuessed(t *testing.T) {
+	h := newHarness(t)
+	h.begin(alice)
+	h.matcher.files = []FileEntry{
+		{MediaItemID: "m-1", RelativePath: "A/movie.mkv", Size: 700},
+		{MediaItemID: "m-2", RelativePath: "B/movie.mkv", Size: 700},
+	}
+	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{fileRec(KindMovie, SourceFile{Path: "/x/movie.mkv", Size: 700})})
+	require.NoError(t, err)
+	assert.Equal(t, 1, c.Unmatched)
+}
+
+func TestIngest_NoFileMatchFallsBackToIDsThenTitle(t *testing.T) {
+	h := newHarness(t)
+	h.movieAt("101", "m-ids")
+	h.matcher.titles = []TitleEntry{{ID: "m-title", Type: typeMovie, Title: "Heat", Year: 1995}}
+	h.matcher.files = []FileEntry{{MediaItemID: "m-file", RelativePath: "Other/other.mkv", Size: 1}}
+	byIDs := fileRec(KindMovie, SourceFile{RelativePath: "Gone/gone.mkv", Size: 9})
+	byIDs.IDs = map[string]string{"tmdb": "101"}
+	byTitle := fileRec(KindMovie, SourceFile{RelativePath: "Heat/heat.mkv", Size: 9})
+	byTitle.Title, byTitle.Year = "Heat", 1995
+	pv := h.preview(t, []MappingEntry{alice}, byIDs, byTitle)
+	u := pv.Users[0]
+	var got []string
+	for _, it := range u.Items {
+		got = append(got, it.MediaItemID)
+	}
+	assert.ElementsMatch(t, []string{"m-ids", "m-title"}, got)
+	assert.Equal(t, [4]int{0, 1, 1, 0}, [4]int{u.MatchedByFile, u.MatchedByIDs, u.MatchedByTitle, u.DivergentIDs})
+}
+
+func TestIngest_MultiVersionFilmMatchesBothFiles(t *testing.T) {
+	h := newHarness(t)
+	h.begin(alice)
+	h.matcher.files = []FileEntry{
+		{MediaItemID: "m-hd", RelativePath: "Dune (2021)/Dune - 1080p.mkv", Size: 10, IDs: map[string]string{"tmdb": "438631"}},
+		{MediaItemID: "m-4k", RelativePath: "Dune 4K/Dune - 2160p.mkv", Size: 50, IDs: map[string]string{"tmdb": "438631"}},
+	}
+	r := fileRec(KindMovie,
+		SourceFile{RelativePath: "Dune (2021)/Dune - 1080p.mkv", Size: 10},
+		SourceFile{Path: "/films/Dune - 2160p.mkv", Size: 50})
+	r.IDs = map[string]string{"tmdb": "438631"}
+	c, err := h.svc.Ingest(context.Background(), testPlugin, []Record{r})
+	require.NoError(t, err)
+	assert.Equal(t, 1, c.Imported)
+	assert.Equal(t, []string{"m-hd", "m-4k"}, stagedIDs(h))
+}
+
+func TestIngest_EpisodeByFileNeedsNoNumbers(t *testing.T) {
+	h := newHarness(t)
+	h.matcher.files = []FileEntry{{MediaItemID: "e-7", RelativePath: "Show/Season 1/Show - pilot.mkv", Size: 3,
+		IDs: map[string]string{"tmdb": "70"}, ShowIDs: map[string]string{"thetvdb": "500"}}}
+	r := fileRec(KindEpisode, SourceFile{RelativePath: "Show/Season 1/Show - pilot.mkv"})
+	r.ShowIDs = map[string]string{"tvdb": "501"}
+	pv := h.preview(t, []MappingEntry{alice}, r)
+	u := pv.Users[0]
+	require.Len(t, u.Items, 1)
+	assert.Equal(t, "e-7", u.Items[0].MediaItemID)
+	assert.Equal(t, 1, u.MatchedByFile)
+	assert.Equal(t, 1, u.DivergentIDs)
+	assert.Equal(t, map[string]string{"show.thetvdb": "501"}, u.DivergentItems[0].SourceIDs)
+}
+
+func TestRelativeToRoot(t *testing.T) {
+	roots := []string{"/media", "/media/films/", "/srv/tv"}
+	assert.Equal(t, "A/a.mkv", RelativeToRoot("/media/films/A/a.mkv", roots), "the deepest root")
+	assert.Equal(t, "x.mkv", RelativeToRoot("/srv/tv/x.mkv", roots))
+	assert.Empty(t, RelativeToRoot("/srv/tvshows/x.mkv", roots), "a sibling sharing a prefix is not inside")
+	assert.Empty(t, RelativeToRoot("/other/x.mkv", roots))
+	assert.Equal(t, "a/b.mkv", RelativeToRoot("/a/b.mkv", []string{"/"}))
+}
+
+func TestNormalizePath(t *testing.T) {
+	assert.Equal(t, "Am\u00e9lie/a.mkv", normalizePath("\\Ame\u0301lie\\.\\a.mkv"))
+	assert.Equal(t, "a/b.mkv", normalizePath("./a//b.mkv"))
+	assert.Empty(t, normalizePath("  "))
 }

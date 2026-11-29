@@ -12,7 +12,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/known/timestamppb"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
 	"github.com/eveyproject/evey/internal/app/historyimport"
@@ -76,7 +75,7 @@ func TestImportWatchHistory_HandsTheRecordsOver(t *testing.T) {
 	resp, err := h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{
 		Records: []*pluginv1.WatchRecord{
 			{SourceUserId: "u", Kind: "episode", ShowIds: map[string]string{"tvdb": "1"}, Season: 2, Episode: 3, EpisodeEnd: 4,
-				Title: "Show", Year: 2001, Played: true, PositionMs: 5, DurationMs: 6, PlayCount: 7, LastPlayedAt: timestamppb.New(at)},
+				Title: "Show", Year: 2001, Played: true, PositionMs: 5, DurationMs: 6, PlayCount: 7, LastPlayedAt: at.In(time.FixedZone("", 2*3600)).Format(time.RFC3339)},
 			{SourceUserId: "u", Kind: "movie"},
 		},
 	})
@@ -88,6 +87,40 @@ func TestImportWatchHistory_HandsTheRecordsOver(t *testing.T) {
 	assert.Equal(t, historyimport.Record{SourceUserID: "u", Kind: "episode", ShowIDs: map[string]string{"tvdb": "1"}, Season: 2,
 		Episode: 3, EpisodeEnd: 4, Title: "Show", Year: 2001, Played: true, PositionMs: 5, DurationMs: 6, PlayCount: 7, LastPlayedAt: at}, ep)
 	assert.True(t, ing.got[1].LastPlayedAt.IsZero(), "an unset date stays unknown")
+}
+
+func TestImportWatchHistory_ConvertsFilesAndIgnoresABadDate(t *testing.T) {
+	ing := &fakeIngester{running: "plg-1"}
+	h := newTestHostServer().WithHistoryImport(ing)
+	many := make([]*pluginv1.SourceFile, maxSourceFiles+3)
+	for i := range many {
+		many[i] = &pluginv1.SourceFile{Path: fmt.Sprintf("/m/%d.mkv", i), SizeBytes: 1}
+	}
+	at := time.Date(2024, 5, 6, 7, 8, 9, 123_000_000, time.UTC)
+	_, err := h.ImportWatchHistory(ctxWithPluginID("plg-1"), &pluginv1.ImportWatchHistoryRequest{
+		Records: []*pluginv1.WatchRecord{
+			{SourceUserId: "u", Kind: "movie", LastPlayedAt: "yesterday", PositionMs: 2_000_000_000, Files: []*pluginv1.SourceFile{
+				{Path: "/data/Movies/A (2001)/a.mkv", LibraryRelativePath: "A (2001)/a.mkv", SizeBytes: 4_500_000_000},
+				{Path: "/data/b.mkv", SizeBytes: 12.5},
+				{Path: "/data/c.mkv", SizeBytes: 1 << 54},
+				{Path: "/" + strings.Repeat("x", maxSourcePath)},
+				{},
+			}},
+			{SourceUserId: "u", Kind: "movie", LastPlayedAt: at.Format(time.RFC3339Nano), Files: many},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, ing.got, 2)
+	first := ing.got[0]
+	assert.True(t, first.LastPlayedAt.IsZero(), "an unparsable date is ignored like an absent one")
+	assert.Equal(t, int64(2_000_000_000), first.PositionMs)
+	assert.Equal(t, []historyimport.SourceFile{
+		{Path: "/data/Movies/A (2001)/a.mkv", RelativePath: "A (2001)/a.mkv", Size: 4_500_000_000},
+		{Path: "/data/b.mkv"},
+		{Path: "/data/c.mkv"},
+	}, first.Files, "a size that is not exact is unknown; a path too long or empty is dropped")
+	assert.Equal(t, at, ing.got[1].LastPlayedAt)
+	assert.Len(t, ing.got[1].Files, maxSourceFiles)
 }
 
 // The mapping (whose Evey profile a source user's history lands in) is the

@@ -136,6 +136,94 @@ func (r *HistoryMatchRepository) TitleIndex(ctx context.Context) ([]historyimpor
 	return out, rows.Err()
 }
 
+// FileIndex lists every movie and episode file, read once per run: its path
+// relative to the root of its library that contains it, its size, the item's
+// provider ids and, for an episode, its series' (under a season or directly).
+func (r *HistoryMatchRepository) FileIndex(ctx context.Context) ([]historyimport.FileEntry, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.history_import.FileIndex")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	fail := func(err error) ([]historyimport.FileEntry, error) {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, fmt.Errorf("HistoryMatchRepo.FileIndex: %w", err)
+	}
+	roots, err := r.libraryRoots(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
+		`SELECT mi.id, mi.library_id, mf.file_path, mf.file_size,
+		        COALESCE(mc.provider_ids, '{}'::jsonb),
+		        COALESCE(CASE WHEN mi.type = 'episode' AND p.type = 'series' THEN pc.provider_ids
+		                      WHEN mi.type = 'episode' AND p.type = 'season' THEN gpc.provider_ids END, '{}'::jsonb)
+		   FROM media_files mf
+		   JOIN media_items mi ON mi.id = mf.media_item_id
+		   LEFT JOIN media_catalog mc ON mc.media_item_id = mi.id
+		   LEFT JOIN media_items p ON p.id = mi.parent_id
+		   LEFT JOIN media_catalog pc ON pc.media_item_id = p.id
+		   LEFT JOIN media_catalog gpc ON gpc.media_item_id = p.parent_id
+		  WHERE mi.type IN ('movie', 'episode')`)
+	if err != nil {
+		return fail(err)
+	}
+	defer rows.Close()
+	var out []historyimport.FileEntry
+	for rows.Next() {
+		var e historyimport.FileEntry
+		var libID string
+		var ids, showIDs []byte
+		if err := rows.Scan(&e.MediaItemID, &libID, &e.Path, &e.Size, &ids, &showIDs); err != nil {
+			return fail(err)
+		}
+		e.RelativePath = historyimport.RelativeToRoot(e.Path, roots[libID])
+		e.IDs, e.ShowIDs = stringIDs(ids), stringIDs(showIDs)
+		out = append(out, e)
+	}
+	if err := rows.Err(); err != nil {
+		return fail(err)
+	}
+	return out, nil
+}
+
+// libraryRoots is the root paths of each library.
+func (r *HistoryMatchRepository) libraryRoots(ctx context.Context) (map[string][]string, error) {
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx, `SELECT id, paths FROM libraries`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var libID string
+		var raw []byte
+		if err := rows.Scan(&libID, &raw); err != nil {
+			return nil, err
+		}
+		var paths []string
+		if err := json.Unmarshal(raw, &paths); err == nil {
+			out[libID] = paths
+		}
+	}
+	return out, rows.Err()
+}
+
+// stringIDs keeps the string values of a provider_ids document.
+func stringIDs(raw []byte) map[string]string {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil
+	}
+	out := make(map[string]string, len(doc))
+	for k, v := range doc {
+		if s, ok := v.(string); ok && s != "" {
+			out[k] = s
+		}
+	}
+	return out
+}
+
 // EpisodesOf lists the numbered episodes of the series: those under a season
 // row, and those hanging directly under the series.
 func (r *HistoryMatchRepository) EpisodesOf(ctx context.Context, seriesIDs []string) ([]historyimport.EpisodeRef, error) {

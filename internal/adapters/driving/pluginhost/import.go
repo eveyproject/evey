@@ -3,6 +3,8 @@ package pluginhost
 import (
 	"context"
 	"errors"
+	"math"
+	"time"
 	"unicode/utf8"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
@@ -19,8 +21,15 @@ type historyIngester interface {
 	Ingest(ctx context.Context, pluginID string, records []historyimport.Record) (historyimport.Counts, error)
 }
 
-// maxWatchRecordText bounds the free text of a record: it ends in the report.
-const maxWatchRecordText = 512
+const (
+	// maxWatchRecordText bounds the free text of a record: it ends in the report.
+	maxWatchRecordText = 512
+	// maxSourceFiles bounds the files of a record, maxSourcePath a path.
+	maxSourceFiles = 16
+	maxSourcePath  = 4096
+	// maxExactDouble is the largest integer a double holds exactly (2^53).
+	maxExactDouble = 1 << 53
+)
 
 // WithHistoryImport wires the watch history import, enabling
 // ImportWatchHistory. Without it that RPC returns Unimplemented.
@@ -56,14 +65,12 @@ func (h *HostServer) ImportWatchHistory(ctx context.Context, req *pluginv1.Impor
 			OriginalTitle: clipText(r.GetOriginalTitle()),
 			Year:          int(r.GetYear()),
 			Played:        r.GetPlayed(),
-			PositionMs:    r.GetPositionMs(),
-			DurationMs:    r.GetDurationMs(),
+			PositionMs:    int64(r.GetPositionMs()),
+			DurationMs:    int64(r.GetDurationMs()),
 			PlayCount:     int(r.GetPlayCount()),
+			LastPlayedAt:  playedAt(r.GetLastPlayedAt()),
 			SourceItemID:  clipText(r.GetSourceItemId()),
-		}
-		// Unset or out of range: unknown, which the core reads as the epoch.
-		if ts := r.GetLastPlayedAt(); ts != nil && ts.IsValid() {
-			rec.LastPlayedAt = ts.AsTime()
+			Files:         sourceFiles(r.GetFiles()),
 		}
 		records = append(records, rec)
 	}
@@ -91,13 +98,60 @@ func (h *HostServer) ImportWatchHistory(ctx context.Context, req *pluginv1.Impor
 
 // clipText cuts a plugin's text to maxWatchRecordText bytes on a character
 // boundary.
-func clipText(s string) string {
-	if len(s) <= maxWatchRecordText {
+func clipText(s string) string { return clipTo(s, maxWatchRecordText) }
+
+// clipTo cuts s to n bytes on a character boundary.
+func clipTo(s string, n int) string {
+	if len(s) <= n {
 		return s
 	}
-	n := maxWatchRecordText
 	for n > 0 && !utf8.RuneStart(s[n]) {
 		n--
 	}
 	return s[:n]
+}
+
+// playedAt reads an RFC 3339 date; empty or unparsable is unknown, which the
+// core reads as the epoch.
+func playedAt(s string) time.Time {
+	if s == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
+// boundedPath drops a path over maxSourcePath: a cut path names another file.
+func boundedPath(p string) string {
+	if len(p) > maxSourcePath || !utf8.ValidString(p) {
+		return ""
+	}
+	return p
+}
+
+// sourceFiles converts a record's files, bounded. A size that is not a
+// whole number of bytes a double holds exactly is unknown.
+func sourceFiles(in []*pluginv1.SourceFile) []historyimport.SourceFile {
+	if len(in) == 0 {
+		return nil
+	}
+	in = in[:min(len(in), maxSourceFiles)]
+	out := make([]historyimport.SourceFile, 0, len(in))
+	for _, f := range in {
+		sf := historyimport.SourceFile{
+			Path:         boundedPath(f.GetPath()),
+			RelativePath: boundedPath(f.GetLibraryRelativePath()),
+		}
+		if v := f.GetSizeBytes(); v > 0 && v <= maxExactDouble && v == math.Trunc(v) {
+			sf.Size = int64(v)
+		}
+		if sf.Path == "" && sf.RelativePath == "" {
+			continue
+		}
+		out = append(out, sf)
+	}
+	return out
 }

@@ -74,6 +74,10 @@ function readyPreview(): Record<string, unknown> {
           },
         ],
         unmatchedItems: [{ kind: "movie", title: "Lost Film", year: 1999 }],
+        matchedByFile: 5, matchedByIds: 2, matchedByTitle: 1, divergentIds: 1,
+        divergentItems: [
+          { mediaItemId: "m1", kind: "movie", title: "Some Film", sourceTitle: "Another Film", sourceIds: { tmdb: "2" }, eveyIds: { tmdb: "1" } },
+        ],
       },
       {
         sourceUserId: "s2", sourceUserName: "Dad", userName: "bob", profileName: "Bob",
@@ -169,6 +173,17 @@ describe("PluginHistoryImport", () => {
     expect(replaced).toHaveTextContent("resume at 10:00 replaced by 1:02:05");
     expect(within(mum).getByTestId("history-unmatched-s1")).toHaveTextContent("Lost Film (1999)");
     expect(screen.queryByTestId("history-report")).toBeNull();
+  });
+
+  it("tells how records were matched and lists the ids that disagree with Evey", () => {
+    withReadyPreview();
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const mum = screen.getByTestId("history-preview-user-s1");
+    expect(within(mum).getByTestId("history-match-methods-s1")).toHaveTextContent("Matched by file: 5, by ids: 2, by title and year: 1");
+    const div = within(mum).getByTestId("history-divergent-s1");
+    expect(div).toHaveTextContent("Some Film");
+    expect(div).toHaveTextContent("source: Another Film (tmdb 2), Evey: tmdb 1");
+    expect(screen.queryByTestId("history-divergent-s2")).toBeNull();
   });
 
   it("applies the preview id with the excluded users", () => {

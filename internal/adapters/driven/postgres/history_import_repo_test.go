@@ -25,9 +25,9 @@ type exportAsker struct {
 	records []historyimport.Record
 }
 
-func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (map[string]any, bool, error) {
+func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (plugin.Answer, error) {
 	if event != historyimport.ExportEvent {
-		return nil, false, nil
+		return plugin.Answer{}, nil
 	}
 	var mine []historyimport.Record
 	for _, r := range a.records {
@@ -37,9 +37,9 @@ func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload m
 	}
 	if _, err := a.svc.Ingest(ctx, pluginID, mine); err != nil {
 		//nolint:nilerr // the plugin protocol carries a failure in the answer, not in the transport error.
-		return map[string]any{"error": err.Error()}, true, nil
+		return plugin.Answer{Handled: true, HistoryExport: &plugin.HistoryExportAnswer{Error: err.Error()}}, nil
 	}
-	return map[string]any{"sent": float64(len(mine))}, true, nil
+	return plugin.Answer{Handled: true, HistoryExport: &plugin.HistoryExportAnswer{Sent: len(mine)}}, nil
 }
 
 type historyFixture struct {
@@ -431,4 +431,105 @@ func TestHistoryStateRepo_WritesExactValuesAndRefusesARowThatAppeared(t *testing
 	})
 	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
 	assert.Equal(t, rows, f.rows(t))
+}
+
+// mkFile gives an item its file.
+func mkFile(t *testing.T, db *sql.DB, item, path string, size int64) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO media_files (media_item_id, file_path, file_size) VALUES ($1, $2, $3)`, item, path, size)
+	require.NoError(t, err)
+}
+
+// mediaDigest is a digest of every row of the media tables.
+func mediaDigest(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	var out string
+	require.NoError(t, db.QueryRow(`SELECT
+		(SELECT COALESCE(md5(string_agg(row_to_json(x)::text, '|' ORDER BY x.id)), '') FROM media_items x) ||
+		(SELECT COALESCE(md5(string_agg(row_to_json(x)::text, '|' ORDER BY x.media_item_id)), '') FROM media_catalog x) ||
+		(SELECT COALESCE(md5(string_agg(row_to_json(x)::text, '|' ORDER BY x.media_item_id)), '') FROM media_files x) ||
+		(SELECT COALESCE(md5(string_agg(row_to_json(x)::text, '|' ORDER BY x.id)), '') FROM libraries x)`).Scan(&out))
+	return out
+}
+
+func TestHistoryImport_MatchesByFileFirstAndWritesOnlyWatchProgress(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	films, tv := newTestLibrary("hi-films"), newTestLibrary("hi-tv")
+	films.Paths = []string{"/media/films"}
+	tv.Paths = []string{"/media/tv/"}
+	tv.Type = library.TVShow
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, films))
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, tv))
+	db := f.db
+	mkItem(t, db, films.ID, "m-file", "", library.MovieItem, "The Matrix Reloaded", 0, 2003, map[string]string{"tmdb": "604"})
+	mkFile(t, db, "m-file", "/media/films/The Matrix (1999)/matrix.mkv", 1000)
+	mkItem(t, db, films.ID, "m-other", "", library.MovieItem, "The Matrix", 0, 1999, map[string]string{"tmdb": "603"})
+	mkItem(t, db, films.ID, "m-dune-hd", "", library.MovieItem, "Dune", 0, 2021, nil)
+	mkFile(t, db, "m-dune-hd", "/media/films/Dune (2021)/Dune - 1080p.mkv", 10)
+	mkItem(t, db, films.ID, "m-dune-4k", "", library.MovieItem, "Dune", 0, 2021, nil)
+	mkFile(t, db, "m-dune-4k", "/media/films/Dune (2021)/Dune - 2160p.mkv", 50)
+	mkItem(t, db, films.ID, "m-name-a", "", library.MovieItem, "Heat", 0, 1995, nil)
+	mkFile(t, db, "m-name-a", "/media/films/A/movie.mkv", 700)
+	mkItem(t, db, films.ID, "m-name-b", "", library.MovieItem, "Ran", 0, 1985, nil)
+	mkFile(t, db, "m-name-b", "/media/films/B/movie.mkv", 900)
+	mkItem(t, db, films.ID, "m-ids", "", library.MovieItem, "By Ids", 0, 2000, map[string]string{"tmdb": "101"})
+	mkItem(t, db, films.ID, "m-title", "", library.MovieItem, "Brazil", 0, 1985, nil)
+	mkItem(t, db, tv.ID, "s-show", "", library.Series, "Show", 0, 2010, map[string]string{"thetvdb": "500"})
+	mkItem(t, db, tv.ID, "s-show-1", "s-show", library.Season, "Season 1", 1, 0, nil)
+	mkItem(t, db, tv.ID, "e-pilot", "s-show-1", library.Episode, "Pilot", 1, 0, nil)
+	mkFile(t, db, "e-pilot", "/media/tv/Show/Season 1/pilot.mkv", 3)
+
+	idx, err := postgres.NewHistoryMatchRepository(db).FileIndex(ctx)
+	require.NoError(t, err)
+	byItem := map[string]historyimport.FileEntry{}
+	for _, e := range idx {
+		byItem[e.MediaItemID] = e
+	}
+	assert.Equal(t, historyimport.FileEntry{MediaItemID: "e-pilot", Path: "/media/tv/Show/Season 1/pilot.mkv",
+		RelativePath: "Show/Season 1/pilot.mkv", Size: 3, IDs: map[string]string{},
+		ShowIDs: map[string]string{"thetvdb": "500"}}, byItem["e-pilot"])
+	assert.Equal(t, "The Matrix (1999)/matrix.mkv", byItem["m-file"].RelativePath)
+	assert.Equal(t, map[string]string{"tmdb": "604"}, byItem["m-file"].IDs)
+	before := mediaDigest(t, db)
+
+	rec := func(kind string, files ...historyimport.SourceFile) historyimport.Record {
+		return historyimport.Record{SourceUserID: "src-1", Kind: kind, Played: true, Files: files}
+	}
+	matrix := rec(historyimport.KindMovie, historyimport.SourceFile{Path: "/srv/jf/Movies/The Matrix (1999)/matrix.mkv",
+		RelativePath: "The Matrix (1999)/matrix.mkv", Size: 1000})
+	matrix.IDs, matrix.Title, matrix.Year = map[string]string{"tmdb": "603"}, "The Matrix", 1999
+	dune := rec(historyimport.KindMovie,
+		historyimport.SourceFile{RelativePath: "Dune (2021)/Dune - 1080p.mkv"},
+		historyimport.SourceFile{RelativePath: "Dune (2021)/Dune - 2160p.mkv"})
+	bySize := rec(historyimport.KindMovie, historyimport.SourceFile{Path: "/other/movie.mkv", Size: 900})
+	pilot := rec(historyimport.KindEpisode, historyimport.SourceFile{Path: "/x/Show/Season 1/pilot.mkv", RelativePath: "Show/Season 1/pilot.mkv"})
+	pilot.ShowIDs = map[string]string{"tvdb": "501"}
+	byIDs := rec(historyimport.KindMovie, historyimport.SourceFile{RelativePath: "Gone/gone.mkv", Size: 5})
+	byIDs.IDs = map[string]string{"tmdb": "101"}
+	byTitle := rec(historyimport.KindMovie, historyimport.SourceFile{Path: "/x/movie.mkv", Size: 1})
+	byTitle.Title, byTitle.Year = "Brazil", 1985
+
+	pv := f.previewOnce(t, matrix, dune, bySize, pilot, byIDs, byTitle)
+	require.Len(t, pv.Users, 1)
+	u := pv.Users[0]
+	assert.Equal(t, [4]int{4, 1, 1, 2}, [4]int{u.MatchedByFile, u.MatchedByIDs, u.MatchedByTitle, u.DivergentIDs})
+	div := map[string]historyimport.DivergentItem{}
+	for _, d := range u.DivergentItems {
+		div[d.MediaItemID] = d
+	}
+	assert.Equal(t, map[string]string{"tmdb": "604"}, div["m-file"].EveyIDs)
+	assert.Equal(t, "The Matrix Reloaded", div["m-file"].Title)
+	assert.Equal(t, map[string]string{"show.thetvdb": "500"}, div["e-pilot"].EveyIDs)
+
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, "admin")
+	require.NoError(t, err)
+	var got []string
+	for id := range f.rows(t) {
+		got = append(got, id)
+	}
+	assert.ElementsMatch(t, []string{"m-file", "m-dune-hd", "m-dune-4k", "m-name-b", "e-pilot", "m-ids", "m-title"}, got,
+		"the file's item, never the one the divergent ids name")
+	assert.Equal(t, before, mediaDigest(t, db), "the import changes no media, catalog, file or library row")
 }

@@ -86,6 +86,9 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 		if acc := rn.users[e.SourceUserID]; acc != nil {
 			u.Received, u.Matched, u.Unmatched, u.Ignored = acc.received, acc.matched, acc.unmatched, acc.ignored
 			u.UnmatchedItems, u.UnmatchedTruncated = acc.unmatchedItems, acc.unmatchedTruncated
+			u.MatchedByFile, u.MatchedByIDs, u.MatchedByTitle = acc.byFile, acc.byIDs, acc.byTitle
+			u.DivergentIDs = acc.divergent
+			u.DivergentItems, u.DivergentTruncated = slices.Clone(acc.divergentItems), acc.divergentTruncated
 			for _, k := range acc.order {
 				imp := acc.rows[k]
 				ev := evey[k]
@@ -106,6 +109,9 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 		for _, it := range u.Items {
 			titleIDs = append(titleIDs, it.MediaItemID)
 		}
+		for _, it := range u.DivergentItems {
+			titleIDs = append(titleIDs, it.MediaItemID)
+		}
 		pv.Tally.add(u.Tally)
 		pv.Users = append(pv.Users, u)
 	}
@@ -121,6 +127,10 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 				items[j].ItemTitle = titles[items[j].MediaItemID]
 			}
 			slices.SortStableFunc(items, compareItems)
+			div := pv.Users[i].DivergentItems
+			for j := range div {
+				div[j].ItemTitle = titles[div[j].MediaItemID]
+			}
 		}
 	}
 	s.mu.Lock()

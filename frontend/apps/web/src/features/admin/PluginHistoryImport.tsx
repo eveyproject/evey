@@ -56,7 +56,14 @@ function unmatchedLabel(u: V1HistoryImportUnmatched): string {
   return s;
 }
 
-function itemLabel(i: V1HistoryImportPreviewItem): string {
+function idsLabel(ids?: Record<string, string>): string {
+  return Object.entries(ids ?? {})
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k} ${v}`)
+    .join(", ");
+}
+
+function itemLabel(i: Pick<V1HistoryImportPreviewItem, "kind" | "title" | "seriesTitle" | "season" | "episode">): string {
   if (i.kind !== "episode") return i.title ?? "";
   const se = `S${pad2(i.season ?? 0)}E${pad2(i.episode ?? 0)}`;
   return [i.seriesTitle, se, i.title].filter(Boolean).join(" - ");
@@ -507,6 +514,7 @@ function PreviewUserCard({
   const id = user.sourceUserId ?? "";
   const items = user.items ?? [];
   const unmatchedItems = user.unmatchedItems ?? [];
+  const divergentItems = user.divergentItems ?? [];
   const tf = (k: string, o?: Record<string, unknown>) => t(k, o ?? {}) as string;
   return (
     <div
@@ -545,6 +553,34 @@ function PreviewUserCard({
         <Count label={t("admin.plugin.historyImport.unmatched")} value={user.unmatched} testId={`history-count-unmatched-${id}`} />
         <Count label={t("admin.plugin.historyImport.ignored")} value={user.ignored} testId={`history-count-ignored-${id}`} />
       </div>
+      <p className="text-xs text-[var(--text-muted)]" data-testid={`history-match-methods-${id}`}>
+        {t("admin.plugin.historyImport.matchMethods", {
+          file: user.matchedByFile ?? 0,
+          ids: user.matchedByIds ?? 0,
+          title: user.matchedByTitle ?? 0,
+        })}
+      </p>
+      {divergentItems.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs text-[var(--text-muted)]">
+            {t("admin.plugin.historyImport.divergentList", { shown: divergentItems.length, total: user.divergentIds ?? divergentItems.length })}
+          </summary>
+          <p className="text-xs text-[var(--text-muted)] mt-1">{t("admin.plugin.historyImport.divergentHelp")}</p>
+          <ul className="flex flex-col gap-0.5 mt-1 text-xs" data-testid={`history-divergent-${id}`}>
+            {divergentItems.map((d, i) => (
+              <li key={`${d.mediaItemId ?? ""}-${i}`} className="flex flex-wrap justify-between gap-x-3 px-1.5 py-0.5">
+                <span className="text-[var(--text)] break-all">{itemLabel(d)}</span>
+                <span className="text-[var(--text-muted)] break-all">
+                  {t("admin.plugin.historyImport.divergentSource", { title: d.sourceTitle ?? "", ids: idsLabel(d.sourceIds), evey: idsLabel(d.eveyIds) })}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {user.divergentTruncated && (
+            <p className="text-xs text-[var(--text-muted)] mt-1">{t("admin.plugin.historyImport.truncated")}</p>
+          )}
+        </details>
+      )}
       {items.length > 0 && (
         <details>
           <summary className="cursor-pointer text-xs text-[var(--text-muted)]">

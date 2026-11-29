@@ -13,18 +13,27 @@ package historyimport
 //     rewatch in progress (a minute in, not at the end);
 //   - an unknown date is the Unix epoch, so it never wins over a local one.
 //
-// Matching, movie: its ids on the movies, else its normalized title and year.
-// Episode: the show by its ids, else by its title and year, then the episode
-// by its numbers under that show; failing that, the episode by its own ids.
-// Every matching item takes the record: the same film in two libraries gets both.
+// Matching, first by file: a source file whose path relative to its library
+// root is an Evey file's (exact, else case-insensitive when it names one
+// item), else whose file name and size are an Evey file's (one item). A file
+// match wins over the ids: the history goes to the file's item, an episode
+// needs no numbers, and ids that disagree with the item's are only counted.
+// Without a file match, movie: its ids on the movies, else its normalized
+// title and year. Episode: the show by its ids, else by its title and year,
+// then the episode by its numbers under that show; failing that, the episode
+// by its own ids. Every matching item takes the record: the same film in two
+// libraries gets both.
 
 import (
 	"context"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/eveyproject/evey/internal/pkg/titlematch"
 )
@@ -41,6 +50,16 @@ const (
 	maxSkippedUsersKept = 200
 	// maxUnmatchedPerUser is how many unmatched records a preview user lists.
 	maxUnmatchedPerUser = 200
+	// maxDivergentPerUser is how many divergent file matches a preview user
+	// lists.
+	maxDivergentPerUser = 200
+)
+
+// How a record was matched.
+const (
+	matchFile  = "file"
+	matchIDs   = "ids"
+	matchTitle = "title"
 )
 
 // Provider keys of the core.
@@ -65,8 +84,30 @@ type matchCache struct {
 	ids          map[string]map[ProviderID][]string // item type -> probe -> ids (empty: known miss)
 	titlesLoaded bool
 	titles       map[string][]TitleEntry // normalized title or original title -> items
-	shows        map[string][]string     // show key -> series ids
+	shows        map[string]showHit      // show key -> series
 	episodes     map[string]*seriesEpisodes
+	filesLoaded  bool
+	byRel        map[string][]*fileRef   // normalized relative path -> files
+	byRelFold    map[string][]*fileRef   // the same, lower-cased
+	byNameSize   map[nameSize][]*fileRef // file name and size -> files
+}
+
+// showHit is the series of a show key, and whether the title found them.
+type showHit struct {
+	series  []string
+	byTitle bool
+}
+
+// fileRef is an Evey file of the index, its ids cleaned.
+type fileRef struct {
+	item    string
+	ids     []ProviderID
+	showIDs []ProviderID
+}
+
+type nameSize struct {
+	name string
+	size int64
 }
 
 type seriesEpisodes struct {
@@ -78,7 +119,7 @@ func newMatchCache() *matchCache {
 	return &matchCache{
 		ids:      map[string]map[ProviderID][]string{typeMovie: {}, typeSeries: {}, typeEpisode: {}},
 		titles:   map[string][]TitleEntry{},
-		shows:    map[string][]string{},
+		shows:    map[string]showHit{},
 		episodes: map[string]*seriesEpisodes{},
 	}
 }
@@ -197,7 +238,7 @@ func (s *Service) Ingest(ctx context.Context, pluginID string, records []Record)
 	var unmatched []UnmatchedItem
 	for i, p := range work {
 		acc := rn.user(p.entry.SourceUserID)
-		items := matches[i]
+		items := matches[i].items
 		if len(items) == 0 {
 			counts.Unmatched++
 			acc.unmatched++
@@ -215,6 +256,7 @@ func (s *Service) Ingest(ctx context.Context, pluginID string, records []Record)
 		}
 		counts.Imported++
 		acc.matched++
+		acc.countMatch(p, matches[i])
 		st := WatchState{
 			Completed:    p.decision.completed,
 			PositionMs:   p.decision.positionMs,
@@ -234,6 +276,9 @@ type userAcc struct {
 	received, matched, unmatched, ignored int
 	unmatchedItems                        []UnmatchedItem
 	unmatchedTruncated                    bool
+	byFile, byIDs, byTitle, divergent     int
+	divergentItems                        []DivergentItem
+	divergentTruncated                    bool
 	// rows is the merged import decision per (profile, item), in the order
 	// first met.
 	rows  map[StateKey]WatchState
@@ -249,6 +294,32 @@ func (rn *run) user(sourceUserID string) *userAcc {
 	return acc
 }
 
+// countMatch counts how a matched record was matched, and lists the file
+// matches whose ids disagree with the item's.
+func (a *userAcc) countMatch(p *prepared, m matchResult) {
+	switch m.how {
+	case matchFile:
+		a.byFile++
+	case matchTitle:
+		a.byTitle++
+	default:
+		a.byIDs++
+	}
+	if len(m.divergent) == 0 {
+		return
+	}
+	a.divergent++
+	for _, d := range m.divergent {
+		if len(a.divergentItems) >= maxDivergentPerUser {
+			a.divergentTruncated = true
+			return
+		}
+		a.divergentItems = append(a.divergentItems, DivergentItem{
+			MediaItemID: d.item, SourceTitle: p.rec.Title, SourceIDs: d.source, EveyIDs: d.evey,
+		})
+	}
+}
+
 func (a *userAcc) stage(k StateKey, st WatchState) {
 	prev, seen := a.rows[k]
 	if !seen {
@@ -259,15 +330,55 @@ func (a *userAcc) stage(k StateKey, st WatchState) {
 	a.rows[k] = mergeState(prev, st)
 }
 
+// matchResult is the items of a record and how they were found.
+type matchResult struct {
+	items     []string
+	how       string
+	divergent []divergence
+}
+
+// divergence is a file matched item whose ids disagree with the record's:
+// the disagreeing keys ("show." prefixed for a series id) and their values.
+type divergence struct {
+	item         string
+	source, evey map[string]string
+}
+
 // match resolves every prepared record to its media item ids, in the order
-// given. The id probes are batched: one query per item type for the whole
-// batch, and none for a probe the run already asked.
-func (s *Service) match(ctx context.Context, c *matchCache, work []*prepared) ([][]string, error) {
+// given: by its files first, then by ids and titles. The id probes are
+// batched: one query per item type for the whole batch, and none for a probe
+// the run already asked, nor for a record its files matched.
+func (s *Service) match(ctx context.Context, c *matchCache, work []*prepared) ([]matchResult, error) {
+	out := make([]matchResult, len(work))
+	for i, p := range work {
+		if len(p.rec.Files) == 0 {
+			continue
+		}
+		if err := s.loadFiles(ctx, c); err != nil {
+			return nil, err
+		}
+		refs := c.byFiles(p.rec.Files)
+		if len(refs) == 0 {
+			continue
+		}
+		m := matchResult{how: matchFile}
+		for _, ref := range refs {
+			m.items = append(m.items, ref.item)
+			if d, ok := diverges(p, ref); ok {
+				m.divergent = append(m.divergent, d)
+			}
+		}
+		out[i] = m
+	}
+	byFile := func(i int) bool { return out[i].how == matchFile }
+
 	var moviePr, seriesPr []ProviderID
-	for _, p := range work {
-		if p.rec.Kind == KindMovie {
+	for i, p := range work {
+		switch {
+		case byFile(i):
+		case p.rec.Kind == KindMovie:
 			moviePr = append(moviePr, p.ids...)
-		} else {
+		default:
 			seriesPr = append(seriesPr, p.showIDs...)
 		}
 	}
@@ -278,28 +389,30 @@ func (s *Service) match(ctx context.Context, c *matchCache, work []*prepared) ([
 		return nil, err
 	}
 
-	out := make([][]string, len(work))
-	shows := make([][]string, len(work))
+	shows := make([]showHit, len(work))
 	var newSeries []string
 	for i, p := range work {
-		if p.rec.Kind == KindMovie {
-			items := c.lookup(typeMovie, p.ids)
-			if len(items) == 0 {
-				titled, err := s.moviesByTitle(ctx, c, p.rec)
-				if err != nil {
-					return nil, err
-				}
-				items = titled
-			}
-			out[i] = items
+		if byFile(i) {
 			continue
 		}
-		series, err := s.showsOf(ctx, c, p)
+		if p.rec.Kind == KindMovie {
+			if items := c.lookup(typeMovie, p.ids); len(items) > 0 {
+				out[i] = matchResult{items: items, how: matchIDs}
+				continue
+			}
+			titled, err := s.moviesByTitle(ctx, c, p.rec)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = matchResult{items: titled, how: matchTitle}
+			continue
+		}
+		hit, err := s.showsOf(ctx, c, p)
 		if err != nil {
 			return nil, err
 		}
-		shows[i] = series
-		for _, sid := range series {
+		shows[i] = hit
+		for _, sid := range hit.series {
 			if _, ok := c.episodes[sid]; !ok && !contains(newSeries, sid) {
 				newSeries = append(newSeries, sid)
 			}
@@ -311,11 +424,15 @@ func (s *Service) match(ctx context.Context, c *matchCache, work []*prepared) ([
 
 	var episodePr []ProviderID
 	for i, p := range work {
-		if p.rec.Kind != KindEpisode {
+		if p.rec.Kind != KindEpisode || byFile(i) {
 			continue
 		}
-		out[i] = c.episodesByNumber(shows[i], p.rec)
-		if len(out[i]) == 0 {
+		how := matchIDs
+		if shows[i].byTitle {
+			how = matchTitle
+		}
+		out[i] = matchResult{items: c.episodesByNumber(shows[i].series, p.rec), how: how}
+		if len(out[i].items) == 0 {
 			episodePr = append(episodePr, p.ids...)
 		}
 	}
@@ -323,11 +440,155 @@ func (s *Service) match(ctx context.Context, c *matchCache, work []*prepared) ([
 		return nil, err
 	}
 	for i, p := range work {
-		if p.rec.Kind == KindEpisode && len(out[i]) == 0 {
-			out[i] = c.lookup(typeEpisode, p.ids)
+		if p.rec.Kind == KindEpisode && !byFile(i) && len(out[i].items) == 0 {
+			out[i] = matchResult{items: c.lookup(typeEpisode, p.ids), how: matchIDs}
 		}
 	}
 	return out, nil
+}
+
+// loadFiles reads the file index once per run, on the first record that
+// carries files.
+func (s *Service) loadFiles(ctx context.Context, c *matchCache) error {
+	if c.filesLoaded {
+		return nil
+	}
+	entries, err := s.matcher.FileIndex(ctx)
+	if err != nil {
+		return fmt.Errorf("historyimport: file index: %w", err)
+	}
+	c.byRel = map[string][]*fileRef{}
+	c.byRelFold = map[string][]*fileRef{}
+	c.byNameSize = map[nameSize][]*fileRef{}
+	for _, e := range entries {
+		ref := &fileRef{item: e.MediaItemID, ids: cleanIDs(e.IDs), showIDs: cleanIDs(e.ShowIDs)}
+		rel := normalizePath(e.RelativePath)
+		if rel != "" {
+			c.byRel[rel] = append(c.byRel[rel], ref)
+			c.byRelFold[strings.ToLower(rel)] = append(c.byRelFold[strings.ToLower(rel)], ref)
+		}
+		name := rel
+		if name == "" {
+			name = normalizePath(e.Path)
+		}
+		if name != "" && e.Size > 0 {
+			k := nameSize{name: path.Base(name), size: e.Size}
+			c.byNameSize[k] = append(c.byNameSize[k], ref)
+		}
+	}
+	c.filesLoaded = true
+	return nil
+}
+
+// byFiles is the Evey files of the record's files, each item once. A file
+// matches by its relative path (exact, every file holding it; else
+// case-insensitive, one item only), else by its file name and size (one item
+// only: two items sharing a name and a size are not told apart).
+func (c *matchCache) byFiles(files []SourceFile) []*fileRef {
+	var out []*fileRef
+	seen := map[string]bool{}
+	add := func(refs []*fileRef) {
+		for _, r := range refs {
+			if !seen[r.item] {
+				seen[r.item] = true
+				out = append(out, r)
+			}
+		}
+	}
+	for _, f := range files {
+		rel := normalizePath(f.RelativePath)
+		if rel != "" {
+			if refs := c.byRel[rel]; len(refs) > 0 {
+				add(refs)
+				continue
+			}
+			if refs := c.byRelFold[strings.ToLower(rel)]; oneItem(refs) {
+				add(refs)
+				continue
+			}
+		}
+		if f.Size <= 0 {
+			continue
+		}
+		name := rel
+		if name == "" {
+			name = normalizePath(f.Path)
+		}
+		if name == "" {
+			continue
+		}
+		if refs := c.byNameSize[nameSize{name: path.Base(name), size: f.Size}]; oneItem(refs) {
+			add(refs)
+		}
+	}
+	return out
+}
+
+// oneItem reports whether the files are all of one item.
+func oneItem(refs []*fileRef) bool {
+	if len(refs) == 0 {
+		return false
+	}
+	for _, r := range refs[1:] {
+		if r.item != refs[0].item {
+			return false
+		}
+	}
+	return true
+}
+
+// diverges compares the record's ids with those of the item its file
+// matched, on the providers both know: the episode's own ids, and the show's
+// against the item's series.
+func diverges(p *prepared, ref *fileRef) (divergence, bool) {
+	d := divergence{item: ref.item, source: map[string]string{}, evey: map[string]string{}}
+	compare := func(prefix string, rec, item []ProviderID) {
+		for _, r := range rec {
+			var values []string
+			for _, e := range item {
+				if e.Key == r.Key {
+					values = append(values, e.Value)
+				}
+			}
+			if len(values) > 0 && !contains(values, r.Value) {
+				d.source[prefix+r.Key] = r.Value
+				d.evey[prefix+r.Key] = values[0]
+			}
+		}
+	}
+	compare("", p.ids, ref.ids)
+	compare("show.", p.showIDs, ref.showIDs)
+	return d, len(d.source) > 0
+}
+
+// normalizePath is a path in one form for comparing: "/" separated, cleaned,
+// Unicode NFC, without a leading "/". "" for an empty path.
+func normalizePath(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, `\`, "/"))
+	if p == "" {
+		return ""
+	}
+	p = strings.TrimPrefix(path.Clean("/"+norm.NFC.String(p)), "/")
+	return p
+}
+
+// RelativeToRoot is the path of a file relative to the deepest of the roots
+// that contains it, "/" separated; "" when none does.
+func RelativeToRoot(file string, roots []string) string {
+	f := path.Clean("/" + file)
+	best, bestLen := "", -1
+	for _, root := range roots {
+		if strings.TrimSpace(root) == "" {
+			continue
+		}
+		r := path.Clean("/" + root)
+		prefix := strings.TrimSuffix(r, "/") + "/"
+		if !strings.HasPrefix(f, prefix) || len(r) <= bestLen {
+			continue
+		}
+		best, bestLen = f[len(prefix):], len(r)
+	}
+	return best
 }
 
 // prefetchIDs asks the libraries about the probes the run has not asked yet.
@@ -434,23 +695,20 @@ func (s *Service) moviesByTitle(ctx context.Context, c *matchCache, r Record) ([
 
 // showsOf finds the series of an episode record: by the show's ids, else by
 // its title and year.
-func (s *Service) showsOf(ctx context.Context, c *matchCache, p *prepared) ([]string, error) {
+func (s *Service) showsOf(ctx context.Context, c *matchCache, p *prepared) (showHit, error) {
 	key := showKey(p)
-	if series, ok := c.shows[key]; ok {
-		return series, nil
+	if hit, ok := c.shows[key]; ok {
+		return hit, nil
 	}
-	series := c.lookup(typeSeries, p.showIDs)
-	if len(series) == 0 && (p.rec.Title != "" || p.rec.OriginalTitle != "") {
+	hit := showHit{series: c.lookup(typeSeries, p.showIDs)}
+	if len(hit.series) == 0 && (p.rec.Title != "" || p.rec.OriginalTitle != "") {
 		if err := s.loadTitles(ctx, c); err != nil {
-			return nil, err
+			return showHit{}, err
 		}
-		series = seriesByTitle(c.byTitle(typeSeries, p.rec), p.rec.Year)
+		hit = showHit{series: seriesByTitle(c.byTitle(typeSeries, p.rec), p.rec.Year), byTitle: true}
 	}
-	if series == nil {
-		series = []string{}
-	}
-	c.shows[key] = series
-	return series, nil
+	c.shows[key] = hit
+	return hit, nil
 }
 
 // seriesByTitle keeps the candidates of the record's year. Without a year
