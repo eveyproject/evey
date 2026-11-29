@@ -725,6 +725,21 @@ message ListHistoryImportSourceUsersRequest {
 message HistoryImportSourceUser {
   string id = 1;
   string name = 2;
+  // avatar_data_url: the source user's picture as a data: URL (PNG, JPEG,
+  // GIF or WebP checked by Evey); empty when none.
+  string avatar_data_url = 3;
+  // The source user's languages, normalized to the codes Evey stores
+  // ("fr"); empty when unset or unknown. subtitle_mode is the source's own
+  // word, for information.
+  string audio_language = 4;
+  string subtitle_language = 5;
+  string subtitle_mode = 6;
+  // suggested_user_id / suggested_profile_id: the Evey user whose name
+  // matches the source user's (case-insensitive, one match only) and its
+  // profile of the same name, else its default profile. A suggestion the
+  // administrator confirms by saving the mapping; empty when none.
+  string suggested_user_id = 7;
+  string suggested_profile_id = 8;
 }
 
 message ListHistoryImportSourceUsersResponse {
@@ -766,6 +781,10 @@ message ApplyHistoryImportRequest {
   // excluded_source_user_ids: source users of the preview that are not
   // written. Every other user of the preview is written as shown.
   repeated string excluded_source_user_ids = 3;
+  // language_source_user_ids: included source users whose languages are
+  // written to their profile as the preview showed (languages_change). The
+  // others keep their profile's languages.
+  repeated string language_source_user_ids = 4;
 }
 
 message DiscardHistoryImportPreviewRequest {
@@ -832,6 +851,16 @@ message HistoryImportPreviewUser {
   int32 divergent_ids = 25;
   repeated HistoryImportDivergentItem divergent_items = 26; // capped
   bool divergent_truncated = 27;
+  // The languages the source user set and those of the Evey profile when
+  // the preview ran (codes Evey stores, empty when none). languages_change:
+  // the source has a language the profile does not have; applying with this
+  // user in language_source_user_ids writes the source's.
+  string source_audio_language = 28;
+  string source_subtitle_language = 29;
+  string source_subtitle_mode = 30;
+  string profile_audio_language = 31;
+  string profile_subtitle_language = 32;
+  bool languages_change = 33;
 }
 
 // HistoryImportDivergentItem is a record matched by its file whose ids

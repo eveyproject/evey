@@ -83,6 +83,9 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 		if p, err := s.profiles.GetByID(ctx, e.ProfileID); err == nil && p != nil {
 			u.ProfileName = p.Name
 		}
+		if err := s.previewLanguages(ctx, rn, &u); err != nil {
+			return nil, err
+		}
 		if acc := rn.users[e.SourceUserID]; acc != nil {
 			u.Received, u.Matched, u.Unmatched, u.Ignored = acc.received, acc.matched, acc.unmatched, acc.ignored
 			u.UnmatchedItems, u.UnmatchedTruncated = acc.unmatchedItems, acc.unmatchedTruncated
@@ -138,6 +141,31 @@ func (s *Service) buildPreview(ctx context.Context, pluginID string, rn *run, en
 	pv.Errors = slices.Clone(rn.status.Errors)
 	s.mu.Unlock()
 	return pv, nil
+}
+
+// previewLanguages fills a preview user's languages: the source user's, as
+// the run read them, and the profile's, read the way the apply checks them.
+func (s *Service) previewLanguages(ctx context.Context, rn *run, u *PreviewUser) error {
+	src, ok := rn.sources[u.Entry.SourceUserID]
+	if !ok {
+		return nil
+	}
+	u.SourceLanguages = Languages{Audio: src.AudioLanguage, Subtitle: src.SubtitleLanguage}
+	u.SourceSubtitleMode = src.SubtitleMode
+	if s.languages == nil {
+		return nil
+	}
+	cur, err := s.languages.ReadLanguages(ctx, u.Entry.ProfileID, false)
+	if errors.Is(err, shared.ErrNotFound) {
+		// The apply refuses a profile that is gone (checkMapping).
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("historyimport: read profile languages: %w", err)
+	}
+	u.ProfileLanguages = cur
+	u.LanguagesChange = languagesChange(u.SourceLanguages, cur)
+	return nil
 }
 
 // compareItems keeps the change order, then reads like a library: series,
@@ -208,8 +236,9 @@ func (s *Service) DiscardPreview(ctx context.Context, pluginID string) error {
 }
 
 // Apply writes the preview, minus the excluded source users, exactly as it
-// was shown. The preview is consumed on success and the report stored.
-func (s *Service) Apply(ctx context.Context, pluginID, previewID string, excluded []string, appliedBy string) (Status, error) {
+// was shown, and the languages of the source users listed in languages to
+// their profile. The preview is consumed on success and the report stored.
+func (s *Service) Apply(ctx context.Context, pluginID, previewID string, excluded, languages []string, appliedBy string) (Status, error) {
 	if _, err := s.importPlugin(ctx, pluginID); err != nil {
 		return Status{}, err
 	}
@@ -245,12 +274,19 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 			included = append(included, u)
 		}
 	}
+	langWrites, lwErr := languageWrites(included, languages)
+	if lwErr != nil {
+		return Status{}, lwErr
+	}
 	if err := s.checkMapping(ctx, pluginID, pv, included); err != nil {
 		return Status{}, err
 	}
 	updates, inserts, expected := applyRows(pv, included)
 	rep := appliedReport(pv, included, s.now().UTC())
 	write := func(ctx context.Context) error {
+		if err := s.lockLanguages(ctx, langWrites); err != nil {
+			return err
+		}
 		if len(expected) > 0 {
 			keys := make([]StateKey, 0, len(expected))
 			for k := range expected {
@@ -266,6 +302,14 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 				}
 			}
 			if err := s.states.WriteStates(ctx, updates, inserts); err != nil {
+				return err
+			}
+		}
+		for _, w := range langWrites {
+			if err := s.languages.WriteLanguages(ctx, w.profile, w.write); err != nil {
+				if errors.Is(err, shared.ErrNotFound) {
+					return ErrPreviewStale
+				}
 				return err
 			}
 		}
@@ -290,8 +334,91 @@ func (s *Service) Apply(ctx context.Context, pluginID, previewID string, exclude
 	s.mu.Unlock()
 	slog.InfoContext(ctx, "history import applied", slog.String("plugin", pluginID),
 		slog.String("applied_by", appliedBy), slog.Int("users", len(included)),
-		slog.Int("excluded", len(pv.Users)-len(included)), slog.Int("rows", len(updates)+len(inserts)))
+		slog.Int("excluded", len(pv.Users)-len(included)), slog.Int("rows", len(updates)+len(inserts)),
+		slog.Int("profiles_languages", len(langWrites)))
 	return Status{Report: rep, Phase: PhaseApplied}, nil
+}
+
+// languageWrite is the languages an apply writes to one profile, and the
+// profile's languages the preview saw.
+type languageWrite struct {
+	profile shared.ProfileID
+	saw     Languages
+	write   Languages
+}
+
+// languageWrites is the language writes of the listed source users, by
+// profile in id order (the order the rows are locked in). A listed user that
+// is not included or has no language change refuses the apply, as do two
+// listed users writing different languages to one profile.
+func languageWrites(included []PreviewUser, listed []string) ([]languageWrite, error) {
+	if len(listed) == 0 {
+		return nil, nil
+	}
+	byID := make(map[string]*PreviewUser, len(included))
+	for i := range included {
+		byID[included[i].Entry.SourceUserID] = &included[i]
+	}
+	byProfile := map[shared.ProfileID]*languageWrite{}
+	seen := map[string]bool{}
+	for _, sid := range listed {
+		if seen[sid] {
+			continue
+		}
+		seen[sid] = true
+		u := byID[sid]
+		if u == nil || !u.LanguagesChange {
+			return nil, &LanguagesError{SourceUserID: sid}
+		}
+		w := byProfile[u.Entry.ProfileID]
+		if w == nil {
+			byProfile[u.Entry.ProfileID] = &languageWrite{profile: u.Entry.ProfileID, saw: u.ProfileLanguages, write: u.SourceLanguages}
+			continue
+		}
+		merged, ok := mergeLanguages(w.write, u.SourceLanguages)
+		if !ok || w.saw != u.ProfileLanguages {
+			return nil, &LanguagesError{SourceUserID: sid}
+		}
+		w.write = merged
+	}
+	out := make([]languageWrite, 0, len(byProfile))
+	for _, w := range byProfile {
+		out = append(out, *w)
+	}
+	slices.SortFunc(out, func(a, b languageWrite) int { return cmp.Compare(a.profile, b.profile) })
+	return out, nil
+}
+
+// mergeLanguages joins two users' languages for one profile; false when they
+// name different ones.
+func mergeLanguages(a, b Languages) (Languages, bool) {
+	pick := func(x, y string) (string, bool) {
+		if x == "" || y == "" || x == y {
+			return cmp.Or(x, y), true
+		}
+		return "", false
+	}
+	audio, okA := pick(a.Audio, b.Audio)
+	sub, okS := pick(a.Subtitle, b.Subtitle)
+	return Languages{Audio: audio, Subtitle: sub}, okA && okS
+}
+
+// lockLanguages locks the profiles the apply writes languages to and refuses
+// it when one's languages moved since the preview.
+func (s *Service) lockLanguages(ctx context.Context, writes []languageWrite) error {
+	for _, w := range writes {
+		cur, err := s.languages.ReadLanguages(ctx, w.profile, true)
+		if errors.Is(err, shared.ErrNotFound) {
+			return ErrPreviewStale
+		}
+		if err != nil {
+			return err
+		}
+		if cur != w.saw {
+			return ErrPreviewStale
+		}
+	}
+	return nil
 }
 
 // checkMapping refuses the apply when an included user's mapping is not the

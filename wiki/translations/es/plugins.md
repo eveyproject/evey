@@ -1,5 +1,5 @@
 ---
-source_sha: c92709355dcfcf9bda7476cb4bf8195281efb8144e871810aef08e4397a0159f
+source_sha: 20425b05e8f4cb212cfd7d0f6177f80f5efebdfc665a45ecc0baa997352a0582
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -305,6 +305,7 @@ cuándo.
    servidor de origen. Elige, para cada uno, el **Usuario de Evey** y el **Perfil** al
    que va su historial, y guarda la asociación. Un usuario de origen que se
    deja en **No importar** se omite: no se escribe nada suyo.
+   La lista muestra también la foto y los ajustes de idioma de cada uno cuando el origen los tiene. Cuando un usuario de origen tiene el nombre de un único usuario de Evey, se sugiere ese usuario, con su perfil del mismo nombre, si no su perfil predeterminado: no se guarda nada hasta que guardas.
 4. **Simula.** El plugin lee el historial de cada usuario asociado, en segundo
    plano, uno tras otro, y Evey calcula lo que cambiaría la importación, sin
    escribir nada todavía.
@@ -315,12 +316,14 @@ cuándo.
    conservadas por ser más recientes, los números de reproducciones
    aumentados y los contenidos no encontrados. Excluye a un usuario para
    dejarlo fuera de esta importación.
+   Cuando el idioma de audio o de subtítulos del usuario de origen difiere del del perfil, la vista previa muestra ambos, con una casilla para aplicar también los idiomas del origen al perfil; está desmarcada, y un perfil sin marcar conserva sus idiomas.
 6. **Aplica.** Evey escribe exactamente lo que mostró la vista previa, para los
    usuarios no excluidos. Una vista previa se puede aplicar durante una hora.
    Se rechaza cuando un perfil ha reproducido uno de sus contenidos desde la
    simulación, o cuando ha cambiado la asociación de un usuario incluido:
    vuelve a simular, la nueva vista previa parte del estado actual.
    **Descartar** elimina una vista previa sin escribir nada.
+   Los idiomas de los perfiles marcados se escriben a la vez, en los ajustes del perfil y en lo que Evey usa para elegir las pistas de audio y de subtítulos. La aplicación también se rechaza cuando los idiomas de un perfil marcado han cambiado desde la simulación.
 7. **Lee el informe** de la importación aplicada: los registros recibidos, los
    contenidos encontrados y no encontrados (se listan los primeros, con su
    título y su año), los registros ignorados (no reproducidos y menos de un
@@ -344,7 +347,7 @@ marca en ambas. Un contenido que Evey no encuentra aparece en el informe y no
 se escribe nada para él: comprueba su identificación en Evey y vuelve a lanzar
 la importación.
 
-**Lo que puede dar cada origen.**
+**Lo que puede dar cada origen.** Ninguno de los dos servidores da una dirección de correo, así que la sugerencia se hace solo por el nombre. Los idiomas llegan con el código de dos letras que guarda Evey; un idioma que el origen deja sin definir, o que Evey no conoce, no se muestra.
 
 - **Plex.** El plugin habla solo con tu servidor, nunca con plex.tv, con el
   token del propietario. Para el propietario del servidor, lee el estado
@@ -360,7 +363,8 @@ la importación.
   Plex: un servidor así solo responde sin token a las redes que considera
   locales, y en Docker es únicamente la subred de su primera red, de modo que
   una petición desde otra red de Docker recibe un *401*.
-- **Jellyfin.** El estado completo de cada usuario. Usa el tipo de servidor
+  Una foto guardada en plex.tv, el caso habitual de una cuenta vinculada a Plex, no se muestra: el plugin no accede a internet.
+- **Jellyfin.** El estado completo de cada usuario, con su foto y sus ajustes de idioma. Usa el tipo de servidor
   **Jellyfin (cabecera Authorization)**. `X-Emby-Token` y `api_key` se
   rechazan por defecto a partir de Jellyfin 12. El tipo de servidor
   **Jellyfin (parámetro ApiKey en la consulta, alternativa)** también

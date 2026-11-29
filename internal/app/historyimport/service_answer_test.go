@@ -56,6 +56,7 @@ func TestStartPreview_TypedExportAnswer(t *testing.T) {
 	ctx := context.Background()
 	_, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, bob})
 	require.NoError(t, err)
+	h.asker.users = []plugin.HistoryUser{}
 	h.asker.typed = func(_ context.Context, _, event string, payload map[string]any) (plugin.Answer, error) {
 		require.Equal(t, ExportEvent, event)
 		if payload["source_user_id"] == alice.SourceUserID {

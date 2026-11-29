@@ -3,9 +3,11 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -23,9 +25,13 @@ import (
 type exportAsker struct {
 	svc     *historyimport.Service
 	records []historyimport.Record
+	users   []plugin.HistoryUser // the answer to history.users
 }
 
 func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (plugin.Answer, error) {
+	if event == historyimport.UsersEvent && a.users != nil {
+		return plugin.Answer{Handled: true, HistoryUsers: &plugin.HistoryUsersAnswer{Users: a.users}}, nil
+	}
 	if event != historyimport.ExportEvent {
 		return plugin.Answer{}, nil
 	}
@@ -79,6 +85,7 @@ func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
 		Matcher:    postgres.NewHistoryMatchRepository(db),
 		States:     postgres.NewHistoryStateRepository(db),
 		UnitOfWork: postgres.NewTxUnit(db),
+		Languages:  postgres.NewHistoryLanguageRepository(db),
 	})
 	f.asker.svc = f.svc
 	_, err := f.svc.SetMapping(ctx, histPlugin, []historyimport.MappingEntry{
@@ -111,7 +118,7 @@ func (f *historyFixture) previewOnce(t *testing.T, records ...historyimport.Reco
 func (f *historyFixture) importOnce(t *testing.T, records ...historyimport.Record) historyimport.Report {
 	t.Helper()
 	pv := f.previewOnce(t, records...)
-	_, err := f.svc.Apply(context.Background(), histPlugin, pv.ID, nil, "admin")
+	_, err := f.svc.Apply(context.Background(), histPlugin, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	rep, err := f.store.GetReport(context.Background(), histPlugin)
 	require.NoError(t, err)
@@ -370,13 +377,13 @@ func TestHistoryImport_PreviewWritesNothingAndAStaleRowRefusesTheApply(t *testin
 	require.NoError(t, f.wp.Upsert(ctx, &playback.WatchProgress{ID: "wp-l1", ProfileID: "hi-p", MediaItemID: "m1",
 		Position: mustWPDuration(t, 6*60_000), LastPlayedAt: local}))
 	moved := f.rows(t)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
 	assert.Equal(t, moved, f.rows(t), "nothing written")
 
 	// A fresh preview applies exactly what it shows.
 	pv = f.previewOnce(t, recs...)
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	after := f.rows(t)
 	for _, it := range pv.Users[0].Items {
@@ -523,7 +530,7 @@ func TestHistoryImport_MatchesByFileFirstAndWritesOnlyWatchProgress(t *testing.T
 	assert.Equal(t, "The Matrix Reloaded", div["m-file"].Title)
 	assert.Equal(t, map[string]string{"show.thetvdb": "500"}, div["e-pilot"].EveyIDs)
 
-	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, "admin")
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	var got []string
 	for id := range f.rows(t) {
@@ -532,4 +539,74 @@ func TestHistoryImport_MatchesByFileFirstAndWritesOnlyWatchProgress(t *testing.T
 	assert.ElementsMatch(t, []string{"m-file", "m-dune-hd", "m-dune-4k", "m-name-b", "e-pilot", "m-ids", "m-title"}, got,
 		"the file's item, never the one the divergent ids name")
 	assert.Equal(t, before, mediaDigest(t, db), "the import changes no media, catalog, file or library row")
+}
+
+// profileLanguages reads both places the profile keeps its languages.
+func (f *historyFixture) profileLanguages(t *testing.T) (audio, subtitle []string, prefs map[string]string) {
+	t.Helper()
+	var raw []byte
+	require.NoError(t, f.db.QueryRow(`SELECT audio_languages, subtitle_languages, preferences FROM profiles WHERE id = 'hi-p'`).
+		Scan(pq.Array(&audio), pq.Array(&subtitle), &raw))
+	require.NoError(t, json.Unmarshal(raw, &prefs))
+	return audio, subtitle, prefs
+}
+
+func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("hi-lib")
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib))
+	mkItem(t, f.db, lib.ID, "m1", "", library.MovieItem, "Film One", 0, 2000, map[string]string{"tmdb": "101"})
+	_, err := f.db.Exec(`UPDATE profiles SET audio_languages = '{de}', preferences = '{"lang":"en","audio_languages":"de"}' WHERE id = 'hi-p'`)
+	require.NoError(t, err)
+	f.asker.users = []plugin.HistoryUser{{ID: "src-1", Name: "Alice", AudioLanguage: "fre", SubtitleLanguage: "eng", SubtitleMode: "Always"}}
+	rec := historyimport.Record{SourceUserID: "src-1", Kind: historyimport.KindMovie, IDs: map[string]string{"tmdb": "101"}, Played: true,
+		LastPlayedAt: time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)}
+
+	pv := f.previewOnce(t, rec)
+	require.Len(t, pv.Users, 1)
+	u := pv.Users[0]
+	assert.Equal(t, historyimport.Languages{Audio: "fr", Subtitle: "en"}, u.SourceLanguages)
+	assert.Equal(t, historyimport.Languages{Audio: "de"}, u.ProfileLanguages)
+	assert.True(t, u.LanguagesChange)
+
+	// Not listed: the history is written, the languages are not.
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, nil, "admin")
+	require.NoError(t, err)
+	audio, sub, prefs := f.profileLanguages(t)
+	assert.Equal(t, []string{"de"}, audio)
+	assert.Empty(t, sub)
+	assert.Equal(t, "de", prefs["audio_languages"])
+	assert.True(t, f.rows(t)["m1"].Completed)
+
+	// Changed on the profile after the preview: everything refused.
+	pv = f.previewOnce(t)
+	_, err = f.db.Exec(`UPDATE profiles SET preferences = preferences || '{"subtitle_languages":"it"}' WHERE id = 'hi-p'`)
+	require.NoError(t, err)
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, []string{"src-1"}, "admin")
+	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
+	audio, _, prefs = f.profileLanguages(t)
+	assert.Equal(t, []string{"de"}, audio, "nothing written")
+	assert.Equal(t, "it", prefs["subtitle_languages"])
+
+	// Listed on a fresh preview: both places hold the source's, the rest of
+	// the preferences is kept.
+	_, err = f.db.Exec(`DELETE FROM watch_progress WHERE profile_id = 'hi-p'`)
+	require.NoError(t, err)
+	pv = f.previewOnce(t, rec)
+	assert.Equal(t, historyimport.Languages{Audio: "de", Subtitle: "it"}, pv.Users[0].ProfileLanguages)
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, []string{"src-1"}, "admin")
+	require.NoError(t, err)
+	audio, sub, prefs = f.profileLanguages(t)
+	assert.Equal(t, []string{"fr"}, audio)
+	assert.Equal(t, []string{"en"}, sub)
+	assert.Equal(t, map[string]string{"lang": "en", "audio_languages": "fr", "subtitle_languages": "en"}, prefs)
+	assert.True(t, f.rows(t)["m1"].Completed, "in the same apply as the history")
+
+	// Listed but excluded: refused, nothing written.
+	pv = f.previewOnce(t)
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, []string{"src-1"}, []string{"src-1"}, "admin")
+	var le *historyimport.LanguagesError
+	require.ErrorAs(t, err, &le)
 }

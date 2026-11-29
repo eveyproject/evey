@@ -32,10 +32,15 @@ func (f *fakePlugins) GetByID(_ context.Context, id string) (*plugin.Plugin, err
 type fakeAsker struct {
 	fn    func(ctx context.Context, pluginID, event string, payload map[string]any) (map[string]any, bool, error)
 	typed func(ctx context.Context, pluginID, event string, payload map[string]any) (plugin.Answer, error)
+	// users, when set, answers UsersEvent with the typed history_users.
+	users []plugin.HistoryUser
 }
 
 // Ask answers in JSON (result_json) unless typed is set.
 func (f *fakeAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (plugin.Answer, error) {
+	if event == UsersEvent && f.users != nil {
+		return plugin.Answer{Handled: true, HistoryUsers: &plugin.HistoryUsersAnswer{Users: f.users}}, nil
+	}
 	if f.typed != nil {
 		return f.typed(ctx, pluginID, event, payload)
 	}
@@ -726,6 +731,7 @@ func TestStartPreview_RunsEachUserContinuesAfterAnErrorAndWritesNothing(t *testi
 	require.NoError(t, err)
 	var asked []string
 	release := make(chan struct{})
+	h.asker.users = []plugin.HistoryUser{}
 	h.asker.fn = func(ctx context.Context, pluginID, event string, payload map[string]any) (map[string]any, bool, error) {
 		require.Equal(t, ExportEvent, event)
 		src := payload["source_user_id"].(string)
@@ -790,6 +796,7 @@ func TestStartPreview_AskFailureIsRecordedAndTheRunGoesOn(t *testing.T) {
 	_, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, bob})
 	require.NoError(t, err)
 	n := 0
+	h.asker.users = []plugin.HistoryUser{}
 	h.asker.fn = func(context.Context, string, string, map[string]any) (map[string]any, bool, error) {
 		n++
 		if n == 1 {
@@ -895,7 +902,7 @@ func TestApply_WritesExactlyThePreviewRowsAndConsumesIt(t *testing.T) {
 	assert.Equal(t, 1, pv.Tally.PositionsReplaced)
 	before := h.states.get("p1", "m2")
 
-	st, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, "admin")
+	st, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, PhaseApplied, st.Phase)
 	assert.Equal(t, 1, h.states.writes)
@@ -916,7 +923,7 @@ func TestApply_WritesExactlyThePreviewRowsAndConsumesIt(t *testing.T) {
 	assert.Equal(t, PhaseApplied, st.Phase)
 	assert.Empty(t, st.PreviewID)
 
-	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing, "a preview applies once")
 	gone, err := h.svc.GetPreview(ctx, testPlugin)
 	require.NoError(t, err)
@@ -935,13 +942,13 @@ func TestApply_RePreviewAfterApplyShowsNoChange(t *testing.T) {
 	}
 	pv := h.preview(t, []MappingEntry{alice}, recs...)
 	require.Equal(t, 2, pv.Tally.Changes)
-	_, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, "admin")
+	_, err := h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 
 	again := h.preview(t, []MappingEntry{alice}, recs...)
 	assert.Zero(t, again.Tally.Changes, "the same history twice changes nothing")
 	assert.Empty(t, again.Users[0].Items)
-	_, err = h.svc.Apply(ctx, testPlugin, again.ID, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, again.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	assert.Equal(t, 1, h.states.writes, "an empty apply writes no row")
 }
@@ -951,7 +958,7 @@ func TestApply_ExpiredPreviewIsRefused(t *testing.T) {
 	h.movieAt("101", "m1")
 	pv := h.preview(t, []MappingEntry{alice}, movieFor(alice, "101", true, 0, 1, testNow.Add(-time.Hour)))
 	h.advance(PreviewTTL)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewExpired)
 	assert.Zero(t, h.states.writes)
 	got, err := h.svc.GetPreview(context.Background(), testPlugin)
@@ -962,9 +969,9 @@ func TestApply_ExpiredPreviewIsRefused(t *testing.T) {
 	assert.Equal(t, PhaseIdle, st.Phase)
 
 	h.svc.dropExpired(testPlugin, pv.ID)
-	_, err = h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, "admin")
+	_, err = h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewExpired, "still told apart from a missing one once its rows are freed")
-	_, err = h.svc.Apply(context.Background(), testPlugin, "hip-other", nil, "admin")
+	_, err = h.svc.Apply(context.Background(), testPlugin, "hip-other", nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing)
 }
 
@@ -976,7 +983,7 @@ func TestApply_ExcludedUserIsNotWritten(t *testing.T) {
 		movieFor(bob, "101", true, 0, 1, testNow.Add(-time.Hour)),
 	)
 	require.Equal(t, 2, pv.Tally.Changes)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, []string{bob.SourceUserID}, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, []string{bob.SourceUserID}, nil, "admin")
 	require.NoError(t, err)
 	assert.True(t, h.states.get("p1", "m1").Completed)
 	assert.False(t, h.states.get("p2", "m1").Exists, "the excluded user is not written")
@@ -995,7 +1002,7 @@ func TestApply_StaleEveyStateRefusesEverything(t *testing.T) {
 	)
 	// Watched on: the position moved after the preview.
 	h.states.set("p1", "m1", WatchState{PositionMs: 6 * 60_000, LastPlayedAt: testNow.Add(-time.Minute)})
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Zero(t, h.states.writes)
 	assert.False(t, h.states.get("p1", "m2").Exists, "nothing written, not even the rows that did not move")
@@ -1007,7 +1014,7 @@ func TestApply_StaleEveyStateRefusesEverything(t *testing.T) {
 	h2.movieAt("101", "m1")
 	pv2 := h2.preview(t, []MappingEntry{alice}, movieFor(alice, "101", true, 0, 1, testNow.Add(-time.Hour)))
 	h2.states.beforeLock = func() { h2.states.set("p1", "m1", WatchState{PositionMs: 1, LastPlayedAt: testNow}) }
-	_, err = h2.svc.Apply(context.Background(), testPlugin, pv2.ID, nil, "admin")
+	_, err = h2.svc.Apply(context.Background(), testPlugin, pv2.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewStale)
 	assert.Zero(t, h2.states.writes)
 }
@@ -1024,11 +1031,11 @@ func TestApply_MappingChangedIsRefused(t *testing.T) {
 	moved.UserID, moved.ProfileID = "u1", "p1"
 	_, err := h.svc.SetMapping(ctx, testPlugin, []MappingEntry{alice, moved})
 	require.NoError(t, err)
-	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrMappingChanged)
 	assert.Zero(t, h.states.writes)
 
-	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, []string{bob.SourceUserID}, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, pv.ID, []string{bob.SourceUserID}, nil, "admin")
 	require.NoError(t, err, "the changed user excluded, the others apply")
 	assert.True(t, h.states.get("p1", "m1").Completed)
 	assert.False(t, h.states.get("p2", "m1").Exists)
@@ -1042,7 +1049,7 @@ func TestApply_TwoSourceUsersOnOneProfileWriteOneMergedRow(t *testing.T) {
 		movieFor(alice, "101", true, 0, 2, testNow.Add(-48*time.Hour)),
 		movieFor(alt, "101", false, 30*60_000, 0, testNow.Add(-time.Hour)),
 	)
-	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, "admin")
+	_, err := h.svc.Apply(context.Background(), testPlugin, pv.ID, nil, nil, "admin")
 	require.NoError(t, err)
 	got := h.states.get("p1", "m1")
 	assert.True(t, got.Completed)
@@ -1059,10 +1066,10 @@ func TestDiscardAndNewPreviewReplaceTheOld(t *testing.T) {
 	first := h.preview(t, []MappingEntry{alice}, rec)
 	second := h.preview(t, []MappingEntry{alice}, rec)
 	assert.NotEqual(t, first.ID, second.ID)
-	_, err := h.svc.Apply(ctx, testPlugin, first.ID, nil, "admin")
+	_, err := h.svc.Apply(ctx, testPlugin, first.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing, "a new preview replaces the old one")
 	require.NoError(t, h.svc.DiscardPreview(ctx, testPlugin))
-	_, err = h.svc.Apply(ctx, testPlugin, second.ID, nil, "admin")
+	_, err = h.svc.Apply(ctx, testPlugin, second.ID, nil, nil, "admin")
 	require.ErrorIs(t, err, ErrPreviewMissing)
 	assert.Zero(t, h.states.writes)
 }

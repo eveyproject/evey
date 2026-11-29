@@ -27,6 +27,7 @@ import type {
 } from "@evey/api";
 import { toast } from "@evey/store";
 import { Button } from "@/components/ui/Button";
+import { Avatar } from "@/components/ui/Avatar";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
@@ -44,6 +45,24 @@ const APPLY_REFUSALS: Record<string, string> = {
 };
 
 type Choice = { name: string; userId: string; profileId: string };
+
+// A language code in the UI language ("fr" -> "French"); the code itself when unknown.
+function languageName(code: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+function initialOf(name: string): string {
+  return (name || "?").charAt(0).toUpperCase();
+}
+
+// Same route the profile switcher and the users panel use.
+function profileAvatarUrl(p?: { id?: string; avatarPath?: string }): string | null {
+  return p?.avatarPath && p.id ? `/api/v1/profiles/${p.id}/avatar` : null;
+}
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -119,7 +138,7 @@ function Notice({ children, testId }: { children: ReactNode; testId?: string }) 
  * written), review the result per user, then apply exactly what was shown.
  */
 export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const { lock: saveLock } = useDemoLockFor("/evey.v1.AdminPluginService/SetHistoryImportMapping");
   const { lock: simulateLock } = useDemoLockFor("/evey.v1.AdminPluginService/StartHistoryImportPreview");
@@ -129,6 +148,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const [polling, setPolling] = useState(false);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [languageUsers, setLanguageUsers] = useState<Set<string>>(new Set());
   const [refusal, setRefusal] = useState<string | null>(null);
 
   const sourceUsers = useAdminPluginServiceListHistoryImportSourceUsers(pluginId, {
@@ -178,6 +198,7 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
   const readyId = preview?.ready ? shownPreviewId : "";
   useEffect(() => {
     setExcluded(new Set());
+    setLanguageUsers(new Set());
   }, [readyId]);
 
   useEffect(() => {
@@ -252,7 +273,24 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
       .map(([id, c]) => ({ id, name: c.name, gone: sourceUsers.isSuccess })),
   ];
 
-  const entries = toEntries(choices);
+  // A source user with no saved entry starts on the server's suggestion; it is
+  // only a proposal until "Save mapping" stores it.
+  const savedIds = new Set(saved.map((e) => e.sourceUserId ?? ""));
+  const suggestions: Record<string, Choice> = {};
+  for (const u of listed) {
+    const id = u.id ?? "";
+    if (!id || savedIds.has(id) || choices[id] || !u.suggestedUserId) continue;
+    const own = profiles.filter((p) => p.userId === u.suggestedUserId);
+    const profileId = own.some((p) => p.id === u.suggestedProfileId) ? u.suggestedProfileId! : (own.find((p) => p.isDefault) ?? own[0])?.id ?? "";
+    if (!profileId) continue;
+    suggestions[id] = { name: u.name || id, userId: u.suggestedUserId, profileId };
+  }
+  const effective = { ...suggestions, ...choices };
+  const isSuggested = (id: string) => {
+    const u = listed.find((x) => x.id === id);
+    return !savedIds.has(id) && !!u?.suggestedUserId && effective[id]?.userId === u.suggestedUserId;
+  };
+  const entries = toEntries(effective);
   const dirty = !sameEntries(entries, saved);
   const simulateBlocked = saved.length === 0 ? "empty" : dirty ? "unsaved" : null;
 
@@ -262,12 +300,20 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
     setChoices((cur) => ({ ...cur, [id]: { name, userId, profileId: userId ? def?.id ?? "" : "" } }));
   };
   const pickProfile = (id: string, profileId: string) =>
-    setChoices((cur) => ({ ...cur, [id]: { ...cur[id], profileId } }));
+    setChoices((cur) => ({ ...cur, [id]: { ...(cur[id] ?? effective[id]), profileId } }));
 
   const userOptions = [
     { value: "", label: t("admin.plugin.historyImport.doNotImport") },
     ...users.map((u) => ({ value: u.id ?? "", label: u.username ?? u.id ?? "" })),
   ];
+
+  const toggleLanguages = (sourceUserId: string, on: boolean) =>
+    setLanguageUsers((cur) => {
+      const next = new Set(cur);
+      if (on) next.add(sourceUserId);
+      else next.delete(sourceUserId);
+      return next;
+    });
 
   const toggleUser = (sourceUserId: string, include: boolean) =>
     setExcluded((cur) => {
@@ -313,12 +359,31 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
               </thead>
               <tbody>
                 {rows.map((r) => {
-                  const c = choices[r.id] ?? { name: r.name, userId: "", profileId: "" };
+                  const c = effective[r.id] ?? { name: r.name, userId: "", profileId: "" };
                   const own = profiles.filter((p) => p.userId === c.userId);
+                  const src = listed.find((u) => u.id === r.id);
+                  const chosenProfile = own.find((p) => p.id === c.profileId);
+                  const langs = [
+                    src?.audioLanguage && t("admin.plugin.historyImport.langAudio", { lang: languageName(src.audioLanguage, i18n.language) }),
+                    src?.subtitleLanguage && t("admin.plugin.historyImport.langSubtitles", { lang: languageName(src.subtitleLanguage, i18n.language) }),
+                    src?.subtitleMode && t("admin.plugin.historyImport.langMode", { mode: src.subtitleMode }),
+                  ].filter(Boolean);
                   return (
                     <tr key={r.id} className="border-t border-[var(--border)] align-middle" data-testid={`history-row-${r.id}`}>
                       <td className="py-2 pr-2 text-[var(--text)] break-all min-w-[8rem]">
-                        {r.name}
+                        <div className="flex items-center gap-2">
+                          <span data-testid={`history-source-avatar-${r.id}`} className="shrink-0">
+                            <Avatar initial={initialOf(r.name)} imageUrl={src?.avatarDataUrl || null} size={28} />
+                          </span>
+                          <span className="min-w-0">
+                            {r.name}
+                            {langs.length > 0 && (
+                              <span className="block text-xs text-[var(--text-muted)]" data-testid={`history-languages-${r.id}`}>
+                                {langs.join(" - ")}
+                              </span>
+                            )}
+                          </span>
+                        </div>
                         {r.gone && (
                           <span className="block text-xs text-[var(--text-muted)]">{t("admin.plugin.historyImport.noLongerListed")}</span>
                         )}
@@ -331,8 +396,20 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
                           options={userOptions}
                           data-testid={`history-user-${r.id}`}
                         />
+                        {isSuggested(r.id) && (
+                          <span className="block text-xs text-[var(--text-muted)]" data-testid={`history-suggested-${r.id}`}>
+                            {t("admin.plugin.historyImport.suggested")}
+                          </span>
+                        )}
                       </td>
                       <td className="py-2 min-w-[10rem]">
+                        <div className="flex items-center gap-2">
+                          {chosenProfile && (
+                            <span data-testid={`history-profile-avatar-${r.id}`} className="shrink-0">
+                              <Avatar initial={initialOf(chosenProfile.name ?? "")} imageUrl={profileAvatarUrl(chosenProfile)} size={28} />
+                            </span>
+                          )}
+                          <div className="min-w-0 flex-1">
                         <Select
                           aria-label={t("admin.plugin.historyImport.profile")}
                           value={c.profileId}
@@ -342,6 +419,8 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
                           disabled={!c.userId}
                           data-testid={`history-profile-${r.id}`}
                         />
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -405,6 +484,8 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
           preview={readyPreview}
           excluded={excluded}
           onToggle={toggleUser}
+          languageUsers={languageUsers}
+          onToggleLanguages={toggleLanguages}
           mappingDirty={dirty}
           footer={
             <div className="flex flex-wrap justify-end items-center gap-2">
@@ -426,7 +507,12 @@ export function PluginHistoryImport({ pluginId }: { pluginId: string }) {
                 onClick={() =>
                   apply.mutate({
                     pluginId,
-                    data: { previewId: readyPreview.previewId ?? "", excludedSourceUserIds: [...excluded].sort() },
+                    data: {
+                      previewId: readyPreview.previewId ?? "",
+                      excludedSourceUserIds: [...excluded].sort(),
+                      // An excluded user is never sent, even when its box was checked.
+                      languageSourceUserIds: [...languageUsers].filter((id) => !excluded.has(id)).sort(),
+                    },
                   })
                 }
                 loading={apply.isPending}
@@ -505,12 +591,24 @@ function PreviewUserCard({
   user,
   included,
   onToggle,
+  languagesChecked,
+  onToggleLanguages,
 }: {
   user: V1HistoryImportPreviewUser;
   included: boolean;
   onToggle: (include: boolean) => void;
+  languagesChecked: boolean;
+  onToggleLanguages: (on: boolean) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const none = t("admin.plugin.historyImport.languagesNone");
+  const name = (code?: string) => (code ? languageName(code, i18n.language) : none);
+  const languageParts = [
+    user.sourceAudioLanguage &&
+      t("admin.plugin.historyImport.languagesDiffAudio", { from: name(user.profileAudioLanguage), to: name(user.sourceAudioLanguage) }),
+    user.sourceSubtitleLanguage &&
+      t("admin.plugin.historyImport.languagesDiffSubtitles", { from: name(user.profileSubtitleLanguage), to: name(user.sourceSubtitleLanguage) }),
+  ].filter(Boolean);
   const id = user.sourceUserId ?? "";
   const items = user.items ?? [];
   const unmatchedItems = user.unmatchedItems ?? [];
@@ -553,6 +651,19 @@ function PreviewUserCard({
         <Count label={t("admin.plugin.historyImport.unmatched")} value={user.unmatched} testId={`history-count-unmatched-${id}`} />
         <Count label={t("admin.plugin.historyImport.ignored")} value={user.ignored} testId={`history-count-ignored-${id}`} />
       </div>
+      {user.languagesChange && (
+        <div className="flex flex-col gap-1" data-testid={`history-languages-change-${id}`}>
+          <p className="text-xs text-[var(--text)]">
+            {t("admin.plugin.historyImport.languagesLabel")}: {languageParts.join(", ")}
+          </p>
+          <Checkbox
+            label={t("admin.plugin.historyImport.applyLanguages")}
+            checked={languagesChecked}
+            onChange={onToggleLanguages}
+            data-testid={`history-apply-languages-${id}`}
+          />
+        </div>
+      )}
       <p className="text-xs text-[var(--text-muted)]" data-testid={`history-match-methods-${id}`}>
         {t("admin.plugin.historyImport.matchMethods", {
           file: user.matchedByFile ?? 0,
@@ -657,12 +768,16 @@ function HistoryImportPreviewView({
   preview,
   excluded,
   onToggle,
+  languageUsers,
+  onToggleLanguages,
   mappingDirty,
   footer,
 }: {
   preview: V1HistoryImportPreview;
   excluded: Set<string>;
   onToggle: (sourceUserId: string, include: boolean) => void;
+  languageUsers: Set<string>;
+  onToggleLanguages: (sourceUserId: string, on: boolean) => void;
   mappingDirty: boolean;
   footer: ReactNode;
 }) {
@@ -692,6 +807,8 @@ function HistoryImportPreviewView({
             user={u}
             included={!excluded.has(u.sourceUserId ?? "")}
             onToggle={(include) => onToggle(u.sourceUserId ?? "", include)}
+            languagesChecked={languageUsers.has(u.sourceUserId ?? "")}
+            onToggleLanguages={(on) => onToggleLanguages(u.sourceUserId ?? "", on)}
           />
         ))}
       </div>

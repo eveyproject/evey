@@ -74,22 +74,31 @@ type Deps struct {
 	States     WatchStates
 	UnitOfWork shared.TransactionalUnit
 	Waker      pluginWaker
+	// UserList and ProfileList suggest a mapping; nil: no suggestion.
+	UserList    userLister
+	ProfileList profileLister
+	// Languages reads and writes the profiles' languages; nil: the import
+	// offers no language change.
+	Languages ProfileLanguages
 }
 
 // Service runs the watch history imports.
 type Service struct {
-	plugins  pluginReader
-	runner   pluginAsker
-	users    userReader
-	profiles profileReader
-	mapping  MappingRepository
-	reports  ReportRepository
-	matcher  Matcher
-	states   WatchStates
-	uow      shared.TransactionalUnit
-	waker    pluginWaker
-	parent   context.Context
-	now      func() time.Time
+	plugins     pluginReader
+	runner      pluginAsker
+	users       userReader
+	profiles    profileReader
+	mapping     MappingRepository
+	reports     ReportRepository
+	matcher     Matcher
+	states      WatchStates
+	uow         shared.TransactionalUnit
+	waker       pluginWaker
+	userList    userLister
+	profileList profileLister
+	languages   ProfileLanguages
+	parent      context.Context
+	now         func() time.Time
 
 	usersTimeout  time.Duration
 	exportTimeout time.Duration
@@ -108,6 +117,9 @@ type run struct {
 	ingestMu sync.Mutex
 	// users is guarded by ingestMu.
 	users map[string]*userAcc
+	// sources is the source users as the run read them when it started,
+	// by id; only the run's goroutine touches it.
+	sources map[string]SourceUser
 	// status, skipped and closed are guarded by Service.mu.
 	status  *Status
 	skipped map[string]int // source user id -> index in status.SkippedUsers
@@ -122,6 +134,7 @@ func NewService(parent context.Context, d Deps) *Service {
 		plugins: d.Plugins, runner: d.Runner, users: d.Users, profiles: d.Profiles,
 		mapping: d.Mapping, reports: d.Reports, matcher: d.Matcher, states: d.States,
 		uow: d.UnitOfWork, waker: d.Waker, parent: parent, now: time.Now,
+		userList: d.UserList, profileList: d.ProfileList, languages: d.Languages,
 		usersTimeout: usersAskTimeout, exportTimeout: exportAskTimeout,
 		runs: map[string]*run{}, previews: map[string]*preview{},
 		applying: map[string]bool{}, failed: map[string]*Status{},
@@ -171,6 +184,17 @@ func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]Sourc
 	if _, err := s.runningPlugin(ctx, pluginID); err != nil {
 		return nil, err
 	}
+	users, err := s.askSourceUsers(ctx, pluginID)
+	if err != nil {
+		return nil, err
+	}
+	s.suggest(ctx, users)
+	return users, nil
+}
+
+// askSourceUsers asks the plugin for its source users, checked and
+// normalized.
+func (s *Service) askSourceUsers(ctx context.Context, pluginID string) ([]SourceUser, error) {
 	result, err := s.runner.Ask(ctx, pluginID, UsersEvent, map[string]any{}, s.usersTimeout)
 	if err != nil {
 		return nil, &PluginError{Message: clip(err.Error())}
@@ -185,18 +209,37 @@ func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]Sourc
 	users := make([]SourceUser, 0, min(len(raw), maxSourceUsers))
 	seen := map[string]bool{}
 	for _, hu := range raw {
-		u := SourceUser{ID: strings.TrimSpace(hu.ID), Name: strings.TrimSpace(hu.Name)}
-		if u.ID == "" || len(u.ID) > maxSourceIDLength || seen[u.ID] {
+		id := strings.TrimSpace(hu.ID)
+		if id == "" || len(id) > maxSourceIDLength || seen[id] {
 			continue
 		}
-		u.Name = truncate(u.Name, maxSourceIDLength)
-		seen[u.ID] = true
-		users = append(users, u)
+		seen[id] = true
+		users = append(users, sourceUser(ctx, pluginID, hu))
 		if len(users) == maxSourceUsers {
 			break
 		}
 	}
 	return users, nil
+}
+
+// readSources is the source users a run keeps for its preview's languages.
+// A failure only leaves them out: the history is what the run is for.
+func (s *Service) readSources(ctx context.Context, pluginID string) map[string]SourceUser {
+	if s.waker != nil {
+		s.waker.EnsureStarted(ctx, pluginID)
+		s.waker.Touch(pluginID)
+	}
+	users, err := s.askSourceUsers(ctx, pluginID)
+	if err != nil {
+		slog.WarnContext(ctx, "history import: the source users could not be read, the preview shows no languages",
+			slog.String("plugin", pluginID), slog.Any("err", err))
+		return nil
+	}
+	out := make(map[string]SourceUser, len(users))
+	for _, u := range users {
+		out[u.ID] = u
+	}
+	return out
 }
 
 // historyUsers reads the answer to UsersEvent: the typed history_users,
@@ -321,6 +364,7 @@ func (s *Service) StartPreview(ctx context.Context, pluginID, startedBy string) 
 func (s *Service) execute(pluginID string, rn *run, entries []MappingEntry) {
 	ctx := s.parent
 	bgtasks.Queue(bgTask, len(entries))
+	rn.sources = s.readSources(ctx, pluginID)
 	for _, e := range entries {
 		if ctx.Err() != nil {
 			s.addError(rn, "", "the server stopped during the import")

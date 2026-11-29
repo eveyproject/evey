@@ -25,7 +25,7 @@ type pluginHistoryImport interface {
 	SetMapping(ctx context.Context, pluginID string, entries []historyimport.MappingEntry) ([]historyimport.MappingEntry, error)
 	StartPreview(ctx context.Context, pluginID, startedBy string) (historyimport.Status, error)
 	GetPreview(ctx context.Context, pluginID string) (*historyimport.Preview, error)
-	Apply(ctx context.Context, pluginID, previewID string, excluded []string, appliedBy string) (historyimport.Status, error)
+	Apply(ctx context.Context, pluginID, previewID string, excluded, languages []string, appliedBy string) (historyimport.Status, error)
 	DiscardPreview(ctx context.Context, pluginID string) error
 	Status(ctx context.Context, pluginID string) (historyimport.Status, error)
 }
@@ -81,7 +81,11 @@ func (d *adminPluginHandler) ListHistoryImportSourceUsers(ctx context.Context, r
 	}
 	out := &eveyv1.ListHistoryImportSourceUsersResponse{Users: make([]*eveyv1.HistoryImportSourceUser, 0, len(users))}
 	for _, u := range users {
-		out.Users = append(out.Users, &eveyv1.HistoryImportSourceUser{Id: u.ID, Name: u.Name})
+		out.Users = append(out.Users, &eveyv1.HistoryImportSourceUser{
+			Id: u.ID, Name: u.Name, AvatarDataUrl: u.AvatarDataURL,
+			AudioLanguage: u.AudioLanguage, SubtitleLanguage: u.SubtitleLanguage, SubtitleMode: u.SubtitleMode,
+			SuggestedUserId: string(u.SuggestedUserID), SuggestedProfileId: string(u.SuggestedProfileID),
+		})
 	}
 	return out, nil
 }
@@ -169,7 +173,7 @@ func (d *adminPluginHandler) ApplyHistoryImport(ctx context.Context, req *eveyv1
 	if err != nil {
 		return nil, err
 	}
-	st, err := d.historyImport.Apply(ctx, req.GetPluginId(), req.GetPreviewId(), req.GetExcludedSourceUserIds(), claims.UserID)
+	st, err := d.historyImport.Apply(ctx, req.GetPluginId(), req.GetPreviewId(), req.GetExcludedSourceUserIds(), req.GetLanguageSourceUserIds(), claims.UserID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
@@ -211,6 +215,7 @@ func (d *adminPluginHandler) GetHistoryImportStatus(ctx context.Context, req *ev
 func (d *adminPluginHandler) historyImportError(ctx context.Context, op string, err error) error {
 	var mapErr *historyimport.MappingError
 	var plugErr *historyimport.PluginError
+	var langErr *historyimport.LanguagesError
 	switch {
 	case errors.Is(err, historyimport.ErrPluginNotFound):
 		return d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
@@ -230,6 +235,8 @@ func (d *adminPluginHandler) historyImportError(ctx context.Context, op string, 
 		return d.historyApplyRefused(ctx, HistoryMappingChanged, "errors.plugin.history_mapping_changed")
 	case errors.Is(err, historyimport.ErrEmptyMapping):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.history_mapping_empty")
+	case errors.As(err, &langErr):
+		return d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.history_languages_refused", map[string]string{"id": langErr.SourceUserID})
 	case errors.As(err, &plugErr):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.history_source_failed", map[string]string{"reason": plugErr.Message})
 	case errors.As(err, &mapErr):
@@ -363,6 +370,13 @@ func historyPreviewProto(pluginID string, pv *historyimport.Preview) *eveyv1.His
 			MatchedByTitle:     int32(u.MatchedByTitle),
 			DivergentIds:       int32(u.DivergentIDs),
 			DivergentTruncated: u.DivergentTruncated,
+
+			SourceAudioLanguage:     u.SourceLanguages.Audio,
+			SourceSubtitleLanguage:  u.SourceLanguages.Subtitle,
+			SourceSubtitleMode:      u.SourceSubtitleMode,
+			ProfileAudioLanguage:    u.ProfileLanguages.Audio,
+			ProfileSubtitleLanguage: u.ProfileLanguages.Subtitle,
+			LanguagesChange:         u.LanguagesChange,
 		}
 		for _, d := range u.DivergentItems {
 			pu.DivergentItems = append(pu.DivergentItems, &eveyv1.HistoryImportDivergentItem{

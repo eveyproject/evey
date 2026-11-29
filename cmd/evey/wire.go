@@ -447,16 +447,19 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	pluginHostSrv.WithPluginTexts(pluginTexts)
 	historyImportStore := postgres.NewHistoryImportRepository(db)
 	historyImportSvc := apphistoryimport.NewService(ctx, apphistoryimport.Deps{
-		Plugins:    r.Plugin,
-		Runner:     infra.pluginRunner,
-		Users:      r.User,
-		Profiles:   r.Profile,
-		Mapping:    historyImportStore,
-		Reports:    historyImportStore,
-		Matcher:    postgres.NewHistoryMatchRepository(db),
-		States:     postgres.NewHistoryStateRepository(db),
-		UnitOfWork: postgres.NewTxUnit(db),
-		Waker:      pluginIdleMgr,
+		Plugins:     r.Plugin,
+		Runner:      infra.pluginRunner,
+		Users:       r.User,
+		Profiles:    r.Profile,
+		Mapping:     historyImportStore,
+		Reports:     historyImportStore,
+		Matcher:     postgres.NewHistoryMatchRepository(db),
+		States:      postgres.NewHistoryStateRepository(db),
+		UnitOfWork:  postgres.NewTxUnit(db),
+		Waker:       pluginIdleMgr,
+		UserList:    r.User,
+		ProfileList: r.Profile,
+		Languages:   postgres.NewHistoryLanguageRepository(db),
 	})
 	pluginHostSrv.WithHistoryImport(historyImportSvc)
 	pluginLanDestinations := wireLanDestinations(cfg, db, r.Plugin, activityCmdSvc, pluginInstallerSvc, pluginHostSrv, infra.secretBox)

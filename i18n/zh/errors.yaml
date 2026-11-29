@@ -228,6 +228,7 @@ plugin:
   history_mapping_duplicate: "此源服务器用户被关联了两次：{id}"
   history_mapping_user_not_found: "此 Evey 用户不存在：{id}"
   history_mapping_profile_mismatch: "此配置文件不属于所选的 Evey 用户：{id}"
+  history_languages_refused: "无法应用此源用户的语言：{id}。请重新模拟。"
   history_source_failed: "插件无法读取其服务器的用户：{reason}"
   history_preview_missing: "没有可应用的模拟：请重新模拟导入"
   history_preview_expired: "模拟已过期：请重新模拟导入"

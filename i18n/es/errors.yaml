@@ -228,6 +228,7 @@ plugin:
   history_mapping_duplicate: "Este usuario del servidor de origen está asociado dos veces: {id}"
   history_mapping_user_not_found: "Este usuario de Evey no existe: {id}"
   history_mapping_profile_mismatch: "Este perfil no pertenece al usuario de Evey elegido: {id}"
+  history_languages_refused: "No se pueden aplicar los idiomas de este usuario de origen: {id}. Vuelva a simular."
   history_source_failed: "El plugin no pudo leer los usuarios de su servidor: {reason}"
   history_preview_missing: "No hay simulación que aplicar: vuelve a simular la importación"
   history_preview_expired: "La simulación ha caducado: vuelve a simular la importación"

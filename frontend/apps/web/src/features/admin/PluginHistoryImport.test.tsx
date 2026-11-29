@@ -10,7 +10,7 @@ const mockApply = vi.fn();
 const mockDiscard = vi.fn();
 let applyOpts: MutOpts = {};
 let mockMapping: { entries?: Record<string, string>[] } = {};
-let mockSourceUsers: { id: string; name: string }[] | undefined;
+let mockSourceUsers: Record<string, string>[] | undefined;
 let mockStatus: Record<string, unknown> | undefined;
 let mockPreview: Record<string, unknown> | undefined;
 
@@ -35,7 +35,7 @@ vi.mock("@evey/api", () => ({
   useUserServiceListUsers: () => ({ data: { users: [{ id: "u1", username: "alice" }, { id: "u2", username: "bob" }] } }),
   useUserServiceListAllProfiles: () => ({
     data: { profiles: [
-      { id: "p1", userId: "u1", name: "Alice", isDefault: true },
+      { id: "p1", userId: "u1", name: "Alice", isDefault: true, avatarPath: "a.png" },
       { id: "p1k", userId: "u1", name: "Kids" },
       { id: "p2", userId: "u2", name: "Bob", isDefault: true },
     ] },
@@ -74,6 +74,7 @@ function readyPreview(): Record<string, unknown> {
           },
         ],
         unmatchedItems: [{ kind: "movie", title: "Lost Film", year: 1999 }],
+        languagesChange: true, sourceAudioLanguage: "fr", sourceSubtitleLanguage: "en", profileSubtitleLanguage: "de",
         matchedByFile: 5, matchedByIds: 2, matchedByTitle: 1, divergentIds: 1,
         divergentItems: [
           { mediaItemId: "m1", kind: "movie", title: "Some Film", sourceTitle: "Another Film", sourceIds: { tmdb: "2" }, eveyIds: { tmdb: "1" } },
@@ -194,11 +195,82 @@ describe("PluginHistoryImport", () => {
     fireEvent.click(screen.getByTestId("history-apply"));
     expect(mockApply).toHaveBeenCalledWith({
       pluginId: "bridge",
-      data: { previewId: "pv1", excludedSourceUserIds: ["s2"] },
+      data: { previewId: "pv1", excludedSourceUserIds: ["s2"], languageSourceUserIds: [] },
     });
     fireEvent.click(screen.getByTestId("history-include-s1"));
     expect((screen.getByTestId("history-apply") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("history-apply-hint")).toBeInTheDocument();
+  });
+
+  it("shows the source picture, an initials fallback, the languages and the profile picture", () => {
+    mockMapping = SAVED;
+    mockSourceUsers = [
+      { id: "s1", name: "Mum", avatarDataUrl: "data:image/png;base64,AAAA", audioLanguage: "fr", subtitleLanguage: "en", subtitleMode: "Always" },
+      { id: "s2", name: "Dad" },
+    ];
+    render(<PluginHistoryImport pluginId="bridge" />);
+    const img = screen.getByTestId("history-source-avatar-s1").querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+    expect(screen.getByTestId("history-source-avatar-s2").querySelector("img")).toBeNull();
+    expect(screen.getByTestId("history-source-avatar-s2")).toHaveTextContent("D");
+    expect(screen.getByTestId("history-languages-s1")).toHaveTextContent("Audio French - Subtitles English - mode Always");
+    expect(screen.queryByTestId("history-languages-s2")).toBeNull();
+    expect(screen.getByTestId("history-profile-avatar-s1").querySelector("img")!.getAttribute("src")).toBe("/api/v1/profiles/p1/avatar");
+    expect(screen.getByTestId("history-profile-avatar-s2")).toHaveTextContent("B");
+  });
+
+  it("pre-selects a suggestion, marks it, and saves it only on Save", () => {
+    mockSourceUsers = [{ id: "s3", name: "Guest", suggestedUserId: "u2", suggestedProfileId: "p2" }, { id: "s4", name: "Zed" }];
+    render(<PluginHistoryImport pluginId="bridge" />);
+    expect((screen.getByTestId("history-user-s3") as HTMLSelectElement).value).toBe("u2");
+    expect((screen.getByTestId("history-profile-s3") as HTMLSelectElement).value).toBe("p2");
+    expect(screen.getByTestId("history-suggested-s3")).toBeInTheDocument();
+    expect(screen.queryByTestId("history-suggested-s4")).toBeNull();
+    expect(mockSave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("history-save"));
+    expect(mockSave).toHaveBeenCalledWith({
+      pluginId: "bridge",
+      data: { entries: [{ sourceUserId: "s3", sourceUserName: "Guest", userId: "u2", profileId: "p2" }] },
+    });
+    fireEvent.change(screen.getByTestId("history-user-s3"), { target: { value: "u1" } });
+    expect(screen.queryByTestId("history-suggested-s3")).toBeNull();
+  });
+
+  it("does not suggest over a saved mapping", () => {
+    mockMapping = { entries: [{ sourceUserId: "s3", sourceUserName: "Guest", userId: "u1", profileId: "p1" }] };
+    mockSourceUsers = [{ id: "s3", name: "Guest", suggestedUserId: "u2", suggestedProfileId: "p2" }];
+    render(<PluginHistoryImport pluginId="bridge" />);
+    expect((screen.getByTestId("history-user-s3") as HTMLSelectElement).value).toBe("u1");
+    expect(screen.queryByTestId("history-suggested-s3")).toBeNull();
+  });
+
+  it("offers the language checkbox only when the languages change and sends the checked ids", () => {
+    withReadyPreview();
+    render(<PluginHistoryImport pluginId="bridge" />);
+    expect(screen.getByTestId("history-languages-change-s1")).toHaveTextContent(
+      "Languages: audio: profile none -> source French, subtitles: profile German -> source English",
+    );
+    expect(screen.queryByTestId("history-languages-change-s2")).toBeNull();
+    const box = screen.getByTestId("history-apply-languages-s1") as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByTestId("history-apply"));
+    expect(mockApply).toHaveBeenLastCalledWith({
+      pluginId: "bridge",
+      data: { previewId: "pv1", excludedSourceUserIds: [], languageSourceUserIds: ["s1"] },
+    });
+  });
+
+  it("never sends the languages of an excluded user", () => {
+    withReadyPreview();
+    render(<PluginHistoryImport pluginId="bridge" />);
+    fireEvent.click(screen.getByTestId("history-apply-languages-s1"));
+    fireEvent.click(screen.getByTestId("history-include-s1"));
+    fireEvent.click(screen.getByTestId("history-apply"));
+    expect(mockApply).toHaveBeenLastCalledWith({
+      pluginId: "bridge",
+      data: { previewId: "pv1", excludedSourceUserIds: ["s1"], languageSourceUserIds: [] },
+    });
   });
 
   it("discards the preview", () => {

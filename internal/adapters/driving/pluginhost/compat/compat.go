@@ -63,7 +63,10 @@ func Answer(ctx context.Context, usage *plugin.APIUsage, pluginID string, resp *
 	if u := resp.GetHistoryUsers(); u != nil {
 		a.HistoryUsers = &plugin.HistoryUsersAnswer{Error: u.GetError()}
 		for _, hu := range u.GetUsers() {
-			a.HistoryUsers.Users = append(a.HistoryUsers.Users, plugin.HistoryUser{ID: hu.GetId(), Name: hu.GetName()})
+			a.HistoryUsers.Users = append(a.HistoryUsers.Users, plugin.HistoryUser{
+				ID: hu.GetId(), Name: hu.GetName(), AvatarBase64: hu.GetAvatarBase64(),
+				AudioLanguage: hu.GetAudioLanguage(), SubtitleLanguage: hu.GetSubtitleLanguage(), SubtitleMode: hu.GetSubtitleMode(),
+			})
 		}
 	}
 	if e := resp.GetHistoryExport(); e != nil {

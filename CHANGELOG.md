@@ -36,6 +36,14 @@ line - earlier history lives in git.
   ids, then by title and year; Evey's own identification is never changed. Running it again changes nothing already imported, and
   an import never unmarks an item. The import plugins for Jellyfin and Plex
   are published on their own.
+- Plugins: the history import lists each source user with its picture
+  (PNG, JPEG, GIF or WebP, 32 KiB at most, checked by the server) and its
+  audio and subtitle language settings, normalized to the codes Evey stores,
+  and suggests the Evey user of the same name with its profile of that name,
+  else its default profile. The preview shows the source's languages beside
+  the profile's, and the administrator may apply them to the profile in the
+  same transaction as the history; a profile whose languages changed since
+  the simulation refuses the apply.
 - Security: the secrets the server stores in its database (metadata provider
   keys, SMTP password, SSO client secret, push private key, secret fields of
   plugin configurations, the key of a plugin's network destination, webhook

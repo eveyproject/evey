@@ -1,5 +1,5 @@
 ---
-source_sha: ae7a78ad931922a4f904f4afea70c0a393d588d3a7c06868bfc5f622e90e1b1e
+source_sha: efd5d46b951be2ae0009cec0e597f3eea26b9bd18b83ab99eabe577c5c96ec0e
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -174,8 +174,19 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 
 | 事件 | `payload_json` | 回答（`handled: true`） |
 |---|---|---|
-| `history.users` | `{}` | `history_users`：`users`，一个 `{id, name}` 列表，即源服务器的用户，须在 60 秒内回答。失败时填写 `error`，附上一句给管理员看的说明。 |
+| `history.users` | `{}` | `history_users`：`users`，一个 `HistoryUser`（见下文）列表，即源服务器的用户，须在 60 秒内回答。失败时填写 `error`，附上一句给管理员看的说明。 |
 | `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | 每个已对应的源用户发送一次，一个接一个；服务器为每个回答最多等待 30 分钟。从源服务器逐页读取该用户的历史，并为每一批调用 `ImportWatchHistory`；然后回答 `history_export`，其中 `sent` 为交出的记录数，导出提前中止时再填写 `error`。 |
+
+`HistoryUser` 携带管理员对应该用户所需的信息：
+
+| 字段 | 内容 |
+|---|---|
+| `id`、`name` | 该用户在源服务器上的 id 和名称。 |
+| `avatar_base64` | 用户头像，base64 编码，尺寸要小（向服务器请求约 96 px）。只有解码后不超过 32 KiB 且字节内容为 PNG、JPEG、GIF 或 WebP 图片时，服务器才会保留；其他内容一律丢弃，该用户显示为无头像。用户没有头像时为空。 |
+| `audio_language`、`subtitle_language` | 用户的语言设置，按源服务器存储的形式（`fre`、`en`、`pt-BR`）；未设置时为空。服务器将其转换为 Evey 存储的两字母 ISO 639-1 代码（`fre` 和 `fra` 转为 `fr`，`pt-BR` 转为 `pt`），并丢弃不代表任何语言的值（`und`、Plex 的 `C.`）。 |
+| `subtitle_mode` | 源服务器对其字幕模式的叫法（`Always`、`OnlyForced` 或 Plex 的数字），原样显示给管理员，最多 32 个字符。 |
+
+服务器还会在每次模拟开始时读取一次 `history.users`，用于预览中显示的语言；此时失败只会让这些语言不显示。
 
 `ImportWatchHistory` 只在模拟开始到结束之间被接受，也就是服务器等待 `history.export` 回答的这段时间。
 它不写入任何内容：这些记录构成模拟的预览。

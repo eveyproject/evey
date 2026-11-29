@@ -76,16 +76,33 @@ func (e *MappingError) Error() string {
 	return "invalid history import mapping: " + e.Reason + " " + e.Value
 }
 
+// LanguagesError refuses an apply asked to write the languages of a source
+// user the preview offers none for: excluded, unknown, without a language
+// change, or a second user on the same profile with other languages.
+type LanguagesError struct{ SourceUserID string }
+
+func (e *LanguagesError) Error() string {
+	return "history import: no language change to apply for source user " + e.SourceUserID
+}
+
 // PluginError is the plugin's own explanation of a failure, shown to the
 // administrator as the plugin wrote it.
 type PluginError struct{ Message string }
 
 func (e *PluginError) Error() string { return "plugin: " + e.Message }
 
-// SourceUser is a user of the source server.
+// SourceUser is a user of the source server. The picture and languages are
+// checked and normalized (sourceinfo.go); the suggestion is the Evey user and
+// profile its name points to, empty when none.
 type SourceUser struct {
-	ID   string
-	Name string
+	ID                 string
+	Name               string
+	AvatarDataURL      string
+	AudioLanguage      string
+	SubtitleLanguage   string
+	SubtitleMode       string
+	SuggestedUserID    shared.UserID
+	SuggestedProfileID shared.ProfileID
 }
 
 // MappingEntry sends one source user to one Evey profile.
@@ -287,6 +304,12 @@ type PreviewUser struct {
 	ItemsTruncated     bool
 	UnmatchedItems     []UnmatchedItem // capped
 	UnmatchedTruncated bool
+	// The source user's languages and the profile's when the preview ran;
+	// LanguagesChange: applying the source's would change the profile's.
+	SourceLanguages    Languages
+	SourceSubtitleMode string
+	ProfileLanguages   Languages
+	LanguagesChange    bool
 }
 
 // Tally counts the rows of a preview by what the import does to them.

@@ -156,6 +156,18 @@ message MetadataResult {
 message HistoryUser {
   string id = 1;       // the user's id on the source server
   string name = 2;
+  // avatar_base64: the user's picture, small (ask the server for about
+  // 96 px), PNG, JPEG, GIF or WebP, base64; at most 32 KiB once decoded, the
+  // host drops a larger one or anything that is not one of those images.
+  // Empty when the user has none.
+  string avatar_base64 = 3;
+  // The user's language settings as the source stores them ("fre", "en",
+  // "pt-BR"); empty when unset. The host normalizes them.
+  string audio_language = 4;
+  string subtitle_language = 5;
+  // subtitle_mode: the source's own name for its subtitle mode ("Always",
+  // "OnlyForced", "None", or Plex's number), shown to the administrator.
+  string subtitle_mode = 6;
 }
 
 message HistoryUsersResult {

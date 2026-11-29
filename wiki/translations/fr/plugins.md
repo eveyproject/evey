@@ -1,5 +1,5 @@
 ---
-source_sha: c92709355dcfcf9bda7476cb4bf8195281efb8144e871810aef08e4397a0159f
+source_sha: 20425b05e8f4cb212cfd7d0f6177f80f5efebdfc665a45ecc0baa997352a0582
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -315,6 +315,7 @@ combien de fois, et quand.
    l'**Utilisateur Evey** et le **Profil** qui reçoivent son historique, puis
    enregistrez l'association. Un utilisateur source laissé sur **Ne pas
    importer** est ignoré : rien de ce qui le concerne n'est écrit.
+   La liste montre aussi la photo et les réglages de langue de chacun quand la source les a. Quand un utilisateur source porte le nom d'un seul utilisateur Evey, celui-ci est suggéré, avec son profil du même nom, sinon son profil par défaut : rien n'est gardé tant que vous n'enregistrez pas.
 4. **Simulez.** Le plugin lit l'historique de chaque utilisateur associé, en
    arrière-plan, l'un après l'autre, et Evey calcule ce que l'import
    changerait, sans encore rien écrire.
@@ -325,12 +326,14 @@ combien de fois, et quand.
    gardées parce qu'elles sont plus récentes, les nombres de lectures
    augmentés, et les médias introuvables. Excluez un utilisateur pour le
    laisser hors de cet import.
+   Quand la langue audio ou de sous-titres de l'utilisateur source diffère de celle du profil, l'aperçu montre les deux, avec une case pour appliquer aussi les langues de la source au profil ; elle est décochée, et un profil non coché garde ses langues.
 6. **Appliquez.** Evey écrit exactement ce que l'aperçu a montré, pour les
    utilisateurs non exclus. Un aperçu peut être appliqué pendant une heure. Il
    est refusé quand un profil a lu l'un de ses médias depuis la simulation, ou
    quand l'association d'un utilisateur inclus a changé : simulez à nouveau,
    le nouvel aperçu part de l'état actuel. **Abandonner** supprime un aperçu
    sans rien écrire.
+   Les langues des profils cochés sont écrites avec, dans les réglages du profil et dans ce qu'Evey utilise pour choisir les pistes audio et de sous-titres. L'application est aussi refusée quand les langues d'un profil coché ont changé depuis la simulation.
 7. **Lisez le rapport** de l'import appliqué : les éléments reçus, les médias
    trouvés et introuvables (les premiers sont listés, avec leur titre et leur
    année), les éléments ignorés (non lus et moins d'une minute de lecture),
@@ -355,7 +358,7 @@ deux. Un média qu'Evey ne retrouve pas est listé dans le rapport et rien n'est
 écrit pour lui : vérifiez son identification dans Evey, puis relancez
 l'import.
 
-**Ce que chaque source peut fournir.**
+**Ce que chaque source peut fournir.** Aucun des deux serveurs ne donne d'adresse e-mail : la suggestion se fait par le nom seul. Les langues arrivent sous le code à deux lettres qu'Evey stocke ; une langue que la source laisse vide, ou qu'Evey ne connaît pas, n'est pas montrée.
 
 - **Plex.** Le plugin ne parle qu'à votre serveur, jamais à plex.tv, avec le
   jeton du propriétaire. Pour le propriétaire du serveur, il lit l'état
@@ -370,7 +373,8 @@ l'import.
   tel serveur ne répond sans jeton qu'aux réseaux qu'il juge locaux, et dans
   Docker c'est le seul sous-réseau de son premier réseau, si bien qu'une
   requête venue d'un autre réseau Docker reçoit une *401*.
-- **Jellyfin.** L'état complet de chaque utilisateur. Utilisez le type de
+  Une photo gardée sur plex.tv, le cas habituel d'un compte lié à Plex, n'est pas montrée : le plugin n'accède pas à internet.
+- **Jellyfin.** L'état complet de chaque utilisateur, avec sa photo et ses réglages de langue. Utilisez le type de
   serveur **Jellyfin (en-tête Authorization)**. `X-Emby-Token` et `api_key`
   sont refusés par défaut à partir de Jellyfin 12. Le type de serveur
   **Jellyfin (paramètre ApiKey dans l'adresse, solution de repli)** marche

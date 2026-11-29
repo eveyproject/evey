@@ -284,10 +284,13 @@ watched or not, where playback stopped, how many times, and when.
    `history.import`.
 2. **Grant it your server**, as [above](#give-a-plugin-access-to-a-server-of-your-network).
 3. **Map the users.** Open the plugin's own page in the administration, from
-   the link on its card. **Load users** lists the users of the source server.
+   the link on its card. **Load users** lists the users of the source server,
+   with their picture and their language settings when the source has them.
    Choose, for each one, the **Evey user** and the **Profile** its history
-   goes to, then save the mapping. A source user left on **Do not import** is
-   skipped: nothing of theirs is written.
+   goes to, then save the mapping. When a source user has the name of exactly
+   one Evey user, that user is suggested, with its profile of the same name,
+   else its default profile: nothing is kept until you save. A source user
+   left on **Do not import** is skipped: nothing of theirs is written.
 4. **Simulate.** The plugin reads the history of each mapped user, in the
    background, one after the other, and Evey works out what the import would
    change, writing nothing yet.
@@ -296,12 +299,17 @@ watched or not, where playback stopped, how many times, and when.
    (shown apart: a more recent position from the source wins over an older
    one in Evey), the Evey positions kept because they are more recent, the
    play counts raised, and the media not found. Exclude a user to leave them
-   out of this import.
+   out of this import. When the source user's audio or subtitle language
+   differs from the profile's, the preview shows both, with a box to also
+   apply the source's languages to the profile; it is left unchecked, and an
+   unchecked profile keeps its languages.
 6. **Apply.** Evey writes exactly what the preview showed, for the users not
-   excluded. A preview can be applied for an hour. It is refused when a
-   profile played one of its media since the simulation, or when the mapping
-   of an included user changed: simulate again, the new preview starts from
-   the current state. **Discard** drops a preview without writing anything.
+   excluded, and the languages of the profiles you checked, in the profile
+   settings and in what Evey uses to choose the audio and subtitle tracks. A
+   preview can be applied for an hour. It is refused when a profile played
+   one of its media since the simulation, when the languages of a checked
+   profile changed, or when the mapping of an included user changed:
+   simulate again, the new preview starts from the current state. **Discard** drops a preview without writing anything.
 7. **Read the report** of the applied import: the records received, the
    media found and not found (the first ones are listed, with their title and
    year), the records ignored (not played and less than a minute in), the
@@ -322,7 +330,10 @@ libraries is marked in both. A media Evey cannot find is listed in the report
 and nothing is written for it: check its match in Evey, then run the import
 again.
 
-**What each source can give.**
+**What each source can give.** Neither server gives an email address, so the
+suggestion goes by name only. The languages come over as the two-letter code
+Evey stores; a language the source leaves unset, or one Evey does not know, is
+not shown.
 
 - **Plex.** The plugin talks to your server only, never to plex.tv, with the
   owner's token. For the server owner, it reads the full state: watched,
@@ -336,7 +347,9 @@ again.
   server answers without one only to the networks it counts as local, and in
   Docker that is the subnet of its first network alone, so a request from
   another Docker network gets a *401*.
-- **Jellyfin.** Every user's full state. Use the **Jellyfin (Authorization
+  A picture kept on plex.tv, the usual case for an account linked to Plex,
+  is not shown: the plugin does not reach the internet.
+- **Jellyfin.** Every user's full state, picture and language settings. Use the **Jellyfin (Authorization
   header)** server type. `X-Emby-Token` and `api_key` are refused by default
   from Jellyfin 12. The **Jellyfin (ApiKey query parameter, fallback)**
   server type also works, but it puts the key in the URL, where a proxy's
@@ -429,6 +442,6 @@ slots: internal/domain/plugin/slots.go - AllowedSlots
 scoped token, public/prefs: docs/adr/0012-plugin-token-deny-by-default.md ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes
 theme selection: frontend/apps/web/src/features/user/ThemeSettings.tsx ; i18n common.appearance, common.theme
 LAN destination: proto/evey/v1/admin_plugin.proto - ProbePluginLanDestination, SetPluginLanDestination ; internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; frontend/apps/web/src/features/admin/PluginLanDestination.tsx ; i18n admin.plugin.lan.*
-history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
+history import: internal/app/historyimport/ (resolve.go - Resolve, preview.go - Apply, sourceinfo.go - AvatarDataURL, NormalizeLanguage, EffectiveLanguages) ; proto/evey/v1/admin_plugin.proto - StartHistoryImportPreview, GetHistoryImportPreview, ApplyHistoryImport, DiscardHistoryImportPreview, GetHistoryImportStatus ; frontend/apps/web/src/features/admin/PluginHistoryImport.tsx ; i18n admin.plugin.historyImport.*
 automatic updates: internal/app/plugin/auto_update.go - AutoUpdater, updateFromRelease ; install_source.go - resolveInstallSource, followRepository, settleUpdateState ; internal/adapters/driven/pluginrelease/github.go ; frontend/apps/web/src/features/admin/PluginAutoUpdate.tsx ; i18n admin.plugin.autoUpdate.*, common.notifications.pluginUpdateHeld, pluginUpdateRefused
 -->

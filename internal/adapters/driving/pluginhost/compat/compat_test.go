@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/stretchr/testify/assert"
@@ -88,4 +89,20 @@ func TestMediaStream_BitrateBpsClamped(t *testing.T) {
 func TestAnswer_NilUsage(t *testing.T) {
 	_, err := Answer(context.Background(), (*plugin.APIUsage)(nil), "plg", nil)
 	require.NoError(t, err)
+}
+
+func TestAnswer_HistoryUsersCarryPictureAndLanguages(t *testing.T) {
+	a, err := Answer(context.Background(), nil, "plg", &pluginv1.EventResponse{
+		Handled: true,
+		HistoryUsers: &pluginv1.HistoryUsersResult{Users: []*pluginv1.HistoryUser{{
+			Id: "u1", Name: "Ann", AvatarBase64: "iVBORw0KGgo=",
+			AudioLanguage: "fre", SubtitleLanguage: "eng", SubtitleMode: "Always",
+		}}},
+	})
+	require.NoError(t, err)
+	require.NotNil(t, a.HistoryUsers)
+	assert.Equal(t, []plugin.HistoryUser{{
+		ID: "u1", Name: "Ann", AvatarBase64: "iVBORw0KGgo=",
+		AudioLanguage: "fre", SubtitleLanguage: "eng", SubtitleMode: "Always",
+	}}, a.HistoryUsers.Users, "passed as sent: the import checks and normalizes them")
 }

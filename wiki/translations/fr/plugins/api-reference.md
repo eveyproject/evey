@@ -1,5 +1,5 @@
 ---
-source_sha: ae7a78ad931922a4f904f4afea70c0a393d588d3a7c06868bfc5f622e90e1b1e
+source_sha: efd5d46b951be2ae0009cec0e597f3eea26b9bd18b83ab99eabe577c5c96ec0e
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -239,8 +239,21 @@ Le plugin reçoit deux `OnEvent` :
 
 | Événement | `payload_json` | Réponse (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `history_users` : `users`, une liste de `{id, name}`, les utilisateurs du serveur source, sous 60 secondes. En cas d'échec, `error` avec une phrase que lit l'administrateur. |
+| `history.users` | `{}` | `history_users` : `users`, une liste de `HistoryUser` (ci-dessous), les utilisateurs du serveur source, sous 60 secondes. En cas d'échec, `error` avec une phrase que lit l'administrateur. |
 | `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Envoyé une fois par utilisateur source associé, l'un après l'autre ; le serveur attend jusqu'à 30 minutes chaque réponse. Lisez l'historique de cet utilisateur sur la source, page par page, et appelez `ImportWatchHistory` pour chaque lot ; puis répondez `history_export` avec `sent`, le nombre d'éléments remis, et `error` quand l'export s'est arrêté avant la fin. |
+
+Un `HistoryUser` porte ce dont l'administrateur a besoin pour associer l'utilisateur :
+
+| Champ | Contenu |
+|---|---|
+| `id`, `name` | L'identifiant et le nom de l'utilisateur sur le serveur source. |
+| `avatar_base64` | La photo de l'utilisateur, en base64, petite (demandez au serveur environ 96 px). Le serveur ne la garde que si elle fait au plus 32 Kio une fois décodée et que ses octets sont une image PNG, JPEG, GIF ou WebP ; sinon elle est écartée, et l'utilisateur est listé sans photo. Vide quand l'utilisateur n'en a pas. |
+| `audio_language`, `subtitle_language` | Les réglages de langue de l'utilisateur, tels que la source les stocke (`fre`, `en`, `pt-BR`) ; vides quand ils ne sont pas définis. Le serveur les ramène au code ISO 639-1 à deux lettres qu'Evey stocke (`fre` et `fra` en `fr`, `pt-BR` en `pt`) et écarte une valeur qui ne désigne aucune langue (`und`, le `C.` de Plex). |
+| `subtitle_mode` | Le mot de la source pour son mode de sous-titres (`Always`, `OnlyForced`, ou le nombre de Plex), montré tel quel à l'administrateur, 32 caractères au plus. |
+
+Le serveur lit aussi `history.users` une fois au début de chaque simulation,
+pour les langues qu'il montre dans l'aperçu ; un échec à ce moment-là les
+laisse seulement de côté.
 
 `ImportWatchHistory` n'est accepté qu'entre le début d'une simulation et sa
 fin, c'est-à-dire le temps pendant lequel le serveur attend les réponses à

@@ -24,10 +24,15 @@ type fakeHistoryImport struct {
 	mapping   []historyimport.MappingEntry
 	preview   *historyimport.Preview
 	applied   []string // preview id, then the excluded ids
+	languages []string
+	users     []historyimport.SourceUser
 	discarded bool
 }
 
 func (f *fakeHistoryImport) ListSourceUsers(context.Context, string) ([]historyimport.SourceUser, error) {
+	if f.users != nil {
+		return f.users, f.err
+	}
 	return []historyimport.SourceUser{{ID: "1", Name: "Owner"}}, f.err
 }
 
@@ -52,11 +57,12 @@ func (f *fakeHistoryImport) GetPreview(context.Context, string) (*historyimport.
 	return f.preview, f.err
 }
 
-func (f *fakeHistoryImport) Apply(_ context.Context, _, previewID string, excluded []string, by string) (historyimport.Status, error) {
+func (f *fakeHistoryImport) Apply(_ context.Context, _, previewID string, excluded, languages []string, by string) (historyimport.Status, error) {
 	if f.err != nil {
 		return historyimport.Status{}, f.err
 	}
 	f.applied = append([]string{previewID}, excluded...)
+	f.languages = languages
 	f.startedBy = by
 	return f.status, nil
 }
@@ -128,7 +134,11 @@ func TestHistoryImportHandlers(t *testing.T) {
 				Evey:   historyimport.WatchState{Exists: true, PositionMs: 10, LastPlayedAt: at},
 				Final:  historyimport.WatchState{Exists: true, PositionMs: 20, LastPlayedAt: exp},
 			}},
-			ItemsTruncated: true,
+			ItemsTruncated:     true,
+			SourceLanguages:    historyimport.Languages{Audio: "fr", Subtitle: "en"},
+			SourceSubtitleMode: "Always",
+			ProfileLanguages:   historyimport.Languages{Audio: "de"},
+			LanguagesChange:    true,
 		}},
 	}
 	pv, err := h.GetHistoryImportPreview(ctx, &eveyv1.GetHistoryImportPreviewRequest{PluginId: "p"})
@@ -148,12 +158,19 @@ func TestHistoryImportHandlers(t *testing.T) {
 	assert.Equal(t, int64(10), pu.Items[0].EveyPositionMs)
 	assert.Equal(t, int64(20), pu.Items[0].FinalPositionMs)
 	assert.True(t, pu.Items[0].EveyExists)
+	assert.Equal(t, "fr", pu.SourceAudioLanguage)
+	assert.Equal(t, "en", pu.SourceSubtitleLanguage)
+	assert.Equal(t, "Always", pu.SourceSubtitleMode)
+	assert.Equal(t, "de", pu.ProfileAudioLanguage)
+	assert.Empty(t, pu.ProfileSubtitleLanguage)
+	assert.True(t, pu.LanguagesChange)
 
 	fake.status = historyimport.Status{Phase: historyimport.PhaseApplied, PreviewID: ""}
-	applied, err := h.ApplyHistoryImport(ctx, &eveyv1.ApplyHistoryImportRequest{PluginId: "p", PreviewId: "hip-1", ExcludedSourceUserIds: []string{"x"}})
+	applied, err := h.ApplyHistoryImport(ctx, &eveyv1.ApplyHistoryImportRequest{PluginId: "p", PreviewId: "hip-1", ExcludedSourceUserIds: []string{"x"}, LanguageSourceUserIds: []string{"s"}})
 	require.NoError(t, err)
 	assert.Equal(t, "applied", applied.Phase)
 	assert.Equal(t, []string{"hip-1", "x"}, fake.applied)
+	assert.Equal(t, []string{"s"}, fake.languages)
 	_, err = h.DiscardHistoryImportPreview(ctx, &eveyv1.DiscardHistoryImportPreviewRequest{PluginId: "p"})
 	require.NoError(t, err)
 	assert.True(t, fake.discarded)
@@ -200,6 +217,7 @@ func TestHistoryImportHandlers_Refusals(t *testing.T) {
 		{&historyimport.PluginError{Message: "503"}, codes.FailedPrecondition},
 		{&historyimport.MappingError{Reason: historyimport.MappingDuplicate, Value: "s"}, codes.InvalidArgument},
 		{&historyimport.MappingError{Reason: historyimport.MappingProfileMismatch, Value: "pr"}, codes.InvalidArgument},
+		{&historyimport.LanguagesError{SourceUserID: "s"}, codes.InvalidArgument},
 	}
 	for _, tc := range cases {
 		fake.err = tc.err
@@ -225,4 +243,23 @@ func TestHistoryImportHandlers_Refusals(t *testing.T) {
 	h.enabled = true
 	_, err = h.GetHistoryImportStatus(ctx, &eveyv1.GetHistoryImportStatusRequest{PluginId: "p"})
 	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
+}
+
+func TestListHistoryImportSourceUsers_CarriesPictureLanguagesAndSuggestion(t *testing.T) {
+	fake := &fakeHistoryImport{users: []historyimport.SourceUser{{
+		ID: "1", Name: "Alice", AvatarDataURL: "data:image/png;base64,AAAA",
+		AudioLanguage: "fr", SubtitleLanguage: "en", SubtitleMode: "Always",
+		SuggestedUserID: "u1", SuggestedProfileID: "p1",
+	}}}
+	h := &adminPluginHandler{translator: eveyi18n.NewEmpty(), enabled: true, historyImport: fake}
+	resp, err := h.ListHistoryImportSourceUsers(adminCtx(), &eveyv1.ListHistoryImportSourceUsersRequest{PluginId: "p"})
+	require.NoError(t, err)
+	require.Len(t, resp.Users, 1)
+	u := resp.Users[0]
+	assert.Equal(t, "data:image/png;base64,AAAA", u.AvatarDataUrl)
+	assert.Equal(t, "fr", u.AudioLanguage)
+	assert.Equal(t, "en", u.SubtitleLanguage)
+	assert.Equal(t, "Always", u.SubtitleMode)
+	assert.Equal(t, "u1", u.SuggestedUserId)
+	assert.Equal(t, "p1", u.SuggestedProfileId)
 }

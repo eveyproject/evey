@@ -228,8 +228,21 @@ The plugin receives two `OnEvent`:
 
 | Event | `payload_json` | Answer (`handled: true`) |
 |---|---|---|
-| `history.users` | `{}` | `history_users`: `users`, a list of `{id, name}`, the users of the source server, within 60 seconds. On failure, `error` with a sentence the administrator reads. |
+| `history.users` | `{}` | `history_users`: `users`, a list of `HistoryUser` (below), the users of the source server, within 60 seconds. On failure, `error` with a sentence the administrator reads. |
 | `history.export` | `{"source_user_id": "...", "source_user_name": "..."}` | Sent once per mapped source user, one after the other; the server waits up to 30 minutes for each answer. Read that user's history from the source, page by page, and call `ImportWatchHistory` for each batch; then answer `history_export` with `sent`, the number of records handed over, and `error` when the export stopped early. |
+
+A `HistoryUser` carries what the administrator needs to map the user:
+
+| Field | Content |
+|---|---|
+| `id`, `name` | The user's id and name on the source server. |
+| `avatar_base64` | The user's picture, base64, small (ask the server for about 96 px). The server keeps it only when it is at most 32 KiB once decoded and its bytes are a PNG, JPEG, GIF or WebP image; anything else is dropped, and the user is listed without a picture. Empty when the user has none. |
+| `audio_language`, `subtitle_language` | The user's language settings, as the source stores them (`fre`, `en`, `pt-BR`); empty when unset. The server folds them to the two-letter ISO 639-1 code Evey stores (`fre` and `fra` to `fr`, `pt-BR` to `pt`) and drops a value that names no language (`und`, Plex's `C.`). |
+| `subtitle_mode` | The source's own word for its subtitle mode (`Always`, `OnlyForced`, or Plex's number), shown to the administrator as is, at most 32 characters. |
+
+The server also reads `history.users` once at the start of each simulation,
+for the languages it shows in the preview; a failure there only leaves them
+out.
 
 `ImportWatchHistory` is accepted only between the start of a simulation and
 its end, which is the time the server waits on the `history.export` answers.

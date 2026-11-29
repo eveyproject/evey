@@ -36,9 +36,15 @@ type MetadataAnswer struct {
 }
 
 // HistoryUser is one user of a history source server.
+// AvatarBase64 and the languages are as the plugin sent them; the import
+// checks the picture and normalizes the languages before using them.
 type HistoryUser struct {
-	ID   string
-	Name string
+	ID               string
+	Name             string
+	AvatarBase64     string
+	AudioLanguage    string
+	SubtitleLanguage string
+	SubtitleMode     string
 }
 
 // HistoryUsersAnswer is the typed answer to "history.users".

@@ -1,5 +1,5 @@
 ---
-source_sha: c92709355dcfcf9bda7476cb4bf8195281efb8144e871810aef08e4397a0159f
+source_sha: 20425b05e8f4cb212cfd7d0f6177f80f5efebdfc665a45ecc0baa997352a0582
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -320,6 +320,7 @@ und wann.
    das **Profil**, in das sein Verlauf geht, und speichern Sie die Zuordnung.
    Ein Quellbenutzer, der auf **Nicht importieren** bleibt, wird übersprungen:
    Von ihm wird nichts geschrieben.
+   Die Liste zeigt auch das Bild und die Spracheinstellungen jedes Benutzers, wenn die Quelle sie hat. Trägt ein Quellbenutzer den Namen genau eines Evey-Nutzers, wird dieser vorgeschlagen, mit seinem gleichnamigen Profil, sonst seinem Standardprofil: Nichts wird behalten, bevor Sie speichern.
 4. **Simulieren Sie.** Das Plugin liest den Verlauf jedes zugeordneten
    Benutzers im Hintergrund, einen nach dem anderen, und Evey berechnet, was
    der Import ändern würde, ohne schon etwas zu schreiben.
@@ -330,6 +331,7 @@ und wann.
    weil sie neuer sind, die erhöhten Wiedergabeanzahlen und die nicht
    gefundenen Medien. Schließen Sie einen Benutzer aus, um ihn aus diesem
    Import herauszuhalten.
+   Weicht die Audio- oder Untertitelsprache des Quellbenutzers von der des Profils ab, zeigt die Vorschau beide, mit einem Kästchen, um die Sprachen der Quelle auch auf das Profil anzuwenden; es ist nicht angehakt, und ein nicht angehaktes Profil behält seine Sprachen.
 6. **Wenden Sie ihn an.** Evey schreibt genau das, was die Vorschau gezeigt
    hat, für die nicht ausgeschlossenen Benutzer. Eine Vorschau kann eine
    Stunde lang angewendet werden. Sie wird abgelehnt, wenn ein Profil seit der
@@ -337,6 +339,7 @@ und wann.
    eines enthaltenen Benutzers geändert hat: Simulieren Sie erneut, die neue
    Vorschau geht vom aktuellen Stand aus. **Verwerfen** löscht eine Vorschau,
    ohne etwas zu schreiben.
+   Die Sprachen der angehakten Profile werden mitgeschrieben, in den Profileinstellungen und in dem, womit Evey die Audio- und Untertitelspuren wählt. Die Anwendung wird auch abgelehnt, wenn sich die Sprachen eines angehakten Profils seit der Simulation geändert haben.
 7. **Lesen Sie den Bericht** des angewendeten Imports: die empfangenen
    Einträge, die gefundenen und nicht gefundenen Medien (die ersten werden mit
    Titel und Jahr aufgelistet), die ignorierten Einträge (nicht abgespielt und
@@ -361,7 +364,7 @@ Evey nicht finden kann, wird im Bericht aufgeführt, und für es wird nichts
 geschrieben: Prüfen Sie seine Zuordnung in Evey und starten Sie den Import
 dann erneut.
 
-**Was jede Quelle liefern kann.**
+**Was jede Quelle liefern kann.** Keiner der beiden Server liefert eine E-Mail-Adresse, daher richtet sich der Vorschlag nur nach dem Namen. Die Sprachen kommen als der zweibuchstabige Code an, den Evey speichert; eine Sprache, die die Quelle nicht setzt oder die Evey nicht kennt, wird nicht angezeigt.
 
 - **Plex.** Das Plugin spricht nur mit Ihrem Server, nie mit plex.tv, mit dem
   Token des Eigentümers. Für den Server-Eigentümer liest es den vollständigen
@@ -378,7 +381,8 @@ dann erneut.
   er als lokal betrachtet, und in Docker ist das allein das Subnetz seines
   ersten Netzwerks, sodass eine Anfrage aus einem anderen Docker-Netzwerk eine
   *401* erhält.
-- **Jellyfin.** Der vollständige Zustand jedes Benutzers. Verwenden Sie den
+  Ein Bild, das auf plex.tv liegt, der übliche Fall bei einem mit Plex verknüpften Konto, wird nicht angezeigt: Das Plugin greift nicht auf das Internet zu.
+- **Jellyfin.** Der vollständige Zustand jedes Benutzers, mit Bild und Spracheinstellungen. Verwenden Sie den
   Servertyp **Jellyfin (Authorization-Header)**. `X-Emby-Token` und `api_key`
   werden ab Jellyfin 12 standardmäßig abgelehnt. Der Servertyp **Jellyfin
   (ApiKey-Abfrageparameter, Ausweichlösung)** funktioniert auch, legt den

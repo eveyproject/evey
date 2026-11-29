@@ -1182,6 +1182,13 @@
             "type": "string"
           },
           "description": "excluded_source_user_ids: source users of the preview that are not\nwritten. Every other user of the preview is written as shown."
+        },
+        "languageSourceUserIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "language_source_user_ids: included source users whose languages are\nwritten to their profile as the preview showed (languages_change). The\nothers keep their profile's languages."
         }
       }
     },
@@ -1716,6 +1723,25 @@
         },
         "divergentTruncated": {
           "type": "boolean"
+        },
+        "sourceAudioLanguage": {
+          "type": "string",
+          "description": "The languages the source user set and those of the Evey profile when\nthe preview ran (codes Evey stores, empty when none). languages_change:\nthe source has a language the profile does not have; applying with this\nuser in language_source_user_ids writes the source's."
+        },
+        "sourceSubtitleLanguage": {
+          "type": "string"
+        },
+        "sourceSubtitleMode": {
+          "type": "string"
+        },
+        "profileAudioLanguage": {
+          "type": "string"
+        },
+        "profileSubtitleLanguage": {
+          "type": "string"
+        },
+        "languagesChange": {
+          "type": "boolean"
         }
       },
       "description": "HistoryImportPreviewUser is what the import would do to one Evey profile."
@@ -1742,6 +1768,27 @@
           "type": "string"
         },
         "name": {
+          "type": "string"
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "description": "avatar_data_url: the source user's picture as a data: URL (PNG, JPEG,\nGIF or WebP checked by Evey); empty when none."
+        },
+        "audioLanguage": {
+          "type": "string",
+          "description": "The source user's languages, normalized to the codes Evey stores\n(\"fr\"); empty when unset or unknown. subtitle_mode is the source's own\nword, for information."
+        },
+        "subtitleLanguage": {
+          "type": "string"
+        },
+        "subtitleMode": {
+          "type": "string"
+        },
+        "suggestedUserId": {
+          "type": "string",
+          "description": "suggested_user_id / suggested_profile_id: the Evey user whose name\nmatches the source user's (case-insensitive, one match only) and its\nprofile of the same name, else its default profile. A suggestion the\nadministrator confirms by saving the mapping; empty when none."
+        },
+        "suggestedProfileId": {
           "type": "string"
         }
       }
