@@ -1,0 +1,427 @@
+package postgres_test
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/eveyproject/evey/internal/adapters/driven/postgres"
+	"github.com/eveyproject/evey/internal/adapters/driven/postgres/testhelpers"
+	"github.com/eveyproject/evey/internal/app/historyimport"
+	"github.com/eveyproject/evey/internal/domain/library"
+	"github.com/eveyproject/evey/internal/domain/playback"
+	"github.com/eveyproject/evey/internal/domain/plugin"
+	"github.com/eveyproject/evey/internal/domain/shared"
+)
+
+// exportAsker plays the plugin: asked to export a user, it sends the records
+// through Ingest as HostService.ImportWatchHistory would.
+type exportAsker struct {
+	svc     *historyimport.Service
+	records []historyimport.Record
+}
+
+func (a *exportAsker) Ask(ctx context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (map[string]any, bool, error) {
+	if event != historyimport.ExportEvent {
+		return nil, false, nil
+	}
+	var mine []historyimport.Record
+	for _, r := range a.records {
+		if r.SourceUserID == payload["source_user_id"] {
+			mine = append(mine, r)
+		}
+	}
+	if _, err := a.svc.Ingest(ctx, pluginID, mine); err != nil {
+		//nolint:nilerr // the plugin protocol carries a failure in the answer, not in the transport error.
+		return map[string]any{"error": err.Error()}, true, nil
+	}
+	return map[string]any{"sent": float64(len(mine))}, true, nil
+}
+
+type historyFixture struct {
+	db    *sql.DB
+	svc   *historyimport.Service
+	asker *exportAsker
+	wp    *postgres.WatchProgressRepository
+	store *postgres.HistoryImportRepository
+}
+
+const histPlugin = "hi-plugin"
+
+func newHistoryFixture(t *testing.T) (*historyFixture, func()) {
+	t.Helper()
+	db, cleanup := testhelpers.StartPostgres(t)
+	ctx := context.Background()
+	u := newTestUser("hi-u")
+	require.NoError(t, postgres.NewUserRepository(db).Create(ctx, u))
+	require.NoError(t, postgres.NewProfileRepository(db).Create(ctx, newTestProfile("hi-p", u.ID)))
+	p := newTestPlugin(histPlugin)
+	p.Permissions = []string{historyimport.Permission}
+	p.Status = plugin.Running
+	require.NoError(t, postgres.NewPluginRepository(db).Create(ctx, p))
+	f := &historyFixture{
+		db:    db,
+		asker: &exportAsker{},
+		wp:    postgres.NewWatchProgressRepository(db),
+		store: postgres.NewHistoryImportRepository(db),
+	}
+	f.svc = historyimport.NewService(ctx, historyimport.Deps{
+		Plugins:    postgres.NewPluginRepository(db),
+		Runner:     f.asker,
+		Users:      postgres.NewUserRepository(db),
+		Profiles:   postgres.NewProfileRepository(db),
+		Mapping:    f.store,
+		Reports:    f.store,
+		Matcher:    postgres.NewHistoryMatchRepository(db),
+		States:     postgres.NewHistoryStateRepository(db),
+		UnitOfWork: postgres.NewTxUnit(db),
+	})
+	f.asker.svc = f.svc
+	_, err := f.svc.SetMapping(ctx, histPlugin, []historyimport.MappingEntry{
+		{SourceUserID: "src-1", SourceUserName: "Alice", UserID: u.ID, ProfileID: "hi-p"},
+	})
+	require.NoError(t, err)
+	return f, cleanup
+}
+
+// previewOnce runs a preview of the records and returns it.
+func (f *historyFixture) previewOnce(t *testing.T, records ...historyimport.Record) *historyimport.Preview {
+	t.Helper()
+	ctx := context.Background()
+	f.asker.records = records
+	_, err := f.svc.StartPreview(ctx, histPlugin, "admin")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		st, stErr := f.svc.Status(ctx, histPlugin)
+		require.NoError(t, stErr)
+		return st.Phase != historyimport.PhasePreviewing
+	}, 20*time.Second, 10*time.Millisecond, "the preview did not finish")
+	pv, err := f.svc.GetPreview(ctx, histPlugin)
+	require.NoError(t, err)
+	require.NotNil(t, pv)
+	require.Empty(t, pv.Errors)
+	return pv
+}
+
+// importOnce previews the records, applies the preview and returns the report.
+func (f *historyFixture) importOnce(t *testing.T, records ...historyimport.Record) historyimport.Report {
+	t.Helper()
+	pv := f.previewOnce(t, records...)
+	_, err := f.svc.Apply(context.Background(), histPlugin, pv.ID, nil, "admin")
+	require.NoError(t, err)
+	rep, err := f.store.GetReport(context.Background(), histPlugin)
+	require.NoError(t, err)
+	require.NotNil(t, rep)
+	require.Empty(t, rep.Errors)
+	return *rep
+}
+
+type wpRow struct {
+	Position   int64
+	Completed  bool
+	PlayCount  int
+	LastPlayed time.Time
+}
+
+func (f *historyFixture) rows(t *testing.T) map[string]wpRow {
+	t.Helper()
+	rs, err := f.db.Query(`SELECT media_item_id, position_ms, completed, play_count, last_played_at FROM watch_progress WHERE profile_id = 'hi-p'`)
+	require.NoError(t, err)
+	defer rs.Close()
+	out := map[string]wpRow{}
+	for rs.Next() {
+		var id string
+		var r wpRow
+		require.NoError(t, rs.Scan(&id, &r.Position, &r.Completed, &r.PlayCount, &r.LastPlayed))
+		r.LastPlayed = r.LastPlayed.UTC()
+		out[id] = r
+	}
+	require.NoError(t, rs.Err())
+	return out
+}
+
+// mkItem creates an item; ids nil means an item enrichment never touched.
+func mkItem(t *testing.T, db *sql.DB, lib shared.LibraryID, id, parent string, typ library.MediaItemType, title string, index int, year int, ids map[string]string) {
+	t.Helper()
+	it := newTestMediaItem(id, lib)
+	it.Type = typ
+	it.ParentID = parent
+	it.Title = title
+	it.SortTitle = title
+	if index > 0 || typ == library.Season {
+		n := index
+		it.IndexNumber = &n
+	}
+	it.Catalog = nil
+	if ids != nil || year > 0 {
+		it.Catalog = &library.MediaCatalog{ProviderIDs: ids, Genres: []string{}, Studios: []string{}, Tags: []string{}}
+		if ids == nil {
+			it.Catalog.ProviderIDs = map[string]string{}
+		}
+		if year > 0 {
+			y := year
+			it.Catalog.Year = &y
+		}
+	}
+	require.NoError(t, postgres.NewMediaItemRepository(db).Create(context.Background(), it))
+}
+
+func TestHistoryImport_MatchingAgainstTheLibraries(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib1, lib2 := newTestLibrary("hi-lib1"), newTestLibrary("hi-lib2")
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib1))
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib2))
+	db := f.db
+
+	mkItem(t, db, lib1.ID, "m-matrix", "", library.MovieItem, "The Matrix", 0, 1999, map[string]string{"tmdb": "603", "imdb": "tt0133093"})
+	mkItem(t, db, lib2.ID, "m-matrix-4k", "", library.MovieItem, "The Matrix", 0, 1999, map[string]string{"tmdb": "603"})
+	mkItem(t, db, lib1.ID, "m-pulp", "", library.MovieItem, "Pulp Fiction", 0, 1994, map[string]string{"imdb": "tt0110912"})
+	mkItem(t, db, lib1.ID, "m-amelie", "", library.MovieItem, "Le Fabuleux Destin d'Amélie Poulain", 0, 2001, nil)
+	mkItem(t, db, lib1.ID, "m-amelie-remake", "", library.MovieItem, "Le Fabuleux Destin d'Amelie Poulain", 0, 2031, nil)
+	mkItem(t, db, lib1.ID, "m-tvdb", "", library.MovieItem, "A Film Known By TVDB", 0, 2010, map[string]string{"thetvdb": "4242"})
+	// A series known by its ids, with a season and its episodes.
+	mkItem(t, db, lib1.ID, "s-got", "", library.Series, "Game of Thrones", 0, 2011, map[string]string{"thetvdb": "121361"})
+	mkItem(t, db, lib1.ID, "s-got-1", "s-got", library.Season, "Season 1", 1, 0, nil)
+	mkItem(t, db, lib1.ID, "e-got-101", "s-got-1", library.Episode, "Winter Is Coming", 1, 0, nil)
+	mkItem(t, db, lib1.ID, "e-got-102", "s-got-1", library.Episode, "The Kingsroad", 2, 0, nil)
+	mkItem(t, db, lib1.ID, "e-got-103", "s-got-1", library.Episode, "Lord Snow", 3, 0, nil)
+	// A series without ids, found by its title; one without season rows.
+	mkItem(t, db, lib1.ID, "s-dark", "", library.Series, "Dark", 0, 2017, nil)
+	mkItem(t, db, lib1.ID, "s-dark-0", "s-dark", library.Season, "Specials", 0, 0, nil)
+	mkItem(t, db, lib1.ID, "e-dark-001", "s-dark-0", library.Episode, "Special", 1, 0, nil)
+	mkItem(t, db, lib1.ID, "s-flat", "", library.Series, "Flat Show", 0, 2020, nil)
+	mkItem(t, db, lib1.ID, "e-flat-3", "s-flat", library.Episode, "Third", 3, 0, nil)
+	// An episode whose show the import cannot find, known by its own ids.
+	mkItem(t, db, lib1.ID, "s-odd", "", library.Series, "Renamed Locally", 0, 2015, nil)
+	mkItem(t, db, lib1.ID, "s-odd-2", "s-odd", library.Season, "Season 2", 2, 0, nil)
+	mkItem(t, db, lib1.ID, "e-odd-205", "s-odd-2", library.Episode, "Five", 5, 0, map[string]string{"tmdb": "777005"})
+
+	ep := func(show map[string]string, title string, year, season, episode int, own map[string]string) historyimport.Record {
+		return historyimport.Record{SourceUserID: "src-1", Kind: historyimport.KindEpisode, ShowIDs: show, IDs: own,
+			Title: title, Year: year, Season: season, Episode: episode, Played: true}
+	}
+	mv := func(ids map[string]string, title string, year int) historyimport.Record {
+		return historyimport.Record{SourceUserID: "src-1", Kind: historyimport.KindMovie, IDs: ids, Title: title, Year: year, Played: true}
+	}
+	rep := f.importOnce(t,
+		mv(map[string]string{"tmdb": "603"}, "Matrix", 1999),
+		mv(map[string]string{"imdb": "tt0110912"}, "", 0),
+		mv(map[string]string{"tvdb": "4242"}, "", 0),
+		mv(nil, "LE FABULEUX destin d'amelie-poulain", 2001),
+		mv(nil, "Nowhere To Be Found", 2001),
+		ep(map[string]string{"tvdb": "121361"}, "", 0, 1, 1, nil),
+		ep(map[string]string{"tvdb": "121361"}, "", 0, 1, 2, map[string]string{"tvdb": "121361"}),
+		ep(map[string]string{"tmdb": "1"}, "dark", 2017, 0, 1, nil),
+		ep(nil, "Flat Show", 0, 1, 3, nil),
+		ep(map[string]string{"tmdb": "999"}, "Original Name", 2015, 2, 5, map[string]string{"tmdb": "777005"}),
+		ep(map[string]string{"tvdb": "121361"}, "", 0, 9, 9, nil),
+	)
+	assert.Equal(t, historyimport.Counts{Received: 11, Imported: 9, Unmatched: 2}, rep.Counts)
+	rows := f.rows(t)
+	want := []string{"m-matrix", "m-matrix-4k", "m-pulp", "m-tvdb", "m-amelie", "e-got-101", "e-got-102", "e-dark-001", "e-flat-3", "e-odd-205"}
+	var got []string
+	for id := range rows {
+		got = append(got, id)
+	}
+	assert.ElementsMatch(t, want, got)
+	require.Len(t, rep.UnmatchedItems, 2)
+	assert.Equal(t, "Nowhere To Be Found", rep.UnmatchedItems[0].Title)
+	assert.Equal(t, 9, rep.UnmatchedItems[1].Season)
+}
+
+func TestHistoryImport_TwiceIsANoOpAndLocalStateWins(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("hi-lib")
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib))
+	for _, id := range []string{"m1", "m2", "m3", "m4", "m5"} {
+		mkItem(t, f.db, lib.ID, id, "", library.MovieItem, "Film "+id, 0, 2000, map[string]string{"tmdb": "10" + id[1:]})
+	}
+	local := time.Now().UTC().Truncate(time.Millisecond)
+	put := func(item string, posMs int64, completed bool, count int, at time.Time) {
+		wp := &playback.WatchProgress{ID: "wp-local-" + item, ProfileID: "hi-p", MediaItemID: shared.MediaItemID(item),
+			Completed: completed, PlayCount: count, LastPlayedAt: at}
+		if posMs > 0 {
+			wp.Position = mustWPDuration(t, posMs)
+		}
+		require.NoError(t, f.wp.Upsert(ctx, wp))
+	}
+	put("m3", 0, true, 2, local.Add(-2*time.Hour)) // finished here, then started again on the source
+	put("m4", 50*60_000, false, 0, local)          // further along here, and more recently
+	put("m5", 10*60_000, false, 0, local)          // in progress here, the source says played three times
+
+	old := local.Add(-30 * 24 * time.Hour)
+	rec := func(tmdb string, played bool, posMs int64, count int, at time.Time) historyimport.Record {
+		return historyimport.Record{SourceUserID: "src-1", Kind: historyimport.KindMovie, IDs: map[string]string{"tmdb": tmdb},
+			Played: played, PositionMs: posMs, DurationMs: 120 * 60_000, PlayCount: count, LastPlayedAt: at}
+	}
+	batch := []historyimport.Record{
+		rec("101", true, 0, 2, old),                            // played, with a date
+		rec("102", false, 30*60_000, 0, time.Time{}),           // in progress, date unknown
+		rec("103", false, 20*60_000, 0, local.Add(-time.Hour)), // newer and unplayed: never un-completes
+		rec("104", false, 20*60_000, 0, old),                   // an older position does not move back
+		rec("105", true, 0, 3, old),
+	}
+	rep := f.importOnce(t, batch...)
+	assert.Equal(t, 5, rep.Counts.Imported)
+	first := f.rows(t)
+	require.Len(t, first, 5)
+	assert.Equal(t, wpRow{Completed: true, PlayCount: 2, LastPlayed: old}, first["m1"])
+	assert.Equal(t, wpRow{Position: 30 * 60_000, LastPlayed: time.Unix(0, 0).UTC()}, first["m2"])
+	assert.Equal(t, wpRow{Position: 20 * 60_000, Completed: true, PlayCount: 2, LastPlayed: local.Add(-time.Hour)}, first["m3"], "an import never un-completes")
+	assert.Equal(t, wpRow{Position: 50 * 60_000, LastPlayed: local}, first["m4"], "a newer local position stays")
+	assert.Equal(t, wpRow{Position: 10 * 60_000, Completed: true, PlayCount: 3, LastPlayed: local}, first["m5"])
+
+	f.importOnce(t, batch...)
+	second := f.rows(t)
+	assert.Equal(t, first, second, "importing the same history again changes nothing")
+	var n int
+	require.NoError(t, f.db.QueryRow(`SELECT COUNT(*) FROM watch_progress`).Scan(&n))
+	assert.Equal(t, 5, n)
+}
+
+func TestHistoryImportRepo_MappingAndReport(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	got, err := f.store.ListMapping(ctx, histPlugin)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "Alice", got[0].SourceUserName)
+	require.NoError(t, f.store.ReplaceMapping(ctx, histPlugin, nil))
+	got, err = f.store.ListMapping(ctx, histPlugin)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	none, err := f.store.GetReport(ctx, histPlugin)
+	require.NoError(t, err)
+	assert.Nil(t, none)
+	at := time.Now().UTC().Truncate(time.Second)
+	rep := historyimport.Report{StartedAt: at, FinishedAt: at.Add(time.Minute), UsersTotal: 2, UsersDone: 2,
+		Counts:         historyimport.Counts{Received: 3, Imported: 1, Unmatched: 2},
+		UnmatchedItems: []historyimport.UnmatchedItem{{Kind: "movie", Title: "X", Year: 2000}},
+		Errors:         []string{"Bob: down"}}
+	require.NoError(t, f.store.SaveReport(ctx, histPlugin, rep))
+	require.NoError(t, f.store.SaveReport(ctx, histPlugin, rep))
+	back, err := f.store.GetReport(ctx, histPlugin)
+	require.NoError(t, err)
+	require.NotNil(t, back)
+	assert.True(t, back.StartedAt.Equal(rep.StartedAt))
+	assert.Equal(t, rep.Counts, back.Counts)
+	assert.Equal(t, rep.UnmatchedItems, back.UnmatchedItems)
+	assert.Equal(t, rep.Errors, back.Errors)
+}
+
+func TestHistoryImport_PreviewWritesNothingAndAStaleRowRefusesTheApply(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("hi-lib")
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib))
+	mkItem(t, f.db, lib.ID, "m1", "", library.MovieItem, "Film One", 0, 2000, map[string]string{"tmdb": "101"})
+	mkItem(t, f.db, lib.ID, "m2", "", library.MovieItem, "Film Two", 0, 2000, map[string]string{"tmdb": "102"})
+	mkItem(t, f.db, lib.ID, "s1", "", library.Series, "A Show", 0, 2010, map[string]string{"thetvdb": "55"})
+	mkItem(t, f.db, lib.ID, "s1-2", "s1", library.Season, "Season 2", 2, 0, nil)
+	mkItem(t, f.db, lib.ID, "e1-203", "s1-2", library.Episode, "Third", 3, 0, nil)
+	local := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, f.wp.Upsert(ctx, &playback.WatchProgress{ID: "wp-l1", ProfileID: "hi-p", MediaItemID: "m1",
+		Position: mustWPDuration(t, 5*60_000), LastPlayedAt: local.Add(-48 * time.Hour)}))
+	before := f.rows(t)
+
+	recs := []historyimport.Record{
+		{SourceUserID: "src-1", Kind: historyimport.KindMovie, IDs: map[string]string{"tmdb": "101"}, Played: true, LastPlayedAt: local.Add(-time.Hour)},
+		{SourceUserID: "src-1", Kind: historyimport.KindMovie, IDs: map[string]string{"tmdb": "102"}, PositionMs: 9 * 60_000, LastPlayedAt: local.Add(-time.Hour)},
+		{SourceUserID: "src-1", Kind: historyimport.KindEpisode, ShowIDs: map[string]string{"tvdb": "55"}, Season: 2, Episode: 3, Played: true},
+	}
+	pv := f.previewOnce(t, recs...)
+	assert.Equal(t, before, f.rows(t), "a preview writes nothing")
+	rep, err := f.store.GetReport(ctx, histPlugin)
+	require.NoError(t, err)
+	assert.Nil(t, rep)
+	require.Len(t, pv.Users, 1)
+	u := pv.Users[0]
+	assert.Equal(t, "Profile hi-p", u.ProfileName)
+	assert.Equal(t, 3, u.Tally.Changes)
+	assert.Equal(t, 1, u.Tally.PositionsReplaced, "the local position is older and the film now watched")
+	byID := map[string]historyimport.PreviewItem{}
+	for _, it := range u.Items {
+		byID[it.MediaItemID] = it
+	}
+	assert.Equal(t, historyimport.ItemTitle{Kind: historyimport.KindEpisode, Title: "Third", SeriesTitle: "A Show", Season: 2, Episode: 3}, byID["e1-203"].ItemTitle)
+	assert.Equal(t, historyimport.ItemTitle{Kind: historyimport.KindMovie, Title: "Film Two"}, byID["m2"].ItemTitle)
+	assert.True(t, byID["m1"].Evey.Exists)
+	assert.Equal(t, int64(5*60_000), byID["m1"].Evey.PositionMs)
+
+	// Played on meanwhile: the apply refuses everything.
+	require.NoError(t, f.wp.Upsert(ctx, &playback.WatchProgress{ID: "wp-l1", ProfileID: "hi-p", MediaItemID: "m1",
+		Position: mustWPDuration(t, 6*60_000), LastPlayedAt: local}))
+	moved := f.rows(t)
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, "admin")
+	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
+	assert.Equal(t, moved, f.rows(t), "nothing written")
+
+	// A fresh preview applies exactly what it shows.
+	pv = f.previewOnce(t, recs...)
+	_, err = f.svc.Apply(ctx, histPlugin, pv.ID, nil, "admin")
+	require.NoError(t, err)
+	after := f.rows(t)
+	for _, it := range pv.Users[0].Items {
+		got := after[it.MediaItemID]
+		assert.Equal(t, wpRow{Position: it.Final.PositionMs, Completed: it.Final.Completed, PlayCount: it.Final.PlayCount,
+			LastPlayed: it.Final.LastPlayedAt.UTC()}, got, it.MediaItemID)
+	}
+	assert.Equal(t, int64(6*60_000), after["m1"].Position, "the newer local position is kept")
+	assert.True(t, after["m1"].Completed)
+
+	again := f.previewOnce(t, recs...)
+	assert.Zero(t, again.Tally.Changes, "re-preview after apply: nothing to change")
+}
+
+func TestHistoryStateRepo_WritesExactValuesAndRefusesARowThatAppeared(t *testing.T) {
+	f, cleanup := newHistoryFixture(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("hi-lib")
+	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib))
+	mkItem(t, f.db, lib.ID, "m1", "", library.MovieItem, "Film One", 0, 2000, nil)
+	mkItem(t, f.db, lib.ID, "m2", "", library.MovieItem, "Film Two", 0, 2000, nil)
+	repo := postgres.NewHistoryStateRepository(f.db)
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, f.wp.Upsert(ctx, &playback.WatchProgress{ID: "wp-x", ProfileID: "hi-p", MediaItemID: "m1",
+		Completed: true, PlayCount: 4, Position: mustWPDuration(t, 70_000), LastPlayedAt: at}))
+	k1 := historyimport.StateKey{ProfileID: "hi-p", MediaItemID: "m1"}
+	k2 := historyimport.StateKey{ProfileID: "hi-p", MediaItemID: "m2"}
+
+	got, err := repo.ReadStates(ctx, []historyimport.StateKey{k1, k2}, false)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, historyimport.WatchState{Exists: true, Completed: true, PlayCount: 4, PositionMs: 70_000, LastPlayedAt: at}, got[k1])
+
+	// Exact values, even lower ones: nothing is merged.
+	older := at.Add(-time.Hour)
+	err = postgres.NewTxUnit(f.db).Do(ctx, func(ctx context.Context) error {
+		if _, readErr := repo.ReadStates(ctx, []historyimport.StateKey{k1, k2}, true); readErr != nil {
+			return readErr
+		}
+		return repo.WriteStates(ctx,
+			[]historyimport.StateRow{{Key: k1, State: historyimport.WatchState{PlayCount: 1, LastPlayedAt: older}}},
+			[]historyimport.StateRow{{Key: k2, State: historyimport.WatchState{PositionMs: 90_000, LastPlayedAt: older}}})
+	})
+	require.NoError(t, err)
+	rows := f.rows(t)
+	assert.Equal(t, wpRow{PlayCount: 1, LastPlayed: older}, rows["m1"])
+	assert.Equal(t, wpRow{Position: 90_000, LastPlayed: older}, rows["m2"])
+
+	err = postgres.NewTxUnit(f.db).Do(ctx, func(ctx context.Context) error {
+		return repo.WriteStates(ctx, nil, []historyimport.StateRow{{Key: k2, State: historyimport.WatchState{Completed: true}}})
+	})
+	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
+	assert.Equal(t, rows, f.rows(t))
+}

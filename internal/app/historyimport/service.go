@@ -1,0 +1,510 @@
+package historyimport
+
+// service.go - the source users, the mapping and the preview run.
+//
+// A run is one plugin's, in the background on the server's lifetime: one
+// mapped source user after the other, the plugin asked to export that user
+// ("history.export") and sending its records meanwhile. Only while a run is
+// active are the plugin's records accepted. The run ends in a preview
+// (preview.go), held in memory; the report of an applied import is stored.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/eveyproject/evey/internal/domain/plugin"
+	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/domain/user"
+	"github.com/eveyproject/evey/internal/pkg/bgtasks"
+)
+
+const (
+	usersAskTimeout  = 60 * time.Second
+	exportAskTimeout = 30 * time.Minute
+	// MaxMappingEntries bounds a mapping: a source server has a household of
+	// users, not thousands.
+	MaxMappingEntries = 500
+	maxSourceIDLength = 256
+	maxSourceUsers    = 1000
+	maxErrorsKept     = 50
+	maxErrorLength    = 500
+	// bgTask is the name the run shows under in the background tasks.
+	bgTask = "history_import"
+)
+
+// pluginWaker resumes a plugin the low-memory profile suspended.
+type pluginWaker interface {
+	EnsureStarted(ctx context.Context, pluginID string)
+	Touch(pluginID string)
+}
+
+type pluginReader interface {
+	GetByID(ctx context.Context, id string) (*plugin.Plugin, error)
+}
+
+type pluginAsker interface {
+	Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (map[string]any, bool, error)
+}
+
+type userReader interface {
+	GetByID(ctx context.Context, id shared.UserID) (*user.User, error)
+}
+
+type profileReader interface {
+	GetByID(ctx context.Context, id shared.ProfileID) (*user.Profile, error)
+}
+
+// Deps are the service's collaborators. UnitOfWork and Waker may be nil.
+type Deps struct {
+	Plugins    pluginReader
+	Runner     pluginAsker
+	Users      userReader
+	Profiles   profileReader
+	Mapping    MappingRepository
+	Reports    ReportRepository
+	Matcher    Matcher
+	States     WatchStates
+	UnitOfWork shared.TransactionalUnit
+	Waker      pluginWaker
+}
+
+// Service runs the watch history imports.
+type Service struct {
+	plugins  pluginReader
+	runner   pluginAsker
+	users    userReader
+	profiles profileReader
+	mapping  MappingRepository
+	reports  ReportRepository
+	matcher  Matcher
+	states   WatchStates
+	uow      shared.TransactionalUnit
+	waker    pluginWaker
+	parent   context.Context
+	now      func() time.Time
+
+	usersTimeout  time.Duration
+	exportTimeout time.Duration
+
+	mu       sync.Mutex
+	runs     map[string]*run     // the active preview run of each plugin
+	previews map[string]*preview // the current preview of each plugin
+	applying map[string]bool     // an apply is writing
+	failed   map[string]*Status  // a run that ended without a preview, this process
+}
+
+// run is one active preview run.
+type run struct {
+	byUser   map[string]MappingEntry
+	cache    *matchCache
+	ingestMu sync.Mutex
+	// users is guarded by ingestMu.
+	users map[string]*userAcc
+	// status, skipped and closed are guarded by Service.mu.
+	status  *Status
+	skipped map[string]int // source user id -> index in status.SkippedUsers
+	closed  bool           // the run is computing its preview
+}
+
+// NewService builds the service; parent is the server's lifetime, which ends
+// a run at shutdown.
+func NewService(parent context.Context, d Deps) *Service {
+	bgtasks.Register(bgTask)
+	return &Service{
+		plugins: d.Plugins, runner: d.Runner, users: d.Users, profiles: d.Profiles,
+		mapping: d.Mapping, reports: d.Reports, matcher: d.Matcher, states: d.States,
+		uow: d.UnitOfWork, waker: d.Waker, parent: parent, now: time.Now,
+		usersTimeout: usersAskTimeout, exportTimeout: exportAskTimeout,
+		runs: map[string]*run{}, previews: map[string]*preview{},
+		applying: map[string]bool{}, failed: map[string]*Status{},
+	}
+}
+
+// SetWaker sets the low-memory profile's waker after construction. Wire-time
+// only.
+func (s *Service) SetWaker(w pluginWaker) { s.waker = w }
+
+// importPlugin returns the plugin when it holds the permission.
+func (s *Service) importPlugin(ctx context.Context, pluginID string) (*plugin.Plugin, error) {
+	p, err := s.plugins.GetByID(ctx, pluginID)
+	if errors.Is(err, shared.ErrNotFound) || (err == nil && p == nil) {
+		return nil, ErrPluginNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(p.Permissions, Permission) {
+		return nil, ErrNotImportPlugin
+	}
+	return p, nil
+}
+
+// runningPlugin is importPlugin for a plugin that must answer events.
+func (s *Service) runningPlugin(ctx context.Context, pluginID string) (*plugin.Plugin, error) {
+	p, err := s.importPlugin(ctx, pluginID)
+	if err != nil {
+		return nil, err
+	}
+	if s.waker != nil {
+		s.waker.EnsureStarted(ctx, p.ID)
+		s.waker.Touch(p.ID)
+		if fresh, err := s.plugins.GetByID(ctx, pluginID); err == nil && fresh != nil {
+			p = fresh
+		}
+	}
+	if !p.Enabled || p.Status != plugin.Running {
+		return nil, ErrPluginNotRunning
+	}
+	return p, nil
+}
+
+// ListSourceUsers asks the plugin for the users of its source server.
+func (s *Service) ListSourceUsers(ctx context.Context, pluginID string) ([]SourceUser, error) {
+	if _, err := s.runningPlugin(ctx, pluginID); err != nil {
+		return nil, err
+	}
+	result, handled, err := s.runner.Ask(ctx, pluginID, UsersEvent, map[string]any{}, s.usersTimeout)
+	if err != nil {
+		return nil, &PluginError{Message: clip(err.Error())}
+	}
+	if !handled {
+		return nil, &PluginError{Message: "the plugin did not answer " + UsersEvent}
+	}
+	if msg := answerString(result, "error"); msg != "" {
+		return nil, &PluginError{Message: clip(msg)}
+	}
+	raw, _ := result["users"].([]any)
+	users := make([]SourceUser, 0, min(len(raw), maxSourceUsers))
+	seen := map[string]bool{}
+	for _, v := range raw {
+		m, ok := v.(map[string]any)
+		if !ok {
+			continue
+		}
+		u := SourceUser{ID: answerString(m, "id"), Name: answerString(m, "name")}
+		if u.ID == "" || len(u.ID) > maxSourceIDLength || seen[u.ID] {
+			continue
+		}
+		u.Name = truncate(u.Name, maxSourceIDLength)
+		seen[u.ID] = true
+		users = append(users, u)
+		if len(users) == maxSourceUsers {
+			break
+		}
+	}
+	return users, nil
+}
+
+// Mapping is the plugin's stored mapping.
+func (s *Service) Mapping(ctx context.Context, pluginID string) ([]MappingEntry, error) {
+	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+		return nil, err
+	}
+	return s.mapping.ListMapping(ctx, pluginID)
+}
+
+// SetMapping validates and replaces the plugin's whole mapping.
+func (s *Service) SetMapping(ctx context.Context, pluginID string, entries []MappingEntry) ([]MappingEntry, error) {
+	if _, err := s.importPlugin(ctx, pluginID); err != nil {
+		return nil, err
+	}
+	if len(entries) > MaxMappingEntries {
+		return nil, &MappingError{Reason: MappingTooLarge, Value: fmt.Sprint(MaxMappingEntries)}
+	}
+	clean := make([]MappingEntry, 0, len(entries))
+	seen := map[string]bool{}
+	users := map[shared.UserID]bool{}
+	for _, e := range entries {
+		e.SourceUserID = strings.TrimSpace(e.SourceUserID)
+		e.SourceUserName = strings.TrimSpace(e.SourceUserName)
+		if e.SourceUserID == "" || len(e.SourceUserID) > maxSourceIDLength {
+			return nil, &MappingError{Reason: MappingSourceRequired, Value: e.SourceUserName}
+		}
+		e.SourceUserName = truncate(e.SourceUserName, maxSourceIDLength)
+		if seen[e.SourceUserID] {
+			return nil, &MappingError{Reason: MappingDuplicate, Value: e.SourceUserID}
+		}
+		seen[e.SourceUserID] = true
+		if !users[e.UserID] {
+			u, err := s.users.GetByID(ctx, e.UserID)
+			if errors.Is(err, shared.ErrNotFound) || (err == nil && u == nil) || e.UserID == "" {
+				return nil, &MappingError{Reason: MappingUserNotFound, Value: string(e.UserID)}
+			}
+			if err != nil {
+				return nil, err
+			}
+			users[e.UserID] = true
+		}
+		p, err := s.profiles.GetByID(ctx, e.ProfileID)
+		if errors.Is(err, shared.ErrNotFound) || (err == nil && (p == nil || p.UserID != e.UserID)) || e.ProfileID == "" {
+			return nil, &MappingError{Reason: MappingProfileMismatch, Value: string(e.ProfileID)}
+		}
+		if err != nil {
+			return nil, err
+		}
+		clean = append(clean, e)
+	}
+	if err := s.mapping.ReplaceMapping(ctx, pluginID, clean); err != nil {
+		return nil, err
+	}
+	return clean, nil
+}
+
+// StartPreview begins the plugin's preview run in the background. It drops
+// the plugin's current preview: a new one replaces it.
+func (s *Service) StartPreview(ctx context.Context, pluginID, startedBy string) (Status, error) {
+	if _, err := s.runningPlugin(ctx, pluginID); err != nil {
+		return Status{}, err
+	}
+	entries, err := s.mapping.ListMapping(ctx, pluginID)
+	if err != nil {
+		return Status{}, err
+	}
+	if len(entries) == 0 {
+		return Status{}, ErrEmptyMapping
+	}
+	rn := &run{
+		byUser:  make(map[string]MappingEntry, len(entries)),
+		cache:   newMatchCache(),
+		users:   map[string]*userAcc{},
+		skipped: map[string]int{},
+		status: &Status{
+			Running:    true,
+			Phase:      PhasePreviewing,
+			StartedAt:  s.now().UTC(),
+			UsersTotal: len(entries),
+		},
+	}
+	for _, e := range entries {
+		rn.byUser[e.SourceUserID] = e
+	}
+	s.mu.Lock()
+	if s.runs[pluginID] != nil || s.applying[pluginID] {
+		s.mu.Unlock()
+		return Status{}, ErrImportRunning
+	}
+	s.runs[pluginID] = rn
+	delete(s.previews, pluginID)
+	delete(s.failed, pluginID)
+	st := copyStatus(rn.status)
+	s.mu.Unlock()
+	slog.InfoContext(ctx, "history import preview started", slog.String("plugin", pluginID),
+		slog.String("started_by", startedBy), slog.Int("users", len(entries)))
+	go s.execute(pluginID, rn, entries)
+	return st, nil
+}
+
+// execute exports each mapped user in turn, then computes the preview.
+func (s *Service) execute(pluginID string, rn *run, entries []MappingEntry) {
+	ctx := s.parent
+	bgtasks.Queue(bgTask, len(entries))
+	for _, e := range entries {
+		if ctx.Err() != nil {
+			s.addError(rn, "", "the server stopped during the import")
+			break
+		}
+		name := e.SourceUserName
+		if name == "" {
+			name = e.SourceUserID
+		}
+		s.mu.Lock()
+		rn.status.CurrentSourceUser = name
+		s.mu.Unlock()
+		taskCtx, done := bgtasks.BeginCtx(ctx, bgTask, pluginID+": "+name)
+		s.exportUser(taskCtx, pluginID, rn, e, name)
+		done()
+		s.mu.Lock()
+		rn.status.UsersDone++
+		s.mu.Unlock()
+	}
+	// Closed first, then the batch in flight drained: the preview holds every
+	// batch the run accepted and none after.
+	s.mu.Lock()
+	rn.closed = true
+	rn.status.CurrentSourceUser = ""
+	s.mu.Unlock()
+	rn.ingestMu.Lock()
+	rn.ingestMu.Unlock() //nolint:staticcheck // SA2001: only waits for the batch in flight
+	pv, buildErr := s.buildPreview(ctx, pluginID, rn, entries)
+
+	s.mu.Lock()
+	delete(s.runs, pluginID)
+	rn.status.Running = false
+	rn.status.FinishedAt = s.now().UTC()
+	if buildErr != nil {
+		slog.WarnContext(ctx, "history import: build preview", slog.String("plugin", pluginID), slog.Any("err", buildErr))
+		if len(rn.status.Errors) < maxErrorsKept {
+			rn.status.Errors = append(rn.status.Errors, "the preview could not be computed")
+		}
+		final := copyStatus(rn.status)
+		final.Phase = PhaseIdle
+		s.failed[pluginID] = &final
+	} else {
+		pv.status = copyStatus(rn.status)
+		s.previews[pluginID] = pv
+	}
+	final := copyStatus(rn.status)
+	s.mu.Unlock()
+	if pv != nil {
+		// Frees the rows of a preview nobody applied; the expiry itself is
+		// judged on the service's clock.
+		time.AfterFunc(time.Until(pv.ExpiresAt)+time.Minute, func() { s.dropExpired(pluginID, pv.ID) })
+	}
+	slog.InfoContext(ctx, "history import preview finished", slog.String("plugin", pluginID),
+		slog.Int("received", final.Counts.Received), slog.Int("matched", final.Counts.Imported),
+		slog.Int("unmatched", final.Counts.Unmatched), slog.Int("errors", len(final.Errors)))
+}
+
+// exportUser asks the plugin to export one user; a failure is recorded and
+// the run goes on with the next user.
+func (s *Service) exportUser(ctx context.Context, pluginID string, rn *run, e MappingEntry, name string) {
+	if s.waker != nil {
+		s.waker.EnsureStarted(ctx, pluginID)
+		s.waker.Touch(pluginID)
+	}
+	payload := map[string]any{"source_user_id": e.SourceUserID, "source_user_name": e.SourceUserName}
+	result, handled, err := s.runner.Ask(ctx, pluginID, ExportEvent, payload, s.exportTimeout)
+	switch {
+	case err != nil:
+		s.addError(rn, name, err.Error())
+	case !handled:
+		s.addError(rn, name, "the plugin did not answer "+ExportEvent)
+	default:
+		if msg := answerString(result, "error"); msg != "" {
+			s.addError(rn, name, msg)
+		}
+	}
+}
+
+func (s *Service) addError(rn *run, name, msg string) {
+	line := clip(msg)
+	if name != "" {
+		line = name + ": " + line
+	}
+	s.mu.Lock()
+	if len(rn.status.Errors) < maxErrorsKept {
+		rn.status.Errors = append(rn.status.Errors, line)
+	}
+	s.mu.Unlock()
+}
+
+// recordBatch adds a batch's outcome to its run.
+func (s *Service) recordBatch(rn *run, c Counts, unmatched []UnmatchedItem, skipped map[string]int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := rn.status
+	st.Counts.add(c)
+	for _, u := range unmatched {
+		if len(st.UnmatchedItems) >= maxUnmatchedKept {
+			break
+		}
+		st.UnmatchedItems = append(st.UnmatchedItems, u)
+	}
+	ids := make([]string, 0, len(skipped))
+	for sid := range skipped {
+		ids = append(ids, sid)
+	}
+	slices.Sort(ids)
+	for _, sid := range ids {
+		if i, ok := rn.skipped[sid]; ok {
+			st.SkippedUsers[i].Records += skipped[sid]
+			continue
+		}
+		if len(st.SkippedUsers) >= maxSkippedUsersKept {
+			continue
+		}
+		rn.skipped[sid] = len(st.SkippedUsers)
+		st.SkippedUsers = append(st.SkippedUsers, SkippedUser{SourceUserID: sid, Records: skipped[sid]})
+	}
+}
+
+// Status is the running preview, else the ready preview, else a run that
+// failed to build one, else the last applied import, else NeverRun.
+func (s *Service) Status(ctx context.Context, pluginID string) (Status, error) {
+	s.mu.Lock()
+	if rn := s.runs[pluginID]; rn != nil {
+		st := copyStatus(rn.status)
+		s.mu.Unlock()
+		return st, nil
+	}
+	if pv := s.currentPreview(pluginID); pv != nil {
+		st := copyStatus(&pv.status)
+		st.Phase = PhasePreviewReady
+		if s.applying[pluginID] {
+			st.Phase = PhaseApplying
+		}
+		st.PreviewID, st.PreviewExpiresAt = pv.ID, pv.ExpiresAt
+		s.mu.Unlock()
+		return st, nil
+	}
+	if f := s.failed[pluginID]; f != nil {
+		st := copyStatus(f)
+		s.mu.Unlock()
+		return st, nil
+	}
+	s.mu.Unlock()
+	rep, err := s.reports.GetReport(ctx, pluginID)
+	if err != nil {
+		return Status{}, err
+	}
+	if rep == nil {
+		return Status{NeverRun: true, Phase: PhaseIdle}, nil
+	}
+	return Status{Report: *rep, Phase: PhaseApplied}, nil
+}
+
+// Active says whether a run of the plugin accepts records.
+func (s *Service) Active(pluginID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rn := s.runs[pluginID]
+	return rn != nil && !rn.closed
+}
+
+func copyStatus(st *Status) Status {
+	out := *st
+	out.UnmatchedItems = slices.Clone(st.UnmatchedItems)
+	out.SkippedUsers = slices.Clone(st.SkippedUsers)
+	out.Errors = slices.Clone(st.Errors)
+	return out
+}
+
+// answerString reads a string field of a plugin's answer, trimmed; anything
+// else is "".
+func answerString(m map[string]any, key string) string {
+	switch v := m[key].(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return ""
+}
+
+// clip shortens a plugin's message for the report.
+func clip(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= maxErrorLength {
+		return s
+	}
+	return truncate(s, maxErrorLength) + "..."
+}
+
+// truncate cuts s to at most n bytes on a character boundary.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}

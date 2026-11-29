@@ -29,6 +29,7 @@ import (
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appdemo "github.com/eveyproject/evey/internal/app/demo"
 	appfavorite "github.com/eveyproject/evey/internal/app/favorite"
+	apphistoryimport "github.com/eveyproject/evey/internal/app/historyimport"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
 	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
@@ -210,7 +211,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username,
 		Password: cfg.SMTP.Password, From: cfg.SMTP.From, TLS: cfg.SMTP.TLS,
 	}, cfg.Server.Demo || cfg.Server.BenchInstance)
-	liveSMTP.Watch(bus)
+	liveSMTP.WithSecretBox(infra.secretBox).Watch(bus)
 	// guardedTokens enforces users.token_epoch on every access-token mint and
 	// validation: bumping the epoch (disable, role change, password change,
 	// admin session kill) revokes outstanding tokens within ~30s instead of
@@ -284,6 +285,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		},
 		EnvAllowSignup: cfg.OIDC.AllowSignup,
 		Store:          r.ServerCfg,
+		Secrets:        infra.secretBox,
 		BaseURL:        cfg.EffectiveBaseURL,
 	}
 	oidcSvc, oidcErr := appuser.NewOIDCService(
@@ -443,6 +445,21 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// Before any plugin starts (AutoStartPlugins runs at boot, later): a
 	// metadata plugin may give its texts unasked (HostService.UpdateMetadata).
 	pluginHostSrv.WithPluginTexts(pluginTexts)
+	historyImportStore := postgres.NewHistoryImportRepository(db)
+	historyImportSvc := apphistoryimport.NewService(ctx, apphistoryimport.Deps{
+		Plugins:    r.Plugin,
+		Runner:     infra.pluginRunner,
+		Users:      r.User,
+		Profiles:   r.Profile,
+		Mapping:    historyImportStore,
+		Reports:    historyImportStore,
+		Matcher:    postgres.NewHistoryMatchRepository(db),
+		States:     postgres.NewHistoryStateRepository(db),
+		UnitOfWork: postgres.NewTxUnit(db),
+		Waker:      pluginIdleMgr,
+	})
+	pluginHostSrv.WithHistoryImport(historyImportSvc)
+	pluginLanDestinations := wireLanDestinations(cfg, db, r.Plugin, activityCmdSvc, pluginInstallerSvc, pluginHostSrv, infra.secretBox)
 
 	webhookLog := eveylogger.NewWith(rootLog, "webhook")
 	var webhookSender webhook.Sender = webhooksender.New()
@@ -454,6 +471,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		webhookSender = webhooksender.Discard{}
 	}
 	webhookSvc := appwebhook.NewService(r.Webhook, r.WebhookDelivery, webhookSender, webhookLog, bus)
+	webhookSvc.SetSecretBox(infra.secretBox)
 	// The delivery log is append-only and purely diagnostic; without a sweep it
 	// grew for the lifetime of the deployment. Rides the same daily retention
 	// loop as audit_log and the QoE events.
@@ -498,7 +516,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// whether or not OpenSubtitles is configured now.
 	appsubtitle.SubscribeReplacedFileCleanup(bus, r.Subtitle)
 
-	serverCfgSvc := appconfig.NewService(r.ServerCfg, appconfig.WithEventBus(bus), appconfig.WithUnitOfWork(postgres.NewTxUnit(db)))
+	serverCfgSvc := appconfig.NewService(r.ServerCfg, appconfig.WithEventBus(bus), appconfig.WithUnitOfWork(postgres.NewTxUnit(db)), appconfig.WithSecretBox(infra.secretBox))
 
 	backupSvc, backupScheduler := buildBackupServices(cfg, infra, rootLog)
 
@@ -1172,7 +1190,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			introProvidersEnabled = entry.Value == "true"
 		}
 	}
-	tidbKey := resolveAPIKey(ctx, r.ServerCfg, "api.tidb_key", "EVEY_INTRO_TIDB_API_KEY")
+	tidbKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, "api.tidb_key", "EVEY_INTRO_TIDB_API_KEY")
 	if introProvidersEnabled {
 		resolver := introproviders.NewAncestorResolver(r.MediaItem)
 		clients := []introproviders.Client{
@@ -1307,6 +1325,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			pluginIdleMgr:              pluginIdleMgr,
 			pluginMetadataSettings:     appplugin.NewMetadataSettingsService(r.Plugin, postgres.NewPluginMetadataSettingsRepository(db)),
 			pluginMetadataRefresh:      appmetadata.NewPluginTextRefresher(ctx, enricher),
+			pluginHistoryImport:        historyImportSvc,
+			pluginLanDestinations:      pluginLanDestinations,
 		},
 		auth: authDeps{
 			tokenGen:     infra.tokenGen,
@@ -1335,6 +1355,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		},
 		cfgStore:          httpapi.NewServerConfigStore(r.ServerCfg),
 		serverCfgSvc:      serverCfgSvc,
+		secretsStatus:     infra.secretSweeper,
 		liveSMTP:          liveSMTP,
 		smtpSender:        smtpSender,
 		pluginRunner:      infra.pluginRunner,

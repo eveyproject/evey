@@ -55,7 +55,9 @@ func (r *WatchProgressRepository) Upsert(ctx context.Context, wp *playback.Watch
 	// not Upsert, when it needs to clear the flag.
 	//
 	// PlayCount semantic: increments only on the false→true completion
-	// transition (so re-watching a finished episode bumps the count). For
+	// transition (so re-watching a finished episode bumps the count), or
+	// takes the incoming count when it is higher (a history import carrying
+	// the source's count: the next import must then find nothing to do). For
 	// any other update (mid-stream progress tick that doesn't flip the
 	// flag), it takes max(existing, incoming) so callers passing
 	// PlayCount=0 (the common ReportProgress* path) never regress the
@@ -81,7 +83,7 @@ func (r *WatchProgressRepository) Upsert(ctx context.Context, wp *playback.Watch
 		   END,
 		   completed = (watch_progress.completed OR EXCLUDED.completed),
 		   play_count = CASE
-		     WHEN EXCLUDED.completed AND NOT watch_progress.completed THEN watch_progress.play_count + 1
+		     WHEN EXCLUDED.completed AND NOT watch_progress.completed THEN GREATEST(watch_progress.play_count + 1, EXCLUDED.play_count)
 		     ELSE GREATEST(watch_progress.play_count, EXCLUDED.play_count)
 		   END,
 		   last_played_at = GREATEST(watch_progress.last_played_at, EXCLUDED.last_played_at)`,
@@ -132,7 +134,7 @@ func (r *WatchProgressRepository) UpsertMany(ctx context.Context, entries []*pla
 		   END,
 		   completed = (watch_progress.completed OR EXCLUDED.completed),
 		   play_count = CASE
-		     WHEN EXCLUDED.completed AND NOT watch_progress.completed THEN watch_progress.play_count + 1
+		     WHEN EXCLUDED.completed AND NOT watch_progress.completed THEN GREATEST(watch_progress.play_count + 1, EXCLUDED.play_count)
 		     ELSE GREATEST(watch_progress.play_count, EXCLUDED.play_count)
 		   END,
 		   last_played_at = GREATEST(watch_progress.last_played_at, EXCLUDED.last_played_at)`,
