@@ -125,6 +125,7 @@ var parentalExempt = map[string]string{
 	"/evey.v1.AdminMediaService/ListMediaRepairs":         "RoleAdmin",
 	"/evey.v1.AdminSessionService/ListActiveSessions":     "RoleAdmin",
 	"/evey.v1.ActivityService/GetServerStats":             "RoleAdmin",
+	"/evey.v1.AdminPluginService/GetHistoryImportPreview": "RoleAdmin",
 	"/evey.v1.ActivityService/GetAnalytics":               "admin enforced in the handler (PermissionDenied for non-admin)",
 
 	// Operate on ONE caller-supplied id with a library-access check; they are
