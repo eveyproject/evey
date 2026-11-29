@@ -560,9 +560,12 @@ func (r *Runner) connectIPC(parentCtx context.Context, entry *processEntry, p *p
 	entry.ipc = client
 	r.mu.Unlock()
 
-	cfgMap := make(map[string]string)
-	for k, v := range p.Config {
-		cfgMap[k] = fmt.Sprintf("%v", v)
+	// Decrypted for this call only; a value that cannot be decrypted is left
+	// out, as if unset.
+	cfgMap, unreadable := plugin.OpenConfig(r.secrets, p.ID, p.Config)
+	if len(unreadable) > 0 {
+		slog.WarnContext(parentCtx, "plugin config fields cannot be decrypted, the administrator must type them again",
+			slog.String("pluginID", p.ID), slog.Any("fields", unreadable))
 	}
 
 	initCtx, cancel := context.WithTimeout(parentCtx, ipcCallTimeout)

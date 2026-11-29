@@ -3,6 +3,7 @@ import { createLazyFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { useAdminSystemServiceGetDashboard, useAdminSystemServiceGetSystemInfo, formatBytes, eveyFetch } from "@evey/api";
+import { SecretsStatusBanner } from "@/features/admin/SecretsReentry";
 import { Spinner } from "@/components/ui/Spinner";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { BackgroundTasksPanel } from "@/features/admin/BackgroundTasksPanel";
@@ -510,6 +511,7 @@ function SystemHealthPage() {
         <div className="flex justify-center py-16"><Spinner size="lg" /></div>
       ) : (
         <>
+          <SecretsStatusBanner />
           {dashData && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <MetricCard

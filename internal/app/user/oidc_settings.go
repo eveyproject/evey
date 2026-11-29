@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	appconfig "github.com/eveyproject/evey/internal/app/config"
 	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
@@ -50,6 +51,8 @@ type OIDCSettingsSource struct {
 		List(ctx context.Context) ([]*shared.ServerConfigEntry, error)
 	}
 	BaseURL func() string
+	// Secrets decrypts the stored client secret; nil reads it as stored.
+	Secrets shared.SecretBox
 }
 
 // Load reads the store once and resolves every field.
@@ -66,11 +69,21 @@ func (src OIDCSettingsSource) Load(ctx context.Context) (OIDCConfig, error) {
 			}
 		}
 	}
+	// Decrypted here, when the provider is about to be used. A secret that
+	// cannot be decrypted reads as empty, so SSO reports it missing.
+	needsReentry := false
+	if v, ok := panel[OIDCKeyClientSecret]; ok {
+		plain, readable := appconfig.OpenSecret(src.Secrets, OIDCKeyClientSecret, v)
+		panel[OIDCKeyClientSecret] = plain
+		needsReentry = !readable
+	}
 	base := ""
 	if src.BaseURL != nil {
 		base = src.BaseURL()
 	}
-	return ResolveOIDCConfig(src.Env, src.EnvAllowSignup, panel, base), nil
+	cfg := ResolveOIDCConfig(src.Env, src.EnvAllowSignup, panel, base)
+	cfg.ClientSecretNeedsReentry = needsReentry
+	return cfg, nil
 }
 
 // ResolveOIDCConfig merges panel values over the environment. Pure, so the

@@ -22,7 +22,9 @@ import (
 	"github.com/eveyproject/evey/internal/adapters/driven/postgres"
 	"github.com/eveyproject/evey/internal/adapters/driven/search"
 	httpapi "github.com/eveyproject/evey/internal/adapters/driving/http"
+	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
+	appsecrets "github.com/eveyproject/evey/internal/app/secrets"
 	"github.com/eveyproject/evey/internal/config"
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/music"
@@ -72,11 +74,21 @@ type infraDeps struct {
 	pluginPublishers       *appplugin.TrustedPublisherService
 	subScanner             *filesystem.SubtitleScanner
 	tmdbKey                string
+	secretBox              *appsecrets.Service
+	secretSweeper          *appsecrets.Sweeper
 }
 
 // buildInfra creates repos, infrastructure adapters, and low-level dependencies.
 func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *slog.Logger) (*infraDeps, error) {
 	r := postgres.NewRepos(db)
+
+	// Secrets: the master key first, then every writer of a secret config key
+	// seals it, then the sweep encrypts what an older version stored in clear.
+	// None of it can fail the boot; a degraded key is reported on SystemInfo.
+	secretBox := appsecrets.Load(cfg.Secrets.KeyFile)
+	r.ServerCfg.WithSecretSealer(appconfig.SecretSealer(secretBox))
+	secretSweeper := appsecrets.NewSweeper(secretBox, r.ServerCfg, r.Plugin, postgres.NewPluginLanDestinationRepository(db), r.Webhook)
+	secretSweeper.RunAtBoot(ctx)
 
 	sqlFallback := postgres.NewSQLSearchFallback(db)
 	var searchAdapter library.SearchIndex
@@ -143,7 +155,7 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 			DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 		},
 	}
-	tmdbKey := resolveAPIKeyWithBuiltin(ctx, r.ServerCfg, "api.tmdb_key", "EVEY_TMDB_API_KEY", builtinTMDBKey)
+	tmdbKey := resolveAPIKeyWithBuiltin(ctx, r.ServerCfg, secretBox, "api.tmdb_key", "EVEY_TMDB_API_KEY", builtinTMDBKey)
 	serverCfgForLang := r.ServerCfg
 	defaultLang := cfg.Metadata.Language
 	// Resolution order: metadata.language override → server.language (hydrates
@@ -160,7 +172,7 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 	}, metadataHTTP)
 	imdbProvider := metadataadapter.NewIMDBAPIProvider(metadataHTTP)
 	tvmazeProvider := metadataadapter.NewTVMazeProvider(metadataHTTP)
-	omdbKey := resolveAPIKey(ctx, r.ServerCfg, "api.omdb_key", "EVEY_OMDB_API_KEY")
+	omdbKey := resolveAPIKey(ctx, r.ServerCfg, secretBox, "api.omdb_key", "EVEY_OMDB_API_KEY")
 	omdbProvider := metadataadapter.NewOMDbProvider(omdbKey, metadataHTTP)
 	// nil → the downloader builds its own ssrf.SafeHTTPClient. Artwork URLs come
 	// from provider/plugin responses (e.g. OMDb's Poster passthrough), which are
@@ -187,6 +199,7 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 			"plugins without the 'subprocess' permission will start unsandboxed")
 	}
 	pluginRunner := pluginrunner.NewRunner().
+		WithSecretBox(secretBox).
 		WithLogger(pluginLogger).
 		WithAllowMissingSandbox(cfg.Log.DevMode).
 		WithSandboxMode(cfg.Plugins.SandboxMode).
@@ -252,6 +265,8 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 
 	return &infraDeps{
 		repos:                  r,
+		secretBox:              secretBox,
+		secretSweeper:          secretSweeper,
 		searchAdapter:          searchAdapter,
 		searchHealth:           searchHealth,
 		musicSearch:            musicSearch,

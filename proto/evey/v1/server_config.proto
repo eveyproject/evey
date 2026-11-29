@@ -35,6 +35,9 @@ message ServerConfigEntry {
   string key = 1;
   string value = 2;
   google.protobuf.Timestamp updated_at = 3;
+  // needs_reentry: a secret stored encrypted that the server cannot decrypt
+  // (master key missing or changed); the administrator types it again.
+  bool needs_reentry = 4;
 }
 
 message GetServerConfigEntryRequest {
@@ -45,6 +48,9 @@ message ServerConfigEntryResponse {
   string key = 1;
   string value = 2;
   google.protobuf.Timestamp updated_at = 3;
+  // needs_reentry: a secret stored encrypted that the server cannot decrypt
+  // (master key missing or changed); the administrator types it again.
+  bool needs_reentry = 4;
 }
 
 message SetServerConfigEntryRequest {

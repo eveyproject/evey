@@ -67,6 +67,11 @@ type HostServer struct {
 	data            plugindomain.PluginDataRepository // plugin-global key/value store; nil disables the data RPCs
 	activity        func(pluginID string)             // interaction signal for the idle manager; nil = disabled
 	pluginTexts     library.PluginTextRepository      // metadata plugins' texts; nil disables UpdateMetadata
+	historyImport   historyIngester                   // watch history import; nil disables ImportWatchHistory
+	lan             LanDestinationResolver            // granted LAN destinations; nil refuses FetchLan
+	demo            bool                              // demo instance: FetchLan refused whatever is stored
+	realIPHeader    string                            // EVEY_REAL_IP_HEADER, dropped from brokered requests
+	secrets         shared.SecretBox                  // config secret fields encrypted at rest; nil keeps them as given
 
 	mu       sync.RWMutex
 	registry map[string]*pluginEntry
@@ -115,6 +120,33 @@ func (h *HostServer) WithDataStore(repo plugindomain.PluginDataRepository) *Host
 // UpdateMetadata. Without it that RPC returns Unimplemented.
 func (h *HostServer) WithPluginTexts(store library.PluginTextRepository) *HostServer {
 	h.pluginTexts = store
+	return h
+}
+
+// WithLanDestinations wires the LAN grants FetchLan reads. Without it
+// FetchLan answers FailedPrecondition.
+func (h *HostServer) WithLanDestinations(r LanDestinationResolver) *HostServer {
+	h.lan = r
+	return h
+}
+
+// WithSecretBox stores the secret fields of the plugin's config encrypted
+// and decrypts them for GetConfig.
+func (h *HostServer) WithSecretBox(box shared.SecretBox) *HostServer {
+	h.secrets = box
+	return h
+}
+
+// WithDemoMode marks a demo instance, where FetchLan is always refused.
+func (h *HostServer) WithDemoMode(demo bool) *HostServer {
+	h.demo = demo
+	return h
+}
+
+// WithRealIPHeader names the operator's client-IP header, which a plugin may
+// never set on a brokered request.
+func (h *HostServer) WithRealIPHeader(name string) *HostServer {
+	h.realIPHeader = name
 	return h
 }
 
@@ -557,7 +589,13 @@ func (h *HostServer) GetConfig(ctx context.Context, req *pluginv1.GetConfigReque
 	if !ok {
 		return &pluginv1.GetConfigResponse{Found: false}, nil
 	}
-	return &pluginv1.GetConfigResponse{Value: fmt.Sprintf("%v", val), Found: true}, nil
+	// Decrypted here, for this answer only. A value that cannot be decrypted
+	// reads as unset; the admin page asks for it again.
+	plain, readable := plugindomain.OpenConfigValue(h.secrets, pluginID, req.Key, val)
+	if !readable {
+		return &pluginv1.GetConfigResponse{Found: false}, nil
+	}
+	return &pluginv1.GetConfigResponse{Value: plain, Found: true}, nil
 }
 
 func (h *HostServer) SetConfig(ctx context.Context, req *pluginv1.SetConfigRequest) (*pluginv1.SetConfigResponse, error) {
@@ -585,7 +623,14 @@ func (h *HostServer) SetConfig(ctx context.Context, req *pluginv1.SetConfigReque
 		return nil, status.Errorf(codes.ResourceExhausted,
 			"config is limited to %d keys", maxConfigKeys)
 	}
-	p.Config[req.Key] = req.Value
+	value, err := plugindomain.SealConfigValue(h.secrets, pluginID, p.ConfigSchema, req.Key, req.Value)
+	if err != nil {
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, status.Error(codes.FailedPrecondition, err.Error())
+		}
+		return nil, status.Errorf(codes.Internal, "save config: %v", err)
+	}
+	p.Config[req.Key] = value
 	// UpdateConfig, NOT Update: writing back the snapshot read above would replay
 	// permissions, external_fetch, enabled and status as they were at GetByID
 	// time, so a plugin looping here would eventually land across an admin's

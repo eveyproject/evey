@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { WebhookForm } from "@/features/admin/WebhookForm";
+import { SecretReentryBadge } from "@/features/admin/SecretsReentry";
 import { useDemoLock, useDemoLockFor } from "@/hooks/useDemoMode";
 
 export const Route = createLazyFileRoute("/_auth/admin/webhooks")({
@@ -94,6 +95,7 @@ function WebhookRow({
         <div className="font-medium text-sm truncate text-[var(--text)]">
           {webhook.name || "-"}
         </div>
+        {webhook.secretNeedsReentry && <SecretReentryBadge />}
         <div className="text-xs truncate mt-0.5 text-[var(--text-muted)]">
           {webhook.url}
         </div>

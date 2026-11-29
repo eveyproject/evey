@@ -22,7 +22,7 @@ func TestResolveAPIKeyWithBuiltin(t *testing.T) {
 		t.Setenv(env, "from-env")
 		repo := fakes.NewFakeServerConfigRepository()
 		_ = repo.Set(ctx, dbKey, "admin-key")
-		if got := resolveAPIKeyWithBuiltin(ctx, repo, dbKey, env, builtinTMDBKey); got != "admin-key" {
+		if got := resolveAPIKeyWithBuiltin(ctx, repo, nil, dbKey, env, builtinTMDBKey); got != "admin-key" {
 			t.Fatalf("want admin-key, got %q", got)
 		}
 	})
@@ -31,7 +31,7 @@ func TestResolveAPIKeyWithBuiltin(t *testing.T) {
 		t.Setenv(env, "from-env")
 		repo := fakes.NewFakeServerConfigRepository()
 		_ = repo.Set(ctx, dbKey, builtinTMDBKey) // what the migration leaves
-		if got := resolveAPIKeyWithBuiltin(ctx, repo, dbKey, env, builtinTMDBKey); got != "from-env" {
+		if got := resolveAPIKeyWithBuiltin(ctx, repo, nil, dbKey, env, builtinTMDBKey); got != "from-env" {
 			t.Fatalf("want from-env, got %q", got)
 		}
 		if e, err := repo.Get(ctx, dbKey); err != nil || e.Value != "from-env" {
@@ -43,7 +43,7 @@ func TestResolveAPIKeyWithBuiltin(t *testing.T) {
 		t.Setenv(env, "")
 		repo := fakes.NewFakeServerConfigRepository()
 		_ = repo.Set(ctx, dbKey, builtinTMDBKey)
-		if got := resolveAPIKeyWithBuiltin(ctx, repo, dbKey, env, builtinTMDBKey); got != builtinTMDBKey {
+		if got := resolveAPIKeyWithBuiltin(ctx, repo, nil, dbKey, env, builtinTMDBKey); got != builtinTMDBKey {
 			t.Fatalf("want the builtin, got %q", got)
 		}
 	})
@@ -52,7 +52,7 @@ func TestResolveAPIKeyWithBuiltin(t *testing.T) {
 		t.Setenv(env, "from-env")
 		repo := fakes.NewFakeServerConfigRepository()
 		_ = repo.Set(ctx, dbKey, "")
-		if got := resolveAPIKey(ctx, repo, dbKey, env); got != "from-env" {
+		if got := resolveAPIKey(ctx, repo, nil, dbKey, env); got != "from-env" {
 			t.Fatalf("want from-env over an empty row, got %q", got)
 		}
 	})

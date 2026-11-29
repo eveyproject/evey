@@ -42,7 +42,7 @@ func (h *serverConfigHandler) GetServerConfigEntry(ctx context.Context, req *eve
 	// A credential never leaves the server, not even to an admin: this response
 	// is JSON in a browser, and the panel only ever needed to know whether a
 	// value is set. See appconfig.MaskSecretValue.
-	return &eveyv1.ServerConfigEntryResponse{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt)}, nil
+	return &eveyv1.ServerConfigEntryResponse{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt), NeedsReentry: h.svc.NeedsReentry(e)}, nil
 }
 
 func (h *serverConfigHandler) SetServerConfigEntry(ctx context.Context, req *eveyv1.SetServerConfigEntryRequest) (*eveyv1.SetServerConfigEntryResponse, error) {
@@ -62,6 +62,9 @@ func (h *serverConfigHandler) SetServerConfigEntry(ctx context.Context, req *eve
 		if errors.Is(err, appconfig.ErrInvalidValue) {
 			return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.config.invalid_value", map[string]string{"key": req.Key, "value": req.Value})
 		}
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, secretKeyUnavailableError(ctx, h.translator)
+		}
 		return nil, internalError(ctx, "set config", err)
 	}
 	return &eveyv1.SetServerConfigEntryResponse{}, nil
@@ -76,7 +79,7 @@ func (h *serverConfigHandler) ListServerConfigEntries(ctx context.Context, _ *ev
 	}
 	resp := &eveyv1.ListServerConfigEntriesResponse{}
 	for _, e := range entries {
-		resp.Entries = append(resp.Entries, &eveyv1.ServerConfigEntry{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt)})
+		resp.Entries = append(resp.Entries, &eveyv1.ServerConfigEntry{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt), NeedsReentry: h.svc.NeedsReentry(e)})
 	}
 	return resp, nil
 }

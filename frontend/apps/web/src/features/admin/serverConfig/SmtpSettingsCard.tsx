@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { useSetConfigEntry, type ConfigEntry } from "./hooks";
+import { SecretReentryBadge } from "../SecretsReentry";
 
 const SMTP_KEYS = ["smtp.host", "smtp.port", "smtp.username", "smtp.password", "smtp.from", "smtp.tls"] as const;
 type SmtpKey = (typeof SMTP_KEYS)[number];
@@ -115,7 +116,10 @@ export function SmtpSettingsCard({ entries }: { entries: ConfigEntry[] | undefin
       {row("smtp-username", "admin.serverConfig.smtpUsername", "admin.settingsHelp.smtpUsername",
         <Input id="smtp-username" className="w-full" placeholder="user@example.com" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />)}
       {row("smtp-password", "admin.serverConfig.smtpPassword", "admin.settingsHelp.smtpPassword",
-        <Input id="smtp-password" className="w-full" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />)}
+        <div className="flex flex-col gap-1">
+          <Input id="smtp-password" className="w-full" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          {entries?.find((e) => e.key === "smtp.password")?.needsReentry && <SecretReentryBadge />}
+        </div>)}
       {row("smtp-from", "admin.serverConfig.fromAddress", "admin.settingsHelp.smtpFrom",
         <Input id="smtp-from" className="w-full" placeholder="Evey <noreply@example.com>" value={from} onChange={(e) => setFrom(e.target.value)} />)}
 

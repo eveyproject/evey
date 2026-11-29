@@ -144,6 +144,9 @@ type Runner struct {
 	probeLandlock       bool
 	probeLauncher       bool
 	probeBwrap          bool
+	// secrets decrypts the config's sealed values for Initialize; nil hands
+	// them over as stored.
+	secrets shared.SecretBox
 
 	// limMu guards the live-editable runtime knobs below. They are read by the
 	// resource-monitor sweeper and by Start while the admin may update them at
@@ -174,6 +177,13 @@ func NewRunner(pluginDirs ...string) *Runner {
 		processes:  make(map[string]*processEntry),
 		pluginDirs: dirs,
 	}
+}
+
+// WithSecretBox decrypts the plugin config's encrypted fields when the
+// config is handed to the plugin at Initialize.
+func (r *Runner) WithSecretBox(box shared.SecretBox) *Runner {
+	r.secrets = box
+	return r
 }
 
 // PluginDirs returns the directories plugins are installed under.

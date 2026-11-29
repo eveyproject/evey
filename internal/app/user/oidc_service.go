@@ -79,6 +79,8 @@ type OIDCConfig struct {
 	DefaultLibraryIDs     []shared.LibraryID
 	PostLogoutRedirectURL string
 	FromPanel             bool
+	// ClientSecretNeedsReentry: the stored secret cannot be decrypted.
+	ClientSecretNeedsReentry bool
 }
 
 // MissingField names the first connection setting left empty, or "".

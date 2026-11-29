@@ -88,6 +88,28 @@ type LiveSMTP struct {
 	env      SMTPSettings
 	disabled bool
 	cur      atomic.Pointer[SMTPSettings]
+	// box opens the stored password at send time; cur keeps it sealed.
+	box shared.SecretBox
+}
+
+// WithSecretBox makes WithPassword decrypt a stored, encrypted password.
+func (l *LiveSMTP) WithSecretBox(box shared.SecretBox) *LiveSMTP {
+	l.box = box
+	return l
+}
+
+// WithPassword returns s with its password decrypted, for one send. A
+// password that cannot be decrypted is dropped, as if unset.
+func (l *LiveSMTP) WithPassword(s SMTPSettings) SMTPSettings {
+	if l == nil {
+		return s
+	}
+	plain, ok := OpenSecret(l.box, KeySMTPPassword, s.Password)
+	if !ok {
+		slog.Warn("smtp: stored password cannot be decrypted, type it again in the admin panel")
+	}
+	s.Password = plain
+	return s
 }
 
 // NewLiveSMTP loads the effective settings now. repo may be nil (env only).

@@ -31,6 +31,7 @@ type Service struct {
 	repo   shared.ServerConfigRepository
 	events shared.EventBus
 	tx     shared.TransactionalUnit
+	box    shared.SecretBox
 
 	idMu     sync.Mutex
 	serverID string
@@ -53,6 +54,17 @@ type Option func(*Service)
 
 func WithEventBus(bus shared.EventBus) Option {
 	return func(s *Service) { s.events = bus }
+}
+
+// WithSecretBox lets the service tell a stored secret it cannot decrypt.
+func WithSecretBox(box shared.SecretBox) Option {
+	return func(s *Service) { s.box = box }
+}
+
+// NeedsReentry reports a stored secret the server cannot decrypt (master key
+// missing or changed): the administrator has to type it again.
+func (s *Service) NeedsReentry(e *shared.ServerConfigEntry) bool {
+	return e != nil && SecretNeedsReentry(s.box, e.Key, e.Value)
 }
 
 // WithUnitOfWork makes SetMany all-or-nothing.

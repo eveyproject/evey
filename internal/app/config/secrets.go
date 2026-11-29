@@ -1,6 +1,11 @@
 package config
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/pkg/secretbox"
+)
 
 // secrets.go - which persisted config keys hold a credential, and what the
 // admin panel is allowed to see of them.
@@ -85,4 +90,31 @@ func MaskSecretValue(key, value string) string {
 // legitimate way to remove a credential, and it must keep working.
 func ShouldKeepStoredSecret(key, value string) bool {
 	return IsSecretKey(key) && value == SecretMask
+}
+
+// SecretSealer is the server_config store's write hook: a secret key's value
+// is stored sealed, never in clear; the write is refused without a master key.
+func SecretSealer(box shared.SecretBox) func(key, value string) (string, error) {
+	return func(key, value string) (string, error) {
+		if box == nil || !IsSecretKey(key) {
+			return value, nil
+		}
+		return box.Seal(secretbox.ServerConfigAAD(key), value)
+	}
+}
+
+// OpenSecret returns the clear value of a stored config entry, at the point of
+// use. ok is false for a secret the server cannot decrypt: treat it as unset.
+// A nil box (tests, tools) returns the value as stored.
+func OpenSecret(box shared.SecretBox, key, value string) (string, bool) {
+	if box == nil || !IsSecretKey(key) {
+		return value, true
+	}
+	return box.Open(secretbox.ServerConfigAAD(key), value)
+}
+
+// SecretNeedsReentry reports a stored secret the server cannot decrypt.
+func SecretNeedsReentry(box shared.SecretBox, key, value string) bool {
+	_, ok := OpenSecret(box, key, value)
+	return !ok
 }
