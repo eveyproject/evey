@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Server, Tv, WandSparkles, type LucideIcon } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -14,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Callout } from "@/components/ui/Callout";
 import { Modal } from "@/components/ui/Modal";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
 
@@ -67,11 +69,18 @@ export function validTemplate(template: string): boolean {
  * What the server is, told to the plugin; "" lets the plugin find out. The
  * key preset each one selects is only a starting point the admin may change.
  */
-export const SERVER_KINDS: { value: string; labelKey: string; preset?: keyof typeof LAN_PRESETS }[] = [
-  { value: "", labelKey: "admin.plugin.lan.serverKindAuto" },
-  { value: "jellyfin", labelKey: "admin.plugin.lan.serverKindJellyfin", preset: "jellyfin" },
-  { value: "plex", labelKey: "admin.plugin.lan.serverKindPlex", preset: "plex" },
+export const SERVER_KINDS: { value: string; labelKey: string; hintKey: string; preset?: keyof typeof LAN_PRESETS }[] = [
+  { value: "", labelKey: "admin.plugin.lan.serverKindAuto", hintKey: "admin.plugin.lan.serverKindAutoHint" },
+  { value: "jellyfin", labelKey: "admin.plugin.lan.serverKindJellyfin", hintKey: "admin.plugin.lan.serverKindJellyfinHint", preset: "jellyfin" },
+  { value: "plex", labelKey: "admin.plugin.lan.serverKindPlex", hintKey: "admin.plugin.lan.serverKindPlexHint", preset: "plex" },
 ];
+
+const KIND_ICONS: Record<string, LucideIcon> = { "": WandSparkles, jellyfin: Server, plex: Tv };
+
+/** The icon of a server kind, on the type cards and the source card badge. */
+export function serverKindIcon(kind: string | undefined): LucideIcon {
+  return KIND_ICONS[kind ?? ""] ?? Server;
+}
 
 /** The card subtitle's name for a server kind; an unknown kind is shown as stored. */
 export function serverKindLabel(kind: string | undefined, t: (k: string) => string): string {
@@ -112,15 +121,113 @@ function Row({ label, children, testId }: { label: string; children: ReactNode; 
   );
 }
 
-function Warning({ children, testId }: { children: ReactNode; testId?: string }) {
+const FIELD = "h-10 sm:text-sm";
+
+function Hint({ children, id, testId }: { children: ReactNode; id?: string; testId?: string }) {
+  return <p id={id} className="text-xs text-[var(--text-muted)]" data-testid={testId}>{children}</p>;
+}
+
+function Section({ title, first, children, testId }: { title: string; first?: boolean; children: ReactNode; testId?: string }) {
+  const id = useId();
   return (
-    <p
-      className="rounded border px-3 py-2 text-xs border-[var(--badge-warning-text,#fde047)] bg-[var(--badge-warning-bg,rgba(120,53,15,0.3))] text-[var(--text)]"
-      role="alert"
+    <section
+      aria-labelledby={id}
+      className={`flex flex-col gap-3 ${first ? "" : "border-t border-[var(--border)] pt-4"}`}
       data-testid={testId}
     >
+      <h4 id={id} className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">{title}</h4>
       {children}
-    </p>
+    </section>
+  );
+}
+
+interface KindChoice {
+  value: string;
+  label: string;
+  hint: string;
+}
+
+/**
+ * The server types as cards, one picked: the ARIA radio group pattern (one
+ * tab stop on the checked card, arrows move and pick, Home/End jump).
+ */
+function KindCards({
+  options,
+  value,
+  onChange,
+  labelledBy,
+  describedBy,
+}: {
+  options: KindChoice[];
+  value: string;
+  onChange: (value: string) => void;
+  labelledBy: string;
+  describedBy: string;
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const checkedIndex = options.findIndex((o) => o.value === value);
+  const tabStop = checkedIndex >= 0 ? checkedIndex : 0;
+  const pick = (i: number) => {
+    if (options[i].value !== value) onChange(options[i].value);
+  };
+  const move = (e: KeyboardEvent<HTMLButtonElement>, from: number) => {
+    const n = options.length;
+    let next: number | undefined;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (from + 1) % n;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (from - 1 + n) % n;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = n - 1;
+    if (next === undefined) return;
+    e.preventDefault();
+    refs.current[next]?.focus();
+    pick(next);
+  };
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      className="grid gap-2 sm:grid-cols-3"
+      data-testid="lan-server-kind"
+    >
+      {options.map((o, i) => {
+        const checked = o.value === value;
+        const Icon = serverKindIcon(o.value);
+        return (
+          <button
+            key={o.value || "auto"}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={i === tabStop ? 0 : -1}
+            onClick={() => pick(i)}
+            onKeyDown={(e) => move(e, i)}
+            data-testid={`lan-server-kind-${o.value || "auto"}`}
+            className={`flex min-w-0 items-start gap-3 rounded-[var(--radius-md)] border px-3 py-2.5 text-left transition-colors-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+              checked
+                ? "border-[var(--accent)] bg-[var(--accent-subtle)]"
+                : "cursor-pointer border-[var(--border)] hover:bg-[var(--surface-hover)]"
+            }`}
+          >
+            <span
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] ${
+                checked ? "bg-[var(--accent)] text-[var(--filter-active-text)]" : "bg-[var(--surface-raised)] text-[var(--text-muted)]"
+              }`}
+              aria-hidden="true"
+            >
+              <Icon size={16} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-[var(--text)]">{o.label}</span>
+              {o.hint && <span className="block text-xs text-[var(--text-muted)]">{o.hint}</span>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -146,8 +253,17 @@ export function PluginLanDestination({
   const { lock: setLock } = useDemoLockFor("/evey.v1.AdminPluginService/SetPluginLanDestination");
   const data: V1PluginLanDestination = source ?? {};
   const sourceId = source?.sourceId ?? "";
+  const uid = useId();
+  const labelId = `lan-label-${uid}`;
+  const urlId = `lan-url-${uid}`;
+  const kindLabelId = `lan-kind-label-${uid}`;
+  const kindHintId = `lan-kind-hint-${uid}`;
+  const urlHintId = `lan-url-hint-${uid}`;
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState("");
+  // The name's error waits for a submit attempt or for the field left empty.
+  const [labelTouched, setLabelTouched] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [kind, setKind] = useState("");
   const [url, setUrl] = useState("");
   const [mode, setMode] = useState("none");
@@ -188,6 +304,8 @@ export function PluginLanDestination({
     setSecret("");
     resetProbe();
     setConfirmRevoke(false);
+    setLabelTouched(false);
+    setAttempted(false);
     toast.success(t(msgKey));
     onClose?.();
   };
@@ -219,6 +337,8 @@ export function PluginLanDestination({
     setPreset(presetOf(data.injectMode || "none", data.injectName ?? "", data.injectValueTemplate ?? ""));
     setSecret("");
     resetProbe();
+    setLabelTouched(false);
+    setAttempted(false);
     setEditing(true);
   };
 
@@ -247,8 +367,11 @@ export function PluginLanDestination({
     if (preselect) choosePreset(preselect);
   };
   const labelError = labelProblem(label, otherLabels);
+  const labelErrorShown = !!labelError && (!!label.trim() || labelTouched || attempted);
   const confirmed = ipConfirmed && (!https || certConfirmed);
-  const canGrant = reachable && confirmed && keyOk && !labelError && (!https || !!probe?.certSha256);
+  // Everything but the name: an empty name is reported under its field on the first click.
+  const ready = reachable && confirmed && keyOk && (!https || !!probe?.certSha256);
+  const canGrant = ready && !labelError;
 
   const grant = () => {
     if (!probe || !canGrant) return;
@@ -266,20 +389,28 @@ export function PluginLanDestination({
     if (granted) setMut.mutate({ pluginId, sourceId, data: body });
     else addMut.mutate({ pluginId, data: body });
   };
-  const kindOptions = SERVER_KINDS.map((k) => ({ value: k.value, label: t(k.labelKey) }));
+  const submit = () => {
+    if (labelError) {
+      setAttempted(true);
+      document.getElementById(labelId)?.focus();
+      return;
+    }
+    grant();
+  };
+  const kindOptions: KindChoice[] = SERVER_KINDS.map((k) => ({ value: k.value, label: t(k.labelKey), hint: t(k.hintKey) }));
   // A kind some other client stored stays selectable instead of reading as "auto".
-  if (kind && !SERVER_KINDS.some((k) => k.value === kind)) kindOptions.push({ value: kind, label: kind });
+  if (kind && !SERVER_KINDS.some((k) => k.value === kind)) kindOptions.push({ value: kind, label: kind, hint: "" });
 
   return (
     <div className="flex flex-col gap-3" data-testid="plugin-lan-destination">
       {granted && data.addressChanged && (
-        <Warning testId="lan-address-changed">
+        <Callout live data-testid="lan-address-changed">
           {t("admin.plugin.lan.addressChanged", { ip: data.currentIp ?? "", pinned: data.pinnedIp ?? "" })}
-        </Warning>
+        </Callout>
       )}
 
       {granted && data.secretNeedsReentry && (
-        <Warning testId="lan-secret-reentry">{t("admin.plugin.lan.secretNeedsReentry")}</Warning>
+        <Callout live data-testid="lan-secret-reentry">{t("admin.plugin.lan.secretNeedsReentry")}</Callout>
       )}
 
       {granted && !editing && (
@@ -295,7 +426,7 @@ export function PluginLanDestination({
               <span className="font-mono text-xs">{groupFingerprint(data.certSha256)}</span>
             </Row>
           )}
-          {data.scheme === "http" && <Warning>{t("admin.plugin.lan.plainHttp")}</Warning>}
+          {data.scheme === "http" && <Callout data-testid="lan-summary-plain-http">{t("admin.plugin.lan.plainHttp")}</Callout>}
           <Row label={t("admin.plugin.lan.summaryInject")} testId="lan-summary-key">
             {t(MODE_KEYS[data.injectMode ?? "none"] ?? MODE_KEYS.none)}
             {data.injectMode && data.injectMode !== "none" && (
@@ -331,175 +462,215 @@ export function PluginLanDestination({
       )}
 
       {showForm && (
-        <div className="flex flex-col gap-3" data-testid="lan-form">
-          <Warning testId="lan-data-warning">{t("admin.plugin.lan.warning")}</Warning>
-          <Input
-            label={t("admin.plugin.lan.label")}
-            placeholder={t("admin.plugin.lan.labelPlaceholder")}
-            value={label}
-            maxLength={MAX_LABEL_LEN}
-            onChange={(e) => setLabel(e.target.value)}
-            error={label.trim() && labelError ? t(labelError) : undefined}
-            data-testid="lan-label"
-          />
-          <Select
-            label={t("admin.plugin.lan.serverKind")}
-            value={kind}
-            onChange={chooseKind}
-            options={kindOptions}
-            data-testid="lan-server-kind"
-          />
-          <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.serverKindHint")}</p>
-          <div className="flex gap-2 items-end">
-            <div className="flex-1">
-              <Input
-                label={t("admin.plugin.lan.url")}
-                placeholder="http://jellyfin:8096"
-                value={url}
-                onChange={(e) => { setUrl(e.target.value); resetProbe(); }}
-                data-testid="lan-url"
+        <div className="flex w-full max-w-[720px] flex-col gap-4" data-testid="lan-form">
+          <Section title={t("admin.plugin.lan.sectionServer")} first testId="lan-section-server">
+            <div className="flex flex-col gap-1.5">
+              <span id={kindLabelId} className="text-sm font-medium text-[var(--text-muted)]">{t("admin.plugin.lan.serverKind")}</span>
+              <KindCards
+                options={kindOptions}
+                value={kind}
+                onChange={chooseKind}
+                labelledBy={kindLabelId}
+                describedBy={kindHintId}
               />
+              <Hint id={kindHintId}>{t("admin.plugin.lan.serverKindHint")}</Hint>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => probeMut.mutate({ pluginId, data: { url: url.trim() } })}
-              loading={probeMut.isPending}
-              data-testid="lan-check"
-              {...probeLock}
-              disabled={!!probeLock.disabled || !url.trim()}
-            >
-              {t("admin.plugin.lan.check")}
-            </Button>
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.urlHint")}</p>
+            <Input
+              id={labelId}
+              label={t("admin.plugin.lan.label")}
+              placeholder={t("admin.plugin.lan.labelPlaceholder")}
+              value={label}
+              maxLength={MAX_LABEL_LEN}
+              onChange={(e) => setLabel(e.target.value)}
+              onBlur={() => setLabelTouched(true)}
+              error={labelErrorShown && labelError ? t(labelError) : undefined}
+              className={FIELD}
+              data-testid="lan-label"
+            />
+          </Section>
 
-          {fresh && probe && !probe.reachable && (
-            <p className="text-sm text-[var(--color-danger)]" role="alert" data-testid="lan-unreachable">
-              {t("admin.plugin.lan.unreachable", { error: probe.error ?? "" })}
-            </p>
-          )}
+          <Section title={t("admin.plugin.lan.sectionConnection")} testId="lan-section-connection">
+            <Callout data-testid="lan-data-warning">{t("admin.plugin.lan.warning")}</Callout>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={urlId} className="text-sm font-medium text-[var(--text-muted)]">{t("admin.plugin.lan.url")}</label>
+              <div className="flex items-stretch">
+                <div className="min-w-0 flex-1">
+                  <Input
+                    id={urlId}
+                    placeholder="http://jellyfin:8096"
+                    value={url}
+                    onChange={(e) => { setUrl(e.target.value); resetProbe(); }}
+                    aria-describedby={urlHintId}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className={`${FIELD} w-full rounded-r-none`}
+                    data-testid="lan-url"
+                  />
+                </div>
+                <Button
+                  variant="secondary"
+                  onClick={() => probeMut.mutate({ pluginId, data: { url: url.trim() } })}
+                  loading={probeMut.isPending}
+                  className="h-10 shrink-0 rounded-l-none border border-l-0 border-[var(--border)]"
+                  data-testid="lan-check"
+                  {...probeLock}
+                  disabled={!!probeLock.disabled || !url.trim()}
+                >
+                  {t("admin.plugin.lan.check")}
+                </Button>
+              </div>
+              <Hint id={urlHintId}>{t("admin.plugin.lan.urlHint")}</Hint>
+            </div>
 
-          {reachable && probe && (
-            <div className="flex flex-col gap-2 border border-[var(--border)] rounded px-3 py-2" data-testid="lan-probe">
-              <Row label={t("admin.plugin.lan.resolvedIp")} testId="lan-probe-ip">
-                {probe.dynamicResolution ? t("admin.plugin.lan.dynamic") : <span className="font-mono">{probe.resolvedIp}</span>}
-              </Row>
-              {probe.plainHttp && <Warning testId="lan-plain-http">{t("admin.plugin.lan.plainHttp")}</Warning>}
-              {https && (
-                <>
-                  <Row label={t("admin.plugin.lan.fingerprint")} testId="lan-probe-cert">
-                    <span className="font-mono text-xs">{groupFingerprint(probe.certSha256)}</span>
-                  </Row>
-                  {probe.certSubject && <Row label={t("admin.plugin.lan.certSubject")}>{probe.certSubject}</Row>}
-                  {probe.certNotAfter && (
-                    <Row label={t("admin.plugin.lan.certExpiry")}>{new Date(probe.certNotAfter).toLocaleDateString()}</Row>
-                  )}
-                </>
-              )}
-              <Checkbox
-                label={t(probe.dynamicResolution ? "admin.plugin.lan.confirmDynamic" : "admin.plugin.lan.confirmIp")}
-                checked={ipConfirmed}
-                onChange={setIpConfirmed}
-                data-testid="lan-confirm-ip"
-              />
-              {https && (
+            {fresh && probe && !probe.reachable && (
+              <p className="text-sm text-[var(--color-danger)]" role="alert" data-testid="lan-unreachable">
+                {t("admin.plugin.lan.unreachable", { error: probe.error ?? "" })}
+              </p>
+            )}
+
+            {reachable && probe && (
+              <div
+                className="flex flex-col gap-2 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-3"
+                data-testid="lan-probe"
+              >
+                <Row label={t("admin.plugin.lan.resolvedIp")} testId="lan-probe-ip">
+                  {probe.dynamicResolution ? t("admin.plugin.lan.dynamic") : <span className="font-mono">{probe.resolvedIp}</span>}
+                </Row>
+                {probe.plainHttp && <Callout live data-testid="lan-plain-http">{t("admin.plugin.lan.plainHttp")}</Callout>}
+                {https && (
+                  <>
+                    <Row label={t("admin.plugin.lan.fingerprint")} testId="lan-probe-cert">
+                      <span className="font-mono text-xs">{groupFingerprint(probe.certSha256)}</span>
+                    </Row>
+                    {probe.certSubject && <Row label={t("admin.plugin.lan.certSubject")}>{probe.certSubject}</Row>}
+                    {probe.certNotAfter && (
+                      <Row label={t("admin.plugin.lan.certExpiry")}>{new Date(probe.certNotAfter).toLocaleDateString()}</Row>
+                    )}
+                  </>
+                )}
                 <Checkbox
-                  label={t("admin.plugin.lan.confirmCert")}
-                  checked={certConfirmed}
-                  onChange={setCertConfirmed}
-                  data-testid="lan-confirm-cert"
+                  label={t(probe.dynamicResolution ? "admin.plugin.lan.confirmDynamic" : "admin.plugin.lan.confirmIp")}
+                  checked={ipConfirmed}
+                  onChange={setIpConfirmed}
+                  data-testid="lan-confirm-ip"
+                />
+                {https && (
+                  <Checkbox
+                    label={t("admin.plugin.lan.confirmCert")}
+                    checked={certConfirmed}
+                    onChange={setCertConfirmed}
+                    data-testid="lan-confirm-cert"
+                  />
+                )}
+              </div>
+            )}
+          </Section>
+
+          <Section title={t("admin.plugin.lan.sectionKey")} testId="lan-section-key">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                label={t("admin.plugin.lan.injectPreset")}
+                value={preset}
+                onChange={(v) => choosePreset(v as Preset)}
+                options={(Object.keys(PRESET_KEYS) as Preset[]).map((value) => ({ value, label: t(PRESET_KEYS[value]) }))}
+                className="h-10"
+                data-testid="lan-preset"
+              />
+              {preset === "custom" && (
+                <Select
+                  label={t("admin.plugin.lan.injectMode")}
+                  value={mode}
+                  onChange={setMode}
+                  options={Object.entries(MODE_KEYS).map(([value, key]) => ({ value, label: t(key) }))}
+                  className="h-10"
+                  data-testid="lan-mode"
                 />
               )}
             </div>
-          )}
-
-          <Select
-            label={t("admin.plugin.lan.injectPreset")}
-            value={preset}
-            onChange={(v) => choosePreset(v as Preset)}
-            options={(Object.keys(PRESET_KEYS) as Preset[]).map((value) => ({ value, label: t(PRESET_KEYS[value]) }))}
-            data-testid="lan-preset"
-          />
-          {preset === "jellyfinQuery" && (
-            <p className="text-xs text-[var(--text-muted)]" data-testid="lan-preset-fallback">
-              {t("admin.plugin.lan.presetJellyfinQueryHint")}
-            </p>
-          )}
-          {preset === "custom" && (
-            <Select
-              label={t("admin.plugin.lan.injectMode")}
-              value={mode}
-              onChange={setMode}
-              options={Object.entries(MODE_KEYS).map(([value, key]) => ({ value, label: t(key) }))}
-              data-testid="lan-mode"
-            />
-          )}
-          {mode !== "none" && (
-            <>
-              {preset === "custom" && (
-                <>
-                  <Input
-                    label={t("admin.plugin.lan.injectName")}
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    list={`lan-names-${pluginId}-${sourceId || "new"}`}
-                    autoComplete="off"
-                    data-testid="lan-name"
-                  />
-                  <datalist id={`lan-names-${pluginId}-${sourceId || "new"}`}>
-                    {NAME_SUGGESTIONS.map((n) => <option key={n} value={n} />)}
-                  </datalist>
-                  <Input
-                    label={t("admin.plugin.lan.injectTemplate")}
-                    value={template}
-                    onChange={(e) => setTemplate(e.target.value)}
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={MAX_TEMPLATE_LEN}
-                    error={templateOk ? undefined : t("admin.plugin.lan.injectTemplateInvalid")}
-                    data-testid="lan-template"
-                  />
-                  <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.injectTemplateHint")}</p>
-                </>
-              )}
-              <Input
-                label={t("admin.plugin.lan.secret")}
-                type="password"
-                autoComplete="new-password"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                placeholder={sameDestination ? t("admin.plugin.lan.secretKeep") : ""}
-                data-testid="lan-secret"
-              />
-            </>
-          )}
-
-          {!canGrant && (
-            <p className="text-xs text-[var(--text-muted)]" data-testid="lan-grant-hint">
-              {labelError
-                ? t(labelError)
-                : reachable && confirmed && !keyOk ? t("admin.plugin.lan.keyRequired") : t("admin.plugin.lan.grantBlocked")}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            {(editing || onClose) && (
-              <Button
-                variant="ghost"
-                onClick={() => { setEditing(false); resetProbe(); setSecret(""); onClose?.(); }}
-                data-testid="lan-cancel"
-              >
-                {t("common.cancel")}
-              </Button>
+            {preset === "jellyfinQuery" && (
+              <Hint testId="lan-preset-fallback">{t("admin.plugin.lan.presetJellyfinQueryHint")}</Hint>
             )}
-            <Button
-              onClick={grant}
-              loading={(setMut.isPending && !confirmRevoke) || addMut.isPending}
-              data-testid="lan-grant"
-              {...setLock}
-              disabled={!!setLock.disabled || !canGrant}
-            >
-              {t(granted ? "admin.plugin.lan.grant" : "admin.plugin.lan.add")}
-            </Button>
+            {mode !== "none" && (
+              <>
+                {preset === "custom" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <Input
+                        label={t("admin.plugin.lan.injectName")}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        list={`lan-names-${pluginId}-${sourceId || "new"}`}
+                        autoComplete="off"
+                        className={FIELD}
+                        data-testid="lan-name"
+                      />
+                      <datalist id={`lan-names-${pluginId}-${sourceId || "new"}`}>
+                        {NAME_SUGGESTIONS.map((n) => <option key={n} value={n} />)}
+                      </datalist>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Input
+                        label={t("admin.plugin.lan.injectTemplate")}
+                        value={template}
+                        onChange={(e) => setTemplate(e.target.value)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={MAX_TEMPLATE_LEN}
+                        error={templateOk ? undefined : t("admin.plugin.lan.injectTemplateInvalid")}
+                        className={`${FIELD} font-mono`}
+                        data-testid="lan-template"
+                      />
+                      <Hint>{t("admin.plugin.lan.injectTemplateHint")}</Hint>
+                    </div>
+                  </div>
+                )}
+                <Input
+                  label={t("admin.plugin.lan.secret")}
+                  type="password"
+                  autoComplete="new-password"
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                  placeholder={sameDestination ? t("admin.plugin.lan.secretKeep") : ""}
+                  className={FIELD}
+                  data-testid="lan-secret"
+                />
+              </>
+            )}
+          </Section>
+
+          <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
+            {!ready && (
+              <Hint testId="lan-grant-hint">
+                {reachable && confirmed && !keyOk ? t("admin.plugin.lan.keyRequired") : t("admin.plugin.lan.grantBlocked")}
+              </Hint>
+            )}
+            <div className="flex justify-end gap-2">
+              {(editing || onClose) && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setEditing(false);
+                    resetProbe();
+                    setSecret("");
+                    setLabelTouched(false);
+                    setAttempted(false);
+                    onClose?.();
+                  }}
+                  data-testid="lan-cancel"
+                >
+                  {t("common.cancel")}
+                </Button>
+              )}
+              <Button
+                onClick={submit}
+                loading={(setMut.isPending && !confirmRevoke) || addMut.isPending}
+                data-testid="lan-grant"
+                {...setLock}
+                disabled={!!setLock.disabled || !ready || labelErrorShown}
+              >
+                {t(granted ? "admin.plugin.lan.grant" : "admin.plugin.lan.add")}
+              </Button>
+            </div>
           </div>
         </div>
       )}

@@ -5,9 +5,10 @@ import { useAdminPluginServiceListPluginLanDestinations } from "@evey/api";
 import type { V1PluginLanDestination } from "@evey/api";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
+import { Badge } from "@/components/ui/Badge";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
 import { HistoryImportScope, PluginHistoryImport } from "./PluginHistoryImport";
-import { PluginLanDestination, destinationUrl, serverKindLabel } from "./PluginLanDestination";
+import { PluginLanDestination, destinationUrl, serverKindIcon, serverKindLabel } from "./PluginLanDestination";
 
 function needsAttention(d: V1PluginLanDestination): boolean {
   return !!d.addressChanged || !!d.secretNeedsReentry;
@@ -31,6 +32,7 @@ function SourceCard({
   const { t } = useTranslation();
   const id = source.sourceId ?? "";
   const bodyId = `lan-source-body-${pluginId}-${id}`;
+  const KindIcon = serverKindIcon(source.serverKind);
   return (
     <div className="rounded border border-[var(--border)]" data-testid={`lan-source-${id}`}>
       <button
@@ -48,8 +50,15 @@ function SourceCard({
           <span className="block text-sm font-semibold text-[var(--text)] break-all" data-testid={`lan-source-title-${id}`}>
             {source.label || destinationUrl(source)}
           </span>
-          <span className="block text-xs text-[var(--text-muted)] break-all" data-testid={`lan-source-subtitle-${id}`}>
-            {serverKindLabel(source.serverKind, t)} - <span className="font-mono">{destinationUrl(source)}</span>
+          <span
+            className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)]"
+            data-testid={`lan-source-subtitle-${id}`}
+          >
+            <Badge className="gap-1" data-testid={`lan-source-kind-${id}`}>
+              <KindIcon size={12} aria-hidden="true" />
+              {serverKindLabel(source.serverKind, t)}
+            </Badge>{" "}
+            <span className="font-mono break-all">{destinationUrl(source)}</span>
           </span>
         </span>
         {needsAttention(source) && (

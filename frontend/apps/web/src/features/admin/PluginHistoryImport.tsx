@@ -32,6 +32,7 @@ import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Callout, WARNING_TINT } from "@/components/ui/Callout";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
@@ -338,17 +339,13 @@ function libraryConflicts(users: V1HistoryImportPreviewUser[], excluded: Set<str
   return out;
 }
 
-const WARNING_BG = "bg-[var(--badge-warning-bg,rgba(120,53,15,0.3))]";
+const WARNING_BG = WARNING_TINT;
 
 function Notice({ children, testId }: { children: ReactNode; testId?: string }) {
   return (
-    <div
-      className={`rounded border px-3 py-2 text-xs text-[var(--text)] border-[var(--badge-warning-text,#fde047)] ${WARNING_BG}`}
-      role="alert"
-      data-testid={testId}
-    >
+    <Callout live data-testid={testId}>
       {children}
-    </div>
+    </Callout>
   );
 }
 
@@ -375,27 +372,26 @@ function Parts({ parts, testPrefix }: { parts: Part[]; testPrefix: string }) {
 export function HistoryImportScope() {
   const { t } = useTranslation();
   return (
-    <div
-      className="grid gap-3 sm:grid-cols-2 rounded border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-xs"
-      data-testid="history-scope"
-    >
-      <div>
-        <p className="font-semibold text-[var(--text)]">{t(`${K}.copiesTitle`)}</p>
-        <ul className="list-disc pl-4 mt-1 flex flex-col gap-0.5 text-[var(--text-muted)]">
-          <li>{t(`${K}.copiesHistory`)}</li>
-          <li>{t(`${K}.copiesOptional`)}</li>
-        </ul>
+    <Callout variant="info" data-testid="history-scope">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <p className="font-semibold text-[var(--text)]">{t(`${K}.copiesTitle`)}</p>
+          <ul className="list-disc pl-4 mt-1 flex flex-col gap-0.5 text-[var(--text-muted)]">
+            <li>{t(`${K}.copiesHistory`)}</li>
+            <li>{t(`${K}.copiesOptional`)}</li>
+          </ul>
+        </div>
+        <div>
+          <p className="font-semibold text-[var(--text)]">{t(`${K}.neverTitle`)}</p>
+          <ul className="list-disc pl-4 mt-1 flex flex-col gap-0.5 text-[var(--text-muted)]">
+            <li>{t(`${K}.neverMetadata`)}</li>
+            <li>{t(`${K}.neverUnwatch`)}</li>
+            <li>{t(`${K}.neverPasswords`)}</li>
+            <li>{t(`${K}.neverSource`)}</li>
+          </ul>
+        </div>
       </div>
-      <div>
-        <p className="font-semibold text-[var(--text)]">{t(`${K}.neverTitle`)}</p>
-        <ul className="list-disc pl-4 mt-1 flex flex-col gap-0.5 text-[var(--text-muted)]">
-          <li>{t(`${K}.neverMetadata`)}</li>
-          <li>{t(`${K}.neverUnwatch`)}</li>
-          <li>{t(`${K}.neverPasswords`)}</li>
-          <li>{t(`${K}.neverSource`)}</li>
-        </ul>
-      </div>
-    </div>
+    </Callout>
   );
 }
 

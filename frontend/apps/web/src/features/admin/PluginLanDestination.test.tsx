@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { PluginLanDestination, groupFingerprint, labelProblem, presetOf, serverKindLabel, validTemplate } from "./PluginLanDestination";
 
@@ -276,14 +276,14 @@ describe("PluginLanDestination", () => {
   it("choosing a server type preselects its key preset, and the type and label travel with the grant", () => {
     probeResult = { scheme: "http", host: "media", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
     renderDest();
-    fireEvent.change(screen.getByTestId("lan-server-kind"), { target: { value: "jellyfin" } });
+    fireEvent.click(screen.getByTestId("lan-server-kind-jellyfin"));
     expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("jellyfin");
-    fireEvent.change(screen.getByTestId("lan-server-kind"), { target: { value: "plex" } });
+    fireEvent.click(screen.getByTestId("lan-server-kind-plex"));
     expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("plex");
     // Back to "detect automatically": the key settings stay as they are.
-    fireEvent.change(screen.getByTestId("lan-server-kind"), { target: { value: "" } });
+    fireEvent.click(screen.getByTestId("lan-server-kind-auto"));
     expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("plex");
-    fireEvent.change(screen.getByTestId("lan-server-kind"), { target: { value: "jellyfin" } });
+    fireEvent.click(screen.getByTestId("lan-server-kind-jellyfin"));
     fireEvent.change(screen.getByTestId("lan-label"), { target: { value: "  Salon  " } });
     check("http://media:8096");
     fireEvent.click(screen.getByTestId("lan-confirm-ip"));
@@ -307,7 +307,10 @@ describe("PluginLanDestination", () => {
     fireEvent.click(screen.getByTestId("lan-confirm-ip"));
     const grant = () => screen.getByTestId("lan-grant") as HTMLButtonElement;
     expect(grant().disabled).toBe(true);
-    expect(screen.getByTestId("lan-grant-hint")).toHaveTextContent("already has this name");
+    // A taken name is reported under the name field at once, not under the buttons.
+    expect(screen.getByTestId("lan-label")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByText("Another server of this plugin already has this name.")).toBeInTheDocument();
+    expect(screen.queryByTestId("lan-grant-hint")).toBeNull();
     fireEvent.change(screen.getByTestId("lan-label"), { target: { value: "Jellyfin du salon" } });
     expect(grant().disabled).toBe(false);
     expect(labelProblem("   ", [])).toBe("admin.plugin.lan.labelRequired");
@@ -324,7 +327,7 @@ describe("PluginLanDestination", () => {
     renderDest(["Jellyfin du salon"]);
     fireEvent.click(screen.getByTestId("lan-change"));
     expect((screen.getByTestId("lan-label") as HTMLInputElement).value).toBe("Plex maison");
-    expect((screen.getByTestId("lan-server-kind") as HTMLSelectElement).value).toBe("plex");
+    expect(screen.getByTestId("lan-server-kind-plex")).toHaveAttribute("aria-checked", "true");
     check("http://plex:32400");
     fireEvent.click(screen.getByTestId("lan-confirm-ip"));
     fireEvent.click(screen.getByTestId("lan-grant"));
@@ -340,5 +343,107 @@ describe("PluginLanDestination", () => {
     expect(serverKindLabel("", t)).toBe("admin.plugin.lan.serverKindDetected");
     expect(serverKindLabel("plex", t)).toBe("admin.plugin.lan.serverKindPlex");
     expect(serverKindLabel("emby", t)).toBe("emby");
+  });
+
+  it("the server types are a radio group at the top of the form, and Plex preselects the Plex preset", () => {
+    renderDest();
+    const group = screen.getByRole("radiogroup", { name: "Server type" });
+    const form = screen.getByTestId("lan-form");
+    // The type cards come before every other field of the form.
+    expect(form.querySelector("input, select, [role=radiogroup]")).toBe(group);
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((r) => r.textContent)).toEqual([
+      "Detect automaticallyThe plugin finds out",
+      "JellyfinAPI key in the Authorization header",
+      "PlexX-Plex-Token",
+    ]);
+    expect(screen.getByTestId("lan-server-kind-auto")).toHaveAttribute("aria-checked", "true");
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+    fireEvent.click(screen.getByRole("radio", { name: /^Plex/ }));
+    expect(screen.getByTestId("lan-server-kind-plex")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("lan-server-kind-auto")).toHaveAttribute("aria-checked", "false");
+    expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("plex");
+    expect(screen.getByTestId("lan-secret")).toBeInTheDocument();
+  });
+
+  it("the arrow keys move through the server types and pick them", () => {
+    renderDest();
+    fireEvent.keyDown(screen.getByTestId("lan-server-kind-auto"), { key: "ArrowRight" });
+    expect(screen.getByTestId("lan-server-kind-jellyfin")).toHaveAttribute("aria-checked", "true");
+    expect(document.activeElement).toBe(screen.getByTestId("lan-server-kind-jellyfin"));
+    expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("jellyfin");
+    fireEvent.keyDown(screen.getByTestId("lan-server-kind-jellyfin"), { key: "End" });
+    expect(screen.getByTestId("lan-server-kind-plex")).toHaveAttribute("aria-checked", "true");
+    fireEvent.keyDown(screen.getByTestId("lan-server-kind-plex"), { key: "ArrowRight" });
+    expect(screen.getByTestId("lan-server-kind-auto")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("an empty name is reported under the name field only after a submit attempt", () => {
+    probeResult = { scheme: "http", host: "media", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
+    renderDest();
+    fireEvent.change(screen.getByTestId("lan-url"), { target: { value: "http://media:8096" } });
+    fireEvent.click(screen.getByTestId("lan-check"));
+    fireEvent.click(screen.getByTestId("lan-confirm-ip"));
+    const message = "Give this server a name, 80 characters at most.";
+    expect(screen.queryByText(message)).toBeNull();
+    const grant = screen.getByTestId("lan-grant") as HTMLButtonElement;
+    expect(grant.disabled).toBe(false);
+    fireEvent.click(grant);
+    expect(mockAdd).not.toHaveBeenCalled();
+    const label = screen.getByTestId("lan-label");
+    const error = screen.getByText(message);
+    // Under its own field: inside the name field's wrapper, linked to the input.
+    expect(label.parentElement).toContainElement(error);
+    expect(label).toHaveAttribute("aria-describedby", error.id);
+    expect(document.activeElement).toBe(label);
+    expect(grant.disabled).toBe(true);
+    fireEvent.change(label, { target: { value: "Salon" } });
+    expect(screen.queryByText(message)).toBeNull();
+    fireEvent.click(grant);
+    expect(mockAdd).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ label: "Salon" }) }));
+  });
+
+  it("an empty name is also reported once the field is left", () => {
+    renderDest();
+    expect(screen.queryByText("Give this server a name, 80 characters at most.")).toBeNull();
+    fireEvent.blur(screen.getByTestId("lan-label"));
+    expect(screen.getByText("Give this server a name, 80 characters at most.")).toBeInTheDocument();
+  });
+
+  it("\"No key\" hides the fields that only matter with a key", () => {
+    renderDest();
+    expect((screen.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("custom");
+    expect((screen.getByTestId("lan-mode") as HTMLSelectElement).value).toBe("none");
+    expect(screen.queryByTestId("lan-name")).toBeNull();
+    expect(screen.queryByTestId("lan-template")).toBeNull();
+    expect(screen.queryByTestId("lan-secret")).toBeNull();
+    fireEvent.change(screen.getByTestId("lan-mode"), { target: { value: "header" } });
+    expect(screen.getByTestId("lan-name")).toBeInTheDocument();
+    expect(screen.getByTestId("lan-template")).toBeInTheDocument();
+    expect(screen.getByTestId("lan-secret")).toHaveAttribute("type", "password");
+    fireEvent.change(screen.getByTestId("lan-mode"), { target: { value: "none" } });
+    expect(screen.queryByTestId("lan-secret")).toBeNull();
+  });
+
+  it("groups the form in Server, Connection and Access key sections", () => {
+    renderDest();
+    const server = screen.getByRole("region", { name: "Server" });
+    const connection = screen.getByRole("region", { name: "Connection" });
+    const key = screen.getByRole("region", { name: "Access key" });
+    expect(within(server).getByTestId("lan-label")).toBeInTheDocument();
+    expect(within(connection).getByTestId("lan-url")).toBeInTheDocument();
+    expect(within(connection).getByTestId("lan-check")).toBeInTheDocument();
+    expect(within(key).getByTestId("lan-preset")).toBeInTheDocument();
+  });
+
+  it("a standing warning is a note, one that answers a check is announced", () => {
+    probeResult = { scheme: "http", host: "jellyfin", port: 8096, resolvedIp: "172.18.0.5", plainHttp: true, reachable: true };
+    renderDest();
+    const note = screen.getByTestId("lan-data-warning");
+    expect(note).toHaveAttribute("role", "note");
+    expect(note).toHaveTextContent("The plugin will see the data");
+    expect(note.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    check("http://jellyfin:8096");
+    expect(screen.getByTestId("lan-plain-http")).toHaveAttribute("role", "alert");
   });
 });

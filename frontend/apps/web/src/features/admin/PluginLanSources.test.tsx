@@ -63,9 +63,14 @@ describe("PluginLanSources", () => {
   it("lists one card per source, titled by its label, with its kind and address", () => {
     render(<PluginLanSources pluginId="switcher" historyImport={false} />);
     expect(screen.getByTestId("lan-source-title-src-a")).toHaveTextContent("Jellyfin du salon");
-    expect(screen.getByTestId("lan-source-subtitle-src-a")).toHaveTextContent("Jellyfin - http://jellyfin:8096");
+    expect(screen.getByTestId("lan-source-subtitle-src-a")).toHaveTextContent("Jellyfin http://jellyfin:8096");
+    // The type is a small badge with the icon of its card in the form.
+    const badge = screen.getByTestId("lan-source-kind-src-a");
+    expect(badge).toHaveTextContent("Jellyfin");
+    expect(badge.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTestId("lan-source-kind-src-b")).toHaveTextContent("detected automatically");
     expect(screen.getByTestId("lan-source-title-src-b")).toHaveTextContent("Plex maison");
-    expect(screen.getByTestId("lan-source-subtitle-src-b")).toHaveTextContent("detected automatically - http://plex:32400");
+    expect(screen.getByTestId("lan-source-subtitle-src-b")).toHaveTextContent("detected automatically http://plex:32400");
     expect(screen.getByTestId("lan-source-attention-src-b")).toBeInTheDocument();
     expect(screen.queryByTestId("lan-source-attention-src-a")).toBeNull();
     expect(screen.queryByTestId("history-scope")).toBeNull();
@@ -112,9 +117,9 @@ describe("PluginLanSources", () => {
     expect(screen.queryByTestId("lan-add-form")).toBeNull();
     fireEvent.click(screen.getByTestId("lan-add"));
     const form = within(screen.getByTestId("lan-add-form"));
-    fireEvent.change(form.getByTestId("lan-server-kind"), { target: { value: "plex" } });
+    fireEvent.click(form.getByTestId("lan-server-kind-plex"));
     expect((form.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("plex");
-    fireEvent.change(form.getByTestId("lan-server-kind"), { target: { value: "jellyfin" } });
+    fireEvent.click(form.getByTestId("lan-server-kind-jellyfin"));
     expect((form.getByTestId("lan-preset") as HTMLSelectElement).value).toBe("jellyfin");
     // A label already used by another source of the plugin is refused.
     fireEvent.change(form.getByTestId("lan-label"), { target: { value: "plex maison" } });
