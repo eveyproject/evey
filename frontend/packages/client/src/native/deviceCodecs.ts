@@ -253,6 +253,12 @@ async function probe(): Promise<void> {
   }
   // Never throws, null when the Expo module isn't in this build.
   const sink = Platform.OS === "android" ? await getAudioProbe() : null;
+  // Declare what the sink takes before the decoder check, the slow part of a
+  // cold start: a negotiation that stops waiting before that check ends must
+  // still carry the Dolby/DTS family the sink passes. The server completes
+  // the player's own codecs from this device's previous check.
+  resolvedFrom = { outcome, sink };
+  current = resolveAudioCodecs(BASELINE, outcome, sink, []);
   // The launch check benchmarks ac3go first: on a CPU too slow for it, or
   // after a run that died while it decoded, it is not declared. A build
   // without the check declares what the module lists.

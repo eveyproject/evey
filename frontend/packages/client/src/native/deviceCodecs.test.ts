@@ -171,6 +171,29 @@ describe("deviceCodecs", () => {
     }
   });
 
+  // The decoder check is the slow part of a cold start. When it outlasts the
+  // wait, the sink has already answered: its Dolby/DTS family must reach the
+  // first negotiation, or that one is decided on the baseline and every later
+  // one on another fingerprint.
+  it("a launch check that outlasts the wait still declares what the sink takes", async () => {
+    vi.useFakeTimers();
+    try {
+      rn.NativeModules.MediaCaps = { getSupportedAudioCodecs: async () => ["aac", "opus"] };
+      caps.getAudioProbe.mockResolvedValue({ isTv: false, directPlayback: {}, directProfiles: [], hdmi: { plugState: 1, encodings: [7] } });
+      caps.checkPlaybackDecoder.mockReturnValue(new Promise(() => {}));
+      vi.resetModules();
+      const m = await import("./deviceCodecs");
+      let done = false;
+      void m.refreshAudioSink().then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(m.AUDIO_PROBE_WAIT_MS);
+      expect(done).toBe(true);
+      expect(m.getDeviceAudioCodecs()).toContain("dts");
+      expect(m.getPlayerAudioCodecs()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // A receiver switched off mid-run: the DTS it took must not be declared to
   // the next negotiation, or the server hands the device a track it cannot play.
   it("asks the sink again before a negotiation and follows its answer", async () => {

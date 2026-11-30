@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/shared"
 )
@@ -132,4 +133,59 @@ func TestHLSVOD_NoStreamToken_NeverReclaims(t *testing.T) {
 	require.Equal(t, http.StatusOK, doVODRequestAs(h, "", "m1", "master.m3u8", "audioTrack=0").Code)
 	require.Equal(t, http.StatusOK, doVODRequestAs(h, "", "m1", "master.m3u8", "audioTrack=1").Code)
 	assert.Empty(t, reclaimed)
+}
+
+func doVODRequestAsProfile(h *hlsVODServe, profileID, streamToken, mediaID, file, rawQuery string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/media/"+mediaID+"/hls/v2/"+file+"?"+rawQuery, nil)
+	req.SetPathValue("id", mediaID)
+	req.SetPathValue("file", file)
+	claims := testClaims(false)
+	claims.ProfileID = profileID
+	req = withHTTPClaims(req, claims)
+	req = req.WithContext(context.WithValue(req.Context(), rawTokenCtxKey, streamToken))
+	w := httptest.NewRecorder()
+	h.serveHTTP(w, req)
+	return w
+}
+
+// A native player mints a new stream token each time it opens, so a relaunch
+// is a stranger to the token registry. When the first decision lacked the
+// device's audio check, the relaunch also lands on another hash. The stream it
+// left keeps the only encode slot, and the relaunch was refused "too many
+// streams" by the viewer's own dead stream until an admin killed it.
+func TestHLSVOD_RelaunchRefusedByOwnDeadStream_ReclaimsIt(t *testing.T) {
+	item, streams := supersede4KItem(t)
+	h, _ := buildVODHandler(t, &testFakeStreamsGetter{item: item, streams: streams}, allowAll(), testFakeParentalChecker{})
+
+	require.Equal(t, http.StatusOK, doVODRequestAsProfile(h, "p1", "tok-first", "m1", "master.m3u8", "audioTrack=0").Code)
+
+	freed := false
+	var reclaimed []string
+	h.reclaimHash = func(hash, _ string) int {
+		reclaimed = append(reclaimed, hash)
+		freed = true
+		return 1
+	}
+	h.videoAdmission = func(string, apptranscoding.DecisionFingerprint, int) bool { return freed }
+
+	relaunch := doVODRequestAsProfile(h, "p1", "tok-relaunch", "m1", "master.m3u8", "audioTrack=1")
+	require.Equal(t, http.StatusOK, relaunch.Code, "the slot held by the viewer's own dead stream must go to the relaunch")
+	assert.Len(t, reclaimed, 1)
+}
+
+// The same refusal caused by ANOTHER profile's stream stays a refusal: that
+// stream is somebody else's live playback.
+func TestHLSVOD_RelaunchRefusedByAnotherProfile_KeepsTheirStream(t *testing.T) {
+	item, streams := supersede4KItem(t)
+	h, _ := buildVODHandler(t, &testFakeStreamsGetter{item: item, streams: streams}, allowAll(), testFakeParentalChecker{})
+
+	require.Equal(t, http.StatusOK, doVODRequestAsProfile(h, "p2", "tok-other", "m1", "master.m3u8", "audioTrack=0").Code)
+
+	var reclaimed []string
+	h.reclaimHash = func(hash, _ string) int { reclaimed = append(reclaimed, hash); return 1 }
+	h.videoAdmission = func(string, apptranscoding.DecisionFingerprint, int) bool { return false }
+
+	w := doVODRequestAsProfile(h, "p1", "tok-mine", "m1", "master.m3u8", "audioTrack=1")
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Empty(t, reclaimed, "another profile's stream is never reclaimed")
 }

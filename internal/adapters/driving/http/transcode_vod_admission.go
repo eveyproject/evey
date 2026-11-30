@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"time"
 
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
@@ -143,10 +144,49 @@ func (h *hlsVODServe) shedIfHostFull(w http.ResponseWriter, r *http.Request, med
 		writeShed(w, ErrCodeSourceTooHeavy, 0, "encoding this source exceeds the server's calibrated capacity even when idle; play it on a device that decodes it directly")
 		return true
 	}
+	if h.reclaimOwnLeftovers(r, mediaID) {
+		for _, ph := range probeHeights(rp.FP) {
+			if h.videoAdmission(rp.FPHash, rp.FP, ph) {
+				return false
+			}
+		}
+	}
 	slog.Info("hls-vod: shedding, host at video capacity", slog.String("media_id", mediaID))
 	h.forgetRefused(rp)
 	writeTooManyStreams(w, 5, "server at video transcoding capacity")
 	return true
+}
+
+// ownLeftoverMinIdle is how long a previous player of the same profile must
+// have gone without a fetch before its encoder is reclaimed for a relaunch.
+// Two segment lengths: a live player on another device fetches more often.
+const ownLeftoverMinIdle = 6 * time.Second
+
+// reclaimOwnLeftovers frees the encoders of this title that only the same
+// profile's previous players were on, and reports whether it killed any. Called
+// only when the host would refuse this stream: a viewer relaunching an episode
+// must not be refused by the player they just left. Another profile's stream is
+// never touched, and RemoveHash spares a hash fetched within reclaimMinIdle.
+func (h *hlsVODServe) reclaimOwnLeftovers(r *http.Request, mediaID string) bool {
+	if h.streamHashes == nil || h.reclaimHash == nil {
+		return false
+	}
+	claims := HTTPClaimsFromContext(r.Context())
+	if claims == nil {
+		return false
+	}
+	killed := 0
+	for _, hash := range h.streamHashes.OwnOtherHashes(RawTokenFromContext(r.Context()), claims.ProfileID, mediaID, h.ownLeftoverMinIdle) {
+		n := h.reclaimHash(hash, "own_stream_relaunched")
+		killed += n
+		if n > 0 {
+			slog.InfoContext(r.Context(), "hls-vod: reclaimed the encoder of this profile's previous player",
+				slog.String("media_id", mediaID),
+				slog.String("reclaimed_hash", hash),
+				slog.Int("killed", n))
+		}
+	}
+	return killed > 0
 }
 
 // forgetRefused lets the retry of a stream refused for capacity be planned
