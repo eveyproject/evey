@@ -1,5 +1,5 @@
 ---
-source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
+source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -179,10 +179,18 @@ Was der Server bei jeder Anfrage durchsetzt:
 - Der Server verbindet sich mit der Adresse, die der Administrator bestätigt
   hat, und mit nichts anderem. Ein Name wird vor dem Verbinden erneut
   aufgelöst: Zeigt er nicht mehr auf die bestätigte Adresse, wird die Anfrage
-  abgelehnt, bis der Administrator die neue bestätigt. Ein einteiliger Name,
-  den das DNS von Docker selbst beantwortet (ein Containername wie
-  `jellyfin`), ist die Ausnahme: Er wird bei jeder Verbindung aufgelöst, der
-  Port bleibt fest. Loopback-, Link-Local-, unspezifizierte und
+  abgelehnt, bis der Administrator die neue bestätigt. Der Name eines Containers aus
+  den eigenen Docker-Netzwerken des Servers (etwa `jellyfin`) ist die
+  Ausnahme: Docker beantwortet die Rückwärtsauflösung der Adresse dieses
+  Containers mit seinem Namen, gefolgt vom Namen des Netzwerks, demselben, den
+  es auch für die eigene Adresse des Servers nennt, daher erkennt der Server ihn bei jeder Anfrage erneut und verbindet
+  sich nur mit dieser Adresse innerhalb dieser Netzwerke, der Port bleibt
+  fest. Jeder andere einteilige Name, ein Netzwerk-Alias oder ein Name, den
+  der vorgelagerte Resolver beantwortet, wird wie jeder Name bestätigt und
+  festgelegt. Ein Fall bleibt offen: Ein Docker vorgelagerter Resolver, der
+  die Rückwärtsauflösung einer freien Adresse dieser Netzwerke mit dem
+  eingegebenen Namen und demselben Netzwerknamen beantwortet, wird für einen
+  Container gehalten. Loopback-, Link-Local-, unspezifizierte und
   Multicast-Adressen sowie die eigenen Adressen des Servers werden in jedem
   Fall abgelehnt.
 - Bei HTTPS muss das Zertifikat des Servers den öffentlichen Schlüssel

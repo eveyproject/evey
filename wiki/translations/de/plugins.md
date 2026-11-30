@@ -1,5 +1,5 @@
 ---
-source_sha: a3e5f16c6d7f7fb8a89e8f29487a0b4268f8bfdb25e1c9bb14a8500e96eb3434
+source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -262,11 +262,12 @@ auf *Automatisch erkennen*, findet das Plugin es selbst heraus.
    verbindet sich mit dieser Adresse und keiner anderen: Zeigt der Name später
    woanders hin (eine neue DHCP-Zuweisung, ein geänderter DNS-Eintrag), werden
    die Anfragen des Plugins abgelehnt, und die Karte meldet, dass sich die
-   Adresse geändert hat, bis Sie die neue bestätigen. Die Namen, die Docker
-   selbst auflöst (ein Containername ohne Punkt), sind die Ausnahme: Die
-   Adresse des Containers ändert sich bei jedem Neustart, daher wird der Name
-   bei jeder Verbindung neu aufgelöst, und nur der Port ist fest; das
-   akzeptieren Sie stattdessen.
+   Adresse geändert hat, bis Sie die neue bestätigen. Der Name eines Containers in
+   einem Docker-Netzwerk, in dem Evey liegt (der eigene Name des Containers,
+   kein Netzwerk-Alias), ist die Ausnahme: Die Adresse des Containers ändert
+   sich bei jedem Neustart, daher erkennt Evey diesen Container bei jeder
+   Anfrage erneut und verbindet sich nur mit ihm; es gibt keine Adresse zu
+   bestätigen. Jeder andere Name ohne Punkt wird wie die übrigen bestätigt.
 3. **Bestätigen Sie bei HTTPS das Zertifikat.** Die Prüfung zeigt den
    SHA-256-Fingerabdruck des öffentlichen Schlüssels des Zertifikats, mit
    seinem Inhaber und Ablaufdatum. Vergleichen Sie ihn mit dem Zertifikat

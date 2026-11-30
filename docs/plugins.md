@@ -240,10 +240,12 @@ is sent. Left on *Detect automatically*, the plugin finds out by itself.
    the IP address the name resolves to. Evey connects to that address and to no other: if the name later points
    somewhere else (a new DHCP lease, a DNS entry changed), the plugin's
    requests are refused and the card says the address changed, until you
-   confirm the new one. The names Docker resolves itself (a container name,
-   without a dot) are the exception: the container's address changes at each
-   restart, so the name is resolved again at each connection, and only the
-   port is fixed; you accept that instead.
+   confirm the new one. The name of a container on a Docker network Evey is on
+   (the container's own name, not a network alias) is the exception: the
+   container's address changes at each restart, so Evey recognizes that
+   container again at each request and connects to it alone; there is no
+   address to confirm. Any other name without a dot is confirmed like the
+   rest.
 3. **Over HTTPS, confirm the certificate.** The check shows the SHA-256
    fingerprint of the certificate's public key, with its subject and expiry.
    Compare it with your server's certificate. Once you confirm it, Evey accepts that key and no other. This is what makes

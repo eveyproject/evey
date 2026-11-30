@@ -1,5 +1,5 @@
 ---
-source_sha: a3e5f16c6d7f7fb8a89e8f29487a0b4268f8bfdb25e1c9bb14a8500e96eb3434
+source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -252,11 +252,12 @@ plugin lo averigua por sí mismo.
    se conecta a esa dirección y a ninguna otra: si el nombre apunta más tarde
    a otro sitio (una nueva concesión DHCP, una entrada DNS cambiada), las
    peticiones del plugin se rechazan y la tarjeta indica que la dirección ha
-   cambiado, hasta que confirmes la nueva. Los nombres que resuelve el propio
-   Docker (un nombre de contenedor, sin punto) son la excepción: la dirección
-   del contenedor cambia en cada reinicio, así que el nombre se vuelve a
-   resolver en cada conexión y solo el puerto queda fijado; en su lugar,
-   aceptas eso.
+   cambiado, hasta que confirmes la nueva. El nombre de un contenedor de una
+   red Docker en la que está Evey (el nombre propio del contenedor, no un
+   alias de red) es la excepción: la dirección del contenedor cambia en cada
+   reinicio, así que Evey reconoce de nuevo ese contenedor en cada petición y
+   se conecta solo a él; no hay dirección que confirmar. Cualquier otro nombre
+   sin punto se confirma como los demás.
 3. **En HTTPS, confirma el certificado.** La comprobación muestra la huella
    SHA-256 de la clave pública del certificado, con su titular y su fecha de
    caducidad. Compárala con el certificado de tu servidor. Una vez que la

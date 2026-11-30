@@ -471,14 +471,29 @@ func TestFetchLan_Refusals(t *testing.T) {
 	})
 }
 
-func TestFetchLan_DynamicDNSLeavesTheAddressToTheDialer(t *testing.T) {
+func TestFetchLan_ContainerNameDialsTheRecognizedAddressInsideOwnNetworks(t *testing.T) {
+	_, own, _ := net.ParseCIDR("172.20.0.0/16")
+	prev := lanOwnNetworks
+	lanOwnNetworks = func(ssrf.InterfaceAddrsFunc) ([]*net.IPNet, error) { return []*net.IPNet{own}, nil }
+	t.Cleanup(func() { lanOwnNetworks = prev })
+
 	s := newLanSetup(t, nil, false)
-	s.dest.PinnedIP, s.dest.DynamicDNS = "", true
+	s.dest.PinnedIP, s.dest.DynamicDNS = "172.20.0.7", true
 	if _, err := s.fetch("/", nil); err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
-	if o := (*s.opts)[0]; o.IP != nil || o.Port != s.dest.Port {
+	o := (*s.opts)[0]
+	if o.IP == nil || o.IP.String() != "172.20.0.7" || o.Port != s.dest.Port || len(o.Within) != 1 || o.Within[0] != own {
 		t.Fatalf("options %+v", o)
+	}
+
+	// No recognized address: nothing is dialed, the name is never left to the dialer.
+	s.dest.PinnedIP = ""
+	if _, err := s.fetch("/", nil); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("got %v", err)
+	}
+	if len(*s.opts) != 1 {
+		t.Fatalf("a client was built without an address: %d", len(*s.opts))
 	}
 }
 

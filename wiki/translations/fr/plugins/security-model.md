@@ -1,5 +1,5 @@
 ---
-source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
+source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -176,9 +176,18 @@ Ce que le serveur impose à chaque requête :
 - Le serveur se connecte à l'adresse que l'administrateur a confirmée et à
   rien d'autre. Un nom est résolu à nouveau avant la connexion : quand il ne
   pointe plus vers l'adresse confirmée, la requête est refusée jusqu'à ce que
-  l'administrateur confirme la nouvelle. Un nom sans point auquel répond le
-  DNS propre de Docker (un nom de conteneur comme `jellyfin`) fait exception :
-  il est résolu à chaque connexion, et le port reste fixé. Les adresses de
+  l'administrateur confirme la nouvelle. Le nom d'un conteneur des réseaux
+  Docker du serveur (comme `jellyfin`) fait exception : Docker répond à
+  la résolution inverse de l'adresse de ce conteneur par son nom suivi du nom
+  du réseau, celui qu'il donne aussi pour l'adresse du serveur, si bien que le
+  serveur le
+  reconnaît de nouveau à chaque requête et ne se connecte qu'à cette adresse,
+  dans ces réseaux, et le port reste fixé. Tout autre nom sans point, un alias
+  de réseau ou un nom auquel répond le résolveur en amont, est confirmé et
+  figé comme n'importe quel nom. Un cas reste ouvert : un résolveur en amont
+  de Docker qui répond à la résolution inverse d'une adresse libre de ces
+  réseaux par le nom saisi suivi de ce même nom de réseau est pris pour un
+  conteneur. Les adresses de
   bouclage, de lien local, non spécifiées et multicast, ainsi que les
   adresses du serveur lui-même, sont refusées dans tous les cas.
 - En HTTPS, le certificat du serveur doit porter la clé publique dont

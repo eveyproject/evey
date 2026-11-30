@@ -132,6 +132,13 @@ type LanOptions struct {
 	// InterfaceAddrs lists the host's own addresses, read at connect time;
 	// nil means net.InterfaceAddrs.
 	InterfaceAddrs InterfaceAddrsFunc
+	// Within, when set, confines every connection to these networks, never
+	// their network or broadcast address. A name resolved at each connection
+	// (IP nil) needs it: the resolver that answers may not be the one the
+	// administrator trusted.
+	Within []*net.IPNet
+	// Refused are addresses never dialed whatever the grant (metadata services).
+	Refused []net.IP
 
 	// allowLoopback lets this package's own tests reach a local listener.
 	allowLoopback bool
@@ -154,7 +161,71 @@ func (o LanOptions) control(_, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return ErrLanRefused
 	}
-	return CheckLanAddress(ip, port, o.IP, o.Port, own)
+	if err := CheckLanAddress(ip, port, o.IP, o.Port, own); err != nil {
+		return err
+	}
+	for _, r := range o.Refused {
+		if r.Equal(ip) {
+			return ErrLanRefused
+		}
+	}
+	if len(o.Within) > 0 && !InsideHostRange(ip, o.Within) {
+		return ErrLanRefused
+	}
+	return nil
+}
+
+// InsideHostRange reports whether ip lies in one of nets and is neither its
+// network nor its broadcast address.
+func InsideHostRange(ip net.IP, nets []*net.IPNet) bool {
+	for _, n := range nets {
+		if !n.Contains(ip) {
+			continue
+		}
+		ones, bits := n.Mask.Size()
+		if bits-ones < 2 {
+			return true
+		}
+		base := n.IP.Mask(n.Mask)
+		bcast := make(net.IP, len(base))
+		for i := range base {
+			bcast[i] = base[i] | ^n.Mask[i]
+		}
+		cand := ip
+		if v4 := ip.To4(); v4 != nil && len(base) == net.IPv4len {
+			cand = v4
+		}
+		return !cand.Equal(base) && !cand.Equal(bcast)
+	}
+	return false
+}
+
+// OwnNetworks lists the networks of the host's own non-loopback interfaces.
+func OwnNetworks(src InterfaceAddrsFunc) ([]*net.IPNet, error) {
+	if src == nil {
+		src = net.InterfaceAddrs
+	}
+	addrs, err := src()
+	if err != nil {
+		return nil, err
+	}
+	var out []*net.IPNet
+	for _, a := range addrs {
+		n, ok := a.(*net.IPNet)
+		if !ok || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		ip := n.IP
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		mask := n.Mask
+		if len(ip) == net.IPv4len && len(mask) == net.IPv6len {
+			mask = mask[12:]
+		}
+		out = append(out, &net.IPNet{IP: ip.Mask(mask), Mask: mask})
+	}
+	return out, nil
 }
 
 // NewLanDialer returns a dialer whose Control runs the LAN policy on the
