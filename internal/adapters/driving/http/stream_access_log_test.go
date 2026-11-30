@@ -13,7 +13,7 @@ import (
 )
 
 // A direct-play request leaves one line saying who read which range, with
-// what status and how many bytes - the trace the 2026-09-27 silent E-AC-3
+// what status and how many bytes - the trace a silent E-AC-3
 // film never left.
 func TestServeFileLoggedRecordsTheRange(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "film.mkv")
@@ -29,7 +29,7 @@ func TestServeFileLoggedRecordsTheRange(t *testing.T) {
 	req.Header.Set("Range", "bytes=100-299")
 	req.Header.Set("User-Agent", "Evey/0.0.1-beta.69 (Linux;Android 14) AndroidXMedia3/1.8.0")
 	rec := httptest.NewRecorder()
-	serveFileLogged(rec, req, "m1", path)
+	serveFileLogged(rec, req, "m1", path, nil)
 
 	if rec.Code != http.StatusPartialContent || rec.Body.Len() != 200 {
 		t.Fatalf("served %d with %d bytes, want 206 with 200", rec.Code, rec.Body.Len())
@@ -63,7 +63,7 @@ func TestServeFileLoggedRecordsARefusal(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/media/m1/stream", nil)
 	req.Header.Set("Range", "bytes=900-999")
-	serveFileLogged(httptest.NewRecorder(), req, "m1", path)
+	serveFileLogged(httptest.NewRecorder(), req, "m1", path, nil)
 
 	var line map[string]any
 	if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
