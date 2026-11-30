@@ -354,7 +354,7 @@ function InstallPluginForm({ onSuccess }: { onSuccess: () => void }) {
           return;
         }
       }
-      if (!res.ok) throw new Error(await uploadRefusalMessage(res, t("admin.plugins.installFailed")));
+      if (!res.ok) throw new Error(await uploadRefusalMessage(res, t("admin.plugins.installFailed"), t));
       setEscalationEntries([]);
       setStep("done");
       onSuccess();

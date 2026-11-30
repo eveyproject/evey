@@ -308,8 +308,8 @@ func (h *pluginAssetHandler) handlePluginAsset(w http.ResponseWriter, r *http.Re
 	// (6) Cache policy: plugin assets keep STABLE filenames (dist/index.js is
 	// rewritten in place by every plugin update and sun-live-*.jpg at runtime),
 	// so a far-future immutable would pin the OLD bundle in browsers until a
-	// manual hard refresh - a plugin update was invisible client-side
-	// (2026-07-22). no-cache forces revalidation on every use; the content
+	// manual hard refresh - a plugin update was invisible client-side.
+	// no-cache forces revalidation on every use; the content
 	// ETag turns the unchanged case into a bodyless 304 via ServeContent.
 	w.Header().Set("Cache-Control", "no-cache")
 	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(data))
@@ -542,6 +542,10 @@ func registerPluginUploadRouteAudited(mux *http.ServeMux, tokenGen domainuser.To
 				}
 				return
 			}
+			if notNewer, ok := errors.AsType[*appplugin.VersionNotNewerError](installErr); ok {
+				writeVersionNotNewer(ctx, w, notNewer)
+				return
+			}
 			if strings.Contains(installErr.Error(), "plugin blocked:") {
 				// Prefer the structured PluginBlockedError when available (the
 				// report.Safe=false path): it carries the deduplicated
@@ -598,6 +602,32 @@ func registerPluginUploadRouteAudited(mux *http.ServeMux, tokenGen domainuser.To
 			slog.WarnContext(ctx, "encode plugin response", slog.Any("err", encErr))
 		}
 	})))
+}
+
+// Stable codes of an upload refused for its version, read by the admin UI.
+const (
+	uploadCodeVersionInstalled = "plugin_version_installed"
+	uploadCodeVersionOlder     = "plugin_version_older"
+)
+
+// writeVersionNotNewer answers an upload of the installed version, or of an
+// older one, with a 409 naming both versions: the archive must be bumped, the
+// server did nothing wrong.
+func writeVersionNotNewer(ctx context.Context, w http.ResponseWriter, e *appplugin.VersionNotNewerError) {
+	code := uploadCodeVersionOlder
+	if e.Same() {
+		code = uploadCodeVersionInstalled
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	if encErr := json.NewEncoder(w).Encode(map[string]any{
+		"message":           e.Error(),
+		"code":              code,
+		"installed_version": e.Installed,
+		"uploaded_version":  e.Candidate,
+	}); encErr != nil {
+		slog.WarnContext(ctx, "encode version refusal", slog.Any("err", encErr))
+	}
 }
 
 func registerPluginPreviewRoute(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, svc pluginManager, writeRL *ratelimit.Limiter) {

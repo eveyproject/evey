@@ -84,36 +84,25 @@ type Languages struct {
 	Subtitle string
 }
 
-// ProfileLanguages reads and writes the languages of a profile. Evey keeps
-// them in two places: the profile's language columns, which the server reads
-// to pick a track, and the preferences the settings page writes.
+// ProfileLanguages reads and writes the languages of a profile: its language
+// columns, the one copy the settings pages write and playback reads.
 type ProfileLanguages interface {
 	// ReadLanguages is the profile's languages as EffectiveLanguages reads
 	// them; forUpdate locks the profile row until the ambient transaction
 	// ends. An unknown profile is shared.ErrNotFound.
 	ReadLanguages(ctx context.Context, profileID shared.ProfileID, forUpdate bool) (Languages, error)
-	// WriteLanguages sets the non-empty languages in both places: the
-	// column as a one-code list, the preference key as that code.
+	// WriteLanguages sets each non-empty language as a one-code list.
 	WriteLanguages(ctx context.Context, profileID shared.ProfileID, l Languages) error
 }
 
 // EffectiveLanguages is what a profile's languages are: the first code of
-// each column when it has one, else the first code of the preference
-// ("audio_languages" / "subtitle_languages", a comma list).
-func EffectiveLanguages(audioCol, subtitleCol []string, prefs map[string]string) Languages {
-	return Languages{
-		Audio:    firstLanguage(audioCol, prefs["audio_languages"]),
-		Subtitle: firstLanguage(subtitleCol, prefs["subtitle_languages"]),
-	}
+// each column.
+func EffectiveLanguages(audioCol, subtitleCol []string) Languages {
+	return Languages{Audio: firstLanguage(audioCol), Subtitle: firstLanguage(subtitleCol)}
 }
 
-func firstLanguage(col []string, pref string) string {
+func firstLanguage(col []string) string {
 	for _, c := range col {
-		if c = strings.TrimSpace(c); c != "" {
-			return c
-		}
-	}
-	for c := range strings.SplitSeq(pref, ",") {
 		if c = strings.TrimSpace(c); c != "" {
 			return c
 		}

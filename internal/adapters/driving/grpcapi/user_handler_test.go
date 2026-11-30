@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -804,10 +805,8 @@ func TestUpdateProfile_PreferencesMergeKeyByKey(t *testing.T) {
 	env := setupUserHandler()
 	env.profileRepo.Create(context.Background(), &user.Profile{
 		ID: "prf-1", UserID: "usr-1", Name: "Default",
-		Preferences: map[string]string{
-			"audio_languages": "fr", "subtitle_languages": "fr",
-			"theme": "default", "theme_plugin_id": "plg-1",
-		},
+		AudioLanguages: []string{"fr"}, SubtitleLanguages: []string{"fr"},
+		Preferences: map[string]string{"theme": "default", "theme_plugin_id": "plg-1"},
 	})
 	ctx := userCtx("usr-1", "prf-1")
 
@@ -840,6 +839,84 @@ func TestUpdateProfile_PreferencesMergeKeyByKey(t *testing.T) {
 	}
 	if resp.Preferences["theme"] != "amoled" || resp.Preferences["theme_plugin_id"] != "plg-2" {
 		t.Errorf("a plugin id sent alone changed the theme pair wrongly: %v", resp.Preferences)
+	}
+}
+
+// The languages the settings pages write as preferences have one copy, the
+// columns playback reads: a write sets the column and never the map, the
+// response shows the column under the same key, an empty value clears it.
+// Profile creation goes the same way.
+func TestUpdateProfile_LanguagePreferencesWriteTheColumns(t *testing.T) {
+	env := setupUserHandler()
+	ctx := context.Background()
+	env.profileRepo.Create(ctx, &user.Profile{
+		ID: "prf-1", UserID: "usr-1", Name: "Default",
+		// A key left in the map by an older server: never shown, never read.
+		Preferences: map[string]string{"theme": "dark", "subtitle_languages": "it"},
+	})
+	reqCtx := userCtx("usr-1", "prf-1")
+
+	resp, err := env.handler.UpdateProfile(reqCtx, &eveyv1.UpdateProfileRequest{
+		Id:          "prf-1",
+		Preferences: map[string]string{"audio_languages": "fr", "theme": "dark"},
+	})
+	if err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	got, err := env.profileRepo.GetByID(ctx, "prf-1")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if !slices.Equal(got.AudioLanguages, []string{"fr"}) {
+		t.Errorf("audio column = %v, want [fr]", got.AudioLanguages)
+	}
+	if _, inMap := got.Preferences["audio_languages"]; inMap {
+		t.Errorf("the audio language was stored in the map too: %v", got.Preferences)
+	}
+	if resp.Preferences["audio_languages"] != "fr" {
+		t.Errorf("response audio_languages = %q, want fr", resp.Preferences["audio_languages"])
+	}
+	if _, shown := resp.Preferences["subtitle_languages"]; shown {
+		t.Errorf("a stale map key was shown over the empty column: %v", resp.Preferences)
+	}
+
+	resp, err = env.handler.UpdateProfile(reqCtx, &eveyv1.UpdateProfileRequest{
+		Id:          "prf-1",
+		Preferences: map[string]string{"subtitle_languages": " en , fr ", "audio_languages": ""},
+	})
+	if err != nil {
+		t.Fatalf("UpdateProfile: %v", err)
+	}
+	got, _ = env.profileRepo.GetByID(ctx, "prf-1")
+	if len(got.AudioLanguages) != 0 {
+		t.Errorf("an empty value did not clear the audio column: %v", got.AudioLanguages)
+	}
+	if !slices.Equal(got.SubtitleLanguages, []string{"en", "fr"}) {
+		t.Errorf("subtitle column = %v, want [en fr]", got.SubtitleLanguages)
+	}
+	if _, inMap := got.Preferences["subtitle_languages"]; inMap {
+		t.Errorf("the stale map key survived a write: %v", got.Preferences)
+	}
+	if resp.Preferences["subtitle_languages"] != "en,fr" || resp.Preferences["theme"] != "dark" {
+		t.Errorf("response preferences = %v", resp.Preferences)
+	}
+
+	created, err := env.handler.CreateProfile(userCtx("usr-1", "prf-1"), &eveyv1.CreateProfileRequest{
+		UserId: "usr-1", Name: "Second",
+		Preferences: map[string]string{"audio_languages": "de", "theme": "light"},
+	})
+	if err != nil {
+		t.Fatalf("CreateProfile: %v", err)
+	}
+	stored, err := env.profileRepo.GetByID(ctx, shared.ProfileID(created.Id))
+	if err != nil {
+		t.Fatalf("get created: %v", err)
+	}
+	if !slices.Equal(stored.AudioLanguages, []string{"de"}) || stored.Preferences["audio_languages"] != "" {
+		t.Errorf("created profile: column %v, map %v", stored.AudioLanguages, stored.Preferences)
+	}
+	if created.Preferences["audio_languages"] != "de" || created.Preferences["theme"] != "light" {
+		t.Errorf("created response preferences = %v", created.Preferences)
 	}
 }
 

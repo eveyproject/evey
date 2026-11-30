@@ -287,8 +287,9 @@ const (
 // profile, so a write that replaced the whole map would put back whatever the
 // writer last saw of the keys it did not mean to touch. An empty value removes
 // its key. The theme and the plugin that paints it are one choice: a theme
-// sent without a plugin id clears the stored one. The bitrate cap has its own
-// column and never stays in the map. A write past the bounds of
+// sent without a plugin id clears the stored one. The bitrate cap and the
+// audio and subtitle languages have their own columns and never stay in the
+// map: playback reads the columns. A write past the bounds of
 // user.ValidateProfilePreferences is refused whole; a map already past the
 // key count can still shrink.
 func mergeProfilePreferences(p *user.Profile, incoming map[string]string) error {
@@ -302,7 +303,7 @@ func mergeProfilePreferences(p *user.Profile, incoming map[string]string) error 
 	after, added := len(p.Preferences), 0
 	for k, v := range incoming {
 		_, had := p.Preferences[k]
-		removes := v == "" || k == prefKeyMaxBitrate
+		removes := v == "" || k == prefKeyMaxBitrate || user.IsLanguagePreference(k)
 		switch {
 		case had && removes:
 			after--
@@ -330,6 +331,9 @@ func mergeProfilePreferences(p *user.Profile, incoming map[string]string) error 
 		}
 	}
 	for k, v := range incoming {
+		if p.SetLanguagePreference(k, v) {
+			continue
+		}
 		if v == "" || k == prefKeyMaxBitrate {
 			delete(p.Preferences, k)
 			continue

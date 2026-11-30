@@ -134,3 +134,16 @@ func TestPluginSourceRPCs_TakeOnlyAnHTTPSLink(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "1.0.0", p.Version, "nothing was installed")
 }
+
+// An archive that is not newer than the installed plugin is the caller's
+// problem (AlreadyExists, a 409 through the gateway), said with its own key.
+func TestInstallPluginError_VersionNotNewerIsAlreadyExists(t *testing.T) {
+	ctx := context.Background()
+	h := &adminPluginHandler{}
+	same := h.installPluginError(ctx, &appplugin.VersionNotNewerError{Installed: "1.0.0", Candidate: "1.0.0"})
+	assert.Equal(t, codes.AlreadyExists, status.Code(same))
+	assert.Equal(t, "errors.plugin.version_installed", status.Convert(same).Message())
+	older := h.installPluginError(ctx, &appplugin.VersionNotNewerError{Installed: "1.0.0", Candidate: "0.9.0"})
+	assert.Equal(t, codes.AlreadyExists, status.Code(older))
+	assert.Equal(t, "errors.plugin.version_older", status.Convert(older).Message())
+}

@@ -1,5 +1,5 @@
 ---
-source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -530,7 +530,7 @@ etiqueta de versión.
 | `manifest: frontend slot "admin.section" not allowed` | El slot no está en la lista permitida. | Elige un slot de la [lista de slots](api-reference.md#slots); `admin.nav` es el único slot de la zona de administración. |
 | `manifest: network permission requires non-empty external_fetch` | Se ha declarado `network` sin hosts. | Añade los hosts, o quita el permiso. |
 | `FetchLan` responde `FAILED_PRECONDITION` | No se ha concedido ningún servidor al plugin, el acceso se ha revocado (una actualización que cambió los permisos lo revoca), o el nombre del servidor se resuelve ahora a otra dirección. | En la tarjeta del plugin, concede el servidor, o confirma su nueva dirección. |
-| `plugin already installed at version 1.0.0, new version must be higher` | El ZIP lleva la versión ya instalada. | Sube `version`, o desinstala primero. |
+| «La versión 1.0.0 ya está instalada» (la subida responde `409`, código `plugin_version_installed`, o `plugin_version_older` para un ZIP más antiguo) | El ZIP lleva la versión ya instalada, o una más antigua. | Sube `version` por encima de la instalada, o desinstala primero. |
 | `signature does not match the package and its signing key` | El `.sig` se hizo con otra clave, o el ZIP cambió después de firmarlo. | Vuelve a firmar exactamente ese ZIP con la clave privada que corresponde al `cosign.pub` que contiene. |
 | `plugin blocked: theme.js contains forbidden pattern` | El analizador de scripts de temas ha encontrado una API prohibida. | Un tema solo puede llamar a `evey.theme.*`: consulta [Temas](../themes.md#what-the-scanner-refuses). |
 | El registro termina con `memory quota exceeded (... MB > ... MB)` | El vigilante detuvo el plugin al pasar su límite de memoria. | Reduce el uso de memoria, o sube **Memoria máx. (MiB)** en **Límites de recursos**. |

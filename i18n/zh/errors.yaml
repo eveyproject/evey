@@ -245,6 +245,8 @@ plugin:
   repository_unsupported: "仅支持 https://github.com/<owner>/<repo> 形式的仓库链接"
   no_update_source: "此插件未关联任何仓库，请先设置一个"
   check_running: "已有更新检查正在进行，请稍后再试"
+  version_installed: "版本 {installed} 已安装。请提高插件的版本号以更新它。"
+  version_older: "已安装版本 {installed}，而此压缩包的版本为 {uploaded}，更旧。请将插件的版本号提高到 {installed} 以上以更新它。"
 
 demo:
   locked: "演示服务器上不可用"

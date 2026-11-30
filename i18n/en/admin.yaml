@@ -601,6 +601,8 @@ plugins:
   blockedByAnalysis: Plugin blocked by security analysis
   previewFailed: Preview failed
   installFailed: Install failed
+  versionInstalled: "Version {{installed}} is already installed. Raise the plugin's version to update it."
+  versionOlder: "Version {{installed}} is installed and this archive carries version {{uploaded}}, an older one. Raise the plugin's version above {{installed}} to update it."
   permissionEscalation:
     title: This update requests new permissions
     description: The plugin update widens its permissions, capabilities, frontend slots, or external_fetch hosts. Review the diff below and confirm only if you trust the new requirements.

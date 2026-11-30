@@ -1,5 +1,5 @@
 ---
-source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -385,7 +385,7 @@ Evey 项目的插件就是这样发布的，您可以复制它的 release 工作
 | `manifest: frontend slot "admin.section" not allowed` | 这个插槽不在允许列表里。 | 从[插槽列表](api-reference.md#slots)里选一个；`admin.nav` 是管理区域里唯一的插槽。 |
 | `manifest: network permission requires non-empty external_fetch` | 声明了 `network` 却没有主机。 | 加上主机，或者去掉这个权限。 |
 | `FetchLan` 返回 `FAILED_PRECONDITION` | 没有服务器授予此插件，授权已被撤销（更改了权限的更新会撤销它），或者服务器的名称现在解析到了另一个地址。 | 在插件卡片上授予服务器，或者确认它的新地址。 |
-| `plugin already installed at version 1.0.0, new version must be higher` | ZIP 包的版本和已安装的相同。 | 调高 `version`，或者先卸载。 |
+| “版本 1.0.0 已安装”（上传返回 `409`，代码 `plugin_version_installed`，较旧的 ZIP 则为 `plugin_version_older`） | ZIP 包的版本和已安装的相同，或者更旧。 | 把 `version` 调高到已安装版本之上，或者先卸载。 |
 | `signature does not match the package and its signing key` | `.sig` 是用另一个密钥生成的，或者 ZIP 包在签名之后被改过。 | 用与包内 `cosign.pub` 对应的私钥给这个 ZIP 包重新签名。 |
 | `plugin blocked: theme.js contains forbidden pattern` | 主题脚本扫描器匹配到了被禁止的 API。 | 主题只能调用 `evey.theme.*`：见[主题](../themes.md#what-the-scanner-refuses)。 |
 | 日志最后一行是 `memory quota exceeded (... MB > ... MB)` | 插件超出内存上限，被监控程序停止。 | 降低内存用量，或者在**资源限制**里调高**最大内存（MiB）**。 |

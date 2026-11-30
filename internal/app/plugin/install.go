@@ -86,7 +86,27 @@ var (
 	// uploads the archive). A path on the server is for the server's own
 	// callers, never for a value that came over the API.
 	ErrNotALink = errors.New("the plugin source must be an https:// link or an uploaded archive")
+	// ErrVersionNotNewer: the archive carries the installed version or an
+	// older one. Wrapped in a *VersionNotNewerError naming both versions.
+	ErrVersionNotNewer = errors.New("plugin version is not newer than the installed one")
 )
+
+// VersionNotNewerError is an update refused because its version is not above
+// the installed one.
+type VersionNotNewerError struct {
+	Installed string
+	Candidate string
+}
+
+func (e *VersionNotNewerError) Error() string {
+	return fmt.Sprintf("plugin already installed at version %s, new version must be higher (got %s)", e.Installed, e.Candidate)
+}
+
+func (e *VersionNotNewerError) Is(target error) bool { return target == ErrVersionNotNewer }
+
+// Same reports whether the archive carries the installed version itself, as
+// opposed to an older one.
+func (e *VersionNotNewerError) Same() bool { return CompareSemver(e.Candidate, e.Installed) == 0 }
 
 // CheckRequestedSource is the gate for a source that came over the API: an
 // https link, nothing else. Every admin entry point that takes a source
@@ -372,7 +392,7 @@ func (s *InstallerService) resolveExistingPlugin(ctx context.Context, manifest *
 	if existing != nil {
 		cmp := CompareSemver(manifest.Version, existing.Version)
 		if cmp <= 0 {
-			return nil, fmt.Errorf("plugin already installed at version %s, new version must be higher", existing.Version)
+			return nil, &VersionNotNewerError{Installed: existing.Version, Candidate: manifest.Version}
 		}
 		if !allowPermissionEscalation(ctx) {
 			if err := checkPermissionEscalation(manifest, existing); err != nil {

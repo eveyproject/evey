@@ -245,6 +245,8 @@ plugin:
   repository_unsupported: "Nur Repository-Links der Form https://github.com/<owner>/<repo> werden unterstützt"
   no_update_source: "Dieses Plugin folgt keinem Repository - legen Sie zuerst eines fest"
   check_running: "Eine Update-Prüfung läuft bereits - versuchen Sie es gleich noch einmal"
+  version_installed: "Version {installed} ist bereits installiert. Erhöhen Sie die Version des Plugins, um es zu aktualisieren."
+  version_older: "Version {installed} ist installiert und dieses Archiv enthält Version {uploaded}, eine ältere. Erhöhen Sie die Version des Plugins über {installed}, um es zu aktualisieren."
 
 demo:
   locked: "Auf dem Demo-Server nicht verfügbar"
