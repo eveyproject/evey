@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"strconv"
@@ -36,6 +37,33 @@ func TestSubtitleReadOptions_NamesTheDamagedRegion(t *testing.T) {
 		if line[k] != v {
 			t.Errorf("%s = %v, want %v", k, line[k], v)
 		}
+	}
+}
+
+// A read where every picture fails names the first at WARN and leaves the
+// rest at DEBUG; a damaged region is still named each time.
+func TestSubtitleReadOptions_OnePictureWarnPerRead(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	skip := subtitleReadOptions(context.Background(), "/media/a.mkv")[0].OnSkip
+	bad := extmkv.DamagedRange{StartOffset: -1, EndOffset: -1, Err: errors.New("not a subpicture")}
+	for range 50 {
+		skip(bad)
+	}
+	skip(extmkv.DamagedRange{StartOffset: 10, EndOffset: 20})
+	skip(extmkv.DamagedRange{StartOffset: 30, EndOffset: 40})
+	if got := strings.Count(buf.String(), `"level":"WARN"`); got != 3 {
+		t.Fatalf("WARN lines = %d, want 3 (one picture, two regions):\n%s", got, buf.String())
+	}
+
+	// A new read starts its own count.
+	buf.Reset()
+	subtitleReadOptions(context.Background(), "/media/b.mkv")[0].OnSkip(bad)
+	if got := strings.Count(buf.String(), `"level":"WARN"`); got != 1 {
+		t.Fatalf("a new read's first failed picture: WARN lines = %d, want 1", got)
 	}
 }
 

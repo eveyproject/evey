@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -93,11 +94,29 @@ func (p *mediaReadPacer) options(ctx context.Context) []matroska.Options {
 // damaged regions of filePath it passed over (mkvgo 0.55.1): the cues inside
 // are lost, the rest of the track is delivered.
 func subtitleReadOptions(ctx context.Context, filePath string) []matroska.Options {
-	opts := matroska.Options{OnSkip: func(r extmkv.DamagedRange) { logSubtitleDamage(ctx, filePath, r) }}
+	opts := matroska.Options{OnSkip: subtitleDamageLogger(ctx, filePath)}
 	if subtitleReadPacer != nil || subtitleFlightFromContext(ctx) != nil {
 		opts.FS = readOptions(ctx, subtitleReadPacer)[0].FS
 	}
 	return []matroska.Options{opts}
+}
+
+// subtitleDamageLogger is the OnSkip of one subtitle read. A damaged region is
+// rare and each one is named; a picture that does not decode is named once
+// per read, the rest at DEBUG: a track whose every picture fails would
+// otherwise write one WARN per cue, some two thousand lines for one film.
+func subtitleDamageLogger(ctx context.Context, filePath string) func(extmkv.DamagedRange) {
+	var pictures atomic.Int64
+	return func(r extmkv.DamagedRange) {
+		if r.Err != nil && pictures.Add(1) > 1 {
+			slog.DebugContext(ctx, "subtitles: another picture of the source did not decode and is left out",
+				slog.String("path", filePath),
+				slog.Int64("approx_start_ms", r.ApproxStartMs),
+				slog.String("error", r.Err.Error()))
+			return
+		}
+		logSubtitleDamage(ctx, filePath, r)
+	}
 }
 
 // logSubtitleDamage names a damaged region a subtitle read passed over (the
@@ -105,7 +124,7 @@ func subtitleReadOptions(ctx context.Context, filePath string) []matroska.Option
 // decode.
 func logSubtitleDamage(ctx context.Context, filePath string, r extmkv.DamagedRange) {
 	if r.Err != nil {
-		slog.WarnContext(ctx, "subtitles: a picture of the source did not decode and is left out",
+		slog.WarnContext(ctx, "subtitles: a picture of the source did not decode and is left out, further ones of this read are logged at DEBUG",
 			slog.String("path", filePath),
 			slog.Int64("approx_start_ms", r.ApproxStartMs),
 			slog.String("error", r.Err.Error()))
