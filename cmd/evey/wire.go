@@ -703,6 +703,12 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	playbackActivity := apptranscoding.NewPlaybackActivity(apptranscoding.PlaybackActivityTTL)
 	hlsVODRemover := apptranscoding.NewProducerSelector(hlsVODSoftware, hlsVODOrch).
 		WithPlaybackActivity(playbackActivity)
+	// What background analysis yields on: an encode, or a viewer on a disk that
+	// is actually saturated (see backgroundYield). Serving-side gates (cache
+	// eviction, calibration, load test, repair jobs) keep the live count.
+	diskLoad := sysinfo.NewDiskPressure(5*time.Second, 30*time.Second)
+	diskLoad.Start(ctx)
+	bgYield := backgroundYield{counts: hlsVODRemover, disk: diskLoad}
 
 	// The one sweep of the transcode cache: segments, remuxes and compat
 	// downloads under the admin's budget (10 GB by default, an absolute
@@ -765,10 +771,10 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		}
 		return playing, nil
 	})
-	// Trickplay generation throttles while any stream is live - feed it the
-	// fan-out selector so SOFTWARE streams also hold it off, not just HW ones (a
-	// weak NAS must not burn CPU on trickplay during an SW transcode).
-	libCmdSvc.SetTrickplayActiveStreamChecker(hlsVODRemover)
+	// Trickplay generation throttles while an encode runs (SOFTWARE streams
+	// included: a weak NAS must not burn CPU on trickplay during an SW
+	// transcode) or a viewer's disk is saturated.
+	libCmdSvc.SetTrickplayActiveStreamChecker(bgYield)
 
 	// Audio rendition orchestrator: shares the segment cache with the
 	// video pipeline but addresses sessions by AudioFingerprint (its own
@@ -867,12 +873,12 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// EnsureCalibrated below is unaffected (it bypasses Recalibrate; no streams at boot).
 	calibrationSvc.SetActiveStreamChecker(hlsVODRemover.ActivePlaybackCount)
 	// Yield ALL background analysis ffmpeg (intro detection, complexity sampling,
-	// chromaprint) to real work: each SIGSTOPs itself while a playback/transcode
-	// session is live OR a recalibration is running, and resumes when the box is
-	// idle - CPU/memory-bandwidth/I/O go to what matters, the decode keeps its
-	// progress (no re-run).
+	// chromaprint) to real work: each SIGSTOPs itself while an encode runs, a
+	// viewer's disk is saturated (bgYield) OR a recalibration is running, and
+	// resumes after - CPU/I/O go to what matters, the decode keeps its progress
+	// (no re-run).
 	isBusy := func() bool {
-		return hlsVODRemover.ActivePlaybackCount() > 0 || calibrationSvc.IsBenchmarking()
+		return bgYield.ActivePlaybackCount() > 0 || calibrationSvc.IsBenchmarking()
 	}
 	if infra.introDetector != nil {
 		infra.introDetector.WithBusyChecker(isBusy)
@@ -1003,7 +1009,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		}
 	}()
 
-	capsOverrideSvc, keyframeOnDemand, kfProber, bgStoppers := startTranscodingWorkers(ctx, db, infra, libCmdSvc, libQuerySvc, complexityRepo, complexityClassifier, hlsVODRemover)
+	capsOverrideSvc, keyframeOnDemand, kfProber, bgStoppers := startTranscodingWorkers(ctx, db, infra, libCmdSvc, libQuerySvc, complexityRepo, complexityClassifier, hlsVODRemover, bgYield.ActivePlaybackCount)
 
 	// Built-in load test: synthetic viewers against this server's OWN stack,
 	// through the loopback (real routing, auth, middleware - not a shortcut).
@@ -1068,7 +1074,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			kfProber,
 			kfOpts,
 			slog.Default(),
-		).WithActivePlayback(hlsVODRemover.ActivePlaybackCount).
+		).WithActivePlayback(bgYield.ActivePlaybackCount).
 			// Same paced pass as the keyframe walk: classify CFR/VFR via
 			// mkvgo ops.Analyze and persist it, so the decision engine can
 			// gate the copy rung off VFR sources (HLS copy segments drift
@@ -1103,7 +1109,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			domaintranscoding.CostModelV2,
 			apptranscoding.ProbeWorkerOpts{},
 			slog.Default(),
-		).WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+		).WithActivePlayback(bgYield.ActivePlaybackCount)
 		probeWorker.Start(ctx)
 		bgStoppers = append(bgStoppers, probeWorker.Stop)
 		slog.Default().Info("title probe worker enabled (default-on; opt out with server_config transcoding.title_probe=off)")
@@ -1152,7 +1158,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		cfg.Transcoding.TrickplayCacheDir,
 	)
 	introDetectionSvc.WithShutdownCtx(ctx)
-	introDetectionSvc.WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+	introDetectionSvc.WithActivePlayback(bgYield.ActivePlaybackCount)
 	introDetectionSvc.WithBusyChecker(isBusy)
 	phashFPStore := filesystem.NewPhashFingerprintStore(fingerprintRoot)
 	audioFPStore := filesystem.NewAudioFingerprintStore(fingerprintRoot)
