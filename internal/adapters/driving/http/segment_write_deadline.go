@@ -44,17 +44,27 @@ func (s *slidingDeadlineWriter) ReadFrom(src io.Reader) (int64, error) {
 	if !ok {
 		return io.Copy(struct{ io.Writer }{s}, src)
 	}
+	return chunkedReadFrom(rf, src, segmentWriteChunk, func() {
+		_ = s.rc.SetWriteDeadline(time.Now().Add(segmentWriteIdleTimeout)) //nolint:errcheck // ErrNotSupported serves unbounded
+	})
+}
+
+// chunkedReadFrom copies src through rf in chunks of at most chunk bytes,
+// calling before ahead of each one, so a long sendfile still gives the caller
+// a hook between chunks. Each chunk wraps the file directly (one LimitedReader
+// deep): sendfile only recognises that shape.
+func chunkedReadFrom(rf io.ReaderFrom, src io.Reader, chunk int64, before func()) (int64, error) {
 	base, remain := src, int64(-1)
 	if lr, ok := src.(*io.LimitedReader); ok {
 		base, remain = lr.R, lr.N
 	}
 	var total int64
 	for remain != 0 {
-		step := int64(segmentWriteChunk)
+		step := chunk
 		if remain > 0 {
 			step = min(step, remain)
 		}
-		_ = s.rc.SetWriteDeadline(time.Now().Add(segmentWriteIdleTimeout)) //nolint:errcheck // ErrNotSupported serves unbounded
+		before()
 		n, err := rf.ReadFrom(&io.LimitedReader{R: base, N: step})
 		total += n
 		if remain > 0 {
