@@ -132,15 +132,19 @@ func extractExternalBitmapBlob(ctx context.Context, path, subPath string) ([]byt
 	}
 	var b bitmapBlobBuilder
 	var tally bitmapSkipTally
+	// Paced while a stream is being served, as an embedded track is (see
+	// subtitle_read_pacer.go): a .sup of a 4K disc runs to tens of megabytes
+	// read off the same disk as the film.
+	paced := readOptions(ctx, subtitleReadPacer)[0].FS.Open
 	opts := tally.wrap([]matroska.Options{{
-		OnSkip: func(r extmkv.DamagedRange) { logSubtitleDamage(ctx, path, r) },
+		OnSkip: subtitleDamageLogger(ctx, path),
 		// mkvgo looks for the .sub under the case of the .idx; vobSubPairSub
 		// already found it whatever its case.
 		FS: &extmkv.FS{Open: func(p string) (extmkv.ReadSeekCloser, error) {
 			if subPath != "" && strings.EqualFold(filepath.Ext(p), ".sub") {
 				p = subPath
 			}
-			return os.Open(p) //nolint:gosec // resolved under the video's directory by safeJoin
+			return paced(p)
 		}},
 	}})
 	if err := matroska.ForEachSubtitleBitmapFile(ctx, path, 0, tally.count(b.add), opts...); err != nil {

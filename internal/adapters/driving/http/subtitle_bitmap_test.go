@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gravity-zero/mkvgo/matroska"
@@ -491,5 +492,24 @@ func TestExtractExternalBitmapBlob_SubInAnotherCase(t *testing.T) {
 	}
 	if len(h.Cues) != 43 {
 		t.Fatalf("%d cues, want 43", len(h.Cues))
+	}
+}
+
+// A picture subtitle sidecar is read off the same disk as the film: while a
+// stream is being served its reads go through the pacer, as an embedded
+// track's do.
+func TestExtractExternalBitmapBlob_ReadsAreRoutedThroughThePacer(t *testing.T) {
+	sup := mkvgoFixture(t, "pgs_sub.sup")
+	var asked atomic.Int32
+	prev := subtitleReadPacer
+	subtitleReadPacer = newMediaReadPacer(func() bool { asked.Add(1); return false }, 1<<20)
+	subtitleReadPacer.sampleInterval = 0
+	t.Cleanup(func() { subtitleReadPacer = prev })
+
+	if _, err := extractExternalBitmapBlob(context.Background(), sup, ""); err != nil {
+		t.Fatal(err)
+	}
+	if asked.Load() == 0 {
+		t.Fatal("the sidecar was read without asking the pacer whether a stream is playing")
 	}
 }
