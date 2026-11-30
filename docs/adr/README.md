@@ -52,6 +52,7 @@ to.
 | [0029](0029-transcoding-routes-are-measured-not-assumed.md) | Transcoding routes are measured, not assumed (route-priced admission, per-route backend, proof-gated fallback, stream cap) | Accepted |
 | [0030](0030-one-plan-one-decision.md) | One plan, one decision (route resolved once and carried by the plan; fingerprint, class, cost key, producer and builder are projections) | Accepted, implemented |
 | [0031](0031-demo-mode-is-a-boot-flag-on-the-production-binary.md) | The demo is the production binary behind one boot flag (EVEY_DEMO, deny-by-default policy, guarded list) | Accepted |
+| [0032](0032-streaming-routes-are-public-api.md) | The streaming routes are public API (hand-written spec held to the code by a test, ADR-0004's deprecation policy) | Accepted |
 
 ## Retired
 

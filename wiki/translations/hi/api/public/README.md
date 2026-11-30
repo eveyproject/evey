@@ -1,5 +1,5 @@
 ---
-source_sha: d5c0534aa9aa7e7c333f76023148a199fc8b6bf2f16cee4f6c80face79daf6b2
+source_sha: 56461d170909cabfa44004cb490aead1125f78f6b4b889b0f38a9e7f86b8291b
 reviewed: true
 ---
 # सार्वजनिक API
@@ -25,6 +25,7 @@ reviewed: true
 | [music.swagger.json](music.swagger.json) | संगीत लाइब्रेरी (कलाकार, एल्बम, ट्रैक) |
 | [photo.swagger.json](photo.swagger.json) | फ़ोटो लाइब्रेरी (एल्बम, फ़ोटो) |
 | [media_request.swagger.json](media_request.swagger.json) | मीडिया अनुरोध: खोज, भेजना, नीति; एडमिन के जवाब और अनुरोध की पहुँच |
+| [streaming.swagger.json](streaming.swagger.json) | वे route जिन्हें player सीधे लोड करता है: प्लेबैक का फ़ैसला, स्ट्रीम token, फ़ाइल, HLS और DASH, सबटाइटल, trickplay, चित्र, इंट्रो के हिस्से, बच्चों की प्रोफ़ाइल की जाँच। हाथ से लिखी गई; पूरा क्रम [प्लेबैक क्लाइंट लिखना](../playback-client.md) में |
 
 ## पहचान
 
@@ -33,7 +34,10 @@ endpoint `Authorization: Bearer <token>` लेते हैं: साइन-�
 बिना खुले हैं: साइन-इन करना और सेशन नया करना, न्योते से खाता बनाना, Quick Connect,
 पासवर्ड रीसेट, सेटअप विज़ार्ड और उसकी स्थिति, और सार्वजनिक डाउनलोड लिंक।
 
+प्लेबैक route स्ट्रीम token भी स्वीकार करते हैं, header में या `?token=` के रूप में।
+
 <!-- sources
 auth: internal/adapters/driving/grpcapi/interceptors/auth.go ; public methods: internal/adapters/driving/grpcapi/interceptors/rbac.go - PublicMethods
 public projection: proto/evey/v1/library.proto - GetPublicMediaItem, ListPublicMediaItems
+streaming: internal/contractguard/streaming_spec_test.go ; internal/adapters/driving/http/server.go - RegisterRoutes
 -->

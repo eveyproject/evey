@@ -1,5 +1,5 @@
 ---
-source_sha: d5c0534aa9aa7e7c333f76023148a199fc8b6bf2f16cee4f6c80face79daf6b2
+source_sha: 56461d170909cabfa44004cb490aead1125f78f6b4b889b0f38a9e7f86b8291b
 reviewed: true
 ---
 # 公开 API
@@ -24,13 +24,17 @@ reviewed: true
 | [music.swagger.json](music.swagger.json) | 音乐库（艺术家、专辑、曲目） |
 | [photo.swagger.json](photo.swagger.json) | 照片库（相册、照片） |
 | [media_request.swagger.json](media_request.swagger.json) | 媒体请求：搜索、提交、规则；管理员的答复，以及请求功能的使用权限 |
+| [streaming.swagger.json](streaming.swagger.json) | 播放器直接加载的路由：播放决策、流令牌、文件、HLS 和 DASH、字幕、进度条缩略图、图片、片头片段、儿童档案的检查。手写；完整流程见[编写播放客户端](../playback-client.md) |
 
 ## 身份验证
 
 这些端点接受 `Authorization: Bearer <token>`：登录得到的会话令牌，或者在其权限范围内的 API 密钥（[服务器 API](../README.md#authentication)）。
 不带凭据也能访问的有：登录和续期会话、凭邀请注册、快速连接、重置密码、设置向导及其状态，以及公开下载链接。
 
+播放路由还接受流令牌，可放在请求头里，也可以用 `?token=`。
+
 <!-- sources
 auth: internal/adapters/driving/grpcapi/interceptors/auth.go ; public methods: internal/adapters/driving/grpcapi/interceptors/rbac.go - PublicMethods
 public projection: proto/evey/v1/library.proto - GetPublicMediaItem, ListPublicMediaItems
+streaming: internal/contractguard/streaming_spec_test.go ; internal/adapters/driving/http/server.go - RegisterRoutes
 -->
