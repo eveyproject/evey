@@ -6,12 +6,17 @@ import (
 	"fmt"
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
 	"github.com/eveyproject/evey/internal/domain/user"
 )
 
 func TestIsClientCanceled(t *testing.T) {
 	t.Parallel()
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
 	cases := []struct {
 		name string
 		err  error
@@ -27,10 +32,34 @@ func TestIsClientCanceled(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := isClientCanceled(tc.err); got != tc.want {
-				t.Errorf("isClientCanceled(%v) = %v, want %v", tc.err, got, tc.want)
+			if got := isClientCanceled(gone, tc.err); got != tc.want {
+				t.Errorf("caller gone: isClientCanceled(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+			// The same error on a request that is still alive came from a
+			// deadline the server set on its own work: a fault, not a caller.
+			if got := isClientCanceled(context.Background(), tc.err); got {
+				t.Errorf("caller alive: isClientCanceled(%v) = true, want false", tc.err)
 			}
 		})
+	}
+}
+
+// A server-side timeout (the postgres adapter's per-query deadline) surfaces
+// as DeadlineExceeded while the request context is still live. It must be
+// answered and logged as an internal error, not passed off as the client
+// giving up.
+func TestInternalError_ServerTimeoutWithLiveRequestIsAnError(t *testing.T) {
+	t.Parallel()
+	err := internalError(context.Background(), "op", fmt.Errorf("query: %w", context.DeadlineExceeded))
+	if got := status.Code(err); got != codes.Internal {
+		t.Fatalf("live request, server timeout: code = %v, want Internal", got)
+	}
+
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	err = internalError(gone, "op", fmt.Errorf("query: %w", context.Canceled))
+	if got := status.Code(err); got != codes.Canceled {
+		t.Fatalf("caller gone: code = %v, want Canceled", got)
 	}
 }
 

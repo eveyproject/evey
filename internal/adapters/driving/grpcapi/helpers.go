@@ -133,7 +133,7 @@ func clampPagination(pageSize, page int32, defaultLimit int) (int, int) {
 // the interceptor's one-line summary and nothing else - every ERROR raised
 // during that request was unreachable from the id that identified it.
 func internalError(ctx context.Context, op string, err error, attrs ...any) error {
-	if isClientCanceled(err) {
+	if isClientCanceled(ctx, err) {
 		// The client disconnected mid-request, which cancels the context; the DB
 		// driver then surfaces context.Canceled or pg's 57014 "canceling statement
 		// due to user request". That is the caller giving up, not a server fault -
@@ -212,7 +212,15 @@ func errUserAccessNotConfigured(ctx context.Context, op string) error {
 // isClientCanceled reports whether err is the result of the caller going away
 // (a canceled context or its DB-driver projection) rather than a genuine
 // server-side failure.
-func isClientCanceled(err error) bool {
+//
+// The error alone cannot tell: a timeout the server set on its own work (the
+// postgres adapter's per-query deadline, a statement_timeout) fails with the
+// same DeadlineExceeded or 57014 while the request is still alive. Only a
+// request context that is itself done says the caller went away.
+func isClientCanceled(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() == nil {
+		return false
+	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
