@@ -35,6 +35,7 @@ vi.mock("lucide-react", () => {
     Users: Icon,
     Puzzle: Icon,
     Webhook: Icon,
+    Workflow: Icon,
     BarChart3: Icon,
     TrendingUp: Icon,
     FileText: Icon,

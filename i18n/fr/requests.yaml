@@ -20,6 +20,7 @@ statusPending: En attente
 statusApproved: Acceptée
 statusRejected: Refusée
 statusLater: Plus tard
+statusAvailable: "Disponible"
 adminNote: "Note : {{note}}"
 disabledTitle: Les demandes sont désactivées
 disabledDesc: "L'administrateur a désactivé les demandes de média pour votre compte."

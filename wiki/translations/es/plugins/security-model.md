@@ -1,5 +1,5 @@
 ---
-source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
+source_sha: 21388b14dc2c159cfcb1af3f11c5b0d9cd95e234ee792eb3e5227158614f5b03
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -187,8 +187,13 @@ Lo que el servidor impone en cada petición:
   dirección libre de esas redes con el nombre escrito seguido de ese mismo
   nombre de red se toma por un contenedor. Las
   direcciones de loopback, de enlace local, no especificadas y de
-  multidifusión, y las propias direcciones del servidor, se rechazan en todos
-  los casos.
+  multidifusión, las propias direcciones del servidor, las direcciones de red
+  y de difusión de las redes del propio servidor, y los servicios de
+  metadatos de las nubes (`100.100.100.200`, `fd00:ec2::254`, los nombres
+  `metadata.google.internal`, `metadata` e `instance-data`) se rechazan en
+  todos los casos: en la comprobación, en la autorización y en cada conexión,
+  incluida una dirección confirmada antes. Las automatizaciones rechazan la
+  misma lista.
 - En HTTPS, el certificado del servidor tiene que llevar la clave pública
   cuya huella SHA-256 confirmó el administrador. No se comprueban ni su
   cadena ni su nombre: un servidor de una red doméstica tiene un certificado

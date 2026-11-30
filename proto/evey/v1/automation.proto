@@ -1,0 +1,222 @@
+syntax = "proto3";
+
+package evey.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/eveyproject/evey/gen/evey/v1;eveyv1";
+
+// AutomationService: when an Evey event happens, the server sends a request
+// to one of the administrator's tools, on the internet or on the local
+// network. Admin only.
+service AutomationService {
+  rpc ListAutomationTriggers(ListAutomationTriggersRequest) returns (ListAutomationTriggersResponse) {
+    option (google.api.http) = {get: "/api/v1/admin/automations/triggers"};
+  }
+
+  rpc ListAutomations(ListAutomationsRequest) returns (ListAutomationsResponse) {
+    option (google.api.http) = {get: "/api/v1/admin/automations"};
+  }
+
+  // ProbeAutomationTarget resolves the address the administrator typed and
+  // connects, so the address (and on the local network the certificate key)
+  // can be confirmed at the save. Nothing is stored.
+  rpc ProbeAutomationTarget(ProbeAutomationTargetRequest) returns (AutomationTargetProbe) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/automations/probe"
+      body: "*"
+    };
+  }
+
+  // SaveAutomation creates (id empty) or changes an automation.
+  rpc SaveAutomation(SaveAutomationRequest) returns (Automation) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/automations"
+      body: "*"
+    };
+  }
+
+  rpc SetAutomationEnabled(SetAutomationEnabledRequest) returns (Automation) {
+    option (google.api.http) = {
+      put: "/api/v1/admin/automations/{id}/enabled"
+      body: "*"
+    };
+  }
+
+  rpc DeleteAutomation(DeleteAutomationRequest) returns (DeleteAutomationResponse) {
+    option (google.api.http) = {delete: "/api/v1/admin/automations/{id}"};
+  }
+
+  // TestAutomation sends a synthetic event and returns the HTTP status code,
+  // never the response body.
+  rpc TestAutomation(TestAutomationRequest) returns (TestAutomationResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/automations/{id}/test"
+      body: "*"
+    };
+  }
+
+  rpc ListAutomationDeliveries(ListAutomationDeliveriesRequest) returns (ListAutomationDeliveriesResponse) {
+    option (google.api.http) = {get: "/api/v1/admin/automations/{automation_id}/deliveries"};
+  }
+
+  // ResendAutomationDelivery sends again, once and with the same delivery
+  // id, a send that failed or ended uncertain. Nothing is ever resent
+  // automatically once it may have reached the tool.
+  rpc ResendAutomationDelivery(ResendAutomationDeliveryRequest) returns (ResendAutomationDeliveryResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/automations/{automation_id}/deliveries/{delivery_id}/resend"
+      body: "*"
+    };
+  }
+}
+
+message ListAutomationTriggersRequest {}
+
+message ListAutomationTriggersResponse {
+  repeated string triggers = 1;
+  // request_variables are filled in by the media request triggers only.
+  repeated string request_variables = 2;
+  repeated string common_variables = 3;
+}
+
+message ListAutomationsRequest {}
+
+message ListAutomationsResponse {
+  repeated Automation automations = 1;
+}
+
+// Automation is one trigger, one optional filter and one action, without its key.
+message Automation {
+  string id = 1;
+  string name = 2;
+  bool enabled = 3;
+  string trigger = 4;
+  string filter_media_type = 5;   // "", movie, tv, music
+  string filter_library_id = 6;
+  string filter_user_id = 7;
+  string action = 8;              // webhook | http
+  string method = 9;
+  string url = 10;                // scheme://host:port/path, variables kept
+  string network = 11;            // public | lan
+  string pinned_ip = 12;
+  bool dynamic_resolution = 13;
+  string cert_sha256 = 14;
+  // headers: names and values as stored (no key: the key travels in inject_*).
+  map<string, string> headers = 15;
+  string body_template = 16;
+  string inject_mode = 17;        // none | header | query
+  string inject_name = 18;
+  string inject_value_template = 19;
+  bool has_secret = 20;
+  bool secret_needs_reentry = 21;
+  // plain_http_lan: the data and the key cross the local network unencrypted.
+  bool plain_http_lan = 22;
+  google.protobuf.Timestamp created_at = 23;
+  google.protobuf.Timestamp updated_at = 24;
+  // The last send, when there is one.
+  int32 last_status_code = 25;
+  string last_error = 26;
+  google.protobuf.Timestamp last_sent_at = 27;
+  string last_outcome = 28;
+}
+
+message ProbeAutomationTargetRequest {
+  string url = 1;
+}
+
+message AutomationTargetProbe {
+  string scheme = 1;
+  string host = 2;
+  int32 port = 3;
+  string network = 4;
+  string resolved_ip = 5;
+  bool dynamic_resolution = 6;
+  bool plain_http = 7;
+  bool reachable = 8;
+  string cert_sha256 = 9;
+  string cert_subject = 10;
+  google.protobuf.Timestamp cert_not_after = 11;
+  string error = 12;
+}
+
+message SaveAutomationRequest {
+  string id = 1;
+  string name = 2;
+  bool enabled = 3;
+  string trigger = 4;
+  string filter_media_type = 5;
+  string filter_library_id = 6;
+  string filter_user_id = 7;
+  string action = 8;
+  string method = 9;
+  string url = 10;
+  map<string, string> headers = 11;
+  string body_template = 12;
+  string inject_mode = 13;
+  string inject_name = 14;
+  string inject_value_template = 15;
+  // secret: the HMAC secret of a webhook action, the key of a request
+  // action. Empty keeps the stored one when the destination is unchanged.
+  string secret = 16;
+  // What the administrator saw in the probe and confirmed.
+  string confirmed_ip = 17;
+  string confirmed_cert_sha256 = 18;
+}
+
+message SetAutomationEnabledRequest {
+  string id = 1;
+  bool enabled = 2;
+}
+
+message DeleteAutomationRequest {
+  string id = 1;
+}
+
+message DeleteAutomationResponse {}
+
+message TestAutomationRequest {
+  string id = 1;
+}
+
+message TestAutomationResponse {
+  int32 status_code = 1;
+  // error says why no 2xx came back: a refusal, a timeout, "HTTP 401". Never
+  // the response body.
+  string error = 2;
+  int64 duration_ms = 3;
+}
+
+message AutomationDelivery {
+  string id = 1;
+  string automation_id = 2;
+  string event = 3;
+  string request_id = 4;
+  bool test = 5;
+  int32 status_code = 6;
+  string error = 7;
+  google.protobuf.Timestamp sent_at = 8;
+  // outcome: "delivered", "failed", or "uncertain" (the request may have
+  // reached the tool but no answer came back).
+  string outcome = 9;
+  int32 attempts = 10;
+  // resendable: held for a manual resend.
+  bool resendable = 11;
+}
+
+message ResendAutomationDeliveryRequest {
+  string automation_id = 1;
+  string delivery_id = 2;
+}
+
+message ResendAutomationDeliveryResponse {}
+
+message ListAutomationDeliveriesRequest {
+  string automation_id = 1;
+  int32 limit = 2;
+}
+
+message ListAutomationDeliveriesResponse {
+  repeated AutomationDelivery deliveries = 1;
+}

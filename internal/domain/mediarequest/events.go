@@ -34,7 +34,22 @@ type RequestAnswered struct {
 // EventName implements shared.Event.
 func (RequestAnswered) EventName() string { return "media.request.answered" }
 
+// RequestAvailable: the requested title arrived in the library, matched by
+// its provider id at a scan.
+type RequestAvailable struct {
+	RequestID   string
+	ProfileID   shared.ProfileID
+	UserID      string
+	MediaType   MediaType
+	Title       string
+	MediaItemID string
+	OccurredAt  time.Time
+}
+
+func (RequestAvailable) EventName() string { return "media.request.available" }
+
 var (
+	_ shared.Event = RequestAvailable{}
 	_ shared.Event = RequestCreated{}
 	_ shared.Event = RequestAnswered{}
 )

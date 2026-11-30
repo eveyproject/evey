@@ -562,16 +562,57 @@ func TestLan_RevokeOnPermissionChange(t *testing.T) {
 	}
 }
 
-func TestReverseName(t *testing.T) {
-	for in, want := range map[string]string{
-		"172.17.0.7": "7.0.17.172.in-addr.arpa.",
-		"fd00::1a":   "a.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.d.f.ip6.arpa.",
-	} {
-		if got, err := reverseName(in); err != nil || got != want {
-			t.Fatalf("%s: %q %v", in, got, err)
-		}
+// The plugins refuse what the automations refuse: the network and broadcast
+// address of the server's own networks and the cloud metadata services, at
+// the save and at the probe, before anything is dialed.
+func TestLan_RefusesTheAutomationsRefusals(t *testing.T) {
+	f := newLanFixture(t)
+	f.answers["network.lan"] = []net.IP{net.ParseIP("172.17.0.0")}
+	f.answers["broadcast.lan"] = []net.IP{net.ParseIP("172.17.255.255")}
+	f.answers["alibaba.lan"] = []net.IP{net.ParseIP("100.100.100.200")}
+	f.answers["ec2v6.lan"] = []net.IP{net.ParseIP("fd00:ec2::254")}
+	for _, host := range []string{"metadata.google.internal", "metadata", "instance-data"} {
+		f.answers[host] = []net.IP{net.ParseIP("192.168.1.30")}
 	}
-	if _, err := reverseName("jellyfin"); err == nil {
-		t.Fatal("a name was accepted")
+	cases := map[string]string{
+		"network address":   "http://network.lan:8096",
+		"broadcast address": "http://broadcast.lan:8096",
+		"network literal":   "http://172.17.0.0:8096",
+		"metadata IPv4":     "http://alibaba.lan",
+		"metadata literal":  "http://100.100.100.200",
+		"metadata IPv6":     "http://ec2v6.lan",
+		"metadata IPv6 lit": "http://[fd00:ec2::254]",
+		"GCE name":          "http://metadata.google.internal",
+		"short name":        "http://metadata:8096",
+		"instance-data":     "http://instance-data",
+	}
+	for name, raw := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := f.set(LanSetInput{PluginID: "plg-1", URL: raw, ConfirmedIP: "192.168.1.30"}); !errors.Is(err, ErrLanAddressRefused) {
+				t.Fatalf("save: got %v, want ErrLanAddressRefused", err)
+			}
+			if _, err := f.svc.Probe(context.Background(), "plg-1", raw); !errors.Is(err, ErrLanAddressRefused) {
+				t.Fatalf("probe: got %v, want ErrLanAddressRefused", err)
+			}
+		})
+	}
+	if len(f.repo.rows) != 0 || f.probed != 0 {
+		t.Fatalf("a refused destination was stored (%d) or probed (%d)", len(f.repo.rows), f.probed)
+	}
+	// The same server's hosts stay granted.
+	if _, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://media.lan:8096", ConfirmedIP: "192.168.1.20"}); err != nil {
+		t.Fatalf("a host address was refused: %v", err)
+	}
+}
+
+// The probe dials through the refusals too: an address handed to it that the
+// save would refuse is never connected to.
+func TestLan_NetworkProbeRefusesBeforeDialing(t *testing.T) {
+	f := newLanFixture(t)
+	for _, ip := range []string{"100.100.100.200", "fd00:ec2::254", "172.17.0.0", "172.17.255.255"} {
+		_, err := f.svc.networkProbe(context.Background(), LanProbeTarget{Scheme: "http", Host: ip, IP: net.ParseIP(ip), Port: 8096})
+		if !errors.Is(err, ssrf.ErrLanRefused) {
+			t.Errorf("%s: got %v, want ssrf.ErrLanRefused", ip, err)
+		}
 	}
 }

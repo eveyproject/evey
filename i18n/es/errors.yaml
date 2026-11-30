@@ -295,3 +295,26 @@ webhook:
 
 secrets:
   key_unavailable: "La clave maestra de los secretos no se puede leer, no se pueden guardar secretos. Repare keys/secrets.key en la carpeta de datos y reinicie."
+
+automation:
+  not_found: "Automatización no encontrada"
+  not_resendable: "Este envío no se puede volver a enviar: se entregó, sigue en espera o es demasiado antiguo"
+  invalid_name: "Da a la automatización un nombre de 80 caracteres como máximo"
+  invalid_trigger: "Disparador desconocido"
+  invalid_filter: "Filtro no válido"
+  invalid_action: "Elige una petición HTTP o un webhook de Evey"
+  invalid_method: "El método debe ser GET, POST, PUT, PATCH o DELETE"
+  invalid_header: "Una cabecera no es válida: un nombre de letras, cifras y guiones, un valor imprimible, y ni Host, ni Content-Length, ni las cabeceras de dirección del cliente (X-Forwarded-*, X-Real-IP, Forwarded...), ni X-Evey-*"
+  invalid_body: "El cuerpo es demasiado largo o no es texto válido"
+  unknown_variable: "La plantilla nombra una variable que ningún evento rellena"
+  invalid_inject: "Envío de clave no válido: un nombre de cabecera o de parámetro, no una cabecera reservada"
+  invalid_template: "El valor de la clave debe contener {key} una sola vez, en caracteres imprimibles"
+  secret_required: "Se necesita una clave: el secreto de firma de un webhook o la clave que envía la petición"
+  secret_invalid: "Clave no válida"
+  too_many: "Demasiadas automatizaciones"
+  invalid_url: "Escribe la URL como http(s)://host[:puerto]/ruta, variables solo en la ruta o en la query, sin credenciales ni fragmento"
+  address_refused: "No se puede llegar a esta dirección: loopback, link-local, servicios de metadatos y las direcciones del propio servidor quedan fuera de alcance"
+  resolve_failed: "Este nombre no resuelve a ninguna dirección"
+  ip_changed: "La dirección cambió desde la comprobación: compruébala de nuevo y confirma la nueva dirección"
+  cert_changed: "El certificado del servidor cambió desde la comprobación: compruébalo de nuevo"
+  unreachable: "No se pudo contactar con el servidor"

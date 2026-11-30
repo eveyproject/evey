@@ -295,3 +295,26 @@ webhook:
 
 secrets:
   key_unavailable: "La clé maîtresse des secrets est illisible, les secrets ne peuvent pas être enregistrés. Réparez keys/secrets.key dans le dossier de données et redémarrez."
+
+automation:
+  not_found: "Automatisation introuvable"
+  not_resendable: "Cet envoi ne peut pas être renvoyé : il a été livré, il est encore en attente, ou il est trop ancien"
+  invalid_name: "Donnez à l'automatisation un nom de 80 caractères au plus"
+  invalid_trigger: "Déclencheur inconnu"
+  invalid_filter: "Filtre invalide"
+  invalid_action: "Choisissez une requête HTTP ou un webhook Evey"
+  invalid_method: "La méthode doit être GET, POST, PUT, PATCH ou DELETE"
+  invalid_header: "Un en-tête est invalide : un nom de lettres, chiffres et tirets, une valeur imprimable, et ni Host, ni Content-Length, ni les en-têtes d'adresse du client (X-Forwarded-*, X-Real-IP, Forwarded...), ni X-Evey-*"
+  invalid_body: "Le corps est trop long ou n'est pas du texte valide"
+  unknown_variable: "Le modèle cite une variable qu'aucun événement ne remplit"
+  invalid_inject: "Injection de clé invalide : un nom d'en-tête ou de paramètre, pas un en-tête réservé"
+  invalid_template: "La valeur de la clé doit contenir {key} une seule fois, en caractères imprimables"
+  secret_required: "Une clé est requise : le secret de signature d'un webhook, ou la clé que la requête envoie"
+  secret_invalid: "Clé invalide"
+  too_many: "Trop d'automatisations"
+  invalid_url: "Saisissez l'URL sous la forme http(s)://hôte[:port]/chemin, variables dans le chemin ou les paramètres seulement, sans identifiants ni fragment"
+  address_refused: "Cette adresse ne peut pas être jointe : le loopback, le link-local, les services de métadonnées et les adresses du serveur lui-même restent hors d'atteinte"
+  resolve_failed: "Ce nom ne correspond à aucune adresse"
+  ip_changed: "L'adresse a changé depuis la vérification : vérifiez-la de nouveau et confirmez la nouvelle adresse"
+  cert_changed: "Le certificat du serveur a changé depuis la vérification : vérifiez de nouveau"
+  unreachable: "Le serveur n'a pas pu être joint"

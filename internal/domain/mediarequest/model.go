@@ -40,16 +40,23 @@ const (
 	StatusRejected Status = "rejected"
 	// StatusLater means the operator deferred it (a soft "not now").
 	StatusLater Status = "later"
+	// StatusAvailable: the title arrived in the library (matched by provider
+	// id at a scan), whatever the request's answer was.
+	StatusAvailable Status = "available"
 )
 
 // IsValid reports whether the status is a known moderation state.
 func (s Status) IsValid() bool {
 	switch s {
-	case StatusPending, StatusApproved, StatusRejected, StatusLater:
+	case StatusPending, StatusApproved, StatusRejected, StatusLater, StatusAvailable:
 		return true
 	}
 	return false
 }
+
+// OpenStatuses are the states a request waits in: an arrival in the library
+// makes any of them available.
+var OpenStatuses = []Status{StatusPending, StatusApproved, StatusLater}
 
 // IsAnswer reports whether the status is an operator decision (i.e. not the
 // initial pending state). Answering a request transitions it to one of these.
@@ -104,6 +111,26 @@ type Request struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	AnsweredAt *time.Time
+
+	// The automation the request was last sent to and its answer: an HTTP
+	// status, or why nothing came back.
+	AutomationID         string
+	AutomationName       string
+	AutomationStatusCode int
+	AutomationError      string
+	AutomationSentAt     *time.Time
+	// AvailableAt and MediaItemID: when and as what the title arrived.
+	AvailableAt *time.Time
+	MediaItemID string
+}
+
+// Outcome is what an automation's send did for a request.
+type Outcome struct {
+	AutomationID   string
+	AutomationName string
+	StatusCode     int
+	Error          string
+	SentAt         time.Time
 }
 
 // Validate enforces the aggregate invariants.

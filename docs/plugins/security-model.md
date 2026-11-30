@@ -170,8 +170,12 @@ What the server enforces at each request:
   that answers the reverse lookup of a free address of those networks with
   the typed name and that same network name is taken for a container.
   Loopback, link-local,
-  unspecified and multicast addresses, and the server's own addresses, are
-  refused in every case.
+  unspecified and multicast addresses, the server's own addresses, the
+  network and broadcast addresses of the server's own networks, and the
+  cloud metadata services (`100.100.100.200`, `fd00:ec2::254`, the names
+  `metadata.google.internal`, `metadata` and `instance-data`) are refused in
+  every case: at the check, at the grant and at each connection, an address
+  confirmed earlier included. Automations refuse the same list.
 - Over HTTPS, the server's certificate must carry the public key whose
   SHA-256 fingerprint the administrator confirmed. Its chain and its name are
   not checked: a server of a home network has a self-signed certificate, or

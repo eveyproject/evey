@@ -82,7 +82,8 @@ type Service struct {
 	access    mediarequest.Access
 	providers []metadata.MetadataProvider // movie/tv (TMDB/OMDb/IMDb) + music (MusicBrainz)
 	events    shared.EventBus
-	library   LibraryLookup // optional
+	library   LibraryLookup         // optional
+	followUp  mediarequest.FollowUp // optional
 }
 
 // WithLibraryLookup enables the "already on the server" resolution.

@@ -1,12 +1,14 @@
-package plugin
+package landest
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -14,11 +16,33 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-// dockerReverse asks Docker's embedded DNS for the names of addr. The system
+// DockerEmbeddedDNS is the resolver Docker gives the containers of a
+// user-defined network.
+const DockerEmbeddedDNS = "127.0.0.11"
+
+// ResolvConfIsDockerEmbedded reports whether the container resolves through
+// Docker's embedded DNS, which answers the names of the other containers.
+func ResolvConfIsDockerEmbedded() bool {
+	f, err := os.Open("/etc/resolv.conf")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) >= 2 && fields[0] == "nameserver" && fields[1] == DockerEmbeddedDNS {
+			return true
+		}
+	}
+	return false
+}
+
+// DockerReverse asks Docker's embedded DNS for the names of addr. The system
 // lookup is not used: it reads /etc/hosts first, where Docker writes the
 // container's own address under its hostname, without the network.
-func dockerReverse(ctx context.Context, addr string) ([]string, error) {
-	arpa, err := reverseName(addr)
+func DockerReverse(ctx context.Context, addr string) ([]string, error) {
+	arpa, err := ReverseName(addr)
 	if err != nil {
 		return nil, err
 	}
@@ -41,14 +65,14 @@ func dockerReverse(ctx context.Context, addr string) ([]string, error) {
 		return nil, err
 	}
 	var d net.Dialer
-	conn, err := d.DialContext(ctx, "udp", net.JoinHostPort(dockerEmbeddedDNS, "53"))
+	conn, err := d.DialContext(ctx, "udp", net.JoinHostPort(DockerEmbeddedDNS, "53"))
 	if err != nil {
 		return nil, err
 	}
 	defer conn.Close()
 	deadline, ok := ctx.Deadline()
 	if !ok {
-		deadline = time.Now().Add(lanResolveTimeout)
+		deadline = time.Now().Add(LookupTimeout)
 	}
 	if err = conn.SetDeadline(deadline); err != nil {
 		return nil, err
@@ -62,7 +86,7 @@ func dockerReverse(ctx context.Context, addr string) ([]string, error) {
 		return nil, err
 	}
 	var resp dnsmessage.Message
-	if err := resp.Unpack(buf[:n]); err != nil {
+	if err = resp.Unpack(buf[:n]); err != nil {
 		return nil, err
 	}
 	if resp.ID != id || !resp.Response || resp.Truncated || resp.RCode != dnsmessage.RCodeSuccess {
@@ -77,8 +101,8 @@ func dockerReverse(ctx context.Context, addr string) ([]string, error) {
 	return out, nil
 }
 
-// reverseName is the in-addr.arpa or ip6.arpa name of addr.
-func reverseName(addr string) (string, error) {
+// ReverseName is the in-addr.arpa or ip6.arpa name of addr.
+func ReverseName(addr string) (string, error) {
 	ip := net.ParseIP(addr)
 	if ip == nil {
 		return "", fmt.Errorf("not an address: %q", addr)

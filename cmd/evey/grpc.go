@@ -202,6 +202,7 @@ func buildGRPCServer(deps *appDeps, cfg *config.Config, rootLog *slog.Logger, lo
 		FeedCmd:                deps.engagement.feedCmdSvc,
 		FeedQuery:              deps.engagement.feedQuerySvc,
 		Webhook:                deps.engagement.webhookSvc,
+		Automation:             deps.engagement.automationSvc,
 		CollectionCmd:          deps.content.collectionCmdSvc,
 		CollectionQuery:        deps.content.collectionQuerySvc,
 		Playlist:               deps.content.playlistSvc,

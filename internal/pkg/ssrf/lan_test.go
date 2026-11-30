@@ -246,3 +246,33 @@ func TestLanControl_WithinAndRefused(t *testing.T) {
 		}
 	}
 }
+
+// The network and broadcast address of the host's own networks are refused
+// at the connection, a pinned address included, when the grant asks it.
+func TestLanControl_RefuseNetworkEdges(t *testing.T) {
+	own := func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("192.168.7.10"), Mask: net.CIDRMask(24, 32)}}, nil
+	}
+	for addr, ok := range map[string]bool{
+		"192.168.7.31:80":  true,
+		"192.168.7.0:80":   false,
+		"192.168.7.255:80": false,
+		"10.1.2.3:80":      true,
+	} {
+		host, _, _ := net.SplitHostPort(addr)
+		o := LanOptions{IP: mustIP(t, host), Port: 80, InterfaceAddrs: own, RefuseNetworkEdges: true}
+		if err := o.control("tcp", addr, nil); (err == nil) != ok {
+			t.Errorf("%s: err = %v, want allowed=%v", addr, err, ok)
+		}
+		o.RefuseNetworkEdges = false
+		if err := o.control("tcp", addr, nil); err != nil {
+			t.Errorf("%s without the option: %v", addr, err)
+		}
+	}
+	o := LanOptions{IP: mustIP(t, "192.168.7.31"), Port: 80, RefuseNetworkEdges: true, InterfaceAddrs: func() ([]net.Addr, error) {
+		return nil, errors.New("boom")
+	}}
+	if err := o.control("tcp", "192.168.7.31:80", nil); !errors.Is(err, ErrLanRefused) {
+		t.Fatalf("an unreadable interface list did not fail closed: %v", err)
+	}
+}

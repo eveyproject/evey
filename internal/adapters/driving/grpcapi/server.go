@@ -12,6 +12,7 @@ import (
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	appactivity "github.com/eveyproject/evey/internal/app/activity"
+	appautomation "github.com/eveyproject/evey/internal/app/automation"
 	appbackup "github.com/eveyproject/evey/internal/app/backup"
 	appcatalog "github.com/eveyproject/evey/internal/app/catalog"
 	appcollection "github.com/eveyproject/evey/internal/app/collection"
@@ -87,6 +88,7 @@ type GRPCServerDeps struct {
 	FeedCmd         *appfeed.CommandService
 	FeedQuery       *appfeed.QueryService
 	Webhook         *appwebhook.Service
+	Automation      *appautomation.Service
 	CollectionCmd   *appcollection.CommandService
 	CollectionQuery *appcollection.QueryService
 	Playlist        *appplaylist.Service
@@ -319,6 +321,9 @@ func (s *GRPCServer) RegisterServices() {
 	eveyv1.RegisterNotificationServiceServer(s.server, &notificationHandler{cmd: d.NotifCmd, query: d.NotifQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, translator: d.Translator})
 	eveyv1.RegisterFeedServiceServer(s.server, &feedHandler{commands: d.FeedCmd, queries: d.FeedQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, userQuery: d.UserQuery, translator: d.Translator, settings: d.SettingsNotifier})
 	eveyv1.RegisterWebhookServiceServer(s.server, &webhookHandler{svc: d.Webhook, translator: d.Translator})
+	if d.Automation != nil {
+		eveyv1.RegisterAutomationServiceServer(s.server, &automationHandler{svc: d.Automation, activitySvc: d.ActivityCmd, translator: d.Translator})
+	}
 	eveyv1.RegisterCollectionServiceServer(s.server, &collectionHandler{cmd: d.CollectionCmd, query: d.CollectionQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, userQuery: d.UserQuery, translator: d.Translator})
 	eveyv1.RegisterPlaylistServiceServer(s.server, &playlistHandler{svc: d.Playlist, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator, music: playlistTracksFrom(d.Music)})
 	eveyv1.RegisterFavoriteServiceServer(s.server, &favoriteHandler{svc: d.Favorite, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery})

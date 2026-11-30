@@ -1,5 +1,5 @@
 ---
-source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
+source_sha: 21388b14dc2c159cfcb1af3f11c5b0d9cd95e234ee792eb3e5227158614f5b03
 reviewed: true
 ---
 # अनुमतियाँ और स्लॉट { #permissions-and-slots }
@@ -169,8 +169,12 @@ manifest कुछ भी बताए:
   नेटवर्क alias हो या ऐसा नाम जिसका जवाब upstream resolver देता है, बाकी नामों
   की तरह पुष्टि करके स्थिर किया जाता है। एक स्थिति खुली रहती है: Docker से
   ऊपर का कोई resolver जो इन नेटवर्क के किसी खाली पते की reverse lookup पर लिखा
-  गया नाम और वही नेटवर्क नाम लौटाए, container मान लिया जाता है। loopback, link-local, unspecified और multicast पते, और सर्वर के अपने पते, हर
-  हाल में मना हैं।
+  गया नाम और वही नेटवर्क नाम लौटाए, container मान लिया जाता है। loopback, link-local, unspecified और multicast पते, सर्वर के अपने पते, सर्वर के
+  अपने नेटवर्क के network और broadcast पते, और cloud metadata सेवाएँ
+  (`100.100.100.200`, `fd00:ec2::254`, और नाम `metadata.google.internal`,
+  `metadata` और `instance-data`) हर हाल में मना हैं: जाँच पर, अनुमति देते समय और
+  हर connection पर, पहले पुष्टि किए गए पते के लिए भी। Automations यही सूची मना
+  करते हैं।
 - HTTPS पर, सर्वर के प्रमाणपत्र में वही सार्वजनिक कुंजी होनी चाहिए जिसके SHA-256
   फ़िंगरप्रिंट की एडमिन ने पुष्टि की। उसकी chain और उसका नाम नहीं जाँचे जाते: घरेलू
   नेटवर्क के सर्वर के पास self-signed प्रमाणपत्र होता है, या किसी दूसरे नाम का

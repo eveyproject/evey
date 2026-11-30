@@ -593,6 +593,7 @@ nav:
       - Permissions and slots: plugins/security-model.md
       - Themes: themes.md
       - Webhooks and API keys: webhooks-api-keys.md
+      - Automations: administration/automations.md
       - Server API:
           - api/README.md
           - Writing a playback client: api/playback-client.md

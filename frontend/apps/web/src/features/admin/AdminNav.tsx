@@ -10,6 +10,7 @@ import {
   Users,
   Puzzle,
   Webhook,
+  Workflow,
   Key,
   BarChart3,
   TrendingUp,
@@ -81,6 +82,7 @@ const sectionsDef: NavSection[] = [
     titleKey: "admin.nav.integrations",
     links: [
       { href: "/admin/plugins", labelKey: "admin.nav.plugins", icon: Puzzle },
+      { href: "/admin/automations", labelKey: "admin.nav.automations", icon: Workflow },
       { href: "/admin/webhooks", labelKey: "admin.nav.webhooks", icon: Webhook },
       { href: "/admin/api-keys", labelKey: "admin.nav.apiKeys", icon: Key },
     ],

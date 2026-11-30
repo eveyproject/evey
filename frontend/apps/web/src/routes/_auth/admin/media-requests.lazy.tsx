@@ -34,18 +34,34 @@ export const Route = createLazyFileRoute("/_auth/admin/media-requests")({
 });
 
 type AdminTab = "queue" | "access";
-type StatusFilter = "all" | "pending" | "approved" | "rejected" | "later";
+type StatusFilter = "all" | "pending" | "approved" | "rejected" | "later" | "available";
 
 const statusVariant: Record<string, "default" | "success" | "warning" | "error"> = {
   pending: "default",
   approved: "success",
   rejected: "error",
   later: "warning",
+  available: "success",
 };
 
 function capitalize(s?: string) {
   if (!s) return "Pending";
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** Which automation the request was last sent to, and what came back. */
+function AutomationOutcome({ request }: { request: V1MediaRequestProto }) {
+  const { t } = useTranslation();
+  if (!request.automationName && !request.automationSentAt) return null;
+  const code = request.automationStatusCode ?? 0;
+  const ok = code >= 200 && code < 300 && !request.automationError;
+  return (
+    <p className="text-xs flex gap-2 items-center flex-wrap" data-testid="request-automation">
+      <span className="text-[var(--text-muted)]">{t("admin.mediaRequests.sentTo", { name: request.automationName })}</span>
+      <Badge variant={ok ? "success" : "error"}>{code ? `HTTP ${code}` : t("admin.automations.noAnswer")}</Badge>
+      {request.automationError && <span className="text-[var(--color-danger)]">{request.automationError}</span>}
+    </p>
+  );
 }
 
 function RequestRow({ request }: { request: V1MediaRequestProto }) {
@@ -102,6 +118,7 @@ function RequestRow({ request }: { request: V1MediaRequestProto }) {
             {t("admin.mediaRequests.requestedBy", { name: request.requesterName })}
           </p>
         )}
+        <AutomationOutcome request={request} />
         {isPending ? (
           <div className="flex flex-col gap-2 pt-1">
             <Textarea
@@ -141,7 +158,7 @@ function QueueTab() {
   );
   const items = data?.items ?? [];
 
-  const filters: StatusFilter[] = ["all", "pending", "approved", "rejected", "later"];
+  const filters: StatusFilter[] = ["all", "pending", "approved", "available", "rejected", "later"];
 
   return (
     <div className="flex flex-col gap-4">

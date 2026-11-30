@@ -45,6 +45,7 @@ import { Route as AuthMediaMediaIdRouteImport } from './routes/_auth/media/$medi
 import { Route as AuthLibraryLibraryIdRouteImport } from './routes/_auth/library/$libraryId'
 import { Route as AuthCollectionsCollectionIdRouteImport } from './routes/_auth/collections/$collectionId'
 import { Route as AuthAdminWebhooksRouteImport } from './routes/_auth/admin/webhooks'
+import { Route as AuthAdminAutomationsRouteImport } from './routes/_auth/admin/automations'
 import { Route as AuthAdminUsersRouteImport } from './routes/_auth/admin/users'
 import { Route as AuthAdminTranscodingRouteImport } from './routes/_auth/admin/transcoding'
 import { Route as AuthAdminTranscodeCacheRouteImport } from './routes/_auth/admin/transcode-cache'
@@ -303,6 +304,13 @@ const AuthAdminWebhooksRoute = AuthAdminWebhooksRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_auth/admin/webhooks.lazy').then((d) => d.Route),
 )
+const AuthAdminAutomationsRoute = AuthAdminAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/automations.lazy').then((d) => d.Route),
+)
 const AuthAdminUsersRoute = AuthAdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -515,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/admin/transcoding': typeof AuthAdminTranscodingRoute
   '/admin/users': typeof AuthAdminUsersRoute
   '/admin/webhooks': typeof AuthAdminWebhooksRoute
+  '/admin/automations': typeof AuthAdminAutomationsRoute
   '/collections/$collectionId': typeof AuthCollectionsCollectionIdRoute
   '/library/$libraryId': typeof AuthLibraryLibraryIdRoute
   '/media/$mediaId': typeof AuthMediaMediaIdRoute
@@ -575,6 +584,7 @@ export interface FileRoutesByTo {
   '/admin/transcoding': typeof AuthAdminTranscodingRoute
   '/admin/users': typeof AuthAdminUsersRoute
   '/admin/webhooks': typeof AuthAdminWebhooksRoute
+  '/admin/automations': typeof AuthAdminAutomationsRoute
   '/collections/$collectionId': typeof AuthCollectionsCollectionIdRoute
   '/library/$libraryId': typeof AuthLibraryLibraryIdRoute
   '/media/$mediaId': typeof AuthMediaMediaIdRoute
@@ -638,6 +648,7 @@ export interface FileRoutesById {
   '/_auth/admin/transcoding': typeof AuthAdminTranscodingRoute
   '/_auth/admin/users': typeof AuthAdminUsersRoute
   '/_auth/admin/webhooks': typeof AuthAdminWebhooksRoute
+  '/_auth/admin/automations': typeof AuthAdminAutomationsRoute
   '/_auth/collections/$collectionId': typeof AuthCollectionsCollectionIdRoute
   '/_auth/library/$libraryId': typeof AuthLibraryLibraryIdRoute
   '/_auth/media/$mediaId': typeof AuthMediaMediaIdRoute
@@ -701,6 +712,7 @@ export interface FileRouteTypes {
     | '/admin/transcoding'
     | '/admin/users'
     | '/admin/webhooks'
+    | '/admin/automations'
     | '/collections/$collectionId'
     | '/library/$libraryId'
     | '/media/$mediaId'
@@ -761,6 +773,7 @@ export interface FileRouteTypes {
     | '/admin/transcoding'
     | '/admin/users'
     | '/admin/webhooks'
+    | '/admin/automations'
     | '/collections/$collectionId'
     | '/library/$libraryId'
     | '/media/$mediaId'
@@ -823,6 +836,7 @@ export interface FileRouteTypes {
     | '/_auth/admin/transcoding'
     | '/_auth/admin/users'
     | '/_auth/admin/webhooks'
+    | '/_auth/admin/automations'
     | '/_auth/collections/$collectionId'
     | '/_auth/library/$libraryId'
     | '/_auth/media/$mediaId'
@@ -1113,6 +1127,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAdminWebhooksRouteImport
       parentRoute: typeof AuthAdminRoute
     }
+    '/_auth/admin/automations': {
+      id: '/_auth/admin/automations'
+      path: '/automations'
+      fullPath: '/admin/automations'
+      preLoaderRoute: typeof AuthAdminAutomationsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
     '/_auth/admin/users': {
       id: '/_auth/admin/users'
       path: '/users'
@@ -1307,6 +1328,7 @@ interface AuthAdminRouteChildren {
   AuthAdminTranscodingRoute: typeof AuthAdminTranscodingRoute
   AuthAdminUsersRoute: typeof AuthAdminUsersRoute
   AuthAdminWebhooksRoute: typeof AuthAdminWebhooksRoute
+  AuthAdminAutomationsRoute: typeof AuthAdminAutomationsRoute
   AuthAdminIndexRoute: typeof AuthAdminIndexRoute
   AuthAdminExtensionsPluginIdRoute: typeof AuthAdminExtensionsPluginIdRoute
   AuthAdminMediaMediaIdRoute: typeof AuthAdminMediaMediaIdRoute
@@ -1335,6 +1357,7 @@ const AuthAdminRouteChildren: AuthAdminRouteChildren = {
   AuthAdminTranscodingRoute: AuthAdminTranscodingRoute,
   AuthAdminUsersRoute: AuthAdminUsersRoute,
   AuthAdminWebhooksRoute: AuthAdminWebhooksRoute,
+  AuthAdminAutomationsRoute: AuthAdminAutomationsRoute,
   AuthAdminIndexRoute: AuthAdminIndexRoute,
   AuthAdminExtensionsPluginIdRoute: AuthAdminExtensionsPluginIdRoute,
   AuthAdminMediaMediaIdRoute: AuthAdminMediaMediaIdRoute,

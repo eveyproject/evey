@@ -1,5 +1,5 @@
 ---
-source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
+source_sha: 21388b14dc2c159cfcb1af3f11c5b0d9cd95e234ee792eb3e5227158614f5b03
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -191,8 +191,13 @@ Was der Server bei jeder Anfrage durchsetzt:
   die Rückwärtsauflösung einer freien Adresse dieser Netzwerke mit dem
   eingegebenen Namen und demselben Netzwerknamen beantwortet, wird für einen
   Container gehalten. Loopback-, Link-Local-, unspezifizierte und
-  Multicast-Adressen sowie die eigenen Adressen des Servers werden in jedem
-  Fall abgelehnt.
+  Multicast-Adressen, die eigenen Adressen des Servers, die Netzwerk- und
+  Broadcast-Adressen der eigenen Netzwerke des Servers sowie die
+  Metadatendienste der Clouds (`100.100.100.200`, `fd00:ec2::254`, die Namen
+  `metadata.google.internal`, `metadata` und `instance-data`) werden in jedem
+  Fall abgelehnt: bei der Prüfung, bei der Freigabe und bei jeder Verbindung,
+  auch für eine früher bestätigte Adresse. Automatisierungen lehnen dieselbe
+  Liste ab.
 - Bei HTTPS muss das Zertifikat des Servers den öffentlichen Schlüssel
   tragen, dessen SHA-256-Fingerabdruck der Administrator bestätigt hat.
   Seine Kette und sein Name werden nicht geprüft: Ein Server in einem

@@ -295,3 +295,26 @@ webhook:
 
 secrets:
   key_unavailable: "无法读取机密的主密钥，因此无法保存机密。请修复数据文件夹中的 keys/secrets.key 并重新启动。"
+
+automation:
+  not_found: "未找到自动化"
+  not_resendable: "此发送无法重新发送：它已送达、仍在等待或已过旧"
+  invalid_name: "请为自动化设置不超过 80 个字符的名称"
+  invalid_trigger: "未知的触发器"
+  invalid_filter: "无效的筛选条件"
+  invalid_action: "请选择 HTTP 请求或 Evey Webhook"
+  invalid_method: "方法必须是 GET、POST、PUT、PATCH 或 DELETE"
+  invalid_header: "某个请求头无效：名称只能包含字母、数字和短横线，值必须可打印，且不能是 Host、Content-Length、客户端地址请求头（X-Forwarded-*、X-Real-IP、Forwarded...）或 X-Evey-*"
+  invalid_body: "请求体过长或不是有效文本"
+  unknown_variable: "模板中使用了没有事件会填充的变量"
+  invalid_inject: "无效的密钥发送方式：需要请求头或参数名称，且不能是保留请求头"
+  invalid_template: "密钥值必须恰好包含一次 {key}，且只含可打印字符"
+  secret_required: "需要密钥：Webhook 的签名密钥，或请求要发送的密钥"
+  secret_invalid: "无效的密钥"
+  too_many: "自动化数量过多"
+  invalid_url: "请按 http(s)://主机[:端口]/路径 填写 URL，变量只能出现在路径或查询参数中，不能包含凭据或片段"
+  address_refused: "无法访问此地址：回环、链路本地、元数据服务以及服务器自身的地址始终不可访问"
+  resolve_failed: "此名称无法解析为任何地址"
+  ip_changed: "检查后地址已变化：请重新检查并确认新地址"
+  cert_changed: "检查后服务器证书已变化：请重新检查"
+  unreachable: "无法连接到服务器"

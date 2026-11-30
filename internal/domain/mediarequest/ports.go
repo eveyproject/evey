@@ -1,6 +1,9 @@
 package mediarequest
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Repository persists media requests. Query and command methods live on one
 // interface: the aggregate is small and always accessed by a single owner.
@@ -19,6 +22,15 @@ type Repository interface {
 	// HasOpenRequest reports whether the profile already has a non-rejected
 	// request for the same (mediaType, providerID) - used to reject duplicates.
 	HasOpenRequest(ctx context.Context, profileID string, mediaType MediaType, providerID string) (bool, error)
+}
+
+// FollowUp records what happened to a request after its answer: the
+// automation it was sent to, and its arrival in the library.
+type FollowUp interface {
+	SetOutcome(ctx context.Context, requestID string, o Outcome) error
+	// MarkAvailable moves an open request to StatusAvailable; false when it
+	// was no longer open.
+	MarkAvailable(ctx context.Context, requestID, mediaItemID string, at time.Time) (bool, error)
 }
 
 // Access decides whether a given user may submit requests. The policy is a
