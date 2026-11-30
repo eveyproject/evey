@@ -195,8 +195,9 @@ func buildSyncPlayServices(db *sql.DB) (*appsyncplay.Hub, *appsyncplay.DeviceReg
 // cap override, per-title complexity classification, media_streams.level backfill
 // and keyframe indexing) and returns the two services the rest of the app keeps a
 // handle on: the cap-override service and the on-demand keyframe filler (also
-// wired as the scan-time keyframe warmer). Each worker yields to live playback via
-// hlsVODRemover's active-playback count.
+// wired as the scan-time keyframe warmer). Each background worker yields on
+// bgYield (an encode, or a viewer on a saturated disk); the on-demand filler,
+// which runs for a viewer, keeps hlsVODRemover's live count.
 func startTranscodingWorkers(
 	ctx context.Context,
 	db *sql.DB,
@@ -206,6 +207,7 @@ func startTranscodingWorkers(
 	complexityRepo domaintranscoding.ComplexityRepo,
 	complexityClassifier *ffmpeg.ComplexityClassifier,
 	hlsVODRemover *apptranscoding.ProducerSelector,
+	bgYield func() int,
 ) (*apptranscoding.CapOverrideService, *apptranscoding.KeyframeOnDemand, *proberpkg.KeyframeDispatcher, []func()) {
 	r := infra.repos
 	// Blocking stoppers for the workers this function STARTS - returned so the
@@ -234,7 +236,7 @@ func startTranscodingWorkers(
 		}),
 		apptranscoding.ComplexityWorkerOpts{},
 		slog.Default(),
-	).WithVideoDims(r.MediaStream).WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+	).WithVideoDims(r.MediaStream).WithActivePlayback(bgYield)
 	if !benchInstance {
 		complexityWorker.Start(ctx)
 		stoppers = append(stoppers, complexityWorker.Stop)
@@ -274,16 +276,16 @@ func startTranscodingWorkers(
 			levelOpts,
 			slog.Default(),
 		)
-		// Same live-session signal as the keyframe worker below: yield to
-		// viewers instead of probing alongside them (2026-07-19 incident family).
-		levelBackfillWorker.WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+		// Same signal as the keyframe worker: yield to an encode or a viewer on a
+		// saturated disk instead of probing alongside them.
+		levelBackfillWorker.WithActivePlayback(bgYield)
 		levelBackfillWorker.Start(ctx)
 		stoppers = append(stoppers, levelBackfillWorker.Stop)
 	}
 
 	// Keyframe backfill: index keyframe times for copy-eligible media so the
 	// byte-range/per-segment copy rung can cut deterministic, keyframe-aligned
-	// segments. ON by default since the mkvgo era (2026-07-08 decision): the
+	// segments. ON by default since the mkvgo era: the
 	// probe reads the container's own seek index in milliseconds and even a
 	// cue-less MKV costs a bounded in-process scan, so the historical
 	// ffprobe-era caution (opt-in + ultra-slow pacing) no longer applies -
@@ -588,7 +590,7 @@ func playableLibrary(ctx context.Context, list func(context.Context, library.Lis
 				}
 			}
 			// An empty page is the end: a page shorter than asked is not, the
-			// repository caps every page (500 rows on prod 2026-10-19, which
+			// repository caps every page (500 rows on prod, which
 			// stopped the walk at 500 films and 500 episodes).
 			if len(page) == 0 || after == prev {
 				break
