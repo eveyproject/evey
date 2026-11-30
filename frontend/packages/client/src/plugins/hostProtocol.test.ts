@@ -193,7 +193,14 @@ describe("pluginRequestFor", () => {
     });
     // The poster goes out on the USER's session: the artwork handler applies
     // this user's library ACL and parental filter.
-    expect(pluginRequestFor("plg-a", "media.poster", { id: "m1" }, "T")).toEqual({ path: "/api/v1/media/m1/artwork/poster", method: "GET" });
+    // Resized by the server, and without cookies so a redirect to the
+    // provider's CDN (local copy missing) passes the browser's CORS check.
+    expect(pluginRequestFor("plg-a", "media.poster", { id: "m1" }, "T")).toEqual({
+      path: "/api/v1/media/m1/artwork/poster?w=342",
+      method: "GET",
+      headers: { Accept: "image/webp,image/*;q=0.8" },
+      credentials: "omit",
+    });
     expect(pluginRequestFor("plg-a", "assets.read", { path: "img/a.png" }, "T")?.path).toMatch(/^\/api\/v1\/plugins\/plg-a\/assets\/img\/a\.png\?_=\d+$/);
     expect(pluginRequestFor("plg-a", "assets.read", { path: "../secret" }, "T")).toBeNull();
     expect(pluginRequestFor("plg-a", "fs.read", {}, "T")).toBeNull();

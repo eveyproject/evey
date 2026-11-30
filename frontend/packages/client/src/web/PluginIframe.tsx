@@ -229,7 +229,7 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
     () =>
       createPluginRpc(pluginId, {
         request: (req) =>
-          eveyFetchRaw({ url: req.path, method: req.method, headers: req.headers, body: req.body, authToken: req.authToken }),
+          eveyFetchRaw({ url: req.path, method: req.method, headers: req.headers, body: req.body, authToken: req.authToken, credentials: req.credentials }),
         posterToDataUrl: posterThumbnail,
       }, {
         configWrite: slot === ADMIN_CONFIG_SLOT,
