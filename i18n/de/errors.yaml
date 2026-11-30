@@ -295,3 +295,26 @@ webhook:
 
 secrets:
   key_unavailable: "Der Hauptschlüssel der Geheimnisse ist nicht lesbar, Geheimnisse können nicht gespeichert werden. Reparieren Sie keys/secrets.key im Datenordner und starten Sie neu."
+
+automation:
+  not_found: "Automatisierung nicht gefunden"
+  not_resendable: "Dieser Versand kann nicht erneut gesendet werden: Er wurde zugestellt, wartet noch oder ist zu alt"
+  invalid_name: "Gib der Automatisierung einen Namen mit höchstens 80 Zeichen"
+  invalid_trigger: "Unbekannter Auslöser"
+  invalid_filter: "Ungültiger Filter"
+  invalid_action: "Wähle eine HTTP-Anfrage oder einen Evey-Webhook"
+  invalid_method: "Die Methode muss GET, POST, PUT, PATCH oder DELETE sein"
+  invalid_header: "Ein Header ist ungültig: ein Name aus Buchstaben, Ziffern und Bindestrichen, ein druckbarer Wert, und weder Host, Content-Length, die Client-Adress-Header (X-Forwarded-*, X-Real-IP, Forwarded...) noch X-Evey-*"
+  invalid_body: "Der Body ist zu lang oder kein gültiger Text"
+  unknown_variable: "Die Vorlage nennt eine Variable, die kein Ereignis füllt"
+  invalid_inject: "Ungültige Schlüsselübergabe: ein Header- oder Parametername, kein reservierter Header"
+  invalid_template: "Der Schlüsselwert muss {key} genau einmal enthalten, in druckbaren Zeichen"
+  secret_required: "Ein Schlüssel ist nötig: das Signaturgeheimnis eines Webhooks oder der Schlüssel, den die Anfrage sendet"
+  secret_invalid: "Ungültiger Schlüssel"
+  too_many: "Zu viele Automatisierungen"
+  invalid_url: "Gib die URL als http(s)://host[:port]/pfad ein, Variablen nur im Pfad oder in der Query, ohne Zugangsdaten oder Fragment"
+  address_refused: "Diese Adresse ist nicht erreichbar: Loopback, Link-Local, Metadatendienste und die eigenen Adressen des Servers bleiben ausgeschlossen"
+  resolve_failed: "Dieser Name löst zu keiner Adresse auf"
+  ip_changed: "Die Adresse hat sich seit der Prüfung geändert: prüfe erneut und bestätige die neue Adresse"
+  cert_changed: "Das Zertifikat des Servers hat sich seit der Prüfung geändert: prüfe erneut"
+  unreachable: "Der Server war nicht erreichbar"

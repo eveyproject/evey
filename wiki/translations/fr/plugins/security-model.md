@@ -1,5 +1,5 @@
 ---
-source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
+source_sha: 21388b14dc2c159cfcb1af3f11c5b0d9cd95e234ee792eb3e5227158614f5b03
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -188,8 +188,13 @@ Ce que le serveur impose à chaque requête :
   de Docker qui répond à la résolution inverse d'une adresse libre de ces
   réseaux par le nom saisi suivi de ce même nom de réseau est pris pour un
   conteneur. Les adresses de
-  bouclage, de lien local, non spécifiées et multicast, ainsi que les
-  adresses du serveur lui-même, sont refusées dans tous les cas.
+  bouclage, de lien local, non spécifiées et multicast, les adresses du
+  serveur lui-même, les adresses de réseau et de diffusion des réseaux du
+  serveur, et les services de métadonnées des clouds (`100.100.100.200`,
+  `fd00:ec2::254`, les noms `metadata.google.internal`, `metadata` et
+  `instance-data`) sont refusés dans tous les cas : à la vérification, à
+  l'autorisation et à chaque connexion, y compris pour une adresse confirmée
+  auparavant. Les automatisations refusent la même liste.
 - En HTTPS, le certificat du serveur doit porter la clé publique dont
   l'administrateur a confirmé l'empreinte SHA-256. Sa chaîne et son nom ne
   sont pas vérifiés : un serveur d'un réseau domestique a un certificat

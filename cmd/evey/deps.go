@@ -9,6 +9,7 @@ import (
 	httpapi "github.com/eveyproject/evey/internal/adapters/driving/http"
 	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost"
 	appactivity "github.com/eveyproject/evey/internal/app/activity"
+	appautomation "github.com/eveyproject/evey/internal/app/automation"
 	appbackup "github.com/eveyproject/evey/internal/app/backup"
 	appcatalog "github.com/eveyproject/evey/internal/app/catalog"
 	appcollection "github.com/eveyproject/evey/internal/app/collection"
@@ -144,6 +145,7 @@ type engagementDeps struct {
 	feedCmdSvc                 *appfeed.CommandService
 	feedQuerySvc               *appfeed.QueryService
 	webhookSvc                 *appwebhook.Service
+	automationSvc              *appautomation.Service
 	pluginInstallerSvc         *appplugin.InstallerService
 	pluginRuntimeSvc           *appplugin.RuntimeService
 	pluginQuerySvc             *appplugin.QueryService

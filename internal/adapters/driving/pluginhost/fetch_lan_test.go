@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -615,5 +616,41 @@ func TestFetchLan_SourceSelection(t *testing.T) {
 	_, err = s.h.FetchLan(ctx, &pluginv1.FetchLanRequest{Path: "/x"})
 	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "several sources: say which one") {
 		t.Fatalf("ambiguous: %v", err)
+	}
+}
+
+// Every LAN client carries the refusals the automations hold: the metadata
+// addresses and the edges of the server's own networks are never dialed,
+// whatever address a grant stored.
+func TestFetchLan_ClientHoldsTheSharedRefusals(t *testing.T) {
+	s := newLanSetup(t, nil, false)
+	if _, err := s.fetch("/", nil); err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	o := (*s.opts)[0]
+	if !o.RefuseNetworkEdges {
+		t.Fatal("the client does not refuse the network edges")
+	}
+	for _, ip := range []string{"100.100.100.200", "fd00:ec2::254"} {
+		if !slices.ContainsFunc(o.Refused, net.ParseIP(ip).Equal) {
+			t.Fatalf("%s is not refused: %v", ip, o.Refused)
+		}
+	}
+}
+
+// A metadata address stored as a grant's pinned address is refused by the
+// real dialer, before any connection.
+func TestFetchLan_AStoredMetadataAddressIsNeverDialed(t *testing.T) {
+	for _, ip := range []string{"100.100.100.200", "fd00:ec2::254"} {
+		s := newLanSetup(t, nil, false)
+		newLanClient = ssrf.NewLanHTTPClient
+		s.dest.PinnedIP = ip
+		_, err := s.fetch("/", nil)
+		if status.Code(err) != codes.PermissionDenied {
+			t.Fatalf("%s: got %v, want PermissionDenied", ip, err)
+		}
+		if len(s.rec.paths) != 0 {
+			t.Fatalf("%s: the request reached a server", ip)
+		}
 	}
 }

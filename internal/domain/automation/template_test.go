@@ -1,0 +1,86 @@
+package automation_test
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/eveyproject/evey/internal/domain/automation"
+)
+
+func TestRenderBody_JSONEscapesTextAndKeepsRaw(t *testing.T) {
+	vars := automation.Vars{
+		"title":   {Text: `Say "hi"` + "\n" + `\o/`},
+		"tmdb_id": {Text: "603"},
+		"seasons": {Text: "[1,2]", Raw: true},
+	}
+	out, err := automation.RenderBody(`{"title":"{{title}}","tmdbId":{{ tmdb_id }},"seasons":{{seasons}}}`, vars, true)
+	if err != nil {
+		t.Fatalf("RenderBody: %v", err)
+	}
+	var got struct {
+		Title   string `json:"title"`
+		TmdbID  int    `json:"tmdbId"`
+		Seasons []int  `json:"seasons"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("rendered body does not parse: %v (%s)", err, out)
+	}
+	if got.Title != vars["title"].Text || got.TmdbID != 603 || len(got.Seasons) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestRenderBody_ATitleCannotBreakOutOfItsString(t *testing.T) {
+	vars := automation.Vars{"title": {Text: `x","admin":true,"y":"`}}
+	out, err := automation.RenderBody(`{"title":"{{title}}"}`, vars, true)
+	if err != nil {
+		t.Fatalf("RenderBody: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["title"] != vars["title"].Text {
+		t.Fatalf("the title escaped its string: %s", out)
+	}
+}
+
+func TestRenderBody_InvalidJSONOnceFilledIsRefused(t *testing.T) {
+	_, err := automation.RenderBody(`{"tvdbId": {{tvdb_id}}}`, automation.Vars{}, true)
+	if !errors.Is(err, automation.ErrBodyNotJSON) {
+		t.Fatalf("err = %v, want ErrBodyNotJSON", err)
+	}
+}
+
+func TestRenderBody_MissingRawIsNull(t *testing.T) {
+	out, err := automation.RenderBody(`{"s":{{seasons}}}`, automation.Vars{"seasons": {Raw: true}}, true)
+	if err != nil || out != `{"s":null}` {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+}
+
+func TestRenderBody_TextModeIsVerbatim(t *testing.T) {
+	out, err := automation.RenderBody("title={{title}}", automation.Vars{"title": {Text: `a"b`}}, false)
+	if err != nil || out != `title=a"b` {
+		t.Fatalf("out=%q err=%v", out, err)
+	}
+}
+
+func TestRenderPath_ValuesCannotAddSegmentsOrParameters(t *testing.T) {
+	vars := automation.Vars{"title": {Text: "a/b?c=d&e#f"}, "tmdb_id": {Text: "1&admin=1"}}
+	got := automation.RenderPath("/api/{{title}}?id={{tmdb_id}}", vars)
+	want := "/api/a%2Fb%3Fc=d&e%23f?id=1%26admin%3D1"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestCheckTemplate(t *testing.T) {
+	if err := automation.CheckTemplate(`{"a":"{{title}}","b":{{ payload }}}`); err != nil {
+		t.Fatalf("known variables refused: %v", err)
+	}
+	if err := automation.CheckTemplate(`{{secret}}`); !errors.Is(err, automation.ErrUnknownVariable) {
+		t.Fatalf("err = %v, want ErrUnknownVariable", err)
+	}
+}

@@ -190,3 +190,7 @@ func WebhookSecretAAD(webhookID string) string { return "webhook:" + webhookID +
 func WebhookHeaderAAD(webhookID, name string) string {
 	return "webhook:" + webhookID + ":header:" + name
 }
+
+// AutomationSecretAAD binds an automation's key (the HMAC secret of a webhook
+// action, the injected key of a request action) to that automation.
+func AutomationSecretAAD(automationID string) string { return "automation:" + automationID + ":secret" }

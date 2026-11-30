@@ -139,6 +139,9 @@ type LanOptions struct {
 	Within []*net.IPNet
 	// Refused are addresses never dialed whatever the grant (metadata services).
 	Refused []net.IP
+	// RefuseNetworkEdges never dials the network or broadcast address of the
+	// host's own networks, read at connect time.
+	RefuseNetworkEdges bool
 
 	// allowLoopback lets this package's own tests reach a local listener.
 	allowLoopback bool
@@ -172,7 +175,23 @@ func (o LanOptions) control(_, address string, _ syscall.RawConn) error {
 	if len(o.Within) > 0 && !InsideHostRange(ip, o.Within) {
 		return ErrLanRefused
 	}
+	if o.RefuseNetworkEdges {
+		nets, err := OwnNetworks(o.InterfaceAddrs)
+		if err != nil || NetworkEdge(ip, nets) {
+			return ErrLanRefused
+		}
+	}
 	return nil
+}
+
+// NetworkEdge reports the network or broadcast address of one of nets.
+func NetworkEdge(ip net.IP, nets []*net.IPNet) bool {
+	for _, n := range nets {
+		if n.Contains(ip) && !InsideHostRange(ip, []*net.IPNet{n}) {
+			return true
+		}
+	}
+	return false
 }
 
 // InsideHostRange reports whether ip lies in one of nets and is neither its

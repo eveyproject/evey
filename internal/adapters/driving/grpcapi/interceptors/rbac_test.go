@@ -146,6 +146,16 @@ func TestDefaultRBACConfig_AdminMethods(t *testing.T) {
 		"/evey.v1.WebhookService/UpdateWebhook",
 		"/evey.v1.WebhookService/DeleteWebhook",
 		"/evey.v1.WebhookService/ListWebhookDeliveries",
+		// AutomationService
+		"/evey.v1.AutomationService/ListAutomationTriggers",
+		"/evey.v1.AutomationService/ListAutomations",
+		"/evey.v1.AutomationService/ProbeAutomationTarget",
+		"/evey.v1.AutomationService/SaveAutomation",
+		"/evey.v1.AutomationService/SetAutomationEnabled",
+		"/evey.v1.AutomationService/DeleteAutomation",
+		"/evey.v1.AutomationService/TestAutomation",
+		"/evey.v1.AutomationService/ListAutomationDeliveries",
+		"/evey.v1.AutomationService/ResendAutomationDelivery",
 		// UserService (admin-only)
 		"/evey.v1.UserService/CreateUser",
 		"/evey.v1.UserService/ImpersonateUser",

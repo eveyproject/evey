@@ -20,6 +20,7 @@ statusPending: Ausstehend
 statusApproved: Genehmigt
 statusRejected: Abgelehnt
 statusLater: Später
+statusAvailable: "Verfügbar"
 adminNote: "Hinweis: {{note}}"
 disabledTitle: Anfragen sind deaktiviert
 disabledDesc: Der Administrator hat Medienanfragen für Ihr Konto deaktiviert.

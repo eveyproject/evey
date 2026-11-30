@@ -295,3 +295,26 @@ webhook:
 
 secrets:
   key_unavailable: "The secrets master key cannot be read, so secrets cannot be saved. Fix keys/secrets.key in the data folder and restart."
+
+automation:
+  not_found: "Automation not found"
+  not_resendable: "This send cannot be sent again: it was delivered, is still waiting, or is too old"
+  invalid_name: "Give the automation a name of at most 80 characters"
+  invalid_trigger: "Unknown trigger"
+  invalid_filter: "Invalid filter"
+  invalid_action: "Choose an HTTP request or an Evey webhook"
+  invalid_method: "The method must be GET, POST, PUT, PATCH or DELETE"
+  invalid_header: "A header is invalid: a name of letters, digits and dashes, a printable value, and none of Host, Content-Length, the client address headers (X-Forwarded-*, X-Real-IP, Forwarded...) or X-Evey-*"
+  invalid_body: "The body is too long or not valid text"
+  unknown_variable: "The template names a variable no event fills in"
+  invalid_inject: "Invalid key injection: a header or parameter name, not a reserved header"
+  invalid_template: "The key value must contain {key} exactly once, in printable characters"
+  secret_required: "A key is required: the signing secret of a webhook, or the key the request sends"
+  secret_invalid: "Invalid key"
+  too_many: "Too many automations"
+  invalid_url: "Type the URL as http(s)://host[:port]/path, variables in the path or the query only, no credentials or fragment"
+  address_refused: "This address cannot be reached: loopback, link-local, metadata services and the server's own addresses stay out of reach"
+  resolve_failed: "This name does not resolve to any address"
+  ip_changed: "The address changed since the check: check it again and confirm the new address"
+  cert_changed: "The server's certificate changed since the check: check it again"
+  unreachable: "The server could not be reached"

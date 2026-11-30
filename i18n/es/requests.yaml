@@ -20,6 +20,7 @@ statusPending: Pendiente
 statusApproved: Aprobada
 statusRejected: Rechazada
 statusLater: Más tarde
+statusAvailable: "Disponible"
 adminNote: "Nota: {{note}}"
 disabledTitle: Las solicitudes están desactivadas
 disabledDesc: El administrador ha desactivado las solicitudes de contenido para tu cuenta.

@@ -14,6 +14,7 @@ import (
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
 	plugindomain "github.com/eveyproject/evey/internal/domain/plugin"
+	"github.com/eveyproject/evey/internal/pkg/landest"
 	"github.com/eveyproject/evey/internal/pkg/ssrf"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	"google.golang.org/grpc/codes"
@@ -150,7 +151,7 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	}
 	secrets := lanSecrets(d)
 
-	opts := ssrf.LanOptions{Port: d.Port, CertSHA256: d.CertSHA256, Timeout: fetchTimeout}
+	opts := landest.Refused.Hold(ssrf.LanOptions{Port: d.Port, CertSHA256: d.CertSHA256, Timeout: fetchTimeout})
 	// One address is dialed, whatever the name resolves to at the connection:
 	// the confirmed one, or for a container name the one recognized for this
 	// request, held to the server's own networks.

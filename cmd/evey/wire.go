@@ -509,7 +509,11 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	mediaRequestProviders := append([]metadata.MetadataProvider{}, metaProviders...)
 	mediaRequestProviders = append(mediaRequestProviders, decorate(metadataadapter.NewMusicBrainzProvider()))
 	mediaRequestSvc := appmediarequest.NewService(r.MediaRequest, r.MediaRequestAccess, mediaRequestProviders, bus).
-		WithLibraryLookup(postgres.NewLibraryLookupRepository(db))
+		WithLibraryLookup(postgres.NewLibraryLookupRepository(db)).
+		WithFollowUp(r.MediaRequest)
+	mediaRequestSvc.SubscribeArrivals(ctx, bus)
+	automationSvc := wireAutomations(cfg, db, bus, infra.secretBox, tmdbWrapped, r.User, r.MediaRequest,
+		eveylogger.NewWith(rootLog, "automation"))
 	photoScanner := filesystem.NewPhotoScanner()
 	photoSvc := appphoto.NewService(r.Photo, bus, r.Library, photoScanner)
 	musicSvc, musicNowPlaying := buildMusicServices(ctx, cfg, infra)
@@ -1326,6 +1330,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			feedCmdSvc:                 feedCmdSvc,
 			feedQuerySvc:               feedQuerySvc,
 			webhookSvc:                 webhookSvc,
+			automationSvc:              automationSvc,
 			pluginInstallerSvc:         pluginInstallerSvc,
 			pluginRuntimeSvc:           pluginRuntimeSvc,
 			pluginQuerySvc:             pluginQuerySvc,

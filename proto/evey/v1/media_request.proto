@@ -96,7 +96,7 @@ message MediaRequestProto {
   string title = 7;
   int32 year = 8;
   string poster_url = 9;
-  string status = 10; // pending | approved | rejected | later
+  string status = 10; // pending | approved | rejected | later | available
   string admin_note = 11;
   string answered_by = 12;
   google.protobuf.Timestamp created_at = 13;
@@ -111,6 +111,15 @@ message MediaRequestProto {
   string overview = 17;
   string release_date = 18;
   double rating = 19;
+  // The automation the request was last sent to (admin view) and its answer:
+  // an HTTP status, or why nothing came back.
+  string automation_id = 20;
+  string automation_name = 21;
+  int32 automation_status_code = 22;
+  string automation_error = 23;
+  google.protobuf.Timestamp automation_sent_at = 24;
+  // When the title arrived in the library (status available).
+  google.protobuf.Timestamp available_at = 25;
 }
 
 message TitleCandidate {

@@ -1,19 +1,13 @@
 package plugin
 
 import (
-	"bufio"
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
-	"net/url"
-	"os"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +15,7 @@ import (
 	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/pkg/id"
+	"github.com/eveyproject/evey/internal/pkg/landest"
 	"github.com/eveyproject/evey/internal/pkg/secretbox"
 	"github.com/eveyproject/evey/internal/pkg/ssrf"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
@@ -58,14 +53,13 @@ var (
 
 const (
 	lanProbeTimeout   = 5 * time.Second
-	lanResolveTimeout = 5 * time.Second
+	lanResolveTimeout = landest.LookupTimeout
 	// lanResolveCacheTTL is how long FetchLan reuses a name's answers.
 	lanResolveCacheTTL = 30 * time.Second
 	maxLanSecretLen    = 4096
 	// MaxLanSources bounds the sources of one plugin: a household's servers,
 	// not a fleet.
-	MaxLanSources     = 16
-	dockerEmbeddedDNS = "127.0.0.11"
+	MaxLanSources = 16
 )
 
 // Names a key may never be injected under: the request's framing, its host,
@@ -195,9 +189,9 @@ func NewLanDestinationService(plugins lanPluginReader, repo plugin.LanDestinatio
 	s := &LanDestinationService{
 		plugins:   plugins,
 		repo:      repo,
-		resolve:   systemResolve,
-		reverse:   dockerReverse,
-		dockerDNS: resolvConfIsDockerEmbedded,
+		resolve:   landest.SystemResolve,
+		reverse:   landest.DockerReverse,
+		dockerDNS: landest.ResolvConfIsDockerEmbedded,
 		now:       time.Now,
 		cache:     map[string]lanCacheEntry{},
 	}
@@ -210,70 +204,11 @@ func NewLanDestinationService(plugins lanPluginReader, repo plugin.LanDestinatio
 	return s
 }
 
-func systemResolve(ctx context.Context, host string) ([]net.IP, error) {
-	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]net.IP, 0, len(addrs))
-	for _, a := range addrs {
-		out = append(out, a.IP)
-	}
-	return out, nil
-}
-
-// resolvConfIsDockerEmbedded reports whether the container resolves through
-// Docker's embedded DNS, which answers the names of the other containers.
-func resolvConfIsDockerEmbedded() bool {
-	f, err := os.Open("/etc/resolv.conf")
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) >= 2 && fields[0] == "nameserver" && fields[1] == dockerEmbeddedDNS {
-			return true
-		}
-	}
-	return false
-}
-
 // networkProbe connects through the LAN dialer, so the always-refused classes
 // hold on the probe too, and reads the leaf certificate over HTTPS.
 func (s *LanDestinationService) networkProbe(ctx context.Context, t LanProbeTarget) (*x509.Certificate, error) {
-	ctx, cancel := context.WithTimeout(ctx, lanProbeTimeout)
-	defer cancel()
-	d := ssrf.NewLanDialer(ssrf.LanOptions{IP: t.IP, Port: t.Port, InterfaceAddrs: s.ownIPs})
-	d.Timeout = lanProbeTimeout
-	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(t.IP.String(), strconv.Itoa(t.Port)))
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	if t.Scheme != "https" {
-		return nil, nil
-	}
-	serverName := t.Host
-	if net.ParseIP(serverName) != nil {
-		serverName = ""
-	}
-	//nolint:gosec // G402: the probe only reads the certificate to show its key to the admin; nothing is sent over it.
-	tc := tls.Client(conn, &tls.Config{InsecureSkipVerify: true, ServerName: serverName, MinVersion: tls.VersionTLS12})
-	if dl, ok := ctx.Deadline(); ok {
-		if err := tc.SetDeadline(dl); err != nil {
-			return nil, err
-		}
-	}
-	if err := tc.HandshakeContext(ctx); err != nil {
-		return nil, err
-	}
-	certs := tc.ConnectionState().PeerCertificates
-	if len(certs) == 0 {
-		return nil, errors.New("server sent no certificate")
-	}
-	return certs[0], nil
+	d := ssrf.NewLanDialer(landest.Refused.Hold(ssrf.LanOptions{IP: t.IP, Port: t.Port, InterfaceAddrs: s.ownIPs}))
+	return landest.Probe(ctx, d, landest.ProbeTarget{Scheme: t.Scheme, Host: t.Host, IP: t.IP, Port: t.Port}, t.Scheme == "https", lanProbeTimeout)
 }
 
 // ParsedLanURL is a destination as the administrator typed it.
@@ -286,172 +221,56 @@ type ParsedLanURL struct {
 // ParseLanURL accepts scheme://host[:port] with an optional trailing "/" and
 // nothing else: no credentials, path, query or fragment.
 func ParseLanURL(raw string) (ParsedLanURL, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || strings.ContainsAny(raw, "\\ \t\r\n") {
+	u, err := landest.ParseURL(raw, landest.Rules{NumericLastLabel: true})
+	if err != nil {
 		return ParsedLanURL{}, ErrLanInvalidURL
 	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return ParsedLanURL{}, ErrLanInvalidURL
-	}
-	if u.Path != "" && u.Path != "/" {
-		return ParsedLanURL{}, ErrLanInvalidURL
-	}
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return ParsedLanURL{}, ErrLanInvalidURL
-	}
-	host := strings.ToLower(u.Hostname())
-	if host == "" || strings.Contains(host, "%") || strings.HasSuffix(host, ".") {
-		return ParsedLanURL{}, ErrLanInvalidURL
-	}
-	if net.ParseIP(host) == nil && !lanLabelRe(host) {
-		return ParsedLanURL{}, ErrLanInvalidURL
-	}
-	port := 80
-	if scheme == "https" {
-		port = 443
-	}
-	if p := u.Port(); p != "" {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 1 || n > 65535 {
-			return ParsedLanURL{}, ErrLanInvalidURL
-		}
-		port = n
-	} else if strings.HasSuffix(u.Host, ":") {
-		return ParsedLanURL{}, ErrLanInvalidURL
-	}
-	return ParsedLanURL{Scheme: scheme, Host: host, Port: port}, nil
+	return ParsedLanURL{Scheme: u.Scheme, Host: u.Host, Port: u.Port}, nil
 }
 
-// lanLabelRe accepts a lower-case DNS name.
-func lanLabelRe(host string) bool {
-	for label := range strings.SplitSeq(host, ".") {
-		if label == "" || len(label) > 63 || strings.HasPrefix(label, "-") || strings.HasSuffix(label, "-") {
-			return false
-		}
-		for _, r := range label {
-			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
-				return false
-			}
-		}
+// inspector is the shared destination reader, on this service's resolvers,
+// with the refusals the automations hold too.
+func (s *LanDestinationService) inspector() landest.Inspector {
+	return landest.Inspector{
+		Resolve:   landest.Resolver(s.resolve),
+		Reverse:   landest.ReverseResolver(s.reverse),
+		DockerDNS: s.dockerDNS,
+		OwnIPs:    s.ownIPs,
+		Refuse:    landest.Refused,
 	}
-	return true
+}
+
+// lanError maps a refusal of the shared reader to this service's own.
+func lanError(err error) error {
+	switch {
+	case errors.Is(err, landest.ErrInvalidURL):
+		return ErrLanInvalidURL
+	case errors.Is(err, landest.ErrResolveFailed):
+		return ErrLanResolveFailed
+	case errors.Is(err, landest.ErrAddressRefused):
+		return ErrLanAddressRefused
+	}
+	return err
 }
 
 // containerAddress returns, among the answers for host, the address of the
-// container Docker itself names host, on one of the server's own networks;
-// nil when there is none. Docker's embedded DNS forwards to the upstream
-// resolver the names it does not know, and the reverse lookups of the
-// addresses it does not know, so neither a single-label name nor a reverse
-// answer carrying that name proves anything. Docker answers the reverse
-// lookup of a container's address itself, as "<container>.<network>": the
-// network part is read from the server's own address on that network, and
-// the answer for a container must carry the same one.
+// container Docker itself names host on one of the server's own networks;
+// nil when there is none (landest.Inspector.Container).
 func (s *LanDestinationService) containerAddress(ctx context.Context, host string, answers []net.IP) net.IP {
-	if net.ParseIP(host) != nil || strings.Contains(host, ".") || s.dockerDNS == nil || !s.dockerDNS() || s.reverse == nil {
+	if s.reverse == nil {
 		return nil
 	}
-	nets, err := ssrf.OwnNetworks(s.ownIPs)
-	if err != nil || len(nets) == 0 {
-		return nil
-	}
-	own, err := ssrf.OwnInterfaceIPs(s.ownIPs)
-	if err != nil {
-		return nil
-	}
-	for _, ip := range answers {
-		if !ssrf.InsideHostRange(ip, nets) || ssrf.CheckLanAddress(ip, 1, nil, 1, own) != nil {
-			continue
-		}
-		suffixes := s.dockerNetworkNames(ctx, ip, nets, own)
-		if len(suffixes) == 0 {
-			continue
-		}
-		for _, n := range s.reverseNames(ctx, ip) {
-			first, rest, _ := strings.Cut(n, ".")
-			if first == host && slices.Contains(suffixes, rest) {
-				return ip
-			}
-		}
-	}
-	return nil
-}
-
-// dockerNetworkNames returns what follows the container name in Docker's
-// reverse answers on the network holding ip, read from the server's own
-// addresses on that network.
-func (s *LanDestinationService) dockerNetworkNames(ctx context.Context, ip net.IP, nets []*net.IPNet, own []net.IP) []string {
-	var out []string
-	for _, n := range nets {
-		if !n.Contains(ip) {
-			continue
-		}
-		for _, o := range own {
-			if !n.Contains(o) {
-				continue
-			}
-			for _, name := range s.reverseNames(ctx, o) {
-				if _, rest, ok := strings.Cut(name, "."); ok && rest != "" && !slices.Contains(out, rest) {
-					out = append(out, rest)
-				}
-			}
-		}
-	}
-	return out
-}
-
-// reverseNames is the reverse lookup of ip, lower-cased, without the final dot.
-func (s *LanDestinationService) reverseNames(ctx context.Context, ip net.IP) []string {
-	rctx, cancel := context.WithTimeout(ctx, lanResolveTimeout)
-	defer cancel()
-	names, err := s.reverse(rctx, ip.String())
-	if err != nil {
-		return nil
-	}
-	out := make([]string, 0, len(names))
-	for _, n := range names {
-		out = append(out, strings.ToLower(strings.TrimSuffix(n, ".")))
-	}
-	return out
+	return s.inspector().Container(ctx, host, answers)
 }
 
 // pickAddress resolves host and returns the address to pin: the first answer
 // (IPv4 first) outside the always-refused classes.
 func (s *LanDestinationService) pickAddress(ctx context.Context, host string) (net.IP, []net.IP, error) {
-	var ips []net.IP
-	if ip := net.ParseIP(host); ip != nil {
-		ips = []net.IP{ip}
-	} else {
-		rctx, cancel := context.WithTimeout(ctx, lanResolveTimeout)
-		answers, err := s.resolve(rctx, host)
-		cancel()
-		if err != nil || len(answers) == 0 {
-			return nil, nil, ErrLanResolveFailed
-		}
-		ips = answers
-	}
-	own, err := ssrf.OwnInterfaceIPs(s.ownIPs)
+	ip, answers, err := s.inspector().Pick(ctx, host)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: cannot read the host's own addresses", ErrLanAddressRefused)
+		return nil, answers, lanError(err)
 	}
-	ordered := slices.Clone(ips)
-	slices.SortStableFunc(ordered, func(a, b net.IP) int {
-		av, bv := a.To4() != nil, b.To4() != nil
-		switch {
-		case av && !bv:
-			return -1
-		case bv && !av:
-			return 1
-		}
-		return 0
-	})
-	for _, ip := range ordered {
-		if ssrf.CheckLanAddress(ip, 1, nil, 1, own) == nil {
-			return ip, ips, nil
-		}
-	}
-	return nil, ips, ErrLanAddressRefused
+	return ip, answers, nil
 }
 
 func (s *LanDestinationService) requireLanPlugin(ctx context.Context, pluginID string) (*plugin.Plugin, error) {

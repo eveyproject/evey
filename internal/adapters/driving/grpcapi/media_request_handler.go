@@ -230,7 +230,7 @@ func (h *adminMediaRequestHandler) ListRequests(ctx context.Context, req *eveyv1
 	names := h.requesterNames(ctx, reqs)
 	resp := &eveyv1.AdminListRequestsResponse{}
 	for _, r := range reqs {
-		resp.Items = append(resp.Items, toMediaRequestProto(r, names[r.UserID]))
+		resp.Items = append(resp.Items, withAutomationOutcome(toMediaRequestProto(r, names[r.UserID]), r))
 	}
 	return resp, nil
 }
@@ -268,7 +268,7 @@ func (h *adminMediaRequestHandler) AnswerRequest(ctx context.Context, req *eveyv
 	if err != nil {
 		return nil, mapMediaRequestError(ctx, h.translator, "answer request", err)
 	}
-	return toMediaRequestProto(answered, ""), nil
+	return withAutomationOutcome(toMediaRequestProto(answered, ""), answered), nil
 }
 
 func (h *adminMediaRequestHandler) GetAccessSettings(ctx context.Context, _ *eveyv1.GetAccessSettingsRequest) (*eveyv1.GetAccessSettingsResponse, error) {
@@ -353,6 +353,18 @@ func toMediaRequestProto(r *mediarequest.Request, requesterName string) *eveyv1.
 	if r.Rating != nil {
 		p.Rating = *r.Rating
 	}
+	p.AvailableAt = toTimestamppbPtr(r.AvailableAt)
+	return p
+}
+
+// withAutomationOutcome adds, for the admin view only, the automation the
+// request was last sent to and its answer.
+func withAutomationOutcome(p *eveyv1.MediaRequestProto, r *mediarequest.Request) *eveyv1.MediaRequestProto {
+	p.AutomationId = r.AutomationID
+	p.AutomationName = r.AutomationName
+	p.AutomationStatusCode = int32(r.AutomationStatusCode)
+	p.AutomationError = r.AutomationError
+	p.AutomationSentAt = toTimestamppbPtr(r.AutomationSentAt)
 	return p
 }
 

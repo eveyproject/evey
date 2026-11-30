@@ -82,6 +82,10 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 	"/evey.v1.WebhookService/ListWebhooks":          "read; the secret is masked (maskSecret) and the sender is a sink on the demo",
 	"/evey.v1.WebhookService/ListWebhookDeliveries": "read of the delivery log of a sink",
 
+	"/evey.v1.AutomationService/ListAutomationTriggers":   "the static list of triggers and variables",
+	"/evey.v1.AutomationService/ListAutomations":          "read of automations nobody can save here, never their keys",
+	"/evey.v1.AutomationService/ListAutomationDeliveries": "read of a history nobody can add to here",
+
 	"/evey.v1.UserService/ListUsers":       "the seeded accounts; creating, deleting or impersonating one is locked",
 	"/evey.v1.UserService/ListAllProfiles": "the seeded profiles",
 	"/evey.v1.UserService/ListAPIKeys":     "prefix and metadata only",
@@ -199,6 +203,13 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.WebhookService/CreateWebhook": "points the server at a caller-supplied URL",
 	"/evey.v1.WebhookService/UpdateWebhook": "re-points a webhook at a caller-supplied URL, same relay",
 	"/evey.v1.WebhookService/DeleteWebhook": "removes the seeded example for everyone",
+
+	"/evey.v1.AutomationService/ProbeAutomationTarget":    "connects to a caller-supplied address, the host's own network included (SSRF)",
+	"/evey.v1.AutomationService/SaveAutomation":           "points the server at a caller-supplied URL, the host's own network included",
+	"/evey.v1.AutomationService/SetAutomationEnabled":     "starts or stops the sends of an automation",
+	"/evey.v1.AutomationService/DeleteAutomation":         "removes an automation for everyone",
+	"/evey.v1.AutomationService/TestAutomation":           "outbound HTTP to a stored URL, the host's own network included (SSRF)",
+	"/evey.v1.AutomationService/ResendAutomationDelivery": "outbound HTTP to a stored URL, the host's own network included (SSRF)",
 
 	"/evey.v1.LibraryService/CreateLibrary":    "storage: names a host path",
 	"/evey.v1.LibraryService/UpdateLibrary":    "storage: can re-point a library at another host path",
@@ -516,7 +527,13 @@ var ExtendedStaysLockedRPCs = map[string]string{ //nolint:gosec // G101: RPC nam
 	"/evey.v1.AdminPluginService/DiscardHistoryImportPreview": "symmetric with the preview",
 
 	"/evey.v1.WebhookService/CreateWebhook": "points the server at a caller-supplied URL: the host would relay requests",
-	"/evey.v1.WebhookService/UpdateWebhook": "re-points a webhook at a caller-supplied URL, same relay",
+
+	"/evey.v1.AutomationService/ProbeAutomationTarget":    "connects to a caller-supplied address of the host's own network (SSRF)",
+	"/evey.v1.AutomationService/SaveAutomation":           "points the server at a caller-supplied URL: the host would relay requests",
+	"/evey.v1.AutomationService/SetAutomationEnabled":     "starts the sends of a stored automation",
+	"/evey.v1.AutomationService/TestAutomation":           "outbound HTTP to a stored URL (SSRF)",
+	"/evey.v1.AutomationService/ResendAutomationDelivery": "outbound HTTP to a stored URL (SSRF)",
+	"/evey.v1.WebhookService/UpdateWebhook":               "re-points a webhook at a caller-supplied URL, same relay",
 
 	"/evey.v1.RemoteAccessService/UpdateRemoteAccess": "network: can lock every off-LAN caller out, the guest included",
 	"/evey.v1.RemoteAccessService/GetNetworkInfo":     "discloses the host's interfaces and addresses",

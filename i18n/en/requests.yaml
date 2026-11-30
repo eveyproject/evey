@@ -20,6 +20,7 @@ statusPending: Pending
 statusApproved: Approved
 statusRejected: Rejected
 statusLater: Later
+statusAvailable: "Available"
 adminNote: "Note: {{note}}"
 disabledTitle: Requests are disabled
 disabledDesc: The administrator has disabled media requests for your account.
