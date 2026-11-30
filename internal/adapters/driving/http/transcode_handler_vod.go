@@ -128,6 +128,8 @@ type hlsVODServe struct {
 	// session - can be told apart from a genuine second viewer. Optional: nil
 	// disables the reclaim below entirely (prior behaviour).
 	streamHashes *apptranscoding.StreamHashRegistry
+	// ownLeftoverMinIdle is reclaimOwnLeftovers' idle floor (tests lower it).
+	ownLeftoverMinIdle time.Duration
 	// reclaimHash kills the encoders of a hash no stream is on anymore and
 	// returns how many died. Paired with streamHashes: without it the registry
 	// would observe supersessions and do nothing. Optional.

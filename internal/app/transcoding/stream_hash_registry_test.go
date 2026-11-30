@@ -3,6 +3,8 @@ package transcoding
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestStreamHashRegistry_FirstSightSupersedesNothing(t *testing.T) {
@@ -172,4 +174,47 @@ func TestStreamHashRegistry_ConcurrentBindIsRaceFree(t *testing.T) {
 	for range 8 {
 		<-done
 	}
+}
+
+// A relaunch carries a new token: the hash the profile's previous player left
+// is named, once that player has gone quiet for minIdle, and only when nobody
+// outside the profile sits on it.
+func TestStreamHashRegistry_OwnOtherHashes(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	r := NewStreamHashRegistry(0, 0)
+	r.now = func() time.Time { return now }
+
+	r.BindFor("tok-old", "p1", "m1", "hash-a")
+	r.BindFor("tok-new", "p1", "m1", "hash-b")
+
+	assert.Empty(t, r.OwnOtherHashes("tok-new", "p1", "m1", 6*time.Second),
+		"a previous player fetched a moment ago may be a live device of the same profile")
+
+	now = now.Add(7 * time.Second)
+	assert.Equal(t, []string{"hash-a"}, r.OwnOtherHashes("tok-new", "p1", "m1", 6*time.Second))
+
+	assert.Empty(t, r.OwnOtherHashes("tok-new", "p1", "m2", 0), "another title is not this relaunch's leftover")
+	assert.Empty(t, r.OwnOtherHashes("tok-new", "p2", "m1", 0), "another profile owns nothing here")
+	assert.Empty(t, r.OwnOtherHashes("", "p1", "m1", 0))
+	assert.Empty(t, r.OwnOtherHashes("tok-new", "", "m1", 0))
+}
+
+func TestStreamHashRegistry_OwnOtherHashes_SharedHashIsNotOwned(t *testing.T) {
+	r := NewStreamHashRegistry(0, 0)
+	r.BindFor("tok-old", "p1", "m1", "hash-a")
+	r.BindFor("tok-other", "p2", "m1", "hash-a")
+	r.BindFor("tok-anon", "", "m1", "hash-c")
+	r.BindFor("tok-old2", "p1", "m1", "hash-c")
+	r.BindFor("tok-new", "p1", "m1", "hash-b")
+
+	assert.Empty(t, r.OwnOtherHashes("tok-new", "p1", "m1", 0),
+		"a hash another profile or an anonymous stream is on is their playback too")
+}
+
+func TestStreamHashRegistry_OwnOtherHashes_SkipsTheCurrentHash(t *testing.T) {
+	r := NewStreamHashRegistry(0, 0)
+	r.BindFor("tok-old", "p1", "m1", "hash-a")
+	r.BindFor("tok-new", "p1", "m1", "hash-a")
+
+	assert.Empty(t, r.OwnOtherHashes("tok-new", "p1", "m1", 0), "the relaunch is on that hash itself")
 }

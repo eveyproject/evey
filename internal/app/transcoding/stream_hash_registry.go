@@ -48,9 +48,10 @@ type StreamHashRegistry struct {
 }
 
 type streamHashEntry struct {
-	mediaID  string
-	hash     string
-	lastSeen time.Time
+	profileID string
+	mediaID   string
+	hash      string
+	lastSeen  time.Time
 }
 
 const (
@@ -88,6 +89,12 @@ func NewStreamHashRegistry(ttl time.Duration, maxStreams int) *StreamHashRegistr
 // hand-built test with no token must never collapse every anonymous viewer
 // onto one entry).
 func (r *StreamHashRegistry) Bind(streamKey, mediaID, hash string) (superseded string, ok bool) {
+	return r.BindFor(streamKey, "", mediaID, hash)
+}
+
+// BindFor is Bind with the profile the stream plays for, which OwnOtherHashes
+// reads. An empty profileID records an anonymous stream that no profile owns.
+func (r *StreamHashRegistry) BindFor(streamKey, profileID, mediaID, hash string) (superseded string, ok bool) {
 	if r == nil || streamKey == "" || hash == "" {
 		return "", false
 	}
@@ -100,12 +107,13 @@ func (r *StreamHashRegistry) Bind(streamKey, mediaID, hash string) (superseded s
 	entry, known := r.streams[streamKey]
 	if !known {
 		r.evictIfFullLocked()
-		r.streams[streamKey] = &streamHashEntry{mediaID: mediaID, hash: hash, lastSeen: now}
+		r.streams[streamKey] = &streamHashEntry{profileID: profileID, mediaID: mediaID, hash: hash, lastSeen: now}
 		r.holders[hash]++
 		return "", false
 	}
 
 	entry.lastSeen = now
+	entry.profileID = profileID
 	if entry.hash == hash {
 		entry.mediaID = mediaID
 		return "", false
@@ -136,6 +144,47 @@ func (r *StreamHashRegistry) Forget(streamKey string) {
 	}
 	delete(r.streams, streamKey)
 	r.releaseLocked(entry.hash)
+}
+
+// OwnOtherHashes lists the hashes of mediaID that only profileID's OTHER
+// streams sit on: not the stream keyed streamKey, not the hash it is on, and
+// no stream of another profile or an anonymous one. A native player mints a
+// new token each time it opens, so a relaunch is a stranger to Bind and the
+// hash its previous player left keeps its encoders. The caller reclaims these
+// only when that leftover is what refuses the relaunch. A hash one of those
+// streams fetched within minIdle is left out: that is a live player of the same
+// profile on another device, between two segments.
+func (r *StreamHashRegistry) OwnOtherHashes(streamKey, profileID, mediaID string, minIdle time.Duration) []string {
+	if r == nil || streamKey == "" || profileID == "" {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	r.sweepLocked(now)
+
+	current := ""
+	if e, ok := r.streams[streamKey]; ok {
+		current = e.hash
+	}
+	owned := make(map[string]int)
+	live := make(map[string]bool)
+	for key, e := range r.streams {
+		if key == streamKey || e.hash == current || e.mediaID != mediaID || e.profileID != profileID {
+			continue
+		}
+		owned[e.hash]++
+		if now.Sub(e.lastSeen) < minIdle {
+			live[e.hash] = true
+		}
+	}
+	var out []string
+	for hash, n := range owned {
+		if n == r.holders[hash] && !live[hash] {
+			out = append(out, hash)
+		}
+	}
+	return out
 }
 
 // Holders reports how many live streams currently sit on hash. Read-only, for
