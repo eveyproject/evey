@@ -52,6 +52,21 @@ func (e *Enricher) autoEnrichItem(ctx context.Context, item *domainlib.MediaItem
 	if item.Title == "" {
 		return
 	}
+	// A series that just arrived is enriched by its own queue entry AND by
+	// each of its seasons and episodes (enrichSeriesOnce): all of them share
+	// one run. A forced refresh is an explicit admin action and runs as asked.
+	if item.Type == domainlib.Series && !force {
+		e.seriesOnce.Do(string(item.ID), func() (any, error) { //nolint:errcheck // the closure never fails
+			e.autoEnrichItemNow(ctx, item, log, false, overridesByItem)
+			return nil, nil
+		})
+		return
+	}
+	e.autoEnrichItemNow(ctx, item, log, force, overridesByItem)
+}
+
+// autoEnrichItemNow is autoEnrichItem without the series singleflight.
+func (e *Enricher) autoEnrichItemNow(ctx context.Context, item *domainlib.MediaItem, log *slog.Logger, force bool, overridesByItem map[string][]*domainmetadata.MetadataOverride) {
 
 	if item.Type == domainlib.Episode {
 		if !force && item.Overview != "" {
@@ -748,12 +763,7 @@ func episodeCountMatches(disk, tmdb int) bool {
 // episodes; concurrent callers for the same series share the one run, then
 // each reloads the series from the store.
 func (e *Enricher) enrichSeriesOnce(ctx context.Context, series *domainlib.MediaItem, log *slog.Logger) {
-	if _, err, _ := e.seriesOnce.Do(string(series.ID), func() (any, error) {
-		e.AutoEnrichItem(ctx, series, log)
-		return nil, nil
-	}); err != nil {
-		log.Warn("auto-enrich series failed", slog.String("series_id", string(series.ID)), slog.Any("err", err))
-	}
+	e.autoEnrichItem(ctx, series, log, false, nil)
 }
 
 func (e *Enricher) autoEnrichSeason(ctx context.Context, item *domainlib.MediaItem, log *slog.Logger) error {
