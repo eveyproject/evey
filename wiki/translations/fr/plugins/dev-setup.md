@@ -1,5 +1,5 @@
 ---
-source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # Écrire un plugin { #writing-a-plugin }
@@ -537,7 +537,7 @@ version est poussée.
 | `manifest: frontend slot "admin.section" not allowed` | L'emplacement est hors de la liste autorisée. | Prenez un emplacement de la [liste](api-reference.md#slots) ; `admin.nav` est le seul emplacement de la zone d'administration. |
 | `manifest: network permission requires non-empty external_fetch` | `network` déclaré sans hôtes. | Ajoutez les hôtes, ou retirez la permission. |
 | `FetchLan` répond `FAILED_PRECONDITION` | Aucun serveur n'est accordé au plugin, l'accès a été révoqué (une mise à jour qui a changé les permissions le révoque), ou le nom du serveur se résout maintenant vers une autre adresse. | Sur la carte du plugin, accordez le serveur, ou confirmez sa nouvelle adresse. |
-| `plugin already installed at version 1.0.0, new version must be higher` | Le ZIP porte la version déjà installée. | Incrémentez `version`, ou désinstallez d'abord. |
+| « La version 1.0.0 est déjà installée » (l'envoi répond `409`, code `plugin_version_installed`, ou `plugin_version_older` pour un ZIP plus ancien) | Le ZIP porte la version déjà installée, ou une version plus ancienne. | Incrémentez `version` au-delà de la version installée, ou désinstallez d'abord. |
 | `signature does not match the package and its signing key` | Le `.sig` a été fait avec une autre clé, ou le ZIP a changé après la signature. | Re-signez le ZIP exact avec la clé privée correspondant au `cosign.pub` qu'il contient. |
 | `plugin blocked: theme.js contains forbidden pattern` | Le scanner du script de thème a trouvé une API interdite. | Un thème ne peut appeler que `evey.theme.*` : voir [Thèmes](../themes.md#what-the-scanner-refuses). |
 | Le journal se termine par `memory quota exceeded (... MB > ... MB)` | Le moniteur a arrêté le plugin au-delà de sa limite de mémoire. | Réduisez la consommation, ou montez **Mémoire max (Mio)** dans **Limites de ressources**. |

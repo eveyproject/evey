@@ -48,9 +48,9 @@ func TestNormalizeLanguage(t *testing.T) {
 
 func TestEffectiveLanguages(t *testing.T) {
 	assert.Equal(t, Languages{Audio: "fr", Subtitle: "en"},
-		EffectiveLanguages([]string{"fr", "en"}, nil, map[string]string{"audio_languages": "de", "subtitle_languages": " en , fr"}),
-		"the column first, else the first code of the preference")
-	assert.Equal(t, Languages{}, EffectiveLanguages([]string{" "}, nil, map[string]string{"audio_languages": ""}))
+		EffectiveLanguages([]string{"fr", "en"}, []string{" ", "en", "fr"}),
+		"the first non-blank code of each column")
+	assert.Equal(t, Languages{}, EffectiveLanguages([]string{" "}, nil))
 }
 
 // fakeDirectory lists the Evey users and their profiles for the suggestions.

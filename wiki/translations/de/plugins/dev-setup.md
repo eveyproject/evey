@@ -1,5 +1,5 @@
 ---
-source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # Ein Plugin schreiben { #writing-a-plugin }
@@ -551,7 +551,7 @@ ein Versions-Tag gepusht wird.
 | `manifest: frontend slot "admin.section" not allowed` | Der Slot steht nicht in der erlaubten Liste. | Wählen Sie einen Slot aus der [Liste der Slots](api-reference.md#slots); `admin.nav` ist der einzige Slot im Verwaltungsbereich. |
 | `manifest: network permission requires non-empty external_fetch` | `network` ohne Hosts angegeben. | Ergänzen Sie die Hosts oder streichen Sie die Berechtigung. |
 | `FetchLan` antwortet `FAILED_PRECONDITION` | Dem Plugin ist kein Server freigegeben, die Freigabe wurde widerrufen (ein Update, das die Berechtigungen geändert hat, widerruft sie), oder der Name des Servers wird jetzt zu einer anderen Adresse aufgelöst. | Erteilen Sie auf der Karte des Plugins den Zugriff auf den Server oder bestätigen Sie seine neue Adresse. |
-| `plugin already installed at version 1.0.0, new version must be higher` | Das ZIP trägt die installierte Version. | Erhöhen Sie `version` oder deinstallieren Sie zuerst. |
+| „Version 1.0.0 ist bereits installiert“ (das Hochladen antwortet mit `409`, Code `plugin_version_installed`, oder `plugin_version_older` bei einem älteren ZIP) | Das ZIP trägt die installierte Version oder eine ältere. | Erhöhen Sie `version` über die installierte hinaus oder deinstallieren Sie zuerst. |
 | `signature does not match the package and its signing key` | Die `.sig` wurde mit einem anderen Schlüssel erstellt, oder das ZIP hat sich nach dem Signieren geändert. | Signieren Sie genau dieses ZIP neu mit dem privaten Schlüssel, der zum `cosign.pub` darin passt. |
 | `plugin blocked: theme.js contains forbidden pattern` | Der Scanner für Theme-Skripte hat eine verbotene API gefunden. | Ein Theme darf nur `evey.theme.*` aufrufen: siehe [Themes](../themes.md#what-the-scanner-refuses). |
 | Das Protokoll endet mit `memory quota exceeded (... MB > ... MB)` | Der Wächter hat das Plugin über seinem Speicherlimit angehalten. | Senken Sie den Speicherverbrauch oder erhöhen Sie **Max. Arbeitsspeicher (MiB)** unter **Ressourcenlimits**. |

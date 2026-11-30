@@ -238,6 +238,14 @@ func (d *adminPluginHandler) installPluginError(ctx context.Context, err error) 
 	case errors.Is(err, shared.ErrSecretKeyUnavailable):
 		return secretKeyUnavailableError(ctx, d.translator)
 	}
+	if notNewer, ok := errors.AsType[*appplugin.VersionNotNewerError](err); ok {
+		key := "errors.plugin.version_older"
+		if notNewer.Same() {
+			key = "errors.plugin.version_installed"
+		}
+		return d.translator.TranslatedError(ctx, codes.AlreadyExists, key,
+			map[string]string{"installed": notNewer.Installed, "uploaded": notNewer.Candidate})
+	}
 	return internalError(ctx, "install plugin", err)
 }
 

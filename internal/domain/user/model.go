@@ -448,8 +448,80 @@ func WithProfileAvatar(path string) ProfileOption {
 	return func(p *Profile) { p.AvatarPath = &path }
 }
 
+// WithProfilePreferences sets the preference map; its language keys go to
+// their columns (SetLanguagePreference).
 func WithProfilePreferences(prefs map[string]string) ProfileOption {
-	return func(p *Profile) { p.Preferences = prefs }
+	return func(p *Profile) {
+		if prefs == nil {
+			p.Preferences = nil
+			return
+		}
+		p.Preferences = make(map[string]string, len(prefs))
+		for k, v := range prefs {
+			if !p.SetLanguagePreference(k, v) {
+				p.Preferences[k] = v
+			}
+		}
+	}
+}
+
+// Preference keys the clients read and write a profile's languages under, a
+// comma list each. Their one copy is the AudioLanguages and SubtitleLanguages
+// columns, the lists playback picks tracks by: never the preference map.
+const (
+	PrefKeyAudioLanguages    = "audio_languages"
+	PrefKeySubtitleLanguages = "subtitle_languages"
+)
+
+// IsLanguagePreference reports whether key is one of the language keys.
+func IsLanguagePreference(key string) bool {
+	return key == PrefKeyAudioLanguages || key == PrefKeySubtitleLanguages
+}
+
+// ParseLanguageList reads a comma list of language codes in order, blanks and
+// repeats dropped.
+func ParseLanguageList(csv string) []string {
+	var out []string
+	for c := range strings.SplitSeq(csv, ",") {
+		if c = strings.TrimSpace(c); c != "" && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// SetLanguagePreference stores a language key written as a preference on its
+// column (an empty value clears it) and drops any copy left in the map. False
+// when key is not a language key.
+func (p *Profile) SetLanguagePreference(key, value string) bool {
+	switch key {
+	case PrefKeyAudioLanguages:
+		p.AudioLanguages = ParseLanguageList(value)
+	case PrefKeySubtitleLanguages:
+		p.SubtitleLanguages = ParseLanguageList(value)
+	default:
+		return false
+	}
+	delete(p.Preferences, key)
+	return true
+}
+
+// PreferenceView is the preference map as clients read it: the stored map
+// with the language columns under their keys. A copy.
+func (p *Profile) PreferenceView() map[string]string {
+	out := make(map[string]string, len(p.Preferences)+2)
+	for k, v := range p.Preferences {
+		if !IsLanguagePreference(k) {
+			out[k] = v
+		}
+	}
+	if len(p.AudioLanguages) > 0 {
+		out[PrefKeyAudioLanguages] = strings.Join(p.AudioLanguages, ",")
+	}
+	if len(p.SubtitleLanguages) > 0 {
+		out[PrefKeySubtitleLanguages] = strings.Join(p.SubtitleLanguages, ",")
+	}
+	return out
 }
 
 func WithProfileMaxRating(r string) ProfileOption {

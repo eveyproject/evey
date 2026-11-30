@@ -1906,6 +1906,48 @@ func TestGetStreamInfo_JudgesTheLanguagePreferredTrack(t *testing.T) {
 	assert.Equal(t, "copy", resp.AudioDecision, "no language preference: the default English AAC")
 }
 
+// The audio language the settings pages write (a preference write) is the
+// one the verdict and the master pick the track by: before, it landed in the
+// preference map, playback read the empty column and served the file's
+// default English track to a profile set to French.
+func TestGetStreamInfo_PicksTheTrackOfTheLanguageTheSettingsWrote(t *testing.T) {
+	h, _, _, mediaQuery, profileRepo, streamRepo := newTestPlaybackHandler()
+	ctx := context.Background()
+	mediaQuery.Seed(&library.MediaItem{ID: "mi-two-langs", Title: "Two Languages", Type: "movie", File: &library.MediaFile{ContainerFormat: "matroska"}})
+	streamRepo.CreateBatch(ctx, []*library.MediaStream{
+		{MediaItemID: "mi-two-langs", StreamIndex: 0, StreamType: "video", Codec: "h264", Width: new(1280), Height: new(720), Bitrate: int64Ptr(2000000), IsDefault: true},
+		{MediaItemID: "mi-two-langs", StreamIndex: 1, StreamType: "audio", Codec: "aac", Language: "eng", Channels: new(2), IsDefault: true},
+		{MediaItemID: "mi-two-langs", StreamIndex: 2, StreamType: "audio", Codec: "aac", Language: "fre", Channels: new(2)},
+	})
+	req := &eveyv1.GetStreamInfoRequest{MediaItemId: "mi-two-langs", SupportedAudioCodecs: []string{"aac"}}
+	viewer := ctxWithClaims("user-1", "profile-1", true)
+
+	resp, err := h.GetStreamInfo(viewer, req)
+	require.NoError(t, err)
+	require.NotNil(t, resp.AudioStreamIndex)
+	assert.Equal(t, int32(1), *resp.AudioStreamIndex, "no language set: the file's default track")
+
+	for _, tc := range []struct {
+		write string
+		want  int32
+	}{
+		{"fr", 2},
+		{"en", 1},
+		{"de,fr", 2},
+		{"", 1},
+	} {
+		p, err := profileRepo.GetByID(ctx, "profile-1")
+		require.NoError(t, err)
+		require.NoError(t, mergeProfilePreferences(p, map[string]string{user.PrefKeyAudioLanguages: tc.write}))
+		require.NoError(t, profileRepo.Update(ctx, p))
+
+		resp, err = h.GetStreamInfo(viewer, req)
+		require.NoError(t, err)
+		require.NotNil(t, resp.AudioStreamIndex)
+		assert.Equal(t, tc.want, *resp.AudioStreamIndex, "audio language %q", tc.write)
+	}
+}
+
 // A commentary track flagged default is not the implicit pick (the master
 // skips it): the verdict judges the main track the master serves.
 func TestGetStreamInfo_SkipsACommentaryDefaultTrack(t *testing.T) {

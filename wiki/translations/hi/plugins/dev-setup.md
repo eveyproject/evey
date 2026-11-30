@@ -1,5 +1,5 @@
 ---
-source_sha: b76db7e6e670cc5112572819b3856ff4a14d1ab1a9195df956d0b26b5c739163
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -501,7 +501,7 @@ Evey प्रोजेक्ट के प्लगइन इसी तरह �
 | `manifest: frontend slot "admin.section" not allowed` | स्लॉट अनुमति वाली सूची से बाहर है। | [स्लॉट की सूची](api-reference.md#slots) से एक स्लॉट चुनें; एडमिन वाले हिस्से में `admin.nav` ही अकेला स्लॉट है। |
 | `manifest: network permission requires non-empty external_fetch` | `network` बताया गया, पर होस्ट नहीं। | होस्ट जोड़ें, या अनुमति हटा दें। |
 | `FetchLan` `FAILED_PRECONDITION` लौटाता है | प्लगइन को कोई सर्वर नहीं दिया गया, अनुमति रद्द कर दी गई (अनुमतियाँ बदलने वाला अपडेट उसे रद्द कर देता है), या सर्वर का नाम अब किसी दूसरे पते पर हल होता है। | प्लगइन के कार्ड पर सर्वर दें, या उसके नए पते की पुष्टि करें। |
-| `plugin already installed at version 1.0.0, new version must be higher` | ZIP में वही वर्ज़न है जो इंस्टॉल है। | `version` बढ़ाएँ, या पहले अनइंस्टॉल करें। |
+| "वर्ज़न 1.0.0 पहले से इंस्टॉल है" (अपलोड `409` लौटाता है, कोड `plugin_version_installed`, या पुराने ZIP के लिए `plugin_version_older`) | ZIP में वही वर्ज़न है जो इंस्टॉल है, या उससे पुराना। | `version` को इंस्टॉल वर्ज़न से ऊपर बढ़ाएँ, या पहले अनइंस्टॉल करें। |
 | `signature does not match the package and its signing key` | `.sig` किसी और कुंजी से बनी, या साइन करने के बाद ZIP बदला। | ठीक उसी ZIP को उस private key से फिर से साइन करें जो उसके अंदर वाली `cosign.pub` से मेल खाती है। |
 | `plugin blocked: theme.js contains forbidden pattern` | थीम script की जाँच ने एक मना की गई API पकड़ी। | थीम सिर्फ़ `evey.theme.*` कॉल कर सकती है: देखें [थीम](../themes.md#what-the-scanner-refuses)। |
 | लॉग `memory quota exceeded (... MB > ... MB)` पर ख़त्म होता है | निगरानी ने मेमोरी की सीमा पार होने पर प्लगइन रोक दिया। | मेमोरी का इस्तेमाल घटाएँ, या **संसाधन सीमाएँ** में **अधिकतम मेमोरी (MiB)** बढ़ाएँ। |

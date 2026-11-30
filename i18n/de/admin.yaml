@@ -612,6 +612,8 @@ plugins:
   blockedByAnalysis: Plugin durch Sicherheitsanalyse blockiert
   previewFailed: Vorschau fehlgeschlagen
   installFailed: Installation fehlgeschlagen
+  versionInstalled: "Version {{installed}} ist bereits installiert. Erhöhen Sie die Version des Plugins, um es zu aktualisieren."
+  versionOlder: "Version {{installed}} ist installiert und dieses Archiv enthält Version {{uploaded}}, eine ältere. Erhöhen Sie die Version des Plugins über {{installed}}, um es zu aktualisieren."
   permissionEscalation:
     title: Diese Aktualisierung beantragt neue Berechtigungen
     description: Das Plugin-Update erweitert seine Berechtigungen, Fähigkeiten, Frontend-Slots oder externe Fetch-Hosts. Überprüfen Sie die Änderungen und bestätigen Sie nur, wenn Sie den neuen Anforderungen vertrauen.

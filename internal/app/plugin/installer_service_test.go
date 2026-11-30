@@ -420,6 +420,12 @@ func TestInstallPlugin_UpgradeLowerVersionRejected(t *testing.T) {
 	_, err = svc.InstallPlugin(context.Background(), tmpZip(t, "v1"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "already installed at version 2.0.0")
+	require.ErrorIs(t, err, appplugin.ErrVersionNotNewer)
+	notNewer, ok := errors.AsType[*appplugin.VersionNotNewerError](err)
+	require.True(t, ok, "the refusal names both versions")
+	assert.Equal(t, "2.0.0", notNewer.Installed)
+	assert.Equal(t, "1.0.0", notNewer.Candidate)
+	assert.False(t, notNewer.Same())
 }
 
 func TestInstallPlugin_UpgradeSameVersionRejected(t *testing.T) {
@@ -433,6 +439,11 @@ func TestInstallPlugin_UpgradeSameVersionRejected(t *testing.T) {
 	_, err = svc.InstallPlugin(context.Background(), tmpZip(t, "v1b"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "already installed at version 1.0.0")
+	require.ErrorIs(t, err, appplugin.ErrVersionNotNewer)
+	notNewer, ok := errors.AsType[*appplugin.VersionNotNewerError](err)
+	require.True(t, ok, "the refusal names both versions")
+	assert.Equal(t, "1.0.0", notNewer.Installed)
+	assert.True(t, notNewer.Same())
 }
 
 func TestInstallPlugin_UpgradeMinorBump(t *testing.T) {

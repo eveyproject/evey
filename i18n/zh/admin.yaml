@@ -612,6 +612,8 @@ plugins:
   blockedByAnalysis: "插件被安全分析拦截"
   previewFailed: "预览失败"
   installFailed: "安装失败"
+  versionInstalled: "版本 {{installed}} 已安装。请提高插件的版本号以更新它。"
+  versionOlder: "已安装版本 {{installed}}，而此压缩包的版本为 {{uploaded}}，更旧。请将插件的版本号提高到 {{installed}} 以上以更新它。"
   permissionEscalation:
     title: "此更新请求新权限"
     description: "插件更新扩展了其权限、功能、前端插槽或外部获取主机。请查看下方差异，仅在信任新要求时确认。"

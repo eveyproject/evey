@@ -526,7 +526,7 @@ tag is pushed.
 | `manifest: frontend slot "admin.section" not allowed` | The slot is outside the allowed list. | Pick a slot from the [slot list](api-reference.md#slots); `admin.nav` is the only admin-area slot. |
 | `manifest: network permission requires non-empty external_fetch` | `network` declared without hosts. | Add the hosts, or drop the permission. |
 | `FetchLan` answers `FAILED_PRECONDITION` | No server is granted to the plugin, the grant was revoked (an update that changed the permissions revokes it), or the server's name now resolves to another address. | On the plugin's card, grant the server, or confirm its new address. |
-| `plugin already installed at version 1.0.0, new version must be higher` | The ZIP carries the installed version. | Bump `version`, or uninstall first. |
+| "Version 1.0.0 is already installed" (upload answers `409`, code `plugin_version_installed`, or `plugin_version_older` for an older ZIP) | The ZIP carries the installed version, or an older one. | Bump `version` above the installed one, or uninstall first. |
 | `signature does not match the package and its signing key` | The `.sig` was made with another key, or the ZIP changed after signing. | Re-sign the exact ZIP with the private key matching the `cosign.pub` inside it. |
 | `plugin blocked: theme.js contains forbidden pattern` | The theme script scanner matched a banned API. | A theme may only call `evey.theme.*`: see [Themes](../themes.md#what-the-scanner-refuses). |
 | The log ends with `memory quota exceeded (... MB > ... MB)` | The monitor stopped the plugin past its memory limit. | Lower memory usage, or raise **Max memory (MiB)** in **Resource limits**. |

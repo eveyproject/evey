@@ -596,7 +596,7 @@ func TestHistoryImport_MatchesByFileFirstAndWritesOnlyWatchProgress(t *testing.T
 	assert.Equal(t, before, mediaDigest(t, db), "the import changes no media, catalog, file or library row")
 }
 
-// profileLanguages reads both places the profile keeps its languages.
+// profileLanguages reads the profile's language columns and its preferences.
 func (f *historyFixture) profileLanguages(t *testing.T) (audio, subtitle []string, prefs map[string]string) {
 	t.Helper()
 	var raw []byte
@@ -606,14 +606,14 @@ func (f *historyFixture) profileLanguages(t *testing.T) (audio, subtitle []strin
 	return audio, subtitle, prefs
 }
 
-func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) {
+func TestHistoryImport_LanguagesWrittenOnTheColumnsOnlyWhenListed(t *testing.T) {
 	f, cleanup := newHistoryFixture(t)
 	defer cleanup()
 	ctx := context.Background()
 	lib := newTestLibrary("hi-lib")
 	require.NoError(t, postgres.NewLibraryRepository(f.db).Create(ctx, lib))
 	mkItem(t, f.db, lib.ID, "m1", "", library.MovieItem, "Film One", 0, 2000, map[string]string{"tmdb": "101"})
-	_, err := f.db.Exec(`UPDATE profiles SET audio_languages = '{de}', preferences = '{"lang":"en","audio_languages":"de"}' WHERE id = 'hi-p'`)
+	_, err := f.db.Exec(`UPDATE profiles SET audio_languages = '{de}', preferences = '{"lang":"en"}' WHERE id = 'hi-p'`)
 	require.NoError(t, err)
 	f.asker.users = []plugin.HistoryUser{{ID: "src-1", Name: "Alice", AudioLanguage: "fre", SubtitleLanguage: "eng", SubtitleMode: "Always"}}
 	rec := historyimport.Record{SourceUserID: "src-1", Kind: historyimport.KindMovie, IDs: map[string]string{"tmdb": "101"}, Played: true,
@@ -632,21 +632,21 @@ func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) 
 	audio, sub, prefs := f.profileLanguages(t)
 	assert.Equal(t, []string{"de"}, audio)
 	assert.Empty(t, sub)
-	assert.Equal(t, "de", prefs["audio_languages"])
+	assert.Equal(t, map[string]string{"lang": "en"}, prefs)
 	assert.True(t, f.rows(t)["m1"].Completed)
 
 	// Changed on the profile after the preview: everything refused.
 	pv = f.previewOnce(t)
-	_, err = f.db.Exec(`UPDATE profiles SET preferences = preferences || '{"subtitle_languages":"it"}' WHERE id = 'hi-p'`)
+	_, err = f.db.Exec(`UPDATE profiles SET subtitle_languages = '{it}' WHERE id = 'hi-p'`)
 	require.NoError(t, err)
 	_, err = f.svc.Apply(ctx, histPlugin, histSource, pv.ID, nil, []string{"src-1"}, "admin")
 	require.ErrorIs(t, err, historyimport.ErrPreviewStale)
-	audio, _, prefs = f.profileLanguages(t)
+	audio, sub, _ = f.profileLanguages(t)
 	assert.Equal(t, []string{"de"}, audio, "nothing written")
-	assert.Equal(t, "it", prefs["subtitle_languages"])
+	assert.Equal(t, []string{"it"}, sub)
 
-	// Listed on a fresh preview: both places hold the source's, the rest of
-	// the preferences is kept.
+	// Listed on a fresh preview: the columns hold the source's, the
+	// preferences are left alone.
 	_, err = f.db.Exec(`DELETE FROM watch_progress WHERE profile_id = 'hi-p'`)
 	require.NoError(t, err)
 	pv = f.previewOnce(t, rec)
@@ -656,7 +656,7 @@ func TestHistoryImport_LanguagesWrittenInBothPlacesOnlyWhenListed(t *testing.T) 
 	audio, sub, prefs = f.profileLanguages(t)
 	assert.Equal(t, []string{"fr"}, audio)
 	assert.Equal(t, []string{"en"}, sub)
-	assert.Equal(t, map[string]string{"lang": "en", "audio_languages": "fr", "subtitle_languages": "en"}, prefs)
+	assert.Equal(t, map[string]string{"lang": "en"}, prefs)
 	assert.True(t, f.rows(t)["m1"].Completed, "in the same apply as the history")
 
 	// Listed but excluded: refused, nothing written.

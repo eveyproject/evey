@@ -245,6 +245,8 @@ plugin:
   repository_unsupported: "Solo se admiten enlaces de repositorio https://github.com/<owner>/<repo>"
   no_update_source: "Este plugin no sigue ningún repositorio: indica uno primero"
   check_running: "Ya hay una comprobación de actualizaciones en curso: inténtalo de nuevo en un momento"
+  version_installed: "La versión {installed} ya está instalada. Aumenta la versión del plugin para actualizarlo."
+  version_older: "La versión {installed} está instalada y este archivo trae la versión {uploaded}, más antigua. Aumenta la versión del plugin por encima de {installed} para actualizarlo."
 
 demo:
   locked: "No disponible en el servidor de demostración"
