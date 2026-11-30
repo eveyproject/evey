@@ -26,6 +26,12 @@ export interface PluginRequest {
    * parental filter, so a plugin only reaches posters the user can see).
    */
   authToken?: string;
+  /**
+   * Cookies for the call. The poster is sent without them: its Bearer is
+   * enough, and an artwork redirected to the provider's CDN (local copy
+   * missing) is refused by the browser when cookies ride along.
+   */
+  credentials?: RequestCredentials;
 }
 
 export interface PluginRpcTransport {
@@ -41,6 +47,9 @@ export interface PluginRpcTransport {
    */
   posterToDataUrl?: (blob: Blob) => Promise<string>;
 }
+
+/** Width a plugin poster is asked at: one of the server's resize steps. */
+export const PLUGIN_POSTER_WIDTH = 342;
 
 /** The slot a plugin draws a whole admin page in. */
 export const ADMIN_NAV_SLOT = "admin.nav";
@@ -119,7 +128,14 @@ export function pluginRequestFor(pluginId: string, method: string, args: Record<
     case "media.gaps":
       return { path: "/api/v1/public/catalog-gaps", method: "GET", authToken: token };
     case "media.poster":
-      return { path: `/api/v1/media/${enc(String(args.id ?? ""))}/artwork/poster`, method: "GET" };
+      // A small WebP the server resizes and caches once, instead of the
+      // full-size original (about 1.3 MB) a wall of posters would multiply.
+      return {
+        path: `/api/v1/media/${enc(String(args.id ?? ""))}/artwork/poster?w=${PLUGIN_POSTER_WIDTH}`,
+        method: "GET",
+        headers: { Accept: "image/webp,image/*;q=0.8" },
+        credentials: "omit",
+      };
     case "assets.read": {
       const p = String(args.path ?? "");
       if (!isValidAssetPath(p)) return null;

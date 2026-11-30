@@ -274,8 +274,9 @@ describe("PluginSlot media.poster bridge", () => {
     const posterCall = fetchMock.mock.calls.find(([url]) => String(url).includes("/artwork/poster"));
     expect(posterCall, "poster endpoint should have been called").toBeTruthy();
     const [url, init] = posterCall!;
-    expect(url).toContain("/api/v1/media/mi-1/artwork/poster");
-    expect((init as RequestInit).headers).toEqual({ Authorization: "Bearer USER-ACCESS-TOKEN" });
+    // The server resizes it: the full-size original never crosses the bridge.
+    expect(url).toContain("/api/v1/media/mi-1/artwork/poster?w=342");
+    expect((init as RequestInit).headers).toEqual({ Accept: "image/webp,image/*;q=0.8", Authorization: "Bearer USER-ACCESS-TOKEN" });
   });
 });
 
