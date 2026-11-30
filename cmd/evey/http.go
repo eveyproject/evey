@@ -5,6 +5,7 @@ import (
 	"github.com/eveyproject/evey/internal/pkg/demo"
 
 	domainplayback "github.com/eveyproject/evey/internal/domain/playback"
+	domainqoe "github.com/eveyproject/evey/internal/domain/qoe"
 
 	"log/slog"
 	"net/http"
@@ -203,9 +204,27 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		DirectPlayRefusals: deps.repos.directPlayRefusals,
 		DeviceDecoders:     deps.deviceDecoders,
 		QoEQuerySvc:        deps.media.qoeQuerySvc,
-		ComplexityRepo:     deps.media.complexityRepo,
-		CalibrationSvc:     deps.media.calibrationSvc,
-		CapOverrideSvc:     deps.media.capsOverrideSvc,
+		QoEDecisionRecord: func(ctx context.Context, profileID, mediaItemID string, d domainqoe.Decision) {
+			if deps.media.qoeSessionRec == nil {
+				return
+			}
+			if _, err := deps.media.qoeSessionRec.RecordDecision(ctx, profileID, mediaItemID, d); err != nil {
+				slog.WarnContext(ctx, "qoe decision record failed", slog.String("media_id", mediaItemID), slog.Any("err", err))
+			}
+		},
+		QoEMarkRecord: func(ctx context.Context, profileID, mediaItemID, sessionID string, m domainqoe.Mark) bool {
+			if deps.media.qoeSessionRec == nil {
+				return false
+			}
+			ok, err := deps.media.qoeSessionRec.RecordMark(ctx, profileID, mediaItemID, sessionID, m)
+			if err != nil {
+				slog.WarnContext(ctx, "qoe mark record failed", slog.String("session_id", sessionID), slog.Any("err", err))
+			}
+			return ok
+		},
+		ComplexityRepo: deps.media.complexityRepo,
+		CalibrationSvc: deps.media.calibrationSvc,
+		CapOverrideSvc: deps.media.capsOverrideSvc,
 
 		MetadataCmdSvc: deps.content.metadataCmdSvc,
 		// The preview clip route: a few seconds of picture with one audio

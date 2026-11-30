@@ -774,6 +774,7 @@ func (h *hlsVODServe) servePlanResourceData(w http.ResponseWriter, r *http.Reque
 	// for the on-demand path. Touch before the write, not after: a client that
 	// aborts mid-segment is still a client that is watching.
 	h.playbackActivity.Touch(mediaID)
+	h.ingestPlanCMCD(r, mediaID, name)
 
 	// A HEAD or a matching revalidation is answered from the plan's Stat,
 	// without opening the resource; a URL naming a replaced source goes on to

@@ -19,7 +19,7 @@ MAPPING = {
         "server_config", "metadata", "transcoding", "transcode_cache",
         "backup", "activity", "library_access", "remote_access",
         "parental", "playback_settings", "mkv", "admin_intro",
-        "backup_schedule", "presence",
+        "backup_schedule", "presence", "qoe_session",
     ],
     "plugins": ["admin_plugin", "webhook", "plugin_prefs"],
 }

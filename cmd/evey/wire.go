@@ -1152,6 +1152,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		DropMetric: eveymetrics.QoEIngestDrops,
 	}, slog.Default())
 	qoeQuerySvc := appqoe.NewQueryService(qoeReaderAdapter{reader: postgres.NewPlaybackQoEReader(db)})
+	qoeSessionRepo := postgres.NewPlaySessionQoERepo(db)
+	qoeSessionSvc := appqoe.NewSessionService(qoeSessionRepo)
 
 	introDetectionSvc := applibrary.NewIntroDetectionService(
 		r.MediaSegment,
@@ -1297,6 +1299,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			audioOrch:        audioOrch,
 			qoeSink:          qoeSink,
 			qoeQuerySvc:      qoeQuerySvc,
+			qoeSessionSvc:    qoeSessionSvc,
+			qoeSessionRec:    qoeSessionRepo,
 			complexityRepo:   complexityRepo,
 			calibrationSvc:   calibrationSvc,
 			videoLimiter:     videoLimiter,

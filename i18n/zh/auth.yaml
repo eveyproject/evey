@@ -314,6 +314,8 @@ apiKeys:
     "users:write": "修改用户"
     "playback:read": "读取播放状态和历史"
     "playback:write": "控制播放和进度"
+    "qoe:read": "按会话读取播放质量"
+  qoeReadWarning: "此密钥可读取实名观看记录：谁在何时、在哪台设备上观看了什么，覆盖播放会话的整个保留期。请仅将其交给可信的工具。"
   lastUsed: "上次使用"
   created: "创建时间"
   keyCreatedTitle: "API 密钥已创建"

@@ -1,14 +1,14 @@
 ---
-source_sha: cc4cecd7aee5e32086fae7de125434b98b804bf28bed8ea336efed0bb38c02bb
+source_sha: 73bd087c089b7351e95345e4e892cc65f4b7d975663090f2accfd13d4fff9906
 reviewed: true
 ---
-# API de administración
+# API de administración { #admin-api }
 
 Los endpoints reservados a los administradores: a los que llama
 **Administración** en la aplicación web. Un archivo por servicio, agrupados
 por área.
 
-### Sistema
+### Sistema { #system }
 | Especificación | Descripción |
 |------|-------------|
 | [admin_system.swagger.json](admin_system.swagger.json) | Panel, información del sistema, asistente de configuración |
@@ -20,8 +20,9 @@ por área.
 | [admin_session.swagger.json](admin_session.swagger.json) | Registro de auditoría |
 | [admin_task.swagger.json](admin_task.swagger.json) | Tareas programadas en segundo plano |
 | [presence.swagger.json](presence.swagger.json) | Quién está conectado ahora mismo (el latido de las aplicaciones y la lista de administración) |
+| [qoe_session.swagger.json](qoe_session.swagger.json) | Calidad de reproducción por sesión: decisión, arranque, paradas, búfer, bitrate (alcance de clave de API `qoe:read`) |
 
-### Medios y transcodificación
+### Medios y transcodificación { #media-and-transcoding }
 | Especificación | Descripción |
 |------|-------------|
 | [admin_media.swagger.json](admin_media.swagger.json) | Salud de medios (escaneos, reparaciones, historial y deshacer), borrar elementos multimedia, actualizar metadatos, generar el trickplay |
@@ -31,14 +32,14 @@ por área.
 | [mkv.swagger.json](mkv.swagger.json) | Herramientas para el contenedor MKV (pistas, capítulos, mux/demux) |
 | [admin_intro.swagger.json](admin_intro.swagger.json) | Caché de tiempos de intro: invalidar un episodio, rellenar lo que falta |
 
-### Usuarios y políticas
+### Usuarios y políticas { #users-and-policies }
 | Especificación | Descripción |
 |------|-------------|
 | [library_access.swagger.json](library_access.swagger.json) | Control de acceso a las bibliotecas por usuario |
 | [parental.swagger.json](parental.swagger.json) | Control parental y PIN |
 | [playback_settings.swagger.json](playback_settings.swagger.json) | Ajustes globales de reproducción |
 
-## Autenticación
+## Autenticación { #authentication }
 
 Cada endpoint necesita un administrador: el token de sesión de una cuenta de
 administrador, o una clave de API, que siempre pertenece a uno y debe llevar

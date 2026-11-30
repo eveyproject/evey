@@ -64,6 +64,9 @@ interface UseTranscodePlaybackArgs {
   onStreamTokenRefreshRef: React.MutableRefObject<() => Promise<string>>;
   transcodeMode: boolean;
   mediaId: string;
+  /** The play session id (StartStream): sent as CMCD sid, so the server files
+   * the segment requests under the session. Empty: hls.js makes one up. */
+  sessionId?: string;
   currentTrackIndex: number;
   /** Track picked by the CLIENT-side hls.js switch (hls.audioTrack), which
    * deliberately does not go through currentTrackIndex so the instance is not
@@ -85,7 +88,8 @@ interface UseTranscodePlaybackArgs {
   startPositionMs: number;
   onEnded?: () => void;
   setIsBuffering: (v: boolean) => void;
-  setFatalError: (v: boolean) => void;
+  /** true: the player gives up (error screen). code: why, short ("hls:<detail>", "hls:http_404"), for the QoE fatal mark. */
+  setFatalError: (v: boolean, code?: string) => void;
   setShedReason: (v: ShedReason) => void;
   /** Applied audio resync (ms; positive = audio later). Baked into the
    * stream URL - a change re-creates the HLS session with a shifted encode. */
@@ -110,6 +114,7 @@ export function useTranscodePlayback({
   onStreamTokenRefreshRef,
   transcodeMode,
   mediaId,
+  sessionId = "",
   currentTrackIndex,
   audioTrackOverrideRef,
   audioStreams,
@@ -127,6 +132,10 @@ export function useTranscodePlayback({
   setShedReason,
 }: UseTranscodePlaybackArgs) {
   const [transcodeStartTime, setTranscodeStartTime] = useState(startPositionMs / 1000);
+  // Read at hls.js construction only: a new session id alone must not rebuild
+  // the instance.
+  const sessionIdRef = useRef(sessionId);
+  sessionIdRef.current = sessionId;
   // Sticky once set: an explicit handoff to the transcode ladder (see
   // handoffToTranscode). Read at URL-build time so every rebuild after the
   // handoff - token refresh, seek restart - keeps the vd=transcode pin, never
@@ -389,9 +398,10 @@ export function useTranscodePlayback({
       // Emit CMCD (CTA-5004) on every segment / playlist request. The
       // server reads br, bl, mtp, bs, su, sid, ... and stores them in
       // playback_qoe_events for the /admin/qoe dashboard, plus uses
-      // bs=1 to wake up a throttled ffmpeg immediately. Defaults: query
-      // mode (?CMCD=...), auto-generated sessionId.
-      cmcd: {},
+      // bs=1 to wake up a throttled ffmpeg immediately. Query mode
+      // (?CMCD=...); sid is the play session id, so every rebuild of this
+      // instance files under the same session (the native apps do the same).
+      cmcd: sessionIdRef.current ? { sessionId: sessionIdRef.current } : {},
       xhrSetup: (xhr: XMLHttpRequest, url: string) => {
         const tok = streamTokenRef.current;
         if (!tok) return;
@@ -576,7 +586,7 @@ export function useTranscodePlayback({
       }
       retries++;
       if (retries > 20) {
-        setFatalError(true);
+        setFatalError(true, `hls:${data.details}`);
         return;
       }
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -616,7 +626,7 @@ export function useTranscodePlayback({
               // Only fail the LIVE instance - if the effect re-ran during the
               // async refresh (audio/subtitle/quality switch), this hls is dead
               // and the new one in hlsRef is already loading.
-              if (hls === hlsRef.current) setFatalError(true);
+              if (hls === hlsRef.current) setFatalError(true, "hls:token_refresh_failed");
             }
           })();
           return;
@@ -631,6 +641,9 @@ export function useTranscodePlayback({
         if (data.response?.code === 404 || data.response?.code === 410) {
           consecutive404++;
           if (consecutive404 >= 2) {
+            // Give up first: the QoE fatal mark reads the playhead off the
+            // element, which the teardown below resets to 0.
+            setFatalError(true, `hls:http_${data.response?.code}`);
             hls.destroy();
             // The other two teardowns in this file null the ref alongside
             // destroy(); this one did not, leaving a destroyed instance
@@ -640,7 +653,6 @@ export function useTranscodePlayback({
             hlsRef.current = null;
             video.removeAttribute("src");
             video.load();
-            setFatalError(true);
             return;
           }
           const seekPos = transcodeOffsetRef.current + (video.currentTime || 0);
@@ -661,7 +673,7 @@ export function useTranscodePlayback({
       } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
         hls.recoverMediaError();
       } else {
-        setFatalError(true);
+        setFatalError(true, `hls:${data.details}`);
       }
     });
     hls.on(Hls.Events.FRAG_LOADED, (_, data) => {

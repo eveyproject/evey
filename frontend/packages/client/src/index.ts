@@ -50,6 +50,7 @@ export * from "./lib/authRefreshCore";
 export * from "./lib/fetcherSetup";
 export * from "./lib/errorClassification";
 export * from "./lib/shed";
+export * from "./lib/qoeMarks";
 export * from "./lib/audioCodec";
 export * from "./lib/servedVariant";
 export * from "./lib/musicRemoteCommands";

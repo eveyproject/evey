@@ -1,5 +1,5 @@
 ---
-source_sha: 745f1579c3d2e068044e2a60897a0af69afbbca8c999f13888b8822a7d7b2d90
+source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
 reviewed: true
 ---
 # Webhooks y claves de API { #webhooks-and-api-keys }
@@ -99,6 +99,9 @@ administrador.
 | `users:write` | Modificar los usuarios |
 | `admin:read` | Leer la actividad y las estadísticas de administración |
 | `admin:write` | Modificar los ajustes de administración |
+| `qoe:read` | Leer la calidad de reproducción sesión por sesión (`/api/v1/admin/qoe/sessions`), para una herramienta de supervisión; nada más de la administración |
+
+Una clave `qoe:read` da el historial de visionado con nombres: quién vio qué, cuándo y en qué dispositivo, durante todo el tiempo que se conservan las sesiones de reproducción. La pantalla que crea la clave lo avisa al marcar el alcance; dásela solo a una herramienta de confianza.
 
 Una clave creada sin ningún alcance (**Todos (heredado)**) tiene acceso
 completo a los métodos que no son de administración, como su dueño, pero los

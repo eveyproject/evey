@@ -160,6 +160,7 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 		cache:           cache,
 		orchestrator:    orch,
 		qoeSink:         s.QoESink,
+		qoeDecision:     s.QoEDecisionRecord,
 		complexityRepo:  s.ComplexityRepo,
 		capability: func() domaintranscoding.HostCapabilitySnapshot {
 			if s.CalibrationSvc == nil {

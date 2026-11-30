@@ -73,6 +73,9 @@ func TestDefaultRBACConfig_AdminMethods(t *testing.T) {
 		"/evey.v1.AdminSessionService/KillSession",
 		"/evey.v1.AdminSessionService/SendSessionCommand",
 		"/evey.v1.AdminSessionService/SendCastReceiverCommand",
+		// QoESessionService (playback quality per session)
+		"/evey.v1.QoESessionService/ListQoESessions",
+		"/evey.v1.QoESessionService/GetQoESession",
 		// AdminPluginService
 		"/evey.v1.AdminPluginService/ListPluginRuntimes",
 		"/evey.v1.AdminPluginService/AddPluginRuntime",

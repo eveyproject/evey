@@ -1,5 +1,5 @@
 ---
-source_sha: d85aa75ac4fda7ad79d0aa19567a4419404091f702a6f8fe6f95be244ef924d7
+source_sha: d57fbec5deb6a085e883037a1ba2450f54fe55a5608fea644dd0288d682b3c54
 reviewed: true
 ---
 # Supervisión y registros { #monitoring-and-logs }
@@ -83,6 +83,50 @@ después quita el límite por sí solo. Los límites activos aparecen en
 **Límites de calidad automáticos**, con el motivo y la fecha de caducidad;
 **Restablecer** quita uno en el momento.
 
+### Una reproducción cada vez, desde otra herramienta { #one-playback-at-a-time-from-another-tool }
+
+Para responder a "¿por qué se ha quedado cargando esta reproducción?" desde tu
+propio panel, el servidor lista sus sesiones de reproducción recientes con su
+calidad, y da el detalle de cada una, a un administrador o a una clave de API
+con el alcance `qoe:read`:
+
+```bash
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions?limit=20"
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions/<session id>"
+```
+
+Cada sesión dice quién reprodujo (cuenta y perfil), en qué dispositivo, qué
+título, qué decidió el servidor (copia o transcodificación para cada pista,
+con los códigos de motivo) y qué sirvió, el límite de calidad temporal que
+aplicó si lo hubo, y cómo fue: el tiempo hasta la primera imagen, el número y
+la duración de las paradas, el búfer que informó el reproductor, los
+escalones entre los que se movió y el bitrate de lo que descargó, y si el
+reproductor se rindió. El detalle añade la cronología: cada parada con su
+posición, el fallo con su posición y su código de error, cada cambio de
+escalón y los registros del reproductor petición por petición.
+
+De dónde salen las cifras:
+
+| Cifra | Origen |
+| --- | --- |
+| Búfer, bitrate, velocidad, cambios de escalón | Las claves CMCD que cada reproductor web y cada aplicación nativa añade a sus peticiones (`bl`, `br`, `mtp`, `tb`, `bs`), guardadas bajo la sesión de reproducción (`sid`). |
+| Nota sobre el búfer | Un reproductor informa `bl` cuando pide el siguiente segmento, justo después de añadir el anterior: el mínimo nunca es un búfer vacío. Las paradas dicen cuándo se quedó sin datos. |
+| Tiempo hasta la primera imagen, paradas | El propio informe del reproductor, igual en la web, el móvil y las aplicaciones de televisión: desde que empieza a cargar el flujo hasta la primera imagen, y cada espera de datos después de empezar la reproducción, fuera de un salto y de una pausa, de 100 ms o más. El reproductor de las aplicaciones no tiene evento de salto: una espera en la que la posición de reproducción ha saltado se toma por un salto. |
+| Fallo | El propio informe del reproductor cuando se rinde (la pantalla de error): la posición, un código de error corto (`hls:fragLoadError`, `hls:http_404`, `ERROR_CODE_...`, nunca un mensaje) y cuánto tiempo llevaba esperando datos. Una parada abierta en ese momento se cierra con él. La lista los cuenta por sesión (`fatals`, con el último `fatalCode`): un recuento distinto de cero es una reproducción fallida. |
+| Decisión, motivos, límite de calidad | Los registra el servidor cuando sirve la playlist maestra. Una reproducción directa no los tiene (no hay playlist maestra). |
+
+La ruta da el nombre de la cuenta y el nombre de dispositivo que eligió el
+reproductor, nunca una dirección IP ni un user agent. Por eso una clave
+`qoe:read` da el historial de visionado con nombres: quién vio qué, cuándo y
+en qué dispositivo, durante todo el tiempo que se conservan las sesiones de
+reproducción; dásela solo a una herramienta de confianza. No se envía nada a
+ningún sitio: una herramienta tiene que preguntar al servidor. Los registros
+CMCD se conservan durante la retención de QoE (`EVEY_QOE_RETENTION_DAYS`, 30
+días por defecto), y las marcas de arranque, parada y fallo tanto como su
+sesión de reproducción (500 marcas por sesión como máximo).
+
 ## Historial y estadísticas { #history-and-statistics }
 
 - **Administración → Analítica**: reproducciones de hoy y de esta semana,
@@ -128,5 +172,6 @@ who's online: frontend/apps/web/src/features/admin/DashboardOnline.tsx (presence
 logs: internal/pkg/logger/logger.go - New (file only outside DevMode), rotatingWriter ; config EVEY_LOG_RETENTION_DAYS ; docker-compose.yml ./evey-data:/data
 labels: i18n admin.sessions.*, admin.systemHealth.*, admin.logs.where.*, admin.logs.live, admin.qoe.*, admin.analytics.*, admin.activity.*, admin.serverSettings.*RetentionDays, retentionSweepHint
 automatic limits: i18n admin.qoe.overrides.*
+per-session quality: proto/evey/v1/qoe_session.proto ; internal/adapters/driven/postgres/play_session_qoe_repo.go ; internal/adapters/driving/http/transcode_vod_qoe_decision.go ; frontend/packages/client/src/lib/qoeMarks.ts (MIN_STALL_MS, shared tracker) ; frontend/packages/client/src/native/useQoEMarks.ts (apps) ; scope internal/pkg/auth/rbac.go ScopeQoERead
 metrics: internal/pkg/metrics/metrics.go (names), HLSFirstSegmentSeconds fed by internal/adapters/driving/http/transcode_first_segment.go ; internal/adapters/driving/http/auth_middleware.go - httpScrapeOrAdminMiddleware (Bearer scrape token or admin JWT) ; docs/adr/0018-cmcd-qoe-pipeline.md
 -->

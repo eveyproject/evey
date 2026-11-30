@@ -33,6 +33,7 @@ import (
 	appplaylist "github.com/eveyproject/evey/internal/app/playlist"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	apppresence "github.com/eveyproject/evey/internal/app/presence"
+	appqoe "github.com/eveyproject/evey/internal/app/qoe"
 	appsyncplay "github.com/eveyproject/evey/internal/app/syncplay"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	appuser "github.com/eveyproject/evey/internal/app/user"
@@ -95,6 +96,8 @@ type GRPCServerDeps struct {
 	Favorite        *appfavorite.Service
 	MediaRequest    *appmediarequest.Service
 	Backup          *appbackup.Service
+	// QoESessions reads playback quality per session. Nil: the service answers Unavailable.
+	QoESessions     *appqoe.SessionService
 	BackupScheduler *appbackup.Scheduler
 	Cfg             *config.Config
 	CfgStore        remoteAccessConfigStore
@@ -331,6 +334,7 @@ func (s *GRPCServer) RegisterServices() {
 	eveyv1.RegisterAdminMediaRequestServiceServer(s.server, &adminMediaRequestHandler{svc: d.MediaRequest, userQuery: d.UserQuery, translator: d.Translator})
 	eveyv1.RegisterTranscodeCacheServiceServer(s.server, &transcodeCacheHandler{svc: d.Transcoding, translator: d.Translator})
 	eveyv1.RegisterBackupServiceServer(s.server, &backupHandler{svc: d.Backup})
+	eveyv1.RegisterQoESessionServiceServer(s.server, &qoeSessionHandler{svc: qoeSessionReaderFrom(d.QoESessions)})
 	if d.BackupScheduler != nil {
 		eveyv1.RegisterBackupScheduleServiceServer(s.server, &backupScheduleHandler{scheduler: d.BackupScheduler, translator: d.Translator})
 	}

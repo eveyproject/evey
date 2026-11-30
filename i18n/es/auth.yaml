@@ -319,6 +319,8 @@ apiKeys:
     "users:write": "Modificar usuarios"
     "playback:read": "Leer estado de reproducción e historial"
     "playback:write": "Controlar reproducción y progreso"
+    "qoe:read": Leer la calidad de reproducción por sesión
+  qoeReadWarning: "Esta clave da el historial de visionado con nombres: quién vio qué, cuándo y en qué dispositivo, durante todo el tiempo que se conservan las sesiones de reproducción. Dásela solo a una herramienta de confianza."
   lastUsed: "Último uso"
   created: "Creada"
   keyCreatedTitle: "Clave API creada"

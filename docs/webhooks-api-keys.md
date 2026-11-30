@@ -91,6 +91,9 @@ to that administrator.
 | `users:write` | Modifying users |
 | `admin:read` | Reading administration activity and statistics |
 | `admin:write` | Modifying administration settings |
+| `qoe:read` | Reading playback quality session by session (`/api/v1/admin/qoe/sessions`), for a monitoring tool; nothing else of the administration |
+
+A `qoe:read` key gives the named viewing history: who watched what, when and on which device, for as long as play sessions are kept. The screen that creates the key says so when the scope is ticked; give it only to a tool you trust.
 
 A key created without any scope (**All (legacy)**) has full access on the
 non-administrative methods, like its owner, but administration methods always

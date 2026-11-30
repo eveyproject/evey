@@ -1,5 +1,5 @@
 ---
-source_sha: d85aa75ac4fda7ad79d0aa19567a4419404091f702a6f8fe6f95be244ef924d7
+source_sha: d57fbec5deb6a085e883037a1ba2450f54fe55a5608fea644dd0288d682b3c54
 reviewed: true
 ---
 # 监控和日志 { #monitoring-and-logs }
@@ -33,6 +33,31 @@ reviewed: true
 
 服务器也会据此采取行动。如果某一类片源总是让观众等待，服务器会在校准得出的上限之外，暂时降低这类片源的最高质量，之后再自动解除限制。正在生效的限制列在**自动质量限制**下，附有原因和到期时间；**重置**会立即取消其中一项。
 
+### 逐个查看播放，从另一个工具 { #one-playback-at-a-time-from-another-tool }
+
+为了在你自己的仪表盘里回答"这次播放为什么在缓冲？"，服务器会列出最近的播放会话及其质量，并给出每个会话的详情，提供给管理员或带有 `qoe:read` 权限范围的 API 密钥：
+
+```bash
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions?limit=20"
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions/<session id>"
+```
+
+每个会话会说明谁在播放（账户和配置文件）、在哪台设备上、哪部影片、服务器做了什么决策（每条轨道是复制还是转码，附带原因代码）以及实际提供了什么、是否施加了临时质量限制，以及播放情况：到第一帧的时间、卡顿的次数和时长、播放器上报的缓冲、它在哪些档位之间切换以及所下载内容的码率，还有播放器是否放弃了。详情还会加上时间线：每次卡顿及其位置、失败及其位置和错误代码、每次档位切换，以及播放器逐个请求的记录。
+
+这些数字的来源：
+
+| 数字 | 来源 |
+| --- | --- |
+| 缓冲、码率、吞吐量、档位切换 | 每个网页播放器和原生应用附在请求上的 CMCD 键（`bl`、`br`、`mtp`、`tb`、`bs`），归入对应的播放会话（`sid`）。 |
+| 关于缓冲的说明 | 播放器在请求下一个片段时上报 `bl`，也就是刚追加完上一个片段之后：所以最小值永远不会是空缓冲。缓冲什么时候耗尽，要看卡顿记录。 |
+| 到第一帧的时间、卡顿 | 播放器自己的上报，网页、手机和电视应用上都一样：从开始加载流到第一帧的时间，以及播放开始后每一次等待数据的时间（跳转和暂停除外），达到 100 ms 或以上才算。应用的播放器没有跳转事件：等待期间播放位置发生跳变的，会被当作一次跳转。 |
+| 失败 | 播放器放弃时（错误界面）自己的上报：位置、一个简短的错误代码（`hls:fragLoadError`、`hls:http_404`、`ERROR_CODE_...`，从不是一段消息），以及它已经等待数据多久。此时尚未结束的卡顿会随之结束。列表按会话统计这些失败（`fatals`，附最后一个 `fatalCode`）：计数不为零就是一次失败的播放。 |
+| 决策、原因、质量限制 | 由服务器在提供主播放列表时记录。直接播放没有这些（没有主播放列表）。 |
+
+这个路由给出账户名和播放器选择的设备名，从不给出 IP 地址或 user agent。因此 `qoe:read` 密钥能看到带名字的观看历史：谁在什么时候、在哪台设备上看了什么，时间范围和播放会话的保留时间一样长；请只把它交给你信任的工具。不会向任何地方发送数据：工具必须主动向服务器查询。CMCD 记录按 QoE 的保留时间保存（`EVEY_QOE_RETENTION_DAYS`，默认 30 天），起播、卡顿和失败标记则与其播放会话保存同样长的时间（每个会话最多 500 个标记）。
+
 ## 历史和统计 { #history-and-statistics }
 
 - **管理 → 分析**：今天和本周的播放次数、活跃用户、最近 30 天观看最多的影片。
@@ -65,5 +90,6 @@ who's online: frontend/apps/web/src/features/admin/DashboardOnline.tsx (presence
 logs: internal/pkg/logger/logger.go - New (file only outside DevMode), rotatingWriter ; config EVEY_LOG_RETENTION_DAYS ; docker-compose.yml ./evey-data:/data
 labels: i18n admin.sessions.*, admin.systemHealth.*, admin.logs.where.*, admin.logs.live, admin.qoe.*, admin.analytics.*, admin.activity.*, admin.serverSettings.*RetentionDays, retentionSweepHint
 automatic limits: i18n admin.qoe.overrides.*
+per-session quality: proto/evey/v1/qoe_session.proto ; internal/adapters/driven/postgres/play_session_qoe_repo.go ; internal/adapters/driving/http/transcode_vod_qoe_decision.go ; frontend/packages/client/src/lib/qoeMarks.ts (MIN_STALL_MS, shared tracker) ; frontend/packages/client/src/native/useQoEMarks.ts (apps) ; scope internal/pkg/auth/rbac.go ScopeQoERead
 metrics: internal/pkg/metrics/metrics.go (names), HLSFirstSegmentSeconds fed by internal/adapters/driving/http/transcode_first_segment.go ; internal/adapters/driving/http/auth_middleware.go - httpScrapeOrAdminMiddleware (Bearer scrape token or admin JWT) ; docs/adr/0018-cmcd-qoe-pipeline.md
 -->

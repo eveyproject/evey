@@ -55,6 +55,8 @@ func DefaultRBACConfig() RBACConfig {
 			"/evey.v1.AdminSessionService/KillSession":                 RoleAdmin,
 			"/evey.v1.AdminSessionService/SendSessionCommand":          RoleAdmin,
 			"/evey.v1.AdminSessionService/SendCastReceiverCommand":     RoleAdmin,
+			"/evey.v1.QoESessionService/ListQoESessions":               RoleAdmin,
+			"/evey.v1.QoESessionService/GetQoESession":                 RoleAdmin,
 			"/evey.v1.UserService/CreateInviteLink":                    RoleAdmin,
 			"/evey.v1.AdminPluginService/ListPluginRuntimes":           RoleAdmin,
 			"/evey.v1.AdminPluginService/AddPluginRuntime":             RoleAdmin,

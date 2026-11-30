@@ -41,6 +41,7 @@ import (
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 	domainnotif "github.com/eveyproject/evey/internal/domain/notification"
 	domainplugin "github.com/eveyproject/evey/internal/domain/plugin"
+	domainqoe "github.com/eveyproject/evey/internal/domain/qoe"
 	domainshared "github.com/eveyproject/evey/internal/domain/shared"
 	domaintranscoding "github.com/eveyproject/evey/internal/domain/transcoding"
 	domainuser "github.com/eveyproject/evey/internal/domain/user"
@@ -93,9 +94,13 @@ type mediaDeps struct {
 	// wired (uses the same hlsVODCache); the HTTP routes that consume
 	// it gate on Cfg.Transcoding.AudioRenditionEnabled so it stays
 	// inert until the feature flag flips.
-	audioOrch      *apptranscoding.AudioSegmentOrchestrator
-	qoeSink        appqoe.EventSink
-	qoeQuerySvc    *appqoe.QueryService
+	audioOrch   *apptranscoding.AudioSegmentOrchestrator
+	qoeSink     appqoe.EventSink
+	qoeQuerySvc *appqoe.QueryService
+	// qoeSessionSvc reads sessions back with their quality; qoeSessionRec
+	// writes the decision and the player marks onto them.
+	qoeSessionSvc  *appqoe.SessionService
+	qoeSessionRec  domainqoe.SessionRecorder
 	complexityRepo domaintranscoding.ComplexityRepo
 	calibrationSvc *apptranscoding.CalibrationService
 	videoLimiter   *apptranscoding.VideoSessionLimiter

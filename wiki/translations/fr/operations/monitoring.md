@@ -1,5 +1,5 @@
 ---
-source_sha: d85aa75ac4fda7ad79d0aa19567a4419404091f702a6f8fe6f95be244ef924d7
+source_sha: d57fbec5deb6a085e883037a1ba2450f54fe55a5608fea644dd0288d682b3c54
 reviewed: true
 ---
 # Supervision et logs { #monitoring-and-logs }
@@ -77,6 +77,50 @@ attendre les spectateurs, il abaisse pour un temps la qualité maximale de cette
 catégorie, en plus du plafond mesuré, puis lève la limite de lui-même. Les
 limites en cours figurent sous **Limites de qualité automatiques**, avec leur
 raison et leur échéance ; **Réinitialiser** en supprime une immédiatement.
+
+### Une lecture à la fois, depuis un autre outil { #one-playback-at-a-time-from-another-tool }
+
+Pour répondre à « pourquoi cette lecture a-t-elle mis en mémoire tampon ? »
+depuis votre propre tableau de bord, le serveur liste ses sessions de lecture
+récentes avec leur qualité, et donne le détail de chacune, à un administrateur
+ou à une clé d'API qui a la permission `qoe:read` :
+
+```bash
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions?limit=20"
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions/<session id>"
+```
+
+Chaque session indique qui a lu (compte et profil), sur quel appareil, quel
+titre, ce que le serveur a décidé (copie ou transcodage pour chaque piste, avec
+les codes de raison) et servi, la limite de qualité temporaire appliquée s'il y
+en a une, et comment la lecture s'est passée : le temps jusqu'à la première
+image, le nombre et la durée des blocages, la mémoire tampon indiquée par le
+lecteur, les paliers entre lesquels il a changé et le débit de ce qu'il a
+téléchargé, et si le lecteur a abandonné. Le détail ajoute la chronologie :
+chaque blocage avec sa position, l'échec avec sa position et son code d'erreur,
+chaque changement de palier, et les relevés du lecteur requête par requête.
+
+D'où viennent les chiffres :
+
+| Chiffre | Source |
+| --- | --- |
+| Mémoire tampon, débit, bande passante, changements de palier | Les clés CMCD que chaque lecteur web et chaque application native joint à ses requêtes (`bl`, `br`, `mtp`, `tb`, `bs`), rangées sous la session de lecture (`sid`). |
+| Remarque sur la mémoire tampon | Un lecteur envoie `bl` quand il demande le segment suivant, juste après avoir ajouté le précédent : le minimum n'est jamais une mémoire tampon vide. Ce sont les blocages qui disent quand elle s'est vidée. |
+| Temps jusqu'à la première image, blocages | Le relevé du lecteur lui-même, le même sur le web, le téléphone et les applications TV : du moment où il commence à charger le flux jusqu'à la première image, et chaque attente de données après le début de la lecture, hors saut et pause, de 100 ms ou plus. Le lecteur des applications n'a pas d'événement de saut : une attente pendant laquelle la position de lecture a sauté est comptée comme un saut. |
+| Échec | Le relevé du lecteur lui-même quand il abandonne (l'écran d'erreur) : la position, un code d'erreur court (`hls:fragLoadError`, `hls:http_404`, `ERROR_CODE_...`, jamais un message) et depuis combien de temps il attendait des données. Un blocage en cours à ce moment est clos avec lui. La liste les compte par session (`fatals`, avec le dernier `fatalCode`) : un compte différent de zéro est une lecture échouée. |
+| Décision, raisons, limite de qualité | Enregistrées par le serveur quand il sert la playlist principale. Une lecture directe n'en a pas (pas de playlist principale). |
+
+La route donne le nom du compte et le nom d'appareil choisi par le lecteur,
+jamais une adresse IP ni un user agent. Une clé `qoe:read` donne donc
+l'historique de visionnage nominatif : qui a regardé quoi, quand et sur quel
+appareil, aussi longtemps que les sessions de lecture sont conservées ; ne la
+donnez qu'à un outil de confiance. Rien n'est envoyé nulle part : un outil doit
+interroger le serveur. Les relevés CMCD sont conservés pendant la durée de
+conservation de la QoE (`EVEY_QOE_RETENTION_DAYS`, 30 jours par défaut), les
+marques de démarrage, de blocage et d'échec aussi longtemps que leur session de
+lecture (500 marques par session au plus).
 
 ## Historique et statistiques { #history-and-statistics }
 
