@@ -1,0 +1,449 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Evey streaming routes",
+    "version": "v1",
+    "description": "The HTTP routes a playback client needs besides the gateway API: the playback decision for a device, the media bytes (direct play, HLS and DASH), subtitles, trickplay, artwork, intro segments, and the profile checks a kids profile goes through. They are registered directly on the server's HTTP mux, not generated from the protobuf definitions, so this file is written by hand; a test in the repository (internal/contractguard/streaming_spec_test.go) fails when a route, a path parameter, a query parameter or the authentication of an operation here stops matching the code.\n\nThe walkthrough, in order, is the page \"Writing a playback client\" of the documentation.\n\n`x-evey-auth` names what an operation accepts: `stream` = a session token as `Authorization: Bearer`, or a stream token (header, `?token=`, or the `evey_hls` cookie the server sets on HLS responses); `session` = a session token in the header only; `public` = nothing. `x-evey-reserved-query` lists query parameters the handler reads that a client must not build itself: the server writes them into the URIs it hands out, or they belong to the first-party cast receiver. Copy those URIs as they are.\n\nError bodies of these routes are JSON (`{\"message\": ...}`) sent with `Content-Type: text/plain`: parse the body whatever the content type says, and key on the status and `X-Evey-Error`.",
+    "x-evey-stability": "Same policy as the rest of /api/v1: a route or parameter listed here is not removed or renamed in place; it is marked deprecated first and kept for at least two server releases (ADR-0004, ADR-0032)."
+  },
+  "basePath": "/",
+  "schemes": ["https", "http"],
+  "produces": ["application/json"],
+  "securityDefinitions": {
+    "bearer": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "Authorization",
+      "description": "`Bearer <session token>` (the accessToken of sign-in or refresh), or `Bearer <stream token>` on the routes marked `x-evey-auth: stream`."
+    },
+    "streamToken": {
+      "type": "apiKey",
+      "in": "query",
+      "name": "token",
+      "description": "A stream token from `POST /api/v1/media/{id}/stream-token`, for a player that cannot attach a header. It opens one media item only. A session token in the query is refused on every streaming route."
+    }
+  },
+  "security": [{"bearer": []}, {"streamToken": []}],
+  "tags": [
+    {"name": "Decision", "description": "What will be served to this device."},
+    {"name": "Media bytes", "description": "Direct play, HLS and DASH."},
+    {"name": "Around playback", "description": "Subtitles, chapters, intro segments, trickplay, artwork."},
+    {"name": "Profiles", "description": "PIN proof for a profile switch, opening hours of a kids profile."}
+  ],
+  "parameters": {
+    "mediaId": {"name": "id", "in": "path", "required": true, "type": "string", "description": "Media item id (a movie or an episode), as the library API returns it."},
+    "token": {"name": "token", "in": "query", "required": false, "type": "string", "description": "Stream token, when the request cannot carry an Authorization header. Removed from the URL before logging."},
+    "videoCodecs": {"name": "videoCodecs", "in": "query", "type": "string", "description": "Comma-separated video codecs the device decodes: `h264`, `hevc` (or `h265`), `vp9`, `av1`. Absent: `h264,vp9`."},
+    "audioCodecs": {"name": "audioCodecs", "in": "query", "type": "string", "description": "Comma-separated audio codecs the device decodes: `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`, `dts`, `truehd`. Absent: `aac,mp3,opus,flac`."},
+    "containers": {"name": "containers", "in": "query", "type": "string", "description": "Comma-separated containers the device opens as a file: `mp4`, `webm`, `mkv`, `mov`, ... A Matroska file is played as is only by a client that declares `mkv` (a `webm` client takes a `.webm` with WebM codecs only). Absent: `mp4,webm`."},
+    "fmp4AudioPassthrough": {"name": "fmp4AudioPassthrough", "in": "query", "type": "string", "description": "Audio codecs the device accepts muxed raw inside fragmented MP4 segments, beyond AAC, AC-3 and E-AC-3. Only `mp3` is read today. Absent: an MP3 track is re-encoded to AAC in segments."},
+    "pixelFormats": {"name": "pixelFormats", "in": "query", "type": "string", "description": "Comma-separated pixel formats the decoders take, without endianness (`yuv420p`, `yuv420p10`, `yuv422p10`), or qualified with one codec (`hevc:yuv420p10`). Absent: 8-bit 4:2:0 H.264, up to 10-bit 4:2:0 HEVC, VP9 and AV1."},
+    "hdr": {"name": "hdr", "in": "query", "type": "string", "enum": ["1", "true"], "description": "The display renders HDR10/HLG. Absent: an HDR source is tone-mapped to SDR."},
+    "maxAudioChannels": {"name": "maxAudioChannels", "in": "query", "type": "integer", "minimum": 1, "maximum": 8, "description": "Channel ceiling of the device's audio output (2 for a stereo TV). Absent: 6."},
+    "maxH264Level": {"name": "maxH264Level", "in": "query", "type": "integer", "description": "Highest H.264 level the decoder opens, as level_idc (41 = 4.1, 51 = 5.1)."},
+    "maxH264Height": {"name": "maxH264Height", "in": "query", "type": "integer", "minimum": 240, "maximum": 8640, "description": "Tallest H.264 picture the decoder opens, when it stops below maxHeight."},
+    "maxHeight": {"name": "maxHeight", "in": "query", "type": "integer", "minimum": 240, "maximum": 8640, "description": "Decoder height ceiling, or the quality the viewer picked: above it the video is transcoded, and no rendition goes higher."},
+    "maxWidth": {"name": "maxWidth", "in": "query", "type": "integer", "minimum": 240, "maximum": 15360, "description": "Width twin of maxHeight."},
+    "maxBitrate": {"name": "maxBitrate", "in": "query", "type": "integer", "description": "Bitrate ceiling the client sets itself, in kbit/s (a data saver). Combined with the profile's own cap."},
+    "networkType": {"name": "networkType", "in": "query", "type": "string", "enum": ["wifi", "cellular"], "description": "`cellular` applies the profile's cellular bitrate cap. Absent: wifi."},
+    "audioTrack": {"name": "audioTrack", "in": "query", "type": "integer", "minimum": 0, "description": "The audio track to play, counted among the audio tracks only, from 0 (the second audio track is 1, whatever its stream index). Absent or out of range: the track the profile's languages pick, else the file's default."},
+    "subtitleTrack": {"name": "subtitleTrack", "in": "query", "type": "integer", "minimum": 0, "description": "The subtitle track the viewer turned on, counted among the subtitle tracks only, from 0. Only a bitmap subtitle (PGS, VobSub, DVB) changes the decision: it is burnt into the picture. Absent: none."}
+  },
+  "paths": {
+    "/api/v1/media/{id}/playback-info": {
+      "get": {
+        "tags": ["Decision"],
+        "operationId": "GetPlaybackInfo",
+        "summary": "How this media will be served to a device with these capabilities",
+        "description": "Runs the same decision the HLS master runs for the same query, so what it reports is what the master serves. Send the same capability parameters to the master afterwards. `play_method` tells which URL to open: `direct_play` -> `/stream`; anything else -> `/hls/master.m3u8` (or `/hls/manifest.mpd`).",
+        "x-evey-auth": "stream",
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"$ref": "#/parameters/token"},
+          {"$ref": "#/parameters/videoCodecs"},
+          {"$ref": "#/parameters/audioCodecs"},
+          {"$ref": "#/parameters/containers"},
+          {"$ref": "#/parameters/fmp4AudioPassthrough"},
+          {"$ref": "#/parameters/pixelFormats"},
+          {"$ref": "#/parameters/hdr"},
+          {"$ref": "#/parameters/maxAudioChannels"},
+          {"$ref": "#/parameters/maxH264Level"},
+          {"$ref": "#/parameters/maxH264Height"},
+          {"$ref": "#/parameters/maxHeight"},
+          {"$ref": "#/parameters/maxWidth"},
+          {"$ref": "#/parameters/maxBitrate"},
+          {"$ref": "#/parameters/networkType"},
+          {"$ref": "#/parameters/audioTrack"},
+          {"$ref": "#/parameters/subtitleTrack"}
+        ],
+        "responses": {
+          "200": {"description": "The decision.", "schema": {"$ref": "#/definitions/PlaybackInfo"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"},
+          "503": {"$ref": "#/responses/Shed"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/stream-token": {
+      "post": {
+        "tags": ["Decision"],
+        "operationId": "CreateStreamToken",
+        "summary": "Mint a stream token for one media item",
+        "description": "An opaque token that opens the streaming routes of this media item only, for the active profile. Its lifetime slides: every request that uses it renews it. A switch to a parental-restricted profile revokes the tokens minted before it.",
+        "x-evey-auth": "session",
+        "security": [{"bearer": []}],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"name": "purpose", "in": "query", "type": "string", "enum": ["native", "cast"], "description": "`native`: a longer sliding lifetime, for a player that fetches segments itself and may pause for a long time (AVPlayer, ExoPlayer, a TV). `cast`: the same lifetime, and the server counts this token's fetches as cast progress. Absent: the short lifetime a web player renews on every request."}
+        ],
+        "responses": {
+          "200": {"description": "The token.", "schema": {"$ref": "#/definitions/StreamToken"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/stream": {
+      "get": {
+        "tags": ["Media bytes"],
+        "operationId": "GetStream",
+        "summary": "The original file, for direct play",
+        "description": "The file as it is on disk, with Range support (206 Partial Content). Open it only when playback-info answered `direct_play`: any other method means the device cannot read this file, and the HLS master is the URL to open.",
+        "x-evey-auth": "stream",
+        "produces": ["video/mp4", "video/webm", "video/x-matroska", "application/octet-stream"],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"$ref": "#/parameters/token"},
+          {"name": "Range", "in": "header", "type": "string", "description": "A byte range, `bytes=0-`."}
+        ],
+        "responses": {
+          "200": {"description": "The whole file."},
+          "206": {"description": "The requested range."},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"},
+          "503": {"$ref": "#/responses/Shed"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/hls/{file}": {
+      "get": {
+        "tags": ["Media bytes"],
+        "operationId": "GetHLSResource",
+        "summary": "HLS master and DASH manifest, and every playlist and segment they reference",
+        "description": "Open `master.m3u8` (HLS) or `manifest.mpd` (DASH) with the same capability parameters sent to playback-info, plus the stream token. Every other file name (`stream_N.m3u8`, `stream_N_NNN.m4s`, `audio_T.m3u8`, `od_playlist.m3u8`, `od_seg00001.m4s`, `od_sub1.m3u8`, `key`, ...) comes from those manifests, as URIs relative to them that already carry what the server needs: resolve them against the manifest URL and request them as they are. Segments are CMAF (fragmented MP4). The audio tracks are separate HLS renditions (EXT-X-MEDIA TYPE=AUDIO) and the text subtitles WebVTT renditions (TYPE=SUBTITLES); `X-EVEY-TRACK` on a subtitle rendition is its subtitleTrack number.\n\nIn a DASH manifest the subtitle URIs carry no token: a DASH player keeps the `evey_hls` cookie or sends the stream token as `Authorization: Bearer`.\n\nA 410 means the playback this URL belonged to changed since the master was read: with `X-Evey-Error: stale_rendition` on a transcoded rendition (`stream_N...`: a setting changed, or the URL parameters no longer describe the same playback), without the header on a copied rendition (`od_...`) whose file was replaced. Either way, fetch playback-info and the master again and rebuild the player from the position you were at.",
+        "x-evey-auth": "stream",
+        "produces": ["application/vnd.apple.mpegurl", "application/dash+xml", "video/iso.segment", "video/mp4", "audio/mp4", "text/vtt"],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"name": "file", "in": "path", "required": true, "type": "string", "description": "`master.m3u8`, `manifest.mpd`, or a name a manifest references."},
+          {"$ref": "#/parameters/token"},
+          {"$ref": "#/parameters/videoCodecs"},
+          {"$ref": "#/parameters/audioCodecs"},
+          {"$ref": "#/parameters/containers"},
+          {"$ref": "#/parameters/fmp4AudioPassthrough"},
+          {"$ref": "#/parameters/pixelFormats"},
+          {"$ref": "#/parameters/hdr"},
+          {"$ref": "#/parameters/maxAudioChannels"},
+          {"$ref": "#/parameters/maxH264Level"},
+          {"$ref": "#/parameters/maxH264Height"},
+          {"$ref": "#/parameters/maxHeight"},
+          {"$ref": "#/parameters/maxWidth"},
+          {"$ref": "#/parameters/maxBitrate"},
+          {"$ref": "#/parameters/networkType"},
+          {"$ref": "#/parameters/audioTrack"},
+          {"$ref": "#/parameters/subtitleTrack"},
+          {"name": "screenHeight", "in": "query", "type": "integer", "description": "Height of the screen: no rendition taller than it is offered. Unlike maxHeight it never turns a playable source into a transcode."},
+          {"name": "startSec", "in": "query", "type": "number", "description": "Where playback will start, in seconds, so the first segments there are prepared first. A hint only: the manifest still starts at 0 and the player seeks itself."},
+          {"name": "audioOffsetMs", "in": "query", "type": "integer", "minimum": -30000, "maximum": 30000, "description": "Audio delay the viewer asked for, in milliseconds (positive = audio later)."},
+          {"name": "gapless", "in": "query", "type": "string", "enum": ["1"], "description": "On an episode: one master that chains the following episodes of the season without a reload, when the server can package them that way; otherwise ignored."},
+          {"name": "wasmAudio", "in": "query", "type": "string", "enum": ["1"], "description": "The client decodes AC-3/E-AC-3 itself outside the media pipeline: the video renditions are sent without audio and the AC-3 track separately. Only for a client that has such a decoder."}
+        ],
+        "x-evey-reserved-query": ["abr", "ad", "cc", "fp", "i", "maxKbps", "pk", "rc", "resume", "size", "src", "vc", "vd"],
+        "responses": {
+          "200": {"description": "The manifest, playlist or segment."},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"},
+          "410": {"description": "This URL belongs to a playback that changed: `X-Evey-Error: stale_rendition` on a transcoded rendition, no header on a copied rendition whose file was replaced. Fetch playback-info and the master again.", "headers": {"X-Evey-Error": {"type": "string", "enum": ["stale_rendition"]}}, "schema": {"$ref": "#/definitions/Message"}},
+          "503": {"$ref": "#/responses/Shed"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/subtitle/{track}": {
+      "get": {
+        "tags": ["Around playback"],
+        "operationId": "GetSubtitle",
+        "summary": "A text subtitle track as WebVTT",
+        "description": "For a player that adds the subtitle itself (direct play, or a player that ignores the HLS subtitle renditions). A text track, embedded or in a .srt, .ass, .ssa or .vtt file beside the media, comes back as WebVTT. A bitmap track (PGS, VobSub, DVB) comes back as `application/vnd.evey.pgs`, decoded pictures in a container specific to Evey whose layout is not part of this API; a client passes subtitleTrack to playback-info and the master instead, and the server burns the track into the picture. A bitmap format nothing here decodes (XSUB) answers 422.",
+        "x-evey-auth": "stream",
+        "produces": ["text/vtt", "application/vnd.evey.pgs"],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"name": "track", "in": "path", "required": true, "type": "integer", "minimum": 0, "description": "The subtitle track, counted among the subtitle tracks only, from 0 (the same numbering as subtitleTrack)."},
+          {"$ref": "#/parameters/token"}
+        ],
+        "responses": {
+          "200": {"description": "WebVTT, or the bitmap container."},
+          "400": {"description": "The track is not a number.", "schema": {"$ref": "#/definitions/Message"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"},
+          "422": {"description": "A bitmap format the server does not decode.", "schema": {"$ref": "#/definitions/Message"}}
+        }
+      }
+    },
+    "/api/v1/media/{id}/chapters": {
+      "get": {
+        "tags": ["Around playback"],
+        "operationId": "GetChapters",
+        "summary": "The chapters of the file",
+        "x-evey-auth": "stream",
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"$ref": "#/parameters/token"}
+        ],
+        "responses": {
+          "200": {"description": "The chapters, possibly empty.", "schema": {"$ref": "#/definitions/Chapters"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/segments": {
+      "get": {
+        "tags": ["Around playback"],
+        "operationId": "GetMediaSegments",
+        "summary": "Intro, recap, outro and preview segments",
+        "description": "What a \"Skip intro\" button needs. `introAutoSkip` is the server setting that asks clients to skip the intro on their own.",
+        "x-evey-auth": "stream",
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"$ref": "#/parameters/token"},
+          {"name": "types", "in": "query", "type": "string", "description": "Comma-separated filter: `intro`, `outro`, `recap`, `preview`. Absent: every type."}
+        ],
+        "responses": {
+          "200": {"description": "The segments, possibly empty.", "schema": {"$ref": "#/definitions/MediaSegments"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/trickplay": {
+      "get": {
+        "tags": ["Around playback"],
+        "operationId": "GetTrickplay",
+        "summary": "Seek-bar thumbnails, as a WebVTT index of sprite tiles",
+        "description": "Each cue covers a time range and points at a tile of a sprite image: `<url>#xywh=x,y,w,h`. The URLs already carry a credential. An empty `WEBVTT` body means no thumbnails exist yet.",
+        "x-evey-auth": "stream",
+        "produces": ["text/vtt"],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"$ref": "#/parameters/token"}
+        ],
+        "responses": {
+          "200": {"description": "WebVTT."},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/trickplay/{image}": {
+      "get": {
+        "tags": ["Around playback"],
+        "operationId": "GetTrickplayImage",
+        "summary": "One sprite image of the trickplay index",
+        "x-evey-auth": "stream",
+        "produces": ["image/webp", "image/jpeg"],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"name": "image", "in": "path", "required": true, "type": "string", "description": "A file name the index references, `trickplay_001.webp`."},
+          {"$ref": "#/parameters/token"}
+        ],
+        "responses": {
+          "200": {"description": "The image."},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"$ref": "#/responses/Forbidden"},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/media/{id}/artwork/{artType}": {
+      "get": {
+        "tags": ["Around playback"],
+        "operationId": "GetArtwork",
+        "summary": "Poster, backdrop, logo or thumbnail of a media item",
+        "description": "Public: needs no credential. Sends `image/webp` when the request's Accept header names it. A media item without its own image falls back to its season or series. 204 when there is none at all; a 302 to the provider's URL when the image is not stored locally.",
+        "x-evey-auth": "public",
+        "security": [],
+        "produces": ["image/webp", "image/jpeg", "image/png"],
+        "parameters": [
+          {"$ref": "#/parameters/mediaId"},
+          {"name": "artType", "in": "path", "required": true, "type": "string", "description": "The kind of image: `poster`, `backdrop`, `logo`, `thumb`, `still`."},
+          {"name": "w", "in": "query", "type": "integer", "description": "Width wanted, in pixels, snapped to the nearest of 185, 342, 500, 780, 1280, 1920. Applies to the WebP answer only."}
+        ],
+        "responses": {
+          "200": {"description": "The image."},
+          "204": {"description": "No image of this kind."},
+          "302": {"description": "The image lives at the provider: follow the Location header."},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/profiles/{id}/parental/verify-pin": {
+      "post": {
+        "tags": ["Profiles"],
+        "operationId": "VerifyProfilePin",
+        "summary": "Check a profile's PIN and get the proof a profile switch needs",
+        "description": "Leaving a parental-restricted profile (a kids profile, or one with parental controls and a PIN) for a less restricted one needs a proof: send the target profile's PIN here, then pass `pinToken` to `POST /api/v1/auth/refresh` with `profileId`. The proof is short-lived. A profile without a PIN answers valid with a proof, so the flow is the same. Wrong PINs are throttled per profile (429).",
+        "x-evey-auth": "session",
+        "security": [{"bearer": []}],
+        "consumes": ["application/json"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "string", "description": "The profile whose PIN is entered (the target of the switch)."},
+          {"name": "body", "in": "body", "required": true, "schema": {"type": "object", "required": ["pin"], "properties": {"pin": {"type": "string", "description": "The PIN, digits as typed."}}}}
+        ],
+        "responses": {
+          "200": {"description": "Whether the PIN is right; `pinToken` only when it is.", "schema": {"$ref": "#/definitions/PinResult"}},
+          "400": {"description": "Body is not JSON.", "schema": {"$ref": "#/definitions/Message"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"description": "The profile belongs to another account.", "schema": {"$ref": "#/definitions/Message"}},
+          "404": {"$ref": "#/responses/NotFound"},
+          "429": {"description": "Too many attempts: `errors.auth.too_many_attempts`.", "schema": {"$ref": "#/definitions/Message"}}
+        }
+      }
+    },
+    "/api/v1/profiles/{id}/schedule": {
+      "get": {
+        "tags": ["Profiles"],
+        "operationId": "GetProfileSchedule",
+        "summary": "Opening hours of a kids profile, and whether it is open now",
+        "description": "Still answers while the profile is closed, so a client can say when it opens again.",
+        "x-evey-auth": "session",
+        "security": [{"bearer": []}],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "string", "description": "Profile id."}
+        ],
+        "responses": {
+          "200": {"description": "The schedule and the access now.", "schema": {"$ref": "#/definitions/ProfileSchedule"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"description": "The profile belongs to another account.", "schema": {"$ref": "#/definitions/Message"}},
+          "404": {"$ref": "#/responses/NotFound"}
+        }
+      }
+    },
+    "/api/v1/profiles/{id}/schedule/unlock": {
+      "post": {
+        "tags": ["Profiles"],
+        "operationId": "UnlockProfileSchedule",
+        "summary": "Open a closed kids profile with a parent's PIN",
+        "description": "Any PIN of a non-kids profile of the same account opens it, until the next opening of its schedule starts (with none within a week, until the end of the day). Callable while the profile is closed. On a profile that is open already it changes nothing.",
+        "x-evey-auth": "session",
+        "security": [{"bearer": []}],
+        "consumes": ["application/json"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "type": "string", "description": "The kids profile."},
+          {"name": "body", "in": "body", "required": true, "schema": {"type": "object", "required": ["pin"], "properties": {"pin": {"type": "string"}}}}
+        ],
+        "responses": {
+          "200": {"description": "The schedule and the access now.", "schema": {"$ref": "#/definitions/ProfileSchedule"}},
+          "400": {"description": "Body is not JSON.", "schema": {"$ref": "#/definitions/Message"}},
+          "401": {"$ref": "#/responses/Unauthorized"},
+          "403": {"description": "`errors.profile.wrong_parent_pin`, or the profile belongs to another account.", "schema": {"$ref": "#/definitions/Message"}},
+          "404": {"$ref": "#/responses/NotFound"},
+          "409": {"description": "`errors.profile.no_parent_pin`: no profile of the account has a PIN.", "schema": {"$ref": "#/definitions/Message"}},
+          "429": {"description": "Too many attempts.", "schema": {"$ref": "#/definitions/Message"}}
+        }
+      }
+    }
+  },
+  "responses": {
+    "Unauthorized": {"description": "No credential, or an expired or revoked one. With a session token: refresh it and retry. With a stream token: mint a new one.", "schema": {"$ref": "#/definitions/Message"}},
+    "Forbidden": {"description": "Either `X-Evey-Error: profile_closed` (a kids profile outside its opening hours, body in the ProfileClosed shape), or a stream token used on another media item than its own.", "headers": {"X-Evey-Error": {"type": "string", "enum": ["profile_closed"]}}, "schema": {"$ref": "#/definitions/ProfileClosed"}},
+    "NotFound": {"description": "No such media, or one the profile may not see: a library the account has no access to, or a title the profile's parental settings hide. The three answer the same on purpose.", "schema": {"$ref": "#/definitions/Message"}},
+    "Shed": {"description": "Not now. `X-Evey-Error` says why and `Retry-After` when to retry (seconds): `too_many_streams`, `calibrating`, `file_not_ready` and `cache_full` pass; `file_needs_remux` (the file must be remuxed by the administrator) and `source_too_heavy` (no server can transcode it fast enough for this device) do not. A 503 without X-Evey-Error is the streaming rate limit: retry after Retry-After.", "headers": {"X-Evey-Error": {"type": "string", "enum": ["too_many_streams", "calibrating", "file_not_ready", "cache_full", "file_needs_remux", "source_too_heavy"]}, "Retry-After": {"type": "integer"}}, "schema": {"$ref": "#/definitions/Shed"}}
+  },
+  "definitions": {
+    "PlaybackInfo": {
+      "type": "object",
+      "properties": {
+        "play_method": {"type": "string", "enum": ["direct_play", "direct_stream", "transcode"], "description": "Which URL to open: `direct_play` -> `/stream`; anything else -> the HLS master. Whether each track is re-encoded is in video_decision and audio_decision: `transcode` can come with two `copy` decisions when the reason is about the file (`sibling_audio_undecodable`: another audio track the device cannot decode)."},
+        "video_decision": {"type": "string", "enum": ["copy", "transcode"]},
+        "audio_decision": {"type": "string", "enum": ["copy", "transcode"]},
+        "subtitle_decision": {"type": "string", "enum": ["", "external", "burn"], "description": "`external`: subtitles are delivered beside the picture (HLS renditions, /subtitle). `burn`: the selected bitmap subtitle is drawn into the picture. Empty: the media has none."},
+        "transcode_reasons": {"type": "array", "items": {"type": "string"}, "description": "Why something is not played as is (`container_incompatible`, `video_codec_unsupported`, `audio_channels_exceeded`, `resolution_exceeded`, ...). For display and logs; the list grows over time."},
+        "video_codec": {"type": "string", "description": "Codec served when the video is transcoded."},
+        "audio_codec": {"type": "string", "description": "Codec served when the audio is transcoded."},
+        "container": {"type": "string"},
+        "video_bitrate": {"type": "integer", "format": "int64"},
+        "audio_bitrate": {"type": "integer", "format": "int64", "description": "kbit/s."},
+        "max_width": {"type": "integer"},
+        "max_height": {"type": "integer"},
+        "max_audio_channels": {"type": "integer"}
+      }
+    },
+    "StreamToken": {
+      "type": "object",
+      "properties": {
+        "token": {"type": "string"},
+        "mediaId": {"type": "string"}
+      }
+    },
+    "Chapters": {
+      "type": "object",
+      "properties": {
+        "chapters": {"type": "array", "items": {"type": "object", "properties": {"title": {"type": "string"}, "startTimeMs": {"type": "integer", "format": "int64"}, "endTimeMs": {"type": "integer", "format": "int64"}}}}
+      }
+    },
+    "MediaSegments": {
+      "type": "object",
+      "properties": {
+        "segments": {"type": "array", "items": {"type": "object", "properties": {"type": {"type": "string", "enum": ["intro", "outro", "recap", "preview"]}, "startMs": {"type": "integer", "format": "int64"}, "endMs": {"type": "integer", "format": "int64"}, "confidence": {"type": "number"}, "source": {"type": "string"}}}},
+        "introAutoSkip": {"type": "boolean"}
+      }
+    },
+    "PinResult": {
+      "type": "object",
+      "properties": {
+        "valid": {"type": "boolean"},
+        "pinToken": {"type": "string", "description": "Pass it as `pinToken` to POST /api/v1/auth/refresh."}
+      }
+    },
+    "ProfileSchedule": {
+      "type": "object",
+      "properties": {
+        "isKids": {"type": "boolean"},
+        "schedule": {"type": "object", "description": "Null when the profile has no hours.", "properties": {"enabled": {"type": "boolean"}, "mode": {"type": "string", "enum": ["week", "daily"]}, "rules": {"type": "array", "items": {"type": "object", "properties": {"days": {"type": "array", "items": {"type": "integer"}, "description": "0 = Sunday."}, "ranges": {"type": "array", "items": {"type": "object", "properties": {"start": {"type": "integer", "description": "Minutes after midnight."}, "end": {"type": "integer"}}}}}}}}},
+        "proposal": {"type": "object", "description": "The hours an editor offers by default."},
+        "access": {"type": "object", "properties": {"open": {"type": "boolean"}, "overridden": {"type": "boolean", "description": "Opened by a parent's PIN."}, "closesAt": {"type": "string", "format": "date-time"}, "nextOpen": {"type": "string", "format": "date-time"}}},
+        "timezone": {"type": "string", "description": "The server's time zone, in which the hours are read."}
+      }
+    },
+    "Message": {
+      "type": "object",
+      "properties": {"message": {"type": "string"}}
+    },
+    "ProfileClosed": {
+      "type": "object",
+      "description": "The gateway's status shape. For profile_closed: code 7, message `errors.profile.closed`, one ErrorInfo detail with reason `PROFILE_CLOSED` and metadata `profile_id` and, when known, `next_open` (RFC 3339). Other 403s carry only `message`.",
+      "properties": {
+        "code": {"type": "integer"},
+        "message": {"type": "string"},
+        "details": {"type": "array", "items": {"type": "object", "properties": {"@type": {"type": "string"}, "reason": {"type": "string"}, "domain": {"type": "string"}, "metadata": {"type": "object", "additionalProperties": {"type": "string"}}}}}
+      }
+    },
+    "Shed": {
+      "type": "object",
+      "properties": {
+        "code": {"type": "string"},
+        "retryAfterSec": {"type": "integer"},
+        "message": {"type": "string", "description": "Technical, in English; show text keyed on `code` instead."}
+      }
+    }
+  }
+}
