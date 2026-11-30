@@ -219,3 +219,30 @@ func TestLanDialer_DynamicModeChecksEachAnswer(t *testing.T) {
 		t.Fatalf("dynamic name resolving to loopback: %v", err)
 	}
 }
+
+func TestLanControl_WithinAndRefused(t *testing.T) {
+	own := func() ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("172.28.10.10"), Mask: net.CIDRMask(24, 32)}}, nil
+	}
+	nets, err := OwnNetworks(own)
+	if err != nil || len(nets) != 1 {
+		t.Fatalf("nets %v err %v", nets, err)
+	}
+	o := LanOptions{Port: 80, InterfaceAddrs: own, Within: nets, Refused: []net.IP{net.ParseIP("172.28.10.99")}}
+	cases := map[string]bool{
+		"172.28.10.31:80":  true,
+		"172.28.10.31:81":  false, // port
+		"172.28.11.31:80":  false, // outside the networks
+		"1.1.1.1:80":       false,
+		"172.28.10.255:80": false, // broadcast
+		"172.28.10.0:80":   false, // network
+		"172.28.10.99:80":  false, // refused
+		"172.28.10.10:80":  false, // own address
+	}
+	for addr, ok := range cases {
+		err := o.control("tcp", addr, nil)
+		if (err == nil) != ok {
+			t.Errorf("%s: err = %v, want allowed=%v", addr, err, ok)
+		}
+	}
+}

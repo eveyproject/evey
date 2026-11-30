@@ -118,6 +118,7 @@ type LanDestinationService struct {
 	plugins    lanPluginReader
 	repo       plugin.LanDestinationRepository
 	resolve    LanResolver
+	reverse    LanReverseResolver
 	probe      LanProber
 	dockerDNS  func() bool
 	ownIPs     ssrf.InterfaceAddrsFunc
@@ -142,6 +143,14 @@ type LanOption func(*LanDestinationService)
 // LanWithResolver replaces the system resolver.
 func LanWithResolver(r LanResolver) LanOption {
 	return func(s *LanDestinationService) { s.resolve = r }
+}
+
+// LanReverseResolver returns the names an address answers to.
+type LanReverseResolver func(ctx context.Context, addr string) ([]string, error)
+
+// LanWithReverseResolver replaces the reverse lookup at Docker's embedded DNS.
+func LanWithReverseResolver(r LanReverseResolver) LanOption {
+	return func(s *LanDestinationService) { s.reverse = r }
 }
 
 // LanWithProber replaces the network prober.
@@ -187,6 +196,7 @@ func NewLanDestinationService(plugins lanPluginReader, repo plugin.LanDestinatio
 		plugins:   plugins,
 		repo:      repo,
 		resolve:   systemResolve,
+		reverse:   dockerReverse,
 		dockerDNS: resolvConfIsDockerEmbedded,
 		now:       time.Now,
 		cache:     map[string]lanCacheEntry{},
@@ -329,9 +339,81 @@ func lanLabelRe(host string) bool {
 	return true
 }
 
-// isDynamicName reports a single-label name answered by Docker's embedded DNS.
-func (s *LanDestinationService) isDynamicName(host string) bool {
-	return net.ParseIP(host) == nil && !strings.Contains(host, ".") && s.dockerDNS != nil && s.dockerDNS()
+// containerAddress returns, among the answers for host, the address of the
+// container Docker itself names host, on one of the server's own networks;
+// nil when there is none. Docker's embedded DNS forwards to the upstream
+// resolver the names it does not know, and the reverse lookups of the
+// addresses it does not know, so neither a single-label name nor a reverse
+// answer carrying that name proves anything. Docker answers the reverse
+// lookup of a container's address itself, as "<container>.<network>": the
+// network part is read from the server's own address on that network, and
+// the answer for a container must carry the same one.
+func (s *LanDestinationService) containerAddress(ctx context.Context, host string, answers []net.IP) net.IP {
+	if net.ParseIP(host) != nil || strings.Contains(host, ".") || s.dockerDNS == nil || !s.dockerDNS() || s.reverse == nil {
+		return nil
+	}
+	nets, err := ssrf.OwnNetworks(s.ownIPs)
+	if err != nil || len(nets) == 0 {
+		return nil
+	}
+	own, err := ssrf.OwnInterfaceIPs(s.ownIPs)
+	if err != nil {
+		return nil
+	}
+	for _, ip := range answers {
+		if !ssrf.InsideHostRange(ip, nets) || ssrf.CheckLanAddress(ip, 1, nil, 1, own) != nil {
+			continue
+		}
+		suffixes := s.dockerNetworkNames(ctx, ip, nets, own)
+		if len(suffixes) == 0 {
+			continue
+		}
+		for _, n := range s.reverseNames(ctx, ip) {
+			first, rest, _ := strings.Cut(n, ".")
+			if first == host && slices.Contains(suffixes, rest) {
+				return ip
+			}
+		}
+	}
+	return nil
+}
+
+// dockerNetworkNames returns what follows the container name in Docker's
+// reverse answers on the network holding ip, read from the server's own
+// addresses on that network.
+func (s *LanDestinationService) dockerNetworkNames(ctx context.Context, ip net.IP, nets []*net.IPNet, own []net.IP) []string {
+	var out []string
+	for _, n := range nets {
+		if !n.Contains(ip) {
+			continue
+		}
+		for _, o := range own {
+			if !n.Contains(o) {
+				continue
+			}
+			for _, name := range s.reverseNames(ctx, o) {
+				if _, rest, ok := strings.Cut(name, "."); ok && rest != "" && !slices.Contains(out, rest) {
+					out = append(out, rest)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// reverseNames is the reverse lookup of ip, lower-cased, without the final dot.
+func (s *LanDestinationService) reverseNames(ctx context.Context, ip net.IP) []string {
+	rctx, cancel := context.WithTimeout(ctx, lanResolveTimeout)
+	defer cancel()
+	names, err := s.reverse(rctx, ip.String())
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, strings.ToLower(strings.TrimSuffix(n, ".")))
+	}
+	return out
 }
 
 // pickAddress resolves host and returns the address to pin: the first answer
@@ -461,6 +543,17 @@ func (s *LanDestinationService) view(ctx context.Context, d *plugin.LanDestinati
 	if _, ok := s.openSecret(d); !ok {
 		view.SecretNeedsReentry = true
 	}
+	if d.DynamicDNS {
+		// A name stored as a container that Docker no longer names so must be
+		// confirmed again: it is then pinned like any other name.
+		ips, rerr := s.resolveFresh(ctx, d.Host)
+		if rerr != nil || s.containerAddress(ctx, d.Host, ips) == nil {
+			view.AddressChanged = true
+			if ip, _, perr := s.pickAddress(ctx, d.Host); perr == nil {
+				view.CurrentIP = ip.String()
+			}
+		}
+	}
 	if needsPinCheck(d) {
 		ips, rerr := s.resolveFresh(ctx, d.Host)
 		if rerr != nil || !containsIP(ips, net.ParseIP(d.PinnedIP)) {
@@ -541,14 +634,18 @@ func (s *LanDestinationService) Probe(ctx context.Context, pluginID, rawURL stri
 	if err != nil {
 		return nil, err
 	}
-	ip, _, err := s.pickAddress(ctx, u.Host)
+	ip, answers, err := s.pickAddress(ctx, u.Host)
 	if err != nil {
 		return nil, err
+	}
+	container := s.containerAddress(ctx, u.Host, answers)
+	if container != nil {
+		ip = container
 	}
 	res := &LanProbeResult{
 		ParsedLanURL: u,
 		ResolvedIP:   ip.String(),
-		Dynamic:      s.isDynamicName(u.Host),
+		Dynamic:      container != nil,
 		PlainHTTP:    u.Scheme == "http",
 	}
 	cert, perr := s.probe(ctx, LanProbeTarget{Scheme: u.Scheme, Host: u.Host, IP: ip, Port: u.Port})
@@ -662,11 +759,15 @@ func (s *LanDestinationService) Set(ctx context.Context, in LanSetInput) (*LanSe
 		}
 	}
 
-	ip, _, err := s.pickAddress(ctx, u.Host)
+	ip, answers, err := s.pickAddress(ctx, u.Host)
 	if err != nil {
 		return nil, err
 	}
-	dynamic := s.isDynamicName(u.Host)
+	container := s.containerAddress(ctx, u.Host, answers)
+	dynamic := container != nil
+	if dynamic {
+		ip = container
+	}
 	sourceID := in.SourceID
 	if prev == nil {
 		sourceID = id.New(plugin.LanSourceIDPrefix)
@@ -815,7 +916,9 @@ func normalizeInject(mode, name string) (string, string, error) {
 // sourceID names it; empty picks the plugin's only source. ErrLanNotGranted
 // without such a source, ErrLanSourceAmbiguous for an empty sourceID among
 // several, ErrLanAddressChanged when a pinned name no longer resolves to the
-// confirmed address.
+// confirmed address, or a container name is no longer a container Docker
+// names so. For a container name, the copy returned carries in PinnedIP the
+// address recognized for this request, the only one the broker dials.
 func (s *LanDestinationService) ResolveForFetch(ctx context.Context, pluginID, sourceID string) (*plugin.LanDestination, error) {
 	d, err := s.pickSource(ctx, pluginID, strings.TrimSpace(sourceID))
 	if err != nil {
@@ -833,6 +936,17 @@ func (s *LanDestinationService) ResolveForFetch(ctx context.Context, pluginID, s
 	// The key is decrypted here, for this one request, on a copy: the stored
 	// grant keeps it encrypted. One that cannot be decrypted is not injected.
 	out := *d
+	if d.DynamicDNS {
+		ips, rerr := s.resolveFresh(ctx, d.Host)
+		if rerr != nil {
+			return nil, ErrLanAddressChanged
+		}
+		container := s.containerAddress(ctx, d.Host, ips)
+		if container == nil {
+			return nil, ErrLanAddressChanged
+		}
+		out.PinnedIP = container.String()
+	}
 	plain, ok := s.openSecret(d)
 	if !ok {
 		slog.WarnContext(ctx, "plugin LAN destination key cannot be decrypted, the administrator must type it again",

@@ -115,6 +115,8 @@ type lanFixture struct {
 	cert    *x509.Certificate
 	probed  int
 	docker  bool
+	// reverse is what the reverse lookup answers, as Docker names a container.
+	reverse map[string][]string
 	revoked []string
 }
 
@@ -144,6 +146,12 @@ func newLanFixture(t *testing.T, perms ...string) *lanFixture {
 			return nil, nil
 		}),
 		LanWithDockerDNS(func() bool { return f.docker }),
+		LanWithReverseResolver(func(_ context.Context, addr string) ([]string, error) {
+			if names, ok := f.reverse[addr]; ok {
+				return names, nil
+			}
+			return nil, errors.New("no such host")
+		}),
 		LanWithInterfaceAddrs(func() ([]net.Addr, error) {
 			return []net.Addr{&net.IPNet{IP: net.ParseIP("172.17.0.3"), Mask: net.CIDRMask(16, 32)}}, nil
 		}),
@@ -395,12 +403,13 @@ func TestLanProbe_HTTPSReadsTheKey(t *testing.T) {
 func TestLan_DockerEmbeddedDNSIsDynamic(t *testing.T) {
 	f := newLanFixture(t)
 	f.docker = true
-	f.answers["jellyfin"] = []net.IP{net.ParseIP("172.20.0.7")}
+	f.answers["jellyfin"] = []net.IP{net.ParseIP("172.17.0.7")}
+	f.reverse = map[string][]string{"172.17.0.3": {"evey.media_default."}, "172.17.0.7": {"jellyfin.media_default."}, "172.17.0.9": {"Jellyfin.media_default."}}
 	p, err := f.svc.Probe(context.Background(), "plg-1", "http://jellyfin:8096")
 	if err != nil || !p.Dynamic {
 		t.Fatalf("probe: %+v %v", p, err)
 	}
-	if _, err := f.set(LanSetInput{PluginID: "plg-1", URL: "http://jellyfin:8096"}); err != nil {
+	if _, err = f.set(LanSetInput{PluginID: "plg-1", URL: "http://jellyfin:8096"}); err != nil {
 		t.Fatalf("set: %v", err)
 	}
 	d := f.repo.one("plg-1")
@@ -411,10 +420,94 @@ func TestLan_DockerEmbeddedDNSIsDynamic(t *testing.T) {
 	if p, _ := f.svc.Probe(context.Background(), "plg-1", "http://media.lan:8096"); p.Dynamic {
 		t.Fatal("dotted name treated as dynamic")
 	}
-	// The container answering moves: still reachable, no address_changed.
-	f.answers["jellyfin"] = []net.IP{net.ParseIP("172.20.0.9")}
-	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); err != nil {
-		t.Fatalf("dynamic fetch: %v", err)
+	// The container answering moves: still reachable, no address_changed, and
+	// the broker is handed the address recognized for this request.
+	f.answers["jellyfin"] = []net.IP{net.ParseIP("172.17.0.9")}
+	got, err := f.svc.ResolveForFetch(context.Background(), "plg-1", "")
+	if err != nil || got.PinnedIP != "172.17.0.9" {
+		t.Fatalf("dynamic fetch: %+v %v", got, err)
+	}
+	if d := f.repo.one("plg-1"); d.PinnedIP != "" {
+		t.Fatalf("the recognized address was stored: %+v", d)
+	}
+}
+
+// Docker's embedded DNS forwards the names it does not know: a single-label
+// name the upstream resolver answers is no container, so it is pinned and
+// confirmed like any name, and a move is refused.
+func TestLan_SingleLabelNameAnsweredUpstreamIsPinned(t *testing.T) {
+	f := newLanFixture(t)
+	f.docker = true
+	f.answers["nas"] = []net.IP{net.ParseIP("172.17.0.30")}
+	f.reverse = map[string][]string{"172.17.0.3": {"evey.media_default."}, "172.17.0.30": {"other.media_default."}, "192.168.1.30": nil}
+	for _, ip := range []string{"172.17.0.30", "192.168.1.30"} {
+		f.answers["nas"] = []net.IP{net.ParseIP(ip)}
+		p, err := f.svc.Probe(context.Background(), "plg-1", "http://nas:8096")
+		if err != nil || p.Dynamic {
+			t.Fatalf("%s: probe %+v %v", ip, p, err)
+		}
+	}
+	f.answers["nas"] = []net.IP{net.ParseIP("172.17.0.30")}
+	in := LanSetInput{PluginID: "plg-1", URL: "http://nas:8096", InjectMode: "header", InjectName: "X-Api-Key", Secret: "k"}
+	if _, err := f.set(in); !errors.Is(err, ErrLanIPChanged) {
+		t.Fatalf("saved without a confirmed address: %v", err)
+	}
+	in.ConfirmedIP = "172.17.0.30"
+	if _, err := f.set(in); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if d := f.repo.one("plg-1"); d.DynamicDNS || d.PinnedIP != "172.17.0.30" {
+		t.Fatalf("stored %+v", d)
+	}
+	f.svc.cache = map[string]lanCacheEntry{}
+	f.answers["nas"] = []net.IP{net.ParseIP("172.17.0.31")}
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); !errors.Is(err, ErrLanAddressChanged) {
+		t.Fatalf("a moved name was handed to the broker: %v", err)
+	}
+}
+
+// Docker forwards upstream the reverse lookup of an address it does not
+// know: an upstream answer carrying the typed name, without the network part
+// Docker gives the server's own address, names no container.
+func TestLan_ReverseAnswerFromUpstreamIsNoContainer(t *testing.T) {
+	f := newLanFixture(t)
+	f.docker = true
+	f.answers["nas"] = []net.IP{net.ParseIP("172.17.0.30")}
+	for _, upstream := range [][]string{{"nas."}, {"nas.lan."}, {"nas.media_default.lan."}, {"nas.other_default."}} {
+		f.reverse = map[string][]string{"172.17.0.3": {"evey.media_default."}, "172.17.0.30": upstream}
+		p, err := f.svc.Probe(context.Background(), "plg-1", "http://nas:8096")
+		if err != nil || p.Dynamic {
+			t.Fatalf("%v: probe %+v %v", upstream, p, err)
+		}
+	}
+	// Without a reverse answer for the server's own address, nothing is a container.
+	f.reverse = map[string][]string{"172.17.0.30": {"nas.media_default."}}
+	if p, err := f.svc.Probe(context.Background(), "plg-1", "http://nas:8096"); err != nil || p.Dynamic {
+		t.Fatalf("no own name: probe %+v %v", p, err)
+	}
+	f.reverse = map[string][]string{"172.17.0.3": {"evey.media_default."}, "172.17.0.30": {"nas.media_default."}}
+	if p, err := f.svc.Probe(context.Background(), "plg-1", "http://nas:8096"); err != nil || !p.Dynamic {
+		t.Fatalf("container: probe %+v %v", p, err)
+	}
+}
+
+// A grant stored as a container name before the reverse check, whose name
+// Docker does not name so, is refused and shown as to confirm again.
+func TestLan_StoredContainerNameNoLongerRecognized(t *testing.T) {
+	f := newLanFixture(t)
+	f.docker = true
+	f.answers["nas"] = []net.IP{net.ParseIP("172.17.0.31")}
+	if err := f.repo.Upsert(context.Background(), &plugin.LanDestination{
+		PluginID: "plg-1", SourceID: "src-1", Label: "Media", Scheme: "http", Host: "nas", Port: 8096, DynamicDNS: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.ResolveForFetch(context.Background(), "plg-1", ""); !errors.Is(err, ErrLanAddressChanged) {
+		t.Fatalf("got %v", err)
+	}
+	v, err := f.svc.Get(context.Background(), "plg-1", "src-1")
+	if err != nil || !v.AddressChanged || v.CurrentIP != "172.17.0.31" {
+		t.Fatalf("view %+v %v", v, err)
 	}
 }
 
@@ -466,5 +559,19 @@ func TestLan_RevokeOnPermissionChange(t *testing.T) {
 	f.grantHTTPS(t, "key-123456")
 	if removed, _ := f.svc.RevokeOnPermissionChange(ctx, "plg-1", same, []string{plugin.PermissionNetworkLAN}, "update"); !removed {
 		t.Fatal("removed permission kept the grant")
+	}
+}
+
+func TestReverseName(t *testing.T) {
+	for in, want := range map[string]string{
+		"172.17.0.7": "7.0.17.172.in-addr.arpa.",
+		"fd00::1a":   "a.1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.d.f.ip6.arpa.",
+	} {
+		if got, err := reverseName(in); err != nil || got != want {
+			t.Fatalf("%s: %q %v", in, got, err)
+		}
+	}
+	if _, err := reverseName("jellyfin"); err == nil {
+		t.Fatal("a name was accepted")
 	}
 }

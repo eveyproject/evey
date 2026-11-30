@@ -44,6 +44,9 @@ const (
 // listens, is always refused by the LAN dialer.
 var newLanClient = ssrf.NewLanHTTPClient
 
+// lanOwnNetworks is overridable in tests.
+var lanOwnNetworks = ssrf.OwnNetworks
+
 // validateLanPath accepts "/path?query" and nothing that could name another
 // server: no scheme, host, userinfo, "//" prefix, backslash, fragment,
 // whitespace or control character.
@@ -148,11 +151,19 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	secrets := lanSecrets(d)
 
 	opts := ssrf.LanOptions{Port: d.Port, CertSHA256: d.CertSHA256, Timeout: fetchTimeout}
-	if !d.DynamicDNS {
-		opts.IP = net.ParseIP(d.PinnedIP)
-		if opts.IP == nil {
-			return nil, status.Error(codes.FailedPrecondition, "address changed: the administrator must confirm the destination again")
+	// One address is dialed, whatever the name resolves to at the connection:
+	// the confirmed one, or for a container name the one recognized for this
+	// request, held to the server's own networks.
+	opts.IP = net.ParseIP(d.PinnedIP)
+	if opts.IP == nil {
+		return nil, status.Error(codes.FailedPrecondition, "address changed: the administrator must confirm the destination again")
+	}
+	if d.DynamicDNS {
+		nets, nerr := lanOwnNetworks(nil)
+		if nerr != nil || len(nets) == 0 {
+			return nil, status.Error(codes.Unavailable, "LAN destination unavailable")
 		}
+		opts.Within = nets
 	}
 	client := *newLanClient(opts)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

@@ -1,5 +1,5 @@
 ---
-source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
+source_sha: c977147ed737597372a95788d119b05d1c5705fe06d710dbece974036d342b17
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -174,9 +174,18 @@ Lo que el servidor impone en cada petición:
 - El servidor se conecta a la dirección que confirmó el administrador y a
   nada más. Un nombre se vuelve a resolver antes de conectarse: cuando ya no
   apunta a la dirección confirmada, la petición se rechaza hasta que el
-  administrador confirme la nueva. Un nombre de una sola etiqueta al que
-  responde el propio DNS de Docker (un nombre de contenedor como `jellyfin`)
-  es la excepción: se resuelve en cada conexión y el puerto queda fijado. Las
+  administrador confirme la nueva. El nombre de un contenedor de las redes
+  Docker del propio servidor (como `jellyfin`) es la excepción: Docker responde
+  a la resolución inversa de la dirección de ese contenedor con su nombre
+  seguido del nombre de la red, el mismo que da para la dirección del propio
+  servidor, así que el servidor
+  lo reconoce de nuevo en cada petición y se conecta solo a esa dirección,
+  dentro de esas redes, y el puerto queda fijado. Cualquier otro nombre de una
+  sola etiqueta, un alias de red o un nombre al que responde el resolvedor
+  superior, se confirma y se fija como cualquier nombre. Queda un caso abierto: un
+  resolvedor superior a Docker que responde a la resolución inversa de una
+  dirección libre de esas redes con el nombre escrito seguido de ese mismo
+  nombre de red se toma por un contenedor. Las
   direcciones de loopback, de enlace local, no especificadas y de
   multidifusión, y las propias direcciones del servidor, se rechazan en todos
   los casos.

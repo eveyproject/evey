@@ -40,10 +40,12 @@ type LanDestination struct {
 	Scheme     string // "http" or "https"
 	Host       string // as the administrator typed it
 	Port       int
-	// PinnedIP is the address confirmed at the grant; empty when DynamicDNS.
+	// PinnedIP is the address confirmed at the grant; stored empty when
+	// DynamicDNS, and filled for one request with the address recognized then.
 	PinnedIP string
-	// DynamicDNS marks a name Docker's embedded DNS answers: resolved at each
-	// connection, the port and the always-refused classes still apply.
+	// DynamicDNS marks the name of a container of the server's own Docker
+	// networks, recognized by Docker's reverse lookup: resolved and recognized
+	// again at each request, since a container's address moves.
 	DynamicDNS bool
 	CertSHA256 string // https: hex SHA-256 of the leaf's SubjectPublicKeyInfo
 	InjectMode string // LanInjectNone, LanInjectHeader or LanInjectQuery

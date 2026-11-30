@@ -158,9 +158,18 @@ What the server enforces at each request:
 - The server connects to the address the administrator confirmed and to
   nothing else. A name is resolved again before connecting: when it no longer
   points to the confirmed address, the request is refused until the
-  administrator confirms the new one. A single-label name that Docker's own
-  DNS answers (a container name such as `jellyfin`) is the exception: it is
-  resolved at each connection, the port stays fixed. Loopback, link-local,
+  administrator confirms the new one. The name of a container of the
+  server's own Docker networks (such as `jellyfin`) is the exception: Docker
+  answers the reverse lookup of that container's address with its name
+  followed by the network's name, the one it also gives the server's own
+  address, so the server
+  recognizes it again at each request and connects to that address alone,
+  inside those networks, the port stays fixed. Any other single-label name, a
+  network alias or a name the upstream resolver answers, is confirmed and
+  pinned like every name. One case stays open: a resolver upstream of Docker
+  that answers the reverse lookup of a free address of those networks with
+  the typed name and that same network name is taken for a container.
+  Loopback, link-local,
   unspecified and multicast addresses, and the server's own addresses, are
   refused in every case.
 - Over HTTPS, the server's certificate must carry the public key whose
