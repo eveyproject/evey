@@ -15,6 +15,7 @@ import (
 	mkvgoadapter "github.com/eveyproject/evey/internal/adapters/driven/mkvgo"
 	webpushadapter "github.com/eveyproject/evey/internal/adapters/driven/webpush"
 	httpapi "github.com/eveyproject/evey/internal/adapters/driving/http"
+	appconfig "github.com/eveyproject/evey/internal/app/config"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	"github.com/eveyproject/evey/internal/config"
@@ -59,8 +60,8 @@ func startWatcher(ctx context.Context, cfg *config.Config, bus shared.EventBus, 
 	return watcherSvc
 }
 
-func resolveAPIKey(ctx context.Context, cfgRepo shared.ServerConfigRepository, dbKey, envVar string) string {
-	return resolveAPIKeyWithBuiltin(ctx, cfgRepo, dbKey, envVar, "")
+func resolveAPIKey(ctx context.Context, cfgRepo shared.ServerConfigRepository, box shared.SecretBox, dbKey, envVar string) string {
+	return resolveAPIKeyWithBuiltin(ctx, cfgRepo, box, dbKey, envVar, "")
 }
 
 // builtinTMDBKey is the TMDB read token migration 000154 seeds into
@@ -76,10 +77,17 @@ const builtinTMDBKey = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI0OTdmMDk2NTBlOTlkNGJjZmM
 // is seeded, so it shows in the panel); the built-in default comes last. A
 // migration-seeded default must never make an operator's EVEY_*_API_KEY
 // silently inert on first boot, which the plain "row wins" rule would do.
-func resolveAPIKeyWithBuiltin(ctx context.Context, cfgRepo shared.ServerConfigRepository, dbKey, envVar, builtin string) string {
+//
+// The stored key is decrypted here, where it is handed to its provider client;
+// one that cannot be decrypted reads as unset (and the panel asks for it).
+func resolveAPIKeyWithBuiltin(ctx context.Context, cfgRepo shared.ServerConfigRepository, box shared.SecretBox, dbKey, envVar, builtin string) string {
 	stored := ""
 	if entry, err := cfgRepo.Get(ctx, dbKey); err == nil {
-		stored = entry.Value
+		plain, ok := appconfig.OpenSecret(box, dbKey, entry.Value)
+		if !ok {
+			slog.Warn("api key cannot be decrypted, type it again in the admin panel", slog.String("key", dbKey))
+		}
+		stored = plain
 	}
 	if stored != "" && stored != builtin {
 		return stored
@@ -125,7 +133,11 @@ func resolveFlag(ctx context.Context, cfgRepo shared.ServerConfigRepository, dbK
 	return os.Getenv(envVar)
 }
 
-func resolveVAPIDKeys(ctx context.Context, cfgRepo shared.ServerConfigRepository, cfg *config.Config) (string, string) {
+// The stored private key is decrypted here. One that cannot be decrypted (key
+// lost) is replaced by a new pair when a master key is loaded: it is generated,
+// not typed, and push cannot work without it. Without a master key push stays
+// off rather than storing a private key in clear.
+func resolveVAPIDKeys(ctx context.Context, cfgRepo shared.ServerConfigRepository, box shared.SecretBox, keyOK bool, cfg *config.Config) (string, string) {
 	pub := cfg.VAPID.PublicKey
 	priv := cfg.VAPID.PrivateKey
 
@@ -134,10 +146,19 @@ func resolveVAPIDKeys(ctx context.Context, cfgRepo shared.ServerConfigRepository
 			pub = e.Value
 		}
 		if e, err := cfgRepo.Get(ctx, "vapid.private_key"); err == nil && e.Value != "" {
-			priv = e.Value
+			plain, ok := appconfig.OpenSecret(box, "vapid.private_key", e.Value)
+			if !ok {
+				slog.Warn("stored VAPID private key cannot be decrypted")
+				pub = ""
+			}
+			priv = plain
 		}
 	}
 
+	if (pub == "" || priv == "") && !keyOK {
+		slog.Warn("VAPID keys not generated: the secrets master key is not loaded")
+		return "", ""
+	}
 	if pub == "" || priv == "" {
 		genPriv, genPub, err := webpushadapter.GenerateVAPIDKeys()
 		if err != nil {

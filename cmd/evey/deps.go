@@ -15,6 +15,7 @@ import (
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appfavorite "github.com/eveyproject/evey/internal/app/favorite"
 	appfeed "github.com/eveyproject/evey/internal/app/feed"
+	apphistoryimport "github.com/eveyproject/evey/internal/app/historyimport"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
 	appmaintenance "github.com/eveyproject/evey/internal/app/maintenance"
@@ -30,6 +31,7 @@ import (
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	apppresence "github.com/eveyproject/evey/internal/app/presence"
 	appqoe "github.com/eveyproject/evey/internal/app/qoe"
+	appsecrets "github.com/eveyproject/evey/internal/app/secrets"
 	appsubtitle "github.com/eveyproject/evey/internal/app/subtitle"
 	appsyncplay "github.com/eveyproject/evey/internal/app/syncplay"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
@@ -152,6 +154,8 @@ type engagementDeps struct {
 	pluginIdleMgr              *appplugin.IdleManager
 	pluginMetadataSettings     *appplugin.MetadataSettingsService
 	pluginMetadataRefresh      *appmetadata.PluginTextRefresher
+	pluginHistoryImport        *apphistoryimport.Service
+	pluginLanDestinations      *appplugin.LanDestinationService
 }
 
 // authDeps groups authentication infrastructure.
@@ -205,6 +209,7 @@ type appDeps struct {
 	bus                    *eventbus.InMemoryEventBus
 	cfgStore               *httpapi.ServerConfigStore
 	serverCfgSvc           *appconfig.Service
+	secretsStatus          *appsecrets.Sweeper
 	liveSMTP               *appconfig.LiveSMTP
 	smtpSender             *email.LiveSMTPSender
 	pluginRunner           *pluginrunner.Runner

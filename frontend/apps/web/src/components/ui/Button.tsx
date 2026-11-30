@@ -1,12 +1,13 @@
 import { type ButtonHTMLAttributes } from "react";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "overlay" | "overlay-accent";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "danger-quiet" | "overlay" | "overlay-accent";
 
-type Size = "md" | "lg";
+type Size = "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
-  /** "lg" is the media-detail action row, where the surrounding type is larger.
+  /** "sm" is a compact action in a card header.
+      "lg" is the media-detail action row, where the surrounding type is larger.
       Icons passed as children are sized at the call site - keep them in step
       (ICON.md, the step the type scale pairs with text-base). */
   size?: Size;
@@ -19,6 +20,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 // on a narrow screen, and a fixed height would clip it instead of growing.
 // ACTION_ICON_BOX below is the icon-only counterpart at the same 42px.
 const sizeClasses: Record<Size, string> = {
+  sm: "gap-1.5 px-3 py-1 text-xs",
   md: "gap-2 px-4 py-2 text-sm",
   lg: "gap-2 px-4.5 py-2.5 text-base leading-snug",
 };
@@ -35,6 +37,9 @@ const variantClasses: Record<Variant, string> = {
   secondary: "bg-[var(--surface-raised)] hover:bg-[var(--border)] text-[var(--text)]",
   ghost: "bg-transparent hover:bg-[var(--surface-raised)] text-[var(--text-muted)]",
   danger: "bg-[var(--danger-bg)] hover:bg-[var(--danger-hover)] text-[var(--on-danger)]",
+  // A destructive action that opens a confirmation: outlined, not a solid red block.
+  "danger-quiet":
+    "bg-transparent border border-[color-mix(in_srgb,var(--color-danger)_45%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-danger)_12%,transparent)] text-[var(--color-danger)]",
   overlay: "bg-[var(--overlay-btn-bg)] hover:bg-[var(--overlay-btn-hover-bg)] text-white",
   "overlay-accent": "bg-[var(--overlay-btn-hover-bg)] hover:bg-[var(--overlay-btn-bg)] text-white",
 };

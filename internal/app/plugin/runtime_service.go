@@ -22,6 +22,7 @@ type RuntimeService struct {
 	permChecker *PermissionChecker
 	pluginDir   string
 	shutdownCtx context.Context
+	box         shared.SecretBox
 }
 
 type RuntimeOption func(*RuntimeService)
@@ -32,6 +33,11 @@ func RuntimeWithPermissionChecker(pc *PermissionChecker) RuntimeOption {
 
 func RuntimeWithPluginDir(dir string) RuntimeOption {
 	return func(s *RuntimeService) { s.pluginDir = dir }
+}
+
+// RuntimeWithSecretBox stores the secret fields of a plugin config encrypted.
+func RuntimeWithSecretBox(box shared.SecretBox) RuntimeOption {
+	return func(s *RuntimeService) { s.box = box }
 }
 
 func RuntimeWithShutdownCtx(ctx context.Context) RuntimeOption {
@@ -300,7 +306,11 @@ func (s *RuntimeService) UpdatePluginConfig(ctx context.Context, id string, conf
 	if err != nil {
 		return ErrPluginNotFound
 	}
-	p.Config = config
+	sealed, err := plugin.SealConfigSecrets(s.box, id, p.ConfigSchema, p.Config, config)
+	if err != nil {
+		return err
+	}
+	p.Config = sealed
 	p.UpdatedAt = time.Now()
 	return s.plugins.Update(ctx, p)
 }

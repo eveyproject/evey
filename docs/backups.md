@@ -79,6 +79,55 @@ you need the folder.
     A backup is a `.tar.gz` file holding the database dump and a short
     description with its checksum (SHA256) and its schema version.
 
+## Secrets encrypted at rest
+
+The credentials Evey has to read back are stored encrypted in the database:
+the metadata and subtitle API keys, the SMTP password, the SSO client secret,
+the push notification (VAPID) private key, the secret fields of a plugin's
+settings, the key of a plugin's LAN destination, and each webhook's signing
+secret and custom header values. Account passwords, API keys, sessions and
+reset links are not on this list: the database only keeps a hash of them.
+
+The master key is the file `./evey-data/keys/secrets.key` (in the container
+`/data/keys/secrets.key`, or the path in `EVEY_SECRETS_KEY_FILE`). Evey
+creates it at first start, readable by the server alone. It is never written
+into the database, so never into a backup, and no plugin sandbox can read it.
+
+- **What it protects:** a database dump or a backup file on its own. Copied,
+  leaked or restored elsewhere, it holds no usable credential.
+- **What it does not protect:** whoever has access to the machine, or a full
+  copy of `./evey-data` with its `keys` folder, has the key next to the data.
+  Guard that folder like the passwords it holds.
+
+### Moving an installation
+
+Copy `keys/secrets.key` along with the backup (a copy of the whole
+`./evey-data` folder includes it). Restored without its key, the database
+works, but every encrypted secret reads as unset: the admin panel marks each
+one **Type it again** and the dashboard lists them. A value typed again is
+stored with the key in place; putting the old key file back makes them all
+readable again.
+
+### When the key file is damaged
+
+A `secrets.key` that exists but cannot be read is never overwritten. The
+server starts, the dashboard says the key cannot be read, and every save of a
+secret is refused until the file is fixed: a secret is never stored in
+clear. A missing file is replaced by a new key, and the values encrypted with
+the old one have to be typed again.
+
+### Rotating the key
+
+The file holds one key per line, `id:key` (the key in base64), the first line
+being the one new secrets are encrypted with. To rotate, stop the server, add
+a new first line and keep the old one below it, then start it: at every start
+Evey re-encrypts each secret with the first key. Once the dashboard has
+nothing left to type again, the old line can go.
+
+```sh
+printf '%s:%s\n' "$(openssl rand -hex 4)" "$(openssl rand -base64 32)"
+```
+
 ## Restore a backup
 
 **Admin → Database Backup** lists the backups. Restore one from the list, or
@@ -159,6 +208,7 @@ schedule: i18n admin.backup.schedule.* (cronLabel, retentionLabel, runNow) ; adm
 telemetry left out by default, emptied on restore: internal/adapters/driven/postgres/backup.go - DumpAll, telemetryTables ; internal/app/backup/service.go - WithIncludeTelemetry ; internal/adapters/driving/http/settings_handler.go - BackupIncludeTelemetryKey ; i18n admin.serverSettings.backupTelemetry, backupTelemetryHint
 command-line backup: cmd/evey/admin_backup.go - adminBackup (--include-telemetry, else the panel setting)
 keys outside the dump: internal/config/config.go (EVEY_JWT_PRIVATE_KEY_PATH /data/jwt.key, /data/keys)
+secrets encrypted at rest: internal/pkg/secretbox (format, AAD, key file) ; internal/app/secrets/sweep.go - Run (boot sweep, re-seal on rotation) ; internal/config/config.go - Secrets.KeyFile (EVEY_SECRETS_KEY_FILE) ; sandbox test: internal/adapters/driven/pluginrunner/sandbox_secrets_key_test.go ; i18n admin.secrets.*
 pre-migration dump at boot, 3 kept: cmd/evey/database.go - RunMigrations BackupOpts Retention 3 ; internal/adapters/driven/postgres/migrate_backup.go (pre-migration-<stamp>.sql.gz, EVEY_BACKUP_DIR default /data/backups)
 update check hourly, never self-updates: internal/app/updatecheck/service.go - checkInterval, firstCheck
 fingerprints moved out of the database at boot, rows deleted once copied: cmd/evey/fingerprint_store.go - moveAudioFingerprints, movePhashFingerprints ; internal/adapters/driven/postgres/intro_fingerprint_legacy.go ; backups hold every table but telemetry: internal/adapters/driven/postgres/backup.go - telemetryTables

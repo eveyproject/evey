@@ -67,6 +67,13 @@ var neverWrittenByMessage = map[string]string{
 	"RollbackMediaSeekIndexResponse.restored": "never written: read by the TV browser app, surfaced when tv-web joined the scan; tracked in backlog",
 	"TranscodeJob.container":                  "never written: tracked in backlog",
 	"WebPushKeys.p256dh":                      "never written: tracked in backlog",
+	"HistoryImportUserChoice.source_user_id":  "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"HistoryImportUserChoice.favorites":       "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"HistoryImportUserChoice.ratings":         "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"HistoryImportUserChoice.playlists":       "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"HistoryImportUserChoice.avatar":          "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"HistoryImportUserChoice.parental":        "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"HistoryImportUserChoice.library_access":  "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
 }
 
 type protoField struct {

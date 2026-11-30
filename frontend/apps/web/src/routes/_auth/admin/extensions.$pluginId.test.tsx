@@ -18,12 +18,22 @@ vi.mock("@/components/ui/PageHeader", () => ({ PageHeader: ({ title }: any) => R
 vi.mock("@/features/plugins/PluginIframe", () => ({
   PluginIframe: (p: any) => React.createElement("iframe", { "data-testid": "frame", "data-plugin": p.pluginId, src: p.src, "data-external": String(p.externalFetch) }),
 }));
+const core = vi.hoisted(() => ({ list: [] as any[], loading: false }));
+vi.mock("@/features/admin/pluginCorePage", () => ({
+  useCorePagePlugins: () => ({ plugins: core.list, isLoading: core.loading }),
+}));
+vi.mock("@/features/admin/PluginLanSources", () => ({
+  PluginLanSources: (p: any) =>
+    React.createElement("div", { "data-testid": "lan-panel", "data-plugin": p.pluginId, "data-import": String(p.historyImport) }),
+}));
 
 import { Route } from "./extensions.$pluginId.lazy";
 const Page = (Route as unknown as { component: React.ComponentType }).component;
 
 beforeEach(() => {
   entries.list = [];
+  core.list = [];
+  core.loading = false;
   params.pluginId = "p1";
 });
 
@@ -54,5 +64,31 @@ describe("plugin extension page", () => {
     expect(screen.queryByTestId("frame")).toBeNull();
     expect(screen.getByText(/not installed, enabled, or has no admin page/)).toBeInTheDocument();
     expect(screen.getByRole("link").getAttribute("href")).toBe("/admin/plugins");
+  });
+
+  it("draws Evey's import and LAN sections for a plugin without an admin page", () => {
+    core.list = [{ pluginId: "p1", name: "Bridge", enabled: true, historyImport: true, lan: true }];
+    render(<Page />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bridge");
+    // The import lives inside each LAN source's card.
+    expect(screen.getByTestId("lan-panel").getAttribute("data-plugin")).toBe("p1");
+    expect(screen.getByTestId("lan-panel").getAttribute("data-import")).toBe("true");
+    expect(screen.queryByTestId("frame")).toBeNull();
+  });
+
+  it("shows both the sections and the plugin's own page when it has one", () => {
+    entries.list = [{ pluginId: "p1", name: "Bridge", entryPath: "/plugins/p1/admin.html", externalFetch: false }];
+    core.list = [{ pluginId: "p1", name: "Bridge", enabled: true, historyImport: true, lan: false }];
+    render(<Page />);
+    // Without network.lan there is no source to import from: a notice says so.
+    expect(screen.getByTestId("history-needs-lan")).toBeInTheDocument();
+    expect(screen.queryByTestId("lan-panel")).toBeNull();
+    expect(screen.getByTestId("frame")).toBeInTheDocument();
+  });
+
+  it("waits for the plugin list before saying the plugin is unknown", () => {
+    core.loading = true;
+    render(<Page />);
+    expect(screen.queryByText(/not installed, enabled, or has no admin page/)).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ func NewLiveSMTPSender(live *appconfig.LiveSMTP, serverNameFn func() string) *Li
 }
 
 func (s *LiveSMTPSender) senderFor(cfg appconfig.SMTPSettings) *SMTPSender {
+	cfg = s.live.WithPassword(cfg)
 	snd := NewSMTPSender(cfg.Host, cfg.Port, cfg.Username, cfg.Password, cfg.From, cfg.TLS)
 	snd.timeout = s.timeout
 	return snd

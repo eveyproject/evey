@@ -23,8 +23,10 @@ import { PluginUpdateDialog } from "./PluginUpdateDialog";
 import { useDemoLock, useDemoLockFor } from "@/hooks/useDemoMode";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
 import { PluginMetadataSettings } from "./PluginMetadataSettings";
+import { PluginPageLink } from "./PluginPageLink";
 import { PluginSignatureBadge } from "./PluginSignatureBadge";
 import { PluginAutoUpdate } from "./PluginAutoUpdate";
+import { PluginConfigReentryNotice } from "@/features/admin/SecretsReentry";
 import { PluginIframe } from "@/features/plugins/PluginIframe";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
 
@@ -260,6 +262,7 @@ function PluginConfigPanel({ pluginId }: { pluginId: string }) {
   return (
     <DemoReadOnly>
     <div className="flex flex-col gap-3">
+      <PluginConfigReentryNotice fields={data?.needsReentry} />
       {keys.map((key) => {
         const schema = configSchema?.[key];
         if (schema) {
@@ -330,6 +333,8 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
   const [showConfig, setShowConfig] = useState(false);
   const [showMetadata, setShowMetadata] = useState(false);
   const isMetadataProvider = plugin.capabilities?.includes("metadata.provider") ?? false;
+  const holdsLan = plugin.permissions?.includes("network.lan") ?? false;
+  const holdsHistory = plugin.permissions?.includes("history.import") ?? false;
   const [showReport, setShowReport] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [updateSource, setUpdateSource] = useState<string | null>(null);
@@ -395,6 +400,15 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
           {plugin.language !== "css" && !plugin.permissions?.includes("subprocess") && (
             <Badge variant="success">{t("admin.plugin.sandboxed")}</Badge>
           )}
+          {plugin.deprecatedApi && (
+            <Badge
+              variant="warning"
+              title={t("admin.plugin.deprecatedApiHint", { fields: (plugin.deprecatedFields ?? []).join("; ") })}
+              data-testid="plugin-deprecated-api"
+            >
+              {t("admin.plugin.deprecatedApi")}
+            </Badge>
+          )}
           <PluginSignatureBadge signature={plugin.signature} />
         </div>
       </div>
@@ -403,6 +417,10 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
         <p className="text-sm text-[var(--text-muted)]">
           {plugin.description}
         </p>
+      )}
+
+      {(holdsLan || holdsHistory) && plugin.id && (
+        <PluginPageLink pluginId={plugin.id} lan={holdsLan} historyImport={holdsHistory} />
       )}
 
       {plugin.state === "PLUGIN_STATE_ERROR" && plugin.errorMessage && (
@@ -581,6 +599,7 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
           <PluginMetadataSettings pluginId={plugin.id} />
         </div>
       )}
+
 
       {showConfig && plugin.id && (
         <div

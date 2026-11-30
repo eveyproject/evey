@@ -50,6 +50,9 @@ message WebhookConfig {
   map<string, string> headers = 6;
   bool enabled = 7;
   google.protobuf.Timestamp created_at = 8;
+  // secret_needs_reentry: the signing secret or a header value is stored
+  // encrypted and the server cannot decrypt it; the administrator types it again.
+  bool secret_needs_reentry = 9;
 }
 
 message WebhookDelivery {

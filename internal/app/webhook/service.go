@@ -15,6 +15,7 @@ import (
 
 	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/domain/webhook"
+	"github.com/eveyproject/evey/internal/pkg/secretbox"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	"github.com/eveyproject/evey/internal/pkg/urlvalidator"
 	"github.com/google/uuid"
@@ -60,6 +61,9 @@ type Service struct {
 	validateURL func(string) error
 	sem         chan struct{}
 	retryDelays []time.Duration
+	// box seals the secret and header values on write and opens them only to
+	// sign and send. nil keeps them as given (tests).
+	box shared.SecretBox
 }
 
 func NewService(
@@ -84,6 +88,76 @@ func NewService(
 
 func (s *Service) SetURLValidator(fn func(string) error) {
 	s.validateURL = fn
+}
+
+// SetSecretBox makes the service store the secret and headers encrypted.
+func (s *Service) SetSecretBox(box shared.SecretBox) {
+	s.box = box
+}
+
+// sealSecrets encrypts the secret and every header value of cfg in place.
+// Values already sealed (kept from the stored record) stay as they are.
+func (s *Service) sealSecrets(cfg *webhook.Config) error {
+	if s.box == nil {
+		return nil
+	}
+	sealed, err := s.box.Seal(secretbox.WebhookSecretAAD(cfg.ID), cfg.Secret)
+	if err != nil {
+		return err
+	}
+	cfg.Secret = sealed
+	if len(cfg.Headers) == 0 {
+		return nil
+	}
+	headers := make(map[string]string, len(cfg.Headers))
+	for k, v := range cfg.Headers {
+		hv, herr := s.box.Seal(secretbox.WebhookHeaderAAD(cfg.ID, k), v)
+		if herr != nil {
+			return herr
+		}
+		headers[k] = hv
+	}
+	cfg.Headers = headers
+	return nil
+}
+
+// openSecrets returns the clear secret and headers for one delivery. A value
+// that cannot be decrypted behaves as unset: the delivery still goes out,
+// unsigned by it or without that header, and the admin page reports it.
+func (s *Service) openSecrets(cfg *webhook.Config) (string, map[string]string) {
+	if s.box == nil {
+		return cfg.Secret, cfg.Headers
+	}
+	secret, ok := s.box.Open(secretbox.WebhookSecretAAD(cfg.ID), cfg.Secret)
+	if !ok {
+		s.log.Warn("webhook: signing secret cannot be decrypted, type it again", slog.String("webhook", cfg.ID))
+	}
+	headers := make(map[string]string, len(cfg.Headers))
+	for k, v := range cfg.Headers {
+		hv, hok := s.box.Open(secretbox.WebhookHeaderAAD(cfg.ID, k), v)
+		if !hok {
+			s.log.Warn("webhook: header value cannot be decrypted, type it again", slog.String("webhook", cfg.ID), slog.String("header", k))
+			continue
+		}
+		headers[k] = hv
+	}
+	return secret, headers
+}
+
+// NeedsReentry reports a secret or header value the server cannot decrypt.
+func (s *Service) NeedsReentry(cfg *webhook.Config) bool {
+	if s.box == nil || cfg == nil {
+		return false
+	}
+	if _, ok := s.box.Open(secretbox.WebhookSecretAAD(cfg.ID), cfg.Secret); !ok {
+		return true
+	}
+	for k, v := range cfg.Headers {
+		if _, ok := s.box.Open(secretbox.WebhookHeaderAAD(cfg.ID, k), v); !ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) SetRetryDelays(delays []time.Duration) {
@@ -199,18 +273,20 @@ func (s *Service) attemptDeliver(ctx context.Context, cfg *webhook.Config, deliv
 	var lastErr string
 	var statusCode int
 
+	secret, configured := s.openSecrets(cfg)
+
 	// Configured headers go first and never under the signature or delivery
 	// names, in any case: the sender canonicalises keys in map order, so a
 	// "x-evey-signature" entry would otherwise replace the HMAC at random.
-	headers := make(map[string]string, len(cfg.Headers)+4)
-	for k, v := range cfg.Headers {
+	headers := make(map[string]string, len(configured)+4)
+	for k, v := range configured {
 		switch http.CanonicalHeaderKey(k) {
 		case signatureHeader, deliveryHeader, timestampHeader, signatureV2Header:
 			continue
 		}
 		headers[k] = v
 	}
-	headers[signatureHeader] = sign(cfg.Secret, body)
+	headers[signatureHeader] = sign(secret, body)
 	headers[deliveryHeader] = deliveryID
 
 	for attempt := 0; attempt <= len(s.retryDelays); attempt++ {
@@ -225,7 +301,7 @@ func (s *Service) attemptDeliver(ctx context.Context, cfg *webhook.Config, deliv
 		// Stamped per attempt: a retry after the longest delay must still be fresh.
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
 		headers[timestampHeader] = ts
-		headers[signatureV2Header] = signV2(cfg.Secret, ts, deliveryID, body)
+		headers[signatureV2Header] = signV2(secret, ts, deliveryID, body)
 
 		attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
 		sc, err := s.sender.Send(attemptCtx, cfg.URL, headers, body)
@@ -271,6 +347,9 @@ func (s *Service) Create(ctx context.Context, cfg *webhook.Config) error {
 	if err := s.validateURL(cfg.URL); err != nil {
 		return fmt.Errorf("%w: invalid URL: %w", ErrInvalidConfig, err)
 	}
+	if err := s.sealSecrets(cfg); err != nil {
+		return err
+	}
 	return s.repo.Create(ctx, cfg)
 }
 
@@ -305,6 +384,9 @@ func (s *Service) Update(ctx context.Context, cfg *webhook.Config) error {
 		cfg.Headers = resolveUpdatedHeaders(existing.Headers, cfg.Headers)
 	} else if !errors.Is(err, shared.ErrNotFound) {
 		s.log.WarnContext(ctx, "webhook: could not read existing config before update, secret merge skipped", slog.String("webhookID", cfg.ID), slog.Any("err", err))
+	}
+	if err := s.sealSecrets(cfg); err != nil {
+		return err
 	}
 
 	return s.repo.Update(ctx, cfg)
@@ -348,17 +430,18 @@ func resolveUpdatedHeaders(stored, incoming map[string]string) map[string]string
 	return out
 }
 
-// maskStoredSecret mirrors grpcapi.maskSecret exactly. The app layer can't
-// import that driving adapter (it would invert the hexagonal dependency and,
-// since grpcapi already imports this package, create an import cycle), yet
-// this is the only place that holds both the stored secret and the incoming
-// value, so the merge decision has to live here. Keep this in lockstep with
-// grpcapi.maskSecret if that format ever changes.
-func maskStoredSecret(s string) string {
+// maskStoredSecret is MaskSecret; the merge compares against the very mask
+// the transport served.
+func maskStoredSecret(s string) string { return MaskSecret(s) }
+
+// MaskSecret is what a client sees of a stored secret or header value: the
+// first 4 characters of a clear value, nothing of an encrypted one (its first
+// characters are the format prefix, not the secret).
+func MaskSecret(s string) string {
 	if s == "" {
 		return ""
 	}
-	if len(s) <= 4 {
+	if len(s) <= 4 || secretbox.IsSealed(s) {
 		return "****"
 	}
 	return s[:4] + "****"

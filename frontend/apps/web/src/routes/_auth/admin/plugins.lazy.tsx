@@ -21,6 +21,7 @@ import { pluginSettlingInterval, refreshPluginLists, useViewerListFollowsPluginS
 import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { PermissionExplanations } from "@/features/admin/pluginPermissionInfo";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { PluginCard } from "@/features/admin/PluginCard";
@@ -150,6 +151,7 @@ function PreviewPanel({
               </Badge>
             ))}
           </div>
+          <PermissionExplanations permissions={preview.permissions} />
         </div>
       )}
 
@@ -460,6 +462,7 @@ function InstallPluginForm({ onSuccess }: { onSuccess: () => void }) {
               </li>
             ))}
           </ul>
+          <PermissionExplanations permissions={escalationEntries} className="pl-6" />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={resetFileFlow}>
               {t("common.cancel")}

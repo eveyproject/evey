@@ -39,4 +39,8 @@ regexes = [
   '''dGhlIHNhbXBsZSBub25jZQ==''',
   # A prose line the generic rule misreads as a key assignment.
   '''VAAPI ?-> ?Vulkan/libplacebo''',
+  # The code map of docs/backups.md: a package path after "secrets".
+  '''internal/pkg/secretbox''',
+  # The LAN destination test's fake key, chosen for its URL-unsafe characters.
+  '''key/with\+chars==''',
 ]

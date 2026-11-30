@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appuser "github.com/eveyproject/evey/internal/app/user"
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
+	domainshared "github.com/eveyproject/evey/internal/domain/shared"
 	domainuser "github.com/eveyproject/evey/internal/domain/user"
 	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
@@ -65,7 +67,7 @@ func ssoPayload(cfg appuser.OIDCConfig, st appuser.OIDCStatus) map[string]any {
 	if !st.CheckedAt.IsZero() {
 		status["checkedAt"] = st.CheckedAt.UTC().Format(time.RFC3339)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"enabled":               cfg.Enabled,
 		"issuer":                cfg.Issuer,
 		"clientId":              cfg.ClientID,
@@ -81,6 +83,9 @@ func ssoPayload(cfg appuser.OIDCConfig, st appuser.OIDCStatus) map[string]any {
 		"source":                source,
 		"status":                status,
 	}
+	// The stored secret cannot be decrypted: the admin types it again.
+	out["clientSecretNeedsReentry"] = cfg.ClientSecretNeedsReentry
+	return out
 }
 
 // validateIssuer accepts an absolute http(s) URL without query or fragment,
@@ -220,6 +225,10 @@ func registerSSOAdminRoutes(mux *http.ServeMux, oidcSvc *appuser.OIDCService, st
 		// saved with them, and a failure leaves the previous settings whole.
 		if err := store.SetMany(ctx, writes); err != nil {
 			span.RecordError(err)
+			if errors.Is(err, domainshared.ErrSecretKeyUnavailable) {
+				messageError(w, err.Error(), http.StatusConflict)
+				return
+			}
 			logInternal(ctx, "sso settings: persist", err)
 			http.Error(w, `{"message":"internal error"}`, http.StatusInternalServerError)
 			return

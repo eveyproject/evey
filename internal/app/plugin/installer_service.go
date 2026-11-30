@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"sync"
@@ -52,6 +53,35 @@ type InstallerService struct {
 	// analyses keeps the last static analysis reports by zip hash, see
 	// analysis_memo.go.
 	analyses *analysisMemo
+	// lanGrants drops a plugin's LAN grant when an update changes its
+	// permissions; nil when no grant can exist.
+	lanGrants LanGrantRevoker
+	// box seals the config fields an update makes secret; nil stores them as is.
+	box shared.SecretBox
+}
+
+// InstallerWithSecretBox seals, at update time, the kept config values whose
+// field the new version marks secret.
+func InstallerWithSecretBox(box shared.SecretBox) InstallerOption {
+	return func(s *InstallerService) { s.box = box }
+}
+
+// LanGrantRevoker drops a LAN grant whose plugin changed permissions
+// (*LanDestinationService).
+type LanGrantRevoker interface {
+	RevokeOnPermissionChange(ctx context.Context, pluginID string, oldPerms, newPerms []string, reason string) (bool, error)
+}
+
+// InstallerWithLanGrantRevoker wires the LAN grant revocation of an update.
+func InstallerWithLanGrantRevoker(r LanGrantRevoker) InstallerOption {
+	return func(s *InstallerService) { s.lanGrants = r }
+}
+
+// WithLanGrantRevoker wires the revocation after construction, for a wiring
+// that builds the LAN service later. Call it before any install runs.
+func (s *InstallerService) WithLanGrantRevoker(r LanGrantRevoker) *InstallerService {
+	s.lanGrants = r
+	return s
 }
 
 // InstallerWithServerVersion sets the running server's version, which a

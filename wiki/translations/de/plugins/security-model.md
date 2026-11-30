@@ -1,5 +1,5 @@
 ---
-source_sha: a1de84dea91860a7535fcc1955cfb979226912021d29fef6996df4ec4ac6e065
+source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -50,7 +50,9 @@ Egal, was das Manifest angibt:
 - das Plugin sieht sein eigenes Verzeichnis, nicht die Daten des Servers;
 - es hat keinen direkten Netzzugang: Ein Plugin mit der Berechtigung
   `network` erreicht die Hosts seiner Liste `external_fetch` über den Aufruf
-  `Fetch` des Hosts, und sonst nichts;
+  `Fetch` des Hosts, und sonst nichts; mit `network.lan` erreicht es
+  außerdem über `FetchLan` die Server aus dem Netzwerk des
+  Administrators, für die der Administrator ihm Zugriff erteilt hat;
 - ohne `subprocess` kann es keine Kindprozesse starten (Threads
   funktionieren);
 - es läuft unter Ressourcenlimits, die der Administrator anpassen kann:
@@ -72,6 +74,8 @@ unter `capabilities` angegeben: siehe
 | Berechtigung | Was sie gewährt |
 |---|---|
 | `network` | Das Backend darf `Fetch` aufrufen. Nur zusammen mit einer nicht leeren Liste `external_fetch`; ohne sie wird die Installation abgelehnt. Der Prozess selbst hat weiterhin keinen Socket. |
+| `network.lan` | Das Backend darf `FetchLan` aufrufen, zu den Servern aus dem Netzwerk des Administrators, die der Administrator nach der Installation freigibt, jeder eine Quelle mit eigener Adresse und eigenem Schlüssel. Das Manifest nennt keinen Host. Ohne Freigabe wird jeder Aufruf abgelehnt. Siehe [Regeln für LAN-Ziele](#lan-destination-rules). |
+| `history.import` | Das Backend darf `ImportWatchHistory` aufrufen und erhält die Ereignisse `history.users` und `history.export`, nur solange der Administrator für dieses Plugin einen Import vorbereitet oder ausführt. Siehe [Import des Wiedergabeverlaufs](api-reference.md#watch-history-import). |
 | `subprocess` | Das Backend darf Kindprozesse starten. Ohne diese Berechtigung lehnt der Kernel-Filter des Launchers `fork`, `vfork` und `clone` ohne `CLONE_THREAD` ab, und die seccomp-Zwischenschicht lehnt `execve` für interpretierte Plugins ab. Threads funktionieren in beiden Fällen. Der Administrator sieht eine eigene Warnung. |
 | `native-binary` | Das Paket darf `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, eingebettete Archive oder nativen Code enthalten, den die Analyse nicht lesen kann. Der Administrator sieht Code, den die Analyse nicht prüfen kann, und muss ihn akzeptieren. Pflicht für ein `go`-Plugin. |
 | `filesystem` | Angekündigte Absicht, das Dateisystem über das Verzeichnis des Plugins hinaus zu nutzen. Wird festgehalten und dem Administrator angezeigt; die Sandbox gewährt keinen Dateizugriff außerhalb des Plugin-Verzeichnisses, egal was angegeben ist. |
@@ -120,6 +124,93 @@ Adressregel geprüft.
 Dieselbe Hostliste ist das `connect-src` des Frames des Plugins, jeweils mit
 `https://` davor: Ein Widget darf diese Hosts direkt aufrufen, nur über
 `https`.
+
+## Regeln für LAN-Ziele { #lan-destination-rules }
+
+`network.lan` lässt ein Plugin Server aus dem Netzwerk des Administrators
+erreichen, etwa ein Jellyfin oder ein Plex auf `192.168.1.10`. Jeder
+freigegebene Server ist eine *Quelle* des Plugins, mit eigener ID,
+Bezeichnung, Adresse, eigenem Schlüssel und Servertyp; ein Plugin hat höchstens
+16. Das Manifest nennt keinen Host: Der Administrator gibt die Adresse jedes
+Servers nach der Installation auf der Seite des Plugins ein,
+sieht, wohin sie aufgelöst wird, und bei HTTPS den Fingerabdruck des
+öffentlichen Schlüssels seines Zertifikats, und bestätigt beides
+([Einem Plugin Zugriff auf einen Server Ihres Netzwerks geben](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)).
+Nur diese Bestätigung schreibt die Freigabe; das Plugin kann sie weder lesen
+noch ändern. Das Plugin benennt die Quelle jeder Anfrage mit ihrer
+`source_id`, die der Host ihm in den Ereignissen `history.users` und
+`history.export` gibt; eine leere wird nur akzeptiert, wenn das Plugin genau
+eine Quelle hat.
+
+Was das Plugin angibt und was es nie sieht:
+
+- Das Plugin gibt einen **Pfad** an, der mit `/` beginnt, mit seiner Query
+  (`/Items?userId=...&limit=500`). Eine vollständige URL, ein Pfad, der mit
+  `//` beginnt, ein Backslash oder ein Steuerzeichen wird abgelehnt. Der
+  Server baut die URL aus dem freigegebenen Schema, Host und Port: genau
+  diesen, ohne Platzhalter.
+- Das Plugin sieht nie den Host, die Adresse oder den Schlüssel. Der
+  Administrator gibt den Schlüssel ein und wählt, wie der Server ihn
+  hinzufügt: als Header oder als URL-Parameter, unter dem Namen, den er
+  gewählt hat, als bloßer Schlüssel oder in einem Wert, den er darum schreibt
+  (`MediaBrowser Token="{key}"`: `{key}` genau einmal, nur druckbare Zeichen,
+  kein Zeilenumbruch, höchstens 256). Ein Header oder URL-Parameter
+  desselben Namens, den das Plugin sendet, wird vorher entfernt.
+  Fehlermeldungen an das Plugin enthalten keine URL, und der Schlüssel wie
+  der ganze gesendete Wert werden aus den Antwort-Headern herausgeschnitten
+  (ein `Location`, das die Query wiederholt) und, wenn sie 8 Zeichen oder
+  länger sind, aus dem Inhalt.
+- Der Schlüssel wird verschlüsselt in der Datenbank gespeichert (siehe
+  [Geheimnisse verschlüsselt gespeichert](../backups.md#secrets-encrypted-at-rest))
+  und nur für die Anfrage entschlüsselt, der er hinzugefügt wird. Er ist an sein Plugin und seine Quelle gebunden: Ein versiegelter Schlüssel, der auf eine andere Quelle kopiert wird, lässt sich nicht öffnen. Die Datei des
+  Hauptschlüssels liegt im Ordner `keys` des Datenordners, den keine
+  Plugin-Sandbox lesen kann.
+- `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` und der Header, aus dem
+  der Server die Adresse des Clients liest, werden aus den Headern des Plugins
+  entfernt, bei `FetchLan` wie bei `Fetch`.
+
+Was der Server bei jeder Anfrage durchsetzt:
+
+- Nur `GET` und `HEAD`; der Inhalt ist auf 8 MiB begrenzt (`truncated` zeigt
+  es an), die Anfrage auf 20 Sekunden, die Header auf 8 KiB, und ein Plugin
+  hat höchstens 4 Anfragen gleichzeitig offen, `Fetch` und `FetchLan`
+  zusammen.
+- Ein 3xx wird dem Plugin unverändert zurückgegeben und nie verfolgt.
+- Der Server verbindet sich mit der Adresse, die der Administrator bestätigt
+  hat, und mit nichts anderem. Ein Name wird vor dem Verbinden erneut
+  aufgelöst: Zeigt er nicht mehr auf die bestätigte Adresse, wird die Anfrage
+  abgelehnt, bis der Administrator die neue bestätigt. Ein einteiliger Name,
+  den das DNS von Docker selbst beantwortet (ein Containername wie
+  `jellyfin`), ist die Ausnahme: Er wird bei jeder Verbindung aufgelöst, der
+  Port bleibt fest. Loopback-, Link-Local-, unspezifizierte und
+  Multicast-Adressen sowie die eigenen Adressen des Servers werden in jedem
+  Fall abgelehnt.
+- Bei HTTPS muss das Zertifikat des Servers den öffentlichen Schlüssel
+  tragen, dessen SHA-256-Fingerabdruck der Administrator bestätigt hat.
+  Seine Kette und sein Name werden nicht geprüft: Ein Server in einem
+  Heimnetz hat ein selbstsigniertes Zertifikat oder eines für einen anderen
+  Namen (Plex: `*.plex.direct`), also ist der festgelegte Schlüssel die
+  Prüfung. Sie lässt sich nicht abschalten.
+- Einfaches HTTP wird angenommen: Der Administrator wird gewarnt, dass
+  Schlüssel und Daten unverschlüsselt übertragen werden.
+
+Das Widerrufen einer Quelle löscht sie mit ihrem Schlüssel, der Zuordnung
+ihrer Benutzer für den Import und ihrem letzten Importbericht. Alle Quellen
+des Plugins werden gelöscht, wenn ein Update eine Berechtigung des Plugins
+hinzufügt oder entfernt, und der Administrator erteilt sie erneut. Auf einer
+Demo-Instanz wird `FetchLan` immer abgelehnt.
+
+| Fall | Code |
+|---|---|
+| Kein Ziel freigegeben, die Freigabe wurde widerrufen, oder `source_id` benennt keine der Quellen des Plugins | `FAILED_PRECONDITION` |
+| `source_id` leer, obwohl das Plugin mehrere Quellen hat („several sources: say which one“) | `FAILED_PRECONDITION` |
+| Der Name wird nicht mehr zu der Adresse aufgelöst, die der Administrator bestätigt hat | `FAILED_PRECONDITION` |
+| Das Zertifikat des Servers trägt den festgelegten Schlüssel nicht mehr | `FAILED_PRECONDITION` |
+| Das Plugin ist deaktiviert, die Instanz ist eine Demo, oder die Adresse gehört zu denen, die immer abgelehnt werden | `PERMISSION_DENIED` |
+| Ein Pfad, der kein Pfad ist, eine andere Methode als `GET` oder `HEAD`, Header über 8 KiB | `INVALID_ARGUMENT` |
+| Bereits 4 Anfragen des Plugins offen | `RESOURCE_EXHAUSTED` |
+| Die Anfrage dauerte länger als 20 Sekunden | `DEADLINE_EXCEEDED` |
+| Der Server ist nicht erreichbar | `UNAVAILABLE` |
 
 ## Liste der erlaubten Slots { #slot-whitelist }
 
@@ -173,7 +264,10 @@ lehnt standardmäßig jede Methode ab, die dieser Token nicht nennt.
    Upload-Route `accept_permission_changes=true`).
 3. Der Hash des Pakets wird bei der Vorschau festgehalten und beim Anwenden
    geprüft: Das analysierte ZIP ist genau das ZIP, das installiert wird.
-4. Der Signaturschlüssel wird auf Kontinuität geprüft: Ein Update, das mit
+4. Fügt der Unterschied eine Berechtigung hinzu oder entfernt er eine, wird
+   die [LAN-Ziele](#lan-destination-rules) des Plugins, falls vorhanden, beim
+   Anwenden widerrufen: Der Administrator erteilt sie erneut.
+5. Der Signaturschlüssel wird auf Kontinuität geprüft: Ein Update, das mit
    einem anderen Schlüssel als die installierte Version signiert oder nicht
    mehr signiert ist, wird abgelehnt, bis der Administrator den neuen
    Herausgeber akzeptiert. Mit `EVEY_PLUGINS_COSIGN_POLICY=enforce` blockiert
@@ -231,6 +325,7 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

@@ -500,6 +500,13 @@ func (s *InstallerService) buildPluginRecord(existing *plugin.Plugin, sourceHash
 		// added fields appear; unchanged fields keep their stored values.
 		p.Config = existing.Config
 		p.Enabled = existing.Enabled
+		// A field the new schema marks secret is stored sealed from this
+		// write on; without a key the update is refused before anything moves.
+		sealed, sealErr := plugin.SealKeptSecrets(s.box, p.ID, p.ConfigSchema, p.Config)
+		if sealErr != nil {
+			return nil, fmt.Errorf("seal plugin config: %w", sealErr)
+		}
+		p.Config = sealed
 		// The repository it follows is the admin's choice, which the upgrade
 		// keeps (Update never writes it); the record returned says so too.
 		p.UpdateSource, p.UpdateSourceID, p.AutoUpdate, p.UpdateState = existing.UpdateSource, existing.UpdateSourceID, existing.AutoUpdate, existing.UpdateState
@@ -659,6 +666,16 @@ func (s *InstallerService) swapAndPersistPlugin(ctx context.Context, p *plugin.P
 			return false, fmt.Errorf("InstallerService.InstallPlugin: %w", err)
 		}
 		return false, nil
+	}
+
+	// A LAN grant was given to the code the admin saw, with the permissions it
+	// asked for then: a new permission set drops it, before the new version
+	// can run. Failing to drop it aborts the upgrade (fail closed).
+	if s.lanGrants != nil {
+		reason := fmt.Sprintf("permissions changed by the update from %s to %s", existing.Version, p.Version)
+		if _, rerr := s.lanGrants.RevokeOnPermissionChange(ctx, existing.ID, existing.Permissions, p.Permissions, reason); rerr != nil {
+			return false, fmt.Errorf("revoke LAN destination before upgrade: %w", rerr)
+		}
 	}
 
 	// All validation on the staging dir passed: swap it over the live version.

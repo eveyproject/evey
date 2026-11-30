@@ -11,6 +11,11 @@ vi.mock("@/features/plugins/usePluginSlot", () => ({
   usePluginSlotEntries: () => mockPluginPages,
 }));
 
+let mockCorePlugins: { pluginId: string; name: string; enabled: boolean; historyImport: boolean; lan: boolean }[] = [];
+vi.mock("@/features/admin/pluginCorePage", () => ({
+  useCorePagePlugins: () => ({ plugins: mockCorePlugins, isLoading: false }),
+}));
+
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, style, ...rest }: { children: React.ReactNode; to: string; style?: React.CSSProperties; [k: string]: unknown }) => (
     <a href={to} style={style} data-testid={`link-${to}`} {...rest}>{children}</a>
@@ -69,6 +74,23 @@ describe("AdminNav", () => {
     expect(before.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pages.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     mockPluginPages = [];
+  });
+
+  it("lists an enabled import plugin without an admin page, once", () => {
+    mockPathname = "/admin";
+    mockPluginPages = [{ pluginId: "both", name: "Both" }];
+    mockCorePlugins = [
+      { pluginId: "bridge", name: "Bridge", enabled: true, historyImport: true, lan: true },
+      { pluginId: "both", name: "Both", enabled: true, historyImport: true, lan: false },
+      { pluginId: "off", name: "Off", enabled: false, historyImport: true, lan: false },
+    ];
+    renderWithQueryClient(<AdminNav />);
+    const pages = screen.getByTestId("admin-nav-plugin-pages");
+    expect(pages).toHaveTextContent("Bridge");
+    expect(pages).not.toHaveTextContent("Off");
+    expect(screen.getAllByText("Both")).toHaveLength(1);
+    mockPluginPages = [];
+    mockCorePlugins = [];
   });
 
   it("renders all nav sections", () => {

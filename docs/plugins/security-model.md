@@ -41,7 +41,9 @@ Whatever the manifest declares:
 - the plugin sees its own directory, not the server's data;
 - it has no direct network access: a plugin with the `network` permission
   reaches the hosts of its `external_fetch` list through the host's `Fetch`
-  call, and nothing else;
+  call, and nothing else; with `network.lan`, it also reaches the servers
+  of the administrator's network the administrator granted to it, through
+  `FetchLan`;
 - without `subprocess`, it cannot start child processes (threads work);
 - it runs under resource limits the administrator can adjust: 256 MiB of
   memory, 64 processes and threads, 100 MiB of disk for its directory, and a
@@ -60,6 +62,8 @@ install. Receiving webhooks (`webhook.receiver`) and providing metadata
 | Permission | What it grants |
 |---|---|
 | `network` | The backend may call `Fetch`. Must be combined with a non-empty `external_fetch` list; refused at install without it. The process itself still has no socket. |
+| `network.lan` | The backend may call `FetchLan`, toward the servers of the administrator's network that the administrator grants after the install, each one a source with its own address and key. The manifest names no host. Without a grant every call is refused. See [LAN destination rules](#lan-destination-rules). |
+| `history.import` | The backend may call `ImportWatchHistory` and receives the `history.users` and `history.export` events, only while the administrator prepares or runs an import for this plugin. See [Watch history import](api-reference.md#watch-history-import). |
 | `subprocess` | The backend may spawn child processes. Without it, the launcher's kernel filter refuses `fork`, `vfork` and `clone` without `CLONE_THREAD`, and the seccomp shim refuses `execve` for interpreted plugins. Threads keep working either way. The administrator sees a dedicated warning. |
 | `native-binary` | The package may ship `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, embedded archives or native code the analysis cannot read. The administrator sees and must accept opaque code. Required for a `go` plugin. |
 | `filesystem` | Declared intent to touch the filesystem beyond the plugin's directory. Recorded and shown to the administrator; the sandbox grants no file access outside the plugin's directory whatever is declared. |
@@ -105,6 +109,85 @@ the list, the port rule and the address rule.
 
 The same host list is the `connect-src` of the plugin's frame, prefixed with
 `https://`: a widget may call those hosts directly, over `https` only.
+
+## LAN destination rules
+
+`network.lan` lets a plugin reach servers of the administrator's network,
+such as a Jellyfin or a Plex on `192.168.1.10`. Each granted server is a
+*source* of the plugin, with its own id, label, address, key and server kind;
+a plugin holds 16 at most. The manifest names
+no host: the administrator types each server's address on the plugin's page
+after the install, sees what it resolves to and, over HTTPS, the fingerprint
+of its certificate's public key, and confirms both
+([Give a plugin access to a server of your network](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)).
+Only that confirmation writes the grant; the plugin can neither read nor
+change it. The plugin names the source of each request by its `source_id`,
+which the host gives it in the `history.users` and `history.export` events;
+an empty one is accepted only when the plugin holds exactly one source.
+
+What the plugin gives, and what it never sees:
+
+- The plugin gives a **path**, starting with `/`, with its query
+  (`/Items?userId=...&limit=500`). A full URL, a path starting with `//`, a
+  backslash or a control character is refused. The server builds the URL
+  from the granted scheme, host and port: exactly those, no wildcard.
+- The plugin never sees the host, the address or the key. The administrator
+  types the key and chooses how the server adds it: a header or a query
+  parameter, under the name they chose, as the bare key or inside a value
+  they write around it (`MediaBrowser Token="{key}"`: `{key}` exactly once,
+  printable characters only, no line break, 256 at most). A header or query
+  parameter of the same name sent by the plugin is dropped first. Error
+  messages returned to the plugin carry no URL, and the key and the whole
+  value sent are cut out of the response headers (a `Location` echoing the
+  query) and, when 8 characters or longer, out of the body.
+- The key is stored encrypted in the database (see
+  [Secrets encrypted at rest](../backups.md#secrets-encrypted-at-rest)) and
+  decrypted only for the request it is added to. It is bound to its plugin
+  and its source: a sealed key copied onto another source does not open. The master key file lives in
+  the data folder's `keys` directory, which no plugin sandbox can read.
+- `X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` and the header the server
+  reads the client's address from are dropped from the plugin's headers, on
+  `FetchLan` and on `Fetch` alike.
+
+What the server enforces at each request:
+
+- `GET` and `HEAD` only; the body is capped at 8 MiB (`truncated` says so),
+  the request at 20 seconds, the headers at 8 KiB, and a plugin has at most
+  4 requests in flight, `Fetch` and `FetchLan` together.
+- A 3xx is returned to the plugin as it is, never followed.
+- The server connects to the address the administrator confirmed and to
+  nothing else. A name is resolved again before connecting: when it no longer
+  points to the confirmed address, the request is refused until the
+  administrator confirms the new one. A single-label name that Docker's own
+  DNS answers (a container name such as `jellyfin`) is the exception: it is
+  resolved at each connection, the port stays fixed. Loopback, link-local,
+  unspecified and multicast addresses, and the server's own addresses, are
+  refused in every case.
+- Over HTTPS, the server's certificate must carry the public key whose
+  SHA-256 fingerprint the administrator confirmed. Its chain and its name are
+  not checked: a server of a home network has a self-signed certificate, or
+  one for another name (Plex: `*.plex.direct`), so the pinned key is the
+  check. It cannot be turned off.
+- Plain HTTP is accepted: the administrator is warned that the key and the
+  data travel unencrypted.
+
+Revoking a source deletes it with its key, the import mapping of its users
+and its last import report. Every source of the plugin is deleted when an
+update adds or removes a permission of the plugin, and the administrator
+grants them again. On a demo instance `FetchLan`
+is always refused.
+
+| Case | Code |
+|---|---|
+| No destination granted, the grant was revoked, or `source_id` names none of the plugin's sources | `FAILED_PRECONDITION` |
+| `source_id` empty while the plugin holds several sources ("several sources: say which one") | `FAILED_PRECONDITION` |
+| The name no longer resolves to the address the administrator confirmed | `FAILED_PRECONDITION` |
+| The server's certificate no longer carries the pinned key | `FAILED_PRECONDITION` |
+| The plugin is disabled, the instance is a demo, or the address is one that is always refused | `PERMISSION_DENIED` |
+| A path that is not a path, a method other than `GET` or `HEAD`, headers over 8 KiB | `INVALID_ARGUMENT` |
+| 4 requests already in flight for the plugin | `RESOURCE_EXHAUSTED` |
+| The request took longer than 20 seconds | `DEADLINE_EXCEEDED` |
+| The server is unreachable | `UNAVAILABLE` |
 
 ## Slot whitelist
 
@@ -156,7 +239,10 @@ server refuses by default every method that token does not name.
    route, `accept_permission_changes=true`).
 3. The hash of the package is captured at preview and verified at apply: the
    ZIP that was analysed is the ZIP that gets installed.
-4. The signing key is checked for continuity: an update signed by another
+4. When the difference adds or removes a permission, the plugin's
+   [LAN destinations](#lan-destination-rules), if any, are revoked at apply:
+   the administrator grants them again.
+5. The signing key is checked for continuity: an update signed by another
    key than the installed version, or no longer signed, is refused until the
    administrator accepts the new publisher. Under
    `EVEY_PLUGINS_COSIGN_POLICY=enforce`, an untrusted or invalid signature at
@@ -208,6 +294,7 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

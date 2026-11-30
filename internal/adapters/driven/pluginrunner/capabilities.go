@@ -52,4 +52,13 @@ var KnownPermissions = map[string]bool{
 	// confirmation and calls the admin endpoint on the administrator's own
 	// session; it is never a token scope (see plugin.HostPermissions).
 	"media.trash": true,
+	// network.lan: the plugin may reach ONE server of the administrator's own
+	// network, and only once the administrator has typed and confirmed it
+	// (FetchLan). The manifest names no host: the destination is the
+	// administrator's to choose.
+	"network.lan": true,
+	// history.import: the plugin may hand the host watch records read from
+	// another media server (ImportWatchHistory), written to the profiles the
+	// administrator mapped, during an import the administrator started.
+	"history.import": true,
 }

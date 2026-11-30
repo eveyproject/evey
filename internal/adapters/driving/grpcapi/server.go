@@ -18,6 +18,7 @@ import (
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appfavorite "github.com/eveyproject/evey/internal/app/favorite"
 	appfeed "github.com/eveyproject/evey/internal/app/feed"
+	"github.com/eveyproject/evey/internal/app/historyimport"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	appmaintenance "github.com/eveyproject/evey/internal/app/maintenance"
 	appmedia "github.com/eveyproject/evey/internal/app/media"
@@ -70,6 +71,10 @@ type GRPCServerDeps struct {
 	// Metadata plugins: the fields each may replace and the library walk.
 	PluginMetadataSettings *appplugin.MetadataSettingsService
 	PluginMetadataRefresh  *appmetadata.PluginTextRefresher
+	// PluginHistoryImport is the watch history import of the import plugins.
+	PluginHistoryImport *historyimport.Service
+	// PluginLanDestinations is the LAN grant of the network.lan plugins.
+	PluginLanDestinations *appplugin.LanDestinationService
 	// PluginData backs the iframe-facing plugin preference RPCs.
 	PluginData      plugin.PluginDataRepository
 	UserRatings     domainlibrary.UserRatingRepository
@@ -111,6 +116,7 @@ type GRPCServerDeps struct {
 	Translator      *eveyi18n.Translator
 	SMTPConfigured  func() bool                  // live: SMTP is editable from the admin panel; nil = off
 	ServerCfgSvc    *appconfig.Service           // optional: nil = service not registered
+	Secrets         SecretsStatusSource          // optional: master key state and undecryptable secrets for GetSystemInfo
 	ShareSvc        *appmedia.ShareService       // optional
 	Music           *appmusic.Service            // optional
 	MusicNowPlaying *appmusic.NowPlayingRegistry // optional; "Now Playing" music sessions
@@ -248,6 +254,7 @@ func (s *GRPCServer) RegisterServices() {
 		smtpConfigured:    d.SMTPConfigured,
 		serverCfgSvc:      d.ServerCfgSvc,
 		cfg:               d.Cfg,
+		secrets:           d.Secrets,
 		restartFn:         d.RestartFn,
 		loadTest:          loadTestOrNil(d.LoadTest),
 		loadTestBaseURL:   d.LoadTestBaseURL,
@@ -274,7 +281,11 @@ func (s *GRPCServer) RegisterServices() {
 		enabled:          d.Cfg != nil && d.Cfg.Server.PluginsEnabled,
 		metadataSettings: metadataSettingsOrNil(d.PluginMetadataSettings),
 		metadataRefresh:  metadataRefreshOrNil(d.PluginMetadataRefresh),
+		historyImport:    historyImportOrNil(d.PluginHistoryImport),
 		autoUpdater:      d.PluginAutoUpdate,
+		lanDestinations:  lanDestinationsOrNil(d.PluginLanDestinations),
+		userNames:        lanUserNamesOrNil(d.UserQuery),
+		activitySvc:      d.ActivityCmd,
 	}
 	eveyv1.RegisterAdminPluginServiceServer(s.server, adminPlugins)
 	eveyv1.RegisterPluginUserDataServiceServer(s.server, newPluginUserDataHandler(d.PluginData))

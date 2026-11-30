@@ -57,7 +57,7 @@ func buildNotificationServices(ctx context.Context, cfg *config.Config, infra *i
 	r := infra.repos
 	bus := infra.bus
 	var notifOpts []appnotification.Option
-	vapidPub, vapidPriv := resolveVAPIDKeys(ctx, r.ServerCfg, cfg)
+	vapidPub, vapidPriv := resolveVAPIDKeys(ctx, r.ServerCfg, infra.secretBox, infra.secretBox.KeyOK(), cfg)
 	// Demo: no push sender at all, so the subscriptions visitors register are
 	// stored and never pushed to - the host contacts no push service. Nor a
 	// bench instance, whose subscriptions are a production copy's.
@@ -149,7 +149,7 @@ func buildPlaylistServices(infra *infraDeps) (*appplaylist.Service, *appplaylist
 // when no API key is configured (the feature stays cleanly disabled).
 func buildSubtitleService(ctx context.Context, infra *infraDeps, libQuerySvc *applibrary.QueryService, rootLog *slog.Logger) *appsubtitle.Service {
 	r := infra.repos
-	osAPIKey := resolveAPIKey(ctx, r.ServerCfg, "api.opensubtitles_key", "EVEY_OPENSUBTITLES_API_KEY")
+	osAPIKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, "api.opensubtitles_key", "EVEY_OPENSUBTITLES_API_KEY")
 	if osAPIKey == "" {
 		return nil
 	}
@@ -466,6 +466,7 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 		appplugin.InstallerWithCSSSanitizer(cssSanitizer),
 		appplugin.InstallerWithRuntimeChecker(runtimeChecker),
 		appplugin.InstallerWithReleaseSource(pluginrelease.NewGitHub(nil)),
+		appplugin.InstallerWithSecretBox(infra.secretBox),
 	)
 	// Reap any plugin install dirs left behind by uninstalls that crashed
 	// before the FS removal succeeded. Async so it never blocks startup.
@@ -477,9 +478,10 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	pluginRuntimeSvc := appplugin.NewRuntimeService(r.Plugin, r.PluginRuntime, infra.pluginRunner, infra.manifestParser, bus,
 		appplugin.RuntimeWithPermissionChecker(permChecker),
 		appplugin.RuntimeWithShutdownCtx(ctx),
+		appplugin.RuntimeWithSecretBox(infra.secretBox),
 	)
 	infra.pluginRunner.WithIPCCallback(pluginRuntimeSvc.HandleIPCResult)
-	pluginQuerySvc := appplugin.NewQueryService(r.Plugin, r.PluginRuntime)
+	pluginQuerySvc := appplugin.NewQueryService(r.Plugin, r.PluginRuntime).WithSecretBox(infra.secretBox)
 	pluginTokenSvc := appplugin.NewTokenService(r.Plugin, infra.tokenGen)
 	pluginSecurityDashboardSvc := appplugin.NewSecurityDashboardService(r.Plugin, bus, infra.pluginRunner.EffectiveSandboxMode).
 		WithKeyLookup(infra.pluginPublishers.Lookup).
@@ -509,7 +511,10 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	permInterceptor := grpcapi.PluginPermissionInterceptor(permChecker)
 	pluginHostSrv := pluginhost.NewHostServer(r.MediaItemQuery, r.Plugin, bus, infra.pluginLogger, permInterceptor).
 		WithDataStore(r.PluginData).
-		WithActivityFunc(pluginIdleMgr.Touch)
+		WithMediaStreams(r.MediaStream).
+		WithSecretBox(infra.secretBox).
+		WithActivityFunc(pluginIdleMgr.Touch).
+		WithAPIUsage(infra.pluginRunner.APIUsage())
 	infra.pluginRunner.WithHostRegistry(pluginHostSrv)
 	infra.pluginLogger.StartCleanup(ctx, &pluginIDLister{repo: r.Plugin})
 

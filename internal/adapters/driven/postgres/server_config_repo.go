@@ -14,6 +14,14 @@ import (
 
 type ServerConfigRepository struct {
 	db *sql.DB
+	// seal encrypts a secret key's value on its way in, for every writer.
+	seal func(key, value string) (string, error)
+}
+
+// WithSecretSealer makes Set store the value seal returns. Wired once at boot.
+func (r *ServerConfigRepository) WithSecretSealer(seal func(key, value string) (string, error)) *ServerConfigRepository {
+	r.seal = seal
+	return r
 }
 
 func NewServerConfigRepository(db *sql.DB) *ServerConfigRepository {
@@ -45,6 +53,15 @@ func (r *ServerConfigRepository) Set(ctx context.Context, key, value string) err
 	ctx, span := tracing.StartSpan(ctx, "postgres.server_config.Set")
 	defer span.End()
 	span.SetAttributes(attribute.String("server_config.key", key))
+	if r.seal != nil {
+		sealed, err := r.seal(key, value)
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+			return err
+		}
+		value = sealed
+	}
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,

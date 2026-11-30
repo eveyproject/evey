@@ -1,5 +1,5 @@
 ---
-source_sha: a1de84dea91860a7535fcc1955cfb979226912021d29fef6996df4ec4ac6e065
+source_sha: 08a4620aea1fc9e2988efafd8a60648a365cf0042cf3e536305405567aec289f
 reviewed: true
 ---
 # 权限与插槽 { #permissions-and-slots }
@@ -32,7 +32,7 @@ reviewed: true
 无论清单里声明了什么：
 
 - 插件只看得到它自己的目录，看不到服务器的数据；
-- 它没有直接的网络访问：带 `network` 权限的插件，只能通过宿主的 `Fetch` 调用访问它 `external_fetch` 列表里的主机，不能访问其他任何主机；
+- 它没有直接的网络访问：带 `network` 权限的插件，只能通过宿主的 `Fetch` 调用访问它 `external_fetch` 列表里的主机，不能访问其他任何主机；有 `network.lan` 时，它还能通过 `FetchLan` 访问管理员授予它的、管理员网络中的那些服务器；
 - 没有 `subprocess` 权限时，它不能启动子进程（线程可以正常使用）；
 - 它在资源限制下运行，管理员可以调整这些限制：默认 256 MiB 内存、64 个进程和线程、它的目录 100 MiB 磁盘空间，以及较低的 CPU 优先级。
 
@@ -46,6 +46,8 @@ reviewed: true
 | 权限 | 授予什么 |
 |---|---|
 | `network` | 后端可以调用 `Fetch`。必须同时提供一个非空的 `external_fetch` 列表；没有的话安装会被拒绝。进程本身仍然没有任何套接字。 |
+| `network.lan` | 后端可以调用 `FetchLan`，访问管理员在安装之后授予的、管理员网络中的那些服务器，每台都是一个有自己地址和密钥的来源。清单不指定任何主机。没有授权时，每次调用都会被拒绝。请看[局域网目标规则](#lan-destination-rules)。 |
+| `history.import` | 后端可以调用 `ImportWatchHistory`，并接收 `history.users` 和 `history.export` 事件，仅限管理员为此插件准备或运行导入时。请看[观看历史导入](api-reference.md#watch-history-import)。 |
 | `subprocess` | 后端可以创建子进程。没有这个权限时，启动器的内核过滤器会拒绝 `fork`、`vfork` 以及不带 `CLONE_THREAD` 的 `clone`；对于解释型插件，seccomp 垫片还会拒绝 `execve`。无论哪种情况，线程都能正常工作。管理员会看到一条专门的警告。 |
 | `native-binary` | 包里可以带 `.so`、`.dll`、`.exe`、`.wasm`、`.jar`、内嵌的压缩包，或分析无法读取的原生代码。管理员会看到这些不透明的代码，并且必须接受。`go` 插件必须声明它。 |
 | `filesystem` | 声明有意访问插件目录之外的文件系统。它会被记录下来并展示给管理员；但无论声明了什么，沙箱都不会给予插件目录之外的任何文件访问。 |
@@ -83,6 +85,55 @@ reviewed: true
 
 同一份主机列表，加上 `https://` 前缀，也就是插件框架的 `connect-src`：小组件可以直接调用这些主机，但只能走 `https`。
 
+## 局域网目标规则 { #lan-destination-rules }
+
+`network.lan` 让插件可以访问管理员网络中的服务器，例如 `192.168.1.10` 上的一台 Jellyfin 或 Plex。
+每台获得授权的服务器都是插件的一个*来源*，有自己的 id、标签、地址、密钥和服务器类型；一个插件最多有 16 个。
+清单不指定任何主机：管理员在安装之后于插件页面上输入每台服务器的地址，查看它解析到的地址，以及通过 HTTPS 时其证书公钥的指纹，
+然后确认这两者（[让插件访问您网络中的一台服务器](../plugins.md#give-a-plugin-access-to-a-server-of-your-network)）。
+只有这次确认才会写入授权；插件既不能读取也不能修改它。插件用 `source_id` 指明每个请求的来源，宿主在 `history.users` 和 `history.export` 事件中把它交给插件；
+空的 `source_id` 仅当插件恰好有一个来源时才被接受。
+
+插件提供什么，以及它永远看不到什么：
+
+- 插件提供一个以 `/` 开头、带查询串的**路径**（`/Items?userId=...&limit=500`）。完整的 URL、以 `//` 开头的路径、
+  反斜杠或控制字符都会被拒绝。服务器根据授权的协议、主机和端口构建 URL：恰好是这些，没有通配符。
+- 插件永远看不到主机、地址或密钥。密钥由管理员输入，并由管理员选择服务器如何添加它：放在请求头或查询参数中，
+  使用管理员选定的名称，可以是密钥本身，也可以放在管理员围绕它写出的值中（`MediaBrowser Token="{key}"`：
+  `{key}` 恰好一次，仅限可打印字符，不含换行，最多 256 个）。插件发送的同名请求头或查询参数会先被丢弃。
+  返回给插件的错误信息不包含 URL，密钥和发送的完整值都会从响应头中删去（回显查询串的 `Location`），
+  长度为 8 个字符或以上时，也会从响应体中删去。
+- 该密钥以加密形式保存在数据库中（见[机密的静态加密](../backups.md#secrets-encrypted-at-rest)），只在把它加入的那一次请求中解密。它与所属插件和来源绑定：被复制到另一个来源上的已封存密钥无法打开。主密钥文件位于数据文件夹的 `keys` 目录中，任何插件沙箱都无法读取。
+- `X-Forwarded-*`、`Forwarded`、`X-Real-IP`、`Via`，以及服务器用来读取客户端地址的请求头，都会从插件的请求头中丢弃，
+  `FetchLan` 和 `Fetch` 都是如此。
+
+服务器在每个请求上强制执行的规则：
+
+- 只允许 `GET` 和 `HEAD`；响应体最大 8 MiB（`truncated` 会注明是否被截断），请求最长 20 秒，请求头最大 8 KiB，
+  一个插件同时最多有 4 个进行中的请求，`Fetch` 和 `FetchLan` 合计。
+- 3xx 会原样返回给插件，从不跟随。
+- 服务器只连接管理员确认过的地址，不连接其他任何地址。名称在连接之前会重新解析：当它不再指向已确认的地址时，
+  请求会被拒绝，直到管理员确认新的地址。由 Docker 自己的 DNS 应答的单标签名称（例如 `jellyfin` 这样的容器名）是例外：
+  它在每次连接时解析，端口保持固定。回环地址、链路本地地址、未指定地址和多播地址，以及服务器自己的地址，在任何情况下都会被拒绝。
+- 通过 HTTPS 时，服务器的证书必须带有管理员确认过其 SHA-256 指纹的那把公钥。证书链和名称不做检查：
+  家庭网络中的服务器使用自签名证书，或者为另一个名称签发的证书（Plex：`*.plex.direct`），所以固定的密钥就是检查本身。
+  这项检查无法关闭。
+- 接受普通 HTTP：管理员会收到警告，密钥和数据将以未加密方式传输。
+
+撤销一个来源会删除它，连同它的密钥、其用户的导入对应关系和它上一次的导入报告。当更新增加或删除插件的某个权限时，该插件的每个来源都会被删除，由管理员重新授予。在演示实例上，`FetchLan` 总是被拒绝。
+
+| 情况 | 代码 |
+|---|---|
+| 没有授予目标、授权已被撤销，或者 `source_id` 不是插件任何一个来源 | `FAILED_PRECONDITION` |
+| 插件有多个来源而 `source_id` 为空（"several sources: say which one"） | `FAILED_PRECONDITION` |
+| 名称不再解析到管理员确认过的地址 | `FAILED_PRECONDITION` |
+| 服务器的证书不再带有固定的密钥 | `FAILED_PRECONDITION` |
+| 插件已被禁用、实例是演示实例，或者该地址属于始终被拒绝的地址 | `PERMISSION_DENIED` |
+| 不是路径的路径、`GET` 或 `HEAD` 之外的方法、超过 8 KiB 的请求头 | `INVALID_ARGUMENT` |
+| 该插件已有 4 个进行中的请求 | `RESOURCE_EXHAUSTED` |
+| 请求耗时超过 20 秒 | `DEADLINE_EXCEEDED` |
+| 服务器无法访问 | `UNAVAILABLE` |
+
 ## 插槽白名单 { #slot-whitelist }
 
 插件只能在明确允许的插槽里注入界面。关键的路径有意不在其中。
@@ -118,7 +169,9 @@ reviewed: true
    权限、能力、插槽和 `external_fetch` 有哪些不同。
 2. 如果有不同，管理员必须先确认，更新才会应用（`requires_ack = true`；通过上传路由时为 `accept_permission_changes=true`）。
 3. 包的哈希值在预览时记下，在应用时核对：被分析的 ZIP，就是被安装的那个 ZIP。
-4. 签名密钥要检查连续性：用与已安装版本不同的密钥签名、或不再签名的更新会被拒绝，直到管理员接受新的发布者。在 `EVEY_PLUGINS_COSIGN_POLICY=enforce` 下，即使预览通过了，只要应用这一步的签名不受信任或无效，更新就会被阻止。
+4. 当差异增加或删除了某个权限时，插件的[局域网目标](#lan-destination-rules)（如果有）会在应用时被撤销：
+   管理员需要重新授予它们。
+5. 签名密钥要检查连续性：用与已安装版本不同的密钥签名、或不再签名的更新会被拒绝，直到管理员接受新的发布者。在 `EVEY_PLUGINS_COSIGN_POLICY=enforce` 下，即使预览通过了，只要应用这一步的签名不受信任或无效，更新就会被阻止。
 
 ## 自动更新 { #automatic-updates }
 
@@ -158,6 +211,7 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

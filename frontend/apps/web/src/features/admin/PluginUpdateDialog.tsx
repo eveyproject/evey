@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { type PluginSignature, shortFingerprint, signatureKind } from "./pluginSignature";
+import { PermissionExplanations } from "./pluginPermissionInfo";
 
 // SecurityFinding mirrors the proto message SecurityFinding
 interface SecurityFinding {
@@ -326,6 +327,9 @@ export function PluginUpdateDialog({ pluginId, pluginName, source, onClose, onAp
                 removed={preview.permissionsRemoved}
                 emptyLabel={t("admin.plugin.updateDialog.emptyPermissions")}
               />
+            )}
+            {activeTab === "permissions" && (
+              <PermissionExplanations permissions={preview.permissionsAdded} className="mt-2" />
             )}
             {activeTab === "slots" && (
               <DiffList

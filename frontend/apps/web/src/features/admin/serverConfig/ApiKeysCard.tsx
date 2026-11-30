@@ -4,6 +4,7 @@ import { toast } from "@evey/store";
 import { Button } from "@/components/ui/Button";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { useSetConfigEntry, useDeleteConfigEntry, type ConfigEntry } from "./hooks";
+import { SecretReentryBadge } from "../SecretsReentry";
 
 const API_KEY_FIELDS = [
   {
@@ -98,6 +99,7 @@ export function ApiKeysCard({ entries }: { entries: ConfigEntry[] | undefined })
 
       {API_KEY_FIELDS.map((field) => {
         const current = val(field.dbKey);
+        const needsReentry = entries?.find((e) => e.key === field.dbKey)?.needsReentry ?? false;
         const isEditing = editing[field.dbKey] ?? false;
         const isShown = showValue[field.dbKey] ?? false;
 
@@ -127,6 +129,7 @@ export function ApiKeysCard({ entries }: { entries: ConfigEntry[] | undefined })
                     {t("admin.serverConfig.apiKeys.usingCustom")}
                   </span>
                 )}
+                {needsReentry && <SecretReentryBadge />}
               </div>
 
               {isEditing ? (

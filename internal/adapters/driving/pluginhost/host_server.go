@@ -14,6 +14,7 @@ import (
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
 	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
+	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost/compat"
 	"github.com/eveyproject/evey/internal/domain/library"
 	plugindomain "github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -44,6 +45,11 @@ type MediaItemQuerier interface {
 	Count(ctx context.Context, filter library.ListMediaItemsFilter) (int, error)
 }
 
+// MediaStreamQuerier reads a media item's probed streams.
+type MediaStreamQuerier interface {
+	GetByMediaItemIDs(ctx context.Context, ids []shared.MediaItemID) (map[shared.MediaItemID][]*library.MediaStream, error)
+}
+
 type PluginConfigStore interface {
 	GetByID(ctx context.Context, id string) (*plugindomain.Plugin, error)
 	// UpdateConfig, not Update: the writer on this surface is the PLUGIN, so it
@@ -59,6 +65,7 @@ type PluginConfigStore interface {
 type HostServer struct {
 	pluginv1.UnimplementedHostServiceServer
 	mediaItems      MediaItemQuerier
+	mediaStreams    MediaStreamQuerier // nil makes GetMediaStreams Unimplemented
 	plugins         PluginConfigStore
 	events          shared.EventBus
 	logger          plugindomain.PluginLogger
@@ -67,6 +74,12 @@ type HostServer struct {
 	data            plugindomain.PluginDataRepository // plugin-global key/value store; nil disables the data RPCs
 	activity        func(pluginID string)             // interaction signal for the idle manager; nil = disabled
 	pluginTexts     library.PluginTextRepository      // metadata plugins' texts; nil disables UpdateMetadata
+	historyImport   historyIngester                   // watch history import; nil disables ImportWatchHistory
+	lan             LanDestinationResolver            // granted LAN destinations; nil refuses FetchLan
+	demo            bool                              // demo instance: FetchLan refused whatever is stored
+	realIPHeader    string                            // EVEY_REAL_IP_HEADER, dropped from brokered requests
+	secrets         shared.SecretBox                  // config secret fields encrypted at rest; nil keeps them as given
+	apiUsage        *plugindomain.APIUsage            // deprecated API use per plugin; nil records nothing
 
 	mu       sync.RWMutex
 	registry map[string]*pluginEntry
@@ -111,10 +124,51 @@ func (h *HostServer) WithDataStore(repo plugindomain.PluginDataRepository) *Host
 	return h
 }
 
+// WithMediaStreams wires the stream store GetMediaStreams reads. Without it
+// that RPC returns Unimplemented.
+func (h *HostServer) WithMediaStreams(q MediaStreamQuerier) *HostServer {
+	h.mediaStreams = q
+	return h
+}
+
 // WithPluginTexts wires the metadata plugins' text store, enabling
 // UpdateMetadata. Without it that RPC returns Unimplemented.
 func (h *HostServer) WithPluginTexts(store library.PluginTextRepository) *HostServer {
 	h.pluginTexts = store
+	return h
+}
+
+// WithLanDestinations wires the LAN grants FetchLan reads. Without it
+// FetchLan answers FailedPrecondition.
+func (h *HostServer) WithLanDestinations(r LanDestinationResolver) *HostServer {
+	h.lan = r
+	return h
+}
+
+// WithSecretBox stores the secret fields of the plugin's config encrypted
+// and decrypts them for GetConfig.
+func (h *HostServer) WithSecretBox(box shared.SecretBox) *HostServer {
+	h.secrets = box
+	return h
+}
+
+// WithAPIUsage records the deprecated fields each plugin sends (the runner's
+// record, shown on the admin plugin card).
+func (h *HostServer) WithAPIUsage(u *plugindomain.APIUsage) *HostServer {
+	h.apiUsage = u
+	return h
+}
+
+// WithDemoMode marks a demo instance, where FetchLan is always refused.
+func (h *HostServer) WithDemoMode(demo bool) *HostServer {
+	h.demo = demo
+	return h
+}
+
+// WithRealIPHeader names the operator's client-IP header, which a plugin may
+// never set on a brokered request.
+func (h *HostServer) WithRealIPHeader(name string) *HostServer {
+	h.realIPHeader = name
 	return h
 }
 
@@ -366,7 +420,39 @@ func (h *HostServer) GetMediaItem(ctx context.Context, req *pluginv1.GetMediaIte
 	if err != nil || item == nil {
 		return nil, status.Errorf(codes.NotFound, "media item %s not found", req.Id)
 	}
-	return mediaItemToProto(item), nil
+	return compat.MediaItem(item, nil), nil
+}
+
+// GetMediaStreams returns the video, audio and subtitle streams of one media
+// item as the probe stored them. The item is checked first, like
+// GetMediaItem: an unknown id is NotFound, never an empty list.
+func (h *HostServer) GetMediaStreams(ctx context.Context, req *pluginv1.GetMediaStreamsRequest) (*pluginv1.GetMediaStreamsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "pluginhost.GetMediaStreams")
+	defer span.End()
+	if h.mediaStreams == nil {
+		return nil, status.Error(codes.Unimplemented, "GetMediaStreams is not available on this server")
+	}
+	if req.GetMediaItemId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "media_item_id required")
+	}
+	id := shared.MediaItemID(req.GetMediaItemId())
+	item, err := h.mediaItems.GetByID(ctx, id)
+	if err != nil || item == nil {
+		return nil, status.Errorf(codes.NotFound, "media item %s not found", req.GetMediaItemId())
+	}
+	// The batch read leaves the keyframe index out, which a plugin has no use for.
+	byItem, err := h.mediaStreams.GetByMediaItemIDs(ctx, []shared.MediaItemID{id})
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "list streams: %v", err)
+	}
+	resp := &pluginv1.GetMediaStreamsResponse{}
+	for _, st := range byItem[id] {
+		switch st.StreamType {
+		case library.StreamTypeVideo, library.StreamTypeAudio, library.StreamTypeSubtitle:
+			resp.Streams = append(resp.Streams, compat.MediaStream(st))
+		}
+	}
+	return resp, nil
 }
 
 func (h *HostServer) ListMediaItems(ctx context.Context, req *pluginv1.ListMediaItemsRequest) (*pluginv1.ListMediaItemsResponse, error) {
@@ -401,7 +487,7 @@ func (h *HostServer) ListMediaItems(ctx context.Context, req *pluginv1.ListMedia
 
 	pbItems := make([]*pluginv1.MediaItem, 0, len(items))
 	for _, item := range items {
-		pbItems = append(pbItems, mediaItemToProto(item))
+		pbItems = append(pbItems, compat.MediaItem(item, nil))
 	}
 	return &pluginv1.ListMediaItemsResponse{Items: pbItems, Total: int32(total)}, nil
 }
@@ -505,9 +591,9 @@ func (h *HostServer) EmitEvent(ctx context.Context, req *pluginv1.EmitEventReque
 	defer span.End()
 	pluginID := pluginIDFromCtx(ctx)
 
-	payload := make(map[string]any)
-	if req.Payload != nil {
-		payload = req.Payload.AsMap()
+	payload, err := compat.EmitPayload(ctx, h.apiUsage, pluginID, req)
+	if err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	evt := pluginEmittedEvent{
@@ -557,7 +643,13 @@ func (h *HostServer) GetConfig(ctx context.Context, req *pluginv1.GetConfigReque
 	if !ok {
 		return &pluginv1.GetConfigResponse{Found: false}, nil
 	}
-	return &pluginv1.GetConfigResponse{Value: fmt.Sprintf("%v", val), Found: true}, nil
+	// Decrypted here, for this answer only. A value that cannot be decrypted
+	// reads as unset; the admin page asks for it again.
+	plain, readable := plugindomain.OpenConfigValue(h.secrets, pluginID, req.Key, val)
+	if !readable {
+		return &pluginv1.GetConfigResponse{Found: false}, nil
+	}
+	return &pluginv1.GetConfigResponse{Value: plain, Found: true}, nil
 }
 
 func (h *HostServer) SetConfig(ctx context.Context, req *pluginv1.SetConfigRequest) (*pluginv1.SetConfigResponse, error) {
@@ -585,7 +677,14 @@ func (h *HostServer) SetConfig(ctx context.Context, req *pluginv1.SetConfigReque
 		return nil, status.Errorf(codes.ResourceExhausted,
 			"config is limited to %d keys", maxConfigKeys)
 	}
-	p.Config[req.Key] = req.Value
+	value, err := plugindomain.SealConfigValue(h.secrets, pluginID, p.ConfigSchema, req.Key, req.Value)
+	if err != nil {
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, status.Error(codes.FailedPrecondition, err.Error())
+		}
+		return nil, status.Errorf(codes.Internal, "save config: %v", err)
+	}
+	p.Config[req.Key] = value
 	// UpdateConfig, NOT Update: writing back the snapshot read above would replay
 	// permissions, external_fetch, enabled and status as they were at GetByID
 	// time, so a plugin looping here would eventually land across an admin's
@@ -681,33 +780,6 @@ func (h *HostServer) ListDataKeys(ctx context.Context, _ *pluginv1.ListDataKeysR
 		keys = append(keys, e.Key)
 	}
 	return &pluginv1.ListDataKeysResponse{Keys: keys}, nil
-}
-
-func mediaItemToProto(item *library.MediaItem) *pluginv1.MediaItem {
-	if item == nil {
-		return nil
-	}
-	pb := &pluginv1.MediaItem{
-		Id:        string(item.ID),
-		LibraryId: string(item.LibraryID),
-		ParentId:  item.ParentID,
-		Type:      string(item.Type),
-		Title:     item.Title,
-		Overview:  item.Overview,
-	}
-	if item.File != nil {
-		pb.FilePath = item.File.Path
-	}
-	if item.Catalog != nil {
-		pb.Genres = item.Catalog.Genres
-		if item.Catalog.Year != nil {
-			pb.Year = int32(*item.Catalog.Year)
-		}
-		if item.Catalog.ProviderIDs != nil {
-			pb.ProviderIds = item.Catalog.ProviderIDs
-		}
-	}
-	return pb
 }
 
 type pluginEmittedEvent struct {

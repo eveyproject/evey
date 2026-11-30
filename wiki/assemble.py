@@ -355,6 +355,7 @@ ALLOWED = {
     "security@eveyproject.org",
     "contact@eveyproject.org",
     "noreply@eveyproject.org",
+    "network.lan",  # a plugin permission, not a host
 }
 
 

@@ -10,10 +10,10 @@ import (
 	"time"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
+	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost/compat"
+	"github.com/eveyproject/evey/internal/domain/plugin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/protobuf/types/known/structpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
@@ -31,6 +31,9 @@ const (
 type ipcClient struct {
 	conn   *grpc.ClientConn
 	plugin pluginv1.PluginServiceClient
+	// pluginID and usage are set before the client is published.
+	pluginID string
+	usage    *plugin.APIUsage
 }
 
 // newIPCClient waits for the socket to bind then opens the gRPC connection.
@@ -102,44 +105,30 @@ func (c *ipcClient) OnEvent(ctx context.Context, eventType string, payload map[s
 	callCtx, cancel := context.WithTimeout(ctx, ipcCallTimeout)
 	defer cancel()
 
-	pbPayload, err := structpb.NewStruct(payload)
+	n, err := compat.Notification(c.pluginID, eventType, source, payload, time.Now())
 	if err != nil {
-		return fmt.Errorf("marshal event payload: %w", err)
+		return err
 	}
-
-	_, err = c.plugin.OnEvent(callCtx, &pluginv1.EventNotification{
-		EventType: eventType,
-		Payload:   pbPayload,
-		Timestamp: timestamppb.Now(),
-		Source:    source,
-	})
+	_, err = c.plugin.OnEvent(callCtx, n)
 	return err
 }
 
 // Ask is OnEvent with the plugin's answer kept, under its own timeout: a
 // metadata lookup goes out to the network and takes longer than a
 // notification.
-func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[string]any, source string, timeout time.Duration) (map[string]any, bool, error) {
+func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[string]any, source string, timeout time.Duration) (plugin.Answer, error) {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	pbPayload, err := structpb.NewStruct(payload)
+	n, err := compat.Notification(c.pluginID, eventType, source, payload, time.Now())
 	if err != nil {
-		return nil, false, fmt.Errorf("marshal event payload: %w", err)
+		return plugin.Answer{}, err
 	}
-	resp, err := c.plugin.OnEvent(callCtx, &pluginv1.EventNotification{
-		EventType: eventType,
-		Payload:   pbPayload,
-		Timestamp: timestamppb.Now(),
-		Source:    source,
-	})
+	resp, err := c.plugin.OnEvent(callCtx, n)
 	if err != nil {
-		return nil, false, err
+		return plugin.Answer{}, err
 	}
-	if !resp.GetHandled() {
-		return nil, false, nil
-	}
-	return resp.GetResult().AsMap(), true, nil
+	return compat.Answer(ctx, c.usage, c.pluginID, resp)
 }
 
 func (c *ipcClient) HealthCheck(ctx context.Context) (bool, error) {

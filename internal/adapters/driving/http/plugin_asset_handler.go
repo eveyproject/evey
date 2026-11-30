@@ -21,8 +21,10 @@ import (
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	domainplugin "github.com/eveyproject/evey/internal/domain/plugin"
+	domainshared "github.com/eveyproject/evey/internal/domain/shared"
 	pkgcache "github.com/eveyproject/evey/internal/pkg/cache"
 	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 	"github.com/eveyproject/evey/internal/pkg/safefs"
@@ -435,6 +437,14 @@ func stripCSSComments(s string) string {
 }
 
 func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, svc pluginManager, writeRL *ratelimit.Limiter) {
+	registerPluginUploadRouteAudited(mux, tokenGen, svc, writeRL, nil, nil)
+}
+
+// registerPluginUploadRouteAudited is the upload route recording each
+// install or update in the audit log, like the InstallPlugin RPC does.
+// installed tells an update from a first install; nil records every upload
+// as an install.
+func registerPluginUploadRouteAudited(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, svc pluginManager, writeRL *ratelimit.Limiter, audit *appactivity.CommandService, installed installedPlugins) {
 	admin := httpAdminMiddleware(tokenGen)
 	mux.HandleFunc("POST /api/v1/admin/plugins/upload", ratelimit.MiddlewareFunc(writeRL, admin(func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := tracing.StartSpan(r.Context(), "http.plugin.Upload")
@@ -495,6 +505,10 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 			installCtx = appplugin.WithAcceptNewPublisher(installCtx)
 		}
 
+		var known map[string]bool
+		if audit != nil {
+			known = installedIDs(ctx, installed)
+		}
 		p, installErr := svc.InstallPlugin(installCtx, tmpFile.Name())
 		if installErr != nil {
 			span.RecordError(installErr)
@@ -556,6 +570,8 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 				}); encErr != nil {
 					slog.WarnContext(ctx, "encode blocked response", slog.Any("err", encErr))
 				}
+			} else if errors.Is(installErr, domainshared.ErrSecretKeyUnavailable) {
+				messageError(w, installErr.Error(), http.StatusConflict)
 			} else if errors.Is(installErr, appplugin.ErrInvalidManifest) || errors.Is(installErr, appplugin.ErrHashMismatch) {
 				// The archive itself is the problem: say why, like the blocked path does.
 				messageError(w, installErr.Error(), http.StatusBadRequest)
@@ -567,6 +583,7 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 
 		span.SetAttributes(attribute.String("plugin_id", p.ID))
 		slog.Info("plugin installed via upload", slog.String("id", p.ID), slog.String("name", p.Name))
+		auditPluginUpload(r, audit, p, known[p.ID])
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		perms := p.Permissions

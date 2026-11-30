@@ -89,7 +89,22 @@ export type {
   V1SourceClass,
   V1DecodeThroughput,
 } from "./generated/admin_system.schemas";
-export type { V1Plugin, V1PluginResourceLimits } from "./generated/admin_plugin.schemas";
+export type {
+  V1Plugin,
+  V1PluginResourceLimits,
+  V1PluginLanDestination,
+  V1PluginLanDestinationProbe,
+  V1ListPluginLanDestinationsResponse,
+  V1HistoryImportMappingEntry,
+  V1HistoryImportStatus,
+  V1HistoryImportAppliedUser,
+  V1HistoryImportUnmatched,
+  V1HistoryImportPreview,
+  V1HistoryImportPreviewItem,
+  V1HistoryImportPreviewUser,
+  V1HistoryImportPreviewPlaylist,
+  V1HistoryImportUserChoice,
+} from "./generated/admin_plugin.schemas";
 export { V1PluginState } from "./generated/admin_plugin.schemas";
 export type { V1ActiveSession, V1AuditLogEntry } from "./generated/admin_session.schemas";
 export type {

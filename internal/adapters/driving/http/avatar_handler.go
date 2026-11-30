@@ -16,6 +16,7 @@ import (
 	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	domainuser "github.com/eveyproject/evey/internal/domain/user"
+	"github.com/eveyproject/evey/internal/pkg/avatarfile"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 )
 
@@ -99,17 +100,9 @@ func avatarUploadHandler(
 			return
 		}
 
-		ext := ".jpg"
-		switch {
-		case strings.Contains(ct, "png"):
-			ext = ".png"
-		case strings.Contains(ct, "webp"):
-			ext = ".webp"
-		case strings.Contains(ct, "gif"):
-			ext = ".gif"
-		}
+		ext := avatarfile.Ext(ct)
 
-		avatarDir := filepath.Join(dataDir, "avatars")
+		avatarDir := filepath.Join(dataDir, avatarfile.Dir)
 		if err := os.MkdirAll(avatarDir, 0o755); err != nil {
 			span.RecordError(err)
 			span.SetStatus(otelcodes.Error, "mkdir avatar dir failed")
@@ -161,7 +154,7 @@ func avatarUploadHandler(
 			return
 		}
 
-		avatarPath := filepath.Join("avatars", filename)
+		avatarPath := filepath.Join(avatarfile.Dir, filename)
 		profile.AvatarPath = &avatarPath
 		// Re-validate the kids/PIN data invariant before writing. This handler
 		// never touches IsKids/Parental itself, but an audit found the write

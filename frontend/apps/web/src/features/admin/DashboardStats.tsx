@@ -18,6 +18,7 @@ import { PlayActivityChart, PeakHours } from "./DashboardCharts";
 import { OnlineNow } from "./DashboardOnline";
 import { BackgroundTasksPanel } from "./BackgroundTasksPanel";
 import { DashboardUpdateBanner } from "./DashboardUpdateBanner";
+import { SecretsStatusBanner } from "./SecretsReentry";
 import { DisksStatCard } from "./DiskIO";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
 
@@ -57,6 +58,7 @@ export function DashboardStats({ info }: DashboardStatsProps) {
   return (
     <div className="flex flex-col gap-6">
       <DashboardUpdateBanner />
+      <SecretsStatusBanner />
       <p className="text-sm text-[var(--text-muted)]" data-testid="dashboard-inventory">
         {t("admin.dashboardStats.inventory", {
           movies: movieCount,

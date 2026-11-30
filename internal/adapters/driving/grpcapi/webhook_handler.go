@@ -37,9 +37,12 @@ func (h *webhookHandler) CreateWebhook(ctx context.Context, req *eveyv1.CreateWe
 		if errors.Is(err, appwebhook.ErrInvalidConfig) {
 			return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.webhook.invalid_config")
 		}
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, secretKeyUnavailableError(ctx, h.translator)
+		}
 		return nil, internalError(ctx, "create webhook", err)
 	}
-	return webhookConfigToProto(cfg), nil
+	return h.toProto(cfg), nil
 }
 
 func (h *webhookHandler) ListWebhooks(ctx context.Context, _ *eveyv1.ListWebhooksRequest) (*eveyv1.ListWebhooksResponse, error) {
@@ -53,7 +56,7 @@ func (h *webhookHandler) ListWebhooks(ctx context.Context, _ *eveyv1.ListWebhook
 	}
 	resp := &eveyv1.ListWebhooksResponse{}
 	for _, c := range configs {
-		resp.Webhooks = append(resp.Webhooks, webhookConfigToProto(c))
+		resp.Webhooks = append(resp.Webhooks, h.toProto(c))
 	}
 	return resp, nil
 }
@@ -79,9 +82,12 @@ func (h *webhookHandler) UpdateWebhook(ctx context.Context, req *eveyv1.UpdateWe
 		if errors.Is(err, shared.ErrNotFound) {
 			return nil, h.translator.TranslatedError(ctx, codes.NotFound, "errors.webhook.not_found")
 		}
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, secretKeyUnavailableError(ctx, h.translator)
+		}
 		return nil, internalError(ctx, "update webhook", err)
 	}
-	return webhookConfigToProto(cfg), nil
+	return h.toProto(cfg), nil
 }
 
 func (h *webhookHandler) DeleteWebhook(ctx context.Context, req *eveyv1.DeleteWebhookRequest) (*eveyv1.DeleteWebhookResponse, error) {
@@ -118,17 +124,9 @@ func (h *webhookHandler) ListWebhookDeliveries(ctx context.Context, req *eveyv1.
 	return resp, nil
 }
 
-// maskSecret returns "****" for an empty secret, or the first 4 chars followed by "****".
-// The raw secret is never returned to callers.
-func maskSecret(s string) string {
-	if s == "" {
-		return ""
-	}
-	if len(s) <= 4 {
-		return "****"
-	}
-	return s[:4] + "****"
-}
+// maskSecret never returns the raw secret; see appwebhook.MaskSecret, which
+// the update merge compares against.
+func maskSecret(s string) string { return appwebhook.MaskSecret(s) }
 
 // maskHeaders masks every custom header value like the secret: they routinely
 // carry the receiver's credentials (Authorization, X-Api-Key). The app layer
@@ -141,6 +139,12 @@ func maskHeaders(h map[string]string) map[string]string {
 	for k, v := range h {
 		out[k] = maskSecret(v)
 	}
+	return out
+}
+
+func (h *webhookHandler) toProto(c *webhook.Config) *eveyv1.WebhookConfig {
+	out := webhookConfigToProto(c)
+	out.SecretNeedsReentry = h.svc.NeedsReentry(c)
 	return out
 }
 

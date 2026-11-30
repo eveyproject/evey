@@ -144,6 +144,12 @@ type Runner struct {
 	probeLandlock       bool
 	probeLauncher       bool
 	probeBwrap          bool
+	// secrets decrypts the config's sealed values for Initialize; nil hands
+	// them over as stored.
+	secrets shared.SecretBox
+
+	// apiUsage records the deprecated API fields each plugin sends.
+	apiUsage *plugin.APIUsage
 
 	// limMu guards the live-editable runtime knobs below. They are read by the
 	// resource-monitor sweeper and by Start while the admin may update them at
@@ -173,7 +179,28 @@ func NewRunner(pluginDirs ...string) *Runner {
 	return &Runner{
 		processes:  make(map[string]*processEntry),
 		pluginDirs: dirs,
+		apiUsage:   plugin.NewAPIUsage(),
 	}
+}
+
+// WithSecretBox decrypts the plugin config's encrypted fields when the
+// config is handed to the plugin at Initialize.
+func (r *Runner) WithSecretBox(box shared.SecretBox) *Runner {
+	r.secrets = box
+	return r
+}
+
+// APIUsage is the per-plugin record of the deprecated API fields sent,
+// shared with the host server.
+func (r *Runner) APIUsage() *plugin.APIUsage { return r.apiUsage }
+
+// PluginDeprecatedFields returns the deprecated API fields the plugin sent
+// since it started.
+func (r *Runner) PluginDeprecatedFields(pluginID string) []string {
+	if r == nil {
+		return nil
+	}
+	return r.apiUsage.Fields(pluginID)
 }
 
 // PluginDirs returns the directories plugins are installed under.

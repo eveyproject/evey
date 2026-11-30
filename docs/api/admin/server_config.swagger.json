@@ -197,6 +197,10 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "needsReentry": {
+          "type": "boolean",
+          "description": "needs_reentry: a secret stored encrypted that the server cannot decrypt\n(master key missing or changed); the administrator types it again."
         }
       }
     },
@@ -212,6 +216,10 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "needsReentry": {
+          "type": "boolean",
+          "description": "needs_reentry: a secret stored encrypted that the server cannot decrypt\n(master key missing or changed); the administrator types it again."
         }
       }
     },

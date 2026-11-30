@@ -11,6 +11,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { SecretReentryBadge } from "../SecretsReentry";
 
 // SsoSettingsCard configures OpenID Connect sign-in. The server reads these
 // settings live (GET/PUT /api/v1/admin/sso): saving applies without a restart,
@@ -28,6 +29,8 @@ export type SsoSettings = {
   issuer: string;
   clientId: string;
   clientSecret: string;
+  // The stored secret cannot be decrypted: type it again.
+  clientSecretNeedsReentry?: boolean;
   allowedEmailDomains: string[];
   buttonLabel: string;
   linkByEmail: boolean;
@@ -180,7 +183,10 @@ export function SsoSettingsCard() {
           <Input id="sso-client-id" className="w-full" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" />
         </SettingRow>
         <SettingRow label={t("admin.sso.clientSecret")} htmlFor="sso-client-secret" info={t("admin.sso.clientSecretHint")}>
-          <Input id="sso-client-secret" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="new-password" />
+          <div className="flex flex-col gap-1">
+            <Input id="sso-client-secret" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="new-password" />
+            {data?.clientSecretNeedsReentry && <SecretReentryBadge />}
+          </div>
         </SettingRow>
         <SettingRow label={t("admin.sso.allowedDomains")} htmlFor="sso-domains" info={t("admin.sso.allowedDomainsHint")}>
           <Input id="sso-domains" className="w-full" placeholder="example.com" value={domains} onChange={(e) => setDomains(e.target.value)} />

@@ -12,11 +12,13 @@ import (
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
+	"github.com/eveyproject/evey/internal/pkg/secretbox"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"google.golang.org/grpc/codes"
@@ -57,9 +59,19 @@ type adminPluginHandler struct {
 	// nil when not wired (the RPCs then answer FailedPrecondition).
 	metadataSettings pluginMetadataSettings
 	metadataRefresh  pluginMetadataRefresher
+	// historyImport is the watch history import; nil when not wired.
+	historyImport pluginHistoryImport
 	// autoUpdater runs a plugin's update check on demand; nil when the plugin
 	// system is disabled.
 	autoUpdater *appplugin.AutoUpdater
+	// lanDestinations is the LAN grant of the network.lan plugins; nil when
+	// not wired (the RPCs then answer FailedPrecondition).
+	lanDestinations pluginLanDestinations
+	// userNames resolves the admin who granted a LAN destination.
+	userNames lanUserNames
+	// activitySvc records who installed, updated, removed, switched,
+	// configured a plugin or granted it a LAN destination.
+	activitySvc *appactivity.CommandService
 }
 
 // requireEnabled gates state-changing or executing plugin operations.
@@ -203,7 +215,8 @@ func (d *adminPluginHandler) InstallPlugin(ctx context.Context, req *eveyv1.Inst
 		}
 		return nil, d.installPluginError(ctx, err)
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	d.auditPlugin(ctx, "install_plugin", p.ID, pluginAuditDetails(p, req.Source))
+	return d.pluginProto(ctx, p), nil
 }
 
 // installPluginError separates a refused archive (the caller's problem, said
@@ -222,6 +235,8 @@ func (d *adminPluginHandler) installPluginError(ctx context.Context, err error) 
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.publisher_changed")
 	case errors.Is(err, appplugin.ErrSignatureLost):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.signature_lost")
+	case errors.Is(err, shared.ErrSecretKeyUnavailable):
+		return secretKeyUnavailableError(ctx, d.translator)
 	}
 	return internalError(ctx, "install plugin", err)
 }
@@ -242,6 +257,7 @@ func (d *adminPluginHandler) UninstallPlugin(ctx context.Context, req *eveyv1.Un
 		}
 		return nil, internalError(ctx, "uninstall plugin", err)
 	}
+	d.auditPlugin(ctx, "uninstall_plugin", req.Id, nil)
 	return &eveyv1.UninstallPluginResponse{}, nil
 }
 
@@ -267,6 +283,7 @@ func (d *adminPluginHandler) EnablePlugin(ctx context.Context, req *eveyv1.Enabl
 			return nil, internalError(ctx, "enable plugin", err)
 		}
 	}
+	d.auditPlugin(ctx, "enable_plugin", req.Id, nil)
 	return &eveyv1.Plugin{Id: req.Id, Enabled: true}, nil
 }
 
@@ -292,6 +309,7 @@ func (d *adminPluginHandler) DisablePlugin(ctx context.Context, req *eveyv1.Disa
 			return nil, internalError(ctx, "disable plugin", err)
 		}
 	}
+	d.auditPlugin(ctx, "disable_plugin", req.Id, nil)
 	return &eveyv1.Plugin{Id: req.Id, Enabled: false}, nil
 }
 
@@ -306,7 +324,7 @@ func (d *adminPluginHandler) ListPlugins(ctx context.Context, _ *eveyv1.ListPlug
 	}
 	resp := &eveyv1.ListPluginsResponse{}
 	for _, p := range plugins {
-		resp.Plugins = append(resp.Plugins, pluginToProto(d.withLiveTrust(ctx, p)))
+		resp.Plugins = append(resp.Plugins, d.pluginProto(ctx, p))
 	}
 	return resp, nil
 }
@@ -317,6 +335,25 @@ func (d *adminPluginHandler) publisherService() *appplugin.TrustedPublisherServi
 		return nil
 	}
 	return d.pluginInstaller.Publishers()
+}
+
+// pluginAPIUsageReader is the runner's record of the deprecated API fields
+// each running plugin sent.
+type pluginAPIUsageReader interface {
+	PluginDeprecatedFields(pluginID string) []string
+}
+
+// pluginProto is the admin view of p: the live trust verdict and the
+// deprecated API fields the running plugin sent, each with its replacement.
+func (d *adminPluginHandler) pluginProto(ctx context.Context, p *plugin.Plugin) *eveyv1.Plugin {
+	pb := pluginToProto(d.withLiveTrust(ctx, p))
+	if u, ok := d.pluginRes.(pluginAPIUsageReader); ok {
+		for _, f := range u.PluginDeprecatedFields(p.ID) {
+			pb.DeprecatedFields = append(pb.DeprecatedFields, f+" -> "+plugin.DeprecatedFieldReplacement[f])
+		}
+		pb.DeprecatedApi = len(pb.DeprecatedFields) > 0
+	}
+	return pb
 }
 
 // withLiveTrust returns p with its install-time signature verdict re-judged
@@ -432,8 +469,9 @@ func (d *adminPluginHandler) GetPluginConfig(ctx context.Context, req *eveyv1.Ge
 		return nil, d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
 	}
 	resp := &eveyv1.PluginConfig{
-		PluginId: req.PluginId,
-		Values:   maskedPluginConfig(result.Config, result.ConfigSchema),
+		PluginId:     req.PluginId,
+		Values:       maskedPluginConfig(result.Config, result.ConfigSchema),
+		NeedsReentry: result.NeedsReentry,
 	}
 	if len(result.ConfigSchema) > 0 {
 		schemaJSON, err := json.Marshal(result.ConfigSchema)
@@ -468,12 +506,22 @@ func (d *adminPluginHandler) UpdatePluginConfig(ctx context.Context, req *eveyv1
 	if err := d.pluginRuntime.UpdatePluginConfig(ctx, req.PluginId, cfg); err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, secretKeyUnavailableError(ctx, d.translator)
+		}
 		return nil, internalError(ctx, "update config", err)
 	}
-	return &eveyv1.PluginConfig{
+	d.auditPlugin(ctx, "update_plugin_config", req.PluginId, map[string]any{"keys": changedConfigKeys(result.Config, cfg)})
+	resp := &eveyv1.PluginConfig{
 		PluginId: req.PluginId,
 		Values:   maskedPluginConfig(cfg, result.ConfigSchema),
-	}, nil
+	}
+	// Read back: what is stored now is encrypted, and a field typed again
+	// no longer needs re-entry.
+	if after, aerr := d.pluginQuery.GetPluginConfig(ctx, req.PluginId); aerr == nil {
+		resp.NeedsReentry = after.NeedsReentry
+	}
+	return resp, nil
 }
 
 // maskedPluginConfig renders a config for a client: secret fields (password
@@ -482,7 +530,7 @@ func maskedPluginConfig(cfg, schema map[string]any) map[string]string {
 	out := make(map[string]string, len(cfg))
 	for k, v := range cfg {
 		s := stringFromInterface(v)
-		if s != "" && plugin.IsSecretConfigField(schema[k]) {
+		if s != "" && (plugin.IsSecretConfigField(schema[k]) || secretbox.IsSealed(s)) {
 			s = appconfig.SecretMask
 		}
 		out[k] = s
@@ -496,7 +544,7 @@ func maskedPluginConfig(cfg, schema map[string]any) map[string]string {
 func restoreMaskedSecrets(values map[string]string, stored, schema map[string]any) map[string]string {
 	out := make(map[string]string, len(values))
 	for k, v := range values {
-		if v == appconfig.SecretMask && plugin.IsSecretConfigField(schema[k]) {
+		if v == appconfig.SecretMask && (plugin.IsSecretConfigField(schema[k]) || secretbox.IsSealed(stringFromInterface(stored[k]))) {
 			v = stringFromInterface(stored[k])
 		}
 		out[k] = v
@@ -601,7 +649,8 @@ func (d *adminPluginHandler) ApplyPluginUpdate(ctx context.Context, req *eveyv1.
 			return nil, d.installPluginError(ctx, err)
 		}
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	d.auditPlugin(ctx, "update_plugin", p.ID, pluginAuditDetails(p, req.Source))
+	return d.pluginProto(ctx, p), nil
 }
 
 // SetPluginUpdateFollow records the repository a plugin follows and whether
@@ -634,7 +683,7 @@ func (d *adminPluginHandler) SetPluginUpdateFollow(ctx context.Context, req *eve
 			return nil, internalError(ctx, "set plugin update follow", err)
 		}
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 // CheckPluginUpdate runs the check now for one plugin.
@@ -670,7 +719,7 @@ func (d *adminPluginHandler) CheckPluginUpdate(ctx context.Context, req *eveyv1.
 	if err != nil {
 		return nil, internalError(ctx, "check plugin update", err)
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 func (d *adminPluginHandler) GetPluginLogs(ctx context.Context, req *eveyv1.GetPluginLogsRequest) (*eveyv1.GetPluginLogsResponse, error) {

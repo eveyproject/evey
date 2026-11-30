@@ -1,5 +1,5 @@
 ---
-source_sha: 3c53c703905fd2f00b009c44b39fbc9ac215bbc99556a2b57fda6856122bdae1
+source_sha: 93db4f6bc1fc188522f6abf4c4f92e4481c12a9f3bd411a192e924f9e132e28d
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -57,7 +57,7 @@ config_schema:               # प्लगइन के कार्ड पर 
 | `display_name` | वह नाम जो लोग देखते हैं; `name` वही पहचान रहता है जिससे अपडेट को उसके plugin से जोड़ा जाता है। एक अकेली स्ट्रिंग अंग्रेज़ी मानी जाती है और सभी भाषाओं के लिए चलती है; map की keys भाषा के कोड होते हैं (`en`, `fr`, `pt-BR`)। हर मान 1 से 40 अक्षरों का होता है, आगे-पीछे खाली जगह या control अक्षरों के बिना। अभी इसे थीम चुनने वाली जगह दिखाती है। |
 | `language` | `kind: plugin` के लिए ज़रूरी, कोई भी मान। इससे तय होता है कि कौन से stub entrypoint के बगल में कॉपी हों (`sdk/<language>/` वाले)। shebang से शुरू होने वाली स्क्रिप्ट (`entrypoint: main.py`) के लिए `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` और `sh` में इमेज में वह interpreter भी चाहिए। यह कुछ शुरू नहीं करता। |
 | `entrypoint` | `kind: plugin` के लिए ज़रूरी। पहला शब्द पैकेज की कोई फ़ाइल है (binary, `native-binary` के साथ, या स्क्रिप्ट) या फिर इमेज की कोई कमांड जो उसके `PATH` में मिलती है (`node`, `python3`, `java`, `dotnet`), बाकी उसके arguments; कमांड न मिले तो इंस्टॉल मना हो जाता है। प्रोसेस प्लगइन के फ़ोल्डर में चलता है। |
-| `permissions` | हर मान [अनुमतियों की सूची](security-model.md#permissions-catalog) में होना चाहिए। `network` के लिए `external_fetch` खाली नहीं होना चाहिए। |
+| `permissions` | हर मान [अनुमतियों की सूची](security-model.md#permissions-catalog) में होना चाहिए। `network` के लिए `external_fetch` खाली नहीं होना चाहिए। `network.lan` किसी होस्ट का नाम नहीं लेता: एडमिन इंस्टॉल के बाद गंतव्य की अनुमति देता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
 | `external_fetch` | होस्ट के नाम। scheme और अंत का path पार्स के समय हटा दिए जाते हैं; होस्ट ठीक-ठीक मिलने चाहिए, `*.example.com` जैसा wildcard इंस्टॉल पर मना हो जाता है; बिना port वाली एंट्री सिर्फ़ port 80 और 443 की अनुमति देती है, `host:port` सिर्फ़ उसी port की; IP लिखने पर इंस्टॉल मना होता है ([नियम](security-model.md#external-fetch-rules))। |
 | `capabilities` | `metadata.provider`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
 | `web_root` | `frontend` खाली न हो तो ज़रूरी; relative, बिना `..`, बिना backslash। `.` प्लगइन का पूरा फ़ोल्डर देता है और सिर्फ़ एक चेतावनी लॉग करता है। |
@@ -71,7 +71,9 @@ config_schema:               # प्लगइन के कार्ड पर 
 तरीके से सहेजा जाता है और बैकएंड को दिया जाता है, पर पढ़ने वाले हर route से छिपा
 हुआ लौटता है, एडमिन का **कॉन्फ़िग** पैनल भी। पैनल को छिपे हुए मान को बिना बदले
 सहेजने पर सहेजा हुआ मान बना रहता है, इसलिए किसी दूसरे फ़ील्ड को बदलने से secret
-कभी नहीं मिटता।
+कभी नहीं मिटता। सर्वर इसे स्टोरेज में एन्क्रिप्ट करके रखता है और सिर्फ़ बैकएंड के लिए
+डिक्रिप्ट करता है। जिस फ़ील्ड को प्लगइन का नया वर्ज़न secret बनाता है, उसे अपडेट
+ख़ुद एन्क्रिप्ट करता है; सर्वर की मास्टर key के बिना वह अपडेट मना कर दिया जाता है।
 
 ## बैकएंड: दो सर्विस { #backend-the-two-services }
 
@@ -90,6 +92,56 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 वाली भाषाओं के stub प्लगइन शुरू होने पर entrypoint के बगल में कॉपी हो जाते हैं
 ([पहले से क्या चाहिए](dev-setup.md#1-prerequisites))।
 
+### टाइप और deprecated फ़ील्ड { #types-and-deprecated-fields }
+
+प्लगइन API के नए फ़ील्ड सिर्फ़ वे प्रकार इस्तेमाल करते हैं जिन्हें हर भाषा एक
+ही तरह पढ़ती है: `string`, `int32`, `double`, `bool`, messages, `repeated` और
+`map<string, string>`। इनमें कोई `google.protobuf.Struct`, `Value`, `Any` या
+`Timestamp` नहीं है, और कोई 64-बिट पूर्णांक नहीं। ID string होते हैं, तारीखें
+UTC में RFC 3339 string, और मुक्त payload एक JSON object है जो ऐसे string
+फ़ील्ड में रहता है जिसका नाम `_json` पर ख़त्म होता है।
+
+इस नियम से पहले के छह फ़ील्ड deprecated हैं (proto में `[deprecated = true]`)।
+वे काम करते रहते हैं, और हर एक का एक विकल्प है जिसे चुनना बेहतर है:
+
+| Deprecated फ़ील्ड | विकल्प |
+|---|---|
+| `EventNotification.payload` (Struct) | `payload_json`, एक JSON object (खाली हो तो `{}`) |
+| `EventNotification.timestamp` (Timestamp) | `occurred_at`, RFC 3339 |
+| `EventResponse.result` (Struct) | event का typed जवाब (`metadata`, `history_users`, `history_export`), वरना `result_json` |
+| `EmitEventRequest.payload` (Struct) | `payload_json` |
+| `MediaItem.extra_fields` (Struct) | `extra_fields_json` |
+| `MediaStream.bitrate` (int64) | `bitrate_bps` (int32, bits प्रति सेकंड) |
+
+`WatchRecord` के तीन फ़ील्ड का प्रकार उसी जगह बदला, पुराना रूप नहीं रखा गया:
+`last_played_at` एक RFC 3339 string है (पता न हो तो खाली), और `position_ms` व
+`duration_ms` `int32` हैं।
+
+**सर्वर क्या पढ़ता है।** जवाब में पहले वह typed फ़ील्ड आता है जो पूछे गए event
+से मेल खाता है, फिर `result_json`, फिर deprecated `result`। `result_json` और
+`payload_json` में एक JSON object होना चाहिए (आसपास की खाली जगह ठीक है; खाली
+string को अनुपस्थित माना जाता है)। कुछ और हो तो उसे मना कर दिया जाता है, कभी
+अनुमान नहीं लगाया जाता: जिस जवाब का `result_json` object नहीं है, वह अनुरोध
+प्लगइन और फ़ील्ड का नाम बताने वाली error के साथ विफल होता है, और जिस
+`EmitEvent` का `payload_json` object नहीं है, वह `INVALID_ARGUMENT` लौटाता है।
+दोनों की सीमा 1 MiB है।
+
+**सर्वर क्या भेजता है।** हमेशा दोनों रूप, हर प्लगइन को: event का Struct
+`payload` और `timestamp` `payload_json` और `occurred_at` के साथ,
+`MediaItem.extra_fields` `extra_fields_json` के साथ, और `MediaStream.bitrate`
+`bitrate_bps` के साथ। प्लगइन फ़ील्ड-दर-फ़ील्ड बदल सकता है, और कोई प्लगइन कुछ
+घोषित या तय नहीं करता।
+
+**Deprecation की सूचना।** जब कोई प्लगइन deprecated फ़ील्ड
+(`EventResponse.result` या `EmitEventRequest.payload`) भेजता है, सर्वर प्लगइन,
+फ़ील्ड और उसके विकल्प के नाम के साथ एक चेतावनी दर्ज करता है, प्रति फ़ील्ड और
+प्रति प्लगइन शुरुआत एक बार, और **Admin > Plugins** में प्लगइन के कार्ड पर, जब
+तक वह प्लगइन चल रहा है, **पुराना API** बैज दिखता है। बैज वही दिखाता है जो चल
+रहे प्लगइन ने सच में भेजा, घोषित संस्करण कभी नहीं: जो प्लगइन दोनों रूप पाता है
+पर सिर्फ़ मौजूदा फ़ील्ड भेजता है, उस पर बैज नहीं होता। बिना kind वाला Struct
+value (एक खाली `Value`, जिसे कुछ लाइब्रेरी null के लिए लिखती हैं) प्लगइन और
+फ़ील्ड पथ के साथ चेतावनी के रूप में दर्ज होता है।
+
 ### PluginService: सर्वर क्या कॉल करता है { #pluginservice-what-the-server-calls }
 
 | Method | कब |
@@ -97,8 +149,8 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `Initialize(plugin_id, config, host_version)` | जब प्रोसेस अपने socket से जुड़ जाए, एक बार। `config` में `config_schema` के वे मान होते हैं जो एडमिन ने सेट किए। शुरू होने से मना करने के लिए `error` के साथ `success: false` लौटाएँ। |
 | `HealthCheck()` | समय-समय पर, ताकि चलता हुआ प्रोसेस अटके हुए प्रोसेस से अलग पहचाना जा सके। जब तक आप जवाब दे सकते हैं, `healthy: true` लौटाएँ। |
 | `Shutdown(reason)` | जब प्लगइन अक्षम, अपडेट या अनइंस्टॉल हो, या सर्वर रुके। जवाब देने के बाद जल्दी बंद हो जाएँ। |
-| `OnEvent(event_type, payload, source)` | सिर्फ़ `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests))। किसी दूसरे प्लगइन को कोई event नहीं मिलता: `handled: false` लौटाएँ। |
-| `GetCapabilities()` | अनुबंध में है; सर्वर आज इसे कॉल नहीं करता। |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests)); `history.users` और `history.export`, `history.import` अनुमति वाले प्लगइन को, जब एडमिन कोई आयात तैयार करता या चलाता है (नीचे [देखने के इतिहास का आयात](#watch-history-import))। किसी भी दूसरे event पर `handled: false` लौटाएँ। |
+| `GetCapabilities()` | अनुबंध में परिभाषित; सर्वर आज इसे कॉल नहीं करता। |
 
 ### HostService: प्लगइन क्या कॉल कर सकता है { #hostservice-what-the-plugin-can-call }
 
@@ -112,10 +164,13 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `Log(level, message, fields)` | कोई नहीं | प्लगइन के लॉग में लिखा जाता है, जो उसके कार्ड पर **लॉग** में दिखता है। |
 | `GetConfig(key)` / `SetConfig(key, value)` | कोई नहीं | प्लगइन का कॉन्फ़िगरेशन: **कॉन्फ़िग** पैनल के मान, और वे कुंजियाँ जो प्लगइन खुद लिखता है। ज़्यादा से ज़्यादा 256 कुंजियाँ, 256 बाइट की कुंजी, 16 KiB का मान। |
 | `GetData`, `SetData`, `DeleteData`, `ListDataKeys` | कोई नहीं | नीचे वाला [डेटा स्टोर](#data-store)। |
-| `EmitEvent(event_type, payload)` | कोई नहीं | सर्वर की event bus पर `plugin.event.<event_type>` के रूप में प्रकाशित होता है, जहाँ वेबहुक इसकी सदस्यता ले सकते हैं। |
+| `EmitEvent(event_type, payload_json)` | कोई नहीं | सर्वर की event bus पर `plugin.event.<event_type>` के रूप में प्रकाशित होता है, जहाँ वेबहुक इसकी सदस्यता ले सकते हैं। `payload_json` एक JSON object है; कुछ और हो तो `INVALID_ARGUMENT` लौटता है। |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` या `media.read` | मीडिया का पूरा रिकॉर्ड, `file_path`, `provider_ids` और `genres` के साथ। |
 | `Fetch(url, method, headers)` | `network` | सैंडबॉक्स से बाहर जाने का अकेला रास्ता: `http` या `https`, `GET` या `HEAD`, `external_fetch` का कोई होस्ट; पता निकालने के बाद और redirect में भी निजी पते मना हैं। body 8 MiB तक सीमित है (`truncated` यह बताता है) और पूरा request 20 सेकंड तक। सर्वर अपनी तरफ़ से कोई credential नहीं जोड़ता। |
-| `SearchMedia`, `GetMediaStreams`, `GetChapters`, `GetSubtitles` | `api.library` या `media.read` | *दिया नहीं जाता।* |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | एडमिन के नेटवर्क का एक सर्वर जिसकी अनुमति एडमिन ने इस प्लगइन को दी है, एक *स्रोत*। एक प्लगइन के पास कई हो सकते हैं; `source_id` एक का नाम देता है, जैसा `history.users` और `history.export` के payload देते हैं। खाली `source_id` सिर्फ़ तब चलता है जब प्लगइन के पास ठीक एक स्रोत हो; कोई न हो, या कई हों, तो कॉल `FAILED_PRECONDITION` ("several sources: say which one") लौटाता है, जैसे अज्ञात `source_id` पर। प्लगइन अपनी query के साथ एक path देता है (`/Users?limit=50`); सर्वर उस स्रोत की अनुमति से URL बनाता है और उसकी API कुंजी जोड़ता है, जिसे प्लगइन कभी नहीं देखता। `GET` या `HEAD`; 3xx जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता। `Fetch` जैसी ही सीमाएँ ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
+| `ImportWatchHistory(records, playlists, source_id)` | `history.import` | किसी दूसरे मीडिया सर्वर से पढ़े गए ज़्यादा से ज़्यादा 500 देखने के रिकॉर्ड और 50 प्लेलिस्ट सर्वर को देता है, सिर्फ़ तब जब एडमिन का शुरू किया कोई आयात इस प्लगइन के लिए, और `source_id` जिस स्रोत का नाम दे उसके लिए, चल रहा हो (नीचे [देखने के इतिहास का आयात](#watch-history-import))। |
+| `GetMediaStreams(id)` | `api.library` या `media.read` | किसी मीडिया की वीडियो, ऑडियो और सबटाइटल स्ट्रीम, जैसी जाँची गई (attachments छोड़कर), `MediaStream` का हर फ़ील्ड भरा हुआ, `bitrate_bps` और पुराना `bitrate` दोनों भरे। पहुँच का नियम `GetMediaItem` जैसा ही; अज्ञात id पर `NOT_FOUND`। |
+| `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` या `media.read` | *दिया नहीं जाता।* |
 | `UpdateMetadata(media_item_id, fields, provider_ids)` | `api.metadata` या `media.write`, और `metadata.provider` क्षमता | बिना पूछे किसी फ़िल्म या सीरीज़ के लिए आपका टेक्स्ट देता है, जैसे [मेटाडेटा जवाब](#metadata-requests) देता। `fields` में `locale` (ज़रूरी) और `title`, `overview`, `tagline` में से कोई भी होता है; टेक्स्ट उस भाषा के लिए आपके पहले दिए टेक्स्ट की जगह लेता है, और सिर्फ़ `locale` वाला `fields` उसे हटा देता है। `provider_ids` मना है: आइटम की पहचान TMDB करता है। एक प्लगइन जो सहेजता है उसकी सीमा है: हर आइटम पर 16 भाषाएँ, कुल 200 000 टेक्स्ट और 128 MiB। इससे ऊपर कॉल `RESOURCE_EXHAUSTED` लौटाता है; पहले दिया गया टेक्स्ट बदलना या हटाना फिर भी संभव रहता है। |
 | `GetUserPreferences` | `api.user` | *दिया नहीं जाता।* |
 | `SendNotification` | `notification.sender` | *दिया नहीं जाता।* |
@@ -125,7 +180,7 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 जब भी सर्वर TMDB से किसी फ़िल्म या सीरीज़ का मिलान या रीफ़्रेश करता है, वह हर
 सक्षम `metadata.provider` प्लगइन को `event_type` `metadata.request` वाला
 `OnEvent` भेजता है, एक के बाद एक प्लगइन को, और हर एक के लिए 15 सेकंड तक इंतज़ार
-करता है। सामग्री:
+करता है। `payload_json` में होता है:
 
 | फ़ील्ड | सामग्री |
 |---|---|
@@ -137,23 +192,21 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 | `language` | TMDB के टेक्स्ट की भाषा, जैसे `fr`। |
 | `locales` | सर्वर जो भी भाषाएँ दिखाता है। |
 
-`handled: true` के साथ इस रूप का `result` लौटाएँ:
+`handled: true` के साथ `metadata` लौटाएँ, एक `MetadataResult` जिसके `texts` में
+हर भाषा के लिए एक `MetadataText` हो:
 
-```json
-{
-  "locale": "fr",
-  "title": "...",
-  "overview": "...",
-  "tagline": "...",
-  "translations": {
-    "de": { "overview": "..." }
-  }
-}
+```js
+{ handled: true, metadata: { texts: [
+  { locale: "fr", title: "...", overview: "...", tagline: "..." },
+  { locale: "de", overview: "..." },
+] } }
 ```
 
-ऊपरी स्तर के फ़ील्ड `locale` की भाषा में होते हैं, या `locale` न हो तो अनुरोध
-की `language` में; `translations` दूसरी भाषाएँ जोड़ता है। जो फ़ील्ड आप नहीं देते,
-उसे छोड़ दें। भाषा टैग सिर्फ़ भाषा तक छोटे किए जाते हैं (`fr-FR` को `fr` पढ़ा
+बिना `locale` वाला टेक्स्ट अनुरोध की `language` में माना जाता है। जो फ़ील्ड आप
+नहीं देते, उसे खाली छोड़ें। typed फ़ील्ड के बिना प्लगइन वही बात `result_json` में
+JSON object के रूप में भी लौटा सकता है: `{"locale": "fr", "title": "...",
+"overview": "...", "tagline": "...", "translations": {"de": {"overview":
+"..."}}}`। भाषा टैग सिर्फ़ भाषा तक छोटे किए जाते हैं (`fr-FR` को `fr` पढ़ा
 जाता है), और 8 KiB से बड़ा फ़ील्ड अनदेखा किया जाता है। एक जवाब उस आइटम के लिए
 आपके पहले दिए सब कुछ की जगह लेता है; `handled: false`, या बिना टेक्स्ट वाला
 जवाब, बताता है कि आप आइटम को नहीं जानते और आपका दिया टेक्स्ट मिटा देता है। कोई error या
@@ -163,6 +216,159 @@ EVEY_HOST_SOCK=<path>     # आपका प्रोसेस HostService क�
 जगह ले, और आपसे एक साथ पूरी लाइब्रेरी के बारे में पूछ सकता है
 ([मेटाडेटा प्लगइन](../plugins.md#metadata-plugins))। सीज़न और एपिसोड नहीं भेजे
 जाते।
+
+### देखने के इतिहास का आयात { #watch-history-import }
+
+`history.import` अनुमति वाला प्लगइन पढ़ता है कि किसी दूसरे मीडिया सर्वर के
+उपयोगकर्ताओं ने क्या देखा, और उसे Evey को देता है, जो मीडिया और प्रोफ़ाइल खुद
+ढूँढता है। व्यवहार में वह उस सर्वर को
+[`FetchLan`](security-model.md#lan-destination-rules) से पढ़ता है, इसलिए वह
+`network.lan` भी बताता है। प्लगइन के कई स्रोत हो सकते हैं (अनुमति दिए गए सर्वर,
+हर एक का अपना पता, कुंजी, लेबल और सर्वर का प्रकार), और आयात की हर चीज़ स्रोत के
+हिसाब से होती है: मिलान, सिमुलेशन, लागू करना और रिपोर्ट। हर स्रोत का आयात एडमिन
+चलाता है: वह उसके हर उपयोगकर्ता का मिलान किसी Evey उपयोगकर्ता और प्रोफ़ाइल से
+करता है, आयात को सिमुलेट करता है, देखता है
+कि वह क्या बदलेगा, और फिर उसे लागू करता है
+([देखने का इतिहास आयात करें](../plugins.md#import-watch-history-from-jellyfin-or-plex))।
+प्लगइन सिर्फ़ सिमुलेशन में हिस्सा लेता है; लागू करना वही लिखता है जो सिमुलेशन ने
+दिखाया, प्लगइन से दोबारा पूछे बिना।
+प्लगइन को दो `OnEvent` मिलते हैं। दोनों payload में `source_id` होता है, यानी पढ़ने
+का स्रोत, जिसे हर `FetchLan` और `ImportWatchHistory` कॉल में आगे देना है, और
+`server_kind`, यानी एडमिन ने जो बताया कि सर्वर क्या है (`jellyfin`, `plex`), खाली जब
+उन्होंने पता लगाना प्लगइन पर छोड़ा:
+
+| Event | `payload_json` | जवाब (`handled: true`) |
+|---|---|---|
+| `history.users` | `{"source_id": "...", "server_kind": "..."}` | `history_users`: `users`, `HistoryUser` (नीचे) की सूची, स्रोत सर्वर के उपयोगकर्ता, 60 सेकंड के अंदर। विफल होने पर `error`, एक वाक्य के साथ जिसे एडमिन पढ़ता है। |
+| `history.export` | `{"source_id": "...", "server_kind": "...", "source_user_id": "...", "source_user_name": "..."}` | मिलान किए गए हर स्रोत उपयोगकर्ता के लिए एक बार, एक के बाद एक भेजा जाता है; सर्वर हर जवाब के लिए 30 मिनट तक इंतज़ार करता है। स्रोत से उस उपयोगकर्ता का इतिहास पेज दर पेज पढ़ें, और हर batch के लिए `ImportWatchHistory` कॉल करें; फिर `history_export` लौटाएँ, `sent` में सौंपे गए रिकॉर्ड की संख्या के साथ, और export बीच में रुक जाए तो `error` के साथ। |
+
+एक `HistoryUser` में वह सब होता है जो एडमिन को उपयोगकर्ता का मिलान करने के लिए चाहिए:
+
+| फ़ील्ड | सामग्री |
+|---|---|
+| `id`, `name` | स्रोत सर्वर पर उपयोगकर्ता की id और नाम। |
+| `avatar_base64` | उपयोगकर्ता की तस्वीर, base64 में, छोटी (सर्वर से लगभग 96 px माँगें)। सर्वर इसे तभी रखता है जब decode होने के बाद यह अधिकतम 32 KiB की हो और इसके bytes एक PNG, JPEG, GIF या WebP छवि हों; बाकी सब हटा दिया जाता है, और उपयोगकर्ता बिना तस्वीर के दिखता है। उपयोगकर्ता की तस्वीर न हो तो खाली। |
+| `audio_language`, `subtitle_language` | उपयोगकर्ता की भाषा सेटिंग्स, जैसे स्रोत उन्हें रखता है (`fre`, `en`, `pt-BR`); सेट न हों तो खाली। सर्वर उन्हें उस दो अक्षर वाले ISO 639-1 कोड में बदलता है जो Evey रखता है (`fre` और `fra` से `fr`, `pt-BR` से `pt`), और ऐसा मान हटा देता है जो किसी भाषा का नाम नहीं है (`und`, Plex का `C.`)। |
+| `subtitle_mode` | स्रोत का अपने सबटाइटल मोड के लिए अपना शब्द (`Always`, `OnlyForced`, या Plex की संख्या), एडमिन को जैसा है वैसा दिखाया जाता है, अधिकतम 32 अक्षर। |
+| `has_parental_limit`, `parental_max_age` | स्रोत पर उपयोगकर्ता की आयु सीमा: `parental_max_age` वह सबसे ऊँची आयु रेटिंग है जिसे उपयोगकर्ता देख सकता है (सिर्फ़ सभी उम्र के लिए `0`), जो सिर्फ़ तब पढ़ी जाती है जब `has_parental_limit` सेट हो। सर्वर 0 और 99 के बीच की आयु रखता है। |
+| `blocked_tags` | स्रोत पर उपयोगकर्ता के लिए ब्लॉक किए गए टैग, अधिकतम 100, हर एक के आसपास की खाली जगह हटाकर और एक ही बार रखा गया। |
+| `all_libraries`, `libraries` | उपयोगकर्ता हर लाइब्रेरी देखता है (`all_libraries`), या सिर्फ़ `libraries`, हर एक एक `SourceLibrary` जिसमें उसका `name` और उसके फ़ोल्डरों के root `paths` हैं जैसे स्रोत उन्हें देखता है। सर्वर हर एक को उसी नाम की Evey लाइब्रेरी से मिलाता है (case की परवाह किए बिना), वरना उस लाइब्रेरी से जिसका फ़ोल्डर उसी फ़ोल्डर नाम पर खत्म होता है; जिसे वह नहीं मिला पाता उसे वैसा ही दिखाया जाता है। दोनों में से कुछ न भेजना कुछ नहीं कहता: तब सर्वर लाइब्रेरी पहुँच में कोई बदलाव पेश नहीं करता, कभी "कोई लाइब्रेरी नहीं" नहीं। |
+
+सर्वर हर सिमुलेशन की शुरुआत में भी एक बार `history.users` पढ़ता है, उन
+भाषाओं, तस्वीर, अभिभावक सीमाओं और लाइब्रेरी के लिए जो वह पूर्वावलोकन में
+दिखाता है; उस समय की विफलता बस उन्हें
+छोड़ देती है।
+
+`ImportWatchHistory` सिर्फ़ सिमुलेशन की शुरुआत और उसके अंत के बीच स्वीकार होता
+है, यानी उतने समय जितना सर्वर `history.export` के जवाबों का इंतज़ार करता है, और
+सिर्फ़ उस सिमुलेशन के `source_id` के साथ। एक प्लगइन के लिए एक समय में एक ही सिमुलेशन
+चलता है, चाहे उसका स्रोत कोई भी हो; एक प्लगइन के दो स्रोतों के पूर्वावलोकन एडमिन के
+लिए साथ-साथ इंतज़ार कर सकते हैं। वह कुछ नहीं लिखता: रिकॉर्ड सिमुलेशन का पूर्वावलोकन
+बनाते हैं। उस समय के बाहर, या किसी दूसरे स्रोत के लिए, वह `FAILED_PRECONDITION`
+लौटाता है, और 500 से ज़्यादा रिकॉर्ड, 50 से ज़्यादा
+प्लेलिस्ट या 2000 से ज़्यादा आइटम वाली प्लेलिस्ट वाला batch `INVALID_ARGUMENT`।
+उसका जवाब batch के रिकॉर्ड की गिनती देता है:
+
+| फ़ील्ड | रिकॉर्ड |
+|---|---|
+| `imported` | किसी मीडिया से मिलाए गए: पूर्वावलोकन में, एडमिन के लागू करने पर लिखे जाते हैं। |
+| `unmatched` | जिनका मीडिया लाइब्रेरी में नहीं है; एडमिन की रिपोर्ट में सूचीबद्ध। |
+| `skipped_user` | ऐसे स्रोत उपयोगकर्ता के जिसका मिलान एडमिन ने नहीं किया; कुछ नहीं लिखा जाता। |
+| `ignored` | जिनमें रखने लायक कुछ नहीं: चलाया नहीं गया, एक मिनट से कम देखा गया, और न पसंदीदा न रेटिंग। |
+
+स्रोत का कोई पेज विफल होने का मतलब लाइब्रेरी का अंत नहीं है: रुकें, और `error`
+के साथ जवाब दें, न कि ऐसे जवाब दें जैसे सब कुछ भेज दिया गया हो।
+
+#### WatchRecord { #watchrecord }
+
+एक रिकॉर्ड वह है जो एक स्रोत उपयोगकर्ता ने एक फ़िल्म या एक एपिसोड के साथ किया।
+
+| फ़ील्ड | सामग्री |
+|---|---|
+| `source_user_id` | स्रोत सर्वर पर उपयोगकर्ता की ID, जैसी `history.users` ने सूचीबद्ध की। |
+| `kind` | `movie` या `episode`। |
+| `ids` | आइटम की **अपनी** ID, कुंजियाँ `tmdb`, `imdb`, `tvdb`: फ़िल्म की, या एपिसोड की। एपिसोड के लिए यहाँ कभी शो की ID न डालें। |
+| `show_ids` | सिर्फ़ एपिसोड: **शो** की ID, वही कुंजियाँ। |
+| `title`, `original_title` | फ़िल्म का शीर्षक, या एपिसोड के लिए **शो** का शीर्षक, एपिसोड का कभी नहीं। |
+| `year` | फ़िल्म का वर्ष, या शो का पहला वर्ष; पता न हो तो `0`। |
+| `season`, `episode` | सिर्फ़ एपिसोड। सीज़न `0` विशेष एपिसोड हैं। |
+| `episode_end` | सिर्फ़ एपिसोड: कई एपिसोड वाली फ़ाइल का आखिरी एपिसोड (`episode` 1, `episode_end` 2); वरना `0`। range 10 एपिसोड तक काट दी जाती है। |
+| `played` | स्रोत इसे देखा गया मानता है। |
+| `position_ms`, `duration_ms` | रिज़्यूम की स्थिति और अवधि, `int32` मिलीसेकंड (ज़्यादा से ज़्यादा लगभग 24 दिन); न हो या पता न हो तो `0`। |
+| `play_count` | कितनी बार देखा गया। |
+| `last_played_at` | आखिरी बार कब देखा गया, RFC 3339 (`2023-11-14T22:13:20Z`)। स्रोत न जानता हो तो इसे खाली छोड़ें: यहाँ कभी export का समय न डालें। |
+| `source_item_id` | स्रोत पर आइटम की ID, रिपोर्ट के लिए। |
+| `files` | आइटम की फ़ाइलें जैसी स्रोत उन्हें देखता है, हर संस्करण के लिए एक `SourceFile`: `path` (स्रोत पर absolute), `library_relative_path` (उसकी स्रोत लाइब्रेरी के root के सापेक्ष, `/` से अलग; पता न हो तो खाली) और `size_bytes` (एक `double`, 2^53 तक सटीक; पता न हो तो `0`)। |
+| `favorite` | उपयोगकर्ता ने स्रोत पर आइटम को पसंदीदा चिह्नित किया। |
+| `rating` | उपयोगकर्ता की अपनी राय, Evey की राय में बदली हुई: `1` पसंद, `-1` नापसंद, `0` कोई नहीं। सिर्फ़ स्पष्ट राय को बदलें: जो स्रोत स्कोर रखता है वह उसे किसी दस्तावेज़ी नियम से बदले (आधिकारिक प्लगइन: Jellyfin की सिर्फ़ पसंद या नापसंद; Plex में `8` और ऊपर पसंद, `0` से ऊपर `2` तक नापसंद, बाकी कोई नहीं)। सर्वर चिह्न (sign) रखता है। |
+
+कोई रिकॉर्ड बिना चलाए सिर्फ़ `favorite` या `rating` ले जा सकता है: उपयोगकर्ता
+के पसंदीदा और राय इसी तरह भेजें, उस आइटम के लिए भी जो कभी नहीं देखा गया।
+
+#### SourcePlaylist { #sourceplaylist }
+
+`playlists` उपयोगकर्ता की फ़िल्मों और एपिसोड की प्लेलिस्ट ले जाता है, हर कॉल में
+अधिकतम 50। एक `SourcePlaylist` में `source_user_id`, स्रोत पर उसकी `id`, उसका
+`name`, और क्रम में उसके `items` होते हैं, अधिकतम 2000: हर एक एक `WatchRecord`
+जो किसी भी रिकॉर्ड की तरह मीडिया बताता है (`kind`, IDs, शीर्षक, संख्याएँ,
+`files`), जिसके देखने वाले फ़ील्ड नहीं पढ़े जाते। एक ही `id` के साथ कई कॉल में
+भेजी गई प्लेलिस्ट एक ही है, उसके आइटम पीछे जोड़े जाते हैं। सर्वर आइटम को रिकॉर्ड
+की तरह मिलाता है, क्रम रखता है और न मिले आइटम गिनता है; किसी स्रोत उपयोगकर्ता की
+प्लेलिस्ट की सीमा 200 है।
+
+जो ID स्रोत के पास असल में नहीं है (`0`, `none`, खाली string), उसे छोड़ दें, और
+IMDb ID उसके `tt...` रूप में लिखें।
+
+सर्वर किसी रिकॉर्ड के साथ क्या करता है:
+
+- **मीडिया ढूँढना।** पहले फ़ाइल: ऐसा `library_relative_path` जो किसी Evey फ़ाइल
+  के उसकी लाइब्रेरी root के सापेक्ष path के बराबर हो (पहले बिल्कुल वैसा, फिर
+  अक्षरों के case को अनदेखा करके जब सिर्फ़ एक फ़ाइल मेल खाए), वरना वही फ़ाइल नाम
+  उसी आकार के साथ। इस तरह मिली फ़ाइल आइटम तय करती है, तब भी जब रिकॉर्ड की ID कहीं
+  और इशारा करें; preview ऐसी अलग ID को जानकारी के लिए गिनता है, और फ़ाइल से मिले
+  एपिसोड को सीज़न या नंबर की ज़रूरत नहीं होती। फ़ाइल न मिले तो फ़िल्म उसकी ID से
+  ढूँढी जाती है, फिर उसके शीर्षक (या मूल शीर्षक) और वर्ष से; बिना वर्ष वाली
+  फ़िल्म सिर्फ़ उसकी ID से ढूँढी जाती है। एपिसोड उसके शो के ज़रिए ढूँढा जाता है
+  (`show_ids` से, फिर शो के शीर्षक और वर्ष से), फिर उसके सीज़न और नंबर से, और
+  आखिर में उसकी अपनी `ids` से। मिले हुए मीडिया की हर कॉपी लिखी जाती है, हर
+  लाइब्रेरी में। आयात Evey के मेटाडेटा या पहचान को कभी नहीं बदलता।
+- **जो मायने रखता है उसे रखना।** जो रिकॉर्ड चलाया नहीं गया और एक मिनट से कम
+  देखा गया, वह अनदेखा किया जाता है। ज्ञात अवधि के 90% या उससे आगे की स्थिति
+  देखी गई मानी जाती है। देखा गया रिकॉर्ड आइटम को देखा गया चिह्नित करता है, कम से
+  कम एक की प्ले गिनती के साथ, और अपनी स्थिति सिर्फ़ तब रखता है जब वह पहले मिनट
+  से आगे हो (दोबारा देखना जो जारी है)।
+- **कभी पीछे नहीं जाना।** रिकॉर्ड देखी गई चीज़ को कभी अचिह्नित नहीं करता, प्ले
+  की गिनती कभी कम नहीं करता, और किसी ज़्यादा हाल की तारीख को कभी नहीं बदलता: एक
+  ही आयात दो बार चलाने से दूसरी बार कुछ नहीं बदलता। बिना `last_played_at` वाला
+  रिकॉर्ड Evey के पास पहले से मौजूद तारीख को कभी नहीं बदलता।
+- **Evey की अपनी स्थिति के सामने।** हर प्रोफ़ाइल और मीडिया के लिए, देखा हुआ
+  देखा हुआ ही रहता है अगर दोनों में से कोई एक पक्ष ऐसा कहे; फिर से शुरू करने की
+  स्थिति आयात की तभी होती है जब उसकी तारीख Evey की तारीख से सख्ती से नई हो, वरना
+  Evey की रहती है; प्ले गिनती दोनों में से बड़ी होती है, और Evey की गिनती से एक
+  ज़्यादा जब आयात ही आइटम को देखा हुआ चिह्नित करता है; आखिरी बार चलाने की तारीख
+  बाद वाली होती है। जिस मीडिया का नतीजा Evey की मौजूदा स्थिति ही हो, वह नहीं
+  लिखा जाता।
+- **चुनने पर, हर उपयोगकर्ता के लिए।** इतिहास के अलावा, एडमिन हर स्रोत
+  उपयोगकर्ता के लिए चुनता है कि लागू करना और क्या लिखे, हर एक डिफ़ॉल्ट रूप से
+  अनचेक: पसंदीदा (जोड़े जाते हैं, कभी हटाए नहीं जाते), पसंद (सिर्फ़ वहाँ लगाई जाती
+  है जहाँ प्रोफ़ाइल की कोई राय नहीं; Evey में कोई दूसरी राय रखी जाती है),
+  प्लेलिस्ट (प्रोफ़ाइल पर नाम से: मिले आइटम के साथ क्रम में manual प्लेलिस्ट के रूप
+  में बनाई जाती है, या उन मिले आइटम से पूरी की जाती है जो उसमें नहीं हैं; उस नाम
+  की स्मार्ट प्लेलिस्ट को छुआ नहीं जाता; Evey की 500 आइटम की सीमा लागू रहती है),
+  तस्वीर (वह प्रोफ़ाइल की तस्वीर की जगह लेती है), अभिभावक सीमाएँ (स्रोत की आयु
+  और ब्लॉक किए गए टैग प्रोफ़ाइल वालों की जगह लेते हैं, अभिभावक नियंत्रण चालू;
+  PIN और बच्चों की प्रोफ़ाइल वाला निशान कभी नहीं छुए जाते, इसलिए बिना PIN वाली
+  ऐसी प्रोफ़ाइल पर जो बच्चों की प्रोफ़ाइल नहीं है, सीमा तभी लागू होती है जब PIN
+  सेट हो) और लाइब्रेरी पहुँच (Evey उपयोगकर्ता की, उसकी हर प्रोफ़ाइल की: मिलाई गई
+  लाइब्रेरी तक सीमित, या सब के लिए खोली गई; तब पेश नहीं की जाती जब एक Evey
+  उपयोगकर्ता से मिलाए गए दो स्रोत उपयोगकर्ता असहमत हों)।
+- **ठीक वही जो दिखाया गया।** लागू करना पूर्वावलोकन के मान लिखता है, और पूरे आयात
+  को मना कर देता है (`FAILED_PRECONDITION`) जब पूर्वावलोकन एक घंटे से पुराना हो,
+  जब उसमें शामिल किसी उपयोगकर्ता का मिलान बदल गया हो, जब उसके दायरे की कोई
+  देखने की स्थिति उसकी गणना के बाद Evey में बदल गई हो, या जब कोई प्रोफ़ाइल,
+  उपयोगकर्ता या प्लेलिस्ट जिसमें वह लिखता है बदल गई हो। इस बीच Evey में लगाए गए
+  पसंदीदा या पसंद बस रखे जाते हैं। बाहर किए गए, अनजान, या बिना करने लायक कुछ
+  वाले उपयोगकर्ता के लिए माँगी गई श्रेणी मना कर दी जाती है (`INVALID_ARGUMENT`)।
 
 ### डेटा स्टोर { #data-store }
 
@@ -178,6 +384,11 @@ string हैं जिन्हें सर्वर नहीं पढ़त
 | `GetData(key)` | `value` और `found` लौटाता है। |
 | `DeleteData(key)` | कुंजी हटाना। |
 | `ListDataKeys()` | प्लगइन की कुंजियाँ। |
+
+**यहाँ कभी कोई secret न रखें।** डेटा स्टोर डेटाबेस में बिना एन्क्रिप्शन के रखा
+जाता है। API key, पासवर्ड या token को `config_schema` के ऐसे फ़ील्ड में रखें जो
+secret चिह्नित हो (`type: password`, या `secret: true`): सर्वर उन्हें स्टोरेज
+में एन्क्रिप्ट करता है।
 
 यह स्टोर पूरे प्लगइन के लिए एक है। **हर उपयोगकर्ता का** डेटा (विजेट देखने वाले
 व्यक्ति की कोई पसंद) इंटरफ़ेस की तरफ़ रहता है, नीचे दी गई `prefs` अनुमति के ज़रिए।
@@ -241,7 +452,8 @@ evey.onInit(function (data) {
 
 मौजूदा उपयोगकर्ता की पसंद, प्लगइन के अपने हिस्से में, उस token के ज़रिए (यह प्लगइन, यह
 उपयोगकर्ता) से जुड़ी हुई जो होस्ट फ़्रेम के लिए रखता है। हर कॉल एक promise
-लौटाती है; अनुमति न हो तो वह reject होता है।
+लौटाती है; अनुमति न हो तो वह reject होता है। पसंद डेटा स्टोर की तरह बिना
+एन्क्रिप्शन के रखी जाती है: इनमें कभी कोई secret न रखें।
 
 ```js
 await evey.prefs.set("units", "celsius");
@@ -443,8 +655,11 @@ runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckE
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
 env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
+api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
+import matching: internal/app/historyimport
+import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, ListMediaItems, mediaItemToProto, UpdateMetadata, GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

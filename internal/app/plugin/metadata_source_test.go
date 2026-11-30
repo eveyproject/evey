@@ -39,19 +39,19 @@ func TestMetadataSource_AsksEachMetadataPlugin(t *testing.T) {
 	runner := plgfakes.NewFakePluginRunner()
 	var asked []string
 	var payload map[string]any
-	runner.AskFunc = func(_ context.Context, pluginID, eventType string, p map[string]any, timeout time.Duration) (map[string]any, bool, error) {
+	runner.AskFunc = func(_ context.Context, pluginID, eventType string, p map[string]any, timeout time.Duration) (plugindomain.Answer, error) {
 		asked = append(asked, pluginID)
 		if eventType != appplugin.MetadataRequestEvent || timeout <= 0 {
 			t.Errorf("asked %q with timeout %v", eventType, timeout)
 		}
 		switch pluginID {
 		case "a-declines":
-			return nil, false, nil
+			return plugindomain.Answer{}, nil
 		case "c-fails":
-			return nil, false, errors.New("deadline exceeded")
+			return plugindomain.Answer{}, errors.New("deadline exceeded")
 		}
 		payload = p
-		return map[string]any{"overview": "Un résumé.", "tagline": ""}, true, nil
+		return plugindomain.Answer{Handled: true, JSON: map[string]any{"overview": "Un résumé.", "tagline": ""}}, nil
 	}
 	src := appplugin.NewMetadataSource(repo, runner, nil)
 	got := src.LookupTexts(ctx, metadata.PluginTextRequest{
@@ -89,8 +89,8 @@ func TestMetadataSource_ReadsTheAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := plgfakes.NewFakePluginRunner()
-	runner.AskFunc = func(context.Context, string, string, map[string]any, time.Duration) (map[string]any, bool, error) {
-		return map[string]any{
+	runner.AskFunc = func(context.Context, string, string, map[string]any, time.Duration) (plugindomain.Answer, error) {
+		return plugindomain.Answer{Handled: true, JSON: map[string]any{
 			"locale":   "fr-FR",
 			"title":    "  Heat  ",
 			"overview": 42.0,
@@ -100,11 +100,42 @@ func TestMetadataSource_ReadsTheAnswer(t *testing.T) {
 				"x":     map[string]any{"title": "bad locale"},
 				"it":    "not an object",
 			},
-		}, true, nil
+		}}, nil
 	}
 	got := appplugin.NewMetadataSource(repo, runner, nil).LookupTexts(ctx, metadata.PluginTextRequest{MediaItemID: "m1", Language: "en"})
 	want := []metadata.PluginTextAnswer{{PluginID: "p", Texts: []metadata.PluginLocaleText{
 		{Locale: "de", Overview: "Eine Zusammenfassung."},
+		{Locale: "fr", Title: "Heat"},
+	}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("answers %+v, want %+v", got, want)
+	}
+}
+
+// The typed MetadataResult is read first, under the JSON rules (locale tags
+// shortened, a text with no locale is the request's language, empty texts
+// dropped); the JSON answer next to it is then ignored.
+func TestMetadataSource_ReadsTheTypedAnswerFirst(t *testing.T) {
+	repo := plgfakes.NewFakePluginRepository()
+	ctx := context.Background()
+	if err := repo.Create(ctx, metadataPlugin("p", true, plugindomain.Running, plugindomain.CapabilityMetadataProvider)); err != nil {
+		t.Fatal(err)
+	}
+	runner := plgfakes.NewFakePluginRunner()
+	runner.AskFunc = func(context.Context, string, string, map[string]any, time.Duration) (plugindomain.Answer, error) {
+		return plugindomain.Answer{
+			Handled: true,
+			Metadata: &plugindomain.MetadataAnswer{Texts: []plugindomain.MetadataText{
+				{Locale: "fr-FR", Title: " Heat ", Tagline: string(make([]byte, 9000))},
+				{Overview: "A summary."},
+				{Locale: "de"},
+			}},
+			JSON: map[string]any{"title": "ignored"},
+		}, nil
+	}
+	got := appplugin.NewMetadataSource(repo, runner, nil).LookupTexts(ctx, metadata.PluginTextRequest{MediaItemID: "m1", Language: "en"})
+	want := []metadata.PluginTextAnswer{{PluginID: "p", Texts: []metadata.PluginLocaleText{
+		{Locale: "en", Overview: "A summary."},
 		{Locale: "fr", Title: "Heat"},
 	}}}
 	if !reflect.DeepEqual(got, want) {

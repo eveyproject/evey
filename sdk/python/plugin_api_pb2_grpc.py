@@ -301,6 +301,16 @@ class HostServiceStub(object):
                 request_serializer=plugin_dot_v1_dot_plugin__api__pb2.FetchRequest.SerializeToString,
                 response_deserializer=plugin_dot_v1_dot_plugin__api__pb2.FetchResponse.FromString,
                 )
+        self.FetchLan = channel.unary_unary(
+                '/plugin.v1.HostService/FetchLan',
+                request_serializer=plugin_dot_v1_dot_plugin__api__pb2.FetchLanRequest.SerializeToString,
+                response_deserializer=plugin_dot_v1_dot_plugin__api__pb2.FetchResponse.FromString,
+                )
+        self.ImportWatchHistory = channel.unary_unary(
+                '/plugin.v1.HostService/ImportWatchHistory',
+                request_serializer=plugin_dot_v1_dot_plugin__api__pb2.ImportWatchHistoryRequest.SerializeToString,
+                response_deserializer=plugin_dot_v1_dot_plugin__api__pb2.ImportWatchHistoryResponse.FromString,
+                )
 
 
 class HostServiceServicer(object):
@@ -430,6 +440,32 @@ class HostServiceServicer(object):
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def FetchLan(self, request, context):
+        """Network - one server of the administrator's own network. The plugin gives
+        a path, the host builds the URL from the destination the administrator
+        granted to this plugin (scheme, host and port never come from the plugin)
+        and adds the API key the administrator typed, which the plugin never
+        sees. GET and HEAD only; a 3xx is returned as it is, never followed.
+        Requires the "network.lan" permission. FailedPrecondition when no
+        destination is granted, when it was revoked, or when the address its
+        name resolves to has changed since the administrator confirmed it.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ImportWatchHistory(self, request, context):
+        """Watch history - hands the host a batch of watch records read from another
+        media server. The host finds the media and the Evey profile itself; a
+        record of a source user the administrator has not mapped is counted and
+        dropped. Accepted only while an import the administrator started is
+        running for this plugin (FailedPrecondition otherwise). Requires the
+        "history.import" permission.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_HostServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -522,6 +558,16 @@ def add_HostServiceServicer_to_server(servicer, server):
                     servicer.Fetch,
                     request_deserializer=plugin_dot_v1_dot_plugin__api__pb2.FetchRequest.FromString,
                     response_serializer=plugin_dot_v1_dot_plugin__api__pb2.FetchResponse.SerializeToString,
+            ),
+            'FetchLan': grpc.unary_unary_rpc_method_handler(
+                    servicer.FetchLan,
+                    request_deserializer=plugin_dot_v1_dot_plugin__api__pb2.FetchLanRequest.FromString,
+                    response_serializer=plugin_dot_v1_dot_plugin__api__pb2.FetchResponse.SerializeToString,
+            ),
+            'ImportWatchHistory': grpc.unary_unary_rpc_method_handler(
+                    servicer.ImportWatchHistory,
+                    request_deserializer=plugin_dot_v1_dot_plugin__api__pb2.ImportWatchHistoryRequest.FromString,
+                    response_serializer=plugin_dot_v1_dot_plugin__api__pb2.ImportWatchHistoryResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -837,5 +883,39 @@ class HostService(object):
         return grpc.experimental.unary_unary(request, target, '/plugin.v1.HostService/Fetch',
             plugin_dot_v1_dot_plugin__api__pb2.FetchRequest.SerializeToString,
             plugin_dot_v1_dot_plugin__api__pb2.FetchResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def FetchLan(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/plugin.v1.HostService/FetchLan',
+            plugin_dot_v1_dot_plugin__api__pb2.FetchLanRequest.SerializeToString,
+            plugin_dot_v1_dot_plugin__api__pb2.FetchResponse.FromString,
+            options, channel_credentials,
+            insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
+
+    @staticmethod
+    def ImportWatchHistory(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(request, target, '/plugin.v1.HostService/ImportWatchHistory',
+            plugin_dot_v1_dot_plugin__api__pb2.ImportWatchHistoryRequest.SerializeToString,
+            plugin_dot_v1_dot_plugin__api__pb2.ImportWatchHistoryResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
