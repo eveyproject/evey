@@ -590,7 +590,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	//
 	// It is the only record of what ffmpeg ACHIEVED over time; everything else
 	// this server logs is what it DECIDED. The argv, the spawn, the kill and
-	// the reach verdict all describe intent, and on 2026-09-06 that left the
+	// the reach verdict all describe intent, and once that left the
 	// question "was the encoder actually too far behind when the client hung
 	// up?" answerable only by deduction. One file per encoder is real disk and
 	// real writes on a weak NAS, hence off by default and worth every byte when
@@ -612,7 +612,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		FFmpegProgressLogDir:  ffmpegProgressLogDir,
 		// Debounce rapid seeks so a burst on a heavy rung spawns one encoder at
 		// the final position, not one per seek that the next seek kills before it
-		// produces (prod 2026-09-15). ~150 ms is under a fragment RTT: a single
+		// produces (in prod). ~150 ms is under a fragment RTT: a single
 		// seek is unaffected in practice, a rafale of seeks collapses to one spawn.
 		SeekCoalesceWindow: 150 * time.Millisecond,
 	}, slog.Default())
@@ -1153,6 +1153,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	)
 	introDetectionSvc.WithShutdownCtx(ctx)
 	introDetectionSvc.WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+	introDetectionSvc.WithBusyChecker(isBusy)
 	phashFPStore := filesystem.NewPhashFingerprintStore(fingerprintRoot)
 	audioFPStore := filesystem.NewAudioFingerprintStore(fingerprintRoot)
 	introDetectionSvc.WithFingerprintCache(phashFPStore)

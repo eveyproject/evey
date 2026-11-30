@@ -85,9 +85,18 @@ type IntroDetectionService struct {
 	// until playback goes idle rather than dropped (no periodic catch-up exists).
 	activePlayback func() int
 
+	// busy is the predicate that SIGSTOPs the detection's ffmpeg (playback or a
+	// recalibration). The episode budget clock stops while it holds.
+	busy func() bool
+
 	// episodeBudget bounds one episode's detection run (0 = the 30-minute
 	// default). Tests shrink it; production keeps the default.
 	episodeBudget time.Duration
+
+	// episodeWallCap and budgetPoll tune withEpisodeBudget (0 = the defaults).
+	// Tests shrink them.
+	episodeWallCap time.Duration
+	budgetPoll     time.Duration
 
 	// trickplayWait bounds the pHash pass's wait for a trickplay manifest that
 	// is not there yet (0 = introTrickplayWait). Tests shrink it.
@@ -150,7 +159,7 @@ func (s *IntroDetectionService) releaseBackfill(libraryID string) {
 // (e.g. aHash → pHash DCT) so the cache invalidates en masse without per-row
 // surgery.
 //
-//	v1 = aHash 8×8 average over 5×5 tiles at 320×180 (pre-2026-05-03).
+//	v1 = aHash 8×8 average over 5×5 tiles at 320×180 (the first version).
 //	v2 = pHash DCT 8×8 of a 32×32 grayscale grid, DC dropped, median split
 //	     over 63 AC coefs (current).
 const currentPHashAlgoVersion int16 = 2
@@ -206,7 +215,7 @@ const introDetectionEpisodeBudget = 30 * time.Minute
 // failureConsumesAttempt reports whether a detection failure counts toward
 // maxIntroDetectionAttempts. Two failures reproduce on the same file and must
 // not be handed back by every sweep: a decode the kernel killed (the OOM
-// killer, 2026-08-24) and a spent episode budget (2026-08-29: three seasons
+// killer) and a spent episode budget (three seasons once
 // timed out at 30 minutes on every 90-minute idle sweep, for a day). A
 // canceled context is the sweep being stopped, not the episode - it stays
 // uncounted, like an I/O error or memory pressure on the host (transient).
@@ -345,6 +354,13 @@ func (s *IntroDetectionService) WithActivePlayback(count func() int) *IntroDetec
 	return s
 }
 
+// WithBusyChecker wires the predicate the detector's ffmpeg is suspended on, so
+// the episode budget counts working time only (see withEpisodeBudget).
+func (s *IntroDetectionService) WithBusyChecker(busy func() bool) *IntroDetectionService {
+	s.busy = busy
+	return s
+}
+
 func (s *IntroDetectionService) WithShutdownCtx(ctx context.Context) {
 	s.shutdownCtx = ctx
 }
@@ -430,7 +446,7 @@ const introDetectionTask = "intro_detection"
 func (s *IntroDetectionService) StartWorker(ctx context.Context) {
 	bgtasks.RegisterControllable(introDetectionTask)
 	// Started before the event-bus guard: the sweep is what covers the catalogue
-	// (99% of the detections in the 2026-08-22 prod sample came from it, against
+	// (99% of the detections in a prod sample came from it, against
 	// ~8 a day from the event path), so it must not be hostage to a bus.
 	s.StartResumableBackfill(ctx)
 	if s.events == nil {
@@ -587,7 +603,7 @@ const introBackfillBatchSize = 100
 // runResumableBackfill drains the work list, sleeps when it is empty, and asks
 // again - forever. The previous design fired ONCE, 60s after boot, off a
 // predicate that matched almost nothing; everything else came from an admin
-// button whose intention lived in a map in memory. A redeployment on 2026-08-09
+// button whose intention lived in a map in memory. A redeployment once
 // killed a 42h sweep and nothing restarted it: 31 detection decisions in the
 // following 11 days.
 //
@@ -746,7 +762,7 @@ func (s *IntroDetectionService) BackfillLibrary(ctx context.Context, libraryID s
 	// Paged like backfillMovies: the repo clamps ANY single List to its
 	// own cap (postgres DefaultListLimit=500), so one big request
 	// silently truncated 500+-season libraries - prod logged exactly
-	// seasons=500 on two consecutive sweeps (2026-08-08) and everything
+	// seasons=500 on two consecutive sweeps and everything
 	// past the cap was never detected.
 	const seasonPageSize = 200
 	for offset := 0; ; offset += seasonPageSize {
@@ -1222,10 +1238,20 @@ func (s *IntroDetectionService) detectIntroWithHint(ctx context.Context, mediaIt
 	if budget <= 0 {
 		budget = introDetectionEpisodeBudget
 	}
-	ctx, cancelBudget := context.WithTimeout(ctx, budget)
+	wallCap, poll := s.episodeWallCap, s.budgetPoll
+	if wallCap <= 0 {
+		wallCap = introDetectionEpisodeWallCap
+	}
+	if poll <= 0 {
+		poll = introDetectionBudgetPoll
+	}
+	ctx, cancelBudget := withEpisodeBudget(ctx, budget, wallCap, poll, s.busy)
 	defer cancelBudget()
 	item, err := s.mediaItems.GetByID(ctx, shared.MediaItemID(mediaItemID))
 	if err != nil {
+		if cause := episodeBudgetCause(ctx); cause != nil {
+			return fmt.Errorf("get media item: %w (%s)", cause, err.Error())
+		}
 		return fmt.Errorf("get media item: %w", err)
 	}
 	if item.File == nil || item.File.Path == "" {
@@ -1234,6 +1260,12 @@ func (s *IntroDetectionService) detectIntroWithHint(ctx context.Context, mediaIt
 
 	segments, err := s.runPipeline(ctx, item, hint)
 	if err != nil {
+		// The budget's own end decides whether this counts: the pass error is
+		// only the symptom (a decode killed by the cancel reads as
+		// ErrDetectorKilled, which would park an episode that was merely held).
+		if cause := episodeBudgetCause(ctx); cause != nil {
+			return fmt.Errorf("detection pipeline: %w (%s)", cause, err.Error())
+		}
 		return fmt.Errorf("detection pipeline: %w", err)
 	}
 
@@ -1255,14 +1287,25 @@ func (s *IntroDetectionService) detectIntroWithHint(ctx context.Context, mediaIt
 	persistCtx, cancelPersist := context.WithTimeout(context.WithoutCancel(ctx), introPersistBudget)
 	defer cancelPersist()
 
+	// The passes soft-fail on an ended budget and hand back what they had, so a
+	// run cut short looks clean here. Without a servable intro it is reported
+	// as the budget's failure, never as "nothing to find": that verdict would
+	// consume an attempt for a decode that never ran to the end.
+	budgetCause := episodeBudgetCause(ctx)
+	incomplete := budgetCause != nil && !hasServableIntro(segments)
+
 	// A detector intro an older version stored and this version no longer finds (a
-	// recurring cue the picture check now vetoes) must not stay served.
-	if !hasServableIntro(segments) {
+	// recurring cue the picture check now vetoes) must not stay served. Only a
+	// complete run may say so.
+	if !hasServableIntro(segments) && budgetCause == nil {
 		s.dropStaleDetectorIntro(persistCtx, mediaItemID)
 	}
 
 	if len(segments) == 0 {
 		slog.InfoContext(ctx, "intro_detection: no segments found", slog.String("media_id", mediaItemID))
+		if incomplete {
+			return budgetCause
+		}
 		return nil
 	}
 	for _, seg := range segments {
@@ -1321,6 +1364,9 @@ func (s *IntroDetectionService) detectIntroWithHint(ctx context.Context, mediaIt
 				}
 			}()
 		}
+	}
+	if incomplete {
+		return budgetCause
 	}
 	return nil
 }
