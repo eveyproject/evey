@@ -12,7 +12,6 @@ import (
 	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -63,8 +62,7 @@ func (h *webPushHandler) RegisterWebPush(ctx context.Context, req *eveyv1.Regist
 		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.push.invalid_key_encoding")
 	}
 	if err := h.notifCmd.UpsertPushSubscription(ctx, shared.UserID(claims.UserID), shared.ProfileID(claims.ProfileID), req.Endpoint, req.Keys.P256Dh, req.Keys.Auth); err != nil {
-		slog.ErrorContext(ctx, "push: register web push", slog.Any("err", err))
-		return nil, status.Error(codes.Internal, "failed to register")
+		return nil, internalError(ctx, "push: register web push", err)
 	}
 	return &eveyv1.RegisterWebPushResponse{Ok: true}, nil
 }
@@ -80,8 +78,7 @@ func (h *webPushHandler) UnregisterWebPush(ctx context.Context, req *eveyv1.Unre
 		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.push.endpoint_required")
 	}
 	if err := h.notifCmd.DeletePushByEndpoint(ctx, shared.UserID(claims.UserID), req.Endpoint); err != nil {
-		slog.ErrorContext(ctx, "push: unregister web push", slog.Any("err", err))
-		return nil, status.Error(codes.Internal, "failed to unregister")
+		return nil, internalError(ctx, "push: unregister web push", err)
 	}
 	return &eveyv1.UnregisterWebPushResponse{Ok: true}, nil
 }
@@ -95,8 +92,7 @@ func (h *webPushHandler) ListWebPushSubscriptions(ctx context.Context, _ *eveyv1
 	}
 	subs, err := h.notifQuery.ListPushSubscriptions(ctx, shared.UserID(claims.UserID))
 	if err != nil {
-		slog.ErrorContext(ctx, "push: list subscriptions", slog.Any("err", err))
-		return nil, status.Error(codes.Internal, "failed to list")
+		return nil, internalError(ctx, "push: list subscriptions", err)
 	}
 	out := make([]*eveyv1.WebPushSubscription, 0, len(subs))
 	for _, s := range subs {
@@ -134,8 +130,7 @@ func (h *webPushHandler) DeleteWebPushSubscription(ctx context.Context, req *eve
 		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.push.endpoint_required")
 	}
 	if err := h.notifCmd.DeletePushByEndpoint(ctx, shared.UserID(claims.UserID), req.Endpoint); err != nil {
-		slog.ErrorContext(ctx, "push: delete subscription", slog.Any("err", err))
-		return nil, status.Error(codes.Internal, "failed to delete")
+		return nil, internalError(ctx, "push: delete subscription", err)
 	}
 	return &eveyv1.DeleteWebPushSubscriptionResponse{Ok: true}, nil
 }
