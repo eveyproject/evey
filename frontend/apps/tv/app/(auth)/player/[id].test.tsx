@@ -647,9 +647,38 @@ describe("audio decoder failure (TV)", () => {
   });
 
   // The screen survives next-episode navigation: the renegotiation is one per
-  // media, so the next episode gets its own.
-  it("renegotiates again on the next media", () => {
-    refuseAudioCodecMock.mockClear().mockReturnValue(true);
+  // media, so the next episode gets its own. The real refuseAudioCodec takes a
+  // codec out once, so the mock does the same.
+  const refuseEachCodecOnce = () => {
+    const refused = new Set<string>();
+    refuseAudioCodecMock.mockClear().mockImplementation((codec: string) => {
+      if (refused.has(codec)) return false;
+      refused.add(codec);
+      return true;
+    });
+  };
+  const EAC3_FAILURE = DTS_FAILURE.replace("DTS 1509 Kbps", "E-AC-3 640 Kbps").replace("audio/vnd.dts", "audio/eac3");
+
+  it("renegotiates again when the next media fails on another codec", () => {
+    refuseEachCodecOnce();
+    restartWithTracksMock.mockClear();
+    const { rerender } = render(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
+    });
+    localSearchParamsMock.mockReturnValue({ id: "ep-2" });
+    getMediaItemMock.mockReturnValue({ data: { id: "ep-2", type: "MEDIA_ITEM_TYPE_EPISODE", title: "Episode 2" } });
+    rerender(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: EAC3_FAILURE } });
+    });
+    expect(refuseAudioCodecMock).toHaveBeenLastCalledWith("eac3");
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
+  });
+
+  it("shows the error when the next media fails on the codec already taken out", () => {
+    refuseEachCodecOnce();
     restartWithTracksMock.mockClear();
     const { rerender } = render(<PlayerScreen />);
     act(() => {
@@ -661,8 +690,8 @@ describe("audio decoder failure (TV)", () => {
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
     });
-    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("Failed to load stream")).toBeNull();
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
   it("leaves a video decoder failure to the error screen", () => {
