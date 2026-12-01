@@ -128,7 +128,7 @@ export { V1LibraryType } from "./generated/library.schemas";
 export type { V1StreamInfo, V1WatchProgress, V1GetWatchHistoryResponse, V1PlayedState, V1ServedLeg } from "./generated/playback.schemas";
 export type { V1Notification } from "./generated/notification.schemas";
 export type { V1WebhookConfig } from "./generated/webhook.schemas";
-export type { V1Automation, V1AutomationDelivery, V1AutomationTargetProbe, V1SaveAutomationRequest } from "./generated/automation.schemas";
+export type { V1Automation, V1AutomationDelivery, V1AutomationPreview, V1AutomationTargetProbe, V1SaveAutomationRequest } from "./generated/automation.schemas";
 export type { V1TranscodeProfile } from "./generated/transcoding.schemas";
 export { V1HWAccelType } from "./generated/transcoding.schemas";
 export type { V1FavoriteProto } from "./generated/favorite.schemas";

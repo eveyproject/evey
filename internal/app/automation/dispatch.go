@@ -270,6 +270,70 @@ func (s *Service) Test(ctx context.Context, id string) (*TestResult, error) {
 	return &TestResult{StatusCode: d.StatusCode, Error: d.Error, DurationMS: time.Since(start).Milliseconds()}, nil
 }
 
+// PreviewSecret stands for the key in a preview: the real one is never shown.
+const PreviewSecret = "hidden-key"
+
+// previewAtSend stands for a header whose value exists only at a real send.
+const previewAtSend = "(set when sent)"
+
+// PreviewHeader is one header of a previewed request.
+type PreviewHeader struct{ Name, Value string }
+
+// PreviewResult is the request an automation would send for a sample event,
+// or why it cannot be built once the variables are filled in.
+type PreviewResult struct {
+	Method  string
+	URL     string
+	Headers []PreviewHeader
+	Body    string
+	Error   string
+}
+
+// Preview renders the request the typed form would send for the sample event
+// of a Test. Nothing is resolved, sent or stored, and the key is replaced by
+// PreviewSecret.
+func (s *Service) Preview(ctx context.Context, in SaveInput) (*PreviewResult, error) {
+	if strings.TrimSpace(in.Name) == "" {
+		in.Name = "preview"
+	}
+	a, _, err := s.draft(in)
+	if err != nil {
+		return nil, err
+	}
+	secret := ""
+	if a.Action == automation.ActionWebhook || a.InjectMode != automation.InjectNone {
+		secret = PreviewSecret
+	}
+	f, vars := s.testFacts(a)
+	req, err := s.build(ctx, a, f, vars, previewAtSend, secret)
+	if perm := (permanentError{}); errors.As(err, &perm) {
+		return &PreviewResult{Method: a.Method, Error: perm.msg}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range []string{signatureHeader, signatureV2Header, timestampHeader} {
+		if req.Header.Get(h) != "" {
+			req.Header.Set(h, previewAtSend)
+		}
+	}
+	out := &PreviewResult{Method: req.Method, URL: req.URL.String()}
+	for name, values := range req.Header {
+		for _, v := range values {
+			out.Headers = append(out.Headers, PreviewHeader{Name: name, Value: v})
+		}
+	}
+	slices.SortFunc(out.Headers, func(x, y PreviewHeader) int { return strings.Compare(x.Name, y.Name) })
+	if req.Body != nil && req.Body != http.NoBody {
+		b, rerr := io.ReadAll(req.Body)
+		if rerr != nil {
+			return nil, rerr
+		}
+		out.Body = string(b)
+	}
+	return out, nil
+}
+
 // attemptResult is one attempt: the status code, or the error and whether a
 // connection to the tool was made first.
 type attemptResult struct {

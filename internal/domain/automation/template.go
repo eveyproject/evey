@@ -84,23 +84,79 @@ func render(tmpl string, vars Vars, escape func(Value) string) string {
 // ErrBodyNotJSON: a body sent as JSON does not parse once filled in.
 var ErrBodyNotJSON = errors.New("the request body is not valid JSON once filled in")
 
-// RenderBody fills the body template. A JSON body gets each text value
-// escaped for a JSON string and each raw value as is, and must parse once
-// filled in: a title carrying a quote cannot close the string it sits in.
-// Another body gets the values as they are.
+// numberVariables hold a number: where a value is expected they are written
+// bare, so a missing one leaves a body that does not parse and is not sent.
+var numberVariables = []string{"tmdb_id", "tvdb_id", "year"}
+
+// jsonValue is a variable written where JSON expects a value: a raw value
+// as it is (null when missing), a number bare, any other text as a quoted
+// string.
+func jsonValue(name string, v Value) string {
+	switch {
+	case v.Raw:
+		if v.Text == "" {
+			return "null"
+		}
+		return v.Text
+	case slices.Contains(numberVariables, name):
+		return v.Text
+	}
+	return `"` + jsonText(v.Text) + `"`
+}
+
+// endsInString reports whether text, read from a place that is inside a JSON
+// string or not, ends inside one.
+func endsInString(text string, in bool) bool {
+	for i := 0; i < len(text); i++ {
+		switch {
+		case in && text[i] == '\\':
+			i++
+		case text[i] == '"':
+			in = !in
+		}
+	}
+	return in
+}
+
+// renderJSON fills a JSON template. A variable inside a string becomes text
+// escaped for that string; a variable where a value is expected becomes the
+// whole value, quotes included when it is text.
+func renderJSON(tmpl string, vars Vars) string {
+	var b strings.Builder
+	last, in := 0, false
+	for _, m := range varRe.FindAllStringSubmatchIndex(tmpl, -1) {
+		b.WriteString(tmpl[last:m[0]])
+		in = endsInString(tmpl[last:m[0]], in)
+		last = m[1]
+		name := tmpl[m[2]:m[3]]
+		v, ok := vars[name]
+		switch {
+		case !ok:
+		case in && v.Raw && v.Text == "":
+			b.WriteString("null")
+		case in && v.Raw:
+			b.WriteString(v.Text)
+		case in:
+			b.WriteString(jsonText(v.Text))
+		default:
+			b.WriteString(jsonValue(name, v))
+		}
+	}
+	b.WriteString(tmpl[last:])
+	return b.String()
+}
+
+// RenderBody fills the body template. In a JSON body a variable written
+// where a value is expected is the whole value (text gets its quotes, a
+// number stays bare, a raw value is inserted as it is), and a variable
+// inside a string is text escaped for it, so a title carrying a quote cannot
+// close the string it sits in. The body must parse once filled in. Another
+// body gets the values as they are.
 func RenderBody(tmpl string, vars Vars, isJSON bool) (string, error) {
 	if !isJSON {
 		return render(tmpl, vars, func(v Value) string { return v.Text }), nil
 	}
-	out := render(tmpl, vars, func(v Value) string {
-		if v.Raw {
-			if v.Text == "" {
-				return "null"
-			}
-			return v.Text
-		}
-		return jsonText(v.Text)
-	})
+	out := renderJSON(tmpl, vars)
 	if strings.TrimSpace(out) != "" && !json.Valid([]byte(out)) {
 		return "", ErrBodyNotJSON
 	}

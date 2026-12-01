@@ -84,6 +84,7 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 
 	"/evey.v1.AutomationService/ListAutomationTriggers":   "the static list of triggers and variables",
 	"/evey.v1.AutomationService/ListAutomations":          "read of automations nobody can save here, never their keys",
+	"/evey.v1.AutomationService/PreviewAutomation":        "renders the caller's own form as text: nothing resolved, sent or stored",
 	"/evey.v1.AutomationService/ListAutomationDeliveries": "read of a history nobody can add to here",
 
 	"/evey.v1.UserService/ListUsers":       "the seeded accounts; creating, deleting or impersonating one is locked",

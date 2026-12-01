@@ -46,6 +46,38 @@ func TestRenderBody_ATitleCannotBreakOutOfItsString(t *testing.T) {
 	}
 }
 
+// Written where a value is expected, a text variable brings its own quotes,
+// a number stays a number, and the same variable inside a string is still
+// only text: nobody has to write "{{title}}".
+func TestRenderBody_AVariableOutsideAStringIsAWholeValue(t *testing.T) {
+	vars := automation.Vars{
+		"title":   {Text: `Say "hi" \ {{year}}`},
+		"year":    {Text: "1984"},
+		"tmdb_id": {Text: "603"},
+		"seasons": {Text: "[1,2]", Raw: true},
+	}
+	out, err := automation.RenderBody(
+		`{"title": {{title}}, "label": "Request \"{{title}}\" ({{year}})", "year": {{year}}, "tmdbId": {{tmdb_id}}, "list": [{{title}}, {{seasons}}]}`, vars, true)
+	if err != nil {
+		t.Fatalf("RenderBody: %v", err)
+	}
+	var got struct {
+		Title  string `json:"title"`
+		Label  string `json:"label"`
+		Year   int    `json:"year"`
+		TmdbID int    `json:"tmdbId"`
+		List   []any  `json:"list"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("rendered body does not parse: %v (%s)", err, out)
+	}
+	title := vars["title"].Text
+	if got.Title != title || got.Label != `Request "`+title+`" (1984)` || got.Year != 1984 || got.TmdbID != 603 ||
+		len(got.List) != 2 || got.List[0] != title {
+		t.Fatalf("got %+v from %s", got, out)
+	}
+}
+
 func TestRenderBody_InvalidJSONOnceFilledIsRefused(t *testing.T) {
 	_, err := automation.RenderBody(`{"tvdbId": {{tvdb_id}}}`, automation.Vars{}, true)
 	if !errors.Is(err, automation.ErrBodyNotJSON) {

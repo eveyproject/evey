@@ -127,6 +127,7 @@ func DefaultRBACConfig() RBACConfig {
 			"/evey.v1.AutomationService/ListAutomationTriggers":             RoleAdmin,
 			"/evey.v1.AutomationService/ListAutomations":                    RoleAdmin,
 			"/evey.v1.AutomationService/ProbeAutomationTarget":              RoleAdmin,
+			"/evey.v1.AutomationService/PreviewAutomation":                  RoleAdmin,
 			"/evey.v1.AutomationService/SaveAutomation":                     RoleAdmin,
 			"/evey.v1.AutomationService/SetAutomationEnabled":               RoleAdmin,
 			"/evey.v1.AutomationService/DeleteAutomation":                   RoleAdmin,

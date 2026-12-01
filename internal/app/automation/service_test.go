@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -611,5 +612,74 @@ func TestPlace_TheDockerGatewayIsALocalDestination(t *testing.T) {
 		URL: "http://172.30.0.1:8123/api/webhook/x", ConfirmedIP: "172.30.0.1"})
 	if a.PinnedIP != "172.30.0.1" {
 		t.Fatalf("stored %+v", a)
+	}
+}
+
+// A preview is the request as text: the sample values in the body and the
+// path, the key replaced by a placeholder wherever it would go, and no
+// address resolved or connected to.
+func TestPreview_RendersTheRequestWithoutSendingOrShowingTheKey(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) { t.Error("a preview reached the tool") })
+	ctx := context.Background()
+
+	res, err := h.svc.Preview(ctx, SaveInput{Trigger: automation.TriggerRequestApproved, Action: automation.ActionHTTP,
+		Method: "post", URL: "http://not-resolved.lan:7878/api/v3/movie?src={{media_type}}",
+		Headers:      map[string]string{"Content-Type": "application/json"},
+		BodyTemplate: `{"title":{{title}},"tmdbId":{{tmdb_id}}}`,
+		InjectMode:   "header", InjectName: "X-Api-Key", Secret: "radarr-key-123"})
+	if err != nil {
+		t.Fatalf("Preview: %v", err)
+	}
+	if res.Method != "POST" || res.URL != "http://not-resolved.lan:7878/api/v3/movie?src=movie" || res.Error != "" {
+		t.Errorf("request line %s %s (%s)", res.Method, res.URL, res.Error)
+	}
+	if res.Body != `{"title":"Evey test","tmdbId":0}` {
+		t.Errorf("body %s", res.Body)
+	}
+	hdr := map[string]string{}
+	for _, x := range res.Headers {
+		hdr[x.Name] = x.Value
+	}
+	if hdr["X-Api-Key"] != PreviewSecret || hdr["Content-Type"] != "application/json" {
+		t.Errorf("headers %v", hdr)
+	}
+	if strings.Contains(fmt.Sprint(res), "radarr-key-123") {
+		t.Error("the preview shows the key")
+	}
+
+	res, err = h.svc.Preview(ctx, SaveInput{Trigger: automation.TriggerRequestApproved, Action: automation.ActionHTTP,
+		Method: "GET", URL: "http://not-resolved.lan:7878/hook", InjectMode: "query", InjectName: "apikey"})
+	if err != nil || res.URL != "http://not-resolved.lan:7878/hook?apikey="+PreviewSecret {
+		t.Errorf("key in the query: %v, %+v", err, res)
+	}
+
+	// A body that is not JSON once filled in is said, not sent.
+	res, err = h.svc.Preview(ctx, SaveInput{Trigger: automation.TriggerRequestApproved, Action: automation.ActionHTTP,
+		Method: "POST", URL: "http://not-resolved.lan:7878/hook", BodyTemplate: `{"title": {{title}}`})
+	if err != nil || res.Error == "" {
+		t.Errorf("an invalid body: %v, %+v", err, res)
+	}
+
+	// The webhook action shows its signature headers without a value computed from a fake key.
+	res, err = h.svc.Preview(ctx, SaveInput{Trigger: "library.scan.completed", Action: automation.ActionWebhook, URL: "https://public.test/hook"})
+	if err != nil {
+		t.Fatalf("Preview webhook: %v", err)
+	}
+	for _, x := range res.Headers {
+		if strings.HasPrefix(x.Name, "X-Evey-") && x.Value != "(set when sent)" {
+			t.Errorf("header %s shows %q", x.Name, x.Value)
+		}
+	}
+	if !strings.Contains(res.Body, `"event"`) {
+		t.Errorf("webhook body %s", res.Body)
+	}
+
+	if _, err = h.svc.Preview(ctx, SaveInput{Trigger: "nope", Action: automation.ActionHTTP, Method: "GET", URL: "http://a.lan/"}); !errors.Is(err, ErrInvalidTrigger) {
+		t.Errorf("an unknown trigger: %v", err)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.dialed) != 0 {
+		t.Errorf("a preview connected to %v", h.dialed)
 	}
 }

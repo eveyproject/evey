@@ -410,61 +410,15 @@ func (s *Service) Save(ctx context.Context, in SaveInput) (*SaveResult, error) {
 			return nil, ErrTooManyAutomation
 		}
 	}
-	name, err := normalizeName(in.Name)
+	next, t, err := s.draft(in)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(Triggers, in.Trigger) {
-		return nil, ErrInvalidTrigger
-	}
-	filter, err := checkFilter(in.Filter)
-	if err != nil {
-		return nil, err
-	}
-	t, err := ParseTarget(in.URL)
-	if err != nil {
-		return nil, err
-	}
-	next := &automation.Automation{
-		ID: in.ID, Name: name, Enabled: in.Enabled, Trigger: in.Trigger, Filter: filter,
-		Scheme: t.Scheme, Host: t.Host, Port: t.Port, PathTemplate: t.Path,
-		CreatedBy: in.ActorID, CreatedAt: s.now().UTC(), UpdatedAt: s.now().UTC(),
-	}
+	next.CreatedBy, next.CreatedAt, next.UpdatedAt = in.ActorID, s.now().UTC(), s.now().UTC()
 	if prev != nil {
 		next.CreatedBy, next.CreatedAt = prev.CreatedBy, prev.CreatedAt
 	} else {
 		next.ID = id.New("aut-")
-	}
-
-	switch in.Action {
-	case automation.ActionWebhook:
-		next.Action = automation.ActionWebhook
-		next.Method = http.MethodPost
-		next.InjectMode, next.InjectTemplate = automation.InjectNone, plugin.LanInjectKeyPlaceholder
-	case automation.ActionHTTP:
-		next.Action = automation.ActionHTTP
-		m := strings.ToUpper(strings.TrimSpace(in.Method))
-		if !slices.Contains(methods, m) {
-			return nil, ErrInvalidMethod
-		}
-		next.Method = m
-		if len(in.BodyTemplate) > maxBodyTemplate || !utf8.ValidString(in.BodyTemplate) {
-			return nil, ErrInvalidBody
-		}
-		if terr := automation.CheckTemplate(in.BodyTemplate); terr != nil {
-			return nil, terr
-		}
-		next.BodyTemplate = in.BodyTemplate
-	default:
-		return nil, ErrInvalidAction
-	}
-	if next.Headers, err = s.checkHeaders(in.Headers, next.Action); err != nil {
-		return nil, err
-	}
-	if next.Action == automation.ActionHTTP {
-		if next.InjectMode, next.InjectName, next.InjectTemplate, err = s.checkInject(in.InjectMode, in.InjectName, in.InjectTemplate, next.Headers); err != nil {
-			return nil, err
-		}
 	}
 
 	place, err := s.place(ctx, t.Host)
@@ -528,6 +482,62 @@ func (s *Service) Save(ctx context.Context, in SaveInput) (*SaveResult, error) {
 		res.Action = ActionChange
 	}
 	return res, nil
+}
+
+// draft checks what the administrator typed, everything but where the address
+// leads, and returns the automation it describes, not stored and without a key.
+func (s *Service) draft(in SaveInput) (*automation.Automation, Target, error) {
+	name, err := normalizeName(in.Name)
+	if err != nil {
+		return nil, Target{}, err
+	}
+	if !slices.Contains(Triggers, in.Trigger) {
+		return nil, Target{}, ErrInvalidTrigger
+	}
+	filter, err := checkFilter(in.Filter)
+	if err != nil {
+		return nil, Target{}, err
+	}
+	t, err := ParseTarget(in.URL)
+	if err != nil {
+		return nil, Target{}, err
+	}
+	next := &automation.Automation{
+		ID: in.ID, Name: name, Enabled: in.Enabled, Trigger: in.Trigger, Filter: filter,
+		Scheme: t.Scheme, Host: t.Host, Port: t.Port, PathTemplate: t.Path,
+	}
+
+	switch in.Action {
+	case automation.ActionWebhook:
+		next.Action = automation.ActionWebhook
+		next.Method = http.MethodPost
+		next.InjectMode, next.InjectTemplate = automation.InjectNone, plugin.LanInjectKeyPlaceholder
+	case automation.ActionHTTP:
+		next.Action = automation.ActionHTTP
+		m := strings.ToUpper(strings.TrimSpace(in.Method))
+		if !slices.Contains(methods, m) {
+			return nil, Target{}, ErrInvalidMethod
+		}
+		next.Method = m
+		if len(in.BodyTemplate) > maxBodyTemplate || !utf8.ValidString(in.BodyTemplate) {
+			return nil, Target{}, ErrInvalidBody
+		}
+		if terr := automation.CheckTemplate(in.BodyTemplate); terr != nil {
+			return nil, Target{}, terr
+		}
+		next.BodyTemplate = in.BodyTemplate
+	default:
+		return nil, Target{}, ErrInvalidAction
+	}
+	if next.Headers, err = s.checkHeaders(in.Headers, next.Action); err != nil {
+		return nil, Target{}, err
+	}
+	if next.Action == automation.ActionHTTP {
+		if next.InjectMode, next.InjectName, next.InjectTemplate, err = s.checkInject(in.InjectMode, in.InjectName, in.InjectTemplate, next.Headers); err != nil {
+			return nil, Target{}, err
+		}
+	}
+	return next, t, nil
 }
 
 // SetEnabled switches an automation on or off.
