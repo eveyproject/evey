@@ -74,6 +74,7 @@ var neverWrittenByMessage = map[string]string{
 	"HistoryImportUserChoice.avatar":          "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
 	"HistoryImportUserChoice.parental":        "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
 	"HistoryImportUserChoice.library_access":  "never written BY DESIGN: an input nested in ApplyHistoryImportRequest, the admin page writes it and the server reads it",
+	"MissingRequestItem.tmdb_id":              "never written BY DESIGN: an input nested in PreviewMissingRequestsRequest and CreateApprovedRequestsRequest, the admin page writes it and the server reads it",
 }
 
 type protoField struct {

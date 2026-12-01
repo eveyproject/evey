@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { createLazyFileRoute, Link } from "@tanstack/react-router";
 import { ChevronLeft, Puzzle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -8,7 +9,10 @@ import { Spinner } from "@/components/ui/Spinner";
 import { PluginLanSources } from "@/features/admin/PluginLanSources";
 import { useCorePagePlugins } from "@/features/admin/pluginCorePage";
 import { PluginIframe } from "@/features/plugins/PluginIframe";
+import { useMergeConfirm } from "@/features/plugins/useMergeConfirm";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
+import { listTrashed, trashedPoster, usePurgeConfirm } from "@/features/plugins/usePurgeConfirm";
+import { useRequestConfirm } from "@/features/plugins/useRequestConfirm";
 import { restoreTrashed, useTrashConfirm } from "@/features/plugins/useTrashConfirm";
 
 export const Route = createLazyFileRoute("/_auth/admin/extensions/$pluginId")({
@@ -30,10 +34,23 @@ function PluginExtensionPage() {
   const { plugins: corePlugins, isLoading: coreLoading } = useCorePagePlugins();
   const core = corePlugins.find((p) => p.pluginId === pluginId);
   const name = entry?.name ?? core?.name ?? pluginId;
-  // evey.media.trash is answered only for a plugin granted media.trash, and
-  // always through Evey's own confirmation.
-  const trash = useTrashConfirm();
+  // evey.media.trash and evey.media.purge are answered only for a plugin
+  // granted media.trash, and always through Evey's own confirmation, which
+  // names the plugin of this page as Evey lists it. Keyed by the page's
+  // plugin: turning to another one cancels a confirmation left open.
+  const asking = useMemo(() => ({ id: pluginId, name }), [pluginId, name]);
+  const trash = useTrashConfirm(asking);
+  const purge = usePurgeConfirm(asking);
   const canTrash = !!entry?.hostPermissions?.includes("media.trash");
+  // evey.media.request likewise, for a plugin granted media.request.
+  const request = useRequestConfirm(asking);
+  const canRequest = !!entry?.hostPermissions?.includes("media.request");
+  // evey.media.mergeSeries likewise, for a plugin granted media.merge.
+  const merge = useMergeConfirm(asking);
+  const canMerge = !!entry?.hostPermissions?.includes("media.merge");
+  // evey.media.catalogPoster, for a plugin granted media.gaps: the page
+  // fetches the poster of a film the library does not hold.
+  const canGaps = !!entry?.hostPermissions?.includes("media.gaps");
 
   return (
     <div className="p-6">
@@ -78,14 +95,24 @@ function PluginExtensionPage() {
               <PluginIframe
                 pluginId={entry.pluginId}
                 slot="admin.nav"
+                fillViewport
                 src={entry.entryPath}
                 externalFetch={entry.externalFetch}
                 onTrashRequest={canTrash ? trash.request : undefined}
                 onRestoreRequest={canTrash ? restoreTrashed : undefined}
+                onTrashedRequest={canTrash ? listTrashed : undefined}
+                onTrashedPosterRequest={canTrash ? trashedPoster : undefined}
+                catalogPosters={canGaps}
+                onPurgeRequest={canTrash ? purge.request : undefined}
+                onMediaRequest={canRequest ? request.request : undefined}
+                onMergeRequest={canMerge ? merge.request : undefined}
               />
             </div>
           )}
           {trash.dialog}
+          {purge.dialog}
+          {request.dialog}
+          {merge.dialog}
         </>
       ) : coreLoading ? (
         <div className="flex justify-center py-6"><Spinner /></div>

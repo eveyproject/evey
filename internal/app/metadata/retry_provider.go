@@ -7,6 +7,7 @@ import (
 	"time"
 
 	domainmetadata "github.com/eveyproject/evey/internal/domain/metadata"
+	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
 // RetryProvider wraps a MetadataProvider and retries Search / GetByProviderID
@@ -93,6 +94,10 @@ func isRetryable(ctx context.Context, err error) bool {
 		return false
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	// The provider answered: the id does not exist. Asking again changes nothing.
+	if errors.Is(err, shared.ErrNotFound) {
 		return false
 	}
 	if ctx.Err() != nil {

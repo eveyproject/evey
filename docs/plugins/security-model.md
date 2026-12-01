@@ -75,10 +75,40 @@ install. Receiving webhooks (`webhook.receiver`) and providing metadata
 | `notification.sender` | Reserved for `SendNotification`, not served today. |
 | `public` | The interface may read a safe projection of media items (id, title, type, year, overview, poster), never paths or streams. See [`evey.media.*`](api-reference.md#eveymedia-permission-public). |
 | `media.files` | Adds each media item's file path and size to what `public` returns. The token carries it only when the viewer is an administrator; for anyone else it is dropped when the token is minted. A path names the server's folders, so the administrator sees it in the install consent. |
-| `media.gaps` | The interface may read what the libraries miss (aired episodes of held series, released films of started sagas), worked out by Evey from what it stored of TMDB. Never a call to TMDB by the plugin. The token carries it only when the viewer is an administrator. |
-| `media.trash` | On its `admin.nav` page, the interface may ask Evey to move media files to the library trash. Never a token scope: the host page shows Evey's own confirmation, from Evey's records, and only the administrator's yes there calls the admin endpoint, on the administrator's session. Files are moved to `.evey-trash`, never deleted. |
+| `media.gaps` | The interface may read what the libraries miss (aired episodes of held series, released films of started sagas), worked out by Evey from what it stored of TMDB. Never a call to TMDB by the plugin. The token carries it only when the viewer is an administrator. On its `admin.nav` page the interface may also ask the host page for the poster of a missing film: see the note on posters below. |
+| `media.trash` | On its `admin.nav` page, the interface may ask Evey to move media files to the library trash. Never a token scope: the host page shows Evey's own confirmation, from Evey's records, and only the administrator's yes there calls the admin endpoint, on the administrator's session. Files are moved to `.evey-trash`, and one call asks for 200 at most. On the same page it may list what the trash folders hold (paths, sizes, library names: an administrator's session only), put files back, and ask Evey to delete trashed files from the disk for good. Deleting is again only a request: Evey reads the trash itself, shows its own confirmation from that list (number of files, space freed, the files, the first 500 when there are more, with a count that always covers all of them, and that it cannot be undone) and deletes only what the administrator confirmed there, and only inside a library trash. The plugin never deletes a file, never chooses what the confirmation says, and cannot answer it. |
+| `media.request` | On its `admin.nav` page, the interface may ask Evey to request films the libraries miss. It only asks, and only there: never a token scope, and refused in every other slot. The plugin names films by their TMDB id and nothing else; the host page shows Evey's own confirmation, built from Evey's resolution of each id (title, year, poster, the films it will leave out and why), and only the administrator's yes there creates the requests, on the administrator's session, already approved in the administrator's name. The automations on approved requests then send them to the administrator's tools: the plugin never reaches those tools, never chooses what the confirmation says, and cannot answer it. Films only, 50 a call. See [`evey.media.request`](api-reference.md#eveymediarequestitems-permission-mediarequest-slot-adminnav-only). |
+| `media.merge` | On its `admin.nav` page, the interface may ask Evey to merge two entries of one series: the episode files of one move into the folder of the other, and the emptied entry leaves the library. It only asks, and only there: never a token scope, and refused in every other slot. The plugin names the two entries by their id and nothing else; the host page shows Evey's own confirmation, built from Evey's own preview (both entries with their title, year and folder, every file that will move and where, the episodes that stay and why), and only the administrator's yes there moves the files, on the administrator's session. Files move inside one library and none is deleted. The plugin never moves a file, never chooses what the confirmation says, and cannot answer it. See [`evey.media.mergeSeries`](api-reference.md#eveymediamergeseriespair-permission-mediamerge-slot-adminnav-only). |
 | `prefs` | The interface may read and write the current user's preferences in the plugin's own namespace. See [`evey.prefs.*`](api-reference.md#eveyprefs-permission-prefs). |
 | `hardware.gpu` | The process gets the host's DRM render node (the real `renderD1xx`, never a card node). A kernel-driver attack surface and a GPU-memory boundary shared with the transcoder: a hung GPU can stall transcoding. Without it, GPU nodes are excluded from the Landlock allowlist entirely; with it, the launcher adds an `IOCTL_DEV` rule scoped to that one file (Landlock ABI 5 or later; on older kernels, read and write access alone permits command submission). The Security Dashboard shows a critical warning once the plugin is installed. Grant it only to plugins you would run outside a sandbox. |
+
+**Confirmations a plugin asks for.** `media.trash`, `media.request` and
+`media.merge` end in a dialog Evey draws itself. The dialog names the plugin that asks, by the
+name Evey lists it under, never by a string the plugin sent, and only one is
+open at a time. Two guards keep a plugin from steering the answer. The
+confirm button stays disabled for about a second after the dialog opens, so
+a click the plugin timed for something else cannot land on it. After a no,
+the same plugin cannot open another confirmation for two seconds (the call is
+rejected), so it cannot ask again and again until the administrator gives in.
+Leaving the page, or turning it to another plugin, closes a pending dialog as
+a no; an action already confirmed runs to its end and the plugin gets its
+real result.
+
+**Posters the host fetches for a plugin.** A frame cannot load an image from
+another host, so two bridge calls have the host page fetch one and hand it
+over as a `data:` URL. `evey.media.trashedPoster` (permission `media.trash`)
+reads the poster Evey kept of a trashed file, from Evey's own server, on the
+administrator's session. `evey.media.catalogPoster` (permission `media.gaps`)
+is the only call that makes the administrator's browser reach another host,
+so it accepts one shape of URL and nothing else:
+`https://image.tmdb.org/t/p/<size>/<file>`, a single file name with an image
+extension. Evey never fetches the string the plugin sent: it builds the URL
+again from the file name, at a size it chose, sends no cookie and no
+referrer, follows no redirect, and takes only an image of bounded size. The
+file name is all a plugin chooses. It can make the host fetch a poster file
+of that one image host; it cannot make it call Evey's own API on the
+administrator's session, reach a machine of the local network, or reach any
+other site. What it gets back is the image, or that there is none.
 
 ## External fetch rules
 

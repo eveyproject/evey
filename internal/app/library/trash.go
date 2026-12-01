@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -25,6 +26,10 @@ const TrashDirName = ".evey-trash"
 
 // rename is os.Rename; tests swap it to stand in for two disks.
 var rename = os.Rename
+
+// link is os.Link, which gives a copied file its final name; tests swap it
+// to stand in for a disk that refuses.
+var link = os.Link
 
 // partialSuffix marks a copy still being written into the trash.
 const partialSuffix = ".evey-partial"
@@ -50,6 +55,7 @@ type TrashResult struct {
 // trashJob is a move to the trash that must copy across disks.
 type trashJob struct {
 	id, title, from, dest, destDir string
+	record                         *library.TrashRecord
 }
 
 // TrashMediaItem moves one media file, with the files beside it that share
@@ -68,6 +74,12 @@ type trashJob struct {
 // Until the file is whole in the trash the item stays in Evey untouched; a
 // move that fails (a read-only mount, a full disk) leaves both in place.
 func (s *CommandService) TrashMediaItem(ctx context.Context, id string) (TrashResult, error) {
+	return s.TrashMediaItemWith(ctx, id, TrashContext{})
+}
+
+// TrashMediaItemWith is TrashMediaItem with what the move is recorded with:
+// why, what was kept instead, and who asked.
+func (s *CommandService) TrashMediaItemWith(ctx context.Context, id string, tc TrashContext) (TrashResult, error) {
 	ctx, span := tracing.StartSpan(ctx, "app.library.TrashMediaItem")
 	defer span.End()
 	if dest, ok := s.trashPending.Load(id); ok {
@@ -95,10 +107,19 @@ func (s *CommandService) TrashMediaItem(ctx context.Context, id string) (TrashRe
 	}
 	// The item's removal must not depend on the caller staying.
 	ctx = context.WithoutCancel(ctx)
+	// Read while the item and its artwork still exist.
+	record := s.snapshotTrash(ctx, item, tc)
 	err = rename(from, dest)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Emptying the trash may have removed the folder made a moment ago.
+		if _, statErr := os.Lstat(from); statErr == nil && os.MkdirAll(destDir, 0o755) == nil {
+			err = rename(from, dest)
+		}
+	}
 	switch {
 	case err == nil:
 		moveCompanions(from, destDir)
+		s.recordTrash(ctx, record, dest)
 		if derr := s.finishTrash(ctx, id, from, dest); derr != nil {
 			return TrashResult{TrashedPath: dest}, fmt.Errorf("CommandService.TrashMediaItem: %w", derr)
 		}
@@ -107,7 +128,7 @@ func (s *CommandService) TrashMediaItem(ctx context.Context, id string) (TrashRe
 		if prev, loaded := s.trashPending.LoadOrStore(id, dest); loaded {
 			return TrashResult{TrashedPath: prev.(string), Pending: true}, nil
 		}
-		s.enqueueTrash(trashJob{id: id, title: item.Title, from: from, dest: dest, destDir: destDir})
+		s.enqueueTrash(trashJob{id: id, title: item.Title, from: from, dest: dest, destDir: destDir, record: record})
 		slog.InfoContext(ctx, "library: move to the trash queued, the file is copied to another disk",
 			slog.String("mediaItemID", id), slog.String("from", from), slog.String("to", dest))
 		return TrashResult{TrashedPath: dest, Pending: true}, nil
@@ -159,6 +180,7 @@ func (s *CommandService) runTrashJob(ctx context.Context, job trashJob) {
 	err := copyThenRemove(ctx, job.from, job.dest)
 	if err == nil {
 		moveCompanions(job.from, job.destDir)
+		s.recordTrash(ctx, job.record, job.dest)
 		err = s.finishTrash(ctx, job.id, job.from, job.dest)
 	} else {
 		slog.WarnContext(ctx, "library: move to the trash failed, the file stays",
@@ -197,7 +219,7 @@ func libraryRootOf(roots []string, path string) string {
 // name is taken (the same title trashed twice), never an overwrite.
 func trashDestination(root, path string) (string, string, error) {
 	rel, err := filepath.Rel(root, path)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+	if err != nil || outside(rel) {
 		return "", "", ErrTrashOutsideLibrary
 	}
 	destDir := filepath.Join(root, TrashDirName, filepath.Dir(rel))
@@ -228,21 +250,62 @@ func moveToTrash(root, path string) (string, error) {
 // ("Film.2021.mkv") shares the prefix and must stay. Best-effort: the video
 // is what frees the space.
 func moveCompanions(path, destDir string) {
-	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	entries, err := os.ReadDir(filepath.Dir(path))
 	if err != nil {
 		return
 	}
+	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasPrefix(name, base+".") || !companionExt[strings.ToLower(filepath.Ext(name))] {
-			continue
+		if !e.IsDir() {
+			names = append(names, e.Name())
 		}
+	}
+	for _, name := range companionsOf(names, filepath.Base(path)) {
 		from := filepath.Join(filepath.Dir(path), name)
 		if mvErr := moveFile(from, freeName(filepath.Join(destDir, name))); mvErr != nil {
 			slog.Warn("library: companion file left in place", slog.String("file", from), slog.Any("err", mvErr))
 		}
 	}
+}
+
+// companionsOf picks, among a folder's file names, the subtitles and .nfo
+// that go with video. A companion goes with the longest video name it
+// starts with: "Dune.Part.Two.srt" beside "Dune.mkv" and "Dune.Part.Two.mkv"
+// belongs to the second. video itself need not be in names (it may have left
+// the folder already).
+func companionsOf(names []string, video string) []string {
+	base := strings.TrimSuffix(video, filepath.Ext(video)) + "."
+	var out []string
+	for _, n := range names {
+		if !isCompanion(n) || !strings.HasPrefix(n, base) {
+			continue
+		}
+		closer := false
+		for _, other := range names {
+			if other == video || isCompanion(other) {
+				continue
+			}
+			ob := strings.TrimSuffix(other, filepath.Ext(other)) + "."
+			if len(ob) > len(base) && strings.HasPrefix(n, ob) {
+				closer = true
+				break
+			}
+		}
+		if !closer {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func isCompanion(name string) bool {
+	return companionExt[strings.ToLower(filepath.Ext(name))]
+}
+
+// outside reports a relative path that is not strictly below its base. A
+// file may be named "..And Then.mkv": only a ".." element climbs out.
+func outside(rel string) bool {
+	return rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // companionExt lists what may follow a video into the trash.
@@ -265,18 +328,94 @@ func moveFile(from, to string) error {
 	return copyThenRemove(context.Background(), from, to)
 }
 
+// folder is where a move reads or writes: the host's file system for the
+// trash, whose paths the caller resolved, or a library root opened with
+// os.OpenRoot for a series merge, where no link may lead out of the library.
+type folder interface {
+	OpenFile(name string, flag int, perm os.FileMode) (*os.File, error)
+	Rename(oldname, newname string) error
+	Remove(name string) error
+	MkdirAll(name string, perm os.FileMode) error
+	Chtimes(name string, atime, mtime time.Time) error
+	Link(oldname, newname string) error
+	Lstat(name string) (os.FileInfo, error)
+}
+
+// ErrMergeTaken is a destination that holds a file: a move never replaces one.
+var ErrMergeTaken = errors.New("a file already exists at the destination")
+
+// placeNoReplace gives a file its final name without ever replacing one:
+// a hard link, which the disk refuses when the name is taken, then the old
+// name is removed. rename(2) would replace silently, and its no-replace
+// form is refused by the 9p and NTFS mounts media often sit on, where a
+// link works. A disk without hard links (exFAT, some network shares) gets a
+// check then a rename: there a file landing between the two is replaced.
+// EXDEV comes back as it is, for the caller to copy.
+func placeNoReplace(f folder, from, to string) error {
+	err := f.Link(from, to)
+	switch {
+	case err == nil:
+		if rmErr := f.Remove(from); rmErr != nil {
+			// Two names for one file would be read as two files: take the
+			// new one back and leave the move undone.
+			if undoErr := f.Remove(to); undoErr != nil {
+				slog.Warn("library: file left under two names", slog.String("from", from), slog.String("to", to), slog.Any("err", undoErr))
+			}
+			return rmErr
+		}
+		return nil
+	case errors.Is(err, fs.ErrExist):
+		return ErrMergeTaken
+	case errors.Is(err, syscall.EXDEV), errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	if _, lErr := f.Lstat(to); lErr == nil {
+		return ErrMergeTaken
+	} else if !errors.Is(lErr, fs.ErrNotExist) {
+		return lErr
+	}
+	return f.Rename(from, to)
+}
+
+// hostFS is the folder of plain paths.
+type hostFS struct{}
+
+func (hostFS) OpenFile(name string, flag int, perm os.FileMode) (*os.File, error) {
+	return os.OpenFile(name, flag, perm) //nolint:gosec // G304 FP: a library media file its caller already resolved under its library root
+}
+func (hostFS) Rename(oldname, newname string) error         { return rename(oldname, newname) }
+func (hostFS) Remove(name string) error                     { return os.Remove(name) } //nolint:gosec // G703 FP: same
+func (hostFS) MkdirAll(name string, perm os.FileMode) error { return os.MkdirAll(name, perm) }
+func (hostFS) Chtimes(name string, atime, mtime time.Time) error {
+	return os.Chtimes(name, atime, mtime)
+}
+func (hostFS) Link(oldname, newname string) error     { return link(oldname, newname) }
+func (hostFS) Lstat(name string) (os.FileInfo, error) { return os.Lstat(name) }
+
 // copyThenRemove is the cross-disk half of moveFile. ctx stops it between
 // chunks (a server shutting down): the original stays, the partial goes.
-func copyThenRemove(ctx context.Context, from, to string) (err error) {
+func copyThenRemove(ctx context.Context, from, to string) error {
+	// Only Evey writes in the trash: a partial there is a copy of its own
+	// that a shutdown cut short.
+	return copyAcross(ctx, hostFS{}, from, hostFS{}, to, true)
+}
+
+// copyAcross moves a file by copy: written under a partial name next to its
+// destination, flushed, its size checked, renamed into place, and only then
+// the original removed. from is a name in src, to a name in dst. The file
+// never replaces another. ownPartial says a partial copy already there is
+// the caller's own and may be cleared; otherwise it is someone's file and
+// the place is taken.
+func copyAcross(ctx context.Context, src folder, from string, dst folder, to string, ownPartial bool) (err error) {
 	// O_NOFOLLOW and a regular file only: a copy, unlike a rename, reads what
 	// a link points at, and a link planted in a library could otherwise bring
 	// a server secret into it.
-	src, err := os.OpenFile(from, os.O_RDONLY|syscall.O_NOFOLLOW, 0) //nolint:gosec // G304 FP: a library media file the trash already resolved under its library root
+	in, err := src.OpenFile(from, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return err
 	}
-	defer src.Close()
-	info, err := src.Stat()
+	defer in.Close()
+	info, err := in.Stat()
 	if err != nil {
 		return err
 	}
@@ -284,44 +423,52 @@ func copyThenRemove(ctx context.Context, from, to string) (err error) {
 		return fmt.Errorf("copy across disks: %s is not a regular file", from)
 	}
 	partial := to + partialSuffix
-	// A partial left by a copy a shutdown cut short is ours (only Evey writes
-	// in the trash); it would block this copy for good.
-	// os.Remove never follows a link.
-	if rmErr := os.Remove(partial); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) { //nolint:gosec // G703 FP: a .evey-partial file inside the trash folder, written by Evey alone
-		return fmt.Errorf("clear a partial copy left behind: %w", rmErr)
+	// A partial left by a copy a shutdown cut short would block this copy
+	// for good. Remove never follows a link.
+	if ownPartial {
+		if rmErr := dst.Remove(partial); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return fmt.Errorf("clear a partial copy left behind: %w", rmErr)
+		}
 	}
-	dst, err := os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm()) //nolint:gosec // G304 FP: next to a destination under the library root
+	// Emptying the trash may have removed the folder since it was made.
+	if mkErr := dst.MkdirAll(filepath.Dir(to), 0o755); mkErr != nil {
+		return fmt.Errorf("create the destination folder: %w", mkErr)
+	}
+	out, err := dst.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	if errors.Is(err, fs.ErrExist) {
+		return ErrMergeTaken
+	}
 	if err != nil {
 		return err
 	}
 	defer func() {
 		if err != nil {
-			_ = dst.Close()
-			if rmErr := os.Remove(partial); rmErr != nil { //nolint:gosec // G703 FP: the partial copy this function created next to a destination under the library root
+			_ = out.Close()
+			if rmErr := dst.Remove(partial); rmErr != nil {
 				slog.Warn("library: partial copy left behind", slog.String("file", partial), slog.Any("err", rmErr))
 			}
 		}
 	}()
-	n, err := io.CopyBuffer(dst, ctxReader{ctx: ctx, r: src}, make([]byte, 4<<20))
+	n, err := io.CopyBuffer(out, ctxReader{ctx: ctx, r: in}, make([]byte, 4<<20))
 	if err != nil {
 		return fmt.Errorf("copy across disks: %w", err)
 	}
 	if n != info.Size() {
 		return fmt.Errorf("copy across disks: wrote %d of %d bytes", n, info.Size())
 	}
-	if err = dst.Sync(); err != nil {
+	if err = out.Sync(); err != nil {
 		return fmt.Errorf("copy across disks: %w", err)
 	}
-	if err = dst.Close(); err != nil {
+	if err = out.Close(); err != nil {
 		return fmt.Errorf("copy across disks: %w", err)
 	}
-	if tErr := os.Chtimes(partial, info.ModTime(), info.ModTime()); tErr != nil {
+	if tErr := dst.Chtimes(partial, info.ModTime(), info.ModTime()); tErr != nil {
 		slog.Debug("library: copy keeps its own date", slog.String("file", partial), slog.Any("err", tErr))
 	}
-	if err = rename(partial, to); err != nil {
+	if err = placeNoReplace(dst, partial, to); err != nil {
 		return err
 	}
-	if rmErr := os.Remove(from); rmErr != nil { //nolint:gosec // G703 FP: the media file the trash resolved under its library root, removed only once its copy is whole
+	if rmErr := src.Remove(from); rmErr != nil {
 		// The copy is whole and in place; the original could not go. Leave
 		// both rather than lose either, and say so.
 		slog.Warn("library: moved by copy, the original could not be removed", slog.String("file", from), slog.Any("err", rmErr))
@@ -376,27 +523,43 @@ func (s *CommandService) RestoreTrashedFile(ctx context.Context, trashedPath str
 	if err != nil {
 		return "", "", fmt.Errorf("CommandService.RestoreTrashedFile: %w", err)
 	}
+	dest, libID, err := restoreFile(ctx, libs, trashedPath)
+	if err != nil {
+		return "", "", err
+	}
+	s.forgetTrash(context.WithoutCancel(ctx), trashedPath)
+	s.scanAfterRestore(ctx, libID)
+	return dest, libID, nil
+}
+
+// restoreFile moves one trashed file, and its subtitles and .nfo, back to
+// where it was. The scan that brings the title back is the caller's.
+func restoreFile(ctx context.Context, libs []*library.Library, trashedPath string) (string, string, error) {
 	dest, libID, err := restoreTarget(libs, trashedPath)
 	if err != nil {
 		return "", "", err
 	}
-	clean := trashedPath
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", "", fmt.Errorf("CommandService.RestoreTrashedFile: %w", err)
 	}
-	if err := moveFile(clean, dest); err != nil {
+	if err := moveFile(trashedPath, dest); err != nil {
 		return "", "", fmt.Errorf("CommandService.RestoreTrashedFile: %w", err)
 	}
-	moveCompanions(clean, filepath.Dir(dest))
+	moveCompanions(trashedPath, filepath.Dir(dest))
 	slog.InfoContext(ctx, "library: media file restored from the trash",
-		slog.String("from", clean), slog.String("to", dest), slog.String("libraryID", libID))
+		slog.String("from", trashedPath), slog.String("to", dest), slog.String("libraryID", libID))
+	return dest, libID, nil
+}
+
+// scanAfterRestore scans a library in the background, so what was restored
+// to it comes back.
+func (s *CommandService) scanAfterRestore(ctx context.Context, libID string) {
 	scanCtx := context.WithoutCancel(ctx)
 	go func() {
 		if _, err := s.ScanLibraryReport(scanCtx, libID); err != nil {
 			slog.WarnContext(scanCtx, "library: scan after a restore failed", slog.String("libraryID", libID), slog.Any("err", err))
 		}
 	}()
-	return dest, libID, nil
 }
 
 // restoreTarget says where a trashed file goes back to and which library it
@@ -417,7 +580,7 @@ func restoreTarget(libs []*library.Library, trashedPath string) (string, string,
 		return "", "", ErrRestoreNotInTrash
 	}
 	rel, err := filepath.Rel(filepath.Join(root, TrashDirName), clean)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+	if err != nil || outside(rel) {
 		return "", "", ErrRestoreNotInTrash
 	}
 	dest := filepath.Join(root, rel)

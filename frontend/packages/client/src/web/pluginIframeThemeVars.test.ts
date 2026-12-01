@@ -30,3 +30,11 @@ describe("collectThemeVars", () => {
     expect(css).toContain("--bg: #0a0a0a;");
   });
 });
+
+describe("fillViewportHeight", () => {
+  it("takes what is left of the window under the frame, and never collapses", async () => {
+    const { fillViewportHeight, FILL_MIN_HEIGHT } = await import("./PluginIframe");
+    expect(fillViewportHeight(1000, 200)).toBe(784);
+    expect(fillViewportHeight(500, 400)).toBe(FILL_MIN_HEIGHT);
+  });
+});

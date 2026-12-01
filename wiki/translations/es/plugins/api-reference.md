@@ -1,5 +1,5 @@
 ---
-source_sha: 93db4f6bc1fc188522f6abf4c4f92e4481c12a9f3bd411a192e924f9e132e28d
+source_sha: 4186b3771a294928c5dbc2a9b45e97d18ca021e7ed8caf829832e0ac6a4c0044
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -472,6 +472,9 @@ anfitriona conoce la superficie en la que ha colocado tu widget y recomienda la 
 que tiene ahí un widget del inicio, así que todos los widgets salen del mismo
 tamaño. Cambia el tamaño solo si tienes un motivo concreto.
 
+Una página `admin.nav` ignora `evey.resize`: su marco llena la ventana desde
+su borde superior y desplaza su propio contenido.
+
 ### `evey.prefs.*` (permiso `prefs`) { #eveyprefs-permission-prefs }
 
 Las preferencias del usuario actual en el espacio de nombres propio del
@@ -520,6 +523,14 @@ de la pista de audio por defecto. Para cualquier otra persona el token se emite 
 permiso y esos campos quedan vacíos: un módulo que ve todo el mundo no
 debe contar con ellos, su sitio es el slot `admin.nav`.
 
+Bajo la misma regla una serie, que no tiene archivo propio, lleva `series`:
+`folder`, la carpeta más profunda que contiene todos los archivos de sus
+episodios, `seasons` y `episodes`, que solo cuentan los que tienen archivo, y
+`size`, los bytes de todos esos archivos (una cadena). Falta en una serie sin
+ningún archivo de episodio. Así se distinguen dos entradas de la misma serie
+guardadas en dos carpetas.
+
+
 `poster` devuelve una URL `data:` porque la política del marco prohíbe cargar
 una imagen directamente desde el servidor; úsala como fuente de un `<img>` o
 como textura.
@@ -537,7 +548,7 @@ const { series, sagas } = await evey.media.gaps();
 // series: [{ seriesId, title, year, tmdbId, imdbId, fromCatalog, seasons: [{ season,
 //   whole, episodes: [{ episode, title, airDate }] }] }]
 // sagas: [{ collectionId, name, tmdbId, owned,
-//   missing: [{ title, releaseDate, posterUrl, tmdbId }] }]
+//   missing: [{ title, releaseDate, posterUrl, tmdbId, requestStatus }] }]
 ```
 
 Solo cuenta lo que ya ha salido: un episodio o una película sin fecha, o con
@@ -551,6 +562,37 @@ sin lista de episodios). Solo en la sesión de un administrador, como
 `tmdbId` (una serie, una saga, cada película que falta) e `imdbId` (una serie)
 son los ids públicos de catálogo, `0` o vacío si se desconocen, para que un
 hallazgo pueda enlazar a su página de TMDB o IMDb.
+
+`requestStatus`, en cada película que falta, dice si una solicitud de medios
+abierta la pide: `none`, `pending` (a la espera de la respuesta del
+administrador, o aplazada) o `approved`. Solo se da el estado, nunca quién la
+pidió.
+
+### `evey.media.catalogPoster(url)` (permiso `media.gaps`, solo en el slot `admin.nav`) { #eveymediacatalogposterurl-permission-mediagaps-slot-adminnav-only }
+
+El póster de una película que no está en la biblioteca, como URL `data:`.
+Una película que falta de `evey.media.gaps()` lleva un `posterUrl` en el
+host de imágenes del catálogo, que la política del marco no le deja cargar;
+la página anfitriona lo descarga en su lugar.
+
+```js
+const src = await evey.media.catalogPoster(film.posterUrl);
+```
+
+Solo se acepta una forma de URL:
+`https://image.tmdb.org/t/p/<size>/<file>`, donde el tamaño es `original` o
+`w` seguido de dígitos, y el archivo es un único nombre de letras, dígitos,
+`_` y `-` terminado en `.jpg`, `.jpeg`, `.png` o `.webp`. Ningún otro host,
+ningún puerto, ninguna credencial, ninguna consulta, ningún fragmento, ninguna
+ruta más larga. Evey no descarga la cadena recibida: reconstruye la URL a
+partir del nombre de archivo, siempre al tamaño de 342 px, y la pide sin
+cookie ni referente, sin seguir redirecciones. La respuesta debe ser una
+imagen de 2 MB como máximo.
+
+La promesa se rechaza con `no poster` cuando el host de imágenes no tiene
+ninguno, con un error de uso para cualquier otra URL, y con
+`method not permitted` en cualquier lugar que no sea una página `admin.nav`
+de un plugin al que se concedió `media.gaps`, en el navegador.
 
 ### `evey.media.trash(ids)` (permiso `media.trash`, solo en el slot `admin.nav`) { #eveymediatrashids }
 
@@ -578,6 +620,23 @@ se copia en segundo plano a una papelera en otro disco: el elemento sigue en
 `evey.media.list` hasta que la copia está completa, y los administradores
 reciben una notificación en cualquier caso.
 
+Un segundo argumento dice por qué, para la lista de la papelera:
+
+```js
+await evey.media.trash([id1, id2], {
+  reason: "duplicate",       // "duplicate" | "duplicate_episode" | "manual"
+  kept: { [id1]: keptId },   // id1 goes, keptId is the copy that stays
+});
+```
+
+`reason` y `kept` se registran con cada archivo enviado a la papelera y
+vuelven en `evey.media.trashed()` como `reason` y `keptPath`. No cambian nada
+de lo que muestra la confirmación, que sigue siendo el registro propio de
+Evey. `reason` es uno de los tres valores; cada clave de `kept` es un id de
+la llamada, y su valor el id de otro medio, la copia que se conservó.
+Cualquier otra cosa se rechaza antes de la confirmación. `trash(ids)` solo
+funciona como antes.
+
 `evey.media.restore(paths)` lo deshace, con la misma regla: a partir de los
 valores `trashedPath`, Evey devuelve cada archivo y sus subtítulos a su sitio
 y escanea la biblioteca, así que el título vuelve, como una entrada nueva
@@ -585,6 +644,223 @@ reconocida otra vez por su nombre (el estado de reproducción de la entrada
 anterior no se recupera). Devuelve `{ restored: [{ trashedPath, restoredPath
 }], failed: [...] }`; Evey rechaza cualquier ruta fuera de una papelera de
 biblioteca, y un sitio ocupado de nuevo. Sin confirmación: no destruye nada.
+
+Una llamada acepta de 1 a 200 ids para `trash` y de 1 a 200 rutas para
+`restore`; una lista más larga se rechaza entera, así que un plugin la envía
+en varias llamadas. Solo hay una confirmación abierta a la vez: una llamada
+hecha mientras hay una abierta se rechaza.
+
+Una lista cuesta dos peticiones sea cual sea su longitud: Evey lee todos los
+elementos en una llamada (`POST /api/v1/admin/media/trash/preview`) y, con un
+sí, los mueve en otra (`POST /api/v1/admin/media/trash`), un archivo tras
+otro en el servidor. Una restauración también es una llamada
+(`POST /api/v1/admin/media/trash/restore-batch`), seguida de un análisis por
+biblioteca que recuperó un archivo. Un elemento que no puede ir a la papelera
+(ya no está en la biblioteca, es una carpeta, su archivo está fuera de las
+carpetas de su biblioteca) se muestra atenuado con el motivo y vuelve en
+`failed`; si ninguno puede ir, la promesa se rechaza sin confirmación.
+
+Cada confirmación nombra al plugin que pide, tal como Evey lo lista. Su botón
+de confirmación se activa cerca de un segundo después de abrirse, y tras un
+`cancelled` el mismo plugin no puede abrir una confirmación durante dos
+segundos: una llamada hecha entonces se rechaza con
+`a confirmation was just refused`. Si el administrador sale de la página
+mientras se ejecuta una acción confirmada, la acción termina y la promesa se
+resuelve igualmente con su resultado real.
+
+### `evey.media.trashed()` (permiso `media.trash`, solo en el slot `admin.nav`) { #eveymediatrashed-permission-mediatrash-slot-adminnav-only }
+
+Lista lo que contienen ahora las carpetas papelera de todas las bibliotecas,
+los más grandes primero. Una lectura, sin confirmación, con la misma regla
+que `evey.media.trash`.
+
+```js
+const { items, totalSize } = await evey.media.trashed();
+// items: [{ trashedPath, originalPath, libraryId, libraryName,
+//           size, companions, companionsSize, trashedAt,
+//           title, year, itemType, seriesTitle, season, episode,
+//           reason, keptPath, trashedBy, pluginId, hasPoster,
+//           tmdbId, imdbId }]
+```
+
+`trashedPath` es lo que aceptan `restore` y `purge`, `originalPath` el lugar
+donde estaba el archivo. `size` es el archivo solo, en bytes; `companions`
+cuenta los subtítulos y el `.nfo` que lo acompañan y `companionsSize` sus
+bytes; `totalSize` suma todo lo listado. `trashedAt` es el momento en que el
+archivo entró en la papelera (RFC 3339), hasta donde el disco lo dice. Un
+archivo que todavía se está copiando a una carpeta papelera en otro disco no
+aparece hasta que la copia está completa.
+
+Cada elemento lleva además lo que Evey registró cuando el archivo se envió a
+la papelera: `title` y `year`; `itemType`, `movie` o `episode`; para un
+episodio `seriesTitle`, `season` y `episode`; `reason`, tal como lo dio la
+llamada; `keptPath`, dónde está la copia que se conservó en su lugar;
+`trashedBy`, quién lo envió a la papelera, y `pluginId`, el plugin que lo
+pidió; `tmdbId` e `imdbId`; y `hasPoster`, si `evey.media.trashedPoster`
+tiene una imagen para él. Un campo que Evey no registró está vacío o vale
+`0`: un archivo dejado a mano en la carpeta no tiene ninguno.
+
+### `evey.media.trashedPoster(trashedPath)` (permiso `media.trash`, solo en el slot `admin.nav`) { #eveymediatrashedpostertrashedpath-permission-mediatrash-slot-adminnav-only }
+
+El póster de un archivo de la papelera, como URL `data:`, para un elemento
+cuyo `hasPoster` es verdadero: el elemento salió de la biblioteca, así que
+`evey.media.poster` ya no lo conoce.
+
+```js
+const src = await evey.media.trashedPoster(item.trashedPath);
+```
+
+Una lectura, sin confirmación, con la misma regla que `evey.media.trash`. La
+promesa se rechaza con `no poster` cuando Evey no conservó ninguno.
+
+### `evey.media.purge(paths)` (permiso `media.trash`, solo en el slot `admin.nav`) { #eveymediapurgepaths-permission-mediatrash-slot-adminnav-only }
+
+Pide a Evey que borre definitivamente del disco archivos de la papelera: de
+1 a 500 valores `trashedPath`, o `{ all: true }` para todo lo que contiene
+la papelera.
+
+```js
+const res = await evey.media.purge([trashedPath1, trashedPath2]);
+const all = await evey.media.purge({ all: true });
+// { purged: [trashedPath], freedBytes, failed: [{ trashedPath, message }] }
+```
+
+El plugin solo pide. Evey vuelve a leer la papelera en ese momento y muestra
+su propia confirmación a partir de esa lista, nunca de lo que envió el
+plugin: cuántos archivos, el espacio liberado, la ruta original, el tamaño y
+la biblioteca de cada archivo, y que el borrado no se puede deshacer. Una
+ruta que Evey ya no encuentra en la papelera se descarta antes de preguntar;
+si no queda ninguna, o si la papelera está vacía, la promesa se rechaza sin
+confirmación. Si el administrador dice que sí, Evey borra exactamente los
+archivos que contó, cada uno con sus subtítulos y su `.nfo`: un archivo
+enviado a la papelera mientras la confirmación estaba abierta se queda. La
+promesa se rechaza con `cancelled` si dice que no, y con
+`method not permitted` con la misma regla que `evey.media.trash`. Un archivo
+que no se pudo borrar vuelve en `failed`.
+
+La confirmación lista los archivos, los 500 primeros cuando hay más, y
+siempre los cuenta todos: su título, su total y su botón dan el número
+completo, y un sí borra cada archivo contado, listado o no.
+
+### `evey.media.mergeSeries(pair)` (permiso `media.merge`, solo en el slot `admin.nav`) { #eveymediamergeseriespair-permission-mediamerge-slot-adminnav-only }
+
+Pide a Evey que fusione dos entradas de una misma serie que están en la
+misma biblioteca. `pair` es `{ from, into }`: los archivos de episodios de
+`from` se mueven a la carpeta de `into`, y `from` sale de la biblioteca en
+cuanto queda vacía. Ambos son ids de serie, tal como los da
+`evey.media.list()`.
+
+```js
+const res = await evey.media.mergeSeries({ from: duplicateId, into: keptId });
+// { moved:   [{ episodeId, season, episode, fromPath, toPath }],
+//   skipped: [{ episodeId, season, episode, fromPath, state }],
+//   failed:  [{ episodeId, fromPath, message }],
+//   sourceRemoved, rescan? }
+```
+
+El plugin solo pide, y no nombra nada más que los dos ids. Evey calcula la
+fusión por sí mismo y muestra su propia confirmación a partir de ese cálculo,
+nunca de lo que envió el plugin: la entrada que se vacía y la que recibe,
+cada una con su título, su año y su carpeta; cada archivo que se moverá, con
+su destino, su tamaño y el número de subtítulos y `.nfo` que lo acompañan;
+los episodios que se quedarán donde están, cada uno con el motivo; y que los
+archivos se mueven en el disco y la entrada vaciada sale de la biblioteca. Si
+el administrador dice que sí, Evey mueve los archivos y cada episodio movido
+pasa a `into` con su historial de reproducción. No se elimina ningún archivo.
+
+`moved` lista los episodios cuyo archivo se movió. `skipped` lista los que
+se quedaron en la carpeta de `from`, con el `state` que retuvo a cada uno:
+`conflict_episode` (`into` ya tiene esa temporada y ese episodio),
+`conflict_path` (hay un archivo en el destino), `no_file` (el episodio no
+tiene archivo) u `outside_library` (su archivo está fuera de las carpetas de
+la biblioteca). `failed` lista los archivos que Evey no pudo mover.
+`sourceRemoved` es verdadero cuando `from` ya no contenía nada y salió de la
+biblioteca; la entrada se queda cuando un episodio se dejó fuera o falló.
+
+Otros dos estados pueden retener un episodio: `unreadable_name` (Evey no
+puede reescribir el nombre del archivo para que corresponda a `into`) y
+`missing_file` (el catálogo de Evey lista un archivo que ya no está en el
+disco). Cuando un episodio tiene `missing_file`, la confirmación dice que el
+catálogo ya no está al día para esos archivos y ofrece al administrador un
+análisis de la biblioteca junto a sus otros botones. Si el administrador
+inicia el análisis, no se fusiona nada y la promesa se resuelve con
+`rescan: true`, nada en `moved` y los episodios que se habrían quedado en
+`skipped`: vuelva a pedirlo cuando el análisis haya terminado. `rescan` no
+aparece en ninguna otra respuesta. Cuando todos los episodios se quedan
+porque `into` ya los tiene, la confirmación indica al administrador que envíe
+a la papelera la copia que no quiere, desde la página que hizo la petición.
+
+Algunos pares no se pueden fusionar en absoluto. La confirmación entonces
+solo dice por qué, no ofrece nada que confirmar, y cuando el administrador la
+cierra la promesa se rechaza con `media.mergeSeries refused: <state>`, donde
+el estado es `not_found` (una entrada ya no está en la biblioteca),
+`not_series`, `same_entry`, `different_library`, `different_series` o
+`no_folder` (Evey no encontró ninguna carpeta de serie en el disco). Cuando
+el par se puede fusionar pero todos los episodios se quedarían, la
+confirmación lista los motivos, y cerrarla resuelve la promesa con todo en
+`skipped` y nada movido.
+
+La promesa se rechaza con `cancelled` si dice que no, y con
+`method not permitted` en cualquier lugar que no sea una página `admin.nav`
+de un plugin al que se concedió `media.merge`, en el navegador. `from` e
+`into` deben ser dos ids distintos y no vacíos; si no, la llamada se rechaza
+antes de preguntar nada. Cuando Evey no logra calcular la fusión, la promesa
+se rechaza con el mensaje del servidor; cuando la fusión misma falla por
+completo, la confirmación se lo dice al administrador y la promesa se rechaza
+después con el mismo mensaje. Comparte la única confirmación de
+`evey.media.trash`: una llamada hecha mientras hay una abierta se rechaza.
+
+### `evey.media.request(items)` (permiso `media.request`, solo en el slot `admin.nav`) { #eveymediarequestitems-permission-mediarequest-slot-adminnav-only }
+
+Pide a Evey que solicite películas que faltan en las bibliotecas, para que
+las [automatizaciones](../administration/automations.md) del administrador
+las envíen a la herramienta que consigue películas. Solo películas, cada una
+nombrada por su id de TMDB tal como lo da `evey.media.gaps()`:
+
+```js
+const res = await evey.media.request([
+  { type: "movie", tmdbId: 603 },
+  { type: "movie", tmdbId: 604 },
+]);
+// { requested: [{ type, tmdbId, requestId }],
+//   skipped:   [{ type, tmdbId, reason }],
+//   failed:    [{ type, tmdbId, message }],
+//   automations }
+```
+
+El plugin solo pide. Evey resuelve cada id por sí mismo (título, año, póster,
+a partir de lo que guardó de la saga, y si no de TMDB) y muestra su propia
+confirmación a partir de eso, nunca de lo que envió el plugin: las películas
+que va a solicitar y, atenuadas, las que dejará fuera con el motivo. Con un
+sí, Evey crea una solicitud de medios por película, ya aprobada, en nombre
+del administrador, y cada automatización de `media.request.approved` que
+coincide con películas la recibe. Evey no descarga nada por sí mismo.
+
+`skipped` lista las películas dejadas fuera y por qué: `already_requested`
+(existe una solicitud abierta, la haya hecho quien la haya hecho),
+`in_library` (las bibliotecas ya tienen la película) o `unknown` (Evey no
+pudo resolver el id). `failed` lista las películas cuya solicitud no se pudo
+guardar. `automations` es el número de automatizaciones activas que reciben
+una solicitud de película aprobada: con `0`, la confirmación avisa de que las
+solicitudes se aprobarán pero nada las reenviará, y el administrador puede
+decir que sí igualmente.
+
+Una llamada admite de 1 a 50 elementos; una lista más larga se rechaza
+entera, y una película nombrada dos veces cuenta una vez. Una serie
+(`type: "tv"`) se rechaza con `series are not supported yet`: una solicitud
+no nombra temporadas. La promesa se rechaza con `cancelled` si dice que no, y
+con `method not permitted` en cualquier lugar que no sea una página
+`admin.nav` de un plugin con `media.request`, en el navegador. Cuando ninguna
+película de la llamada se puede solicitar, la confirmación solo lista los
+motivos, y cerrarla resuelve la promesa con todo en `skipped`. Comparte la
+única confirmación de `evey.media.trash`: una llamada hecha mientras hay una
+abierta se rechaza.
+
+Una película lleva `lookup_failed`, en la confirmación y en `skipped`, cuando
+Evey no la tiene en su catálogo guardado y TMDB no respondió: a diferencia de
+`unknown`, volver a pedirla más tarde puede funcionar. En `requested`,
+`requestId` puede ser el id de una solicitud anterior del administrador que
+Evey reabrió, para una película que llegó y luego salió de la biblioteca.
 
 ### `evey.assets.read(path)` { #eveyassetsreadpath }
 

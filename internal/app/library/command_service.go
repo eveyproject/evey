@@ -68,6 +68,14 @@ type CommandService struct {
 	trashCtx     context.Context
 	trashHold    chan struct{}
 
+	// The records of trashed files; see WithTrashRecords. nil: none is kept.
+	trashRecords   library.TrashRecordRepository
+	trashPosters   PosterFinder
+	trashPosterDir string
+
+	// itemChanged drops an item from the read cache; see WithItemInvalidator.
+	itemChanged func(shared.MediaItemID)
+
 	libraries  library.LibraryCommandRepo
 	mediaItems library.MediaItemCommandRepo
 	events     shared.EventBus

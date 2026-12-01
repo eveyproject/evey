@@ -22,6 +22,16 @@ type Repository interface {
 	// HasOpenRequest reports whether the profile already has a non-rejected
 	// request for the same (mediaType, providerID) - used to reject duplicates.
 	HasOpenRequest(ctx context.Context, profileID string, mediaType MediaType, providerID string) (bool, error)
+	// OpenByProviderIDs maps each of the provider ids that has an open
+	// request (OpenStatuses), whoever asked, to its status. When several
+	// profiles asked for the same title, approved wins over the others.
+	OpenByProviderIDs(ctx context.Context, mediaType MediaType, provider string, providerIDs []string) (map[string]Status, error)
+	// CreateOrReopenApproved stores the approved request r and returns what
+	// was stored, one caller at a time for a title: ErrDuplicate when an open
+	// request (OpenStatuses) asks for the title, whoever asked. When the
+	// profile's own request for it is available, that request is reopened
+	// (Request.Reopen) and returned in place of a second row.
+	CreateOrReopenApproved(ctx context.Context, r *Request) (*Request, error)
 }
 
 // FollowUp records what happened to a request after its answer: the

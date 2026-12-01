@@ -487,3 +487,57 @@ func TestMediaItemQueryRepoAdapter_GetByLibraryTypeTitle_AndGetByIDs(t *testing.
 	require.NoError(t, err)
 	assert.Empty(t, none)
 }
+
+// One query sums up the episode files of every series asked for: seasons and
+// episodes that have a file, their bytes, and the deepest folder holding them
+// all. A sibling folder that starts with the same name is a different folder.
+func TestMediaItemQueryRepoAdapter_SeriesFilesByIDs(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("sflib")
+	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, lib))
+	itemRepo := postgres.NewMediaItemRepository(db)
+	queryRepo := postgres.NewMediaItemQueryRepoAdapter(db)
+
+	addItem := func(id string, typ library.MediaItemType, parent, path string, size int64) {
+		t.Helper()
+		it := newTestMediaItem(id, lib.ID)
+		it.Type = typ
+		it.ParentID = parent
+		it.File = nil
+		if path != "" {
+			it.File = &library.MediaFile{Path: path, Size: size}
+		}
+		require.NoError(t, itemRepo.Create(ctx, it))
+	}
+	// Two entries of the same show, in sibling folders sharing a name prefix.
+	addItem("sf-a", library.Series, "", "", 0)
+	addItem("sf-a-s1", library.Season, "sf-a", "", 0)
+	addItem("sf-a-s2", library.Season, "sf-a", "", 0)
+	addItem("sf-a-s1e1", library.Episode, "sf-a-s1", "/tv/Show/Season 1/e1.mkv", 100)
+	addItem("sf-a-s1e2", library.Episode, "sf-a-s1", "/tv/Show/Season 1/e2.mkv", 200)
+	addItem("sf-a-s2e1", library.Episode, "sf-a-s2", "/tv/Show/Season 2/e1.mkv", 300)
+	addItem("sf-a-s2e2", library.Episode, "sf-a-s2", "", 0) // no file: not counted
+	addItem("sf-b", library.Series, "", "", 0)
+	addItem("sf-b-s1", library.Season, "sf-b", "", 0)
+	addItem("sf-b-s1e1", library.Episode, "sf-b-s1", "/tv/Show a longer name/e3.mkv", 400)
+	// An episode hung directly under its series still counts.
+	addItem("sf-c", library.Series, "", "", 0)
+	addItem("sf-c-e1", library.Episode, "sf-c", "/tv/Flat/e1.mkv", 500)
+	// A series with no file, and a film, are absent from the answer.
+	addItem("sf-empty", library.Series, "", "", 0)
+	addItem("sf-film", library.MovieItem, "", "/films/film.mkv", 600)
+
+	got, err := queryRepo.SeriesFilesByIDs(ctx, []shared.MediaItemID{"sf-a", "sf-b", "sf-c", "sf-empty", "sf-film", "ghost"})
+	require.NoError(t, err)
+	assert.Equal(t, map[shared.MediaItemID]library.SeriesFiles{
+		"sf-a": {Folder: "/tv/Show", Seasons: 2, Episodes: 3, Size: 600},
+		"sf-b": {Folder: "/tv/Show a longer name", Seasons: 1, Episodes: 1, Size: 400},
+		"sf-c": {Folder: "/tv/Flat", Seasons: 1, Episodes: 1, Size: 500},
+	}, got)
+
+	got, err = queryRepo.SeriesFilesByIDs(ctx, nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}

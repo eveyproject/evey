@@ -13,6 +13,7 @@ import (
 	"time"
 
 	domain "github.com/eveyproject/evey/internal/domain/metadata"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/pkg/cache"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 )
@@ -309,6 +310,11 @@ func (p *TMDBProvider) GetByProviderID(ctx context.Context, providerID string, m
 
 	body, err := p.doRequestWithRetry(ctx, u)
 	if err != nil {
+		// TMDB answers 404 for an id it does not hold: the title does not
+		// exist, which is not the source failing to answer.
+		if se, ok := errors.AsType[*tmdbStatusError](err); ok && se.code == http.StatusNotFound {
+			return nil, fmt.Errorf("tmdb detail request: %w: %w", shared.ErrNotFound, err)
+		}
 		return nil, fmt.Errorf("tmdb detail request: %w", err)
 	}
 
@@ -554,6 +560,17 @@ func (p *TMDBProvider) personDetail(ctx context.Context, tmdbID string) (*Person
 	}, nil
 }
 
+// tmdbStatusError is an answer TMDB gave with a status other than OK, kept
+// typed so a caller can tell "no such id" from a failure.
+type tmdbStatusError struct {
+	code int
+	body string
+}
+
+func (e *tmdbStatusError) Error() string {
+	return fmt.Sprintf("tmdb api status %d: %s", e.code, e.body)
+}
+
 func (p *TMDBProvider) doRequestWithRetry(ctx context.Context, rawURL string) ([]byte, error) {
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -601,7 +618,7 @@ func (p *TMDBProvider) doRequestWithRetry(ctx context.Context, rawURL string) ([
 		}
 
 		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("tmdb api status %d: %s", resp.StatusCode, string(body))
+			return nil, &tmdbStatusError{code: resp.StatusCode, body: string(body)}
 		}
 
 		return body, nil

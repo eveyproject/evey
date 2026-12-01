@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/eveyproject/evey/internal/domain/library"
@@ -261,4 +262,57 @@ func TestScan_SkipsSamplesAndMarksExtras(t *testing.T) {
 		filepath.Join("Show", "Season 1", "Trailer.mkv"):     "extra",
 		"Sample.2019.mkv": "",
 	}, extra)
+}
+
+func TestPlaceEpisode_ShowFromTheNameElseFromTheFolders(t *testing.T) {
+	s := NewScanner()
+	named := s.PlaceEpisode("/tv/Any folder/S02/Show the long story S02E08 - 1080P.mkv")
+	assert.Equal(t, "Show the long story", named.Show, "a name with a marker states its show, whatever folder holds it")
+	assert.Equal(t, "/tv/Any folder", named.ShowFolder, "the folder above the season folder")
+	require.NotNil(t, named.Season)
+	require.NotNil(t, named.Episode)
+	assert.Equal(t, []int{2, 8}, []int{*named.Season, *named.Episode})
+
+	flat := s.PlaceEpisode("/tv/Show/Show S01E02.mkv")
+	assert.Equal(t, "/tv/Show", flat.ShowFolder, "no season folder: the file's own folder")
+
+	byFolder := s.PlaceEpisode("/tv/Show (2019)/Season 2/03 - Third.mkv")
+	assert.Equal(t, "Show", byFolder.Show)
+	assert.Equal(t, "/tv/Show (2019)", byFolder.ShowFolder)
+	require.NotNil(t, byFolder.Episode)
+	assert.Equal(t, 3, *byFolder.Episode)
+}
+
+func TestRetitleEpisode_ReplacesWhatPrecedesTheMarker(t *testing.T) {
+	s := NewScanner()
+	for _, c := range []struct {
+		name, show string
+		want       []string
+	}{
+		{"Show the long story S02E08 - 1080P.mkv", "Show", []string{"Show S02E08 - 1080P.mkv"}},
+		{"Show.The.Long.Story.S02E08.1080p.WEB.x264-GRP.mkv", "The Show", []string{"The.Show.S02E08.1080p.WEB.x264-GRP.mkv"}},
+		{"Show_long_2x08.mkv", "Show", []string{"Show_2x08.mkv"}},
+		{"Show long - S02 E08.mkv", "Show", []string{"Show S02 E08.mkv"}},
+		{"Show long S02E08.fr.srt", "Show", []string{"Show S02E08.fr.srt"}},
+		{"Show the long story (2019) S01E01.mkv", "Show", []string{"Show (2019) S01E01.mkv", "Show S01E01.mkv"}},
+		{"Show.Long.(2019).S01E01.mkv", "Show", []string{"Show.(2019).S01E01.mkv", "Show.S01E01.mkv"}},
+		{"Show long 2019 S01E01.mkv", "Show", []string{"Show S01E01.mkv"}},
+	} {
+		got := s.RetitleEpisode(c.name, c.show)
+		assert.Equal(t, c.want, got, c.name)
+		was := s.PlaceEpisode("/tv/x/" + c.name)
+		for _, name := range got {
+			now := s.PlaceEpisode("/tv/x/" + name)
+			if was.Season != nil {
+				require.NotNil(t, now.Season, name)
+				assert.Equal(t, *was.Season, *now.Season, name)
+				assert.Equal(t, *was.Episode, *now.Episode, name)
+				assert.Equal(t, strings.ToLower(c.show), strings.ToLower(now.Show), name)
+			}
+		}
+	}
+	for _, name := range []string{"03 - Third.mkv", "S02E08.mkv", "Pilot.mkv"} {
+		assert.Empty(t, s.RetitleEpisode(name, "Show"), "%s states no show before a marker", name)
+	}
+	assert.Empty(t, s.RetitleEpisode("Show long S02E08.mkv", "  "))
 }

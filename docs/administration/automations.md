@@ -143,6 +143,18 @@ shows which automation it went to and the status code. At each scan, an open
 request whose TMDB id matches a new movie or series of the library becomes
 **Available** (event `media.request.available`).
 
+## Requests made from a plugin page
+
+A plugin granted `media.request` may offer, on its admin page, to request
+films your sagas miss. Evey shows you its own confirmation, and on yes
+creates the requests in your name, **already approved**: they do not wait in
+**Admin → Media Requests**, no notification is sent for them, and every
+enabled `media.request.approved` automation that matches movies receives them
+at once, exactly as if you had approved them by hand. Only
+`media.request.answered` is published for them, not `media.request.created`.
+When no such automation exists, the confirmation says so: the requests are
+approved but nothing forwards them until you create one.
+
 ## Examples
 
 The bodies below were checked against the tools' current API (v3). Replace the

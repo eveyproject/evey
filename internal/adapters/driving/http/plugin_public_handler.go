@@ -32,7 +32,7 @@ type publicPlugin struct {
 	Frontend      []publicFrontModule `json:"frontend"`
 	ExternalFetch []string            `json:"externalFetch"`
 	// HostPermissions are the granted permissions the host page enforces
-	// itself (media.trash): a host offers such a bridge call only to a plugin
+	// itself (media.trash, media.request, media.merge, media.gaps): a host offers such a bridge call only to a plugin
 	// listed with it.
 	HostPermissions []string `json:"hostPermissions"`
 }

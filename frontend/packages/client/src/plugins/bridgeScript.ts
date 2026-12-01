@@ -7,6 +7,104 @@
 //     through injected `window.postMessage` calls;
 //   - the web's sandboxed iframe uses window.parent.postMessage both ways.
 // So the same plugin code runs unchanged on web, mobile and TV.
+/** One file in a library trash, as `evey.media.trashed` reports it. */
+export interface TrashedItem {
+  trashedPath: string;
+  originalPath: string;
+  libraryId: string;
+  libraryName: string;
+  /** Bytes of the file alone. */
+  size: number;
+  /** The subtitles and .nfo beside it, restored or deleted with it. */
+  companions: number;
+  companionsSize: number;
+  /** RFC 3339. */
+  trashedAt: string;
+  /** What Evey recorded of the item when it was trashed; empty or 0 when it did not. */
+  title: string;
+  year: number;
+  itemType: "movie" | "episode" | "";
+  /** For an episode: its series, season and number. */
+  seriesTitle: string;
+  season: number;
+  episode: number;
+  /** Why it is in the trash: a TrashReason, or "" when nobody said. */
+  reason: string;
+  /** Where the copy that was kept instead is, when the trash call named one. */
+  keptPath: string;
+  /** Who trashed it, and through which plugin ("" when not through one). */
+  trashedBy: string;
+  pluginId: string;
+  /** Whether `evey.media.trashedPoster(trashedPath)` has a poster to give. */
+  hasPoster: boolean;
+  /** Public catalog ids, 0 or "" when unknown. */
+  tmdbId: number;
+  imdbId: string;
+}
+
+/** Why a plugin asks for files to go to the trash, recorded with each one. */
+export type TrashReason = "duplicate" | "duplicate_episode" | "manual";
+
+export interface TrashOptions {
+  reason?: TrashReason;
+  /** For each trashed media id, the media id of the copy that was kept instead. */
+  kept?: Record<string, string>;
+}
+
+export interface TrashedList {
+  items: TrashedItem[];
+  /** Bytes of everything listed, companions included. */
+  totalSize: number;
+}
+
+export interface PurgeOutcome {
+  purged: string[];
+  freedBytes: number;
+  failed: { trashedPath: string; message: string }[];
+}
+
+/** One film asked with `evey.media.request`. Films only: a series is refused. */
+export interface RequestItem {
+  type: "movie";
+  /** The film's TMDB id, as `evey.media.gaps` reports it. */
+  tmdbId: number;
+}
+
+/** Why Evey left a film out of a request call. */
+/** `lookup_failed`: the catalog source did not answer, asking again may work. */
+export type RequestSkipReason = "already_requested" | "in_library" | "unknown" | "lookup_failed";
+
+export interface RequestOutcome {
+  /** requestId may be an earlier request of the administrator that Evey reopened. */
+  requested: { type: "movie"; tmdbId: number; requestId: string }[];
+  skipped: { type: "movie"; tmdbId: number; reason: RequestSkipReason }[];
+  failed: { type: "movie"; tmdbId: number; message: string }[];
+  /** Enabled automations that receive an approved film request. 0: nothing forwards them. */
+  automations: number;
+}
+
+/** The two entries of one series `evey.media.mergeSeries` brings together. */
+export interface MergeSeriesTarget {
+  /** The series entry that is emptied. */
+  from: string;
+  /** The series entry that receives its episodes. */
+  into: string;
+}
+
+/** Why an episode stayed in the emptied entry's folder. */
+export type MergeSkipState = "conflict_episode" | "conflict_path" | "no_file" | "outside_library" | "unreadable_name" | "missing_file";
+
+export interface MergeOutcome {
+  moved: { episodeId: string; season: number; episode: number; fromPath: string; toPath: string }[];
+  /** state is a MergeSkipState; a newer server may send one this list does not have. */
+  skipped: { episodeId: string; season: number; episode: number; fromPath: string; state: string }[];
+  failed: { episodeId: string; fromPath: string; message: string }[];
+  /** True when the emptied entry held nothing more and left the library. */
+  sourceRemoved: boolean;
+  /** True when the administrator started a library scan from the dialog instead of merging. */
+  rescan?: boolean;
+}
+
 export interface EveyBridge {
   navigate(path: string): void;
   // Opens a public catalog page (https TMDB or IMDb) in a new tab, on a
@@ -41,7 +139,9 @@ export interface EveyBridge {
     // of TMDB: { series: [{ seriesId, title, year, fromCatalog, tmdbId, imdbId,
     // seasons: [{ season, whole, episodes: [{ episode, title, airDate }] }] }],
     // sagas: [{ collectionId, name, owned, tmdbId, missing: [{ title,
-    // releaseDate, posterUrl, tmdbId }] }] }. An unknown id is 0 or "".
+    // releaseDate, posterUrl, tmdbId, requestStatus }] }] }. An unknown id is
+    // 0 or "". requestStatus is "none", "pending" or "approved": whether an
+    // open media request asks for the film.
     // Permission media.gaps, on an administrator's session only.
     gaps(): Promise<unknown>;
     // Asks the host to move these media files to their library's trash. The
@@ -52,13 +152,64 @@ export interface EveyBridge {
     // the file is being copied there in the background; the item leaves the
     // list once the copy is whole and the administrators get a notification.
     // Only on an admin.nav page of a plugin granted media.trash; anywhere
-    // else it is rejected.
-    trash(ids: string[]): Promise<unknown>;
+    // else it is rejected. options says why, for the trash listing: a reason,
+    // and for each id the id of the copy that was kept instead. It changes
+    // nothing of what the confirmation shows.
+    trash(ids: string[], options?: TrashOptions): Promise<unknown>;
     // Undoes trash: moves the files (the trashedPath values it returned) back
     // where they were; the library is scanned and the titles come back as new
     // entries. Resolves to { restored: [{ trashedPath, restoredPath }],
     // failed: [{ trashedPath, message }] }. Same rule as trash.
     restore(paths: string[]): Promise<unknown>;
+    // What the library trash folders hold now, largest first: { items:
+    // [{ trashedPath, originalPath, libraryId, libraryName, size, companions,
+    // companionsSize, trashedAt }], totalSize }. size is the file alone,
+    // companions the subtitles and .nfo beside it. Same rule as trash.
+    trashed(): Promise<TrashedList>;
+    // The poster of a trashed file as a data: URL, for an item whose
+    // hasPoster is true. Rejected with "no poster" when Evey kept none.
+    // Same rule as trash.
+    trashedPoster(trashedPath: string): Promise<string>;
+    // The poster of a film that is not in the library, as a data: URL: the
+    // posterUrl of a missing film of gaps(), which the frame cannot load
+    // itself. Only https://image.tmdb.org/t/p/<size>/<file> is accepted, and
+    // the host always fetches the 342 px size. Rejected with "no poster"
+    // when there is none. Only on an admin.nav page of a plugin granted
+    // media.gaps.
+    catalogPoster(url: string): Promise<string>;
+    // Asks the host to delete trashed files from the disk for good: up to
+    // 500 trashedPath values, or { all: true } for everything trashed()
+    // lists. The host shows its own confirmation, built from the server's
+    // list read at that moment; paths the server no longer lists are left
+    // out. Resolves to { purged, freedBytes, failed: [{ trashedPath,
+    // message }] }, is rejected with "cancelled" on no. Same rule as trash.
+    purge(target: string[] | { all: true }): Promise<PurgeOutcome>;
+    // Asks the host to request films the libraries miss: 1 to 50 items
+    // { type: "movie", tmdbId }. The host shows its own confirmation, built
+    // from the server's resolution of each id (title, year, poster, and the
+    // films it will leave out); on yes Evey creates one media request per
+    // film, already approved in the administrator's name, which the
+    // automations on approved requests forward. Resolves to { requested:
+    // [{ type, tmdbId, requestId }], skipped: [{ type, tmdbId, reason }],
+    // failed: [{ type, tmdbId, message }], automations }, is rejected with
+    // "cancelled" on no. A series (type "tv") is refused: not supported yet.
+    // Only on an admin.nav page of a plugin granted media.request.
+    request(items: RequestItem[]): Promise<RequestOutcome>;
+    // Asks the host to merge two entries of one series, in the same library:
+    // the episode files of `from` move into the folder of `into` with their
+    // subtitles and .nfo, and `from` leaves the library once it is empty. The
+    // host shows its own confirmation, built from the server's preview of the
+    // two entries and of every move. Resolves to { moved: [{ episodeId,
+    // season, episode, fromPath, toPath }], skipped: [{ episodeId, season,
+    // episode, fromPath, state }], failed: [{ episodeId, fromPath, message }],
+    // sourceRemoved }, plus rescan: true and nothing moved when the
+    // administrator started a library scan from the dialog instead (offered
+    // when a file the catalog lists is gone from the disk). Is rejected with
+    // "cancelled" on no, and with
+    // "media.mergeSeries refused: <state>" when the server says the two
+    // entries cannot be merged. Only on an admin.nav page of a plugin granted
+    // media.merge.
+    mergeSeries(target: MergeSeriesTarget): Promise<MergeOutcome>;
   };
   // Reads one of the plugin's OWN web_root assets (by relative path) and
   // returns it as a data: URL. The host fetches it with the scoped plugin
@@ -112,8 +263,22 @@ export const BRIDGE_SCRIPT = `
       list: function(opts) { return rpc("media.list", opts || {}); },
       poster: function(id) { return rpc("media.poster", { id: id }); },
       gaps: function() { return rpc("media.gaps", {}); },
-      trash: function(ids) { return rpc("media.trash", { ids: ids || [] }); },
-      restore: function(paths) { return rpc("media.restore", { paths: paths || [] }); }
+      trash: function(ids, options) {
+        var args = { ids: ids || [] };
+        if (options !== undefined && options !== null) args.options = options;
+        return rpc("media.trash", args);
+      },
+      restore: function(paths) { return rpc("media.restore", { paths: paths || [] }); },
+      trashed: function() { return rpc("media.trashed", {}); },
+      trashedPoster: function(trashedPath) { return rpc("media.trashedPoster", { path: trashedPath }); },
+      catalogPoster: function(url) { return rpc("media.catalogPoster", { url: url }); },
+      purge: function(target) {
+        return rpc("media.purge", Array.isArray(target) ? { paths: target } : { all: !!(target && target.all === true) });
+      },
+      request: function(items) { return rpc("media.request", { items: items || [] }); },
+      mergeSeries: function(target) {
+        return rpc("media.mergeSeries", { from: target && target.from, into: target && target.into });
+      }
     },
     assets: {
       read: function(path) { return rpc("assets.read", { path: path }); }

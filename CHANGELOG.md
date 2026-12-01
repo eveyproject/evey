@@ -8,6 +8,57 @@ line - earlier history lives in git.
 ## [Unreleased]
 
 ### Added
+- Media trash: three admin endpoints work on a list of up to 200 entries in
+  one call. `POST /api/v1/admin/media/trash/preview` describes media items
+  before a move (title, file, size, quality, and whether each can go to the
+  trash), `POST /api/v1/admin/media/trash` moves them one after the other
+  and reports each refusal, and `POST /api/v1/admin/media/trash/restore-batch`
+  puts trashed files back with one scan per library. Each call writes one
+  audit entry.
+- Series: an administrator can merge two entries of the same series held by
+  one library. `POST /api/v1/admin/media/series/merge/preview` says what
+  would move, episode by episode, and `POST /api/v1/admin/media/series/merge`
+  moves each episode file into the target's folder with its subtitles and
+  `.nfo`, under a name the scan reads as the target's, and files the episode
+  under the target's season with its watch history. Nothing is overwritten,
+  an episode the target already has stays where it is, and the emptied source
+  entry leaves the library. Plugins can declare the new `media.merge`
+  permission.
+- Media trash: Evey keeps a record of each file it moves to the trash, so
+  `GET /api/v1/admin/media/trash` also gives its title, type, series, season
+  and episode, catalog ids, who trashed it, and why. `POST
+  /api/v1/admin/media/trash` takes a `reason` (`duplicate`,
+  `duplicate_episode` or `manual`) and, per item, the media item kept
+  instead. `GET /api/v1/admin/media/trash/poster?trashed_path=...&w=342`
+  serves the poster the title had (the series' for an episode), 404 when
+  none.
+- Catalog gaps: each saga carries `posterItemId`, the first film of the saga
+  the libraries hold, whose poster stands for it.
+- Plugins: an `admin.nav` page granted the new `media.request` permission
+  can ask Evey to request films the libraries miss with
+  `evey.media.request([{ type: "movie", tmdbId }])`, 50 a call. Evey shows
+  its own confirmation, from its own resolution of each film, and on yes
+  creates the requests already approved in the administrator's name, so the
+  automations on `media.request.approved` forward them. A film already
+  requested, already held, unknown, or that could not be looked up, is left
+  out with its reason, and the
+  confirmation warns when no automation would forward the requests. Films
+  only: a series is refused. The admin endpoints are
+  `POST /api/v1/admin/media-requests/missing/preview` and
+  `POST /api/v1/admin/media-requests/missing`.
+- Plugins: each missing film of `evey.media.gaps()` carries `requestStatus`
+  (`none`, `pending` or `approved`).
+- Plugins: with `media.files`, a series of `evey.media.get` and
+  `evey.media.list` carries `series`: the folder that holds its episode
+  files, the seasons and episodes that have a file, and their total size.
+- Plugins: an `admin.nav` page granted `media.trash` can list the library
+  trash folders with `evey.media.trashed()` and ask to delete trashed files
+  from the disk for good with `evey.media.purge(paths)` or
+  `evey.media.purge({ all: true })`. Evey shows its own confirmation, from
+  its own reading of the trash: the number of files, the space freed, and
+  that it cannot be undone. It lists the files, the first 500 when there are
+  more, and always counts all of them. The admin endpoints are
+  `GET /api/v1/admin/media/trash` and `POST /api/v1/admin/media/trash/purge`.
 - Plugins: the HostService call `GetMediaStreams` is served. It returns the
   video, audio and subtitle streams of a media item as probed, under the
   same access rule as `GetMediaItem`.
@@ -86,6 +137,21 @@ line - earlier history lives in git.
   (https TMDB and IMDb only, on a click, web only) in a new tab.
 
 ### Changed
+- Plugins: `evey.media.trash` takes up to 200 ids a call and
+  `evey.media.restore` up to 200 paths, up from 50. The trash confirmation
+  heads its list with the number of files and their total size, and the
+  list scrolls. Only one confirmation is open at a time, a trash, a purge or
+  a request.
+- Plugins: a confirmation Evey shows for a plugin (trash, purge, request)
+  names the plugin that asks, as Evey lists it. Its confirm button is enabled
+  about a second after the dialog opens, and after a no the same plugin
+  cannot open a confirmation for two seconds. Leaving the page while a
+  confirmed action runs no longer answers `cancelled`: the promise resolves
+  with the real result.
+- Plugins: `evey.media.trash` and `evey.media.restore` cost two requests and
+  one request for a whole list, down from two and one per item. An item that
+  cannot go to the trash is shown greyed in the confirmation with the reason
+  and comes back in `failed`.
 - Plugins: the plugin API adds fields that use only types every language
   reads the same way (strings, `int32`, `double`, booleans, messages, lists
   and string maps). An event's payload arrives as a JSON object in
@@ -132,6 +198,9 @@ line - earlier history lives in git.
   longer depends on the page staying open.
 
 ### Fixed
+- Plugins: a plugin's admin page fills the window and scrolls itself. It
+  used to stop at the height of a home widget and scroll inside the page
+  that was already scrolling.
 - Plugins: `Fetch` accepted a URL carrying credentials (`user:pass@host`),
   on the first request and on a redirect; it is refused now, and so is a
   call from a plugin the administrator disabled.

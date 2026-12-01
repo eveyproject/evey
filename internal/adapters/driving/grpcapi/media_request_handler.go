@@ -7,6 +7,7 @@ import (
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
 	appuser "github.com/eveyproject/evey/internal/app/user"
@@ -207,9 +208,93 @@ func (h *mediaRequestHandler) GetRequestPolicy(ctx context.Context, _ *eveyv1.Ge
 // enforced by the RBAC interceptor (MethodRoles) ahead of these handlers.
 type adminMediaRequestHandler struct {
 	eveyv1.UnimplementedAdminMediaRequestServiceServer
-	svc        *appmediarequest.Service
-	userQuery  *appuser.QueryService
-	translator *eveyi18n.Translator
+	svc         *appmediarequest.Service
+	userQuery   *appuser.QueryService
+	activitySvc *appactivity.CommandService
+	translator  *eveyi18n.Translator
+}
+
+// missingItems reads the items of a preview or a creation. Series are named
+// in the refusal: a client that sends one must learn it is not built yet,
+// not that its request was malformed.
+func (h *adminMediaRequestHandler) missingItems(ctx context.Context, in []*eveyv1.MissingRequestItem) ([]appmediarequest.MissingItem, error) {
+	if len(in) == 0 || len(in) > appmediarequest.MaxMissingItems {
+		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.missing_items_invalid")
+	}
+	out := make([]appmediarequest.MissingItem, 0, len(in))
+	for _, it := range in {
+		out = append(out, appmediarequest.MissingItem{MediaType: mediarequest.MediaType(it.GetMediaType()), TmdbID: int(it.GetTmdbId())})
+	}
+	return out, nil
+}
+
+func (h *adminMediaRequestHandler) mapMissingError(ctx context.Context, op string, err error) error {
+	switch {
+	case errors.Is(err, appmediarequest.ErrMissingUnsupportedType):
+		return h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.missing_movies_only")
+	case errors.Is(err, appmediarequest.ErrMissingInvalidItems):
+		return h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.missing_items_invalid")
+	}
+	return internalError(ctx, op, err)
+}
+
+func (h *adminMediaRequestHandler) PreviewMissingRequests(ctx context.Context, req *eveyv1.PreviewMissingRequestsRequest) (*eveyv1.PreviewMissingRequestsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.PreviewMissingRequests")
+	defer span.End()
+	claims, err := requireClaims(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := h.missingItems(ctx, req.GetItems())
+	if err != nil {
+		return nil, err
+	}
+	previews, matching, err := h.svc.PreviewMissing(ctx, claims.UserID, items)
+	if err != nil {
+		return nil, h.mapMissingError(ctx, "preview missing requests", err)
+	}
+	resp := &eveyv1.PreviewMissingRequestsResponse{MatchingAutomations: int32(matching)}
+	for _, p := range previews {
+		resp.Items = append(resp.Items, &eveyv1.MissingRequestPreview{
+			MediaType: string(p.MediaType), TmdbId: int32(p.TmdbID), Title: p.Title, Year: int32(p.Year),
+			PosterUrl: p.PosterURL, State: string(p.State),
+		})
+	}
+	return resp, nil
+}
+
+func (h *adminMediaRequestHandler) CreateApprovedRequests(ctx context.Context, req *eveyv1.CreateApprovedRequestsRequest) (*eveyv1.CreateApprovedRequestsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.CreateApprovedRequests")
+	defer span.End()
+	claims, err := requireClaims(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := h.missingItems(ctx, req.GetItems())
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.svc.CreateApproved(ctx, shared.ProfileID(claims.ProfileID), claims.UserID, items)
+	if err != nil {
+		return nil, h.mapMissingError(ctx, "create approved requests", err)
+	}
+	resp := &eveyv1.CreateApprovedRequestsResponse{}
+	ids := make([]string, 0, len(out.Requested))
+	for _, r := range out.Requested {
+		ids = append(ids, r.RequestID)
+		resp.Requested = append(resp.Requested, &eveyv1.ApprovedRequestCreated{MediaType: string(r.MediaType), TmdbId: int32(r.TmdbID), RequestId: r.RequestID})
+	}
+	for _, sk := range out.Skipped {
+		resp.Skipped = append(resp.Skipped, &eveyv1.ApprovedRequestSkipped{MediaType: string(sk.MediaType), TmdbId: int32(sk.TmdbID), Reason: string(sk.Reason)})
+	}
+	for _, f := range out.Failed {
+		resp.Failed = append(resp.Failed, &eveyv1.ApprovedRequestFailed{MediaType: string(f.MediaType), TmdbId: int32(f.TmdbID), Message: f.Message})
+	}
+	if len(ids) > 0 {
+		recordAudit(context.WithoutCancel(ctx), h.activitySvc, claims.UserID, "create_approved_media_requests", "media_request", nil,
+			map[string]any{"request_ids": ids, "requested": len(out.Requested), "skipped": len(out.Skipped), "failed": len(out.Failed)})
+	}
+	return resp, nil
 }
 
 func (h *adminMediaRequestHandler) ListRequests(ctx context.Context, req *eveyv1.AdminListRequestsRequest) (*eveyv1.AdminListRequestsResponse, error) {

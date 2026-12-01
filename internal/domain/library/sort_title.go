@@ -90,3 +90,13 @@ func NormalizeSortTitle(title string) string {
 	}
 	return t
 }
+
+// FoldTitle is a title with case, accents and spacing out of the way, for
+// telling whether two entries carry the same name.
+func FoldTitle(title string) string {
+	title = whitespaceRe.ReplaceAllString(strings.TrimSpace(title), " ")
+	if folded, _, err := transform.String(newDiacriticsStripper(), title); err == nil {
+		title = folded
+	}
+	return strings.ToLower(title)
+}

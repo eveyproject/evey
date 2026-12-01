@@ -69,8 +69,19 @@ func (r *FakeMediaItemCommandRepo) Delete(_ context.Context, id shared.MediaItem
 	if _, ok := r.items[string(id)]; !ok {
 		return ErrNotFound
 	}
-	delete(r.items, string(id))
+	r.deleteWithChildren(string(id))
 	return nil
+}
+
+// deleteWithChildren removes a row and everything filed under it, as the
+// table's parent_id cascade does: a test must see what a delete takes along.
+func (r *FakeMediaItemCommandRepo) deleteWithChildren(id string) {
+	delete(r.items, id)
+	for childID, child := range r.items {
+		if child.ParentID == id {
+			r.deleteWithChildren(childID)
+		}
+	}
 }
 
 func (r *FakeMediaItemCommandRepo) DeleteByIDs(_ context.Context, ids []string) error {

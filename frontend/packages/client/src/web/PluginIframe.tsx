@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast, useAuthStore } from "@evey/store";
 import { useTranslation } from "react-i18next";
 import { eveyFetch, eveyFetchRaw } from "@evey/api";
@@ -8,6 +8,7 @@ import {
   ADMIN_CONFIG_SLOT,
   ADMIN_NAV_SLOT,
   createPluginRpc,
+  fetchCatalogPoster,
   createToastLimiter,
   frameLoadMessage,
   isAllowedExternalUrl,
@@ -16,6 +17,11 @@ import {
   isValidPluginId,
   parseHostMessage,
   pluginFrameUrl,
+  PLUGIN_POSTER_WIDTH,
+  type MergeSeriesTarget,
+  type PurgeTarget,
+  type RequestItem,
+  type TrashOptions,
 } from "@evey/client";
 import { BRIDGE_SCRIPT } from "../plugins/bridgeScript";
 
@@ -46,6 +52,12 @@ interface PluginIframeProps {
   suggestedHeight?: number;
   /** Host pixels per plugin pixel: one per dp, as the Android television's WebView. */
   pixelScale?: number;
+  /**
+   * The frame takes what is left of the window under it and scrolls itself,
+   * whatever height the plugin asks for: a whole page (admin.nav) would
+   * otherwise stop at the slot cap and scroll inside a scrolling page.
+   */
+  fillViewport?: boolean;
   /** In the admin.plugin.config slot: called once the plugin saved its server config. */
   onConfigSaved?: () => void;
   /**
@@ -53,9 +65,33 @@ interface PluginIframeProps {
    * in the admin.nav slot; the caller passes it only for a plugin granted
    * media.trash.
    */
-  onTrashRequest?: (ids: string[]) => Promise<unknown>;
+  onTrashRequest?: (ids: string[], options: TrashOptions) => Promise<unknown>;
   /** Answers evey.media.restore; passed together with onTrashRequest. */
   onRestoreRequest?: (paths: string[]) => Promise<unknown>;
+  /** Answers evey.media.trashed; passed together with onTrashRequest. */
+  onTrashedRequest?: () => Promise<unknown>;
+  /** Answers evey.media.trashedPoster with the image of one trashed file, at the width asked; passed together with onTrashRequest. */
+  onTrashedPosterRequest?: (trashedPath: string, width: number) => Promise<Blob>;
+  /**
+   * Offers evey.media.catalogPoster: the host page fetches a poster of the
+   * catalog provider's image CDN for the plugin. Honoured only in the
+   * admin.nav slot; the caller sets it only for a plugin granted media.gaps.
+   */
+  catalogPosters?: boolean;
+  /** Answers evey.media.purge with the host's own confirmation; passed together with onTrashRequest. */
+  onPurgeRequest?: (target: PurgeTarget) => Promise<unknown>;
+  /**
+   * Answers evey.media.request with the host's own confirmation. Honoured
+   * only in the admin.nav slot; the caller passes it only for a plugin
+   * granted media.request.
+   */
+  onMediaRequest?: (items: RequestItem[]) => Promise<unknown>;
+  /**
+   * Answers evey.media.mergeSeries with the host's own confirmation.
+   * Honoured only in the admin.nav slot; the caller passes it only for a
+   * plugin granted media.merge.
+   */
+  onMergeRequest?: (target: MergeSeriesTarget) => Promise<unknown>;
 }
 
 /**
@@ -112,6 +148,27 @@ function frameCss(): string {
   return `:root {\n    ${collectThemeVars()}\n  }\n  body { color: var(--text, #f1f5f9); }`;
 }
 
+/** A filling frame never gets shorter than this, however small the window. */
+export const FILL_MIN_HEIGHT = 480;
+const FILL_BOTTOM_GAP = 16;
+
+/**
+ * Where the frame's top sits in the window when nothing is scrolled: its
+ * place now, plus what the window and every scrolling ancestor scrolled
+ * away. Measured from the scrolled place, a resize would make the frame
+ * taller by the scroll.
+ */
+function unscrolledTop(frame: HTMLElement): number {
+  let top = frame.getBoundingClientRect().top + window.scrollY;
+  for (let el = frame.parentElement; el && el !== document.documentElement; el = el.parentElement) top += el.scrollTop;
+  return Math.max(0, top);
+}
+
+/** The height of a frame that fills the window from `top` down. */
+export function fillViewportHeight(viewportHeight: number, top: number): number {
+  return Math.max(FILL_MIN_HEIGHT, Math.round(viewportHeight - top - FILL_BOTTOM_GAP));
+}
+
 // The height the host recommends for a slot on this surface. A plugin that
 // never calls evey.resize() opens at it, so every home widget lands the same
 // size without knowing where it runs; a plugin with an opinion still resizes.
@@ -141,11 +198,17 @@ async function posterThumbnail(blob: Blob): Promise<string> {
 
 const MIN_SLOT_HEIGHT = 50;
 
-export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNavigate, surface = "web", suggestedHeight: hostSuggested, pixelScale = 1, onConfigSaved, onTrashRequest, onRestoreRequest }: PluginIframeProps) {
+// A handler the caller did not pass answers like a method that is not offered.
+function refused<F extends (...args: never[]) => Promise<unknown>>(handler: F | undefined, method: string): F {
+  return handler ?? ((() => Promise.reject(new Error(`method not permitted: ${method}`))) as unknown as F);
+}
+
+export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNavigate, surface = "web", suggestedHeight: hostSuggested, pixelScale = 1, onConfigSaved, onTrashRequest, onRestoreRequest, onTrashedRequest, onPurgeRequest, onMediaRequest, onMergeRequest, onTrashedPosterRequest, catalogPosters = false, fillViewport = false }: PluginIframeProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [suggestedHeight] = useState(() => hostSuggested ?? suggestedSlotHeight(slot, window.innerWidth));
   const [height, setHeight] = useState(suggestedHeight ?? 100);
   const [error, setError] = useState(false);
+  const [fillHeight, setFillHeight] = useState(FILL_MIN_HEIGHT);
   const [bundleCode, setBundleCode] = useState<string | null>(null);
   // Read by the message handler: the frame page can say it is ready before the
   // listener holding the fresh state is registered again.
@@ -224,7 +287,19 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
   useEffect(() => { onTrashRef.current = onTrashRequest; }, [onTrashRequest]);
   const onRestoreRef = useRef(onRestoreRequest);
   useEffect(() => { onRestoreRef.current = onRestoreRequest; }, [onRestoreRequest]);
+  const onTrashedRef = useRef(onTrashedRequest);
+  useEffect(() => { onTrashedRef.current = onTrashedRequest; }, [onTrashedRequest]);
+  const onTrashedPosterRef = useRef(onTrashedPosterRequest);
+  useEffect(() => { onTrashedPosterRef.current = onTrashedPosterRequest; }, [onTrashedPosterRequest]);
+  const onPurgeRef = useRef(onPurgeRequest);
+  useEffect(() => { onPurgeRef.current = onPurgeRequest; }, [onPurgeRequest]);
+  const onMediaRequestRef = useRef(onMediaRequest);
+  useEffect(() => { onMediaRequestRef.current = onMediaRequest; }, [onMediaRequest]);
   const trashable = slot === ADMIN_NAV_SLOT && !!onTrashRequest;
+  const onMergeRef = useRef(onMergeRequest);
+  useEffect(() => { onMergeRef.current = onMergeRequest; }, [onMergeRequest]);
+  const requestable = slot === ADMIN_NAV_SLOT && !!onMediaRequest;
+  const mergeable = slot === ADMIN_NAV_SLOT && !!onMergeRequest;
   const rpc = useMemo(
     () =>
       createPluginRpc(pluginId, {
@@ -234,10 +309,18 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
       }, {
         configWrite: slot === ADMIN_CONFIG_SLOT,
         onConfigSaved: () => onConfigSavedRef.current?.(),
-        trash: trashable ? (ids) => onTrashRef.current!(ids) : undefined,
-        restore: trashable && onRestoreRef.current ? (paths) => onRestoreRef.current!(paths) : undefined,
+        trash: trashable ? (ids, options) => onTrashRef.current!(ids, options) : undefined,
+        // Gated on the slot and the trash handler alone: the refs are read
+        // when a call comes in, not here, where an effect has yet to fill them.
+        restore: trashable ? (paths) => refused(onRestoreRef.current, "media.restore")(paths) : undefined,
+        trashed: trashable ? () => refused(onTrashedRef.current, "media.trashed")() : undefined,
+        trashedPoster: trashable ? (path) => refused(onTrashedPosterRef.current, "media.trashedPoster")(path, PLUGIN_POSTER_WIDTH) : undefined,
+        catalogPoster: slot === ADMIN_NAV_SLOT && catalogPosters ? fetchCatalogPoster : undefined,
+        purge: trashable ? (target) => refused(onPurgeRef.current, "media.purge")(target) : undefined,
+        request: requestable ? (items) => onMediaRequestRef.current!(items) : undefined,
+        mergeSeries: mergeable ? (target) => refused(onMergeRef.current, "media.mergeSeries")(target) : undefined,
       }),
-    [pluginId, slot, trashable],
+    [pluginId, slot, trashable, requestable, mergeable, catalogPosters],
   );
 
   // context is an inline object at every call site (context={{ mediaId }}), so
@@ -328,6 +411,26 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
     [pluginId, bundleCode, externalFetch],
   );
 
+  // Before the first paint, so a filling frame never shows at its floor
+  // height first; and above the early returns below, like every hook.
+  const drawn = !!frameSrc && !!accessToken && !error;
+  useLayoutEffect(() => {
+    const frame = iframeRef.current;
+    if (!fillViewport || !drawn || !frame) return;
+    const measure = () => setFillHeight(fillViewportHeight(window.innerHeight, unscrolledTop(frame)));
+    measure();
+    window.addEventListener("resize", measure);
+    // What sits above the frame can load late or change height: any of it
+    // resizes an ancestor of the frame. The frame's own height does too, and
+    // measuring again then gives the same top, so it settles at once.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    for (let el = frame.parentElement; observer && el; el = el.parentElement) observer.observe(el);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [fillViewport, drawn]);
+
   if (!accessToken) return null;
 
   if (error) {
@@ -349,7 +452,7 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
       style={{
         border: "none",
         width: pixelScale === 1 ? "100%" : `${100 / pixelScale}%`,
-        height: `${height}px`,
+        height: `${fillViewport ? fillHeight : height}px`,
         overflow: "hidden",
         display: "block",
         background: "transparent",

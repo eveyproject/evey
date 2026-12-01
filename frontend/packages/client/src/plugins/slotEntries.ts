@@ -24,7 +24,7 @@ export interface PluginInfo {
   webRoot?: string;
   external_fetch?: string[];
   externalFetch?: string[];
-  /** Granted permissions the host enforces itself (media.trash). */
+  /** Granted permissions the host enforces itself (media.trash, media.request, media.merge). */
   hostPermissions?: string[];
 }
 
@@ -39,7 +39,7 @@ export interface SlotEntry {
   /** Asset path relative to the plugin's web_root, ready for the host's src. */
   entryPath: string;
   externalFetch: string[];
-  /** Granted permissions the host enforces itself: media.trash offers evey.media.trash. */
+  /** Granted permissions the host enforces itself: media.trash offers evey.media.trash, media.request offers evey.media.request, media.merge offers evey.media.mergeSeries. */
   hostPermissions: string[];
 }
 

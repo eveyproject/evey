@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	domain "github.com/eveyproject/evey/internal/domain/metadata"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -950,4 +951,26 @@ func TestSeasonAndEpisodeDetails_AskForImagesInTheServerLanguage(t *testing.T) {
 	_, err = p.GetEpisodeDetails(context.Background(), "10", 1, 2)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"en,en,null", "en,en,null"}, seen)
+}
+
+// TMDB answers 404 for an id it does not hold: that is "this title does not
+// exist", which a caller must be able to tell from a source that is down.
+func TestTMDB_GetByProviderID_A404IsNotFound(t *testing.T) {
+	srv, p := newTestServer(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/movie/404404") {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"success":false,"status_code":34,"status_message":"The resource you requested could not be found."}`))
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	defer srv.Close()
+
+	_, err := p.GetByProviderID(context.Background(), "404404", "movie")
+	require.ErrorIs(t, err, shared.ErrNotFound)
+	assert.Contains(t, err.Error(), "tmdb api status 404")
+
+	_, err = p.GetByProviderID(context.Background(), "500500", "movie")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, shared.ErrNotFound, "a source that fails is not a title that does not exist")
 }

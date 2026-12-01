@@ -614,6 +614,61 @@ func (r *MediaItemRepository) SeriesAggregate(ctx context.Context, seriesID shar
 	return agg, nil
 }
 
+// SeriesFilesByIDs walks the parent_id tree under every given series in one
+// recursive CTE and sums up the episode files it finds, per series. Episodes
+// count at any depth, so one hung directly under its series is included and
+// its series stands in for the season. Paths are compared bytewise ("C"): the
+// common prefix of the smallest and largest is then common to all of them.
+func (r *MediaItemRepository) SeriesFilesByIDs(ctx context.Context, seriesIDs []shared.MediaItemID) (map[shared.MediaItemID]library.SeriesFiles, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.mediaitem.SeriesFilesByIDs")
+	defer span.End()
+	out := make(map[shared.MediaItemID]library.SeriesFiles, len(seriesIDs))
+	if len(seriesIDs) == 0 {
+		return out, nil
+	}
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	ids := make([]string, 0, len(seriesIDs))
+	for _, id := range seriesIDs {
+		ids = append(ids, string(id))
+	}
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx, `
+		WITH RECURSIVE descendants AS (
+		  SELECT id AS root, id, parent_id, type FROM media_items WHERE id = ANY($1) AND type = 'series'
+		  UNION ALL
+		  SELECT d.root, m.id, m.parent_id, m.type FROM media_items m
+		  INNER JOIN descendants d ON m.parent_id = d.id
+		)
+		SELECT
+		  d.root,
+		  COUNT(DISTINCT d.parent_id) AS seasons,
+		  COUNT(*) AS episodes,
+		  COALESCE(SUM(mf.file_size), 0) AS size,
+		  MIN(mf.file_path COLLATE "C") AS min_path,
+		  MAX(mf.file_path COLLATE "C") AS max_path
+		FROM descendants d
+		INNER JOIN media_files mf ON mf.media_item_id = d.id
+		WHERE d.type = 'episode'
+		GROUP BY d.root`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("MediaItemRepo.SeriesFilesByIDs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var root, minPath, maxPath string
+		var sf library.SeriesFiles
+		if err := rows.Scan(&root, &sf.Seasons, &sf.Episodes, &sf.Size, &minPath, &maxPath); err != nil {
+			return nil, fmt.Errorf("MediaItemRepo.SeriesFilesByIDs scan: %w", err)
+		}
+		sf.Folder = library.CommonFolder(minPath, maxPath)
+		out[shared.MediaItemID(root)] = sf
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("MediaItemRepo.SeriesFilesByIDs rows: %w", err)
+	}
+	return out, nil
+}
+
 // DescendantIDs walks the parent_id tree under id with the same recursive
 // CTE as SeriesAggregate and returns every item it reaches, id excluded.
 func (r *MediaItemRepository) DescendantIDs(ctx context.Context, id shared.MediaItemID) ([]shared.MediaItemID, error) {

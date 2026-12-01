@@ -570,6 +570,26 @@ func (s *Service) List(ctx context.Context) ([]*automation.Automation, error) {
 	return s.repo.List(ctx)
 }
 
+// CountForApprovedRequest counts the enabled automations on "request
+// approved" whose filter lets through a request of this media type made by
+// this user: the ones an approval would be sent to.
+func (s *Service) CountForApprovedRequest(ctx context.Context, mediaType mediarequest.MediaType, userID string) (int, error) {
+	ctx, span := tracing.StartSpan(ctx, "app.automation.CountForApprovedRequest")
+	defer span.End()
+	all, err := s.repo.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	f := &eventFacts{mediaType: string(mediaType), userID: userID}
+	n := 0
+	for _, a := range all {
+		if a.Enabled && a.Trigger == automation.TriggerRequestApproved && filterMatches(a.Filter, f) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (s *Service) Get(ctx context.Context, id string) (*automation.Automation, error) {
 	return s.repo.Get(ctx, id)
 }

@@ -55,6 +55,38 @@ describe("plugin bridge (WebView guest side)", () => {
     expect(late).toHaveBeenCalledWith(expect.objectContaining({ pluginId: "p1" }));
   });
 
+  it("sends a series merge as the two ids alone, and passes on the host's answer", async () => {
+    const { sent, deliver } = boot();
+    const merged = evey().media.mergeSeries({ from: "s-dup", into: "s-main", title: "ignored" });
+    const refused = evey().media.mergeSeries();
+    const rpcs = sent.filter((f) => f.type === "rpc");
+    expect(rpcs[0]).toMatchObject({ method: "media.mergeSeries", args: { from: "s-dup", into: "s-main" } });
+    expect(Object.keys(rpcs[0].args as object).sort()).toEqual(["from", "into"]);
+    // No argument still reaches the host, which answers with the usage error.
+    expect(rpcs[1]).toMatchObject({ method: "media.mergeSeries" });
+    deliver({ type: "rpc-result", id: rpcs[0].id, ok: true, data: { moved: [], skipped: [], failed: [], sourceRemoved: true } });
+    deliver({ type: "rpc-result", id: rpcs[1].id, ok: false, error: "cancelled" });
+    await expect(merged).resolves.toEqual({ moved: [], skipped: [], failed: [], sourceRemoved: true });
+    await expect(refused).rejects.toMatchObject({ message: "cancelled" });
+  });
+
+  it("sends trash options only when given, and the two poster calls as one argument each", async () => {
+    const { sent } = boot();
+    // Left unanswered here: an earlier bridge of this window still listens,
+    // so a later test's answer to the same id must find a handled promise.
+    const quiet = (p: Promise<unknown>) => void p.catch(() => {});
+    quiet(evey().media.trash(["m1"]));
+    quiet(evey().media.trash(["m1"], { reason: "duplicate", kept: { m1: "m2" } }));
+    quiet(evey().media.trashedPoster("/m/.evey-trash/a.mkv"));
+    quiet(evey().media.catalogPoster("https://image.tmdb.org/t/p/w500/a.jpg"));
+    const rpcs = sent.filter((f) => f.type === "rpc");
+    expect(rpcs[0]).toMatchObject({ method: "media.trash", args: { ids: ["m1"] } });
+    expect(Object.keys(rpcs[0].args as object)).toEqual(["ids"]);
+    expect(rpcs[1]).toMatchObject({ method: "media.trash", args: { ids: ["m1"], options: { reason: "duplicate", kept: { m1: "m2" } } } });
+    expect(rpcs[2]).toMatchObject({ method: "media.trashedPoster", args: { path: "/m/.evey-trash/a.mkv" } });
+    expect(rpcs[3]).toMatchObject({ method: "media.catalogPoster", args: { url: "https://image.tmdb.org/t/p/w500/a.jpg" } });
+  });
+
   it("correlates rpc results by id, resolving data and rejecting errors", async () => {
     const { sent, deliver } = boot();
     const get = evey().prefs.get("volume");

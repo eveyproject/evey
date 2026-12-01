@@ -78,6 +78,8 @@ var (
 	// exact title. Enforced here, not just greyed out in the UI - the client is
 	// not the authority on what the library contains.
 	ErrAlreadyHeld = errors.New("this title is already in the library")
+	// ErrNotReopenable: only a request whose title arrived can be asked again.
+	ErrNotReopenable = errors.New("only an available request can be reopened")
 )
 
 // Request is a single user-submitted media request.
@@ -230,5 +232,25 @@ func (r *Request) Answer(status Status, note string, answeredBy shared.ProfileID
 	r.AnsweredBy = answeredBy
 	r.AnsweredAt = &now
 	r.UpdatedAt = now
+	return r.Validate()
+}
+
+// Reopen puts an available request back to approved: its title arrived, then
+// left the library, and the operator asks for it again. The same request
+// carries the new ask, since a profile holds one request per title that is
+// not rejected. The arrival and the earlier answer's note are cleared: they
+// describe the ask that ended.
+func (r *Request) Reopen(answeredBy shared.ProfileID) error {
+	if r.Status != StatusAvailable {
+		return ErrNotReopenable
+	}
+	now := time.Now()
+	r.Status = StatusApproved
+	r.AdminNote = ""
+	r.AnsweredBy = answeredBy
+	r.AnsweredAt = &now
+	r.UpdatedAt = now
+	r.AvailableAt = nil
+	r.MediaItemID = ""
 	return r.Validate()
 }

@@ -1,5 +1,5 @@
 ---
-source_sha: 21388b14dc2c159cfcb1af3f11c5b0d9cd95e234ee792eb3e5227158614f5b03
+source_sha: 27ec4264e95787e8994b69b48e4e5fa27d6989979c5cc83ef8f815c11731c4bc
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -87,10 +87,44 @@ métadonnées (`metadata.provider`) sont des capacités, déclarées sous
 | `notification.sender` | Réservée à `SendNotification`, non servi aujourd'hui. |
 | `public` | L'interface peut lire une projection sûre des médias (identifiant, titre, type, année, résumé, affiche), jamais les chemins ni les flux. Voir [`evey.media.*`](api-reference.md#eveymedia-permission-public). |
 | `media.files` | Ajoute le chemin et la taille du fichier de chaque média à ce que renvoie `public`. Le jeton ne la porte que si la personne qui regarde est administrateur ; pour toute autre personne elle est retirée à l'émission du jeton. Un chemin nomme les dossiers du serveur, l'administrateur la voit donc dans le consentement d'installation. |
-| `media.gaps` | L'interface peut lire ce qui manque aux bibliothèques (épisodes diffusés des séries présentes, films sortis des sagas entamées), calculé par Evey d'après ce qu'il a stocké de TMDB. Jamais un appel à TMDB par le plugin. Le jeton ne la porte que si la personne qui regarde est administrateur. |
-| `media.trash` | Sur sa page `admin.nav`, l'interface peut demander à Evey de mettre des fichiers à la corbeille de la bibliothèque. Jamais une portée de jeton : la page hôte affiche la confirmation d'Evey, tirée des fiches d'Evey, et seul le oui de l'administrateur appelle l'endpoint admin, sur la session de l'administrateur. Les fichiers sont déplacés dans `.evey-trash`, jamais effacés. |
+| `media.gaps` | L'interface peut lire ce qui manque aux bibliothèques (épisodes diffusés des séries présentes, films sortis des sagas entamées), calculé par Evey d'après ce qu'il a stocké de TMDB. Jamais un appel à TMDB par le plugin. Le jeton ne la porte que si la personne qui regarde est administrateur. Sur sa page `admin.nav`, l'interface peut aussi demander à la page hôte l'affiche d'un film manquant : voir la note sur les affiches plus bas. |
+| `media.trash` | Sur sa page `admin.nav`, l'interface peut demander à Evey de mettre des fichiers à la corbeille de la bibliothèque. Jamais une portée de jeton : la page hôte affiche la confirmation d'Evey, tirée des fiches d'Evey, et seul le oui de l'administrateur appelle l'endpoint admin, sur la session de l'administrateur. Les fichiers sont déplacés dans `.evey-trash`, et un appel en demande 200 au plus. Sur la même page, elle peut lister ce que contiennent les dossiers corbeille (chemins, tailles, noms des bibliothèques : session d'un administrateur seulement), remettre des fichiers à leur place, et demander à Evey d'effacer définitivement du disque des fichiers de la corbeille. Effacer n'est là encore qu'une demande : Evey lit lui-même la corbeille, affiche sa propre confirmation à partir de cette liste (nombre de fichiers, espace libéré, les fichiers, les 500 premiers quand il y en a plus, avec un décompte qui les couvre toujours tous, et le fait que c'est irréversible) et n'efface que ce que l'administrateur y a confirmé, et seulement dans une corbeille de bibliothèque. Le plugin n'efface jamais un fichier, ne choisit jamais ce que dit la confirmation, et ne peut pas y répondre. |
+| `media.request` | Sur sa page `admin.nav`, l'interface peut demander à Evey de réclamer des films qui manquent aux bibliothèques. Elle ne fait que demander, et seulement là : jamais une portée de jeton, et refusé dans tout autre emplacement. Le plugin nomme les films par leur identifiant TMDB et rien d'autre ; la page hôte affiche la confirmation propre à Evey, construite à partir de la résolution de chaque identifiant par Evey (titre, année, affiche, les films laissés de côté et pourquoi), et seul le oui de l'administrateur à cet endroit crée les demandes, sur la session de l'administrateur, déjà approuvées en son nom. Les automatisations sur les demandes approuvées les envoient ensuite aux outils de l'administrateur : le plugin n'atteint jamais ces outils, ne choisit jamais ce que dit la confirmation et ne peut pas y répondre. Des films seulement, 50 par appel. Voir [`evey.media.request`](api-reference.md#eveymediarequestitems-permission-mediarequest-slot-adminnav-only). |
+| `media.merge` | Sur sa page `admin.nav`, l'interface peut demander à Evey de fusionner deux entrées d'une même série : les fichiers d'épisodes de l'une sont déplacés dans le dossier de l'autre, et l'entrée vidée quitte la bibliothèque. Elle ne fait que demander, et seulement là : jamais une portée de jeton, et refusé dans tout autre emplacement. Le plugin nomme les deux entrées par leur identifiant et rien d'autre ; la page hôte affiche la confirmation propre à Evey, construite à partir de l'aperçu calculé par Evey (les deux entrées avec leur titre, leur année et leur dossier, chaque fichier qui sera déplacé et vers où, les épisodes qui restent et pourquoi), et seul le oui de l'administrateur à cet endroit déplace les fichiers, sur la session de l'administrateur. Les fichiers sont déplacés à l'intérieur d'une seule bibliothèque et aucun n'est supprimé. Le plugin ne déplace jamais un fichier, ne choisit jamais ce que dit la confirmation et ne peut pas y répondre. Voir [`evey.media.mergeSeries`](api-reference.md#eveymediamergeseriespair-permission-mediamerge-slot-adminnav-only). |
 | `prefs` | L'interface peut lire et écrire les préférences de l'utilisateur courant dans l'espace propre du plugin. Voir [`evey.prefs.*`](api-reference.md#eveyprefs-permission-prefs). |
 | `hardware.gpu` | Le processus reçoit le noeud de rendu DRM de l'hôte (le vrai `renderD1xx`, jamais un noeud carte). Une surface d'attaque sur le pilote noyau et une frontière de mémoire GPU partagée avec le transcodeur : un GPU bloqué peut figer le transcodage. Sans elle, les noeuds GPU sont entièrement exclus de la liste Landlock ; avec elle, le lanceur ajoute une règle `IOCTL_DEV` limitée à ce seul fichier (Landlock ABI 5 ou plus ; sur un noyau plus ancien, l'accès en lecture et écriture suffit déjà à soumettre des commandes). Le Tableau de bord sécurité affiche un avertissement critique une fois le plugin installé. Ne l'accordez qu'à un plugin que vous feriez tourner hors sandbox. |
+
+**Les confirmations qu'un plugin demande.** `media.trash`, `media.request` et
+`media.merge` aboutissent à une fenêtre qu'Evey dessine lui-même. Elle nomme le plugin qui
+demande, par le nom sous lequel Evey le liste, jamais par une chaîne envoyée
+par le plugin, et une seule est ouverte à la fois. Deux garde-fous empêchent
+un plugin d'orienter la réponse. Le bouton de confirmation reste désactivé
+environ une seconde après l'ouverture, pour qu'un clic que le plugin a fait
+viser ailleurs ne puisse pas tomber dessus. Après un non, le même plugin ne
+peut pas rouvrir de confirmation pendant deux secondes (l'appel est rejeté) :
+il ne peut pas redemander sans cesse jusqu'à ce que l'administrateur cède.
+Quitter la page, ou la faire passer à un autre plugin, ferme une fenêtre en
+attente comme un non ; une action déjà confirmée va jusqu'au bout et le
+plugin reçoit son vrai résultat.
+
+**Les affiches que l'hôte va chercher pour un plugin.** Un cadre ne peut pas
+charger une image depuis un autre hôte ; deux appels du pont font donc
+chercher l'image par la page hôte, qui la remet sous forme d'URL `data:`.
+`evey.media.trashedPoster` (permission `media.trash`) lit l'affiche qu'Evey a
+gardée d'un fichier de la corbeille, depuis le serveur d'Evey, sur la session
+de l'administrateur. `evey.media.catalogPoster` (permission `media.gaps`) est
+le seul appel qui fait joindre un autre hôte par le navigateur de
+l'administrateur ; il n'accepte donc qu'une forme d'URL et rien d'autre :
+`https://image.tmdb.org/t/p/<size>/<file>`, un seul nom de fichier avec une
+extension d'image. Evey ne va jamais chercher la chaîne envoyée par le
+plugin : il reconstruit l'URL à partir du nom de fichier, à une taille qu'il
+choisit, n'envoie ni cookie ni référent, ne suit aucune redirection, et
+n'accepte qu'une image de taille bornée. Le nom de fichier est tout ce que le
+plugin choisit. Il peut faire chercher par l'hôte un fichier d'affiche de ce
+seul hôte d'images ; il ne peut pas lui faire appeler l'API d'Evey sur la
+session de l'administrateur, joindre une machine du réseau local, ni joindre
+un autre site. Ce qu'il reçoit en retour, c'est l'image, ou le fait qu'il n'y
+en a pas.
 
 ## Règles d'accès externe { #external-fetch-rules }
 

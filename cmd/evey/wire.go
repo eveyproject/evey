@@ -167,6 +167,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	)
 	libCmdSvc.WithSubtitleScanner(infra.subScanner)
 	libCmdSvc.WithArtworkPurger(r.Artwork)
+	libCmdSvc.WithTrashRecords(postgres.NewTrashRecordRepository(db), artworkPosterFinder{artwork: r.Artwork}, trashPosterDir)
 	libCmdSvc.WithPruneGuard(applibrary.PruneGuard{
 		MaxMissingRatio: cfg.Library.PruneMaxMissingPercent / 100,
 		MinMissing:      cfg.Library.PruneMinMissing,
@@ -186,6 +187,9 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	}()
 	mediaItemCache := applibrary.NewCachedMediaItemQueryRepo(r.MediaItemQuery, 30*time.Second)
 	mediaItemCache.Register(bus)
+	// A series merge rewrites episode paths: the cache must not serve the old
+	// one until it expires.
+	libCmdSvc.WithItemInvalidator(mediaItemCache.Invalidate)
 	cachingPersonRepo := applibrary.NewCachingPersonRepo(r.Person, infra.personFetcher, infra.personFetcher, r.PersonTranslation, eveyi18n.SupportedLocales())
 	// Metadata plugins' texts, kept beside TMDB's and laid over the
 	// translations on every read (applibrary.WithPluginTexts).
@@ -510,10 +514,12 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	mediaRequestProviders = append(mediaRequestProviders, decorate(metadataadapter.NewMusicBrainzProvider()))
 	mediaRequestSvc := appmediarequest.NewService(r.MediaRequest, r.MediaRequestAccess, mediaRequestProviders, bus).
 		WithLibraryLookup(postgres.NewLibraryLookupRepository(db)).
-		WithFollowUp(r.MediaRequest)
+		WithFollowUp(r.MediaRequest).
+		WithPartLookup(postgres.NewCatalogRepo(db))
 	mediaRequestSvc.SubscribeArrivals(ctx, bus)
 	automationSvc := wireAutomations(cfg, db, bus, infra.secretBox, tmdbWrapped, r.User, r.MediaRequest,
 		eveylogger.NewWith(rootLog, "automation"))
+	mediaRequestSvc.WithApprovedAutomations(automationSvc)
 	photoScanner := filesystem.NewPhotoScanner()
 	photoSvc := appphoto.NewService(r.Photo, bus, r.Library, photoScanner)
 	musicSvc, musicNowPlaying := buildMusicServices(ctx, cfg, infra)

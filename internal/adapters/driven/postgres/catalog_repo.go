@@ -275,6 +275,35 @@ func (r *CatalogRepo) SagasOwned(ctx context.Context, libraryIDs []shared.Librar
 	return sagas, owned, rows.Err()
 }
 
+func (r *CatalogRepo) SagaPosterItems(ctx context.Context, libraryIDs []shared.LibraryID) (map[string]string, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.catalog.SagaPosterItems")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
+		`SELECT DISTINCT ON (c.id) c.id, mi.id
+		   FROM collections c
+		   JOIN collection_items ci ON ci.collection_id = c.id
+		   JOIN media_items mi ON mi.id = ci.media_item_id AND mi.type = 'movie'
+		   LEFT JOIN media_catalog mc ON mc.media_item_id = mi.id
+		  WHERE c.tmdb_id IS NOT NULL
+		    AND (cardinality($1::text[]) = 0 OR mi.library_id = ANY($1))
+		  ORDER BY c.id, mc.premiere_date NULLS LAST, mi.id`, pq.Array(libraryIDStrings(libraryIDs)))
+	if err != nil {
+		return nil, fmt.Errorf("CatalogRepo.SagaPosterItems: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var collectionID, itemID string
+		if err := rows.Scan(&collectionID, &itemID); err != nil {
+			return nil, fmt.Errorf("CatalogRepo.SagaPosterItems scan: %w", err)
+		}
+		out[collectionID] = itemID
+	}
+	return out, rows.Err()
+}
+
 func (r *CatalogRepo) CollectionParts(ctx context.Context, collectionIDs []string) (map[string][]library.CollectionPart, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.catalog.CollectionParts")
 	defer span.End()
@@ -301,6 +330,45 @@ func (r *CatalogRepo) CollectionParts(ctx context.Context, collectionIDs []strin
 			p.ReleaseDate = &t
 		}
 		out[id] = append(out[id], p)
+	}
+	return out, rows.Err()
+}
+
+// PartsByTmdbIDs returns what is stored of the saga films with these TMDB
+// ids, by id. A film in several sagas is stored once per saga with the same
+// data: any row answers.
+func (r *CatalogRepo) PartsByTmdbIDs(ctx context.Context, tmdbIDs []int) (map[int]library.CollectionPart, error) {
+	out := map[int]library.CollectionPart{}
+	if len(tmdbIDs) == 0 {
+		return out, nil
+	}
+	ctx, span := tracing.StartSpan(ctx, "postgres.catalog.PartsByTmdbIDs")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	ids := make([]int64, len(tmdbIDs))
+	for i, id := range tmdbIDs {
+		ids[i] = int64(id)
+	}
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
+		`SELECT DISTINCT ON (tmdb_id) tmdb_id, title, release_date, poster_url
+		   FROM collection_parts WHERE tmdb_id = ANY($1)
+		  ORDER BY tmdb_id, collection_id`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("CatalogRepo.PartsByTmdbIDs: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p library.CollectionPart
+		var rel sql.NullTime
+		if err := rows.Scan(&p.TmdbID, &p.Title, &rel, &p.PosterURL); err != nil {
+			return nil, fmt.Errorf("CatalogRepo.PartsByTmdbIDs scan: %w", err)
+		}
+		if rel.Valid {
+			t := rel.Time
+			p.ReleaseDate = &t
+		}
+		out[p.TmdbID] = p
 	}
 	return out, rows.Err()
 }

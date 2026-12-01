@@ -31,6 +31,10 @@ type FakeRepository struct {
 	// HasOpenRequest so the duplicate-check failure path stays reachable.
 	HasOpen bool
 	Err     error
+
+	// CreateErr, when set, is asked before each Create: a non-nil answer is
+	// returned and nothing is stored.
+	CreateErr func(r *mediarequest.Request) error
 }
 
 func NewFakeRepository() *FakeRepository {
@@ -40,6 +44,15 @@ func NewFakeRepository() *FakeRepository {
 func (f *FakeRepository) Create(_ context.Context, r *mediarequest.Request) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.createLocked(r)
+}
+
+func (f *FakeRepository) createLocked(r *mediarequest.Request) error {
+	if f.CreateErr != nil {
+		if err := f.CreateErr(r); err != nil {
+			return err
+		}
+	}
 	if _, exists := f.byID[r.ID]; !exists {
 		f.order = append(f.order, r.ID)
 	}
@@ -113,6 +126,50 @@ func (f *FakeRepository) HasOpenRequest(_ context.Context, _ string, _ mediarequ
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.HasOpen, f.Err
+}
+
+func (f *FakeRepository) OpenByProviderIDs(_ context.Context, mediaType mediarequest.MediaType, provider string, providerIDs []string) (map[string]mediarequest.Status, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]mediarequest.Status{}
+	for _, r := range f.byID {
+		if r.MediaType != mediaType || r.Provider != provider || !slices.Contains(providerIDs, r.ProviderID) ||
+			!slices.Contains(mediarequest.OpenStatuses, r.Status) {
+			continue
+		}
+		if out[r.ProviderID] != mediarequest.StatusApproved {
+			out[r.ProviderID] = r.Status
+		}
+	}
+	return out, nil
+}
+
+// CreateOrReopenApproved follows the port: an open request of anyone refuses,
+// the profile's own available one is reopened (recorded in Updated), anything
+// else is a Create.
+func (f *FakeRepository) CreateOrReopenApproved(_ context.Context, r *mediarequest.Request) (*mediarequest.Request, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var own *mediarequest.Request
+	for _, e := range f.byID {
+		if e.MediaType != r.MediaType || e.ProviderID != r.ProviderID || r.ProviderID == "" {
+			continue
+		}
+		if e.Provider == r.Provider && slices.Contains(mediarequest.OpenStatuses, e.Status) {
+			return nil, mediarequest.ErrDuplicate
+		}
+		if e.ProfileID == r.ProfileID && e.Status != mediarequest.StatusRejected {
+			own = e
+		}
+	}
+	if own == nil {
+		return r, f.createLocked(r)
+	}
+	if err := own.Reopen(r.AnsweredBy); err != nil {
+		return nil, mediarequest.ErrDuplicate
+	}
+	f.Updated = append(f.Updated, own)
+	return own, nil
 }
 
 // All returns every stored request, newest first. Test-only accessor.

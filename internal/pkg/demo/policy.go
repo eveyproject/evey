@@ -187,6 +187,13 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminMediaService/DeleteMediaItem":          "removes a title for everyone",
 	"/evey.v1.AdminMediaService/TrashMediaItem":           "moves a media file off the shelf for everyone",
 	"/evey.v1.AdminMediaService/RestoreTrashedMedia":      "symmetric with the trash",
+	"/evey.v1.AdminMediaService/ListTrashedMedia":         "lists file paths of the host",
+	"/evey.v1.AdminMediaService/PreviewTrashMedia":        "lists file paths of the host",
+	"/evey.v1.AdminMediaService/TrashMediaItems":          "moves media files off the shelf for everyone",
+	"/evey.v1.AdminMediaService/PreviewMergeSeries":       "lists file paths of the host",
+	"/evey.v1.AdminMediaService/MergeSeries":              "moves media files and removes an entry for everyone",
+	"/evey.v1.AdminMediaService/RestoreTrashedMediaBatch": "symmetric with the trash",
+	"/evey.v1.AdminMediaService/PurgeTrashedMedia":        "deletes files from disk for good",
 	"/evey.v1.AdminMediaService/StartSeekIndexScan":       "walks the media files; the demo runs one itself after its seed",
 	"/evey.v1.AdminMediaService/CancelSeekIndexJob":       "symmetric with the start",
 	"/evey.v1.AdminMediaService/ReindexMediaSeekIndex":    "rewrites a media file's index in place",
@@ -227,6 +234,8 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.FeedService/BatchUpdateAdminFeedConfigs":              "same",
 	"/evey.v1.NotificationService/UpdateGlobalNotificationSettings": "operator setting",
 	"/evey.v1.AdminMediaRequestService/AnswerRequest":               "answers on behalf of the operator",
+	"/evey.v1.AdminMediaRequestService/CreateApprovedRequests":      "creates approved requests on behalf of the operator",
+	"/evey.v1.AdminMediaRequestService/PreviewMissingRequests":      "asks the catalog source about up to 50 titles a call on the operator's key, and only serves the locked creation",
 	"/evey.v1.AdminMediaRequestService/SetAccessDefault":            "operator setting",
 	"/evey.v1.AdminMediaRequestService/SetUserAccess":               "operator setting",
 
@@ -407,6 +416,7 @@ var OpenRoutes = map[string]string{
 // LockedRoutes are the HTTP mux patterns the demo refuses, with the reason.
 var LockedRoutes = map[string]string{ //nolint:gosec // G101: RPC and route names with their reasons, no credential ("reset-password" is a path)
 	"GET /api/v1/admin/fs/browse":               "browses the host filesystem",
+	"GET /api/v1/admin/media/trash/poster":      "symmetric with the trash list, which is locked",
 	"GET /api/v1/admin/logs":                    "host logs carry other visitors' addresses even after redaction",
 	"GET /api/v1/admin/logs/search":             "host logs carry the addresses of other guests",
 	"GET /api/v1/admin/logs/media":              "the media filter of the log search, locked with it",

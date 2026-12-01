@@ -360,6 +360,29 @@ type FileScanner interface {
 	// on disk (so detectChanges short-circuits before ever calling Scan
 	// downstream of them).
 	ParseTitle(path string) string
+	// PlaceEpisode says how a television scan files path: the show it reads
+	// and the folder that is the show's own. A series merge moves a file
+	// only where this still names the series that receives it.
+	PlaceEpisode(path string) EpisodePlacement
+	// RetitleEpisode rewrites a file name so that it states show, keeping
+	// everything from its season and episode marker on. It returns the names
+	// to try, the one that keeps most of the original first (a "(year)"
+	// written before the marker), and none when the name has no such marker
+	// after a title: its show is read from its folders. The caller keeps
+	// the first one PlaceEpisode reads as it must.
+	RetitleEpisode(name, show string) []string
+}
+
+// EpisodePlacement is how a television scan reads one file path. Show is the
+// title that groups its episodes into a series: the file name's when it
+// carries a season and episode marker, else the folder above a "Season N"
+// folder. ShowFolder is the folder above that season folder, or the file's
+// own folder when it sits in no season folder.
+type EpisodePlacement struct {
+	Show       string
+	ShowFolder string
+	Season     *int
+	Episode    *int
 }
 
 type ProbeResult struct {

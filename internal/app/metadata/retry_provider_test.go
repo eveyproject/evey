@@ -3,11 +3,13 @@ package metadata
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	domainmetadata "github.com/eveyproject/evey/internal/domain/metadata"
+	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
 type decoratorFakeProvider struct {
@@ -155,5 +157,20 @@ func TestRetryProvider_MaxAttemptsFloor(t *testing.T) {
 	}
 	if inner.searchCalls != 1 {
 		t.Fatalf("calls = %d, want 1", inner.searchCalls)
+	}
+}
+
+// A provider that says the id does not exist is not asked again: only a
+// failure to answer is worth a retry.
+func TestRetryProvider_GetByProviderID_NotFoundIsNotRetried(t *testing.T) {
+	notFound := fmt.Errorf("tmdb detail request: %w", shared.ErrNotFound)
+	inner := &decoratorFakeProvider{name: "tmdb", getByIDErrs: []error{notFound, notFound, notFound}}
+	r := NewRetryProvider(inner, 3, time.Microsecond)
+	_, err := r.GetByProviderID(context.Background(), "404404", "movie")
+	if !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if inner.getByIDCalls != 1 {
+		t.Fatalf("get-by-id calls = %d, want 1", inner.getByIDCalls)
 	}
 }

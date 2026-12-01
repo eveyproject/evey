@@ -1,5 +1,5 @@
 ---
-source_sha: 21388b14dc2c159cfcb1af3f11c5b0d9cd95e234ee792eb3e5227158614f5b03
+source_sha: 27ec4264e95787e8994b69b48e4e5fa27d6989979c5cc83ef8f815c11731c4bc
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -87,10 +87,45 @@ unter `capabilities` angegeben: siehe
 | `notification.sender` | Für `SendNotification` reserviert, heute nicht bedient. |
 | `public` | Die Oberfläche darf eine sichere Projektion der Medien lesen (id, Titel, Typ, Jahr, Inhaltsangabe, Poster), nie Pfade oder Streams. Siehe [`evey.media.*`](api-reference.md#eveymedia-permission-public). |
 | `media.files` | Fügt dem, was `public` liefert, Dateipfad und Größe jedes Mediums hinzu. Das Token trägt sie nur, wenn die ansehende Person Administrator ist; für alle anderen wird sie beim Ausstellen des Tokens entfernt. Ein Pfad nennt die Ordner des Servers, daher sieht der Administrator sie in der Installationszustimmung. |
-| `media.gaps` | Die Oberfläche darf lesen, was den Bibliotheken fehlt (ausgestrahlte Episoden vorhandener Serien, erschienene Filme begonnener Reihen), von Evey aus dem berechnet, was es von TMDB gespeichert hat. Nie ein Aufruf von TMDB durch das Plugin. Das Token trägt sie nur, wenn die ansehende Person Administrator ist. |
-| `media.trash` | Auf ihrer `admin.nav`-Seite darf die Oberfläche Evey bitten, Mediendateien in den Papierkorb der Bibliothek zu verschieben. Nie ein Token-Scope: Die Host-Seite zeigt Eveys eigene Bestätigung aus Eveys Datensätzen, und nur das Ja des Administrators dort ruft den Admin-Endpunkt auf, mit dessen Sitzung. Dateien werden nach `.evey-trash` verschoben, nie gelöscht. |
+| `media.gaps` | Die Oberfläche darf lesen, was den Bibliotheken fehlt (ausgestrahlte Episoden vorhandener Serien, erschienene Filme begonnener Reihen), von Evey aus dem berechnet, was es von TMDB gespeichert hat. Nie ein Aufruf von TMDB durch das Plugin. Das Token trägt sie nur, wenn die ansehende Person Administrator ist. Auf ihrer `admin.nav`-Seite darf die Oberfläche die Host-Seite außerdem um das Poster eines fehlenden Films bitten: siehe den Hinweis zu Postern weiter unten. |
+| `media.trash` | Auf ihrer `admin.nav`-Seite darf die Oberfläche Evey bitten, Mediendateien in den Papierkorb der Bibliothek zu verschieben. Nie ein Token-Scope: Die Host-Seite zeigt Eveys eigene Bestätigung aus Eveys Datensätzen, und nur das Ja des Administrators dort ruft den Admin-Endpunkt auf, mit dessen Sitzung. Dateien werden nach `.evey-trash` verschoben, und ein Aufruf bittet um höchstens 200. Auf derselben Seite darf sie auflisten, was die Papierkorb-Ordner enthalten (Pfade, Größen, Namen der Bibliotheken: nur in der Sitzung eines Administrators), Dateien zurücklegen und Evey bitten, Dateien aus dem Papierkorb endgültig von der Festplatte zu löschen. Auch das Löschen ist nur eine Bitte: Evey liest den Papierkorb selbst, zeigt seine eigene Bestätigung aus dieser Liste (Anzahl der Dateien, frei werdender Platz, die Dateien, die ersten 500, wenn es mehr sind, mit einer Zählung, die immer alle umfasst, und dass es nicht rückgängig zu machen ist) und löscht nur, was der Administrator dort bestätigt hat, und nur innerhalb eines Bibliotheks-Papierkorbs. Das Plugin löscht nie eine Datei, bestimmt nie, was die Bestätigung sagt, und kann sie nicht beantworten. |
+| `media.request` | Auf ihrer `admin.nav`-Seite darf die Oberfläche Evey bitten, Filme anzufragen, die den Bibliotheken fehlen. Sie bittet nur, und nur dort: nie ein Token-Scope, und in jedem anderen Slot abgelehnt. Das Plugin benennt Filme durch ihre TMDB-ID und sonst nichts; die Host-Seite zeigt Eveys eigene Bestätigung, gebaut aus Eveys Auflösung jeder ID (Titel, Jahr, Poster, die ausgelassenen Filme und warum), und nur das Ja des Administrators dort erstellt die Anfragen, in der Sitzung des Administrators, bereits in seinem Namen genehmigt. Die Automatisierungen für genehmigte Anfragen senden sie dann an die Tools des Administrators: das Plugin erreicht diese Tools nie, bestimmt nie, was die Bestätigung sagt, und kann sie nicht beantworten. Nur Filme, 50 pro Aufruf. Siehe [`evey.media.request`](api-reference.md#eveymediarequestitems-permission-mediarequest-slot-adminnav-only). |
+| `media.merge` | Auf ihrer `admin.nav`-Seite darf die Oberfläche Evey bitten, zwei Einträge derselben Serie zusammenzuführen: Die Episodendateien des einen werden in den Ordner des anderen verschoben, und der geleerte Eintrag verlässt die Bibliothek. Sie bittet nur, und nur dort: nie ein Token-Scope, und in jedem anderen Slot abgelehnt. Das Plugin benennt die beiden Einträge durch ihre ID und sonst nichts; die Host-Seite zeigt Eveys eigene Bestätigung, gebaut aus Eveys eigener Vorschau (beide Einträge mit Titel, Jahr und Ordner, jede Datei, die verschoben wird, und wohin, die Episoden, die bleiben, und warum), und nur das Ja des Administrators dort verschiebt die Dateien, in der Sitzung des Administrators. Die Dateien werden innerhalb einer Bibliothek verschoben, und keine wird gelöscht. Das Plugin verschiebt nie eine Datei, bestimmt nie, was die Bestätigung sagt, und kann sie nicht beantworten. Siehe [`evey.media.mergeSeries`](api-reference.md#eveymediamergeseriespair-permission-mediamerge-slot-adminnav-only). |
 | `prefs` | Die Oberfläche darf die Einstellungen des aktuellen Benutzers im eigenen Namensraum des Plugins lesen und schreiben. Siehe [`evey.prefs.*`](api-reference.md#eveyprefs-permission-prefs). |
 | `hardware.gpu` | Der Prozess bekommt den DRM-Render-Knoten des Hosts (den echten `renderD1xx`, nie einen Card-Knoten). Das ist eine Angriffsfläche auf den Kernel-Treiber und eine GPU-Speichergrenze, die er mit dem Transcoder teilt: Eine hängende GPU kann die Transkodierung blockieren. Ohne diese Berechtigung sind GPU-Knoten ganz aus der Landlock-Freigabeliste ausgeschlossen. Mit ihr fügt der Launcher eine `IOCTL_DEV`-Regel hinzu, die nur für diese eine Datei gilt (Landlock ABI 5 oder neuer; bei älteren Kerneln erlaubt schon der Lese- und Schreibzugriff, Befehle abzuschicken). Das Sicherheits-Dashboard zeigt eine kritische Warnung, sobald das Plugin installiert ist. Gewähren Sie sie nur Plugins, die Sie auch ohne Sandbox laufen lassen würden. |
+
+**Bestätigungen, um die ein Plugin bittet.** `media.trash`, `media.request`
+und `media.merge` enden in einem Dialog, den Evey selbst zeichnet. Er nennt das
+Plugin, das bittet, mit dem Namen, unter dem Evey es führt, nie mit einer vom
+Plugin gesendeten Zeichenfolge, und es ist immer nur einer offen. Zwei
+Schutzmaßnahmen hindern ein Plugin daran, die Antwort zu lenken. Die
+Bestätigungsschaltfläche bleibt nach dem Öffnen etwa eine Sekunde lang
+deaktiviert, damit ein Klick, den das Plugin auf etwas anderes gelenkt hat,
+nicht auf ihr landen kann. Nach einem Nein kann dasselbe Plugin zwei Sekunden
+lang keine weitere Bestätigung öffnen (der Aufruf wird abgelehnt): es kann
+nicht immer wieder fragen, bis der Administrator nachgibt. Das Verlassen der
+Seite oder ihr Wechsel zu einem anderen Plugin schließt einen wartenden
+Dialog als Nein; eine bereits bestätigte Aktion läuft zu Ende, und das Plugin
+erhält ihr echtes Ergebnis.
+
+**Poster, die der Host für ein Plugin abruft.** Ein Frame kann kein Bild von
+einem anderen Host laden; zwei Aufrufe der Bridge lassen daher die Host-Seite
+das Bild abrufen und als `data:`-URL übergeben. `evey.media.trashedPoster`
+(Berechtigung `media.trash`) liest das Poster, das Evey von einer Datei im
+Papierkorb aufbewahrt hat, von Eveys eigenem Server, in der Sitzung des
+Administrators. `evey.media.catalogPoster` (Berechtigung `media.gaps`) ist
+der einzige Aufruf, der den Browser des Administrators einen anderen Host
+erreichen lässt; er akzeptiert deshalb eine einzige Form von URL und sonst
+nichts: `https://image.tmdb.org/t/p/<size>/<file>`, ein einzelner Dateiname
+mit einer Bild-Endung. Evey ruft nie die Zeichenkette ab, die das Plugin
+geschickt hat: Es baut die URL aus dem Dateinamen neu, in einer Größe, die es
+selbst wählt, sendet weder Cookie noch Referrer, folgt keiner Weiterleitung
+und nimmt nur ein Bild begrenzter Größe an. Der Dateiname ist alles, was ein
+Plugin bestimmt. Es kann den Host eine Posterdatei dieses einen Bild-Hosts
+abrufen lassen; es kann ihn nicht Eveys eigene API in der Sitzung des
+Administrators aufrufen, einen Rechner im lokalen Netz oder eine andere
+Website erreichen lassen. Zurück bekommt es das Bild, oder dass es keines
+gibt.
 
 ## Regeln für externe Abrufe { #external-fetch-rules }
 
