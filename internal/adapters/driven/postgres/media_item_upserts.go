@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -138,7 +140,10 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 		ctes = append(ctes, `u AS (UPDATE media_items SET library_id=`+lib+`, parent_id=`+par+`, type=`+typ+`, title=`+title+`,
 			 scan_title=COALESCE(NULLIF(`+scan+`, ''), media_items.scan_title, `+title+`),
 			 sort_title=`+sortT+`, original_title=`+orig+`, overview=`+over+`, tagline=`+tag+`, index_number=`+idx+`, updated_at=`+upd+`
-			 WHERE id=`+id+` RETURNING id)`)
+			 WHERE id=`+id+` AND xmin = (SELECT xmin FROM media_items WHERE id=`+id+`) RETURNING id)`)
+		// The row as this statement's snapshot sees it: present but not
+		// written means another writer committed it in between (see below).
+		ctes = append(ctes, `seen AS (SELECT 1 FROM media_items WHERE id=`+id+`)`)
 	}
 
 	// media_files: nil File (or empty Path) means the item owns no on-disk
@@ -266,10 +271,12 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 
 	// media_trailers: the in-memory slice is the source of truth, so an update
 	// deletes then re-inserts (the ids are positional, "tlr-<item>-<i>").
-	// Two writers on one item (the episodes of a new series each enriching the
-	// series) wait on the item row, but the second one's DELETE keeps the
-	// snapshot taken before the wait and misses the rows the first one just
-	// inserted: the insert overwrites them instead of failing on the key.
+	// Two writers on one item wait on the item row, but the second one's
+	// DELETE keeps the snapshot taken before the wait and would miss the rows
+	// the first one just inserted, mixing the two lists. The update of `u`
+	// therefore only matches the row version this snapshot saw (its xmin):
+	// after such a wait it matches nothing, the whole statement writes
+	// nothing, and writeMediaItem runs it again holding the item row.
 	gate := ""
 	if !create {
 		ctes = append(ctes, `td AS (DELETE FROM media_trailers WHERE media_item_id IN (SELECT id FROM u) RETURNING 1)`)
@@ -292,22 +299,68 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 		   use_subtitles = EXCLUDED.use_subtitles, subtitle_language = EXCLUDED.subtitle_language, url = EXCLUDED.url)`)
 	}
 
-	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT count(*) FROM u", args, nil
+	seen := "(SELECT count(*) FROM u)"
+	if !create {
+		seen = "(SELECT count(*) FROM seen)"
+	}
+	return "WITH " + strings.Join(ctes, ",\n") + "\nSELECT (SELECT count(*) FROM u), " + seen, args, nil
 }
 
 // writeMediaItem runs itemWriteQuery on the ambient transaction when there is
 // one, on the pool otherwise, and reports whether the item row was written
-// (false only for an UPDATE whose id matches nothing).
+// (false only for an UPDATE whose id matches nothing). An update another
+// writer overtook wrote nothing; it runs again holding the item row, which no
+// writer can then overtake.
 func writeMediaItem(ctx context.Context, exec dbExecutor, item *library.MediaItem, create bool, scanTitle, sortTitle string, parentID *string) (bool, error) {
 	query, args, err := itemWriteQuery(item, create, scanTitle, sortTitle, parentID)
 	if err != nil {
 		return false, err
 	}
-	var n int
-	if err := exec.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+	written, overtaken, err := runItemWrite(ctx, exec, query, args)
+	if err != nil || !overtaken {
+		return written, err
+	}
+	tx, ambient := exec.(*sql.Tx)
+	if !ambient {
+		db, ok := exec.(*sql.DB)
+		if !ok {
+			return false, fmt.Errorf("media item %s: overtaken by a concurrent write", item.ID)
+		}
+		if tx, err = db.BeginTx(ctx, nil); err != nil {
+			return false, err
+		}
+		defer func() { _ = tx.Rollback() }()
+	}
+	var one int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM media_items WHERE id = $1 FOR UPDATE`, item.ID).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
 		return false, err
 	}
-	return n > 0, nil
+	if written, overtaken, err = runItemWrite(ctx, tx, query, args); err != nil {
+		return false, err
+	}
+	if overtaken {
+		return false, fmt.Errorf("media item %s: overtaken while holding its row", item.ID)
+	}
+	if !ambient {
+		if err = tx.Commit(); err != nil {
+			return false, err
+		}
+	}
+	return written, nil
+}
+
+// runItemWrite runs the statement once. overtaken: the row was there but
+// another writer committed a newer version of it first, so nothing was written.
+func runItemWrite(ctx context.Context, exec dbExecutor, query string, args []any) (written, overtaken bool, err error) {
+	var w, seen int
+	if err := exec.QueryRowContext(ctx, query, args...).Scan(&w, &seen); err != nil {
+		return false, false, err
+	}
+	return w > 0, w == 0 && seen > 0, nil
 }
 
 // orEmptyMap / orEmptySlice / orEmptyFloatMap normalise nil → empty
