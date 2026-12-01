@@ -156,4 +156,30 @@ describe("PluginSlot", () => {
     render(<PluginSlot name="home.section" />, { wrapper: Wrapper });
     await waitFor(() => expect(screen.getByTestId("plugin-slot-error")).toBeInTheDocument());
   });
+
+  it("writes nothing over the video when the plugin list fails in the player", async () => {
+    mockEveyFetch.mockRejectedValue(new Error("offline"));
+    const { container } = render(<PluginSlot name="player.overlay" />, { wrapper: Wrapper });
+    await waitFor(() => expect(mockEveyFetch).toHaveBeenCalled());
+    await waitFor(() => expect(container.innerHTML).toBe(""));
+    expect(screen.queryByTestId("plugin-slot-error")).toBeNull();
+  });
+
+  it("asks again for a failed plugin list, so the slot recovers without a reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockEveyFetch.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+        plugins: [{ id: "p1", enabled: true, frontend: [{ slot: "home.section", src: "index.js" }] }],
+      });
+      render(<PluginSlot name="home.section" />, { wrapper: Wrapper });
+      await waitFor(() => expect(screen.getByTestId("plugin-slot-error")).toBeInTheDocument());
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      await waitFor(() => expect(screen.getByTestId("plugin-iframe-p1")).toBeInTheDocument());
+      expect(screen.queryByTestId("plugin-slot-error")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

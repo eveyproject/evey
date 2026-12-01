@@ -18,6 +18,7 @@ import {
   parseHostMessage,
   pluginFrameUrl,
   PLUGIN_POSTER_WIDTH,
+  slotHidesErrors,
   type MergeSeriesTarget,
   type PurgeTarget,
   type RequestItem,
@@ -434,6 +435,7 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
   if (!accessToken) return null;
 
   if (error) {
+    if (slotHidesErrors(slot)) return null;
     return (
       <div className="text-sm py-2" style={{ color: "var(--text-muted)" }}>
         {t("admin.plugin.frontLoadError")}
