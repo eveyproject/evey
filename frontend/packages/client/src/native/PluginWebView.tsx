@@ -16,6 +16,7 @@ import {
   parseHostMessage,
 } from "../plugins/hostProtocol";
 import { ADMIN_CONFIG_SLOT, createPluginRpc } from "../plugins/pluginRpc";
+import { slotHidesErrors } from "../plugins/slotEntries";
 import { clientLogger } from "../log";
 
 const log = clientLogger("plugin");
@@ -332,6 +333,7 @@ export function PluginWebView({
   if (!accessToken) return null;
 
   if (error) {
+    if (slotHidesErrors(slot)) return null;
     return (
       <View style={styles.error} onLayout={handleLayout}>
         <Text style={{ color: theme.textMuted, fontSize: 12 }}>
