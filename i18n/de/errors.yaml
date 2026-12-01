@@ -145,7 +145,7 @@ media:
   id_required: "Eine Medien-ID ist erforderlich"
   merge_ids_required: "Ein Quelleintrag und ein Zieleintrag sind erforderlich"
   merge_not_found: "Einer der beiden Einträge existiert nicht mehr"
-  merge_not_series: "Nur zwei Serien können zusammengeführt werden"
+  merge_not_series: "Zusammenführen ist nur zwischen zwei Serien möglich"
   merge_same_entry: "Ein Eintrag kann nicht mit sich selbst zusammengeführt werden"
   merge_different_library: "Die beiden Einträge liegen nicht in derselben Bibliothek"
   merge_different_series: "Die beiden Einträge sind nicht dieselbe Serie"

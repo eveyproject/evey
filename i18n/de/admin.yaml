@@ -597,8 +597,8 @@ plugins:
   request:
     title_one: "{{count}} Film anfragen?"
     title_other: "{{count}} Filme anfragen?"
-    titleNone: "Kein Film anzufragen"
-    explain: "{{plugin}} möchte diese Filme anfragen. Evey erstellt pro Film eine Anfrage, bereits in Ihrem Namen genehmigt, und Ihre Automatisierungen für genehmigte Anfragen senden sie an Ihr Download-Tool. Evey selbst lädt nichts herunter."
+    titleNone: "Kein Film zum Anfragen"
+    explain: "{{plugin}} möchte diese Filme anfragen. Evey erstellt pro Film eine bereits in Ihrem Namen genehmigte Anfrage, und Ihre Automatisierungen für genehmigte Anfragen senden sie an Ihr Download-Tool. Evey selbst lädt nichts herunter."
     noAutomation: "Keine aktive Automatisierung verarbeitet genehmigte Filmanfragen. Diese Anfragen werden genehmigt, aber nichts leitet sie weiter. Richten Sie eine unter Verwaltung, Automatisierungen ein."
     nothing: "Keiner dieser Filme kann angefragt werden."
     state:
@@ -632,7 +632,7 @@ plugins:
     staleCatalog: "Eveys Katalog ist für die Dateien, die nicht mehr auf der Festplatte liegen, nicht mehr aktuell. Scannen Sie die Bibliothek, um ihn zu aktualisieren, und fordern Sie das Zusammenführen dann erneut an."
     scan: "Bibliothek scannen"
     scanFailed: "Der Scan konnte nicht gestartet werden: {{message}}"
-    conflictHint: "Diese Episoden gibt es in beiden Einträgen. Legen Sie die Kopie, die Sie nicht behalten möchten, auf der Seite, die gefragt hat, in den Papierkorb, und fordern Sie das Zusammenführen dann erneut an."
+    conflictHint: "Diese Episoden gibt es in beiden Einträgen. Verschieben Sie die Kopie, die Sie nicht behalten möchten, über die anfragende Seite in den Papierkorb, und fordern Sie das Zusammenführen dann erneut an."
     confirm_one: "Datei verschieben"
     confirm_other: "{{count}} Dateien verschieben"
     state:

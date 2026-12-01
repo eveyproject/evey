@@ -188,7 +188,7 @@ request:
   invalid_status: "El estado debe ser aprobado, rechazado o más tarde"
   invalid_access_mode: "Modo de acceso no válido"
   missing_items_invalid: "Se necesitan de 1 a 50 películas con un identificador de TMDB positivo"
-  missing_movies_only: "Por ahora solo se pueden solicitar películas de este modo: las series aún no son compatibles"
+  missing_movies_only: "Por ahora solo se pueden solicitar películas de este modo: las series aún no se admiten"
 
 photo:
   not_found: "Foto no encontrada"

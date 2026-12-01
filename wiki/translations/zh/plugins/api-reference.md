@@ -353,8 +353,8 @@ const page = await evey.media.list({ type: "MEDIA_ITEM_TYPE_MOVIE", page: 2, pag
 `bitDepth`、`bitrate`（每秒比特数）、`durationMs`、`container`、`audioCodec` 和 `audioChannels`，取自第一条视频轨和默认音轨。对其他任何人，令牌在签发时就不带这个权限，这些字段都是空的：
 展示给所有人的模块不能依赖它们，它们该出现在 `admin.nav` 插槽里。
 
-在同样的规则下，剧集本身没有文件，它会带上 `series`：`folder`，包含其全部剧集文件的最深一级文件夹；`seasons` 和 `episodes`，只统计有文件的季和集；
-以及 `size`，这些文件的总字节数（一个字符串）。没有任何剧集文件的剧集不带这个字段。同一部剧分放在两个文件夹里的两个条目，就靠它来区分。
+在同样的规则下，剧集本身没有文件，它会带上 `series`：`folder`，包含其全部单集文件的最深一级文件夹；`seasons` 和 `episodes`，只统计有文件的季和集；
+以及 `size`，这些文件的总字节数（一个字符串）。没有任何单集文件的剧集不带这个字段。同一部剧分放在两个文件夹里的两个条目，就靠它来区分。
 
 
 `poster` 返回 `data:` URL，是因为框架的策略禁止直接从服务器加载图片；可以把它用作 `<img>` 的来源，或者当作纹理。
@@ -493,7 +493,7 @@ promise 以 `cancelled` 被拒绝；按与 `evey.media.trash` 相同的规则，
 
 ### `evey.media.mergeSeries(pair)`（权限 `media.merge`，仅限插槽 `admin.nav`） { #eveymediamergeseriespair-permission-mediamerge-slot-adminnav-only }
 
-请求 Evey 合并同一部剧集在同一个媒体库中的两个条目。`pair` 是 `{ from, into }`：`from` 的剧集文件会移动到 `into` 的文件夹，
+请求 Evey 合并同一部剧集在同一个媒体库中的两个条目。`pair` 是 `{ from, into }`：`from` 的单集文件会移动到 `into` 的文件夹，
 `from` 清空后离开媒体库。两者都是剧集 id，即 `evey.media.list()` 给出的 id。
 
 ```js
@@ -506,18 +506,18 @@ const res = await evey.media.mergeSeries({ from: duplicateId, into: keptId });
 
 插件只能请求，而且只指定这两个 id，别无其他。Evey 自己计算合并，并据此显示自己的确认窗口，绝不采用插件发来的内容：
 被清空的条目和接收的条目，各自带有标题、年份和文件夹；每个将要移动的文件，连同目标位置、大小以及随它移动的字幕和 `.nfo` 数量；
-将留在原处的剧集，各自附带原因；以及文件会在磁盘上移动、被清空的条目会离开媒体库的说明。确认后，Evey 移动文件，
-每个被移动的剧集带着观看记录归入 `into`。不会删除任何文件。
+将留在原处的单集，各自附带原因；以及文件会在磁盘上移动、被清空的条目会离开媒体库的说明。确认后，Evey 移动文件，
+每个被移动的单集连同观看记录归入 `into`。不会删除任何文件。
 
-`moved` 列出文件已移动的剧集。`skipped` 列出留在 `from` 文件夹中的剧集，以及使其留下的 `state`：
+`moved` 列出文件已移动的单集。`skipped` 列出留在 `from` 文件夹中的单集，以及使其留下的 `state`：
 `conflict_episode`（`into` 已有这一季这一集）、`conflict_path`（目标位置有文件挡路）、`no_file`（该集没有文件）或
 `outside_library`（它的文件位于媒体库的文件夹之外）。`failed` 列出 Evey 未能移动的文件。当 `from` 不再包含任何内容并离开媒体库时，
-`sourceRemoved` 为 true；有剧集被略过或失败时，该条目会保留。
+`sourceRemoved` 为 true；有单集被略过或失败时，该条目会保留。
 
-还有两种状态会让剧集留在原处：`unreadable_name`（Evey 无法把文件名改写成与 `into` 相符）和 `missing_file`（Evey
+还有两种状态会让单集留在原处：`unreadable_name`（Evey 无法把文件名改写成与 `into` 相符）和 `missing_file`（Evey
 的目录中列出的文件已不在磁盘上）。当某一集为 `missing_file` 时，确认窗口会说明目录对这些文件已经过时，并在其他按钮旁向管理员提供扫描媒体库的按钮。
-如果管理员启动扫描，则不会合并任何内容，promise 以 `rescan: true` 解决，`moved` 为空，本会留下的剧集在 `skipped` 中：等扫描跟上之后再次请求。
-其他任何答复中都没有 `rescan`。当每一集都因为 `into` 已有而留下时，确认窗口会告诉管理员在发起请求的页面把不想保留的那一份放入回收站。
+如果管理员启动扫描，则不会合并任何内容，promise 以 `rescan: true` 解决，`moved` 为空，本会留下的单集在 `skipped` 中：等扫描跟上之后再次请求。
+其他任何答复中都没有 `rescan`。当每一集都因为 `into` 已有而留下时，确认窗口会告诉管理员在发起请求的页面把不想保留的那一份移到回收站。
 
 有些条目对根本无法合并。这时确认窗口只说明原因，不提供任何可确认的操作，管理员关闭它之后，promise 以
 `media.mergeSeries refused: <state>` 被拒绝，其中状态为 `not_found`（某个条目已不在媒体库中）、`not_series`、`same_entry`、
@@ -544,11 +544,11 @@ const res = await evey.media.request([
 //   automations }
 ```
 
-插件只是提出请求。Evey 自己解析每个 id（标题、年份、海报，来自它保存的系列数据，否则来自 TMDB），并据此显示它自己的确认框，绝不使用插件发送的内容：将要请求的电影，以及置灰显示、连同原因一起被略过的电影。管理员同意后，Evey 为每部电影创建一个媒体请求，以管理员的名义直接批准，每个匹配电影的 `media.request.approved` 自动化都会收到它。Evey 自己不下载任何内容。
+插件只是提出请求。Evey 自己解析每个 id（标题、年份、海报，来自它保存的系列数据，否则来自 TMDB），并据此显示它自己的确认窗口，绝不使用插件发送的内容：将要请求的电影，以及置灰显示、连同原因一起被略过的电影。管理员同意后，Evey 为每部电影创建一个媒体请求，以管理员的名义直接批准，每个匹配电影的 `media.request.approved` 自动化都会收到它。Evey 自己不下载任何内容。
 
-`skipped` 列出被略过的电影及原因：`already_requested`（已有未结请求，无论是谁提出的）、`in_library`（媒体库已有该电影）或 `unknown`（Evey 无法解析该 id）。`failed` 列出请求未能保存的电影。`automations` 是会收到已批准电影请求的已启用自动化数量：为 `0` 时，确认框会警告这些请求将被批准但不会被转发，管理员仍可以同意。
+`skipped` 列出被略过的电影及原因：`already_requested`（已有未结请求，无论是谁提出的）、`in_library`（媒体库已有该电影）或 `unknown`（Evey 无法解析该 id）。`failed` 列出请求未能保存的电影。`automations` 是会收到已批准电影请求的已启用自动化数量：为 `0` 时，确认窗口会警告这些请求将被批准但不会被转发，管理员仍可以同意。
 
-一次调用接受 1 到 50 项；更长的列表会被整体拒绝，重复指定的电影只算一次。剧集（`type: "tv"`）会以 `series are not supported yet` 被拒绝：请求不指定季。管理员拒绝时 promise 以 `cancelled` 被拒绝；在浏览器中，除了拥有 `media.request` 的插件的 `admin.nav` 页面之外，任何地方都会以 `method not permitted` 被拒绝。当调用中没有任何电影可以请求时，确认框只列出原因，关闭它会让 promise 以全部放在 `skipped` 中的结果完成。它与 `evey.media.trash` 共用唯一的确认框：已有确认框打开时发起的调用会被拒绝。
+一次调用接受 1 到 50 项；更长的列表会被整体拒绝，重复指定的电影只算一次。剧集（`type: "tv"`）会以 `series are not supported yet` 被拒绝：请求不指定季。管理员拒绝时 promise 以 `cancelled` 被拒绝；在浏览器中，除了拥有 `media.request` 的插件的 `admin.nav` 页面之外，任何地方都会以 `method not permitted` 被拒绝。当调用中没有任何电影可以请求时，确认窗口只列出原因，关闭它会让 promise 以全部放在 `skipped` 中的结果完成。它与 `evey.media.trash` 共用唯一的确认窗口：已有确认窗口打开时发起的调用会被拒绝。
 
 当某部电影不在 Evey 保存的目录中、而 TMDB 又没有应答时，它在确认窗口和 `skipped` 中显示为 `lookup_failed`：与 `unknown` 不同，稍后再请求可能会成功。在 `requested` 中，`requestId` 可能是管理员早先某个请求的 id，Evey 重新打开了它，对应一部曾经到达、后来又离开媒体库的电影。
 

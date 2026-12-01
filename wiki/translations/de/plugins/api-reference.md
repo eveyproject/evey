@@ -479,7 +479,7 @@ angezeigt wird, und empfiehlt die Höhe, die ein Startseiten-Widget dort hat.
 So erhalten alle Widgets dieselbe Größe. Ändern Sie die Größe nur, wenn
 Sie einen guten Grund dafür haben.
 
-Eine `admin.nav`-Seite ignoriert `evey.resize`: ihr Rahmen füllt das Fenster
+Eine `admin.nav`-Seite ignoriert `evey.resize`: Ihr Frame füllt das Fenster
 von seiner Oberkante an und scrollt seinen eigenen Inhalt.
 
 ### `evey.prefs.*` (Berechtigung `prefs`) { #eveyprefs-permission-prefs }
@@ -534,7 +534,7 @@ Unter derselben Regel trägt eine Serie, die selbst keine Datei besitzt,
 `series`: `folder`, den tiefsten Ordner, der alle ihre Episodendateien
 enthält, `seasons` und `episodes`, die nur zählen, was eine Datei hat, und
 `size`, die Bytes all dieser Dateien (ein String). Bei einer Serie ohne
-Episodendatei fehlt es. Zwei Einträge derselben Serie, die in zwei Ordnern
+Episodendatei fehlt das Feld. Zwei Einträge derselben Serie, die in zwei Ordnern
 liegen, lassen sich so unterscheiden.
 
 
@@ -640,7 +640,7 @@ await evey.media.trash([id1, id2], {
 `reason` und `kept` werden mit jeder Datei im Papierkorb festgehalten und
 kommen aus `evey.media.trashed()` als `reason` und `keptPath` zurück. Sie
 ändern nichts an dem, was die Bestätigung zeigt: Das bleibt Eveys eigener
-Eintrag. `reason` ist einer der drei Werte; jeder Schlüssel von `kept` ist
+Datensatz. `reason` ist einer der drei Werte; jeder Schlüssel von `kept` ist
 eine ID des Aufrufs, und sein Wert die ID eines anderen Mediums, der Kopie,
 die behalten wurde. Alles andere wird vor der Bestätigung abgelehnt.
 `trash(ids)` allein funktioniert wie bisher.
@@ -673,9 +673,9 @@ dorthin, wird das Promise ohne Bestätigung abgelehnt.
 Jede Bestätigung nennt das Plugin, das bittet, so wie Evey es führt. Ihre
 Bestätigungsschaltfläche wird etwa eine Sekunde nach dem Öffnen aktiv, und
 nach einem `cancelled` kann dasselbe Plugin zwei Sekunden lang keine
-Bestätigung öffnen: ein Aufruf in dieser Zeit wird mit
+Bestätigung öffnen: Ein Aufruf in dieser Zeit wird mit
 `a confirmation was just refused` abgelehnt. Verlässt der Administrator die
-Seite, während eine bestätigte Aktion läuft, endet die Aktion und das Promise
+Seite, während eine bestätigte Aktion läuft, läuft die Aktion zu Ende und das Promise
 wird trotzdem mit ihrem echten Ergebnis erfüllt.
 
 ### `evey.media.trashed()` (Berechtigung `media.trash`, nur Slot `admin.nav`) { #eveymediatrashed-permission-mediatrash-slot-adminnav-only }
@@ -814,7 +814,7 @@ Bibliothek), `not_series`, `same_entry`, `different_library`,
 `different_series` oder `no_folder` (Evey hat keinen Serienordner auf der
 Festplatte gefunden) ist. Wenn das Paar zusammengeführt werden kann, aber
 jede Episode bleiben würde, listet die Bestätigung die Gründe, und das
-Schließen erfüllt das Promise mit allem in `skipped` und nichts verschoben.
+Schließen erfüllt das Promise mit allem in `skipped`, ohne dass etwas verschoben wird.
 
 Das Promise wird bei Nein mit `cancelled` abgelehnt, und mit
 `method not permitted` überall außer auf einer `admin.nav`-Seite eines
@@ -858,22 +858,22 @@ offene Anfrage existiert, egal von wem), `in_library` (die Bibliotheken haben
 den Film) oder `unknown` (Evey konnte die ID nicht auflösen). `failed` listet
 die Filme, deren Anfrage nicht gespeichert werden konnte. `automations` ist
 die Zahl der aktiven Automatisierungen, die eine genehmigte Filmanfrage
-erhalten: bei `0` warnt die Bestätigung, dass die Anfragen genehmigt werden,
+erhalten: Bei `0` warnt die Bestätigung, dass die Anfragen genehmigt werden,
 aber nichts sie weiterleitet, und der Administrator kann trotzdem Ja sagen.
 
 Ein Aufruf nimmt 1 bis 50 Einträge; eine längere Liste wird ganz abgelehnt,
 und ein doppelt genannter Film zählt einmal. Eine Serie (`type: "tv"`) wird
-mit `series are not supported yet` abgelehnt: eine Anfrage nennt keine
+mit `series are not supported yet` abgelehnt: Eine Anfrage nennt keine
 Staffeln. Das Promise wird bei Nein mit `cancelled` abgelehnt, und mit
 `method not permitted` überall außer auf einer `admin.nav`-Seite eines
 Plugins mit `media.request` im Browser. Kann kein Film des Aufrufs angefragt
 werden, listet die Bestätigung nur die Gründe, und ihr Schließen erfüllt das
 Promise mit allem in `skipped`. Sie teilt die einzige Bestätigung von
-`evey.media.trash`: ein Aufruf, während eine offen ist, wird abgelehnt.
+`evey.media.trash`: Ein Aufruf, während eine offen ist, wird abgelehnt.
 
 Ein Film trägt `lookup_failed`, in der Bestätigung und in `skipped`, wenn
 Evey ihn nicht in seinem gespeicherten Katalog hat und TMDB nicht geantwortet
-hat: anders als bei `unknown` kann eine spätere Anfrage gelingen. In
+hat: Anders als bei `unknown` kann eine spätere Anfrage gelingen. In
 `requested` kann `requestId` die ID einer früheren Anfrage des Administrators
 sein, die Evey wieder geöffnet hat, für einen Film, der ankam und die
 Bibliothek dann wieder verließ.

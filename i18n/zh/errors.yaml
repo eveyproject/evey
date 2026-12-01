@@ -151,7 +151,7 @@ media:
   merge_different_series: "两个条目不是同一部剧集"
   merge_no_folder: "目标条目在磁盘上没有可接收文件的文件夹"
   merge_failed_taken: "目标位置出现了一个文件，该集保持原位"
-  merge_failed_permission: "没有媒体库文件夹的权限"
+  merge_failed_permission: "无权访问媒体库文件夹"
   merge_failed_missing: "文件已不在磁盘上"
   merge_failed_entry: "条目无法更新，文件已移回原处"
   merge_failed_stranded: "文件现在位于 {path}，但其条目无法更新：请扫描媒体库以修复"

@@ -169,15 +169,15 @@ ihren Untertiteln und der `.nfo` von der Festplatte gelöscht, und nichts
 bringt sie zurück. Nur Dateien in `.evey-trash` lassen sich so löschen. Sie
 können `.evey-trash` auch von Hand leeren.
 
-Evey hält zu jeder Datei, die es in den Papierkorb verschiebt, einen Eintrag
+Evey hält zu jeder Datei, die es in den Papierkorb verschiebt, einen Datensatz
 fest, damit die Liste sagen kann, was die Datei war: ihr Titel (bei einer
 Episode Serie, Staffel und Episode), ihr Poster, wer sie verschoben hat, wann
 und warum. Der Grund ist der, den das Plugin angegeben hat: ein Duplikat
 eines Films, dessen andere Kopie behalten wurde, eine Episode, die der andere
 Eintrag ihrer Serie bereits hat, oder ein Verschieben von Hand; bei den
 ersten beiden nennt die Liste die Datei, die stattdessen behalten wurde. Der
-Eintrag verschwindet, wenn die Datei zurückgelegt oder gelöscht wird. Eine
-Datei, die in den Papierkorb kam, bevor es diese Einträge gab, oder die von
+Datensatz verschwindet, wenn die Datei zurückgelegt oder gelöscht wird. Eine
+Datei, die in den Papierkorb kam, bevor es diese Datensätze gab, oder die von
 Hand in `.evey-trash` gelegt wurde, wird nur mit Pfad und Größe aufgeführt.
 
 Eine Auswahl wird in einer einzigen Anfrage verschoben oder zurückgelegt,
@@ -207,7 +207,7 @@ wird das Zusammenführen abgelehnt: Ein Eintrag, den Evey nie identifiziert
 hat, muss zuerst identifiziert werden (siehe
 [Einen falschen oder fehlenden Titel korrigieren](#fix-a-wrong-or-missing-title)).
 
-Für jede Episode der Quelle wandert die Datei in den Ordner des Ziels, unter
+Für jede Episode der Quelle wandert die Datei in den Ordner des Ziels, in
 einen gleichnamigen Staffelordner, mit ihren Untertiteln und ihrer `.nfo`.
 Eine Datei, deren Name den Titel der Quelle nennt, erhält an dessen Stelle
 den des Ziels, der Rest des Namens bleibt: Unverändert würde der nächste Scan
@@ -224,7 +224,7 @@ Bibliothek oder hinter einem symbolischen Link liegt, oder wenn kein Name
 einen Scan dazu brächte, sie unter dem Ziel einzuordnen. Sobald die Quelle
 nichts mehr enthält, verlässt sie die Bibliothek, und die Ordner, die das
 Zusammenführen geleert hat, werden entfernt. Was am Quelleintrag selbst hing,
-wird nicht übernommen: sein Favorit, seine Bewertung, seine
+wird nicht übernommen: seine Favoriten-Markierung, seine Bewertung, seine
 Gesehen-Markierung und seine eigenen Bilder.
 
 Zwei Admin-Endpunkte erledigen das.

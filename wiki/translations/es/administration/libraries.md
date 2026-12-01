@@ -204,7 +204,7 @@ entrada que Evey nunca identificó debe identificarse primero (consulta
 Para cada episodio del origen, el archivo pasa a la carpeta del destino, bajo
 una carpeta de temporada con el mismo nombre, con sus subtítulos y su `.nfo`.
 Un archivo cuyo nombre lleva el título del origen toma en su lugar el del
-destino y conserva el resto del nombre: tal como estaba, el siguiente escaneo
+destino y conserva el resto del nombre: si se dejara como estaba, el siguiente escaneo
 volvería a clasificarlo bajo una segunda entrada. El episodio se une a la
 temporada del destino con el mismo número y conserva su historial de
 reproducción, su posición de reanudación y sus pistas.
@@ -228,7 +228,7 @@ el registro de auditoría guarda una entrada por la fusión. Una fusión espera
 a que termine un escaneo en curso de la biblioteca y se rechaza si no
 termina: vuelve a intentarlo. Entre dos carpetas de una biblioteca, o en
 discos agrupados, un archivo se copia, se comprueba y luego se retira de su
-lugar anterior, y la respuesta llega cuando todos los archivos están hechos.
+lugar anterior, y la respuesta llega cuando se han procesado todos los archivos.
 
 ## Bibliotecas de música { #music-libraries }
 

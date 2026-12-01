@@ -571,7 +571,7 @@ pidió.
 ### `evey.media.catalogPoster(url)` (permiso `media.gaps`, solo en el slot `admin.nav`) { #eveymediacatalogposterurl-permission-mediagaps-slot-adminnav-only }
 
 El póster de una película que no está en la biblioteca, como URL `data:`.
-Una película que falta de `evey.media.gaps()` lleva un `posterUrl` en el
+Una película que falta, devuelta por `evey.media.gaps()`, lleva un `posterUrl` en el
 host de imágenes del catálogo, que la política del marco no le deja cargar;
 la página anfitriona lo descarga en su lugar.
 
@@ -634,8 +634,8 @@ vuelven en `evey.media.trashed()` como `reason` y `keptPath`. No cambian nada
 de lo que muestra la confirmación, que sigue siendo el registro propio de
 Evey. `reason` es uno de los tres valores; cada clave de `kept` es un id de
 la llamada, y su valor el id de otro medio, la copia que se conservó.
-Cualquier otra cosa se rechaza antes de la confirmación. `trash(ids)` solo
-funciona como antes.
+Cualquier otra cosa se rechaza antes de la confirmación. `trash(ids)` por sí
+solo funciona como antes.
 
 `evey.media.restore(paths)` lo deshace, con la misma regla: a partir de los
 valores `trashedPath`, Evey devuelve cada archivo y sus subtítulos a su sitio
@@ -654,14 +654,14 @@ Una lista cuesta dos peticiones sea cual sea su longitud: Evey lee todos los
 elementos en una llamada (`POST /api/v1/admin/media/trash/preview`) y, con un
 sí, los mueve en otra (`POST /api/v1/admin/media/trash`), un archivo tras
 otro en el servidor. Una restauración también es una llamada
-(`POST /api/v1/admin/media/trash/restore-batch`), seguida de un análisis por
-biblioteca que recuperó un archivo. Un elemento que no puede ir a la papelera
+(`POST /api/v1/admin/media/trash/restore-batch`), seguida de un escaneo por
+cada biblioteca que recuperó un archivo. Un elemento que no puede ir a la papelera
 (ya no está en la biblioteca, es una carpeta, su archivo está fuera de las
 carpetas de su biblioteca) se muestra atenuado con el motivo y vuelve en
 `failed`; si ninguno puede ir, la promesa se rechaza sin confirmación.
 
 Cada confirmación nombra al plugin que pide, tal como Evey lo lista. Su botón
-de confirmación se activa cerca de un segundo después de abrirse, y tras un
+de confirmación se activa cerca de un segundo después de abrirse el diálogo, y tras un
 `cancelled` el mismo plugin no puede abrir una confirmación durante dos
 segundos: una llamada hecha entonces se rechaza con
 `a confirmation was just refused`. Si el administrador sale de la página
@@ -782,10 +782,10 @@ puede reescribir el nombre del archivo para que corresponda a `into`) y
 `missing_file` (el catálogo de Evey lista un archivo que ya no está en el
 disco). Cuando un episodio tiene `missing_file`, la confirmación dice que el
 catálogo ya no está al día para esos archivos y ofrece al administrador un
-análisis de la biblioteca junto a sus otros botones. Si el administrador
-inicia el análisis, no se fusiona nada y la promesa se resuelve con
+escaneo de la biblioteca junto a sus otros botones. Si el administrador
+inicia el escaneo, no se fusiona nada y la promesa se resuelve con
 `rescan: true`, nada en `moved` y los episodios que se habrían quedado en
-`skipped`: vuelva a pedirlo cuando el análisis haya terminado. `rescan` no
+`skipped`: vuelve a pedirlo cuando el escaneo haya terminado. `rescan` no
 aparece en ninguna otra respuesta. Cuando todos los episodios se quedan
 porque `into` ya los tiene, la confirmación indica al administrador que envíe
 a la papelera la copia que no quiere, desde la página que hizo la petición.
@@ -800,7 +800,7 @@ el par se puede fusionar pero todos los episodios se quedarían, la
 confirmación lista los motivos, y cerrarla resuelve la promesa con todo en
 `skipped` y nada movido.
 
-La promesa se rechaza con `cancelled` si dice que no, y con
+La promesa se rechaza con `cancelled` si el administrador dice que no, y con
 `method not permitted` en cualquier lugar que no sea una página `admin.nav`
 de un plugin al que se concedió `media.merge`, en el navegador. `from` e
 `into` deben ser dos ids distintos y no vacíos; si no, la llamada se rechaza
@@ -848,7 +848,7 @@ decir que sí igualmente.
 Una llamada admite de 1 a 50 elementos; una lista más larga se rechaza
 entera, y una película nombrada dos veces cuenta una vez. Una serie
 (`type: "tv"`) se rechaza con `series are not supported yet`: una solicitud
-no nombra temporadas. La promesa se rechaza con `cancelled` si dice que no, y
+no nombra temporadas. La promesa se rechaza con `cancelled` si el administrador dice que no, y
 con `method not permitted` en cualquier lugar que no sea una página
 `admin.nav` de un plugin con `media.request`, en el navegador. Cuando ninguna
 película de la llamada se puede solicitar, la confirmación solo lista los
