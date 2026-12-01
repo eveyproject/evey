@@ -505,6 +505,58 @@ func (r *FakeMediaItemQueryRepo) DescendantIDs(_ context.Context, id shared.Medi
 	return out, nil
 }
 
+// SeriesFilesByIDs mirrors the postgres walk: episodes with a file, at any
+// depth under each series.
+func (r *FakeMediaItemQueryRepo) SeriesFilesByIDs(_ context.Context, seriesIDs []shared.MediaItemID) (map[shared.MediaItemID]library.SeriesFiles, error) {
+	if r.Err != nil {
+		return nil, r.Err
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make(map[shared.MediaItemID]library.SeriesFiles, len(seriesIDs))
+	for _, seriesID := range seriesIDs {
+		root, ok := r.items[string(seriesID)]
+		if !ok || root.Type != library.Series {
+			continue
+		}
+		visited := map[string]bool{string(seriesID): true}
+		queue := []string{string(seriesID)}
+		seasons := make(map[string]bool)
+		var sf library.SeriesFiles
+		var minPath, maxPath string
+		for len(queue) > 0 {
+			parent := queue[0]
+			queue = queue[1:]
+			for _, item := range r.items {
+				if item.ParentID != parent || visited[string(item.ID)] {
+					continue
+				}
+				visited[string(item.ID)] = true
+				queue = append(queue, string(item.ID))
+				if item.Type != library.Episode || item.File == nil || item.File.Path == "" {
+					continue
+				}
+				if sf.Episodes == 0 || item.File.Path < minPath {
+					minPath = item.File.Path
+				}
+				if sf.Episodes == 0 || item.File.Path > maxPath {
+					maxPath = item.File.Path
+				}
+				sf.Episodes++
+				sf.Size += item.File.Size
+				seasons[item.ParentID] = true
+			}
+		}
+		if sf.Episodes == 0 {
+			continue
+		}
+		sf.Seasons = len(seasons)
+		sf.Folder = library.CommonFolder(minPath, maxPath)
+		out[seriesID] = sf
+	}
+	return out, nil
+}
+
 func (r *FakeMediaItemQueryRepo) SeriesAggregate(_ context.Context, seriesID shared.MediaItemID) (library.SeriesAggregate, error) {
 	if r.Err != nil {
 		return library.SeriesAggregate{}, r.Err

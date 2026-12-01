@@ -84,6 +84,10 @@ type Service struct {
 	events    shared.EventBus
 	library   LibraryLookup         // optional
 	followUp  mediarequest.FollowUp // optional
+	// parts and automations serve the requests made for missing titles
+	// (missing.go); both optional.
+	parts       PartLookup
+	automations ApprovedAutomations
 }
 
 // WithLibraryLookup enables the "already on the server" resolution.

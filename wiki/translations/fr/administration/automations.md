@@ -1,5 +1,5 @@
 ---
-source_sha: 368c33c1af7cc2970112e7b51933bab42e47cc1f0dadb699c16d318351d90271
+source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
 reviewed: true
 ---
 # Automatisations { #automations }
@@ -167,6 +167,20 @@ de la demande indique à quelle automatisation elle est partie et le code de
 statut. À chaque analyse, une demande ouverte dont l'identifiant TMDB
 correspond à un nouveau film ou une nouvelle série de la bibliothèque passe à
 **Disponible** (événement `media.request.available`).
+
+## Demandes faites depuis la page d'un plugin { #requests-made-from-a-plugin-page }
+
+Un plugin qui a la permission `media.request` peut proposer, sur sa page
+d'administration, de demander les films qui manquent à vos sagas. Evey vous
+montre sa propre confirmation et, si vous acceptez, crée les demandes en votre
+nom, **déjà approuvées** : elles n'attendent pas dans **Administration →
+Demandes de média**, aucune notification n'est envoyée pour elles, et chaque
+automatisation `media.request.approved` active qui accepte les films les reçoit
+aussitôt, exactement comme si vous les aviez approuvées à la main. Seul
+`media.request.answered` est publié pour elles, pas `media.request.created`.
+Quand aucune automatisation de ce type n'existe, la confirmation le dit : les
+demandes sont approuvées, mais rien ne les transmet tant que vous n'en avez
+pas créé une.
 
 ## Exemples { #examples }
 

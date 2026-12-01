@@ -393,6 +393,35 @@ func (s *ScanService) ScanLibrary(ctx context.Context, libraryID string) (added,
 	return r.Added, r.Updated, err
 }
 
+// hold keeps the scans of a library out while its files and rows are being
+// rearranged (a series merge): a scan passing in between would file a moved
+// file before its row says where it went. It waits up to wait for a running
+// scan to end, then gives up with ErrScanInProgress. The caller releases.
+func (s *ScanService) hold(ctx context.Context, libraryID string, wait time.Duration) (func(), error) {
+	deadline := time.Now().Add(wait)
+	for {
+		s.scanMu.Lock()
+		if !s.scanning[libraryID] {
+			s.scanning[libraryID] = true
+			s.scanMu.Unlock()
+			return func() {
+				s.scanMu.Lock()
+				delete(s.scanning, libraryID)
+				s.scanMu.Unlock()
+			}, nil
+		}
+		s.scanMu.Unlock()
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("%w for library %s", ErrScanInProgress, libraryID)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
 // ScanLibraryReport scans a library and says which roots it could not read.
 func (s *ScanService) ScanLibraryReport(ctx context.Context, libraryID string) (report ScanReport, err error) {
 	var added, updated int

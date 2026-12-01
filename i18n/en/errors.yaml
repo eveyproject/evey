@@ -143,6 +143,21 @@ media:
   not_found: "Media not found"
   restricted_profile_edit: "Switch to a profile without parental controls to edit titles and artwork"
   id_required: "A media id is required"
+  merge_ids_required: "A source entry and a target entry are required"
+  merge_not_found: "One of the two entries no longer exists"
+  merge_not_series: "Only two series can be merged"
+  merge_same_entry: "An entry cannot be merged into itself"
+  merge_different_library: "The two entries are not in the same library"
+  merge_different_series: "The two entries are not the same series"
+  merge_no_folder: "The target entry has no folder on disk to receive the files"
+  merge_failed_taken: "A file appeared at the destination, the episode was left in place"
+  merge_failed_permission: "Permission denied on the library folder"
+  merge_failed_missing: "The file is no longer on disk"
+  merge_failed_entry: "The entry could not be updated, the file was moved back"
+  merge_failed_stranded: "The file is now at {path} but its entry could not be updated: scan the library to repair it"
+  merge_failed_move: "The file could not be moved"
+  merge_failed_not_refiled: "The file moved, but its entry is still under the source entry: scan the library to file it"
+  trash_reason_invalid: "The reason must be duplicate, duplicate_episode, manual or empty"
 
 transcode:
   max_concurrent_reached: "The server is busy transcoding other streams. Please try again in a moment."
@@ -172,6 +187,8 @@ request:
   invalid_media_type: "Invalid media type"
   invalid_status: "The status must be approved, rejected or later"
   invalid_access_mode: "Invalid access mode"
+  missing_items_invalid: "1 to 50 movies with a positive TMDB id are required"
+  missing_movies_only: "Only movies can be requested this way for now: series are not supported yet"
 
 photo:
   not_found: "Photo not found"

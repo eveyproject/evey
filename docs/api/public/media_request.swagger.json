@@ -6,10 +6,12 @@
   },
   "tags": [
     {
-      "name": "MediaRequestService"
+      "name": "MediaRequestService",
+      "description": "MediaRequestService is the requester-facing surface. Every method is scoped\nto the caller's own profile via the JWT claims - profile ids are never read\nfrom the request body (no IDOR)."
     },
     {
-      "name": "AdminMediaRequestService"
+      "name": "AdminMediaRequestService",
+      "description": "AdminMediaRequestService is the operator moderation surface (admin only)."
     }
   ],
   "consumes": [
@@ -156,6 +158,72 @@
             "required": true,
             "schema": {
               "$ref": "#/definitions/AdminMediaRequestServiceSetUserAccessBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaRequestService"
+        ]
+      }
+    },
+    "/api/v1/admin/media-requests/missing": {
+      "post": {
+        "summary": "CreateApprovedRequests creates one request per title, already approved,\nin the calling administrator's name, so the automations on \"request\napproved\" forward them. A title already requested by anyone, held by the\nlibraries or unknown is skipped, not an error. Movies only.",
+        "operationId": "AdminMediaRequestService_CreateApprovedRequests",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1CreateApprovedRequestsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1CreateApprovedRequestsRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaRequestService"
+        ]
+      }
+    },
+    "/api/v1/admin/media-requests/missing/preview": {
+      "post": {
+        "summary": "PreviewMissingRequests resolves titles the libraries miss, named by\ntheir TMDB id, from the server's own data: what each one is, what asking\nfor it would do, and how many enabled automations would forward an\napproved request. Nothing is written. Movies only.",
+        "operationId": "AdminMediaRequestService_PreviewMissingRequests",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PreviewMissingRequestsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1PreviewMissingRequestsRequest"
             }
           }
         ],
@@ -415,6 +483,91 @@
         }
       }
     },
+    "v1ApprovedRequestCreated": {
+      "type": "object",
+      "properties": {
+        "mediaType": {
+          "type": "string"
+        },
+        "tmdbId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "requestId": {
+          "type": "string"
+        }
+      }
+    },
+    "v1ApprovedRequestFailed": {
+      "type": "object",
+      "properties": {
+        "mediaType": {
+          "type": "string"
+        },
+        "tmdbId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "v1ApprovedRequestSkipped": {
+      "type": "object",
+      "properties": {
+        "mediaType": {
+          "type": "string"
+        },
+        "tmdbId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "description": "ApprovedRequestSkipped: reason is already_requested | in_library | unknown\n| lookup_failed (the catalog source did not answer: asking again may work)."
+    },
+    "v1CreateApprovedRequestsRequest": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1MissingRequestItem"
+          },
+          "title": "1 to 50"
+        }
+      }
+    },
+    "v1CreateApprovedRequestsResponse": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1ApprovedRequestCreated"
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1ApprovedRequestSkipped"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1ApprovedRequestFailed"
+          }
+        }
+      }
+    },
     "v1CreateRequestRequest": {
       "type": "object",
       "properties": {
@@ -520,7 +673,7 @@
         },
         "status": {
           "type": "string",
-          "title": "pending | approved | rejected | later"
+          "title": "pending | approved | rejected | later | available"
         },
         "adminNote": {
           "type": "string"
@@ -554,6 +707,98 @@
         "rating": {
           "type": "number",
           "format": "double"
+        },
+        "automationId": {
+          "type": "string",
+          "description": "The automation the request was last sent to (admin view) and its answer:\nan HTTP status, or why nothing came back."
+        },
+        "automationName": {
+          "type": "string"
+        },
+        "automationStatusCode": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "automationError": {
+          "type": "string"
+        },
+        "automationSentAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "availableAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the title arrived in the library (status available)."
+        }
+      }
+    },
+    "v1MissingRequestItem": {
+      "type": "object",
+      "properties": {
+        "mediaType": {
+          "type": "string"
+        },
+        "tmdbId": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "description": "MissingRequestItem names one title by its TMDB id. media_type is \"movie\":\n\"tv\" is refused, a request has no seasons."
+    },
+    "v1MissingRequestPreview": {
+      "type": "object",
+      "properties": {
+        "mediaType": {
+          "type": "string"
+        },
+        "tmdbId": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "title": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "posterUrl": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "description": "MissingRequestPreview is one title as the server resolved it. state is\nok | already_requested | in_library | unknown | lookup_failed; title, year\nand poster_url are empty for an unknown id and for a failed lookup.\nlookup_failed: the catalog source did not answer, asking again may work."
+    },
+    "v1PreviewMissingRequestsRequest": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1MissingRequestItem"
+          },
+          "title": "1 to 50"
+        }
+      }
+    },
+    "v1PreviewMissingRequestsResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1MissingRequestPreview"
+          }
+        },
+        "matchingAutomations": {
+          "type": "integer",
+          "format": "int32",
+          "description": "matching_automations counts the enabled automations on \"request approved\"\nthat would receive a movie request made by the caller. 0: the requests\nwould be approved and nothing would forward them."
         }
       }
     },

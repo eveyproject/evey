@@ -498,6 +498,21 @@ message PublicMediaItem {
   // 0 and empty when unknown.
   int32 tmdb_id = 10;
   string imdb_id = 11;
+  // series sums up the files of a series: set only for a series, under the
+  // same rule as file_path.
+  PublicSeriesFiles series = 12;
+}
+
+// PublicSeriesFiles is where a series lives on disk and how much of it there is.
+message PublicSeriesFiles {
+  // folder is the deepest folder that holds every episode file of the series.
+  string folder = 1;
+  // seasons counts the seasons that have at least one episode file.
+  int32 seasons = 2;
+  // episodes counts the episodes that have a file.
+  int32 episodes = 3;
+  // size is the bytes of all episode files.
+  int64 size = 4;
 }
 
 // PublicMediaQuality is enough to tell two copies of a film apart: the first
@@ -741,6 +756,9 @@ message SagaGaps {
   repeated SagaPart missing = 4;
   // tmdb_id is the saga's TMDB collection id.
   int32 tmdb_id = 5;
+  // poster_item_id is one film of the saga the libraries hold, the first by
+  // release date, whose poster stands for the saga; empty when none.
+  string poster_item_id = 6;
 }
 
 message SagaPart {
@@ -750,4 +768,7 @@ message SagaPart {
   string poster_url = 3;
   // tmdb_id is the film's TMDB id.
   int32 tmdb_id = 4;
+  // request_status is none | pending | approved: whether an open media
+  // request asks for this film, whoever made it.
+  string request_status = 5;
 }

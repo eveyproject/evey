@@ -141,6 +141,9 @@ type SagaGaps struct {
 	TmdbID       int
 	Owned        int
 	Missing      []library.CollectionPart
+	// PosterItemID is the owned film whose poster stands for the saga, the
+	// first by release date among the libraries asked for; empty when none.
+	PosterItemID string
 }
 
 // Gaps is the whole report.
@@ -205,6 +208,13 @@ func (s *Service) Gaps(ctx context.Context, libraryIDs []shared.LibraryID) (Gaps
 	if err != nil {
 		return Gaps{}, err
 	}
+	// The same libraries as the gaps themselves: a caller never learns the
+	// id of a film outside them. A failed read only costs the posters.
+	posters, err := s.repo.SagaPosterItems(ctx, libraryIDs)
+	if err != nil {
+		slog.WarnContext(ctx, "catalog gaps: saga posters not read", slog.Any("err", err))
+		posters = nil
+	}
 	for _, c := range sagas {
 		held := map[int]bool{}
 		for _, id := range ownedFilms[c.ID] {
@@ -218,7 +228,7 @@ func (s *Service) Gaps(ctx context.Context, libraryIDs []shared.LibraryID) (Gaps
 			missing = append(missing, p)
 		}
 		if len(missing) > 0 {
-			out.Sagas = append(out.Sagas, SagaGaps{CollectionID: c.ID, Name: c.Name, TmdbID: c.TmdbID, Owned: len(held), Missing: missing})
+			out.Sagas = append(out.Sagas, SagaGaps{CollectionID: c.ID, Name: c.Name, TmdbID: c.TmdbID, Owned: len(held), Missing: missing, PosterItemID: posters[c.ID]})
 		}
 	}
 	return out, nil

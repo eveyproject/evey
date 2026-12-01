@@ -35,6 +35,29 @@ describe("formatBytes", () => {
   });
 });
 
+describe("formatBytes for a locale", () => {
+  it("writes French units and a decimal comma", () => {
+    expect(formatBytes(1536 * 1024, "fr")).toBe("1,5 Mo");
+    expect(formatBytes(3 * 1024 ** 3, "fr-CA")).toBe("3,0 Go");
+    expect(formatBytes(512, "fr")).toBe("512 o");
+    expect(formatBytes(1023, "fr")).toBe("1023 o");
+    expect(formatBytes(2 * 1024 ** 4, "fr")).toBe("2,0 To");
+    expect(formatBytes(0, "fr")).toBe("0 o");
+  });
+
+  it("keeps B/KB/MB for the other languages, with their decimal separator", () => {
+    expect(formatBytes(1536 * 1024, "en")).toBe("1.5 MB");
+    expect(formatBytes(1536 * 1024, "de")).toBe("1,5 MB");
+    expect(formatBytes(1536 * 1024, "es")).toBe("1,5 MB");
+    expect(formatBytes(1536 * 1024, "zh")).toBe("1.5 MB");
+    expect(formatBytes(1536 * 1024, "hi")).toBe("1.5 MB");
+  });
+
+  it("falls back to the plain form for a locale the runtime refuses", () => {
+    expect(formatBytes(1536 * 1024, "not a locale")).toBe("1.5 MB");
+  });
+});
+
 describe("formatTime", () => {
   it("renders minutes and seconds under one hour", () => {
     expect(formatTime(0)).toBe("0:00");

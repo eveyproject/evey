@@ -143,6 +143,21 @@ media:
   not_found: "媒体未找到"
   restricted_profile_edit: "请切换到未启用家长控制的个人资料以编辑标题和图片"
   id_required: "需要媒体 ID"
+  merge_ids_required: "需要一个源条目和一个目标条目"
+  merge_not_found: "两个条目中有一个已不存在"
+  merge_not_series: "只能合并两个剧集条目"
+  merge_same_entry: "条目不能与自身合并"
+  merge_different_library: "两个条目不在同一个媒体库中"
+  merge_different_series: "两个条目不是同一部剧集"
+  merge_no_folder: "目标条目在磁盘上没有可接收文件的文件夹"
+  merge_failed_taken: "目标位置出现了一个文件，该集保持原位"
+  merge_failed_permission: "无权访问媒体库文件夹"
+  merge_failed_missing: "文件已不在磁盘上"
+  merge_failed_entry: "条目无法更新，文件已移回原处"
+  merge_failed_stranded: "文件现在位于 {path}，但其条目无法更新：请扫描媒体库以修复"
+  merge_failed_move: "文件无法移动"
+  merge_failed_not_refiled: "文件已移动，但其条目仍在源条目下：请扫描媒体库以归类"
+  trash_reason_invalid: "原因必须是 duplicate、duplicate_episode、manual 或留空"
 
 transcode:
   max_concurrent_reached: "服务器正忙于转码其他流，请稍后重试"
@@ -172,6 +187,8 @@ request:
   invalid_media_type: "媒体类型无效"
   invalid_status: "状态必须为已批准、已拒绝或稍后处理"
   invalid_access_mode: "访问模式无效"
+  missing_items_invalid: "需要 1 到 50 部带有正数 TMDB ID 的电影"
+  missing_movies_only: "目前只能以这种方式请求电影：暂不支持剧集"
 
 photo:
   not_found: "未找到照片"

@@ -2,11 +2,13 @@ package grpcapi
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
 	appcatalog "github.com/eveyproject/evey/internal/app/catalog"
+	"github.com/eveyproject/evey/internal/domain/mediarequest"
 	"github.com/eveyproject/evey/internal/pkg/auth"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	"google.golang.org/grpc/codes"
@@ -36,7 +38,49 @@ func (h *libraryHandler) GetCatalogGaps(ctx context.Context, _ *eveyv1.GetCatalo
 	if err != nil {
 		return nil, internalError(ctx, "catalog gaps", err)
 	}
-	return catalogGapsToProto(gaps), nil
+	out := catalogGapsToProto(gaps)
+	h.markRequested(ctx, out)
+	return out, nil
+}
+
+// Request statuses a saga film reports.
+const (
+	gapRequestNone     = "none"
+	gapRequestPending  = "pending"
+	gapRequestApproved = "approved"
+)
+
+// markRequested says, on each missing film, whether an open media request
+// asks for it. Only the status: who asked stays out of what a plugin reads.
+// A failed read leaves every film at none, the gaps themselves are whole.
+func (h *libraryHandler) markRequested(ctx context.Context, out *eveyv1.GetCatalogGapsResponse) {
+	var ids []int
+	for _, sg := range out.Sagas {
+		for _, p := range sg.Missing {
+			p.RequestStatus = gapRequestNone
+			if p.TmdbId > 0 {
+				ids = append(ids, int(p.TmdbId))
+			}
+		}
+	}
+	if h.requests == nil || len(ids) == 0 {
+		return
+	}
+	open, err := h.requests.OpenFilmRequests(ctx, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "catalog gaps: open requests not read", slog.Any("err", err))
+		return
+	}
+	for _, sg := range out.Sagas {
+		for _, p := range sg.Missing {
+			switch open[int(p.TmdbId)] {
+			case mediarequest.StatusApproved:
+				p.RequestStatus = gapRequestApproved
+			case mediarequest.StatusPending, mediarequest.StatusLater:
+				p.RequestStatus = gapRequestPending
+			}
+		}
+	}
 }
 
 func ymd(t *time.Time) string {
@@ -60,7 +104,7 @@ func catalogGapsToProto(g appcatalog.Gaps) *eveyv1.GetCatalogGapsResponse {
 		out.Series = append(out.Series, ps)
 	}
 	for _, sg := range g.Sagas {
-		pg := &eveyv1.SagaGaps{CollectionId: sg.CollectionID, Name: sg.Name, Owned: int32(sg.Owned), TmdbId: int32(sg.TmdbID)}
+		pg := &eveyv1.SagaGaps{CollectionId: sg.CollectionID, Name: sg.Name, Owned: int32(sg.Owned), TmdbId: int32(sg.TmdbID), PosterItemId: sg.PosterItemID}
 		for _, p := range sg.Missing {
 			pg.Missing = append(pg.Missing, &eveyv1.SagaPart{Title: p.Title, ReleaseDate: ymd(p.ReleaseDate), PosterUrl: p.PosterURL, TmdbId: int32(p.TmdbID)})
 		}

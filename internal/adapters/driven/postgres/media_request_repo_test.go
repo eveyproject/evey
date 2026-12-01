@@ -3,7 +3,10 @@ package postgres_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -284,6 +287,153 @@ func TestMediaRequestRepo_ListAllAndHasOpenRequest(t *testing.T) {
 	got, err := repo.HasOpenRequest(ctx, string(pid), mediarequest.MediaTypeTV, "100")
 	require.NoError(t, err)
 	assert.False(t, got, "the same provider id under another media type is a different title")
+}
+
+// What is open for a title, whoever asked: the status alone, approved first
+// when two profiles asked, and nothing for an answered-no or arrived request,
+// another provider or another media type.
+func TestMediaRequestRepo_OpenByProviderIDs(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo, uid, pid := seedRequestOwner(t, db, "open1")
+	_, uid2, pid2 := seedRequestOwner(t, db, "open2")
+
+	imdb := newTestRequest("req-imdb", "600", mediarequest.StatusPending, uid, pid)
+	imdb.Provider = "imdb"
+	series := newTestRequest("req-tv", "700", mediarequest.StatusPending, uid, pid)
+	series.MediaType = mediarequest.MediaTypeTV
+	for _, r := range []*mediarequest.Request{
+		newTestRequest("req-p", "100", mediarequest.StatusPending, uid, pid),
+		newTestRequest("req-both-p", "200", mediarequest.StatusPending, uid, pid),
+		newTestRequest("req-both-a", "200", mediarequest.StatusApproved, uid2, pid2),
+		newTestRequest("req-l", "300", mediarequest.StatusLater, uid2, pid2),
+		newTestRequest("req-r", "400", mediarequest.StatusRejected, uid, pid),
+		newTestRequest("req-v", "500", mediarequest.StatusAvailable, uid, pid),
+		imdb, series,
+	} {
+		require.NoError(t, repo.Create(ctx, r))
+	}
+
+	got, err := repo.OpenByProviderIDs(ctx, mediarequest.MediaTypeMovie, "tmdb", []string{"100", "200", "300", "400", "500", "600", "700", "999"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]mediarequest.Status{
+		"100": mediarequest.StatusPending,
+		"200": mediarequest.StatusApproved,
+		"300": mediarequest.StatusLater,
+	}, got)
+
+	empty, err := repo.OpenByProviderIDs(ctx, mediarequest.MediaTypeMovie, "tmdb", nil)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}
+
+// The profile's own request for a film that arrived (the row the unique
+// index refuses a second one for) is reopened in place; an open request of
+// anyone refuses; another profile's available request leaves room for a row.
+func TestMediaRequestRepo_CreateOrReopenApproved(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo, uid, pid := seedRequestOwner(t, db, "reopen1")
+	_, uid2, pid2 := seedRequestOwner(t, db, "reopen2")
+	approved := func(id, providerID string, u shared.UserID, p shared.ProfileID) *mediarequest.Request {
+		r := newTestRequest(id, providerID, mediarequest.StatusPending, u, p)
+		require.NoError(t, r.Answer(mediarequest.StatusApproved, "", p))
+		return r
+	}
+
+	old := newTestRequest("req-old", "42", mediarequest.StatusApproved, uid, pid)
+	old.AdminNote = "on its way"
+	require.NoError(t, repo.Create(ctx, old))
+	require.NoError(t, repo.SetOutcome(ctx, "req-old", mediarequest.Outcome{AutomationName: "forwarder", StatusCode: 201, SentAt: time.Now()}))
+	moved, err := repo.MarkAvailable(ctx, "req-old", "mi-gone", time.Now())
+	require.NoError(t, err)
+	require.True(t, moved)
+
+	// The plain insert is what the index refuses: the reason for the reopen.
+	require.ErrorIs(t, repo.Create(ctx, approved("req-blocked", "42", uid, pid)), mediarequest.ErrDuplicate)
+	open, err := repo.OpenByProviderIDs(ctx, mediarequest.MediaTypeMovie, "tmdb", []string{"42"})
+	require.NoError(t, err)
+	require.Empty(t, open, "an available request is not open")
+
+	stored, err := repo.CreateOrReopenApproved(ctx, approved("req-new", "42", uid, pid))
+	require.NoError(t, err)
+	assert.Equal(t, "req-old", stored.ID, "the earlier request carries the new ask")
+	got, err := repo.GetByID(ctx, "req-old")
+	require.NoError(t, err)
+	assert.Equal(t, mediarequest.StatusApproved, got.Status)
+	assert.Equal(t, pid, got.AnsweredBy)
+	require.NotNil(t, got.AnsweredAt)
+	assert.WithinDuration(t, time.Now(), *got.AnsweredAt, time.Minute)
+	assert.Nil(t, got.AvailableAt)
+	assert.Empty(t, got.MediaItemID)
+	assert.Empty(t, got.AdminNote)
+	assert.Equal(t, "forwarder", got.AutomationName, "the last send stays until the next one replaces it")
+	_, err = repo.GetByID(ctx, "req-new")
+	require.ErrorIs(t, err, mediarequest.ErrNotFound, "no second row")
+
+	// Open again: nobody stores another, the owner included.
+	_, err = repo.CreateOrReopenApproved(ctx, approved("req-again", "42", uid, pid))
+	require.ErrorIs(t, err, mediarequest.ErrDuplicate)
+	_, err = repo.CreateOrReopenApproved(ctx, approved("req-theirs", "42", uid2, pid2))
+	require.ErrorIs(t, err, mediarequest.ErrDuplicate)
+
+	// Another profile's available request is not this profile's to reopen.
+	require.NoError(t, repo.Create(ctx, newTestRequest("req-other-arrived", "43", mediarequest.StatusAvailable, uid2, pid2)))
+	stored, err = repo.CreateOrReopenApproved(ctx, approved("req-fresh", "43", uid, pid))
+	require.NoError(t, err)
+	assert.Equal(t, "req-fresh", stored.ID)
+	theirs, err := repo.GetByID(ctx, "req-other-arrived")
+	require.NoError(t, err)
+	assert.Equal(t, mediarequest.StatusAvailable, theirs.Status)
+}
+
+// Several operators ask for one film at the same moment, each from a profile
+// of its own: the unique index, per profile, would let every insert through.
+// One request is stored, the others read a duplicate.
+func TestMediaRequestRepo_CreateOrReopenApproved_OneWinnerAcrossProfiles(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	const operators = 6
+	var repo *postgres.MediaRequestRepository
+	reqs := make([]*mediarequest.Request, operators)
+	for i := range reqs {
+		r, uid, pid := seedRequestOwner(t, db, "race"+strconv.Itoa(i))
+		repo = r
+		reqs[i] = newTestRequest("req-race-"+strconv.Itoa(i), "77", mediarequest.StatusPending, uid, pid)
+		require.NoError(t, reqs[i].Answer(mediarequest.StatusApproved, "", pid))
+	}
+
+	errs := make([]error, operators)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range reqs {
+		wg.Go(func() {
+			<-start
+			_, errs[i] = repo.CreateOrReopenApproved(ctx, reqs[i])
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	stored, dupes := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			stored++
+		case errors.Is(err, mediarequest.ErrDuplicate):
+			dupes++
+		default:
+			t.Errorf("unexpected error: %v", err)
+		}
+	}
+	assert.Equal(t, 1, stored, "one request stored")
+	assert.Equal(t, operators-1, dupes)
+	var rows int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM media_requests WHERE provider_id = '77'`).Scan(&rows))
+	assert.Equal(t, 1, rows)
 }
 
 // Access policy: a global default in server_config (absent = enabled), and

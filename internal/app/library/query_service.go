@@ -316,6 +316,26 @@ func (s *QueryService) GetSeriesAggregate(ctx context.Context, seriesID string) 
 	return s.mediaItems.SeriesAggregate(ctx, shared.MediaItemID(seriesID))
 }
 
+// GetSeriesFiles sums up the episode files of the series among one page of
+// items, keyed by item id (one batch query, like GetStreamsForItems).
+func (s *QueryService) GetSeriesFiles(ctx context.Context, seriesIDs []string) (map[string]library.SeriesFiles, error) {
+	ctx, span := tracing.StartSpan(ctx, "app.library.GetSeriesFiles")
+	defer span.End()
+	typedIDs := make([]shared.MediaItemID, 0, len(seriesIDs))
+	for _, id := range seriesIDs {
+		typedIDs = append(typedIDs, shared.MediaItemID(id))
+	}
+	typed, err := s.mediaItems.SeriesFilesByIDs(ctx, typedIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]library.SeriesFiles, len(typed))
+	for k, v := range typed {
+		out[string(k)] = v
+	}
+	return out, nil
+}
+
 func (s *QueryService) GetMediaStreams(ctx context.Context, mediaItemID string) ([]*library.MediaStream, error) {
 	ctx, span := tracing.StartSpan(ctx, "app.library.GetMediaStreams")
 	defer span.End()

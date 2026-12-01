@@ -106,6 +106,20 @@ func publicMediaItemToProto(item *library.MediaItem, posterURL string, files boo
 	return pb
 }
 
+// publicSeriesFiles is the series summary of a public item, nil when the
+// series has no episode file.
+func publicSeriesFiles(sf library.SeriesFiles, ok bool) *eveyv1.PublicSeriesFiles {
+	if !ok || sf.Episodes == 0 {
+		return nil
+	}
+	return &eveyv1.PublicSeriesFiles{
+		Folder:   sf.Folder,
+		Seasons:  int32(sf.Seasons),
+		Episodes: int32(sf.Episodes),
+		Size:     sf.Size,
+	}
+}
+
 func (h *libraryHandler) GetPublicMediaItem(ctx context.Context, req *eveyv1.GetPublicMediaItemRequest) (*eveyv1.PublicMediaItem, error) {
 	ctx, span := tracing.StartSpan(ctx, "grpc.library.GetPublicMediaItem")
 	defer span.End()
@@ -125,10 +139,17 @@ func (h *libraryHandler) GetPublicMediaItem(ctx context.Context, req *eveyv1.Get
 			poster = posterURLForRecords(recs)
 		}
 	}
-	pb := publicMediaItemToProto(item, poster, withFiles(ctx))
+	files := withFiles(ctx)
+	pb := publicMediaItemToProto(item, poster, files)
 	if pb.FilePath != "" {
 		if streams, sErr := h.query.GetStreamsForItems(ctx, []string{req.Id}); sErr == nil {
 			pb.Quality = publicQuality(item.File, streams[req.Id])
+		}
+	}
+	if files && item.Type == library.Series {
+		if series, sErr := h.query.GetSeriesFiles(ctx, []string{req.Id}); sErr == nil {
+			sf, ok := series[req.Id]
+			pb.Series = publicSeriesFiles(sf, ok)
 		}
 	}
 	return pb, nil
@@ -186,10 +207,28 @@ func (h *libraryHandler) ListPublicMediaItems(ctx context.Context, req *eveyv1.L
 		// query for the page, never a query per item.
 		streams, _ = h.query.GetStreamsForItems(ctx, ids) //nolint:errcheck // quality is optional enrichment
 	}
+	var series map[string]library.SeriesFiles
+	if files {
+		// A series owns no file: its episodes are summed up instead, again in
+		// one query for the page.
+		var seriesIDs []string
+		for _, it := range items {
+			if it.Type == library.Series {
+				seriesIDs = append(seriesIDs, string(it.ID))
+			}
+		}
+		if len(seriesIDs) > 0 {
+			series, _ = h.query.GetSeriesFiles(ctx, seriesIDs) //nolint:errcheck // the summary is optional enrichment
+		}
+	}
 	for _, it := range items {
 		pb := publicMediaItemToProto(it, posterURLForRecords(artworkMap[string(it.ID)]), files)
 		if pb.FilePath != "" {
 			pb.Quality = publicQuality(it.File, streams[string(it.ID)])
+		}
+		if it.Type == library.Series {
+			sf, ok := series[string(it.ID)]
+			pb.Series = publicSeriesFiles(sf, ok)
 		}
 		resp.Items = append(resp.Items, pb)
 	}

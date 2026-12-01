@@ -78,6 +78,10 @@ type CatalogRepo interface {
 	// SagasOwned lists the sagas that hold at least one owned film, with the
 	// TMDB ids of the films owned, restricted to libraryIDs when not empty.
 	SagasOwned(ctx context.Context, libraryIDs []shared.LibraryID) ([]CollectionRef, map[string][]int, error)
+	// SagaPosterItems names, per saga, the owned film whose poster stands
+	// for it: the first by release date, restricted to libraryIDs when not
+	// empty. A saga with no owned film there is absent.
+	SagaPosterItems(ctx context.Context, libraryIDs []shared.LibraryID) (map[string]string, error)
 	// CollectionParts returns the stored parts per collection id.
 	CollectionParts(ctx context.Context, collectionIDs []string) (map[string][]CollectionPart, error)
 }

@@ -143,6 +143,21 @@ media:
   not_found: "Média introuvable"
   restricted_profile_edit: "Passez sur un profil sans contrôle parental pour modifier les titres et les visuels"
   id_required: "Un identifiant de média est requis"
+  merge_ids_required: "Une entrée source et une entrée cible sont requises"
+  merge_not_found: "L'une des deux entrées n'existe plus"
+  merge_not_series: "Seules deux séries peuvent être fusionnées"
+  merge_same_entry: "Une entrée ne peut pas être fusionnée avec elle-même"
+  merge_different_library: "Les deux entrées ne sont pas dans la même bibliothèque"
+  merge_different_series: "Les deux entrées ne sont pas la même série"
+  merge_no_folder: "L'entrée cible n'a aucun dossier sur le disque pour recevoir les fichiers"
+  merge_failed_taken: "Un fichier est apparu à la destination, l'épisode est resté en place"
+  merge_failed_permission: "Permission refusée sur le dossier de la bibliothèque"
+  merge_failed_missing: "Le fichier n'est plus sur le disque"
+  merge_failed_entry: "L'entrée n'a pas pu être mise à jour, le fichier a été remis à sa place"
+  merge_failed_stranded: "Le fichier est maintenant dans {path} mais son entrée n'a pas pu être mise à jour : analysez la bibliothèque pour la réparer"
+  merge_failed_move: "Le fichier n'a pas pu être déplacé"
+  merge_failed_not_refiled: "Le fichier a été déplacé, mais son entrée est restée sous l'entrée source : analysez la bibliothèque pour la classer"
+  trash_reason_invalid: "La raison doit être duplicate, duplicate_episode, manual ou vide"
 
 transcode:
   max_concurrent_reached: "Le serveur est occupé par d'autres transcodages. Réessayez dans un instant."
@@ -172,6 +187,8 @@ request:
   invalid_media_type: "Type de média non valide"
   invalid_status: "Le statut doit être approuvé, refusé ou plus tard"
   invalid_access_mode: "Mode d'accès non valide"
+  missing_items_invalid: "Il faut de 1 à 50 films avec un identifiant TMDB positif"
+  missing_movies_only: "Seuls les films peuvent être demandés ainsi pour le moment : les séries ne sont pas encore prises en charge"
 
 photo:
   not_found: "Photo introuvable"

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
+	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	appuser "github.com/eveyproject/evey/internal/app/user"
 	"github.com/eveyproject/evey/internal/domain/library"
@@ -13,6 +14,7 @@ import (
 	sharedfakes "github.com/eveyproject/evey/internal/domain/shared/fakes"
 	"github.com/eveyproject/evey/internal/domain/user"
 	userfakes "github.com/eveyproject/evey/internal/domain/user/fakes"
+	"github.com/eveyproject/evey/internal/pkg/auth"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -277,4 +279,114 @@ func TestListPublicMediaItems_HappyPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, resp.Items, 2)
 	assert.Positive(t, resp.Total)
+}
+
+// --- series file summary ---
+
+// seedTwinSeries seeds one series whose episodes sit in two season folders, a
+// series with no file at all, and a film.
+func seedTwinSeries(mediaQuery *libfakes.FakeMediaItemQueryRepo) {
+	mediaQuery.Seed(&library.MediaItem{ID: "show", LibraryID: "lib-tv", Type: library.Series, Title: "Show"})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s1", LibraryID: "lib-tv", Type: library.Season, ParentID: "show"})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s2", LibraryID: "lib-tv", Type: library.Season, ParentID: "show"})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s1e1", LibraryID: "lib-tv", Type: library.Episode, ParentID: "show-s1",
+		File: &library.MediaFile{Path: "/tv/Show/Season 1/e1.mkv", Size: 100}})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s1e2", LibraryID: "lib-tv", Type: library.Episode, ParentID: "show-s1",
+		File: &library.MediaFile{Path: "/tv/Show/Season 1/e2.mkv", Size: 200}})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s2e1", LibraryID: "lib-tv", Type: library.Episode, ParentID: "show-s2",
+		File: &library.MediaFile{Path: "/tv/Show/Season 2/e1.mkv", Size: 300}})
+	// An episode known to the catalog but with no file counts for nothing.
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s2e2", LibraryID: "lib-tv", Type: library.Episode, ParentID: "show-s2"})
+	mediaQuery.Seed(&library.MediaItem{ID: "empty", LibraryID: "lib-tv", Type: library.Series, Title: "Empty"})
+	mediaQuery.Seed(&library.MediaItem{ID: "film", LibraryID: "lib-tv", Type: library.MovieItem, Title: "Film",
+		File: &library.MediaFile{Path: "/tv/film.mkv", Size: 42}})
+}
+
+func filesPluginCtx(ctx context.Context) context.Context {
+	return interceptors.ContextWithPluginClaims(ctx, &auth.PluginClaims{Scopes: []string{"public", "media.files"}})
+}
+
+func publicItemsByID(items []*eveyv1.PublicMediaItem) map[string]*eveyv1.PublicMediaItem {
+	out := make(map[string]*eveyv1.PublicMediaItem, len(items))
+	for _, it := range items {
+		out[it.Id] = it
+	}
+	return out
+}
+
+// With media.files, a series carries the summary of its episode files; a
+// series without a file and a film carry none.
+func TestListPublicMediaItems_SeriesFiles_WithScope(t *testing.T) {
+	h, mediaQuery, accessRepo, _ := newPublicHandler()
+	seedTwinSeries(mediaQuery)
+	require.NoError(t, accessRepo.Grant(context.Background(), "user-1", "lib-tv"))
+
+	ctx := filesPluginCtx(restrictedUserCtx("user-1", "profile-1"))
+	resp, err := h.ListPublicMediaItems(ctx, &eveyv1.ListPublicMediaItemsRequest{LibraryId: "lib-tv"})
+	require.NoError(t, err)
+	byID := publicItemsByID(resp.Items)
+
+	require.Contains(t, byID, "show")
+	got := byID["show"].Series
+	require.NotNil(t, got)
+	assert.Equal(t, "/tv/Show", got.Folder)
+	assert.Equal(t, int32(2), got.Seasons)
+	assert.Equal(t, int32(3), got.Episodes)
+	assert.Equal(t, int64(600), got.Size)
+
+	require.Contains(t, byID, "empty")
+	assert.Nil(t, byID["empty"].Series, "a series with no episode file has nothing to sum up")
+	require.Contains(t, byID, "film")
+	assert.Nil(t, byID["film"].Series, "a film is described by file_path, not by a series summary")
+	assert.Equal(t, "/tv/film.mkv", byID["film"].FilePath)
+}
+
+// Without the scope the summary stays out, like file_path.
+func TestListPublicMediaItems_SeriesFiles_AbsentWithoutScope(t *testing.T) {
+	h, mediaQuery, accessRepo, _ := newPublicHandler()
+	seedTwinSeries(mediaQuery)
+	require.NoError(t, accessRepo.Grant(context.Background(), "user-1", "lib-tv"))
+
+	for name, ctx := range map[string]context.Context{
+		"user session": restrictedUserCtx("user-1", "profile-1"),
+		"plugin token without media.files": interceptors.ContextWithPluginClaims(
+			restrictedUserCtx("user-1", "profile-1"), &auth.PluginClaims{Scopes: []string{"public"}}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp, err := h.ListPublicMediaItems(ctx, &eveyv1.ListPublicMediaItemsRequest{LibraryId: "lib-tv"})
+			require.NoError(t, err)
+			byID := publicItemsByID(resp.Items)
+			require.Contains(t, byID, "show")
+			assert.Nil(t, byID["show"].Series)
+			assert.Empty(t, byID["film"].FilePath)
+		})
+	}
+}
+
+func TestGetPublicMediaItem_SeriesFiles(t *testing.T) {
+	h, mediaQuery, accessRepo, _ := newPublicHandler()
+	seedTwinSeries(mediaQuery)
+	require.NoError(t, accessRepo.Grant(context.Background(), "user-1", "lib-tv"))
+	session := restrictedUserCtx("user-1", "profile-1")
+
+	resp, err := h.GetPublicMediaItem(filesPluginCtx(session), &eveyv1.GetPublicMediaItemRequest{Id: "show"})
+	require.NoError(t, err)
+	require.NotNil(t, resp.Series)
+	assert.Equal(t, "/tv/Show", resp.Series.Folder)
+	assert.Equal(t, int32(2), resp.Series.Seasons)
+	assert.Equal(t, int32(3), resp.Series.Episodes)
+	assert.Equal(t, int64(600), resp.Series.Size)
+
+	resp, err = h.GetPublicMediaItem(session, &eveyv1.GetPublicMediaItemRequest{Id: "show"})
+	require.NoError(t, err)
+	assert.Nil(t, resp.Series, "no scope, no summary")
+
+	resp, err = h.GetPublicMediaItem(filesPluginCtx(session), &eveyv1.GetPublicMediaItemRequest{Id: "empty"})
+	require.NoError(t, err)
+	assert.Nil(t, resp.Series)
+
+	resp, err = h.GetPublicMediaItem(filesPluginCtx(session), &eveyv1.GetPublicMediaItemRequest{Id: "film"})
+	require.NoError(t, err)
+	assert.Nil(t, resp.Series)
+	assert.Equal(t, "/tv/film.mkv", resp.FilePath)
 }

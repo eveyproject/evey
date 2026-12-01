@@ -1,5 +1,5 @@
 ---
-source_sha: 368c33c1af7cc2970112e7b51933bab42e47cc1f0dadb699c16d318351d90271
+source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
 reviewed: true
 ---
 # 自动化 { #automations }
@@ -76,6 +76,10 @@ reviewed: true
 ## 媒体请求的后续跟踪 { #follow-up-of-a-media-request }
 
 当 `media.request.approved` 自动化发送请求时，请求页面会显示它发往了哪个自动化以及状态码。每次扫描时，TMDB id 与媒体库中新电影或新剧集相匹配的未完成请求会变为 **已可用**（事件 `media.request.available`）。
+
+## 从插件页面发起的请求 { #requests-made-from-a-plugin-page }
+
+获得 `media.request` 权限的插件可以在其管理页面上提供为您的系列补齐缺失电影的请求。Evey 会显示自己的确认窗口，您同意后，它会以您的名义创建这些请求，并且**已直接批准**：它们不会在 **管理 → 媒体请求** 中等待，也不会为它们发送任何通知，每个已启用且接受电影的 `media.request.approved` 自动化会立即收到它们，与您手动批准完全相同。对这些请求只发布 `media.request.answered`，不发布 `media.request.created`。如果没有这样的自动化，确认窗口会说明：请求已获批准，但在您创建一个自动化之前，没有任何东西会转发它们。
 
 ## 示例 { #examples }
 

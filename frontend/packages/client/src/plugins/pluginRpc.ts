@@ -1,4 +1,5 @@
 import { adminPluginServiceIssuePluginToken } from "@evey/api";
+import type { MergeSeriesTarget, RequestItem, TrashOptions, TrashReason } from "./bridgeScript";
 
 // The RPC half of the plugin protocol: `evey.prefs`, `evey.media` and
 // `evey.assets` calls from the plugin frontend, answered by the host with a
@@ -57,8 +58,105 @@ export const ADMIN_NAV_SLOT = "admin.nav";
 /** The host permission that lets an admin.nav page ask for media files to go to the trash. */
 export const MEDIA_TRASH_PERMISSION = "media.trash";
 
-/** At most this many items in one trash request: one confirmation, a readable list. */
-export const MAX_TRASH_IDS = 50;
+/** At most this many items in one trash or restore request: one confirmation, a list that still scrolls. */
+export const MAX_TRASH_IDS = 200;
+
+/** At most this many trashed paths in one purge request: the server's own cap. */
+export const MAX_PURGE_PATHS = 500;
+
+/** The host permission that lets an admin.nav page ask for missing films to be requested. */
+export const MEDIA_REQUEST_PERMISSION = "media.request";
+
+/** At most this many films in one request call: the server's own cap. */
+export const MAX_REQUEST_ITEMS = 50;
+
+/** The token permission whose holder may also ask the host for catalog posters, on an admin.nav page. */
+export const MEDIA_GAPS_PERMISSION = "media.gaps";
+
+/** A catalog poster larger than this is refused: a 342 px poster is far smaller. */
+export const MAX_CATALOG_POSTER_BYTES = 2 * 1024 * 1024;
+
+const TRASH_REASONS: TrashReason[] = ["duplicate", "duplicate_episode", "manual"];
+
+// The one shape of catalog poster URL the host fetches for a plugin: the
+// catalog provider's image CDN, a size, one file name. Nothing else of a URL.
+const CATALOG_POSTER = /^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|w[0-9]{1,4})\/([A-Za-z0-9_-]{1,128}\.(?:jpg|jpeg|png|webp))$/;
+
+/**
+ * The URL the host fetches for `media.catalogPoster`, or a usage error. The
+ * plugin's string is only read: the URL is built again here, at the size the
+ * host chose, so a plugin cannot make the administrator's browser fetch
+ * anything but a poster file of that one host.
+ */
+export function catalogPosterUrl(raw: unknown): string {
+  const usage = "media.catalogPoster needs a https://image.tmdb.org/t/p/<size>/<file> poster URL";
+  if (typeof raw !== "string" || raw.length > 512) throw new Error(usage);
+  const file = CATALOG_POSTER.exec(raw)?.[1];
+  if (!file) throw new Error(usage);
+  // The same string as a browser reads it: what the pattern let through must
+  // still be that host and nothing more.
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(usage);
+  }
+  if (url.protocol !== "https:" || url.hostname !== "image.tmdb.org" || url.port !== "" || url.username !== "" || url.password !== "" || url.search !== "" || url.hash !== "" || !url.pathname.endsWith(`/${file}`)) {
+    throw new Error(usage);
+  }
+  return `https://image.tmdb.org/t/p/w${PLUGIN_POSTER_WIDTH}/${file}`;
+}
+
+/**
+ * Fetches a catalog poster for a plugin from the host page: no cookie, no
+ * referrer, no redirect followed, an image only, and a bounded size. `url`
+ * is one `catalogPosterUrl` built.
+ */
+export async function fetchCatalogPoster(url: string): Promise<Blob> {
+  const res = await fetch(url, { method: "GET", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+  if (res.status === 404) throw new Error("no poster");
+  if (!res.ok) throw new Error(`catalog poster unavailable: ${res.status}`);
+  const type = res.headers.get("content-type") ?? "";
+  if (!type.toLowerCase().startsWith("image/")) throw new Error("catalog poster is not an image");
+  if (Number(res.headers.get("content-length")) > MAX_CATALOG_POSTER_BYTES) throw new Error("catalog poster is too large");
+  const blob = await res.blob();
+  if (blob.size > MAX_CATALOG_POSTER_BYTES) throw new Error("catalog poster is too large");
+  return blob;
+}
+
+/** The options of a `media.trash` call, checked against its ids. */
+function trashOptions(raw: unknown, ids: string[]): TrashOptions {
+  const usage = 'media.trash options are { reason?: "duplicate" | "duplicate_episode" | "manual", kept?: { [trashedId]: keptId } }';
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new Error(usage);
+  const { reason, kept } = raw as { reason?: unknown; kept?: unknown };
+  const out: TrashOptions = {};
+  if (reason !== undefined) {
+    const known = TRASH_REASONS.find((r) => r === reason);
+    if (!known) throw new Error(usage);
+    out.reason = known;
+  }
+  if (kept !== undefined) {
+    if (!kept || typeof kept !== "object" || Array.isArray(kept)) throw new Error(usage);
+    const asked = new Set(ids);
+    const pairs: Record<string, string> = {};
+    for (const [id, keptId] of Object.entries(kept as Record<string, unknown>)) {
+      if (!asked.has(id) || typeof keptId !== "string" || keptId.length === 0 || keptId.length > MAX_MEDIA_ID_LENGTH || keptId === id) throw new Error(usage);
+      pairs[id] = keptId;
+    }
+    if (Object.keys(pairs).length > 0) out.kept = pairs;
+  }
+  return out;
+}
+
+/** The host permission that lets an admin.nav page ask for two entries of one series to be merged. */
+export const MEDIA_MERGE_PERMISSION = "media.merge";
+
+/** A media id is never longer than this. */
+const MAX_MEDIA_ID_LENGTH = 64;
+
+/** What `media.purge` deletes: these trashed paths, or everything the trash holds. */
+export type PurgeTarget = string[] | { all: true };
 
 export interface PluginRpcOptions {
   /** Allows `config.save`: true only in the admin.plugin.config slot. */
@@ -72,12 +170,74 @@ export interface PluginRpcOptions {
    * call is refused like an unknown method. A host sets it only on an
    * admin.nav page of a plugin granted media.trash.
    */
-  trash?: (ids: string[]) => Promise<unknown>;
+  trash?: (ids: string[], options: TrashOptions) => Promise<unknown>;
   /**
    * Answers `media.restore`: moves files the trash call returned back where
    * they were. Set together with `trash`, never without it.
    */
   restore?: (paths: string[]) => Promise<unknown>;
+  /** Answers `media.trashed`: what the library trash folders hold. Set together with `trash`. */
+  trashed?: () => Promise<unknown>;
+  /** Answers `media.trashedPoster` with the image of one trashed file, on the viewer's session. Set together with `trash`. */
+  trashedPoster?: (trashedPath: string) => Promise<Blob>;
+  /**
+   * Answers `media.catalogPoster` with the image at a URL `catalogPosterUrl`
+   * built. A host sets it only on an admin.nav page of a plugin granted
+   * media.gaps; `fetchCatalogPoster` is the browser's way to do it.
+   */
+  catalogPoster?: (url: string) => Promise<Blob>;
+  /**
+   * Answers `media.purge`: the host shows ITS OWN confirmation, from the
+   * server's list of the trash, and on yes deletes the files from disk on
+   * the viewer's session. Set together with `trash`.
+   */
+  purge?: (target: PurgeTarget) => Promise<unknown>;
+  /**
+   * Answers `media.request`: the host shows ITS OWN confirmation, from the
+   * server's resolution of each film, and on yes creates the approved
+   * requests on the viewer's session. Absent, the call is refused like an
+   * unknown method. A host sets it only on an admin.nav page of a plugin
+   * granted media.request.
+   */
+  request?: (items: RequestItem[]) => Promise<unknown>;
+  /**
+   * Answers `media.mergeSeries`: the host shows ITS OWN confirmation, from
+   * the server's preview of the two entries, and on yes moves the episode
+   * files on the viewer's session. Absent, the call is refused like an
+   * unknown method. A host sets it only on an admin.nav page of a plugin
+   * granted media.merge.
+   */
+  mergeSeries?: (target: MergeSeriesTarget) => Promise<unknown>;
+}
+
+/** The two entries of a `media.mergeSeries` call, checked: two different ids and nothing else. */
+function mergeTarget(args: Record<string, unknown>): MergeSeriesTarget {
+  const { from, into } = args;
+  const id = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= MAX_MEDIA_ID_LENGTH;
+  if (!id(from) || !id(into) || from === into) throw new Error("media.mergeSeries needs { from, into }: two different series ids");
+  return { from, into };
+}
+
+/**
+ * The films of a `media.request` call, checked and without repeats. Films
+ * only: a series is named in the refusal, since the request model has no
+ * seasons yet.
+ */
+function requestItems(raw: unknown): RequestItem[] {
+  const usage = `media.request needs 1 to ${MAX_REQUEST_ITEMS} items { type: "movie", tmdbId }`;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_REQUEST_ITEMS) throw new Error(usage);
+  const seen = new Set<number>();
+  const items: RequestItem[] = [];
+  for (const it of raw as unknown[]) {
+    if (!it || typeof it !== "object" || Array.isArray(it)) throw new Error(usage);
+    const { type, tmdbId } = it as { type?: unknown; tmdbId?: unknown };
+    if (type === "tv") throw new Error("media.request: series are not supported yet, only movies");
+    if (type !== "movie" || typeof tmdbId !== "number" || !Number.isInteger(tmdbId) || tmdbId <= 0 || tmdbId > 0x7fffffff) throw new Error(usage);
+    if (seen.has(tmdbId)) continue;
+    seen.add(tmdbId);
+    items.push({ type: "movie", tmdbId });
+  }
+  return items;
 }
 
 // Strict path guard for a plugin's OWN web_root assets (the server also
@@ -238,7 +398,8 @@ export function createPluginRpc(pluginId: string, transport: PluginRpcTransport,
       if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_TRASH_IDS || !ids.every((x) => typeof x === "string" && x.length > 0 && x.length <= 64)) {
         throw new Error(`media.trash needs 1 to ${MAX_TRASH_IDS} media ids`);
       }
-      return options.trash([...new Set(ids as string[])]);
+      const asked = [...new Set(ids as string[])];
+      return options.trash(asked, trashOptions(args.options, asked));
     }
     if (method === "media.restore") {
       if (!options.restore) throw new Error("method not permitted: media.restore");
@@ -247,6 +408,38 @@ export function createPluginRpc(pluginId: string, transport: PluginRpcTransport,
         throw new Error(`media.restore needs 1 to ${MAX_TRASH_IDS} trashed paths`);
       }
       return options.restore([...new Set(paths as string[])]);
+    }
+    if (method === "media.trashed") {
+      if (!options.trashed) throw new Error("method not permitted: media.trashed");
+      return options.trashed();
+    }
+    if (method === "media.trashedPoster") {
+      if (!options.trashedPoster) throw new Error("method not permitted: media.trashedPoster");
+      const path = args.path;
+      if (typeof path !== "string" || path.length === 0 || path.length > 4096) throw new Error("media.trashedPoster needs one trashed path");
+      return (transport.posterToDataUrl ?? blobToDataUrl)(await options.trashedPoster(path));
+    }
+    if (method === "media.catalogPoster") {
+      if (!options.catalogPoster) throw new Error("method not permitted: media.catalogPoster");
+      return (transport.posterToDataUrl ?? blobToDataUrl)(await options.catalogPoster(catalogPosterUrl(args.url)));
+    }
+    if (method === "media.purge") {
+      if (!options.purge) throw new Error("method not permitted: media.purge");
+      const paths = args.paths;
+      // Everything or a list, never both: an ambiguous request deletes nothing.
+      if (args.all === true && paths === undefined) return options.purge({ all: true });
+      if (args.all === true || !Array.isArray(paths) || paths.length === 0 || paths.length > MAX_PURGE_PATHS || !paths.every((x) => typeof x === "string" && x.length > 0 && x.length <= 4096)) {
+        throw new Error(`media.purge needs 1 to ${MAX_PURGE_PATHS} trashed paths, or { all: true }`);
+      }
+      return options.purge([...new Set(paths as string[])]);
+    }
+    if (method === "media.request") {
+      if (!options.request) throw new Error("method not permitted: media.request");
+      return options.request(requestItems(args.items));
+    }
+    if (method === "media.mergeSeries") {
+      if (!options.mergeSeries) throw new Error("method not permitted: media.mergeSeries");
+      return options.mergeSeries(mergeTarget(args));
     }
     let tok = await ensureToken();
     if (!tok) throw new Error("plugin token unavailable");

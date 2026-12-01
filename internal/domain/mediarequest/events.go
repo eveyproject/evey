@@ -29,6 +29,10 @@ type RequestAnswered struct {
 	Status     Status
 	Note       string
 	OccurredAt time.Time
+	// Quiet: the operator made and approved the request in one act, so
+	// nobody waits for the answer. Automations and webhooks still receive
+	// the event; the requester's notification is not sent.
+	Quiet bool `json:",omitempty"`
 }
 
 // EventName implements shared.Event.

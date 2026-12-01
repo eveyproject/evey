@@ -12,6 +12,7 @@ import (
 	"github.com/eveyproject/evey/internal/adapters/driving/grpcapi/interceptors"
 	appcatalog "github.com/eveyproject/evey/internal/app/catalog"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
+	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
 	appmetadata "github.com/eveyproject/evey/internal/app/metadata"
 	appuser "github.com/eveyproject/evey/internal/app/user"
 	"github.com/eveyproject/evey/internal/domain/library"
@@ -34,6 +35,9 @@ type libraryHandler struct {
 	translator  *eveyi18n.Translator
 	scheduler   *applibrary.Scheduler
 	catalog     *appcatalog.Service
+	// requests says which missing films have an open media request; nil
+	// leaves them all unrequested.
+	requests *appmediarequest.Service
 }
 
 // scanNewLibrary reads the folder of a library that was just created without

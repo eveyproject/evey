@@ -19,10 +19,14 @@ type fakeRepo struct {
 	owned    map[string][]library.OwnedEpisode
 	sagas    []library.CollectionRef
 	ownedIn  map[string][]int
-	parts    map[string][]library.CollectionPart
-	toCheck  []library.SeriesRef
-	sagasDue []library.CollectionRef
-	stored   map[string]int
+	// posters answers SagaPosterItems; posterLibs is what it was asked for.
+	posters    map[string]string
+	postersErr error
+	posterLibs []shared.LibraryID
+	parts      map[string][]library.CollectionPart
+	toCheck    []library.SeriesRef
+	sagasDue   []library.CollectionRef
+	stored     map[string]int
 }
 
 func (f *fakeRepo) SeriesToCheck(context.Context, time.Time, int) ([]library.SeriesRef, error) {
@@ -50,6 +54,10 @@ func (f *fakeRepo) OwnedEpisodes(context.Context, []string) (map[string][]librar
 }
 func (f *fakeRepo) SagasOwned(context.Context, []shared.LibraryID) ([]library.CollectionRef, map[string][]int, error) {
 	return f.sagas, f.ownedIn, nil
+}
+func (f *fakeRepo) SagaPosterItems(_ context.Context, libraryIDs []shared.LibraryID) (map[string]string, error) {
+	f.posterLibs = libraryIDs
+	return f.posters, f.postersErr
 }
 func (f *fakeRepo) CollectionParts(context.Context, []string) (map[string][]library.CollectionPart, error) {
 	return f.parts, nil
@@ -174,6 +182,30 @@ func TestGaps_Sagas(t *testing.T) {
 	assert.Equal(t, 1575, g.Sagas[0].TmdbID)
 	require.Len(t, g.Sagas[0].Missing, 1)
 	assert.Equal(t, "Rocky III", g.Sagas[0].Missing[0].Title)
+}
+
+// A saga is shown by the poster of a film the caller's libraries hold: the
+// repository is asked for the same libraries as the gaps, and a failed read
+// costs the poster, not the gaps.
+func TestGaps_SagaPosterItem(t *testing.T) {
+	repo := &fakeRepo{
+		sagas:   []library.CollectionRef{{ID: "c1", Name: "Rocky", TmdbID: 1575}},
+		ownedIn: map[string][]int{"c1": {1366}},
+		parts:   map[string][]library.CollectionPart{"c1": {{TmdbID: 1367, Title: "Rocky II", ReleaseDate: day(1979, 6, 15)}}},
+		posters: map[string]string{"c1": "item-rocky"},
+	}
+	libs := []shared.LibraryID{"lib-a"}
+	g, err := newSvc(repo, nil).Gaps(context.Background(), libs)
+	require.NoError(t, err)
+	require.Len(t, g.Sagas, 1)
+	assert.Equal(t, "item-rocky", g.Sagas[0].PosterItemID)
+	assert.Equal(t, libs, repo.posterLibs, "restricted to the libraries the gaps are worked out for")
+
+	repo.postersErr = errors.New("database is gone")
+	g, err = newSvc(repo, nil).Gaps(context.Background(), libs)
+	require.NoError(t, err)
+	require.Len(t, g.Sagas, 1)
+	assert.Empty(t, g.Sagas[0].PosterItemID)
 }
 
 // The refresher asks only what is due, stores each answer, and a failure

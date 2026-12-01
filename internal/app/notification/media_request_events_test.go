@@ -8,8 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
 	appnotification "github.com/eveyproject/evey/internal/app/notification"
+	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/mediarequest"
+	mrfakes "github.com/eveyproject/evey/internal/domain/mediarequest/fakes"
 	notifdom "github.com/eveyproject/evey/internal/domain/notification"
 	notiffakes "github.com/eveyproject/evey/internal/domain/notification/fakes"
 	sharedfakes "github.com/eveyproject/evey/internal/domain/shared/fakes"
@@ -95,4 +98,44 @@ func TestNotificationService_RequestAnsweredPushSpeaksTheRequesterLanguage(t *te
 	})
 	require.Len(t, sender.Calls, 1)
 	assert.Equal(t, "Votre demande de média a été mise à jour : Some Movie", sender.Calls[0].Title)
+}
+
+// An approval marked quiet (the operator made and approved the request in
+// one act) notifies nobody; the same approval without the mark still does.
+func TestNotificationService_AQuietAnswerNotifiesNobody(t *testing.T) {
+	t.Parallel()
+	repo := notiffakes.NewFakeNotificationRepository()
+	profileRepo := userfakes.NewFakeProfileRepository()
+	bus := sharedfakes.NewFakeEventBus()
+	ctx := context.Background()
+	admin := &user.Profile{ID: "p-admin", UserID: "u-admin", Name: "Root"}
+	_ = profileRepo.Create(ctx, admin)
+	svc := appnotification.NewCommandService(repo, notiffakes.NewFakeSettingsRepository(),
+		notiffakes.NewFakeWatchHistoryAnalyzer(), profileRepo, bus,
+		appnotification.WithAdminLister(&fakeAdminLister{profiles: []*user.Profile{admin}}))
+	svc.Register()
+
+	// Through the service that makes such requests, so the events are the
+	// ones it really publishes.
+	requests := appmediarequest.NewService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true), nil, bus).
+		WithPartLookup(onePart{})
+	out, err := requests.CreateApproved(ctx, "p-admin", "u-admin",
+		[]appmediarequest.MissingItem{{MediaType: mediarequest.MediaTypeMovie, TmdbID: 603}})
+	require.NoError(t, err)
+	require.Len(t, out.Requested, 1)
+	require.Len(t, bus.PublishedEvents(), 1, "one event for the request created")
+
+	got, err := repo.ListByProfile(ctx, "p-admin", false, 0, 0)
+	require.NoError(t, err)
+	assert.Empty(t, got, "no new-request page and no answer notice for the operator's own approved request")
+
+	bus.Publish(ctx, mediarequest.RequestAnswered{RequestID: out.Requested[0].RequestID, ProfileID: "p-admin", Title: "The Matrix", Status: mediarequest.StatusApproved})
+	got, _ = repo.ListByProfile(ctx, "p-admin", false, 0, 0)
+	assert.Len(t, got, 1, "an answer that is not quiet is still notified")
+}
+
+type onePart struct{}
+
+func (onePart) PartsByTmdbIDs(context.Context, []int) (map[int]library.CollectionPart, error) {
+	return map[int]library.CollectionPart{603: {TmdbID: 603, Title: "The Matrix"}}, nil
 }

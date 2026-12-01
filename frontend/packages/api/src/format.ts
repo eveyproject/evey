@@ -4,14 +4,28 @@
 // on another. format.guard.test.ts keeps new copies from growing back.
 
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+// French writes octets, as the French interface does everywhere else.
+const BYTE_UNITS_FR = ["o", "Ko", "Mo", "Go", "To", "Po"];
 
-// Binary (1024) units; the server sends int64 sizes as strings.
-export function formatBytes(bytes: number | string | null | undefined): string {
+// Binary (1024) units; the server sends int64 sizes as strings. With a
+// locale, the decimal separator is the locale's and French gets its own
+// units; without one the form is the plain "1.5 MB".
+export function formatBytes(bytes: number | string | null | undefined, locale?: string): string {
+  const units = locale?.toLowerCase().startsWith("fr") ? BYTE_UNITS_FR : BYTE_UNITS;
   const n = typeof bytes === "string" ? parseInt(bytes, 10) : (bytes ?? 0);
-  if (!Number.isFinite(n) || n <= 0) return "0 B";
-  const exponent = Math.min(Math.floor(Math.log(n) / Math.log(1024)), BYTE_UNITS.length - 1);
+  if (!Number.isFinite(n) || n <= 0) return `0 ${units[0]}`;
+  const exponent = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
   const value = n / Math.pow(1024, exponent);
-  return `${value.toFixed(exponent > 0 ? 1 : 0)} ${BYTE_UNITS[exponent]}`;
+  const digits = exponent > 0 ? 1 : 0;
+  let text = value.toFixed(digits);
+  if (locale) {
+    try {
+      text = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value);
+    } catch {
+      // A tag the runtime does not know: the plain form.
+    }
+  }
+  return `${text} ${units[exponent]}`;
 }
 
 // Whether a server quantity is really there. The gateway serializes an int64

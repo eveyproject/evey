@@ -275,6 +275,10 @@ func (s *blockingFileScanner) Scan(_ context.Context, _ string) ([]library.Scann
 }
 func (s *blockingFileScanner) ParseTitle(_ string) string { return "" }
 func (s *blockingFileScanner) FileExists(_ string) bool   { return false }
+func (s *blockingFileScanner) PlaceEpisode(_ string) library.EpisodePlacement {
+	return library.EpisodePlacement{}
+}
+func (s *blockingFileScanner) RetitleEpisode(_, _ string) []string { return nil }
 
 func TestScanLibrary_UnreadableRoot_DegradesToFailedPath(t *testing.T) {
 	t.Parallel()

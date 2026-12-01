@@ -143,6 +143,21 @@ media:
   not_found: "Medio no encontrado"
   restricted_profile_edit: "Cambia a un perfil sin control parental para editar títulos e imágenes"
   id_required: "Se requiere un identificador de medio"
+  merge_ids_required: "Se requieren una entrada de origen y una entrada de destino"
+  merge_not_found: "Una de las dos entradas ya no existe"
+  merge_not_series: "Solo se pueden fusionar dos series"
+  merge_same_entry: "Una entrada no se puede fusionar consigo misma"
+  merge_different_library: "Las dos entradas no están en la misma biblioteca"
+  merge_different_series: "Las dos entradas no son la misma serie"
+  merge_no_folder: "La entrada de destino no tiene ninguna carpeta en el disco para recibir los archivos"
+  merge_failed_taken: "Apareció un archivo en el destino, el episodio se quedó en su sitio"
+  merge_failed_permission: "Permiso denegado en la carpeta de la biblioteca"
+  merge_failed_missing: "El archivo ya no está en el disco"
+  merge_failed_entry: "No se pudo actualizar la entrada, el archivo se devolvió a su sitio"
+  merge_failed_stranded: "El archivo está ahora en {path} pero no se pudo actualizar su entrada: escanea la biblioteca para repararla"
+  merge_failed_move: "No se pudo mover el archivo"
+  merge_failed_not_refiled: "El archivo se movió, pero su entrada sigue bajo la entrada de origen: escanea la biblioteca para clasificarla"
+  trash_reason_invalid: "El motivo debe ser duplicate, duplicate_episode, manual o estar vacío"
 
 transcode:
   max_concurrent_reached: "El servidor está ocupado transcodificando otros flujos. Inténtalo de nuevo en un momento."
@@ -172,6 +187,8 @@ request:
   invalid_media_type: "Tipo de medio no válido"
   invalid_status: "El estado debe ser aprobado, rechazado o más tarde"
   invalid_access_mode: "Modo de acceso no válido"
+  missing_items_invalid: "Se necesitan de 1 a 50 películas con un identificador de TMDB positivo"
+  missing_movies_only: "Por ahora solo se pueden solicitar películas de este modo: las series aún no se admiten"
 
 photo:
   not_found: "Foto no encontrada"

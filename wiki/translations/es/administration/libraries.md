@@ -1,5 +1,5 @@
 ---
-source_sha: b55b50c66f5aacddf2d5e3a77ae2d21f5342d7b0463df662a937014e6c87a998
+source_sha: 86e7840b1b80a6b61743a3e70c8c381db4c066238ad55805ec022e23c6937e19
 reviewed: true
 ---
 # Bibliotecas y metadatos { #libraries-and-metadata }
@@ -147,11 +147,37 @@ Si dices que sí, el archivo va, con sus subtítulos y su `.nfo`, a
 `.evey-trash` en la raíz de su biblioteca, bajo las mismas carpetas, y el
 título sale de Evey.
 
-No se borra nada del disco. Vacía `.evey-trash` tú mismo cuando estés
-seguro; para recuperar un archivo, usa **Undo** en la página del plugin justo
-después, o devuélvelo a su sitio y escanea la biblioteca. Evey nunca lee esa carpeta. Una biblioteca montada en solo
-lectura no puede usar la papelera: el movimiento se rechaza y el título se
-queda.
+Mover a la papelera no borra nada del disco. Para recuperar un archivo, usa
+**Undo** en la página del plugin justo después, o devuélvelo a su sitio y
+escanea la biblioteca. Evey nunca escanea esa carpeta: lo que está en la
+papelera no está en la biblioteca. Una biblioteca montada en solo lectura no
+puede usar la papelera: el movimiento se rechaza y el título se queda.
+
+La misma página de plugin puede listar lo que contiene la papelera en todas
+las bibliotecas (dónde estaba cada archivo, su tamaño, desde cuándo está
+ahí), devolver archivos a su sitio y ofrecer vaciar la papelera, entera o
+archivo por archivo. Vaciar es el único paso que borra: Evey pregunta antes,
+en su propia ventana, que da el número de archivos, el espacio liberado y la
+ruta de cada uno. Si dices que sí, cada archivo se borra del disco con sus
+subtítulos y su `.nfo`, y nada permite recuperarlo. Solo los archivos dentro
+de `.evey-trash` pueden borrarse así. También puedes vaciar `.evey-trash` a
+mano.
+
+Evey guarda una ficha de cada archivo que mueve a la papelera, para que la
+lista pueda decir qué era el archivo: su título (en un episodio, su serie,
+temporada y episodio), su póster, quién lo movió, cuándo y por qué. El motivo
+es el que dio el plugin: un duplicado de una película cuya otra copia se
+conservó, un episodio que la otra entrada de su serie ya tiene, o un
+movimiento a mano; en los dos primeros la lista nombra el archivo que se
+conservó en su lugar. La ficha desaparece cuando el archivo se devuelve a su
+sitio o se elimina. Un archivo enviado a la papelera antes de que existieran
+las fichas, o dejado a mano en `.evey-trash`, aparece solo con su ruta y su
+tamaño.
+
+Una selección se mueve, o se devuelve a su sitio, en una sola petición sea
+cual sea su tamaño (200 archivos como máximo por llamada), y el registro de
+auditoría guarda una entrada para la llamada, con el número de archivos y los
+cincuenta primeros.
 
 En discos agrupados (mergerfs, unRAID) la carpeta papelera puede estar en otro
 disco que el archivo. El archivo llega entonces como lo hace `mv`: copiado,
@@ -162,6 +188,47 @@ Esa copia se hace en segundo plano: la confirmación se cierra al momento, la
 página del plugin muestra el movimiento en curso y una notificación de Evey
 avisa a los administradores cuando termina, o dice por qué el archivo se
 quedó.
+
+## Fusionar dos entradas de una misma serie { #merge-two-entries-of-one-series }
+
+Evey clasifica un episodio según el título de serie que lleva el nombre de su
+archivo, así que una serie cuyos archivos la nombran de dos maneras
+(`Quiet Storm S02E01.mkv` en una carpeta, `Quiet Storm the long way S02E02.mkv`
+en otra) aparece dos veces. Un administrador puede fusionar una entrada, el
+origen, en la otra, el destino. Ambas deben estar en la misma biblioteca y
+ser la misma serie: el mismo identificador de TMDB, si no el mismo de IMDb,
+si no el mismo título y año. Mientras no sea así, la fusión se rechaza: una
+entrada que Evey nunca identificó debe identificarse primero (consulta
+[Corregir un título equivocado o que falta](#fix-a-wrong-or-missing-title)).
+
+Para cada episodio del origen, el archivo pasa a la carpeta del destino, bajo
+una carpeta de temporada con el mismo nombre, con sus subtítulos y su `.nfo`.
+Un archivo cuyo nombre lleva el título del origen toma en su lugar el del
+destino y conserva el resto del nombre: si se dejara como estaba, el siguiente escaneo
+volvería a clasificarlo bajo una segunda entrada. El episodio se une a la
+temporada del destino con el mismo número y conserva su historial de
+reproducción, su posición de reanudación y sus pistas.
+
+Un episodio se queda donde está cuando el destino ya tiene esa temporada y
+ese episodio, cuando hay un archivo en el lugar de destino (nunca se
+sobrescribe nada), cuando su entrada nombra un archivo que ya no está en el disco (escanea la
+biblioteca y vuelve a fusionar), cuando está fuera de las carpetas
+de la biblioteca o detrás de un enlace simbólico, o cuando ningún nombre
+haría que un escaneo lo clasificara bajo el destino. Cuando el origen ya no
+contiene nada, sale de la biblioteca, y las carpetas que la fusión vació se
+eliminan. Lo que estaba unido a la propia entrada de origen no se traslada:
+su favorito, su valoración, su marca de visto y sus imágenes personalizadas.
+
+Dos endpoints de administración lo hacen.
+`POST /api/v1/admin/media/series/merge/preview` con
+`{"sourceId": "...", "targetId": "..."}` dice lo que ocurriría, episodio por
+episodio, y no cambia nada. `POST /api/v1/admin/media/series/merge` con el
+mismo cuerpo lo hace e informa de lo que se movió, lo que se quedó y por qué;
+el registro de auditoría guarda una entrada por la fusión. Una fusión espera
+a que termine un escaneo en curso de la biblioteca y se rechaza si no
+termina: vuelve a intentarlo. Entre dos carpetas de una biblioteca, o en
+discos agrupados, un archivo se copia, se comprueba y luego se retira de su
+lugar anterior, y la respuesta llega cuando se han procesado todos los archivos.
 
 ## Bibliotecas de música { #music-libraries }
 

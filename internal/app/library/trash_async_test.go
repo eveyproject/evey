@@ -100,6 +100,11 @@ func TestTrashMediaItem_AcrossDisks_FailureKeepsItemAndSays(t *testing.T) {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: syscall.EXDEV} // and the partial cannot be renamed either
 	}
 	t.Cleanup(func() { rename = prev })
+	prevLink := link
+	link = func(from, to string) error {
+		return &os.LinkError{Op: "link", Old: from, New: to, Err: syscall.EXDEV} // nor given its name by a link
+	}
+	t.Cleanup(func() { link = prevLink })
 	root := t.TempDir()
 	svc, items, bus, video := newTrashSvc(t, root)
 

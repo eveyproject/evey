@@ -143,6 +143,21 @@ media:
   not_found: "Medium nicht gefunden"
   restricted_profile_edit: "Wechseln Sie zu einem Profil ohne Jugendschutz, um Titel und Bilder zu bearbeiten"
   id_required: "Eine Medien-ID ist erforderlich"
+  merge_ids_required: "Ein Quelleintrag und ein Zieleintrag sind erforderlich"
+  merge_not_found: "Einer der beiden Einträge existiert nicht mehr"
+  merge_not_series: "Zusammenführen ist nur zwischen zwei Serien möglich"
+  merge_same_entry: "Ein Eintrag kann nicht mit sich selbst zusammengeführt werden"
+  merge_different_library: "Die beiden Einträge liegen nicht in derselben Bibliothek"
+  merge_different_series: "Die beiden Einträge sind nicht dieselbe Serie"
+  merge_no_folder: "Der Zieleintrag hat keinen Ordner auf dem Datenträger, der die Dateien aufnehmen kann"
+  merge_failed_taken: "Am Ziel ist eine Datei aufgetaucht, die Episode blieb an ihrem Platz"
+  merge_failed_permission: "Zugriff auf den Bibliotheksordner verweigert"
+  merge_failed_missing: "Die Datei ist nicht mehr auf dem Datenträger"
+  merge_failed_entry: "Der Eintrag konnte nicht aktualisiert werden, die Datei wurde zurückverschoben"
+  merge_failed_stranded: "Die Datei liegt jetzt unter {path}, aber ihr Eintrag konnte nicht aktualisiert werden: Scannen Sie die Bibliothek, um ihn zu reparieren"
+  merge_failed_move: "Die Datei konnte nicht verschoben werden"
+  merge_failed_not_refiled: "Die Datei wurde verschoben, aber ihr Eintrag liegt noch unter dem Quelleintrag: Scannen Sie die Bibliothek, um ihn einzuordnen"
+  trash_reason_invalid: "Der Grund muss duplicate, duplicate_episode, manual oder leer sein"
 
 transcode:
   max_concurrent_reached: "Der Server transkodiert gerade andere Streams. Bitte versuchen Sie es gleich erneut."
@@ -172,6 +187,8 @@ request:
   invalid_media_type: "Ungültiger Medientyp"
   invalid_status: "Der Status muss genehmigt, abgelehnt oder später sein"
   invalid_access_mode: "Ungültiger Zugriffsmodus"
+  missing_items_invalid: "Es sind 1 bis 50 Filme mit positiver TMDB-ID erforderlich"
+  missing_movies_only: "Auf diesem Weg können vorerst nur Filme angefragt werden: Serien werden noch nicht unterstützt"
 
 photo:
   not_found: "Foto nicht gefunden"

@@ -124,6 +124,10 @@ func (c *CachedMediaItemQueryRepo) DescendantIDs(ctx context.Context, id shared.
 	return c.inner.DescendantIDs(ctx, id)
 }
 
+func (c *CachedMediaItemQueryRepo) SeriesFilesByIDs(ctx context.Context, seriesIDs []shared.MediaItemID) (map[shared.MediaItemID]library.SeriesFiles, error) {
+	return c.inner.SeriesFilesByIDs(ctx, seriesIDs)
+}
+
 func (c *CachedMediaItemQueryRepo) SeriesAggregate(ctx context.Context, seriesID shared.MediaItemID) (library.SeriesAggregate, error) {
 	return c.inner.SeriesAggregate(ctx, seriesID)
 }

@@ -520,6 +520,192 @@
         ]
       }
     },
+    "/api/v1/admin/media/series/merge": {
+      "post": {
+        "summary": "MergeSeries brings the episodes of one entry of a series into another\nentry of the same series, in the same library: each episode file moves\ninto the target's folder with its subtitles and .nfo, and the episode\njoins the target's season with its watch history. A file whose name\nstates the source's title takes the target's in its place (to_path says\nthe name), since a scan files an episode by the title in its name. An\nepisode the target already has, or whose place is taken by a file, stays\nwhere it is and comes back in skipped. The source entry goes once it is\nempty. The moves go on when the caller leaves.",
+        "operationId": "AdminMediaService_MergeSeries",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1MergeSeriesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1MergeSeriesRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaService"
+        ]
+      }
+    },
+    "/api/v1/admin/media/series/merge/preview": {
+      "post": {
+        "summary": "PreviewMergeSeries says what MergeSeries would do with these two entries\nof one series, and changes nothing.",
+        "operationId": "AdminMediaService_PreviewMergeSeries",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PreviewMergeSeriesResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1MergeSeriesRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaService"
+        ]
+      }
+    },
+    "/api/v1/admin/media/trash": {
+      "get": {
+        "summary": "ListTrashedMedia reads the .evey-trash of every library: each file\nTrashMediaItem moved there and nobody restored or deleted since, with\nwhere it was, its size and the subtitles and .nfo that followed it.",
+        "operationId": "AdminMediaService_ListTrashedMedia",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListTrashedMediaResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "tags": [
+          "AdminMediaService"
+        ]
+      },
+      "post": {
+        "summary": "TrashMediaItems is TrashMediaItem for 1 to 200 items in one call. The\nitems are moved one after the other; a refusal does not stop the rest\nand comes back in failed. The moves go on when the caller leaves.",
+        "operationId": "AdminMediaService_TrashMediaItems",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1TrashMediaItemsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1TrashMediaItemsRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaService"
+        ]
+      }
+    },
+    "/api/v1/admin/media/trash/preview": {
+      "post": {
+        "summary": "PreviewTrashMedia describes media items before a bulk move to the trash,\nfrom the server's own records: title, file, size, quality, and whether\nTrashMediaItem would take each one. A read, sent as a POST for its body;\nnothing is moved. 1 to 200 ids.",
+        "operationId": "AdminMediaService_PreviewTrashMedia",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PreviewTrashMediaResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1PreviewTrashMediaRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaService"
+        ]
+      }
+    },
+    "/api/v1/admin/media/trash/purge": {
+      "post": {
+        "summary": "PurgeTrashedMedia deletes trashed files from disk, for good: the paths\ngiven (each with its subtitles and .nfo), or everything in every\nlibrary's trash with all. Nothing outside a library's .evey-trash is\never deleted; a path elsewhere comes back in failed.",
+        "operationId": "AdminMediaService_PurgeTrashedMedia",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1PurgeTrashedMediaResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1PurgeTrashedMediaRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaService"
+        ]
+      }
+    },
     "/api/v1/admin/media/trash/restore": {
       "post": {
         "summary": "RestoreTrashedMedia undoes TrashMediaItem: it moves a file of a library's\n.evey-trash, with its subtitles and .nfo, back where it was and scans the\nlibrary, so the title comes back (as a new entry, matched again from its\nname). Refused for any path outside a library trash, and when the\noriginal place is taken again.",
@@ -545,6 +731,39 @@
             "required": true,
             "schema": {
               "$ref": "#/definitions/v1RestoreTrashedMediaRequest"
+            }
+          }
+        ],
+        "tags": [
+          "AdminMediaService"
+        ]
+      }
+    },
+    "/api/v1/admin/media/trash/restore-batch": {
+      "post": {
+        "summary": "RestoreTrashedMediaBatch is RestoreTrashedMedia for 1 to 200 trashed\npaths in one call, with one scan per library that got a file back.",
+        "operationId": "AdminMediaService_RestoreTrashedMediaBatch",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1RestoreTrashedMediaBatchResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/v1RestoreTrashedMediaBatchRequest"
             }
           }
         ],
@@ -1144,6 +1363,23 @@
         }
       }
     },
+    "v1ListTrashedMediaResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1TrashedMedia"
+          }
+        },
+        "totalSize": {
+          "type": "string",
+          "format": "int64",
+          "description": "Bytes of everything listed, companions included."
+        }
+      }
+    },
     "v1MatchOrphansInLibraryRequest": {
       "type": "object",
       "properties": {
@@ -1235,6 +1471,99 @@
       },
       "description": "MediaRepairEntry is one rewrite of one file, as recorded when it happened."
     },
+    "v1MergeSeriesRequest": {
+      "type": "object",
+      "properties": {
+        "sourceId": {
+          "type": "string",
+          "description": "source_id is the series entry that is emptied, target_id the one that\nreceives its episodes."
+        },
+        "targetId": {
+          "type": "string"
+        }
+      }
+    },
+    "v1MergeSeriesResponse": {
+      "type": "object",
+      "properties": {
+        "moved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1SeriesMergeMove"
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1SeriesMergeMove"
+          },
+          "description": "skipped are the episodes left in the source's folder, each with the\nstate that kept it there."
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1SeriesMergeFailure"
+          }
+        },
+        "sourceRemoved": {
+          "type": "boolean",
+          "description": "source_removed is true when the source entry held nothing more and left\nthe library."
+        }
+      }
+    },
+    "v1PreviewMergeSeriesResponse": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "description": "state is ok | not_found | not_series | same_entry | different_library |\ndifferent_series | no_folder; only ok can be merged. moves is empty\notherwise."
+        },
+        "source": {
+          "$ref": "#/definitions/v1SeriesMergeSide"
+        },
+        "target": {
+          "$ref": "#/definitions/v1SeriesMergeSide"
+        },
+        "moves": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1SeriesMergeMove"
+          }
+        },
+        "libraryId": {
+          "type": "string",
+          "description": "library_id is the library both entries are in, empty when state is\nnot_found, not_series or different_library."
+        }
+      }
+    },
+    "v1PreviewTrashMediaRequest": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "1 to 200"
+        }
+      }
+    },
+    "v1PreviewTrashMediaResponse": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1TrashCandidate"
+          }
+        }
+      }
+    },
     "v1PurgeSeekIndexBackupsRequest": {
       "type": "object",
       "properties": {
@@ -1246,6 +1575,55 @@
     },
     "v1PurgeSeekIndexBackupsResponse": {
       "type": "object"
+    },
+    "v1PurgeTrashedMediaFailure": {
+      "type": "object",
+      "properties": {
+        "trashedPath": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "v1PurgeTrashedMediaRequest": {
+      "type": "object",
+      "properties": {
+        "trashedPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The trashed_path values to delete. Ignored when all is set."
+        },
+        "all": {
+          "type": "boolean",
+          "description": "Deletes everything ListTrashedMedia shows."
+        }
+      }
+    },
+    "v1PurgeTrashedMediaResponse": {
+      "type": "object",
+      "properties": {
+        "purgedPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "freedBytes": {
+          "type": "string",
+          "format": "int64"
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1PurgeTrashedMediaFailure"
+          }
+        }
+      }
     },
     "v1RefreshAllMetadataResponse": {
       "type": "object",
@@ -1383,6 +1761,48 @@
         }
       }
     },
+    "v1RestoreTrashedMediaBatchRequest": {
+      "type": "object",
+      "properties": {
+        "trashedPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "1 to 200"
+        }
+      }
+    },
+    "v1RestoreTrashedMediaBatchResponse": {
+      "type": "object",
+      "properties": {
+        "restored": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1RestoredMedia"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1RestoreTrashedMediaFailure"
+          }
+        }
+      }
+    },
+    "v1RestoreTrashedMediaFailure": {
+      "type": "object",
+      "properties": {
+        "trashedPath": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
     "v1RestoreTrashedMediaRequest": {
       "type": "object",
       "properties": {
@@ -1395,6 +1815,17 @@
     "v1RestoreTrashedMediaResponse": {
       "type": "object",
       "properties": {
+        "restoredPath": {
+          "type": "string"
+        }
+      }
+    },
+    "v1RestoredMedia": {
+      "type": "object",
+      "properties": {
+        "trashedPath": {
+          "type": "string"
+        },
         "restoredPath": {
           "type": "string"
         }
@@ -1770,6 +2201,80 @@
       },
       "description": "SeekIndexVolume aggregates the repair candidates of one filesystem."
     },
+    "v1SeriesMergeFailure": {
+      "type": "object",
+      "properties": {
+        "episodeId": {
+          "type": "string"
+        },
+        "fromPath": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
+    "v1SeriesMergeMove": {
+      "type": "object",
+      "properties": {
+        "episodeId": {
+          "type": "string"
+        },
+        "season": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "episode": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "fromPath": {
+          "type": "string"
+        },
+        "toPath": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string",
+          "format": "int64"
+        },
+        "companions": {
+          "type": "integer",
+          "format": "int32",
+          "description": "companions counts the subtitles and .nfo that move with the file."
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "description": "SeriesMergeMove is one episode of the source and where it goes. state is\nok | conflict_episode (the target has this season and episode) |\nconflict_path (a file is in the way, or another entry still names that\npath) | no_file | missing_file (the entry names a file that is no longer on\ndisk: scan the library; decided before conflict_episode, to_path empty) |\noutside_library | unreadable_name (no name would make a scan file it under\nthe target); only ok moves. An episode of the target whose own file is gone\nholds no place: it never makes a conflict_episode."
+    },
+    "v1SeriesMergeSide": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "folder": {
+          "type": "string",
+          "description": "folder is the series' own folder on disk, empty when it has no file."
+        },
+        "episodes": {
+          "type": "integer",
+          "format": "int32",
+          "description": "episodes counts the episodes that have a file."
+        }
+      },
+      "description": "SeriesMergeSide is one of the two entries as the server knows it."
+    },
     "v1StartSeekIndexScanRequest": {
       "type": "object",
       "properties": {
@@ -1786,6 +2291,79 @@
     "v1StartSeekIndexScanResponse": {
       "type": "object"
     },
+    "v1TrashCandidate": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "filePath": {
+          "type": "string"
+        },
+        "fileSize": {
+          "type": "string",
+          "format": "int64"
+        },
+        "height": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The first video stream: its height in pixels, its codec, and \"HDR\",\n\"HLG\" or empty."
+        },
+        "videoCodec": {
+          "type": "string"
+        },
+        "hdr": {
+          "type": "string"
+        },
+        "bitrate": {
+          "type": "string",
+          "format": "int64",
+          "description": "Bits per second of the whole file."
+        },
+        "audioCodec": {
+          "type": "string",
+          "description": "The default audio stream, else the first."
+        },
+        "channels": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "description": "TrashCandidate is one media item as the server knows it. state is\nok | not_found | no_file | outside_library; only ok can go to the trash.\nThe quality fields are zero or empty when unknown."
+    },
+    "v1TrashKept": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "id is one of ids, kept_id the media item kept in its place."
+        },
+        "keptId": {
+          "type": "string"
+        }
+      }
+    },
+    "v1TrashMediaItemFailure": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    },
     "v1TrashMediaItemResponse": {
       "type": "object",
       "properties": {
@@ -1796,6 +2374,153 @@
         "pending": {
           "type": "boolean",
           "description": "The trash folder is on another disk than the file: the file is being\ncopied there in the background. The item leaves Evey when the copy is\nwhole, and the administrators get a notification either way."
+        }
+      }
+    },
+    "v1TrashMediaItemsRequest": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "title": "1 to 200"
+        },
+        "reason": {
+          "type": "string",
+          "description": "reason says why these files go to the trash, kept with each of them:\nduplicate (another copy of the same film was kept) | duplicate_episode\n(the other entry of the series already has this episode) | manual |\nempty. Anything else is refused."
+        },
+        "kept": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1TrashKept"
+          },
+          "description": "kept names, for a trashed item, the media item that was kept instead.\nThe server reads that item's file path itself; an unknown item, or one\nwithout a file, is ignored."
+        }
+      }
+    },
+    "v1TrashMediaItemsResponse": {
+      "type": "object",
+      "properties": {
+        "trashed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1TrashedMediaItem"
+          }
+        },
+        "failed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1TrashMediaItemFailure"
+          }
+        }
+      }
+    },
+    "v1TrashedMedia": {
+      "type": "object",
+      "properties": {
+        "trashedPath": {
+          "type": "string",
+          "description": "Where the file is now, inside its library's .evey-trash folder: what\nRestoreTrashedMedia and PurgeTrashedMedia take."
+        },
+        "originalPath": {
+          "type": "string",
+          "description": "Where it was, and where a restore puts it back."
+        },
+        "libraryId": {
+          "type": "string"
+        },
+        "libraryName": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string",
+          "format": "int64",
+          "description": "Bytes of the file alone."
+        },
+        "companions": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The subtitles and .nfo beside it, which are restored or deleted with it."
+        },
+        "companionsSize": {
+          "type": "string",
+          "format": "int64"
+        },
+        "trashedAt": {
+          "type": "string",
+          "description": "When the file entered the trash, RFC 3339."
+        },
+        "title": {
+          "type": "string",
+          "description": "What follows is what the server recorded when it moved the file. All of\nit is empty for a file trashed before records were kept, or put in the\ntrash folder by hand."
+        },
+        "year": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "itemType": {
+          "type": "string",
+          "description": "item_type is movie | episode | empty."
+        },
+        "seriesTitle": {
+          "type": "string",
+          "description": "series_title, season and episode are set for an episode."
+        },
+        "season": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "episode": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "reason": {
+          "type": "string",
+          "description": "reason is the one given to TrashMediaItems, or empty."
+        },
+        "keptPath": {
+          "type": "string",
+          "description": "kept_path is the file that was kept instead, for the duplicate reasons."
+        },
+        "trashedBy": {
+          "type": "string",
+          "description": "trashed_by is the name of the administrator who trashed it."
+        },
+        "pluginId": {
+          "type": "string",
+          "description": "plugin_id is set when the request came with a plugin token."
+        },
+        "hasPoster": {
+          "type": "boolean",
+          "description": "has_poster: GET /api/v1/admin/media/trash/poster?trashed_path=... serves\nthe poster the title had (the series' for an episode)."
+        },
+        "tmdbId": {
+          "type": "integer",
+          "format": "int32",
+          "description": "tmdb_id and imdb_id are the film's, or the series' for an episode."
+        },
+        "imdbId": {
+          "type": "string"
+        }
+      }
+    },
+    "v1TrashedMediaItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "trashedPath": {
+          "type": "string",
+          "description": "As in TrashMediaItemResponse."
+        },
+        "pending": {
+          "type": "boolean"
         }
       }
     },

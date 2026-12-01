@@ -286,7 +286,8 @@ func (s *CommandService) handleRequestAnswered(parentCtx context.Context, ev sha
 	ctx, cancel := context.WithTimeout(parentCtx, 30*time.Second)
 	defer cancel()
 	e, ok := ev.(mediarequest.RequestAnswered)
-	if !ok {
+	// Quiet: the operator approved a request made in the same act.
+	if !ok || e.Quiet {
 		return
 	}
 	// Resolve the requester's profile to localise the push title. Missing

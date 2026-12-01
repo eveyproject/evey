@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 
-type CalloutVariant = "warning" | "info";
+type CalloutVariant = "warning" | "info" | "danger";
 
 /** The soft warning tint, also used to highlight a single value inside a list. */
 export const WARNING_TINT = "bg-[color-mix(in_srgb,var(--toast-warning-icon)_12%,transparent)]";
@@ -10,6 +10,10 @@ const variantClasses: Record<CalloutVariant, { box: string; icon: string }> = {
   warning: {
     box: `${WARNING_TINT} border-[color-mix(in_srgb,var(--toast-warning-icon)_30%,transparent)] border-l-[color:var(--toast-warning-icon)]`,
     icon: "text-[var(--toast-warning-icon)]",
+  },
+  danger: {
+    box: "bg-[color-mix(in_srgb,var(--color-danger)_12%,transparent)] border-[color-mix(in_srgb,var(--color-danger)_35%,transparent)] border-l-[color:var(--color-danger)]",
+    icon: "text-[var(--color-danger)]",
   },
   info: {
     box: "bg-[color-mix(in_srgb,var(--badge-info-text)_10%,transparent)] border-[color-mix(in_srgb,var(--badge-info-text)_30%,transparent)] border-l-[color:var(--badge-info-text)]",
@@ -28,7 +32,7 @@ interface CalloutProps {
 
 export function Callout({ variant = "warning", live = false, children, className = "", ...rest }: CalloutProps) {
   const v = variantClasses[variant];
-  const Icon = variant === "warning" ? AlertTriangle : Info;
+  const Icon = variant === "info" ? Info : AlertTriangle;
   return (
     <div
       {...rest}

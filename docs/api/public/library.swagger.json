@@ -1855,6 +1855,10 @@
         },
         "imdbId": {
           "type": "string"
+        },
+        "series": {
+          "$ref": "#/definitions/v1PublicSeriesFiles",
+          "description": "series sums up the files of a series: set only for a series, under the\nsame rule as file_path."
         }
       },
       "description": "PublicMediaItem is the non-sensitive projection exposed via the `public`\npermission. It omits provider_ids, streams and any server-side detail."
@@ -1903,6 +1907,31 @@
       },
       "description": "PublicMediaQuality is enough to tell two copies of a film apart: the first\nvideo track and the default (else first) audio track."
     },
+    "v1PublicSeriesFiles": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "description": "folder is the deepest folder that holds every episode file of the series."
+        },
+        "seasons": {
+          "type": "integer",
+          "format": "int32",
+          "description": "seasons counts the seasons that have at least one episode file."
+        },
+        "episodes": {
+          "type": "integer",
+          "format": "int32",
+          "description": "episodes counts the episodes that have a file."
+        },
+        "size": {
+          "type": "string",
+          "format": "int64",
+          "description": "size is the bytes of all episode files."
+        }
+      },
+      "description": "PublicSeriesFiles is where a series lives on disk and how much of it there is."
+    },
     "v1Rating": {
       "type": "object",
       "properties": {
@@ -1945,6 +1974,10 @@
           "type": "integer",
           "format": "int32",
           "description": "tmdb_id is the saga's TMDB collection id."
+        },
+        "posterItemId": {
+          "type": "string",
+          "description": "poster_item_id is one film of the saga the libraries hold, the first by\nrelease date, whose poster stands for the saga; empty when none."
         }
       },
       "description": "SagaGaps is a saga the libraries started and its released films they lack."
@@ -1966,6 +1999,10 @@
           "type": "integer",
           "format": "int32",
           "description": "tmdb_id is the film's TMDB id."
+        },
+        "requestStatus": {
+          "type": "string",
+          "description": "request_status is none | pending | approved: whether an open media\nrequest asks for this film, whoever made it."
         }
       }
     },
