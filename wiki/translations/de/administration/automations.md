@@ -1,5 +1,5 @@
 ---
-source_sha: 368c33c1af7cc2970112e7b51933bab42e47cc1f0dadb699c16d318351d90271
+source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
 reviewed: true
 ---
 # Automatisierungen { #automations }
@@ -169,6 +169,19 @@ die Seite der Anfrage, an welche Automatisierung sie ging, und den Statuscode.
 Bei jedem Scan wird eine offene Anfrage, deren TMDB-ID zu einem neuen Film oder
 einer neuen Serie der Bibliothek passt, **Verfügbar** (Ereignis
 `media.request.available`).
+
+## Anfragen von der Seite eines Plugins { #requests-made-from-a-plugin-page }
+
+Ein Plugin mit der Berechtigung `media.request` kann auf seiner Verwaltungsseite
+anbieten, die Filme anzufragen, die Ihren Filmreihen fehlen. Evey zeigt Ihnen
+seine eigene Bestätigung und legt bei Zustimmung die Anfragen in Ihrem Namen an,
+**bereits genehmigt**: Sie warten nicht unter **Verwaltung → Medienanfragen**,
+für sie wird keine Benachrichtigung gesendet, und jede aktive
+`media.request.approved`-Automatisierung, die Filme annimmt, erhält sie sofort,
+genau so, als hätten Sie sie von Hand genehmigt. Für sie wird nur
+`media.request.answered` veröffentlicht, nicht `media.request.created`. Gibt es
+keine solche Automatisierung, sagt die Bestätigung das: Die Anfragen sind
+genehmigt, aber nichts leitet sie weiter, bis Sie eine anlegen.
 
 ## Beispiele { #examples }
 
