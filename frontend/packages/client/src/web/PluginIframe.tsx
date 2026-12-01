@@ -16,6 +16,7 @@ import {
   isValidPluginId,
   parseHostMessage,
   pluginFrameUrl,
+  slotHidesErrors,
 } from "@evey/client";
 import { BRIDGE_SCRIPT } from "../plugins/bridgeScript";
 
@@ -331,6 +332,7 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
   if (!accessToken) return null;
 
   if (error) {
+    if (slotHidesErrors(slot)) return null;
     return (
       <div className="text-sm py-2" style={{ color: "var(--text-muted)" }}>
         {t("admin.plugin.frontLoadError")}

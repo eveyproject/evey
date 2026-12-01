@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act } from "@testing-library/react";
 import React from "react";
 
 // --- React Native mock -----------------------------------------------------------------
@@ -79,12 +79,16 @@ const PLUGIN_INFO = {
   id: "plg-test1",
   name: "Test Plugin",
   enabled: true,
-  frontend: [{ slot: "test.slot", src: "index.js" }],
+  frontend: [
+    { slot: "test.slot", src: "index.js" },
+    { slot: "player.overlay", src: "index.js" },
+  ],
   webRoot: ".",
   externalFetch: [] as string[],
 };
+let pluginListFails = false;
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ data: { plugins: [PLUGIN_INFO] } }),
+  useQuery: () => (pluginListFails ? { data: undefined, isError: true } : { data: { plugins: [PLUGIN_INFO] } }),
 }));
 
 // --- @evey/api ------------------------------------------------------------------------------
@@ -121,6 +125,7 @@ function lastInjectedMessage(): Record<string, unknown> | undefined {
 beforeEach(() => {
   vi.clearAllMocks();
   capturedOnMessage = null;
+  pluginListFails = false;
   eveyFetchMock.mockResolvedValue({ values: {} });
   eveyFetchRawMock.mockResolvedValue({ ok: true, status: 200, text: async () => "{}" });
   issuePluginTokenMock.mockResolvedValue({ token: "PLUGIN-TOKEN" });
@@ -139,6 +144,39 @@ async function mountPluginWebView() {
   render(<PluginSlot name="test.slot" pluginId="plg-test1" />);
   await waitFor(() => expect(capturedOnMessage).toBeTruthy());
 }
+
+// A phone out of coverage when the player opened kept "Failed to load
+// plugin" written over the whole video: the player slot shows no failure.
+describe("PluginSlot failures", () => {
+  it("says the plugin list failed on an ordinary slot", async () => {
+    pluginListFails = true;
+    render(<PluginSlot name="test.slot" />);
+    expect(screen.getByText("Failed to load plugin")).toBeTruthy();
+  });
+
+  it("writes nothing over the video when the plugin list fails in the player", async () => {
+    pluginListFails = true;
+    render(<PluginSlot name="player.overlay" />);
+    expect(screen.queryByText("Failed to load plugin")).toBeNull();
+  });
+
+  it("writes nothing over the video when a player module fails to load, and says so elsewhere", async () => {
+    const FS = await import("expo-file-system/legacy");
+    vi.mocked(FS.getInfoAsync).mockResolvedValue({ exists: false } as never);
+    const fetchMock = vi.fn().mockRejectedValue(new Error("offline"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ordinary = render(<PluginSlot name="test.slot" />);
+    await waitFor(() => expect(screen.getByText("Failed to load plugin")).toBeTruthy());
+    ordinary.unmount();
+
+    fetchMock.mockClear();
+    render(<PluginSlot name="player.overlay" />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText("Failed to load plugin")).toBeNull();
+  });
+});
 
 describe("PluginSlot init payload", () => {
   it("names the surface, and stays silent on the height of a slot it has no opinion about", async () => {
