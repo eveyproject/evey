@@ -49,7 +49,7 @@ func logInternal(ctx context.Context, op string, err error, attrs ...slog.Attr) 
 	for _, a := range attrs {
 		args = append(args, a)
 	}
-	if isClientCanceled(err) {
+	if isClientCanceled(ctx, err) {
 		slog.DebugContext(ctx, op+": client canceled", args...)
 		return
 	}
@@ -59,9 +59,11 @@ func logInternal(ctx context.Context, op string, err error, attrs ...slog.Attr) 
 // isClientCanceled reports whether err is the caller going away rather than a
 // server fault. Mirrors grpcapi.isClientCanceled, including the lib/pq
 // projection of a cancellation (SQLSTATE 57014), which does not wrap
-// context.Canceled.
-func isClientCanceled(err error) bool {
-	if err == nil {
+// context.Canceled. A timeout the server set on its own work fails the same
+// way while the request is still alive, so only a request context that is
+// itself done counts as the caller going away.
+func isClientCanceled(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() == nil {
 		return false
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

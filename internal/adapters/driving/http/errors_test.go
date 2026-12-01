@@ -26,10 +26,17 @@ func TestIsClientCanceled(t *testing.T) {
 		{"real failure", errors.New("connection refused"), false},
 		{"real failure that merely mentions a number", errors.New("read 57013 bytes"), false},
 	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := isClientCanceled(tc.err); got != tc.want {
-				t.Errorf("isClientCanceled(%v) = %v, want %v", tc.err, got, tc.want)
+			if got := isClientCanceled(gone, tc.err); got != tc.want {
+				t.Errorf("caller gone: isClientCanceled(%v) = %v, want %v", tc.err, got, tc.want)
+			}
+			// The same error on a live request came from a deadline the server
+			// set on its own work: a fault, logged as one.
+			if got := isClientCanceled(context.Background(), tc.err); got {
+				t.Errorf("caller alive: isClientCanceled(%v) = true, want false", tc.err)
 			}
 		})
 	}

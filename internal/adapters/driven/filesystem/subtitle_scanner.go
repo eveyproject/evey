@@ -103,8 +103,6 @@ func (s *SubtitleScanner) ScanForSubtitles(videoPath string) ([]library.External
 	return subs, nil
 }
 
-// isAlpha reports whether s is non-empty and all ASCII letters (used to keep a
-// numeric filename segment from being mistaken for a language code).
 // hasSibling reports whether the directory holds base+ext, whatever the case
 // of the extension.
 func hasSibling(entries []os.DirEntry, base, ext string) bool {
@@ -117,6 +115,8 @@ func hasSibling(entries []os.DirEntry, base, ext string) bool {
 	return false
 }
 
+// isAlpha reports whether s is non-empty and all ASCII letters (used to keep a
+// numeric filename segment from being mistaken for a language code).
 func isAlpha(s string) bool {
 	if s == "" {
 		return false

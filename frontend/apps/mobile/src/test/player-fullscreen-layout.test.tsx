@@ -143,8 +143,10 @@ vi.mock("@evey/client/native/useSourcedVideoPlayer", () => ({
     return fakePlayer;
   },
 }));
+// The title on screen; a next-episode test swaps it under the mounted screen.
+const routeHarness = { id: "media-1" };
 vi.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ id: "media-1" }),
+  useLocalSearchParams: () => ({ id: routeHarness.id }),
   router: { replace: vi.fn(), back: vi.fn(), canGoBack: () => true },
 }));
 
@@ -180,10 +182,14 @@ vi.mock("@evey/api", async (importOriginal) => ({
   usePlaybackServiceMarkAsWatched: () => ({ mutate: vi.fn() }),
   usePlaybackServiceGetWatchProgress: () => ({ data: undefined }),
   useUserServiceGetCurrentUser: () => ({ data: { id: "user-1" } }),
-  useUserServiceListProfiles: () => ({ data: { profiles: [] } }),
+  useUserServiceListProfiles: () => ({ data: { profiles: profileHarness.profiles } }),
   createPlayerEventReporter: () => vi.fn(),
 }));
 
+// The running profile as the server returns it (usePlayerProfilePrefs reads it).
+const profileHarness = { profiles: [] as { id: string; preferences?: Record<string, string> }[] };
+// Asks the server for the stream again (the audio renegotiation).
+const restartWithTracksMock = vi.fn();
 vi.mock("../hooks/usePlaySession", () => ({
   usePlaySession: () => ({
     streamUrl: sessionHarness.streamUrl,
@@ -195,7 +201,7 @@ vi.mock("../hooks/usePlaySession", () => ({
     isError: false,
     shedReason: null,
     stopSession: vi.fn(),
-    restartWithTracks: vi.fn(),
+    restartWithTracks: restartWithTracksMock,
     progress: resumeHarness.progress,
   }),
 }));
@@ -265,7 +271,14 @@ vi.mock("../components/player/CastControllerScreen", () => ({ CastControllerScre
 vi.mock("../components/player/GestureIndicators", () => ({ GestureIndicators: () => null }));
 vi.mock("../components/player/NextEpisodeOverlay", () => ({ NextEpisodeOverlay: () => null }));
 vi.mock("../components/player/PlayerSeekBar", () => ({ PlayerSeekBar: () => null }));
-vi.mock("../components/player/SubtitleOverlay", () => ({ SubtitleOverlay: () => null }));
+// The appearance the subtitle plane is drawn with, as last handed to it.
+const overlayHarness = { style: null as unknown };
+vi.mock("../components/player/SubtitleOverlay", () => ({
+  SubtitleOverlay: ({ style }: { style: unknown }) => {
+    overlayHarness.style = style;
+    return null;
+  },
+}));
 vi.mock("../components/player/PlayerSettingsPanel", () => ({ PlayerSettingsPanel: () => null }));
 vi.mock("../features/plugins/PluginSlot", () => ({ PluginSlot: () => null }));
 vi.mock("../lib/audioBoost", () => ({ setAudioBoost: vi.fn(), releaseAudioBoost: vi.fn(() => Promise.resolve()), hasAudioBoost: () => true }));
@@ -286,7 +299,11 @@ vi.mock("../lib/downloads", () => ({
   getDownloadedMedia: vi.fn(() => Promise.resolve(null)),
   hasRenderableAudio: () => true,
 }));
-vi.mock("../lib/deviceCodecs", () => ({ getDeviceAudioCodecs: () => [] }));
+const refuseAudioCodecMock = vi.fn((_codec: string) => false);
+vi.mock("../lib/deviceCodecs", () => ({
+  getDeviceAudioCodecs: () => [],
+  refuseAudioCodec: (codec: string) => refuseAudioCodecMock(codec),
+}));
 vi.mock("../lib/subtitleStyle", () => ({
   DEFAULT_SUBTITLE_STYLE: { fontScale: 1 },
   getSubtitleStylePref: vi.fn(() => Promise.resolve(null)),
@@ -295,6 +312,7 @@ vi.mock("../lib/subtitleStyle", () => ({
 vi.mock("../lib/externalSubtitle", () => ({ pickExternalSubtitle: vi.fn() }));
 
 import { router } from "expo-router";
+import { getSubtitleStylePref } from "../lib/subtitleStyle";
 import PlayerScreen from "../../app/(auth)/player/[id]";
 
 // The bottom bar is the block the viewer watches jump: absolutely pinned to the
@@ -532,5 +550,103 @@ describe("player episode parental gate", () => {
     act(() => { (document.querySelector("[aria-label=cancel-pin]") as HTMLElement).click(); });
     expect(router.replace).not.toHaveBeenCalled();
     expect(document.querySelector("[data-testid=pin-modal]")).toBeNull();
+  });
+});
+
+// The player opened an audio track it cannot decode: the codec leaves the
+// declaration and the server is asked again, once per media. The real
+// refuseAudioCodec takes a codec out once, so the mock does the same.
+describe("player audio decoder failure", () => {
+  const DTS_FAILURE =
+    "A playback exception has occurred: MediaCodecAudioRenderer error, index=2, format=Format(2, DTS 1509 Kbps, video/x-matroska, audio/vnd.dts, null, -1, en, [-1, -1, -1.0, null], [6, 48000]), format_supported=NO_UNSUPPORTED_TYPE Decoder init failed: [-49999]";
+  const EAC3_FAILURE = DTS_FAILURE.replace("DTS 1509 Kbps", "E-AC-3 640 Kbps").replace("audio/vnd.dts", "audio/eac3");
+
+  beforeEach(() => {
+    const refused = new Set<string>();
+    refuseAudioCodecMock.mockClear().mockImplementation((codec: string) => {
+      if (refused.has(codec)) return false;
+      refused.add(codec);
+      return true;
+    });
+    restartWithTracksMock.mockClear();
+    routeHarness.id = "media-1";
+  });
+  afterEach(() => {
+    cleanup();
+    refuseAudioCodecMock.mockReset().mockImplementation(() => false);
+    routeHarness.id = "media-1";
+  });
+
+  function fail(message: string) {
+    act(() => {
+      (playerListeners.get("statusChange") as unknown as (ev: unknown) => void)?.({ status: "error", error: { message } });
+    });
+  }
+
+  async function nextEpisode(rerender: (ui: React.ReactElement) => void) {
+    routeHarness.id = "media-2";
+    await act(async () => { rerender(React.createElement(PlayerScreen)); });
+  }
+
+  it("asks the server again once, and not twice for the same media", async () => {
+    await act(async () => { render(React.createElement(PlayerScreen)); });
+    fail(DTS_FAILURE);
+    expect(refuseAudioCodecMock).toHaveBeenCalledWith("dts");
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    fail(EAC3_FAILURE);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again on the next episode when it fails on another codec", async () => {
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(React.createElement(PlayerScreen)); });
+    fail(DTS_FAILURE);
+    await nextEpisode(view.rerender);
+    fail(EAC3_FAILURE);
+    expect(refuseAudioCodecMock).toHaveBeenLastCalledWith("eac3");
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ask again on the next episode for the codec already taken out", async () => {
+    let view!: ReturnType<typeof render>;
+    await act(async () => { view = render(React.createElement(PlayerScreen)); });
+    fail(DTS_FAILURE);
+    await nextEpisode(view.rerender);
+    fail(DTS_FAILURE);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The subtitle appearance is the profile's; this device's last value only
+// stands in while the profile holds none, even when the keystore answers late.
+describe("player subtitle appearance", () => {
+  const PROFILE_STYLE = { fontSize: 150, color: "#ffff00", bgColor: "#000000", bgOpacity: 50, position: "top", shadow: true };
+  const LOCAL_STYLE = { fontSize: 80, color: "#ffffff", bgColor: "#000000", bgOpacity: 75, position: "bottom", shadow: false };
+
+  let answerKeystore: (v: unknown) => void = () => undefined;
+  beforeEach(() => {
+    overlayHarness.style = null;
+    vi.mocked(getSubtitleStylePref).mockImplementation(
+      () => new Promise((resolve) => { answerKeystore = resolve as (v: unknown) => void; }) as ReturnType<typeof getSubtitleStylePref>,
+    );
+  });
+  afterEach(() => {
+    cleanup();
+    profileHarness.profiles = [];
+    vi.mocked(getSubtitleStylePref).mockReset().mockImplementation(() => Promise.resolve(null));
+  });
+
+  it("keeps the profile's appearance when this device's older value arrives after it", async () => {
+    profileHarness.profiles = [{ id: "profile-1", preferences: { subtitle_style: JSON.stringify(PROFILE_STYLE) } }];
+    await act(async () => { render(React.createElement(PlayerScreen)); });
+    expect(overlayHarness.style).toEqual(PROFILE_STYLE);
+    await act(async () => { answerKeystore(LOCAL_STYLE); });
+    expect(overlayHarness.style).toEqual(PROFILE_STYLE);
+  });
+
+  it("uses this device's value when the profile holds none", async () => {
+    await act(async () => { render(React.createElement(PlayerScreen)); });
+    await act(async () => { answerKeystore(LOCAL_STYLE); });
+    expect(overlayHarness.style).toEqual(LOCAL_STYLE);
   });
 });
