@@ -77,7 +77,8 @@ func (s *Scanner) PlaceEpisode(path string) library.EpisodePlacement {
 
 // RetitleEpisode gives name the show title a scan must read from it: what
 // precedes its season and episode marker is replaced by show, written with
-// the separator the name already uses. A "(year)" written just before the
+// the separator the name already uses, and what stood between the title and
+// the marker stays. A "(year)" written just before the
 // marker is kept in the first name returned and dropped in the second, for
 // the caller to keep the first one that parses as it needs. Nothing when no
 // title precedes a marker: that file is filed by its folders, and renaming
@@ -92,15 +93,22 @@ func (s *Scanner) RetitleEpisode(name, show string) []string {
 	if strings.TrimLeft(name[:marker], " ._-") == "" {
 		return nil
 	}
-	sep, rest := " ", name[marker:]
+	head, rest := name[:marker], name[marker:]
+	sep := " "
 	switch name[marker-1] {
 	case '.', '_', ' ':
 		sep = name[marker-1 : marker]
 	}
-	title := strings.Join(words, sep) + sep
-	plain := title + rest
-	if year := reYearBeforeMarker.FindStringSubmatch(name[:marker]); year != nil {
-		return []string{title + year[1] + sep + rest, plain}
+	// What separates the title from the marker is kept as written: " - "
+	// stays " - ".
+	gap := head[len(strings.TrimRight(head, " ._-")):]
+	if gap == "" {
+		gap = sep
+	}
+	title := strings.Join(words, sep)
+	plain := title + gap + rest
+	if year := reYearBeforeMarker.FindStringSubmatch(head); year != nil {
+		return []string{title + sep + year[1] + gap + rest, plain}
 	}
 	return []string{plain}
 }
