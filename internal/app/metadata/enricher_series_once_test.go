@@ -95,3 +95,29 @@ func TestForceAutoEnrich_TheSeriesStillRuns(t *testing.T) {
 	e.ForceAutoEnrichItem(context.Background(), series, slog.Default())
 	assert.Equal(t, int32(1), primary.n.Load(), "a forced refresh of an enriched series did not search")
 }
+
+// The series' own queue entry can arrive after its seasons' run has finished,
+// holding the row as it was read before (no overview). It must see the stored
+// row and not search again.
+func TestAutoEnrich_ALateSeriesEntryWithAStaleCopyDoesNotSearchAgain(t *testing.T) {
+	primary := &seriesSearchCounter{fakeProvider: &fakeProvider{
+		name:          "tmdb",
+		searchResults: []domain.MetadataResult{{Title: "Show", ProviderIDs: map[string]string{"tmdb": "200"}}},
+		detailResult:  &domain.MetadataResult{Title: "Show", Overview: "A show", ProviderIDs: map[string]string{"tmdb": "200"}},
+	}, title: "Show"}
+	_, artRepo, personRepo, mpRepo, miRepo, searchIdx := newTestEnricher(&fakeProvider{name: "tmdb"}, nil, nil)
+	e := NewEnricher(artRepo, personRepo, mpRepo, miRepo, miRepo, searchIdx, primary, nil, nil, nil)
+
+	series := &domainlib.MediaItem{ID: "series-1", Title: "Show", Type: domainlib.Series}
+	miRepo.Create(context.Background(), series)
+	stale := *series
+
+	// A first run (a season's, here the series' own) finishes and stores it.
+	e.AutoEnrichItem(context.Background(), series, slog.Default())
+	got, err := miRepo.GetByID(context.Background(), "series-1")
+	if err != nil || got.Overview == "" {
+		t.Fatalf("the first run did not enrich the series (err=%v)", err)
+	}
+	e.AutoEnrichItem(context.Background(), &stale, slog.Default())
+	assert.Equal(t, int32(1), primary.n.Load(), "a late entry with a stale copy searched the series again")
+}

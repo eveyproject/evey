@@ -57,6 +57,13 @@ func (e *Enricher) autoEnrichItem(ctx context.Context, item *domainlib.MediaItem
 	// one run. A forced refresh is an explicit admin action and runs as asked.
 	if item.Type == domainlib.Series && !force {
 		e.seriesOnce.Do(string(item.ID), func() (any, error) { //nolint:errcheck // the closure never fails
+			// The singleflight only joins runs that overlap. A caller arriving
+			// once another run has finished holds a copy read before it: the
+			// stored row says whether the series still needs one.
+			// The caller's own item is the one enriched: callers read it back.
+			if fresh, err := e.mediaItems.GetByID(ctx, item.ID); err == nil && fresh.Overview != "" {
+				return nil, nil
+			}
 			e.autoEnrichItemNow(ctx, item, log, false, overridesByItem)
 			return nil, nil
 		})
