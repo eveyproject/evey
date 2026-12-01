@@ -8,7 +8,9 @@ on the internet or on your local network.
 **Admin → Automations → New automation**:
 
 - **When**: the event that starts it. Every webhook event is offered, plus
-  `media.request.approved` (a request was answered with "approved").
+  `media.request.approved` (a request was answered with "approved"). The menu
+  shows each event under a translated name, with its technical name written
+  below it.
 - **Only for** (optional): a media type, a library, a user. An event that does
   not carry the field never matches a filter set on it.
 - **Action**: an **HTTP request** you write (method, URL, headers, body with
@@ -25,7 +27,8 @@ writes a starting JSON, and a click on a variable inserts it at the cursor.
 **Test** sends a synthetic event (fake values: `tmdb_id` 0, title
 `Evey test`) once and shows only the HTTP status code, never the answer's
 body. **History** lists each send with its status code or the reason it
-failed, and whether it was **delivered**, **failed** or **uncertain** (see
+failed: green when it was delivered, red when it failed, and marked
+**Uncertain** when it may have reached the tool (see
 [Sending once](#sending-once)).
 
 ## Variables
@@ -52,8 +55,9 @@ does not parse once filled in is not sent.
 | `payload` | every event | the event as JSON (inserted as is) |
 
 A number (`tmdb_id`, `tvdb_id`, `year`) written as a value
-(`"tmdbId": {{tmdb_id}}`) makes the body invalid when the value is missing: the send then fails with that reason instead of
-reaching the tool with an empty id.
+(`"tmdbId": {{tmdb_id}}`) makes the body invalid when the value is missing:
+the send then fails with that reason instead of reaching the tool with an
+empty id.
 
 ## The key
 
@@ -113,9 +117,9 @@ cannot have been acted on twice:
 
 A `POST` or `PATCH`, and every Evey webhook, that may have reached the tool is
 never sent again on its own. When the connection breaks after the request was
-written, or no answer comes back in time, the send is **uncertain**: the tool
+written, or no answer comes back in time, the send is **Uncertain**: the tool
 may have created the movie and lost only its answer. A `5xx` answer to a
-`POST` is a **failure**, also not retried: the tool may have acted before
+`POST` is a failure, also not retried: the tool may have acted before
 failing. Both stay in the history with **Resend**, which sends the same
 request once more, with the same delivery id; check the tool first. They are
 kept for 7 days.
@@ -128,7 +132,7 @@ start:
 
 - a send that was waiting, or whose connection never opened, is sent once;
 - a send whose request may have been written when the server stopped is
-  **uncertain** (for a `POST`, a `PATCH` or a webhook) and waits for
+  **Uncertain** (for a `POST`, a `PATCH` or a webhook) and waits for
   **Resend**, or is sent again (for a `GET`, `PUT` or `DELETE`).
 
 A normal stop waits up to 15 seconds for the sends in flight to finish. The
