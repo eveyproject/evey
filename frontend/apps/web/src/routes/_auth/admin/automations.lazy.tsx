@@ -217,7 +217,7 @@ function AutomationsPage() {
       <Modal
         open={editing !== null}
         onClose={() => setEditing(null)}
-        size="2xl"
+        size="4xl"
         title={editing === "new" ? t("admin.automations.create") : t("admin.automations.edit")}
       >
         {editing !== null && <AutomationForm existing={editing === "new" ? undefined : editing} onSaved={onSaved} />}
