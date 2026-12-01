@@ -129,3 +129,11 @@ export function insertVariable(value: string, caret: number, name: string): { va
   const at = Math.max(0, Math.min(caret, value.length));
   return { value: value.slice(0, at) + token + value.slice(at), caret: at + token.length };
 }
+
+/** A body to start from: the fields a request tool expects, or the event as it is. */
+export function exampleBody(trigger: string): string {
+  if (trigger.startsWith("media.request.")) {
+    return '{\n  "title": {{title}},\n  "tmdbId": {{tmdb_id}},\n  "year": {{year}},\n  "requestedBy": {{requested_by}}\n}';
+  }
+  return '{\n  "event": {{event}},\n  "at": {{occurred_at}},\n  "data": {{payload}}\n}';
+}

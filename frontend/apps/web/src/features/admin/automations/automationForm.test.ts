@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSaveRequest, draftFrom, emptyDraft, headersToText, insertVariable, textToHeaders, urlOrigin } from "./automationForm";
+import { buildSaveRequest, draftFrom, emptyDraft, exampleBody, headersToText, insertVariable, textToHeaders, urlOrigin } from "./automationForm";
 
 describe("automation form helpers", () => {
   it("round-trips headers through their text form", () => {
@@ -53,5 +53,13 @@ describe("automation form helpers", () => {
   it("reads the origin of a typed URL", () => {
     expect(urlOrigin("HTTP://Radarr:7878/api?x=1")).toBe("http://radarr:7878");
     expect(urlOrigin("radarr:7878")).toBe("");
+  });
+
+  it("offers a starter body with the variables its trigger fills in", () => {
+    const request = exampleBody("media.request.approved");
+    expect(request).toContain('"tmdbId": {{tmdb_id}}');
+    const other = exampleBody("library.scan.completed");
+    expect(other).toContain("{{payload}}");
+    expect(other).not.toContain("{{title}}");
   });
 });

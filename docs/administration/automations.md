@@ -16,6 +16,12 @@ on the internet or on your local network.
   the webhooks of [Webhooks and API keys](../webhooks-api-keys.md)).
 - **Check address** before saving: Evey resolves the address and connects.
 
+**Simulate**, in the form, shows the request as it would leave for that same
+synthetic event: the method, the URL, the headers and the body once the
+variables are filled in. Nothing is sent, the address is not resolved, and
+the key is replaced by `hidden-key`. Under the body, **Insert an example**
+writes a starting JSON, and a click on a variable inserts it at the cursor.
+
 **Test** sends a synthetic event (fake values: `tmdb_id` 0, title
 `Evey test`) once and shows only the HTTP status code, never the answer's
 body. **History** lists each send with its status code or the reason it
@@ -25,9 +31,13 @@ failed, and whether it was **delivered**, **failed** or **uncertain** (see
 ## Variables
 
 Variables are written `{{name}}`, in the body, the path and the query. They are
-never allowed in the host. In a JSON body (the default `Content-Type`) a text
-value is escaped for a JSON string, so a title with a quote cannot break out of
-the string it sits in; a body that does not parse once filled in is not sent.
+never allowed in the host. In a JSON body (the default `Content-Type`) a
+variable written where a value is expected is the whole value: a text gets its
+quotes (`"title": {{title}}` sends `"title": "Dune"`), a number stays a number
+and a JSON value is inserted as it is. Inside a string
+(`"note": "Request for {{title}}"`) the same variable is only its text, escaped,
+so a title with a quote cannot break out of the string it sits in. A body that
+does not parse once filled in is not sent.
 
 | Variable | Filled by | Value |
 | --- | --- | --- |
@@ -41,8 +51,8 @@ the string it sits in; a body that does not parse once filled in is not sent.
 | `event`, `occurred_at` | every event | event name, RFC 3339 time |
 | `payload` | every event | the event as JSON (inserted as is) |
 
-A number used without quotes (`"tmdbId": {{tmdb_id}}`) makes the body invalid
-when the value is missing: the send then fails with that reason instead of
+A number (`tmdb_id`, `tvdb_id`, `year`) written as a value
+(`"tmdbId": {{tmdb_id}}`) makes the body invalid when the value is missing: the send then fails with that reason instead of
 reaching the tool with an empty id.
 
 ## The key
@@ -147,7 +157,7 @@ quality profile and root folder by yours (`GET /api/v3/qualityprofile`,
 
 ```json
 {
-  "title": "{{title}}",
+  "title": {{title}},
   "tmdbId": {{tmdb_id}},
   "year": {{year}},
   "qualityProfileId": 1,
@@ -166,7 +176,7 @@ quality profile and root folder by yours (`GET /api/v3/qualityprofile`,
 
 ```json
 {
-  "title": "{{title}}",
+  "title": {{title}},
   "tvdbId": {{tvdb_id}},
   "qualityProfileId": 1,
   "rootFolderPath": "/tv",
@@ -189,7 +199,7 @@ In Home Assistant, an automation with a **Webhook** trigger (`webhook_id`
 - Action: HTTP request, no key (the webhook id is the secret: make it long)
 
 ```json
-{ "event": "{{event}}", "title": "{{title}}", "requested_by": "{{requested_by}}", "at": "{{occurred_at}}" }
+{ "event": {{event}}, "title": {{title}}, "requested_by": {{requested_by}}, "at": {{occurred_at}} }
 ```
 
 To check the origin with a signature instead, choose the **Evey webhook**

@@ -29,6 +29,16 @@ service AutomationService {
     };
   }
 
+  // PreviewAutomation renders the request the typed form would send for a
+  // sample event. Nothing is resolved, sent or stored, and the key is never
+  // returned: a placeholder stands for it.
+  rpc PreviewAutomation(SaveAutomationRequest) returns (AutomationPreview) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/automations/preview"
+      body: "*"
+    };
+  }
+
   // SaveAutomation creates (id empty) or changes an automation.
   rpc SaveAutomation(SaveAutomationRequest) returns (Automation) {
     option (google.api.http) = {
@@ -163,6 +173,20 @@ message SaveAutomationRequest {
   // What the administrator saw in the probe and confirmed.
   string confirmed_ip = 17;
   string confirmed_cert_sha256 = 18;
+}
+
+message AutomationPreviewHeader {
+  string name = 1;
+  string value = 2;
+}
+
+message AutomationPreview {
+  string method = 1;
+  string url = 2;
+  repeated AutomationPreviewHeader headers = 3;
+  string body = 4;
+  // error is why the request cannot be built once the variables are filled in.
+  string error = 5;
 }
 
 message SetAutomationEnabledRequest {

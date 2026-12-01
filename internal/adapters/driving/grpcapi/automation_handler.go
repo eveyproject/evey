@@ -107,6 +107,26 @@ func (h *automationHandler) SaveAutomation(ctx context.Context, req *eveyv1.Save
 	return h.toProto(ctx, res.Current), nil
 }
 
+func (h *automationHandler) PreviewAutomation(ctx context.Context, req *eveyv1.SaveAutomationRequest) (*eveyv1.AutomationPreview, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.automation.Preview")
+	defer span.End()
+	res, err := h.svc.Preview(ctx, appautomation.SaveInput{
+		ID: req.GetId(), Name: req.GetName(), Trigger: req.GetTrigger(),
+		Filter: automation.Filter{MediaType: req.GetFilterMediaType(), LibraryID: req.GetFilterLibraryId(), UserID: req.GetFilterUserId()},
+		Action: req.GetAction(), Method: req.GetMethod(), URL: req.GetUrl(), Headers: req.GetHeaders(),
+		BodyTemplate: req.GetBodyTemplate(), InjectMode: req.GetInjectMode(), InjectName: req.GetInjectName(),
+		InjectTemplate: req.GetInjectValueTemplate(),
+	})
+	if err != nil {
+		return nil, h.mapError(ctx, "preview automation", err)
+	}
+	out := &eveyv1.AutomationPreview{Method: res.Method, Url: res.URL, Body: res.Body, Error: res.Error}
+	for _, hd := range res.Headers {
+		out.Headers = append(out.Headers, &eveyv1.AutomationPreviewHeader{Name: hd.Name, Value: hd.Value})
+	}
+	return out, nil
+}
+
 func (h *automationHandler) SetAutomationEnabled(ctx context.Context, req *eveyv1.SetAutomationEnabledRequest) (*eveyv1.Automation, error) {
 	a, err := h.svc.SetEnabled(ctx, req.GetId(), req.GetEnabled())
 	if err != nil {

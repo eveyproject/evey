@@ -153,6 +153,7 @@ func TestDefaultRBACConfig_AdminMethods(t *testing.T) {
 		"/evey.v1.AutomationService/ListAutomationTriggers",
 		"/evey.v1.AutomationService/ListAutomations",
 		"/evey.v1.AutomationService/ProbeAutomationTarget",
+		"/evey.v1.AutomationService/PreviewAutomation",
 		"/evey.v1.AutomationService/SaveAutomation",
 		"/evey.v1.AutomationService/SetAutomationEnabled",
 		"/evey.v1.AutomationService/DeleteAutomation",

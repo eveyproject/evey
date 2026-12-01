@@ -2,12 +2,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useAutomationServiceProbeAutomationTarget,
+  useAutomationServicePreviewAutomation,
   useAutomationServiceSaveAutomation,
   useAutomationServiceListAutomationTriggers,
   useLibraryServiceListLibraries,
   useUserServiceListUsers,
   apiErrorMessage,
   type V1Automation,
+  type V1AutomationPreview,
   type V1AutomationTargetProbe,
 } from "@evey/api";
 import { toast } from "@evey/store";
@@ -23,6 +25,7 @@ import {
   buildSaveRequest,
   draftFrom,
   emptyDraft,
+  exampleBody,
   insertVariable,
   urlOrigin,
   type AutomationDraft,
@@ -57,6 +60,16 @@ export function AutomationForm({ existing, onSaved }: Props) {
       },
     },
   });
+  const [preview, setPreview] = useState<V1AutomationPreview | undefined>();
+  const previewMut = useAutomationServicePreviewAutomation({
+    mutation: {
+      onSuccess: (res) => setPreview(res),
+      onError: (err: Error) => {
+        setPreview(undefined);
+        toast.error(apiErrorMessage(err, t, t("admin.automations.previewFailed")));
+      },
+    },
+  });
   const save = useAutomationServiceSaveAutomation({
     mutation: {
       onSuccess: () => {
@@ -82,6 +95,15 @@ export function AutomationForm({ existing, onSaved }: Props) {
     });
   }
 
+  function simulate() {
+    const req = buildSaveRequest(d, probe);
+    if (!req) {
+      toast.error(t("admin.automations.headersInvalid"));
+      return;
+    }
+    previewMut.mutate({ data: { ...req, secret: undefined } });
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const req = buildSaveRequest(d, probe);
@@ -105,12 +127,17 @@ export function AutomationForm({ existing, onSaved }: Props) {
     <form onSubmit={submit} className="flex flex-col gap-4">
       <Input label={t("admin.automations.name")} value={d.name} onChange={(e) => set("name", e.target.value)} maxLength={80} required />
 
-      <Select
-        label={t("admin.automations.trigger")}
-        value={d.trigger}
-        onChange={(v) => set("trigger", v)}
-        options={(meta?.triggers ?? [d.trigger]).map((tr) => ({ value: tr, label: t(`admin.automations.triggerLabel.${tr.replaceAll(".", "_")}`, { defaultValue: tr }) }))}
-      />
+      <div className="flex flex-col gap-1">
+        <Select
+          label={t("admin.automations.trigger")}
+          value={d.trigger}
+          onChange={(v) => set("trigger", v)}
+          options={(meta?.triggers ?? [d.trigger]).map((tr) => ({ value: tr, label: t(`admin.automations.triggerLabel.${tr.replaceAll(".", "_")}`, { defaultValue: tr }) }))}
+        />
+        <p className="text-xs font-mono text-[var(--text-muted)]" data-testid="automation-trigger-name">
+          {d.trigger}
+        </p>
+      </div>
 
       <fieldset className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <legend className="text-sm font-medium text-[var(--text-muted)] mb-1">{t("admin.automations.filter")}</legend>
@@ -137,7 +164,7 @@ export function AutomationForm({ existing, onSaved }: Props) {
             role="radio"
             aria-checked={d.action === a}
             onClick={() => set("action", a)}
-            className="text-left p-3 rounded-[var(--radius-md)] border transition-colors-fast"
+            className="flex flex-col items-start justify-start gap-0.5 text-left p-3 rounded-[var(--radius-md)] border transition-colors-fast"
             style={{ borderColor: d.action === a ? "var(--accent)" : "var(--border)", background: "var(--surface-raised)" }}
           >
             <span className="block font-medium text-[var(--text)]">{t(`admin.automations.action_${a}`)}</span>
@@ -187,8 +214,17 @@ export function AutomationForm({ existing, onSaved }: Props) {
               value={d.bodyTemplate}
               onChange={(e) => set("bodyTemplate", e.target.value)}
               rows={8}
+              placeholder={exampleBody(d.trigger)}
               className="font-mono text-xs"
             />
+            <p className="text-xs text-[var(--text-muted)]">
+              {t("admin.automations.bodyHint")}{" "}
+              {d.bodyTemplate === "" && (
+                <button type="button" onClick={() => set("bodyTemplate", exampleBody(d.trigger))} className="underline text-[var(--text)]">
+                  {t("admin.automations.bodyExample")}
+                </button>
+              )}
+            </p>
             <div className="flex flex-wrap gap-1" aria-label={t("admin.automations.variables")}>
               {variables.map((v) => (
                 <button key={v} type="button" onClick={() => addVariable(v)} className="px-2 py-0.5 rounded text-xs font-mono bg-[var(--surface-raised)] text-[var(--text-muted)] hover:text-[var(--text)]">
@@ -197,7 +233,7 @@ export function AutomationForm({ existing, onSaved }: Props) {
               ))}
             </div>
           </div>
-          <fieldset className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <fieldset className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <legend className="text-sm font-medium text-[var(--text-muted)] mb-1">{t("admin.automations.key")}</legend>
             <Select
               label={t("admin.automations.injectMode")}
@@ -211,7 +247,7 @@ export function AutomationForm({ existing, onSaved }: Props) {
             />
             {d.injectMode !== "none" && (
               <>
-                <Input label={t("admin.automations.injectName")} value={d.injectName} onChange={(e) => set("injectName", e.target.value)} placeholder="X-Api-Key" />
+                <Input label={t("admin.automations.injectName")} value={d.injectName} onChange={(e) => set("injectName", e.target.value)} placeholder={d.injectMode === "query" ? "apikey" : "X-Api-Key"} />
                 <Input label={t("admin.automations.injectTemplate")} value={d.injectValueTemplate} onChange={(e) => set("injectValueTemplate", e.target.value)} />
                 <div className="sm:col-span-3">
                   <Input
@@ -243,8 +279,13 @@ export function AutomationForm({ existing, onSaved }: Props) {
         <span className="text-sm text-[var(--text)]">{t("admin.automations.enabled")}</span>
       </div>
 
-      <div className="flex justify-end gap-2">
+      {preview && <PreviewPanel preview={preview} />}
+
+      <div className="flex justify-end gap-2 flex-wrap">
         {!checked && <p className="text-xs text-[var(--text-muted)] self-center">{t("admin.automations.checkFirst")}</p>}
+        <Button type="button" variant="secondary" loading={previewMut.isPending} disabled={!urlOrigin(d.url)} onClick={simulate}>
+          {t("admin.automations.preview")}
+        </Button>
         <Button type="submit" variant="primary" loading={save.isPending} disabled={!checked || !d.name.trim() || locked} {...lock}>
           {existing ? t("admin.automations.saveChanges") : t("admin.automations.create")}
         </Button>
@@ -272,6 +313,21 @@ function ProbePanel({ probe }: { probe: V1AutomationTargetProbe }) {
         </p>
       )}
       {probe.error && <p className="text-xs text-[var(--color-danger)]">{probe.error}</p>}
+    </div>
+  );
+}
+
+function PreviewPanel({ preview }: { preview: V1AutomationPreview }) {
+  const { t } = useTranslation();
+  const head = [`${preview.method ?? ""} ${preview.url ?? ""}`, ...(preview.headers ?? []).map((h) => `${h.name}: ${h.value}`)].join("\n");
+  return (
+    <div className="rounded-[var(--radius-md)] p-3 text-sm flex flex-col gap-2" style={{ background: "var(--surface-raised)" }} data-testid="automation-preview">
+      <p className="text-xs text-[var(--text-muted)]">{t("admin.automations.previewHint")}</p>
+      {preview.error ? (
+        <p className="text-xs text-[var(--color-danger)]">{preview.error}</p>
+      ) : (
+        <pre className="font-mono text-xs whitespace-pre-wrap break-all text-[var(--text)]">{preview.body ? `${head}\n\n${preview.body}` : head}</pre>
+      )}
     </div>
   );
 }
