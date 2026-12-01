@@ -112,7 +112,7 @@ describe("admin api keys screen (mobile)", () => {
     fireEvent.change(screen.getByPlaceholderText("auth.apiKeys.name"), { target: { value: "  Deploy  " } });
     expect(create.disabled).toBe(false);
     const boxes = screen.getAllByRole("checkbox");
-    expect(boxes).toHaveLength(8);
+    expect(boxes).toHaveLength(9);
     fireEvent.click(boxes[0]);
     fireEvent.click(boxes[3]);
     fireEvent.click(boxes[0]);
@@ -131,6 +131,21 @@ describe("admin api keys screen (mobile)", () => {
     // The form is reset for the next key.
     fireEvent.click(screen.getByRole("button", { name: "auth.apiKeys.newKeyTitle" }));
     expect((screen.getByPlaceholderText("auth.apiKeys.name") as HTMLInputElement).value).toBe("");
+  });
+
+  it("warns that a qoe:read key reads the named viewing history, only while that scope is ticked", () => {
+    render(<AdminAPIKeysScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "auth.apiKeys.newKeyTitle" }));
+    const boxes = screen.getAllByRole("checkbox");
+    const qoe = boxes[8];
+    expect(screen.getAllByText("qoe:read").length).toBeGreaterThan(0);
+    expect(screen.queryByText("auth.apiKeys.qoeReadWarning")).toBeNull();
+    fireEvent.click(boxes[0]);
+    expect(screen.queryByText("auth.apiKeys.qoeReadWarning")).toBeNull();
+    fireEvent.click(qoe);
+    expect(screen.getByText("auth.apiKeys.qoeReadWarning")).toBeTruthy();
+    fireEvent.click(qoe);
+    expect(screen.queryByText("auth.apiKeys.qoeReadWarning")).toBeNull();
   });
 
   it("keeps loading, failure and no-keys apart", () => {

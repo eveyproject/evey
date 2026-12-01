@@ -6,6 +6,8 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
+	"strings"
 
 	appqoe "github.com/eveyproject/evey/internal/app/qoe"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
@@ -87,4 +89,27 @@ func (h *hlsVODServe) notifyProducerHint(producer apptranscoding.StreamProducer,
 	// variantIdx scopes the hint to the rung being fetched: without it a hint
 	// could resume or un-throttle the rung the player just left.
 	producer.NotifyClientHint(mediaID, variantIdx, payload.BufferLengthMs, payload.BufferStarved, segmentIdx)
+}
+
+// ingestPlanCMCD files the CMCD of a packager media segment, the copy path's
+// share of the QoE records: its presentation has one video rendition
+// (variant 0), and a segment keeps its number ("seg00042.m4s", an audio
+// rendition's "seg_a1_42.m4s").
+func (h *hlsVODServe) ingestPlanCMCD(r *http.Request, mediaID, name string) {
+	if h.qoeSink == nil {
+		return
+	}
+	m := planMediaSegmentRe.FindStringSubmatch(name)
+	if m == nil {
+		return
+	}
+	num := m[1]
+	if i := strings.LastIndexByte(num, '_'); i >= 0 {
+		num = num[i+1:]
+	}
+	seg, err := strconv.Atoi(num)
+	if err != nil {
+		return
+	}
+	h.ingestCMCD(r, mediaID, 0, seg, false, false, false)
 }

@@ -1,5 +1,5 @@
 ---
-source_sha: d85aa75ac4fda7ad79d0aa19567a4419404091f702a6f8fe6f95be244ef924d7
+source_sha: d57fbec5deb6a085e883037a1ba2450f54fe55a5608fea644dd0288d682b3c54
 reviewed: true
 ---
 # Überwachung und Protokolle { #monitoring-and-logs }
@@ -84,6 +84,51 @@ Grenze danach von selbst wieder auf. Die aktiven Grenzen stehen unter
 **Automatische Qualitätsgrenzen**, mit Grund und Ablaufzeit; **Zurücksetzen**
 hebt eine sofort auf.
 
+### Eine Wiedergabe nach der anderen, aus einem anderen Werkzeug { #one-playback-at-a-time-from-another-tool }
+
+Um aus Ihrem eigenen Dashboard heraus zu beantworten, warum eine Wiedergabe
+gepuffert hat, listet der Server seine letzten Wiedergabesitzungen mit ihrer
+Qualität auf und liefert jede einzelne im Detail, an einen Administrator oder
+an einen API-Schlüssel mit dem Bereich `qoe:read`:
+
+```bash
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions?limit=20"
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions/<session id>"
+```
+
+Jede Sitzung sagt, wer abgespielt hat (Konto und Profil), auf welchem Gerät,
+welchen Titel, was der Server entschieden (Kopie oder Transkodierung für jede
+Spur, mit den Begründungscodes) und ausgeliefert hat, die vorübergehende
+Qualitätsgrenze, falls er eine angewendet hat, und wie es lief: die Zeit bis
+zum ersten Bild, Anzahl und Dauer der Hänger, den vom Player gemeldeten
+Puffer, die Qualitätsstufen, zwischen denen er gewechselt hat, die Bitrate
+dessen, was er geladen hat, und ob der Player aufgegeben hat. Das Detail fügt
+den zeitlichen Ablauf hinzu: jeden Hänger mit seiner Position, den Abbruch mit
+Position und Fehlercode, jeden Stufenwechsel und die Meldungen des Players
+Anfrage für Anfrage.
+
+Woher die Zahlen kommen:
+
+| Zahl | Quelle |
+| --- | --- |
+| Puffer, Bitrate, Durchsatz, Stufenwechsel | Die CMCD-Schlüssel, die jeder Web-Player und jede native App an ihre Anfragen hängt (`bl`, `br`, `mtp`, `tb`, `bs`), abgelegt unter der Wiedergabesitzung (`sid`). |
+| Hinweis zum Puffer | Ein Player meldet `bl`, wenn er das nächste Segment anfordert, direkt nachdem er das vorherige angehängt hat: Das Minimum ist nie ein leerer Puffer. Wann er leergelaufen ist, zeigen die Hänger. |
+| Zeit bis zum ersten Bild, Hänger | Die eigene Meldung des Players, gleich im Web, auf dem Telefon und in den Fernseh-Apps: vom Beginn des Ladens des Streams bis zum ersten Bild, und jedes Warten auf Daten nach dem Start der Wiedergabe, außerhalb von Sprüngen und Pausen, ab 100 ms. Der Player der Apps kennt kein Sprung-Ereignis: Ein Warten, bei dem die Wiedergabeposition gesprungen ist, gilt als Sprung. |
+| Abbruch | Die eigene Meldung des Players, wenn er aufgibt (der Fehlerbildschirm): die Position, ein kurzer Fehlercode (`hls:fragLoadError`, `hls:http_404`, `ERROR_CODE_...`, nie eine Meldung im Klartext) und wie lange er schon auf Daten gewartet hat. Ein in diesem Moment offener Hänger wird damit abgeschlossen. Die Liste zählt sie pro Sitzung (`fatals`, mit dem letzten `fatalCode`): Ein Wert über null ist eine gescheiterte Wiedergabe. |
+| Entscheidung, Gründe, Qualitätsgrenze | Vom Server festgehalten, wenn er die Master-Playlist ausliefert. Eine Direktwiedergabe hat keine (keine Master-Playlist). |
+
+Die Route liefert den Kontonamen und den Gerätenamen, den der Player gewählt
+hat, nie eine IP-Adresse oder einen User-Agent. Ein Schlüssel mit `qoe:read`
+gibt also den Wiedergabeverlauf mit Namen heraus: wer was wann auf welchem
+Gerät angesehen hat, so lange, wie Wiedergabesitzungen aufbewahrt werden;
+geben Sie ihn nur einem Werkzeug, dem Sie vertrauen. Nichts wird irgendwohin
+gesendet: Ein Werkzeug muss den Server fragen. Die CMCD-Daten werden so lange
+aufbewahrt wie die QoE-Daten (`EVEY_QOE_RETENTION_DAYS`, standardmäßig 30
+Tage), die Marken für Start, Hänger und Abbruch so lange wie ihre
+Wiedergabesitzung (höchstens 500 Marken pro Sitzung).
+
 ## Verlauf und Statistik { #history-and-statistics }
 
 - **Verwaltung → Analysen**: Wiedergaben heute und in dieser Woche, aktive
@@ -129,5 +174,6 @@ who's online: frontend/apps/web/src/features/admin/DashboardOnline.tsx (presence
 logs: internal/pkg/logger/logger.go - New (file only outside DevMode), rotatingWriter ; config EVEY_LOG_RETENTION_DAYS ; docker-compose.yml ./evey-data:/data
 labels: i18n admin.sessions.*, admin.systemHealth.*, admin.logs.where.*, admin.logs.live, admin.qoe.*, admin.analytics.*, admin.activity.*, admin.serverSettings.*RetentionDays, retentionSweepHint
 automatic limits: i18n admin.qoe.overrides.*
+per-session quality: proto/evey/v1/qoe_session.proto ; internal/adapters/driven/postgres/play_session_qoe_repo.go ; internal/adapters/driving/http/transcode_vod_qoe_decision.go ; frontend/packages/client/src/lib/qoeMarks.ts (MIN_STALL_MS, shared tracker) ; frontend/packages/client/src/native/useQoEMarks.ts (apps) ; scope internal/pkg/auth/rbac.go ScopeQoERead
 metrics: internal/pkg/metrics/metrics.go (names), HLSFirstSegmentSeconds fed by internal/adapters/driving/http/transcode_first_segment.go ; internal/adapters/driving/http/auth_middleware.go - httpScrapeOrAdminMiddleware (Bearer scrape token or admin JWT) ; docs/adr/0018-cmcd-qoe-pipeline.md
 -->

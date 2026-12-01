@@ -31,6 +31,7 @@ import { audioDecoderFailureCodec, containerParseFailure, diagnoseNativePlayerEr
 import { getDeviceAudioCodecs, refuseAudioCodec } from "../../../src/lib/deviceCodecs";
 import { subscribePlayerStatus } from "@evey/client/native/playerStatus";
 import { useQoEBeacon } from "../../../src/hooks/useQoEBeacon";
+import { nativeFatalCode, useQoEMarks } from "../../../src/hooks/useQoEMarks";
 import { useProgressReporter } from "../../../src/hooks/useProgressReporter";
 import { usePlaybackSettings } from "../../../src/hooks/usePlaybackSettings";
 import { useNextEpisode } from "../../../src/hooks/useNextEpisode";
@@ -455,6 +456,13 @@ export default function PlayerScreen() {
     playing: playingTrack.playing,
     ladderBitrates: playingTrack.ladderBitrates,
   });
+  // Startup, stall and fatal marks of this play session, for the per-session
+  // QoE route (same tracker as the web player). The error screen is the
+  // player giving up.
+  const qoeMarks = useQoEMarks(player, mediaId, sessionId);
+  useEffect(() => {
+    if (nativeError) qoeMarks.fatal(nativeFatalCode(nativeError));
+  }, [nativeError, qoeMarks]);
 
   // Filled once nextEp and handleBack exist (below); read by the playToEnd
   // listener, which only subscribes once per player.
@@ -574,7 +582,10 @@ export default function PlayerScreen() {
     });
     // See lib/resumeNudge.ts: a resume after a long pause seeks in place so
     // the picture leaves with the sound instead of three seconds behind it.
-    const nudge = resumeNudger((sec) => withPlayer((p) => p.seekBy(sec)));
+    const nudge = resumeNudger((sec) => {
+      qoeMarks.noteSeek();
+      withPlayer((p) => p.seekBy(sec));
+    });
     const playSub = player.addListener("playingChange", () => {
       withPlayer((p) => {
         setIsPlaying(p.playing);
@@ -587,7 +598,7 @@ export default function PlayerScreen() {
       statusSub.remove();
       playSub.remove();
     };
-  }, [player, withPlayer, reportPlayerEvent, setIsBufferingDebounced]);
+  }, [player, withPlayer, reportPlayerEvent, setIsBufferingDebounced, qoeMarks]);
 
   useEffect(() => {
     return () => stopSession();

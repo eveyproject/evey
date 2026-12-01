@@ -319,6 +319,8 @@ apiKeys:
     "users:write": Modify users
     "playback:read": Read playback state and history
     "playback:write": Control playback and progress
+    "qoe:read": Read playback quality per session
+  qoeReadWarning: "This key gives the named viewing history: who watched what, when and on which device, for as long as play sessions are kept. Give it only to a tool you trust."
   lastUsed: Last Used
   created: Created
   keyCreatedTitle: API Key Created

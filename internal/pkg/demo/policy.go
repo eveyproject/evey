@@ -130,13 +130,16 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminSessionService/SendSessionCommand":      "drives another visitor's player",
 	"/evey.v1.AdminSessionService/SendCastReceiverCommand": "same, on a cast receiver",
 
+	"/evey.v1.QoESessionService/ListQoESessions": "the viewing history of other visitors: who watched what, when, on which device",
+	"/evey.v1.QoESessionService/GetQoESession":   "same, one session in full",
+
 	"/evey.v1.UserService/CreateInviteLink": "identity: mints a registration credential",
 	"/evey.v1.UserService/CreateUser":       "identity",
 	"/evey.v1.UserService/DeleteUser":       "identity",
 	"/evey.v1.UserService/DisableUser":      "identity: locks the shared account out for everyone",
 	"/evey.v1.UserService/EnableUser":       "identity: the counterpart of DisableUser",
 	"/evey.v1.UserService/RevokeAPIKey":     "the keys belong to the shared account: a visitor would revoke another visitor's",
-	// Locked 2026-10-01 (the API needs no try-out on the demo): a minted key
+	// Locked (the API needs no try-out on the demo): a minted key
 	// outlived the visitor and the reset, and revoking it is locked above. The
 	// boot and every reset purge the keys minted before (PurgeCredentials).
 	"/evey.v1.UserService/CreateAPIKey": "a credential that outlives the visitor, which no visitor can revoke",
@@ -539,6 +542,9 @@ var ExtendedStaysLockedRPCs = map[string]string{ //nolint:gosec // G101: RPC nam
 	"/evey.v1.RemoteAccessService/GetNetworkInfo":     "discloses the host's interfaces and addresses",
 
 	"/evey.v1.AdminSessionService/GetAuditLog": "carries the addresses and user agents of other guests",
+
+	"/evey.v1.QoESessionService/ListQoESessions": "the viewing history of other guests: who watched what, when, on which device",
+	"/evey.v1.QoESessionService/GetQoESession":   "same, one session in full",
 
 	// The MKV service takes a host path and writes beside it: the library
 	// editors reach the same engine through the media-health RPCs, which stay

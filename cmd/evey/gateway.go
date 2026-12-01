@@ -82,6 +82,7 @@ func registerGateway(grpcAddr string) (http.Handler, *grpc.ClientConn) {
 		eveyv1.RegisterAdminMediaRequestServiceHandler,
 		eveyv1.RegisterTranscodeCacheServiceHandler,
 		eveyv1.RegisterBackupServiceHandler,
+		eveyv1.RegisterQoESessionServiceHandler,
 		eveyv1.RegisterBackupScheduleServiceHandler,
 		eveyv1.RegisterRemoteAccessServiceHandler,
 		eveyv1.RegisterPlaybackSettingsServiceHandler,

@@ -164,6 +164,10 @@ type HTTPServer struct {
 	// QoESink ingests CMCD telemetry from every segment / master / variant
 	// request. Nil-safe: the VOD handler short-circuits when this is unset.
 	QoESink appqoe.EventSink
+	// QoEDecisionRecord / QoEMarkRecord write the decision of a master and the
+	// player's startup and stall marks onto the play session. Nil-safe.
+	QoEDecisionRecord QoEDecisionRecorder
+	QoEMarkRecord     QoEMarkRecorder
 	// DirectPlayRefusals records a native player's refusal of a raw file on
 	// the catalog. Nil-safe: the beacon is then only logged.
 	DirectPlayRefusals DirectPlayRefusalRecorder
@@ -578,6 +582,8 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 			// And as the native players' QoE feed: ExoPlayer/AVPlayer send no
 			// CMCD of their own, the app posts qoe_sample beacons instead.
 			WithPlayerEventQoESink(s.QoESink),
+			// And as the web player's startup and stall marks, per session.
+			WithPlayerEventQoEMarks(s.QoEMarkRecord),
 			// And as the catalog's memory of a raw file a device refused.
 			WithPlayerEventDirectPlayRefusal(s.DirectPlayRefusals),
 			// And as the devices' decoder checks, for the stream verdict.

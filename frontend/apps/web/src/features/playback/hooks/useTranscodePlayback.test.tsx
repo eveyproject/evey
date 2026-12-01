@@ -285,7 +285,7 @@ describe("useTranscodePlayback - errors", () => {
     const { refs, spies, hls } = setup();
     refs.onStreamTokenRefreshRef.current = vi.fn(async () => { throw new Error("expired"); });
     await act(async () => hls().emit("ERROR", { fatal: true, type: "networkError", details: "fragLoadError", response: { code: 401 } }));
-    expect(spies.setFatalError).toHaveBeenCalledWith(true);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:token_refresh_failed");
   });
 
   it("a first 404 mid-stream rebuilds at the playhead, a second one kills playback", () => {
@@ -304,7 +304,9 @@ describe("useTranscodePlayback - errors", () => {
     expect(second.destroy).toHaveBeenCalledTimes(1);
     expect(refs.hlsRef.current).toBeNull();
     expect(video.load).toHaveBeenCalledTimes(1);
-    expect(spies.setFatalError).toHaveBeenCalledWith(true);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:http_404");
+    // Before the teardown empties the element: the fatal mark reads its playhead.
+    expect(spies.setFatalError.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(video.load).mock.invocationCallOrder[0]);
   });
 
   it("a 404 at position 0 refetches the master in place instead of rebuilding", () => {
@@ -324,7 +326,7 @@ describe("useTranscodePlayback - errors", () => {
     expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ type: "hls_fatal", segment: 7, variant: 1, state: "snap" }));
     expect(hls().recoverMediaError).toHaveBeenCalledTimes(1);
     act(() => hls().emit("ERROR", { fatal: true, type: "otherError", details: "internalException" }));
-    expect(spies.setFatalError).toHaveBeenCalledWith(true);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:internalException");
   });
 
   it("handoffToTranscode pins vd=transcode on every later rebuild, once", () => {

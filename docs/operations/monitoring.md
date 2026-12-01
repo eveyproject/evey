@@ -71,6 +71,47 @@ the calibrated ceiling, then lifts the limit again on its own. The active
 limits are listed under **Automatic quality limits**, with the reason and the
 expiry; **Reset** drops one immediately.
 
+### One playback at a time, from another tool
+
+To answer "why did this playback buffer?" from a dashboard of your own, the
+server lists its recent play sessions with their quality, and gives each one
+in detail, to an administrator or to an API key with the `qoe:read` scope:
+
+```bash
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions?limit=20"
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions/<session id>"
+```
+
+Each session says who played (account and profile), on which device, which
+title, what the server decided (copy or transcode for each track, with the
+reason codes) and served, the temporary quality limit it applied if any, and
+how it went: the time to the first frame, the number and length of the
+stalls, the buffer the player reported, the rungs it moved between and the
+bitrate of what it fetched, and whether the player gave up. The detail adds
+the timeline: each stall with its position, the failure with its position and
+error code, each change of rung, and the player's records request by request.
+
+Where the figures come from:
+
+| Figure | Source |
+| --- | --- |
+| Buffer, bitrate, throughput, rung changes | The CMCD keys every web player and native app attaches to its requests (`bl`, `br`, `mtp`, `tb`, `bs`), filed under the play session (`sid`). |
+| Note on the buffer | A player reports `bl` when it asks for the next segment, right after appending the previous one: the minimum is never an empty buffer. The stalls say when it ran dry. |
+| Time to first frame, stalls | The player's own report, the same on the web, the phone and the television apps: from the moment it starts loading the stream to the first frame, and each wait for data after playback started, outside a seek and a pause, of 100 ms or more. The apps' player has no seek event: a wait where the playhead jumped is taken for a seek. |
+| Failure | The player's own report when it gives up (the error screen): the position, a short error code (`hls:fragLoadError`, `hls:http_404`, `ERROR_CODE_...`, never a message) and how long it had been waiting for data. A stall open at that moment is closed with it. The list counts these per session (`fatals`, with the last `fatalCode`): a non-zero count is a failed playback. |
+| Decision, reasons, quality limit | Recorded by the server when it serves the master playlist. A direct play has none (no master). |
+
+The route gives the account name and the device name the player chose, never
+an IP address or a user agent. A `qoe:read` key therefore gives the named
+viewing history: who watched what, when and on which device, for as long as
+play sessions are kept; give it only to a tool you trust. Nothing is sent
+anywhere: a tool has to ask the server. The CMCD records are kept for the QoE retention
+(`EVEY_QOE_RETENTION_DAYS`, 30 days by default), the startup, stall and
+failure marks for as long as their play session (500 marks per session at
+most).
+
 ## History and statistics
 
 - **Admin → Analytics**: plays today and this week, active users, the most
@@ -116,5 +157,6 @@ logs: internal/pkg/logger/logger.go - New (file only outside DevMode), rotatingW
 disks and trends: internal/pkg/sysinfo/diskio.go (DiskIO, DiskSaturated, SaturationAwaitMs) ; internal/app/activity/metrics_sampler.go (recordDisks, WithStorage) ; postgres server_metric_repo.go GetBucketed/IdleDiskAwaitMs ; proto ActivityService.ListServerMetrics, DashboardInfo.disks ; web features/admin/SystemTrends.tsx, DiskIO.tsx ; tests sysinfo diskio_test.go, SystemTrends.test.tsx
 labels: i18n admin.sessions.*, admin.systemHealth.*, admin.logs.where.*, admin.logs.live, admin.qoe.*, admin.analytics.*, admin.activity.*, admin.serverSettings.*RetentionDays, retentionSweepHint
 automatic limits: i18n admin.qoe.overrides.*
+per-session quality: proto/evey/v1/qoe_session.proto ; internal/adapters/driven/postgres/play_session_qoe_repo.go ; internal/adapters/driving/http/transcode_vod_qoe_decision.go ; frontend/packages/client/src/lib/qoeMarks.ts (MIN_STALL_MS, shared tracker) ; frontend/packages/client/src/native/useQoEMarks.ts (apps) ; scope internal/pkg/auth/rbac.go ScopeQoERead
 metrics: internal/pkg/metrics/metrics.go (names), HLSFirstSegmentSeconds fed by internal/adapters/driving/http/transcode_first_segment.go ; internal/adapters/driving/http/auth_middleware.go - httpScrapeOrAdminMiddleware (Bearer scrape token or admin JWT) ; docs/adr/0018-cmcd-qoe-pipeline.md
 -->

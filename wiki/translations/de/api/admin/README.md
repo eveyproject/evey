@@ -1,13 +1,13 @@
 ---
-source_sha: cc4cecd7aee5e32086fae7de125434b98b804bf28bed8ea336efed0bb38c02bb
+source_sha: 73bd087c089b7351e95345e4e892cc65f4b7d975663090f2accfd13d4fff9906
 reviewed: true
 ---
-# Admin-API
+# Admin-API { #admin-api }
 
 Die Endpunkte, die Administratoren vorbehalten sind: das, was **Verwaltung**
 in der Web-App aufruft. Eine Datei pro Dienst, nach Bereich gruppiert.
 
-### System
+### System { #system }
 | Spezifikation | Beschreibung |
 |------|-------------|
 | [admin_system.swagger.json](admin_system.swagger.json) | Dashboard, Systeminformationen, Einrichtungsassistent |
@@ -19,8 +19,9 @@ in der Web-App aufruft. Eine Datei pro Dienst, nach Bereich gruppiert.
 | [admin_session.swagger.json](admin_session.swagger.json) | Prüfprotokoll |
 | [admin_task.swagger.json](admin_task.swagger.json) | Geplante Hintergrundaufgaben |
 | [presence.swagger.json](presence.swagger.json) | Wer gerade verbunden ist (das Lebenszeichen der Apps und die Liste für die Verwaltung) |
+| [qoe_session.swagger.json](qoe_session.swagger.json) | Wiedergabequalität pro Sitzung: Entscheidung, Start, Hänger, Puffer, Bitrate (Bereich des API-Schlüssels `qoe:read`) |
 
-### Medien und Transkodierung
+### Medien und Transkodierung { #media-and-transcoding }
 | Spezifikation | Beschreibung |
 |------|-------------|
 | [admin_media.swagger.json](admin_media.swagger.json) | Medienzustand (Prüfungen, Reparaturen, Verlauf und Rückgängig), Medien löschen, Metadaten aktualisieren, Trickplay erzeugen |
@@ -30,14 +31,14 @@ in der Web-App aufruft. Eine Datei pro Dienst, nach Bereich gruppiert.
 | [mkv.swagger.json](mkv.swagger.json) | Werkzeuge für den MKV-Container (Spuren, Kapitel, Mux/Demux) |
 | [admin_intro.swagger.json](admin_intro.swagger.json) | Cache der Intro-Zeitmarken: eine Folge verwerfen, nachträglich auffüllen |
 
-### Benutzer und Regeln
+### Benutzer und Regeln { #users-and-policies }
 | Spezifikation | Beschreibung |
 |------|-------------|
 | [library_access.swagger.json](library_access.swagger.json) | Bibliothekszugriff pro Benutzer |
 | [parental.swagger.json](parental.swagger.json) | Kindersicherung und PIN |
 | [playback_settings.swagger.json](playback_settings.swagger.json) | Globale Wiedergabeeinstellungen |
 
-## Authentifizierung
+## Authentifizierung { #authentication }
 
 Jeder Endpunkt verlangt einen Administrator: den Sitzungstoken eines
 Administratorkontos oder einen API-Schlüssel. Ein API-Schlüssel gehört immer

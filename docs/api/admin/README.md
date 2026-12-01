@@ -15,6 +15,7 @@ calls. One file per service, grouped by area.
 | [admin_session.swagger.json](admin_session.swagger.json) | Audit log |
 | [admin_task.swagger.json](admin_task.swagger.json) | Scheduled background tasks |
 | [presence.swagger.json](presence.swagger.json) | Who is connected right now (the apps' heartbeat and the admin list) |
+| [qoe_session.swagger.json](qoe_session.swagger.json) | Playback quality per session: decision, startup, stalls, buffer, bitrate (API key scope `qoe:read`) |
 
 ### Media and transcoding
 | Spec | Description |

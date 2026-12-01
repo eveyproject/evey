@@ -319,6 +319,8 @@ apiKeys:
     "users:write": Benutzer ändern
     "playback:read": Wiedergabestatus und Verlauf lesen
     "playback:write": Wiedergabe und Fortschritt steuern
+    "qoe:read": Wiedergabequalität pro Sitzung lesen
+  qoeReadWarning: "Dieser Schlüssel gibt den namentlichen Wiedergabeverlauf preis: wer was wann auf welchem Gerät angesehen hat, für die gesamte Aufbewahrungsdauer der Wiedergabesitzungen. Geben Sie ihn nur an ein vertrauenswürdiges Tool weiter."
   lastUsed: Zuletzt verwendet
   created: Erstellt
   keyCreatedTitle: API-Schlüssel erstellt

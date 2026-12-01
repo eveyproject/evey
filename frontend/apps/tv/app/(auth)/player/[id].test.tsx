@@ -196,6 +196,13 @@ vi.mock("../../../src/hooks/useDecoderTelemetry", () => ({
 }));
 vi.mock("../../../src/hooks/useAudioCapsBeacon", () => ({ useAudioCapsBeacon: () => {} }));
 vi.mock("../../../src/hooks/useQoEBeacon", () => ({ useQoEBeacon: () => {} }));
+// The marks' own logic is tested in @evey/client; here, what the screen
+// tells them: the error screen is the player giving up.
+const qoeMarks = vi.hoisted(() => ({ fatal: vi.fn(), noteSeek: vi.fn() }));
+vi.mock("../../../src/hooks/useQoEMarks", async () => ({
+  ...(await vi.importActual<typeof import("../../../src/hooks/useQoEMarks")>("../../../src/hooks/useQoEMarks")),
+  useQoEMarks: () => qoeMarks,
+}));
 interface WarmUp {
   mediaId?: string;
   isEpisode?: boolean;
@@ -572,12 +579,26 @@ describe("native player errors (TV)", () => {
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
+  it("files the QoE fatal mark with the error's short code when the error screen shows", () => {
+    qoeMarks.fatal.mockClear();
+    render(<PlayerScreen />);
+    expect(qoeMarks.fatal).not.toHaveBeenCalled();
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "Source error ERROR_CODE_IO_BAD_HTTP_STATUS https://host/seg" } });
+    });
+    expect(screen.getByText("Failed to load stream")).toBeTruthy();
+    expect(qoeMarks.fatal).toHaveBeenCalledTimes(1);
+    expect(qoeMarks.fatal).toHaveBeenCalledWith("ERROR_CODE_IO_BAD_HTTP_STATUS");
+  });
+
   it("ignores non-error status transitions", () => {
+    qoeMarks.fatal.mockClear();
     render(<PlayerScreen />);
     act(() => {
       playerListeners.get("statusChange")?.({ status: "readyToPlay", oldStatus: "loading" });
     });
     expect(screen.queryByText("Failed to load stream")).toBeNull();
+    expect(qoeMarks.fatal).not.toHaveBeenCalled();
   });
 });
 

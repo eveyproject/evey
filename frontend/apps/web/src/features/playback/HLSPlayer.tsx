@@ -45,6 +45,7 @@ import { playbackServiceGetStreamInfo } from "@evey/api";
 import type { CastTarget } from "@/hooks/useCasting";
 import { useDirectPlayback } from "./hooks/useDirectPlayback";
 import { useTranscodePlayback, type ShedReason } from "./hooks/useTranscodePlayback";
+import { useQoEMarks } from "./hooks/useQoEMarks";
 import { useWasmAudioPlayback } from "./wasmaudio/useWasmAudioPlayback";
 import { CONTROLS_FADE_MS, fadeClasses, useFadeParked } from "./hooks/useFadeParked";
 import { canWasmDecodeAC3, isWasmDecodableAudioCodec } from "@/utils/codec";
@@ -664,6 +665,13 @@ export function HLSPlayer({
     if (bufferingTimerRef.current !== null) clearTimeout(bufferingTimerRef.current);
   }, []);
   const [fatalError, setFatalError] = useState(false);
+  // Startup, stall and fatal marks of this play session, for the per-session
+  // QoE route. Giving up files the fatal mark, with the stall it ends.
+  const qoeMarks = useQoEMarks(videoRef, mediaId, sessionId, () => transcodeOffsetRef.current + (videoRef.current?.currentTime || 0));
+  const failPlayback = useCallback((v: boolean, code?: string) => {
+    setFatalError(v);
+    if (v) qoeMarks.fatal(code ?? "unknown");
+  }, [qoeMarks]);
   // Server-side load shed (HTTP 503): distinct from fatalError - the stream
   // itself isn't broken, the server just refused to start it right now for
   // one of two unrelated reasons. Kept separate so the overlay/copy/icon can
@@ -823,8 +831,8 @@ export function HLSPlayer({
     videoRef, hlsRef, positionRef, transcodeOffsetRef,
     wasPausedRef, streamTokenRef, onStreamTokenRefreshRef, audioTrackOverrideRef,
     pinnedQualityRef, onFragStatsRef, onBufferStallRef, audioStreams,
-    transcodeMode, mediaId, currentTrackIndex, selectedBurnInTrack,
-    startPositionMs, onEnded, setIsBuffering: setIsBufferingDebounced, setFatalError,
+    transcodeMode, mediaId, sessionId, currentTrackIndex, selectedBurnInTrack,
+    startPositionMs, onEnded, setIsBuffering: setIsBufferingDebounced, setFatalError: failPlayback,
     setShedReason,
     // On the wasm branch the correction lives in the audio engine (applied
     // live, no reload): the video leg is fetched with offset 0 so a menu change
@@ -834,6 +842,7 @@ export function HLSPlayer({
     gapless,
     wasmAudio: wasmAudioActive,
   });
+
 
   // What the audio menu offers. Normally the server's stream list; when the
   // caller has none, the renditions the MASTER declares - which is the only
