@@ -1,7 +1,8 @@
 package config
 
 import (
-	"strings"
+	"slices"
+	"sync"
 
 	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/pkg/secretbox"
@@ -32,38 +33,47 @@ import (
 // of this design, and it is worth it.
 const SecretMask = "••••••••" //nolint:gosec // a display mask, not a credential
 
-// secretKeySuffixes marks a key as holding a credential. Suffix matching rather
-// than an explicit list because the list is exactly what goes stale: a provider
-// added next month gets its key named `api.<name>_key` like every other one,
-// and inherits the masking without anybody remembering this file exists.
-var secretKeySuffixes = []string{
-	"_key",
-	".key",
-	"_secret",
-	".secret",
-	"_password",
-	".password",
-	"_token",
-	".token",
+// The server_config keys whose value is a credential, declared one by one
+// where each one is defined (RegisterSecretKey). Only these are sealed at
+// write, swept at boot, masked on the way out and opened at the point of
+// use. A key that is not declared is never encrypted, whatever its name: a
+// rule on the name sealed every "*_key" setting, including values their
+// readers read back as they are, and the next setting named that way by
+// accident would have stopped working without an error.
+var (
+	secretKeysMu sync.RWMutex
+	secretKeys   = map[string]struct{}{}
+)
+
+// RegisterSecretKey declares key as holding a credential and returns it, so
+// a definition reads `KeyX = appconfig.RegisterSecretKey("x.y")`. Called at
+// package initialization, before anything reads the store.
+func RegisterSecretKey(key string) string {
+	secretKeysMu.Lock()
+	defer secretKeysMu.Unlock()
+	secretKeys[key] = struct{}{}
+	return key
 }
 
-// IsSecretKey reports whether the value stored under key is a credential that
-// must never be read back out of the server.
-//
-// A key that says "public" is exempt: a VAPID or OAuth public key ends in
-// "_key" like its private twin, and masking it would break the clients that are
-// supposed to receive it.
+// SecretKeys lists the declared secret keys, sorted.
+func SecretKeys() []string {
+	secretKeysMu.RLock()
+	defer secretKeysMu.RUnlock()
+	out := make([]string, 0, len(secretKeys))
+	for k := range secretKeys {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// IsSecretKey reports whether key is a declared secret (RegisterSecretKey):
+// its value is a credential that must never be read back out of the server.
 func IsSecretKey(key string) bool {
-	k := strings.ToLower(strings.TrimSpace(key))
-	if k == "" || strings.Contains(k, "public") {
-		return false
-	}
-	for _, suffix := range secretKeySuffixes {
-		if strings.HasSuffix(k, suffix) {
-			return true
-		}
-	}
-	return false
+	secretKeysMu.RLock()
+	defer secretKeysMu.RUnlock()
+	_, ok := secretKeys[key]
+	return ok
 }
 
 // MaskSecretValue returns what an admin API may report for key.

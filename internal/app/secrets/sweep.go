@@ -38,6 +38,11 @@ type SweepReport struct {
 	Sealed     int
 	Resealed   int
 	Unreadable []Unreadable
+	// SealedUndeclared lists the server_config keys that hold a sealed value
+	// but are not declared secrets (appconfig.RegisterSecretKey): sealed by
+	// the rule on names an earlier version used. Their readers get the
+	// sealed text; they are left as they are and reported.
+	SealedUndeclared []string
 }
 
 // The stores the sweep reads and rewrites. Each write touches the secret
@@ -166,7 +171,13 @@ func (w *Sweeper) sweepConfig(ctx context.Context, write bool, rep *SweepReport)
 		return fmt.Errorf("server config: %w", err)
 	}
 	for _, e := range entries {
-		if e == nil || !appconfig.IsSecretKey(e.Key) {
+		if e == nil {
+			continue
+		}
+		if !appconfig.IsSecretKey(e.Key) {
+			if secretbox.IsSealed(e.Value) {
+				rep.SealedUndeclared = append(rep.SealedUndeclared, e.Key)
+			}
 			continue
 		}
 		s := slot{where: Unreadable{Kind: KindServerConfig, Ref: e.Key}, aad: secretbox.ServerConfigAAD(e.Key), value: e.Value}
@@ -341,6 +352,10 @@ func (w *Sweeper) RunAtBoot(ctx context.Context) {
 	}
 	if !w.box.KeyOK() {
 		slog.ErrorContext(ctx, "secrets: no master key, stored secrets stay as they are and new ones are refused", slog.String("err", w.box.KeyError()))
+	}
+	if len(rep.SealedUndeclared) > 0 {
+		slog.WarnContext(ctx, "secrets: settings hold an encrypted value but are not declared secrets: their readers get the encrypted text, set them again",
+			slog.Any("keys", rep.SealedUndeclared))
 	}
 	if n := len(rep.Unreadable); n > 0 {
 		attrs := []any{slog.Int("count", n)}

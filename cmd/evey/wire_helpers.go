@@ -145,8 +145,8 @@ func resolveVAPIDKeys(ctx context.Context, cfgRepo shared.ServerConfigRepository
 		if e, err := cfgRepo.Get(ctx, "vapid.public_key"); err == nil && e.Value != "" {
 			pub = e.Value
 		}
-		if e, err := cfgRepo.Get(ctx, "vapid.private_key"); err == nil && e.Value != "" {
-			plain, ok := appconfig.OpenSecret(box, "vapid.private_key", e.Value)
+		if e, err := cfgRepo.Get(ctx, appconfig.KeyVAPIDPrivateKey); err == nil && e.Value != "" {
+			plain, ok := appconfig.OpenSecret(box, appconfig.KeyVAPIDPrivateKey, e.Value)
 			if !ok {
 				slog.Warn("stored VAPID private key cannot be decrypted")
 				pub = ""
@@ -169,7 +169,7 @@ func resolveVAPIDKeys(ctx context.Context, cfgRepo shared.ServerConfigRepository
 		if err := cfgRepo.Set(ctx, "vapid.public_key", pub); err != nil {
 			slog.Warn("store VAPID public key", slog.Any("err", err))
 		}
-		if err := cfgRepo.Set(ctx, "vapid.private_key", priv); err != nil {
+		if err := cfgRepo.Set(ctx, appconfig.KeyVAPIDPrivateKey, priv); err != nil {
 			slog.Warn("store VAPID private key", slog.Any("err", err))
 		}
 		slog.Info("VAPID keys auto-generated and stored in DB")

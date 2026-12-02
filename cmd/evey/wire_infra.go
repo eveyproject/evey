@@ -155,7 +155,7 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 			DialContext:         (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 		},
 	}
-	tmdbKey := resolveAPIKeyWithBuiltin(ctx, r.ServerCfg, secretBox, "api.tmdb_key", "EVEY_TMDB_API_KEY", builtinTMDBKey)
+	tmdbKey := resolveAPIKeyWithBuiltin(ctx, r.ServerCfg, secretBox, appconfig.KeyTMDBAPIKey, "EVEY_TMDB_API_KEY", builtinTMDBKey)
 	serverCfgForLang := r.ServerCfg
 	defaultLang := cfg.Metadata.Language
 	// Resolution order: metadata.language override → server.language (hydrates
@@ -172,7 +172,7 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 	}, metadataHTTP)
 	imdbProvider := metadataadapter.NewIMDBAPIProvider(metadataHTTP)
 	tvmazeProvider := metadataadapter.NewTVMazeProvider(metadataHTTP)
-	omdbKey := resolveAPIKey(ctx, r.ServerCfg, secretBox, "api.omdb_key", "EVEY_OMDB_API_KEY")
+	omdbKey := resolveAPIKey(ctx, r.ServerCfg, secretBox, appconfig.KeyOMDbAPIKey, "EVEY_OMDB_API_KEY")
 	omdbProvider := metadataadapter.NewOMDbProvider(omdbKey, metadataHTTP)
 	// nil → the downloader builds its own ssrf.SafeHTTPClient. Artwork URLs come
 	// from provider/plugin responses (e.g. OMDb's Poster passthrough), which are

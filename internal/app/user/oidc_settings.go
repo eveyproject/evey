@@ -16,13 +16,15 @@ const (
 	OIDCKeyEnabled             = "oidc.enabled"
 	OIDCKeyIssuer              = "oidc.issuer"
 	OIDCKeyClientID            = "oidc.client_id"
-	OIDCKeyClientSecret        = "oidc.client_secret" //nolint:gosec // G101: a config key name, masked by appconfig.IsSecretKey
 	OIDCKeyAllowedEmailDomains = "oidc.allowed_email_domains"
 	OIDCKeyButtonLabel         = "oidc.button_label"
 	OIDCKeyLinkByEmail         = "oidc.link_by_email"
 	OIDCKeyAllowSignup         = "oidc.allow_signup"
 	OIDCKeyDefaultLibraries    = "oidc.default_libraries"
 )
+
+// OIDCKeyClientSecret is the OIDC client secret, a declared secret.
+var OIDCKeyClientSecret = appconfig.RegisterSecretKey("oidc.client_secret") //nolint:gosec // G101: a config key name, not a credential
 
 // OIDCConfigKeys lists every persisted SSO key, for change detection.
 var OIDCConfigKeys = map[string]bool{
