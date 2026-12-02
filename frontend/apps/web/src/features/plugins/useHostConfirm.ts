@@ -35,6 +35,8 @@ function claimConfirm(): () => void {
 }
 
 // Until when each plugin may not ask again, after the administrator said no.
+// On the monotonic clock: the wall clock can be set back or forward (a time
+// sync, a host whose clock drifts), which stretched or cut the wait.
 const refusedUntil = new Map<string, number>();
 
 interface Pending<R> {
@@ -76,7 +78,7 @@ export function useHostConfirm<D, R>(pluginId: string) {
   }, []);
 
   const open = useCallback(async (load: () => Promise<D>): Promise<R> => {
-    if (Date.now() < (refusedUntil.get(pluginId) ?? 0)) {
+    if (performance.now() < (refusedUntil.get(pluginId) ?? -Infinity)) {
       throw new Error("a confirmation was just refused: wait a moment before asking again");
     }
     const release = claimConfirm();
@@ -108,7 +110,7 @@ export function useHostConfirm<D, R>(pluginId: string) {
   /** The administrator's no. Ignored once the action runs. */
   const cancel = useCallback(() => {
     if (running.current || !pending.current) return;
-    refusedUntil.set(pluginId, Date.now() + confirmGuards.cooldownMs);
+    refusedUntil.set(pluginId, performance.now() + confirmGuards.cooldownMs);
     close({ error: new Error("cancelled") });
   }, [close, pluginId]);
 

@@ -225,4 +225,28 @@ describe.each(kinds)("host confirmation lifecycle: $name", (kind) => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await expect(second.outcome).rejects.toThrow("cancelled");
   });
+
+  // The wait after a no is a duration: a wall clock set back (a time sync,
+  // a drifting host) made it last as long as the jump, and the next ask was
+  // refused (measured: this file failed under load with the clock going back
+  // some 600 ms between two answers).
+  it("lets the wait after a no run out even when the wall clock is set back", async () => {
+    confirmGuards.cooldownMs = 150;
+    fetchMock.mockResolvedValue(kind.loaded);
+    render(<Host />);
+    const first = await open();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await expect(first.outcome).rejects.toThrow("cancelled");
+    const realNow = Date.now.bind(Date);
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() - 60_000);
+    try {
+      await wait(220);
+      const second = await open();
+      confirmGuards.cooldownMs = 0;
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await expect(second.outcome).rejects.toThrow("cancelled");
+    } finally {
+      clock.mockRestore();
+    }
+  });
 });
