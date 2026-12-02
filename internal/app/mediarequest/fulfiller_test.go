@@ -2,6 +2,10 @@ package mediarequest_test
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -61,6 +65,7 @@ type fulfillEnv struct {
 	reply    plugin.Answer
 	askErr   error
 	answerFn func(askCall) (plugin.Answer, error)
+	user     string // the requester of create, "usr-1" when empty
 }
 
 func newFulfillEnv(t *testing.T, demo bool) *fulfillEnv {
@@ -108,7 +113,11 @@ func (e *fulfillEnv) designate(id string) {
 
 func (e *fulfillEnv) create(mt mediarequest.MediaType, providerID string) *mediarequest.Request {
 	e.t.Helper()
-	r, err := e.svc.CreateRequest(context.Background(), shared.ProfileID("pro-1"), "usr-1", appmediarequest.CreateInput{
+	user := e.user
+	if user == "" {
+		user = "usr-1"
+	}
+	r, err := e.svc.CreateRequest(context.Background(), shared.ProfileID("pro-1"), user, appmediarequest.CreateInput{
 		MediaType: mt, Provider: "tmdb", ProviderID: providerID, Title: "Title " + providerID, Year: new(1999),
 	})
 	if err != nil {
@@ -658,6 +667,10 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 func TestFulfiller_RequestedByIsAnOpaqueReferencePerPlugin(t *testing.T) {
 	ctx := context.Background()
 	e := newFulfillEnv(t, false)
+	// A user id shaped like a real one: its dashes and letters cannot turn
+	// up by chance in a hex digest, so finding it there means it leaked.
+	const userID = "usr-7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	e.user = userID
 	e.designate("plg-radarr")
 	r1 := e.create(mediarequest.MediaTypeMovie, "603")
 	e.answer(r1.ID, mediarequest.StatusApproved)
@@ -673,26 +686,36 @@ func TestFulfiller_RequestedByIsAnOpaqueReferencePerPlugin(t *testing.T) {
 	if ref1 == "" || ref1 != ref2 {
 		t.Fatalf("not stable for one user and one plugin: %q %q", ref1, ref2)
 	}
-	if !strings.HasPrefix(ref1, "usr-") || len(ref1) != len("usr-")+32 {
-		t.Fatalf("reference %q", ref1)
+	// Exactly the HMAC under the server key, computed here on its own.
+	key, err := e.store.RequesterRefKey(ctx)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, leak := range []string{"usr-1", "alice", "pro-1"} {
-		if strings.Contains(ref1, leak) && ref1 != leak {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("requested_by\x00plg-radarr\x00" + userID))
+	if want := "usr-" + hex.EncodeToString(mac.Sum(nil)[:16]); ref1 != want {
+		t.Fatalf("reference %q, want the HMAC %q", ref1, want)
+	}
+	// Neither the user id, nor a piece of it, nor the profile leaves.
+	for _, leak := range []string{userID, strings.TrimPrefix(userID, "usr-"), "7c9e6679", "e07fc1f90ae7", "pro-1"} {
+		if strings.Contains(ref1, leak) {
 			t.Fatalf("reference %q carries %q", ref1, leak)
 		}
 	}
-	if ref1 == "usr-1" {
-		t.Fatal("the user id itself was sent")
+	for _, p := range got {
+		if b, _ := json.Marshal(p.payload); strings.Contains(string(b), userID) || strings.Contains(string(b), "7c9e6679") {
+			t.Fatalf("the user id was sent: %s", b)
+		}
 	}
-	again, err := e.f.RequesterRef(ctx, "plg-radarr", "usr-1")
+	again, err := e.f.RequesterRef(ctx, "plg-radarr", userID)
 	if err != nil || again != ref1 {
 		t.Fatalf("RequesterRef %q %v, sent %q", again, err, ref1)
 	}
-	other, _ := e.f.RequesterRef(ctx, "plg-other", "usr-1")
+	other, _ := e.f.RequesterRef(ctx, "plg-other", userID)
 	if other == ref1 {
 		t.Fatal("two plugins receive the same reference for one user")
 	}
-	otherUser, _ := e.f.RequesterRef(ctx, "plg-radarr", "usr-2")
+	otherUser, _ := e.f.RequesterRef(ctx, "plg-radarr", "usr-0f8fad5b-d9cb-469f-a165-70867728950e")
 	if otherUser == ref1 {
 		t.Fatal("two users share a reference")
 	}

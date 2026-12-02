@@ -158,9 +158,22 @@ func TestServerConfigRepo_SealsDeclaredSecretsOnly(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT value FROM server_config WHERE key = $1`, appconfig.KeySMTPPassword).Scan(&raw))
 	assert.True(t, secretbox.IsSealed(raw), "a declared secret is stored encrypted")
 	assert.NotContains(t, raw, "smtp-pass")
-	e, err = repo.Get(ctx, appconfig.KeySMTPPassword)
+	// An ordinary read refuses it; OpenSecret reads it; a listing masks it.
+	_, err = repo.Get(ctx, appconfig.KeySMTPPassword)
+	require.ErrorIs(t, err, shared.ErrSecretRead)
+	assert.Contains(t, err.Error(), "OpenSecret")
+	plain, ok, err := appconfig.OpenSecret(ctx, repo, box, appconfig.KeySMTPPassword)
 	require.NoError(t, err)
-	plain, ok := appconfig.OpenSecret(box, appconfig.KeySMTPPassword, e.Value)
 	assert.True(t, ok)
 	assert.Equal(t, "smtp-pass", plain)
+	entries, err := repo.List(ctx)
+	require.NoError(t, err)
+	for _, en := range entries {
+		if en.Key == appconfig.KeySMTPPassword {
+			assert.Equal(t, shared.SecretMask, en.Value)
+		}
+		if en.Key == "mediarequest.requester_ref_key" {
+			assert.Equal(t, "0123abcd", en.Value)
+		}
+	}
 }

@@ -16,4 +16,7 @@ type ServerConfigRepository interface {
 	Set(ctx context.Context, key, value string) error
 	Delete(ctx context.Context, key string) error
 	List(ctx context.Context) ([]*ServerConfigEntry, error)
+	// Get refuses a declared secret (ErrSecretRead) and List masks it; the
+	// sealed value is read through GetSealedSecret, by appconfig.OpenSecret.
+	ServerConfigSecretReader
 }

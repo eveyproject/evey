@@ -34,7 +34,7 @@ func TestResolveAPIKeyWithBuiltin(t *testing.T) {
 		if got := resolveAPIKeyWithBuiltin(ctx, repo, nil, dbKey, env, builtinTMDBKey); got != "from-env" {
 			t.Fatalf("want from-env, got %q", got)
 		}
-		if e, err := repo.Get(ctx, dbKey); err != nil || e.Value != "from-env" {
+		if e, err := repo.GetSealedSecret(ctx, dbKey); err != nil || e.Value != "from-env" {
 			t.Fatalf("env key must be seeded over the builtin, got %+v %v", e, err)
 		}
 	})

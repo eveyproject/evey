@@ -451,17 +451,14 @@ func (r *MediaRequestAccessRepository) GlobalDefault(ctx context.Context) (bool,
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 
-	var value string
-	err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT value FROM server_config WHERE key = $1`, mediaRequestAccessDefaultKey,
-	).Scan(&value)
+	value, found, err := configValue(ctx, txFromCtx(ctx, r.db), mediaRequestAccessDefaultKey)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		return false, err
+	}
+	if !found {
+		return true, nil
 	}
 	enabled, err := strconv.ParseBool(value)
 	if err != nil {
@@ -478,11 +475,7 @@ func (r *MediaRequestAccessRepository) SetGlobalDefault(ctx context.Context, ena
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 
-	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,
-		`INSERT INTO server_config (key, value, updated_at) VALUES ($1, $2, NOW())
-		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-		mediaRequestAccessDefaultKey, strconv.FormatBool(enabled),
-	)
+	err := putConfigValue(ctx, txFromCtx(ctx, r.db), mediaRequestAccessDefaultKey, strconv.FormatBool(enabled))
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

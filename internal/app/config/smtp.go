@@ -100,15 +100,21 @@ func (l *LiveSMTP) WithSecretBox(box shared.SecretBox) *LiveSMTP {
 	return l
 }
 
-// WithPassword returns s with its password decrypted, for one send. A
-// password that cannot be decrypted is dropped, as if unset.
-func (l *LiveSMTP) WithPassword(s SMTPSettings) SMTPSettings {
-	if l == nil {
+// WithPassword returns s with its password, for one send: the stored one,
+// opened with OpenSecret, when the settings come from the panel (a listing
+// shows it as SecretMask); the environment's as it is otherwise. A password
+// that cannot be decrypted is dropped, as if unset.
+func (l *LiveSMTP) WithPassword(ctx context.Context, s SMTPSettings) SMTPSettings {
+	if l == nil || l.repo == nil || s.Password != SecretMask {
 		return s
 	}
-	plain, ok := OpenSecret(l.box, KeySMTPPassword, s.Password)
-	if !ok {
-		slog.Warn("smtp: stored password cannot be decrypted, type it again in the admin panel")
+	plain, ok, err := OpenSecret(ctx, l.repo, l.box, KeySMTPPassword)
+	switch {
+	case err != nil:
+		slog.WarnContext(ctx, "smtp: stored password unreadable", slog.Any("err", err))
+		plain = ""
+	case !ok:
+		slog.WarnContext(ctx, "smtp: stored password cannot be decrypted, type it again in the admin panel")
 	}
 	s.Password = plain
 	return s

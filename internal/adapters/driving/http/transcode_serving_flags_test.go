@@ -338,3 +338,8 @@ func TestLiveServerFlag_ReadErrorKeepsTheLastValue(t *testing.T) {
 	}}, "transcoding.test_live_flag", "EVEY_TEST_LIVE_FLAG", true)
 	assert.True(t, never.enabled(), "nothing ever read: the default")
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (s serverCfgStub) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return s.Get(ctx, key)
+}

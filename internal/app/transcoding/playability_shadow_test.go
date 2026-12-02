@@ -598,3 +598,8 @@ func TestPlayabilityShadow_RealDivergencePresentAtCallTimeStillWarns(t *testing.
 
 	assert.Equal(t, 1, h.count(), "a real divergence must stay visible")
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (c *countingConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return c.Get(ctx, key)
+}

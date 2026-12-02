@@ -243,3 +243,8 @@ func TestBackfillLibrary_RejectsDuplicateTriggerWhileRunning(t *testing.T) {
 	_, err = svc.BackfillLibrary(context.Background(), "lib-1")
 	assert.NoError(t, err)
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (r *mapConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return r.Get(ctx, key)
+}

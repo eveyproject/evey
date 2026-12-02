@@ -264,9 +264,9 @@ func (r *MediaRequestFulfillmentRepository) MarkDone(ctx context.Context, reques
 }
 
 // requesterRefKeyName is the server_config key of the key requester
-// references are derived with. Not named like a credential on purpose: the
-// secret sweep would seal it, and it protects nothing from whoever reads the
-// database, which names the requesters anyway; it keeps plugins apart.
+// references are derived with. Not a declared secret: it protects nothing
+// from whoever reads the database, which names the requesters anyway; it
+// keeps plugins apart.
 const requesterRefKeyName = "mediarequest.requester_ref_seed"
 
 func (r *MediaRequestFulfillmentRepository) RequesterRefKey(ctx context.Context) ([]byte, error) {
@@ -279,15 +279,13 @@ func (r *MediaRequestFulfillmentRepository) RequesterRefKey(ctx context.Context)
 		return nil, err
 	}
 	// The first caller writes it; every later one reads the same.
-	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
-		`INSERT INTO server_config (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO NOTHING`,
-		requesterRefKeyName, hex.EncodeToString(fresh)); err != nil {
+	q := txFromCtx(ctx, r.db)
+	if err := putConfigValueIfAbsent(ctx, q, requesterRefKeyName, hex.EncodeToString(fresh)); err != nil {
 		span.RecordError(err)
 		return nil, err
 	}
-	var v string
-	if err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT value FROM server_config WHERE key = $1`, requesterRefKeyName).Scan(&v); err != nil {
+	v, _, err := configValue(ctx, q, requesterRefKeyName)
+	if err != nil {
 		span.RecordError(err)
 		return nil, err
 	}
@@ -303,11 +301,7 @@ func (r *MediaRequestFulfillmentRepository) FulfillerPluginID(ctx context.Contex
 	defer span.End()
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
-	var v string
-	err := txFromCtx(ctx, r.db).QueryRowContext(ctx, `SELECT value FROM server_config WHERE key = $1`, fulfillerPluginKey).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
+	v, _, err := configValue(ctx, txFromCtx(ctx, r.db), fulfillerPluginKey)
 	if err != nil {
 		span.RecordError(err)
 		return "", err
@@ -316,14 +310,14 @@ func (r *MediaRequestFulfillmentRepository) FulfillerPluginID(ctx context.Contex
 }
 
 func (r *MediaRequestFulfillmentRepository) SetFulfillerPluginID(ctx context.Context, pluginID string) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request_fulfillment.SetFulfillerPluginID")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
 	if pluginID == "" {
-		_, err := r.exec(ctx, "ClearFulfillerPluginID", `DELETE FROM server_config WHERE key = $1`, fulfillerPluginKey)
-		return err
+		return deleteConfigValue(ctx, txFromCtx(ctx, r.db), fulfillerPluginKey)
 	}
-	_, err := r.exec(ctx, "SetFulfillerPluginID",
-		`INSERT INTO server_config (key, value, updated_at) VALUES ($1, $2, NOW())
-		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, fulfillerPluginKey, pluginID)
-	return err
+	return putConfigValue(ctx, txFromCtx(ctx, r.db), fulfillerPluginKey, pluginID)
 }
 
 var (

@@ -128,3 +128,8 @@ func TestPlaybackSettings_PutPersistFailureIs500(t *testing.T) {
 		t.Errorf("live config should keep the applied value, got %d", cfg.Playback.SkipForwardSeconds)
 	}
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (r *memServerConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return r.Get(ctx, key)
+}

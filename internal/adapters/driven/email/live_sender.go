@@ -20,8 +20,8 @@ func NewLiveSMTPSender(live *appconfig.LiveSMTP, serverNameFn func() string) *Li
 	return &LiveSMTPSender{live: live, serverNameFn: serverNameFn, timeout: smtpDefaultTimeout}
 }
 
-func (s *LiveSMTPSender) senderFor(cfg appconfig.SMTPSettings) *SMTPSender {
-	cfg = s.live.WithPassword(cfg)
+func (s *LiveSMTPSender) senderFor(ctx context.Context, cfg appconfig.SMTPSettings) *SMTPSender {
+	cfg = s.live.WithPassword(ctx, cfg)
 	snd := NewSMTPSender(cfg.Host, cfg.Port, cfg.Username, cfg.Password, cfg.From, cfg.TLS)
 	snd.timeout = s.timeout
 	return snd
@@ -35,7 +35,10 @@ func (s *LiveSMTPSender) Send(to []string, subject, body string) error {
 	if !cfg.Configured() {
 		return nil
 	}
-	return s.senderFor(cfg).Send(to, subject, body)
+	// The password is read from the store for this send.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return s.senderFor(ctx, cfg).Send(to, subject, body)
 }
 
 // SendTest re-reads the store (a save just before the click must count) and
@@ -46,6 +49,6 @@ func (s *LiveSMTPSender) SendTest(ctx context.Context, to string) error {
 		return appconfig.ErrSMTPNotConfigured
 	}
 	name := serverNameOrDefault(s.serverNameFn)
-	return s.senderFor(cfg).Send([]string{to}, name+" - Test e-mail",
+	return s.senderFor(ctx, cfg).Send([]string{to}, name+" - Test e-mail",
 		"This is a test message from "+name+".\n\nIf you can read it, e-mail delivery works.")
 }

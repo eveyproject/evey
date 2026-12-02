@@ -814,3 +814,8 @@ func TestAdminGetSystemInfo_CarriesAStableServerID(t *testing.T) {
 		t.Fatalf("server_id changed across a restart: %q then %q", first.ServerId, again.ServerId)
 	}
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (r *memServerConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return r.Get(ctx, key)
+}
