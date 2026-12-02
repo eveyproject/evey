@@ -45,10 +45,11 @@ func (p *YAMLManifestParser) checkVersionFirst(data []byte) error {
 		Name           string `yaml:"name"`
 		MinEveyVersion string `yaml:"min_evey_version"`
 	}
-	if err := yaml.Unmarshal(data, &head); err != nil {
-		return nil // the full parse reports it
+	if err := yaml.Unmarshal(data, &head); err == nil {
+		return plugin.CheckMinEveyVersion(head.Name, head.MinEveyVersion, p.serverVersion)
 	}
-	return plugin.CheckMinEveyVersion(head.Name, head.MinEveyVersion, p.serverVersion)
+	// Broken YAML: the full parse that follows reports it.
+	return nil
 }
 
 func (p *YAMLManifestParser) Parse(zipPath string) (*plugin.PluginManifest, error) {

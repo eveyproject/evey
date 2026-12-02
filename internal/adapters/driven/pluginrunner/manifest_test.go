@@ -737,7 +737,7 @@ func TestParse_MinEveyVersionReadFirst(t *testing.T) {
 	// judged on its content, so the refusal above came from the version.
 	_, err := NewManifestParser().WithServerVersion("9.0.0").Parse(zipPath)
 	require.Error(t, err)
-	assert.NotErrorIs(t, err, plugin.ErrServerTooOld)
+	require.NotErrorIs(t, err, plugin.ErrServerTooOld)
 	assert.Contains(t, err.Error(), "unknown")
 	// A dev build (no semver) checks no version, as the installer does.
 	_, err = NewManifestParser().WithServerVersion("dev").Parse(zipPath)

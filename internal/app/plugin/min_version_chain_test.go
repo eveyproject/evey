@@ -61,7 +61,7 @@ func manifestZip(t *testing.T, manifest string) string {
 func assertCleanRefusal(t *testing.T, err error, what string) {
 	t.Helper()
 	require.ErrorIs(t, err, appplugin.ErrServerTooOld, what)
-	assert.NotErrorIs(t, err, appplugin.ErrInvalidManifest, what)
+	require.NotErrorIs(t, err, appplugin.ErrInvalidManifest, what)
 	assert.Contains(t, err.Error(), wantRefusal, what)
 	for _, w := range []string{"parse", "unknown", "future"} {
 		assert.NotContains(t, err.Error(), w, what)
