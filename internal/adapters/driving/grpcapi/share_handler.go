@@ -3,11 +3,13 @@ package grpcapi
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	appmedia "github.com/eveyproject/evey/internal/app/media"
+	appmetadata "github.com/eveyproject/evey/internal/app/metadata"
 	appuser "github.com/eveyproject/evey/internal/app/user"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
@@ -21,6 +23,9 @@ type shareHandler struct {
 	libQuery   *applibrary.QueryService
 	userAccess *appuser.AccessService
 	translator *eveyi18n.Translator
+	// overrides puts the admin's title corrections over the shared items'
+	// titles, as on the title page. Optional.
+	overrides *appmetadata.QueryService
 }
 
 func (h *shareHandler) CreateShareLink(ctx context.Context, req *eveyv1.CreateShareLinkRequest) (*eveyv1.CreateShareLinkResponse, error) {
@@ -92,6 +97,7 @@ func (h *shareHandler) ListShareLinks(ctx context.Context, _ *eveyv1.ListShareLi
 	if err != nil {
 		return nil, internalError(ctx, "list share links", err)
 	}
+	titles := h.shareLinkTitles(ctx, claims.IsAdmin, links)
 	resp := &eveyv1.ListShareLinksResponse{}
 	for _, l := range links {
 		item := &eveyv1.ShareLinkProto{
@@ -102,6 +108,7 @@ func (h *shareHandler) ListShareLinks(ctx context.Context, _ *eveyv1.ListShareLi
 			ExpiresAt:   toTimestamppb(l.ExpiresAt),
 			ViewCount:   int32(l.ViewCount),
 			Url:         shareDownloadURL(l.Token),
+			MediaTitle:  titles[string(l.MediaItemID)],
 		}
 		if l.MaxViews != nil {
 			v := int32(*l.MaxViews)
@@ -110,6 +117,61 @@ func (h *shareHandler) ListShareLinks(ctx context.Context, _ *eveyv1.ListShareLi
 		resp.Items = append(resp.Items, item)
 	}
 	return resp, nil
+}
+
+// shareLinkTitles reads the titles of the shared items in one batch, in the
+// viewer's language and with the admin's corrections, so the list does not cost
+// the client one item request per link. A title is left out when its library is
+// no longer visible to a non-admin caller: the link is theirs, the title is not.
+// Best-effort: a failed lookup leaves every title empty, the list still answers.
+func (h *shareHandler) shareLinkTitles(ctx context.Context, isAdmin bool, links []*shared.ShareLink) map[string]string {
+	if h.libQuery == nil || len(links) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(links))
+	seen := make(map[string]bool, len(links))
+	for _, l := range links {
+		id := string(l.MediaItemID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	items, err := h.libQuery.GetMediaItemsByIDs(ctx, ids)
+	if err != nil {
+		slog.WarnContext(ctx, "list share links: titles", slog.Int("ids", len(ids)), slog.Any("err", err))
+		return nil
+	}
+	// A nil service must reach overlayItems as a nil interface, not a typed nil.
+	var overrides mediaItemOverrideSource
+	if h.overrides != nil {
+		overrides = h.overrides
+	}
+	overlayItems(ctx, h.libQuery, overrides, items)
+	access := make(map[string]bool)
+	titles := make(map[string]string, len(items))
+	for _, it := range items {
+		if it == nil {
+			continue
+		}
+		if !isAdmin {
+			lib := string(it.LibraryID)
+			ok, seenLib := access[lib]
+			if !seenLib {
+				ok, _ = h.checkLibraryAccess(ctx, lib)
+				access[lib] = ok
+			}
+			if !ok {
+				continue
+			}
+		}
+		titles[string(it.ID)] = it.Title
+	}
+	return titles
 }
 
 func (h *shareHandler) RevokeShareLink(ctx context.Context, req *eveyv1.RevokeShareLinkRequest) (*eveyv1.RevokeShareLinkResponse, error) {

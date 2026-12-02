@@ -6,7 +6,6 @@ import {
   useShareServiceListShareLinks,
   useShareServiceRevokeShareLink,
   getShareServiceListShareLinksQueryKey,
-  useLibraryServiceGetMediaItem,
   apiErrorMessage,
   type shareServiceListShareLinks,
 } from "@evey/api";
@@ -31,10 +30,8 @@ function ShareLinkRow({ link }: { link: ShareLink }) {
   const { lock } = useDemoLock();
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
-  const { data: media } = useLibraryServiceGetMediaItem(link.mediaItemId ?? "", {
-    query: { enabled: !!link.mediaItemId, retry: false },
-  });
-  const title = media?.title || link.mediaItemId || "-";
+  // The list carries the title itself: one request for the page, not one per link.
+  const title = link.mediaTitle || link.mediaItemId || "-";
 
   const revoke = useShareServiceRevokeShareLink({
     mutation: {
