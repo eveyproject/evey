@@ -49,6 +49,10 @@ this?" is always answerable without trusting a tag.
    proof, not before.
 3. **`CHANGELOG.md`**: move the `[Unreleased]` entries under the new version
    with the date. Keep a Changelog format, user-facing wording only.
+   `make changelog-check TAG=v0.2.0-rc.1` says whether it is ready; the
+   pre-push hook refuses the tag and CI publishes nothing until the tagged
+   commit has a dated, non-empty `## [0.2.0-rc.1]` section first under an
+   empty `[Unreleased]`, and a section for every earlier release.
 4. **Tag from that commit**, annotated, and push the tag only:
    ```bash
    git tag -a v0.2.0-rc.1 -m "v0.2.0-rc.1"

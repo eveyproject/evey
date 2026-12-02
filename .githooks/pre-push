@@ -49,6 +49,18 @@ if [ -n "$dirty" ]; then
     exit 1
 fi
 
+# A release tag ships with its CHANGELOG.md section, read from the tagged commit
+# itself (scripts/changelog-guard.py). Checked before the gate: no point
+# running it for a tag that cannot leave.
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+    case "$remote_ref" in
+        refs/tags/v*)
+            [ "$local_sha" = "$zero_sha" ] && continue
+            python3 scripts/changelog-guard.py "${remote_ref#refs/tags/}" --ref "$local_sha" || exit 1
+            ;;
+    esac
+done <<< "$refs"
+
 if ! command -v docker >/dev/null 2>&1; then
     echo "pre-push: docker not found on PATH - start the dev stack first or bypass with --no-verify." >&2
     exit 1

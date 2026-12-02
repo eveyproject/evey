@@ -1,6 +1,6 @@
 .PHONY: dash-harness directplay-harness dash-web dash-exoplayer proto-gen plugin-sdk plugin-zips build test test-image test-shell bench lint sec-scan clean \
 	ci-fast ci-fast-vet ci-fast-vuln ci-fast-build ci-fast-sec \
-	ci-local ci-local-lint ci-local-test ci-local-frontend ci-arch ci-hygiene ci-secrets pre-push pre-push-dev ci-fast-frontend-static ci-fast-unit-changed plugin-runtimes-itest plugin-runtimes-itest-gate gate-dev gate-dev-status hooks \
+	ci-local ci-local-lint ci-local-test ci-local-frontend ci-arch ci-hygiene ci-secrets changelog-check pre-push pre-push-dev ci-fast-frontend-static ci-fast-unit-changed plugin-runtimes-itest plugin-runtimes-itest-gate gate-dev gate-dev-status hooks \
 	gate gate-status gate-full gate-full-status verify-commit \
 	migrate-up migrate-down migrate-version setup dev dev-down dev-logs \
 	infra frontend-typecheck \
@@ -566,6 +566,14 @@ ci-hygiene:
 	@echo "→ hygiene guard (dashes, attribution, conflict markers, elisions, private names)"
 	@python3 scripts/hygiene-guard.py --selftest
 	@python3 scripts/hygiene-guard.py
+
+# changelog-check: a release tag needs its CHANGELOG.md section (TAG=vX.Y.Z,
+# checked on the working tree). The pre-push hook runs it for each pushed tag
+# on the tagged commit, CI on the tag build before anything is published.
+changelog-check:
+	@python3 scripts/changelog-guard.py --selftest
+	@test -n "$(TAG)" || { echo "usage: make changelog-check TAG=vX.Y.Z"; exit 2; }
+	@python3 scripts/changelog-guard.py "$(TAG)"
 
 # ci-secrets: gitleaks over the outgoing commits (same BASE..HEAD as the hygiene
 # guard), default rules plus .gitleaks.toml. A pinned, checksum-verified binary
