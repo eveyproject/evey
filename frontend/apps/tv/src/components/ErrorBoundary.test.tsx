@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import React from "react";
 
-// The user's requirement for the television was blunt: "aucune erreur ne doit
-// faire planter l'app". That is a behaviour, so it needs tests - the boundary
+// The user's requirement for the television was blunt: "no error must
+// crash the app". That is a behaviour, so it needs tests - the boundary
 // existing is not evidence that it recovers.
 
 vi.mock("react-native", () => ({
@@ -51,7 +51,7 @@ vi.mock("../lib/log", () => ({
 }));
 
 vi.mock("../lib/crashGuard", () => ({
-  crashContext: () => "12:00:00 [player] source introuvable\n12:00:01 [ui] rendu interrompu",
+  crashContext: () => "12:00:00 [player] source not found\n12:00:01 [ui] render interrupted",
 }));
 
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -73,7 +73,7 @@ describe("ErrorBoundary", () => {
     logError.mockClear();
   });
 
-  it("montre un ecran de secours au lieu de laisser l'erreur remonter", () => {
+  it("shows a fallback screen instead of letting the error bubble up", () => {
     render(
       <ErrorBoundary>
         <Bomb live={{ throws: true }} />
@@ -83,7 +83,7 @@ describe("ErrorBoundary", () => {
     expect(screen.getByText("boom")).toBeTruthy();
   });
 
-  it("journalise l'erreur : degrader sans rien dire empeche tout diagnostic", () => {
+  it("logs the error: degrading silently prevents any diagnosis", () => {
     render(
       <ErrorBoundary>
         <Bomb live={{ throws: true }} />
@@ -96,7 +96,7 @@ describe("ErrorBoundary", () => {
   // Retry has to actually give the subtree another go once the cause is gone -
   // React unmounts the children when the fallback renders, so clearing the flag
   // is what brings them back.
-  it("reessayer redonne sa chance au sous-arbre", () => {
+  it("retrying gives the subtree another chance", () => {
     const live = { throws: true };
     render(
       <ErrorBoundary>
@@ -109,7 +109,7 @@ describe("ErrorBoundary", () => {
     expect(screen.queryByText("common.somethingWentWrong")).toBeNull();
   });
 
-  it("cesse de proposer un reessai qui rejoue la meme panne, et bascule sur l'accueil", () => {
+  it("stops offering a retry that replays the same failure, and switches to home", () => {
     const live = { throws: true };
     render(
       <ErrorBoundary>
@@ -129,7 +129,7 @@ describe("ErrorBoundary", () => {
   // The television is the one surface with no log console and no adb reflex:
   // once retrying is off the table, whoever is in front of it has to be able to
   // read what led there, or the diagnosis is lost with the evening.
-  it("montre le contexte de crash quand le reessai n'est plus propose", () => {
+  it("shows the crash context when retry is no longer offered", () => {
     const live = { throws: true };
     render(
       <ErrorBoundary>
@@ -141,12 +141,12 @@ describe("ErrorBoundary", () => {
     fireEvent.click(screen.getByLabelText("common.tryAgain"));
     fireEvent.click(screen.getByLabelText("common.tryAgain"));
 
-    expect(screen.getByTestId("crash-context").textContent).toContain("source introuvable");
+    expect(screen.getByTestId("crash-context").textContent).toContain("source not found");
   });
 
   // House rule: no state may leave the remote without a single, deterministic
   // place to land.
-  it("expose toujours exactement une cible de focus initial", () => {
+  it("always exposes exactly one initial focus target", () => {
     render(
       <ErrorBoundary>
         <Bomb live={{ throws: true }} />
@@ -155,7 +155,7 @@ describe("ErrorBoundary", () => {
     expect(document.querySelectorAll('[data-tv-preferred-focus="true"]')).toHaveLength(1);
   });
 
-  it("laisse passer les enfants quand rien n'echoue", () => {
+  it("lets the children through when nothing fails", () => {
     render(
       <ErrorBoundary>
         <span>ok</span>

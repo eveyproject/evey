@@ -30,12 +30,15 @@ func TestMediaItemRepo_Trailers_RoundTrip(t *testing.T) {
 		{Site: "YouTube", Key: "k0", Language: "en", Official: true, Type: "Trailer"},
 		{Site: "YouTube", Key: "k1", Language: "fr", Official: false, Type: "Teaser", UseSubtitles: true, SubtitleLanguage: "fr"},
 		{Site: "YouTube", Key: "k2", Language: "de", Official: false, Type: "Clip"},
+		{Language: "fr", Type: "Trailer", URL: "https://videos.example.org/t/42.mp4"},
 	}
 	require.NoError(t, itemRepo.Create(ctx, item))
 
 	got, err := itemRepo.GetByID(ctx, item.ID)
 	require.NoError(t, err)
-	require.Len(t, got.Trailers, 3)
+	require.Len(t, got.Trailers, 4)
+	assert.Equal(t, "https://videos.example.org/t/42.mp4", got.Trailers[3].URL)
+	assert.Empty(t, got.Trailers[0].URL)
 	assert.Equal(t, "k0", got.Trailers[0].Key)
 	assert.Equal(t, "k1", got.Trailers[1].Key)
 	assert.Equal(t, "k2", got.Trailers[2].Key)

@@ -1,5 +1,5 @@
 ---
-source_sha: f3c32fedbed0345e969d8297fc60bb16cf6ce06f7de011b4a299b2800d6c8a7f
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -152,6 +152,8 @@ make dev                        # postgres、meilisearch、服务器（Air）、
     },
     ```
 
+    新代码从 `payload_json` 读取事件的内容，从 `occurred_at` 读取其日期，并在带类型的字段或 `result_json` 中作答；`google.protobuf.Struct` 字段已弃用，但仍会被填充和读取。发送其中任何一个的插件，其卡片上会显示 **已弃用的 API** 徽章（[类型与已弃用字段](api-reference.md#types-and-deprecated-fields)）。
+
 4. **打包成 ZIP。** 清单必须位于压缩包的根目录，不能放在子目录里：
 
     ```sh
@@ -183,8 +185,10 @@ make dev                        # postgres、meilisearch、服务器（Air）、
 - `Log` 写入插件的日志，显示在插件卡片上；
 - `GetConfig` 读取管理员在**配置**里设置的值（在 `config_schema` 里声明），`SetConfig` 让插件在那里保存自己的键；
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` 是插件私有的键值存储，卸载时清空。
+  它以明文保存：凭据应放进标记为机密的配置字段（`type: password` 或 `secret: true`），服务器会加密存储。
 
-`GetMediaItem` 和 `ListMediaItems` 需要 `api.library` 或 `media.read`；`Fetch` 需要 `network`。
+`GetMediaItem` 和 `ListMediaItems` 需要 `api.library` 或 `media.read`；`Fetch` 需要 `network`，`FetchLan` 需要 `network.lan`，
+`ImportWatchHistory` 需要 `history.import`。
 完整的表格，包括约定里已经声明但还没有提供的方法，见
 [插件 API 参考](api-reference.md#hostservice-what-the-plugin-can-call)。
 
@@ -224,6 +228,36 @@ external_fetch:
 !!! note "主机列表是您和管理员之间的约定"
     管理员在更新时和**安全仪表板**里会看到主机列表，更新时新增的任何主机都必须经过批准。只写插件真正需要的主机，
     并在 README 里说明每个主机会收到什么。
+
+### 管理员网络中的服务器 { #servers-of-the-administrators-network }
+
+`Fetch` 会拒绝私有地址，所以要与管理员自己网络中的服务器（Jellyfin、Plex、NAS）通信的插件，
+要改为声明 `network.lan`。清单不指定任何主机：选哪些服务器由管理员决定，在安装之后于插件卡片上选择。
+每台服务器是一个*来源*（source）：一个标签、一个地址、一个 API 密钥及其发送方式，还可以有服务器类型
+（`jellyfin`、`plex`，或留空由插件自行判断）。管理员可以授予多个。
+
+```yaml title="plugin.yaml"
+permissions:
+  - network.lan
+```
+
+之后，插件用一个路径和要读取的来源的 `source_id` 调用 `FetchLan`，绝不用 URL；协议、主机、端口和密钥由服务器补上。
+`history.users` 和 `history.export` 事件在负载中给出 `source_id`（以及 `server_kind`）。
+空的 `source_id` 只在插件恰好有一个来源时有效；有多个时，调用返回 `FAILED_PRECONDITION`
+（"several sources: say which one"）：
+
+```js title="main.js（节选）"
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+  if (err && err.code === grpc.status.FAILED_PRECONDITION) {
+    // 还没有授予任何服务器，或者它的地址变了：告诉管理员
+  }
+});
+```
+
+插件永远不会知道服务器在哪里，也不知道它的密钥是什么，所以无法把它们发到别处。请在 README 里说明插件需要哪种服务器、
+需要哪种密钥（API 密钥、令牌），以及它放在请求头还是查询参数里，好让管理员正确填写表单。在授予服务器之前，
+每次调用都返回 `FAILED_PRECONDITION`：请显示这个状态，而不要循环重试。撤销一个来源后，主机会忘记它的导入映射和最近一次报告。规则、限制和错误码见
+[权限与插槽](security-model.md#lan-destination-rules)。
 
 ## 7. 给插件签名 { #7-sign-your-plugin }
 
@@ -350,7 +384,8 @@ Evey 项目的插件就是这样发布的，您可以复制它的 release 工作
 | `manifest: external_fetch entry "*.tmdb.org" is a wildcard - use explicit hostnames` | 安装时一律拒绝通配符，没有例外。 | 列出您需要的每一个主机名（`api.tmdb.org`、`image.tmdb.org`）。 |
 | `manifest: frontend slot "admin.section" not allowed` | 这个插槽不在允许列表里。 | 从[插槽列表](api-reference.md#slots)里选一个；`admin.nav` 是管理区域里唯一的插槽。 |
 | `manifest: network permission requires non-empty external_fetch` | 声明了 `network` 却没有主机。 | 加上主机，或者去掉这个权限。 |
-| `plugin already installed at version 1.0.0, new version must be higher` | ZIP 包的版本和已安装的相同。 | 调高 `version`，或者先卸载。 |
+| `FetchLan` 返回 `FAILED_PRECONDITION` | 没有服务器授予此插件，授权已被撤销（更改了权限的更新会撤销它），或者服务器的名称现在解析到了另一个地址。 | 在插件卡片上授予服务器，或者确认它的新地址。 |
+| “版本 1.0.0 已安装”（上传返回 `409`，代码 `plugin_version_installed`，较旧的 ZIP 则为 `plugin_version_older`） | ZIP 包的版本和已安装的相同，或者更旧。 | 把 `version` 调高到已安装版本之上，或者先卸载。 |
 | `signature does not match the package and its signing key` | `.sig` 是用另一个密钥生成的，或者 ZIP 包在签名之后被改过。 | 用与包内 `cosign.pub` 对应的私钥给这个 ZIP 包重新签名。 |
 | `plugin blocked: theme.js contains forbidden pattern` | 主题脚本扫描器匹配到了被禁止的 API。 | 主题只能调用 `evey.theme.*`：见[主题](../themes.md#what-the-scanner-refuses)。 |
 | 日志最后一行是 `memory quota exceeded (... MB > ... MB)` | 插件超出内存上限，被监控程序停止。 | 降低内存用量，或者在**资源限制**里调高**最大内存（MiB）**。 |
@@ -365,7 +400,7 @@ example: examples/plugins/nodejs-example/main.js, plugin.yaml
 env vars: internal/adapters/driven/pluginrunner/runner_start.go (EVEY_PLUGIN_ID, EVEY_PLUGIN_SOCK, EVEY_HOST_SOCK)
 upload route, fields: internal/adapters/driving/http/plugin_asset_handler.go (plugin, sig, accept_permission_changes)
 host RPC permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; peer auth: internal/adapters/driving/pluginhost/peer_creds.go
-host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout)
+host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout) ; fetch_lan.go - FetchLan
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge
 cosign: internal/adapters/driven/pluginrunner/cosign.go - NewCosignVerifier, readPackageKey, verifyBlobSignature ; cosign 3 vs --tlog-upload=false: release run of the project's plugin repositories (cosign-installer default) ; internal/config/config.go - CosignPolicy validation

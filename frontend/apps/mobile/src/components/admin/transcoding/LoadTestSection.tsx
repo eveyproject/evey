@@ -117,8 +117,8 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
 
   return (
     <View style={s.wrap}>
-      <Text style={s.heading}>{t("admin.loadtest.heading", "Test de charge")}</Text>
-      <Text style={s.hint}>{t("admin.loadtest.idleDescription", "Lance des spectateurs simulés jusqu'à ce qu'une ressource cède.")}</Text>
+      <Text style={s.heading}>{t("admin.loadtest.heading", "Load test")}</Text>
+      <Text style={s.hint}>{t("admin.loadtest.idleDescription", "Measure what this server can sustain with real simulated viewers.")}</Text>
 
       {running && status ? (
         <View style={{ gap: 8, marginTop: 8 }}>
@@ -139,7 +139,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
               <ActivityIndicator size="small" color={theme.colors.text} />
             ) : (
               <Text style={{ color: theme.colors.text, fontWeight: "600", fontSize: 14 }}>
-                {t("admin.loadtest.cancelButton", "Annuler")}
+                {t("admin.loadtest.cancelButton", "Cancel")}
               </Text>
             )}
           </Pressable>
@@ -151,20 +151,20 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
           <View style={{ gap: 8, marginTop: 10 }}>
             {startLocked && <Text style={s.hint}>{t("common.demo.locked")}</Text>}
             <Text style={[s.hint, { color: theme.colors.warning }]}>
-              {t("admin.loadtest.idleWarning", "Arrêtez toute lecture réelle avant de lancer - le test a besoin d'un hôte au repos.")}
+              {t("admin.loadtest.idleWarning", "Run this only when nobody is watching - the server refuses to start over real playback.")}
             </Text>
             {blockedByActiveStreams ? (
               <Text style={{ color: theme.colors.danger, fontSize: 13 }}>
-                {t("admin.loadtest.errorActiveStreams", "Impossible de lancer : une lecture est déjà en cours.")}
+                {t("admin.loadtest.errorActiveStreams", "Playback is currently active - the test refuses to run over real viewers.")}
               </Text>
             ) : startError ? (
               <Text style={{ color: theme.colors.danger, fontSize: 13 }}>
-                {t("admin.loadtest.errorGeneric", "Le test de charge n'a pas pu démarrer.")}
+                {t("admin.loadtest.errorGeneric", "Could not start the load test.")}
               </Text>
             ) : null}
 
-            <Text style={s.label}>{t("admin.loadtest.scenarioLabel", "Scénario")}</Text>
-            <Text style={s.groupLabel}>{t("admin.loadtest.scenarioGroupClients", "Clients réels")}</Text>
+            <Text style={s.label}>{t("admin.loadtest.scenarioLabel", "Scenario")}</Text>
+            <Text style={s.groupLabel}>{t("admin.loadtest.scenarioGroupClients", "Real clients")}</Text>
             <View style={s.chipRow}>
               {CLIENT_SCENARIOS.map((sc) => (
                 <ScenarioChip key={sc} theme={theme} label={t(SCENARIO_LABEL_KEYS[sc] ?? sc)} active={scenario === sc} disabled={start.isPending} onPress={() => setScenario(sc)} />
@@ -172,7 +172,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
             </View>
             {scenario === CUSTOM_CLIENTS && (
               <View style={{ gap: 4 }}>
-                <Text style={s.hint}>{t("admin.loadtest.clientWeightsLegend", "Part de chaque client (poids relatifs)")}</Text>
+                <Text style={s.hint}>{t("admin.loadtest.clientWeightsLegend", "Share of each client (relative weights)")}</Text>
                 <View style={s.chipRow}>
                   {CLIENT_PROFILES.map((p) => (
                     <View key={p} style={{ gap: 2 }}>
@@ -189,13 +189,13 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
                 </View>
               </View>
             )}
-            <Text style={s.groupLabel}>{t("admin.loadtest.scenarioGroupUsage", "Profil d'usage")}</Text>
+            <Text style={s.groupLabel}>{t("admin.loadtest.scenarioGroupUsage", "Usage profiles")}</Text>
             <View style={s.chipRow}>
               {USAGE_SCENARIOS.map((sc) => (
                 <ScenarioChip key={sc} theme={theme} label={t(SCENARIO_LABEL_KEYS[sc] ?? sc)} active={scenario === sc} disabled={start.isPending} onPress={() => setScenario(sc)} />
               ))}
             </View>
-            <Text style={s.groupLabel}>{t("admin.loadtest.scenarioGroupPure", "Chemins purs")}</Text>
+            <Text style={s.groupLabel}>{t("admin.loadtest.scenarioGroupPure", "Pure scenarios")}</Text>
             <View style={s.chipRow}>
               {PURE_SCENARIOS.map((sc) => (
                 <ScenarioChip key={sc} theme={theme} label={t(SCENARIO_LABEL_KEYS[sc] ?? sc)} active={scenario === sc} disabled={start.isPending} onPress={() => setScenario(sc)} />
@@ -204,7 +204,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
 
             <View style={[s.switchRow, { marginTop: 10 }]}>
               <Text style={{ color: theme.colors.text, fontSize: 14, flex: 1, marginRight: 12 }}>
-                {t("admin.loadtest.coldCacheToggle", "Cache froid (mesurer le stockage)")}
+                {t("admin.loadtest.coldCacheToggle", "Cold cache: measure the storage, not the RAM")}
               </Text>
               <Switch
                 value={coldCache}
@@ -213,7 +213,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
                 trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
               />
             </View>
-            <Text style={s.hint}>{t("admin.loadtest.coldCacheHint", "Évince la bibliothèque du cache pour mesurer le disque, pas la RAM.")}</Text>
+            <Text style={s.hint}>{t("admin.loadtest.coldCacheHint", "Keeps evicting the library from the system's cache for the whole run. Closer to real use when the library is too big to sit in memory - expect a lower, more honest viewer count.")}</Text>
 
             <Pressable
               onPress={() => start.mutate()}
@@ -225,7 +225,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
                 <ActivityIndicator size="small" color={theme.colors.onAccent} />
               ) : (
                 <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 15 }}>
-                  {t("admin.loadtest.startButton", "Lancer le test")}
+                  {t("admin.loadtest.startButton", "Start the test")}
                 </Text>
               )}
             </Pressable>
@@ -296,7 +296,7 @@ function ReportPanel({ report, predicted }: { report: LoadTestReport; predicted:
       )}
       <Pressable onPress={() => setShowDetails((v) => !v)} style={{ marginTop: 6 }}>
         <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-          {showDetails ? "▾ " : "▸ "}{t("admin.loadtest.detailsSummary", "Détails de métrologie")}
+          {showDetails ? "▾ " : "▸ "}{t("admin.loadtest.detailsSummary", "Technical details")}
         </Text>
       </Pressable>
       {showDetails && (
@@ -314,10 +314,10 @@ function ReportPanel({ report, predicted }: { report: LoadTestReport; predicted:
         <Text style={s.hint}>{t(report.viaProxy ? "admin.loadtest.endpointProxyLine" : "admin.loadtest.endpointDirectLine", { endpoint: report.endpoint })}</Text>
       ) : null}
       {report.stopReason === "max_viewers" && (
-        <Text style={s.hint}>{t("admin.loadtest.noBottleneckHint", "Aucune ressource n'a cédé : le plafond est ailleurs.")}</Text>
+        <Text style={s.hint}>{t("admin.loadtest.noBottleneckHint", "No resource ran out: the box likely holds more. Raise the ceiling and run again.")}</Text>
       )}
       {report.coldCache && !report.storageOpaque && (
-        <Text style={s.hint}>{t("admin.loadtest.coldCacheLine", "Mesuré cache froid : ce chiffre reflète le stockage, pas la RAM.")}</Text>
+        <Text style={s.hint}>{t("admin.loadtest.coldCacheLine", "The library was evicted from the system's cache throughout: these figures measure the storage, not the RAM. Never compare them with a warm run.")}</Text>
       )}
       {report.storageOpaque && (
         <Text style={[s.warnText]}>
@@ -358,12 +358,12 @@ function ReportPanel({ report, predicted }: { report: LoadTestReport; predicted:
       {windows.length > 0 && (
         <View style={{ marginTop: 6 }}>
           <View style={[s.tierRow, { borderBottomColor: theme.colors.border }]}>
-            <Text style={[s.tierHead, { flex: 0.8 }]}>{t("admin.loadtest.table.viewers", "Spect.")}</Text>
-            <Text style={[s.tierHead, { flex: 1.6 }]}>{t("admin.loadtest.table.state", "Fenêtre")}</Text>
-            <Text style={[s.tierHead, { flex: 1.2 }]}>{t("admin.loadtest.table.cpu", "CPU")}</Text>
-            <Text style={[s.tierHead, { flex: 1.4 }]}>{t("admin.loadtest.table.disk", "Disque")}</Text>
-            <Text style={[s.tierHead, { flex: 1.2 }]}>{t("admin.loadtest.table.served", "Servi")}</Text>
-            <Text style={[s.tierHead, { flex: 1.2 }]}>{t("admin.loadtest.table.p95Verdict", "p95")}</Text>
+            <Text style={[s.tierHead, { flex: 0.8 }]}>{t("admin.loadtest.table.viewers", "Viewers")}</Text>
+            <Text style={[s.tierHead, { flex: 1.6 }]}>{t("admin.loadtest.table.state", "Window")}</Text>
+            <Text style={[s.tierHead, { flex: 1.2 }]}>{t("admin.loadtest.table.cpu", "CPU container · machine")}</Text>
+            <Text style={[s.tierHead, { flex: 1.4 }]}>{t("admin.loadtest.table.disk", "Disk read (machine)")}</Text>
+            <Text style={[s.tierHead, { flex: 1.2 }]}>{t("admin.loadtest.table.served", "Served")}</Text>
+            <Text style={[s.tierHead, { flex: 1.2 }]}>{t("admin.loadtest.table.p95Verdict", "verdict p95 (scaled to 6 s)")}</Text>
           </View>
           {windows.map((w, i) => {
             const sustained = i === sustainedRow;
@@ -386,11 +386,11 @@ function ReportPanel({ report, predicted }: { report: LoadTestReport; predicted:
       {windows.length === 0 && (report.tiers?.length ?? 0) > 0 && (
         <View style={{ marginTop: 6 }}>
           <View style={[s.tierRow, { borderBottomColor: theme.colors.border }]}>
-            <Text style={[s.tierHead, { flex: 1.1 }]}>{t("admin.loadtest.table.viewers", "Spect.")}</Text>
-            <Text style={[s.tierHead, { flex: 1 }]}>{t("admin.loadtest.table.cpu", "CPU")}</Text>
-            <Text style={[s.tierHead, { flex: 1.4 }]}>{t("admin.loadtest.table.mem", "Mém.")}</Text>
-            <Text style={[s.tierHead, { flex: 1.6 }]}>{t("admin.loadtest.table.disk", "Disque")}</Text>
-            <Text style={[s.tierHead, { flex: 1.6 }]}>{t("admin.loadtest.table.served", "Servi")}</Text>
+            <Text style={[s.tierHead, { flex: 1.1 }]}>{t("admin.loadtest.table.viewers", "Viewers")}</Text>
+            <Text style={[s.tierHead, { flex: 1 }]}>{t("admin.loadtest.table.cpu", "CPU container · machine")}</Text>
+            <Text style={[s.tierHead, { flex: 1.4 }]}>{t("admin.loadtest.table.mem", "Memory container · evey")}</Text>
+            <Text style={[s.tierHead, { flex: 1.6 }]}>{t("admin.loadtest.table.disk", "Disk read (machine)")}</Text>
+            <Text style={[s.tierHead, { flex: 1.6 }]}>{t("admin.loadtest.table.served", "Served")}</Text>
           </View>
           {(report.tiers ?? []).map((tier) => {
             const sustained = tier.viewers === report.sustainedViewers;

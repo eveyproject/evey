@@ -16,6 +16,7 @@ import {
   parseHostMessage,
 } from "../plugins/hostProtocol";
 import { ADMIN_CONFIG_SLOT, createPluginRpc } from "../plugins/pluginRpc";
+import { slotHidesErrors } from "../plugins/slotEntries";
 import { clientLogger } from "../log";
 
 const log = clientLogger("plugin");
@@ -148,8 +149,8 @@ export function PluginWebView({
           if (bearer) headers.Authorization = `Bearer ${bearer}`;
           return fetch(`${serverUrl}${req.path}`, { method: req.method, headers, body: req.body });
         },
-        // No canvas in RN to downscale media.poster: the full-size artwork
-        // (~1.3 MB typ.) is sent as is; only warn past ~1.5 MB.
+        // No canvas in RN to downscale media.poster: the server already
+        // resized it (see PLUGIN_POSTER_WIDTH); only warn past ~1.5 MB.
         posterToDataUrl: (blob) => {
           if (blob.size > 1_500_000 && process.env.NODE_ENV !== "production") {
             log.warn("media.poster: large image, no downscale on RN", blob.size);
@@ -332,6 +333,7 @@ export function PluginWebView({
   if (!accessToken) return null;
 
   if (error) {
+    if (slotHidesErrors(slot)) return null;
     return (
       <View style={styles.error} onLayout={handleLayout}>
         <Text style={{ color: theme.textMuted, fontSize: 12 }}>

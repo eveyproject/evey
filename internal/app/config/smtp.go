@@ -17,10 +17,12 @@ const (
 	KeySMTPHost     = "smtp.host"
 	KeySMTPPort     = "smtp.port"
 	KeySMTPUsername = "smtp.username"
-	KeySMTPPassword = "smtp.password" //nolint:gosec // G101: a config key name, not a credential
 	KeySMTPFrom     = "smtp.from"
 	KeySMTPTLS      = "smtp.tls"
 )
+
+// KeySMTPPassword is the SMTP password, a declared secret.
+var KeySMTPPassword = RegisterSecretKey("smtp.password") //nolint:gosec // G101: a config key name, not a credential
 
 // ErrSMTPNotConfigured is returned when a mail must go out and no SMTP host is
 // in force (none in the panel nor the environment, or the demo).
@@ -88,6 +90,34 @@ type LiveSMTP struct {
 	env      SMTPSettings
 	disabled bool
 	cur      atomic.Pointer[SMTPSettings]
+	// box opens the stored password at send time; cur keeps it sealed.
+	box shared.SecretBox
+}
+
+// WithSecretBox makes WithPassword decrypt a stored, encrypted password.
+func (l *LiveSMTP) WithSecretBox(box shared.SecretBox) *LiveSMTP {
+	l.box = box
+	return l
+}
+
+// WithPassword returns s with its password, for one send: the stored one,
+// opened with OpenSecret, when the settings come from the panel (a listing
+// shows it as SecretMask); the environment's as it is otherwise. A password
+// that cannot be decrypted is dropped, as if unset.
+func (l *LiveSMTP) WithPassword(ctx context.Context, s SMTPSettings) SMTPSettings {
+	if l == nil || l.repo == nil || s.Password != SecretMask {
+		return s
+	}
+	plain, ok, err := OpenSecret(ctx, l.repo, l.box, KeySMTPPassword)
+	switch {
+	case err != nil:
+		slog.WarnContext(ctx, "smtp: stored password unreadable", slog.Any("err", err))
+		plain = ""
+	case !ok:
+		slog.WarnContext(ctx, "smtp: stored password cannot be decrypted, type it again in the admin panel")
+	}
+	s.Password = plain
+	return s
 }
 
 // NewLiveSMTP loads the effective settings now. repo may be nil (env only).

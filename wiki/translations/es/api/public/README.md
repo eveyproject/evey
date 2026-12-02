@@ -1,5 +1,5 @@
 ---
-source_sha: d5c0534aa9aa7e7c333f76023148a199fc8b6bf2f16cee4f6c80face79daf6b2
+source_sha: 56461d170909cabfa44004cb490aead1125f78f6b4b889b0f38a9e7f86b8291b
 reviewed: true
 ---
 # API pública
@@ -25,6 +25,7 @@ favoritos y listas de reproducción, y pedir un medio. Un archivo por servicio.
 | [music.swagger.json](music.swagger.json) | Biblioteca de música (artistas, álbumes, pistas) |
 | [photo.swagger.json](photo.swagger.json) | Biblioteca de fotos (álbumes, fotos) |
 | [media_request.swagger.json](media_request.swagger.json) | Solicitudes de medios: búsqueda, envío, política; las respuestas del administrador y el acceso a las solicitudes |
+| [streaming.swagger.json](streaming.swagger.json) | Las rutas que un reproductor carga directamente: decisión de reproducción, token de streaming, archivo, HLS y DASH, subtítulos, trickplay, imágenes, segmentos de introducción, controles de los perfiles infantiles. Escrito a mano; el recorrido está en [Escribir un cliente de reproducción](../playback-client.md) |
 
 ## Autenticación
 
@@ -35,7 +36,11 @@ Abiertos sin credencial: iniciar sesión y renovar una sesión, registrarse con
 una invitación, Quick Connect, restablecer la contraseña, el asistente de
 configuración y su estado, y los enlaces públicos de descarga.
 
+Las rutas de reproducción también aceptan un token de streaming, en la cabecera
+o como `?token=`.
+
 <!-- sources
 auth: internal/adapters/driving/grpcapi/interceptors/auth.go ; public methods: internal/adapters/driving/grpcapi/interceptors/rbac.go - PublicMethods
 public projection: proto/evey/v1/library.proto - GetPublicMediaItem, ListPublicMediaItems
+streaming: internal/contractguard/streaming_spec_test.go ; internal/adapters/driving/http/server.go - RegisterRoutes
 -->

@@ -80,6 +80,20 @@ describe("APIKeySettings", () => {
     expect(screen.getByText("New API Key")).toBeInTheDocument();
   });
 
+  it("warns that a qoe:read key reads the named viewing history, only while that scope is ticked", async () => {
+    await setupMock([]);
+    const { APIKeySettings } = await import("./APIKeySettings");
+    render(React.createElement(APIKeySettings), { wrapper: createWrapper() });
+    fireEvent.click(screen.getByRole("button", { name: /New key/i }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+    expect(screen.queryByText(/named viewing history/i)).toBeNull();
+    const qoe = screen.getByText("qoe:read").closest("label")!.querySelector("input")!;
+    fireEvent.click(qoe);
+    expect(screen.getByRole("alert")).toHaveTextContent(/named viewing history: who watched what, when and on which device/i);
+    fireEvent.click(qoe);
+    expect(screen.queryByText(/named viewing history/i)).toBeNull();
+  });
+
   it("empty name shows validation error", async () => {
     await setupMock([]);
     const { APIKeySettings } = await import("./APIKeySettings");

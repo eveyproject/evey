@@ -200,6 +200,14 @@ func (r *autoRig) installFromRepo(t *testing.T, k *signer) *plugindomain.Plugin 
 	return p
 }
 
+func (r *autoRig) installManifestFromRepo(t *testing.T, m *plugindomain.PluginManifest) *plugindomain.Plugin {
+	t.Helper()
+	r.publish(t, m, pkg(t, &r.key, "v1"))
+	p, err := r.svc.InstallPlugin(context.Background(), testRepo)
+	require.NoError(t, err)
+	return p
+}
+
 func (r *autoRig) check(t *testing.T, id string) plugindomain.UpdateState {
 	t.Helper()
 	st, err := r.upd.Check(context.Background(), id)
@@ -871,4 +879,25 @@ func TestAutoUpdate_AHeldReleaseIsTakenForAPluginTheServerVouchesFor(t *testing.
 		assert.Equal(t, plugindomain.UpdateRefused, rig.check(t, p.ID).Outcome)
 		assert.Equal(t, "1.0.0", rig.stored(t, p.ID).Version, "refused code is never taken")
 	})
+}
+
+// A new call on the LAN destination is a new use of the administrator's key:
+// a release that adds one waits for an administrator, even when the plugin
+// already held network.lan.
+func TestAutoUpdate_NewLanRouteWaitsForAnAdmin(t *testing.T) {
+	rig := newAutoRig(t, "warn")
+	m := goManifestVersioned("thing", "1.0.0")
+	m.Permissions = []string{"network.lan"}
+	m.LanRoutes = []string{"GET /api/v3/movie"}
+	p := rig.installManifestFromRepo(t, m)
+
+	next := goManifestVersioned("thing", "1.1.0")
+	next.Permissions = []string{"network.lan"}
+	next.LanRoutes = []string{"GET /api/v3/movie", "POST /api/v3/movie"}
+	rig.publish(t, next, rig.signed(t, "v110"))
+	st := rig.check(t, p.ID)
+
+	assert.Equal(t, plugindomain.UpdateHeld, st.Outcome)
+	assert.Contains(t, st.Reason, "lan_route:POST /api/v3/movie")
+	assert.Equal(t, "1.0.0", rig.stored(t, p.ID).Version)
 }

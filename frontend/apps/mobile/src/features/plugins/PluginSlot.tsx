@@ -1,7 +1,7 @@
 import { View, Text, StyleSheet, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { isAllowedNavPath, resolveSlotEntries, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
+import { isAllowedNavPath, resolveSlotEntries, slotHidesErrors, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
 import { PluginWebView } from "@evey/client/native/PluginWebView";
 import { diskBundleCache } from "@evey/client/native/pluginBundleCache";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -43,8 +43,8 @@ export function PluginSlot({ name, context, pluginId, onConfigSaved }: PluginSlo
 
   // A failed plugin LIST must not pose as "no plugins here" - same
   // failure-shown-as-empty contract as web/TV, same i18n key as the
-  // per-module load error.
-  if (isError) return <PluginSlotListError />;
+  // per-module load error. Over a playing video it stays off the picture.
+  if (isError) return slotHidesErrors(name) ? null : <PluginSlotListError />;
   if (matches.length === 0) return null;
 
   return (

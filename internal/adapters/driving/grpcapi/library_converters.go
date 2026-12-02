@@ -131,6 +131,7 @@ func trailerToProto(t library.Trailer) *eveyv1.Trailer {
 		Type:             t.Type,
 		UseSubtitles:     t.UseSubtitles,
 		SubtitleLanguage: t.SubtitleLanguage,
+		Url:              library.SafeTrailerURL(t.URL),
 	}
 }
 

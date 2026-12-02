@@ -74,22 +74,22 @@ export default function ParentalSettingsScreen() {
 
   function handleSavePin() {
     if (pin.length !== 4) {
-      Alert.alert(t("auth.settings.parental.pin.mustBe4", "Le PIN doit contenir 4 chiffres"));
+      Alert.alert(t("auth.settings.parental.pin.mustBe4", "PIN must be 4 digits"));
       return;
     }
     if (pin !== confirmPin) {
-      Alert.alert(t("auth.settings.parental.pin.mismatch", "Les PIN ne correspondent pas"));
+      Alert.alert(t("auth.settings.parental.pin.mismatch", "PINs do not match"));
       return;
     }
     // Rotation requires the current PIN; the first-time set requires the
     // account password instead - otherwise a stolen JWT could silently
     // lock the owner out of (or seize) their profile's parental gate.
     if (hasPin && currentPin.length !== 4) {
-      Alert.alert(t("auth.settings.parental.pin.currentPinRequired", "Saisir le code PIN actuel"));
+      Alert.alert(t("auth.settings.parental.pin.currentPinRequired", "Enter your current PIN"));
       return;
     }
     if (!hasPin && password === "") {
-      Alert.alert(t("auth.settings.parental.pin.passwordRequired", "Mot de passe requis pour définir un PIN la première fois"));
+      Alert.alert(t("auth.settings.parental.pin.passwordRequired", "Password required to set a PIN for the first time"));
       return;
     }
     if (!profileId) return;
@@ -105,7 +105,7 @@ export default function ParentalSettingsScreen() {
         setConfirmPin("");
         setCurrentPin("");
         setPassword("");
-        Alert.alert(t("auth.settings.parental.pin.saved", "PIN enregistré"));
+        Alert.alert(t("auth.settings.parental.pin.saved", "PIN saved"));
       },
     });
   }
@@ -117,19 +117,19 @@ export default function ParentalSettingsScreen() {
       <Stack.Screen
         options={{
           headerShown: true,
-          title: t("auth.settings.tabs.parental", "Parental Controls"),
+          title: t("auth.settings.tabs.parental", "Parental"),
           headerStyle: { backgroundColor: theme.colors.surface },
           headerTintColor: theme.colors.text,
         }}
       />
 
       {/* Enable toggle */}
-      <Text style={s.sectionTitle}>{t("auth.settings.parental.enable", "Enable")}</Text>
+      <Text style={s.sectionTitle}>{t("auth.settings.parental.enable", "Enable parental controls")}</Text>
       <View style={s.section}>
         <View style={s.row}>
           <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={s.label}>{t("auth.settings.parental.enable", "Parental Controls")}</Text>
-            <Text style={s.hint}>{t("auth.settings.parental.enableDesc", "Restrict content based on rating")}</Text>
+            <Text style={s.label}>{t("auth.settings.parental.enable", "Enable parental controls")}</Text>
+            <Text style={s.hint}>{t("auth.settings.parental.enableDesc", "Filter content by rating")}</Text>
           </View>
           <Switch
             value={enabled}
@@ -140,7 +140,7 @@ export default function ParentalSettingsScreen() {
       </View>
 
       {/* Max age */}
-      <Text style={s.sectionTitle}>{t("auth.settings.parental.maxAge", "Max Age")}</Text>
+      <Text style={s.sectionTitle}>{t("auth.settings.parental.maxAge", "Max age")}</Text>
       <View style={s.section}>
         {AGE_OPTIONS.map((age) => (
           <Pressable
@@ -164,13 +164,13 @@ export default function ParentalSettingsScreen() {
       {/* PIN */}
       <Text style={s.sectionTitle}>
         {hasPin
-          ? t("auth.settings.parental.pin.changeTitle", "Changer le code PIN")
-          : t("auth.settings.parental.pin.title", "Définir le PIN")}
+          ? t("auth.settings.parental.pin.changeTitle", "Change PIN")
+          : t("auth.settings.parental.pin.title", "Set PIN")}
       </Text>
       <View style={s.section}>
         <View style={{ padding: theme.spacing.md }}>
           <Text style={s.hint}>
-            {t("auth.settings.parental.pin.description", "PIN à 4 chiffres pour déverrouiller le contenu restreint.")}
+            {t("auth.settings.parental.pin.description", "4-digit PIN to unlock restricted content.")}
           </Text>
           {hasPin && (
             <TextInput
@@ -179,9 +179,9 @@ export default function ParentalSettingsScreen() {
               maxLength={4}
               value={currentPin}
               onChangeText={(v) => setCurrentPin(v.replace(/\D/g, "").slice(0, 4))}
-              placeholder={t("auth.settings.parental.pin.currentPin", "Code PIN actuel")}
+              placeholder={t("auth.settings.parental.pin.currentPin", "Current PIN")}
               placeholderTextColor={theme.colors.textMuted}
-              accessibilityLabel={t("auth.settings.parental.pin.currentPin", "Code PIN actuel")}
+              accessibilityLabel={t("auth.settings.parental.pin.currentPin", "Current PIN")}
               editable={enabled}
               style={[
                 s.input,
@@ -200,9 +200,9 @@ export default function ParentalSettingsScreen() {
             maxLength={4}
             value={pin}
             onChangeText={(v) => setPin(v.replace(/\D/g, "").slice(0, 4))}
-            placeholder={t("auth.settings.parental.pin.newPin", "Nouveau PIN")}
+            placeholder={t("auth.settings.parental.pin.newPin", "New PIN")}
             placeholderTextColor={theme.colors.textMuted}
-            accessibilityLabel={t("auth.settings.parental.pin.newPin", "Nouveau PIN")}
+            accessibilityLabel={t("auth.settings.parental.pin.newPin", "New PIN")}
             editable={enabled}
             style={[
               s.input,
@@ -220,9 +220,9 @@ export default function ParentalSettingsScreen() {
             maxLength={4}
             value={confirmPin}
             onChangeText={(v) => setConfirmPin(v.replace(/\D/g, "").slice(0, 4))}
-            placeholder={t("auth.settings.parental.pin.confirmPin", "Confirmer le PIN")}
+            placeholder={t("auth.settings.parental.pin.confirmPin", "Confirm PIN")}
             placeholderTextColor={theme.colors.textMuted}
-            accessibilityLabel={t("auth.settings.parental.pin.confirmPin", "Confirmer le PIN")}
+            accessibilityLabel={t("auth.settings.parental.pin.confirmPin", "Confirm PIN")}
             editable={enabled}
             style={[
               s.input,
@@ -240,9 +240,9 @@ export default function ParentalSettingsScreen() {
               autoComplete="current-password"
               value={password}
               onChangeText={setPassword}
-              placeholder={t("auth.settings.parental.pin.passwordReauth", "Mot de passe du compte")}
+              placeholder={t("auth.settings.parental.pin.passwordReauth", "Account password")}
               placeholderTextColor={theme.colors.textMuted}
-              accessibilityLabel={t("auth.settings.parental.pin.passwordReauth", "Mot de passe du compte")}
+              accessibilityLabel={t("auth.settings.parental.pin.passwordReauth", "Account password")}
               editable={enabled}
               style={[
                 s.input,
@@ -286,8 +286,8 @@ export default function ParentalSettingsScreen() {
             ) : (
               <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
                 {hasPin
-                  ? t("auth.settings.parental.pin.updatePin", "Mettre à jour le code PIN")
-                  : t("auth.settings.parental.pin.savePin", "Enregistrer le PIN")}
+                  ? t("auth.settings.parental.pin.updatePin", "Update PIN")
+                  : t("auth.settings.parental.pin.savePin", "Save PIN")}
               </Text>
             )}
           </Pressable>

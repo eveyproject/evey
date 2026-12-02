@@ -68,6 +68,7 @@ import { playbackReloadRetry, reloadableStatus, reloadAtPlayhead } from "@evey/c
 import { audioDecoderFailureCodec, containerParseFailure, diagnoseNativePlayerError, playMethodName } from "@evey/client/native/playerErrorDiag";
 import { subscribePlayerStatus } from "@evey/client/native/playerStatus";
 import { useQoEBeacon } from "../../../src/hooks/useQoEBeacon";
+import { nativeFatalCode, useQoEMarks } from "../../../src/hooks/useQoEMarks";
 import { useProgressReporter } from "../../../src/hooks/useProgressReporter";
 import { usePlayerGestures } from "../../../src/hooks/usePlayerGestures";
 import { usePlaybackSettings } from "../../../src/hooks/usePlaybackSettings";
@@ -715,6 +716,13 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
     playing: playingTrack.playing,
     ladderBitrates: playingTrack.ladderBitrates,
   });
+  // Startup, stall and fatal marks of this play session, for the per-session
+  // QoE route (same tracker as the web player). The error screen is the
+  // player giving up.
+  const qoeMarks = useQoEMarks(player, sessionMediaId, sessionId);
+  useEffect(() => {
+    if (nativeError) qoeMarks.fatal(nativeFatalCode(nativeError));
+  }, [nativeError, qoeMarks]);
 
   // Filled once nextEp and handleBack exist (below); read by the playToEnd
   // listener, which only subscribes once per player.
@@ -823,7 +831,7 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
     });
     // See lib/resumeNudge.ts: a resume after a long pause seeks in place so
     // the picture leaves with the sound instead of three seconds behind it.
-    const nudge = resumeNudger((sec) => { try { player.seekBy(sec); } catch { /* released */ } });
+    const nudge = resumeNudger((sec) => { qoeMarks.noteSeek(); try { player.seekBy(sec); } catch { /* released */ } });
     const playSub = player.addListener("playingChange", () => {
       if (!mountedRef.current) return;
       try {
@@ -849,7 +857,7 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
       playSub.remove();
       audioTracksSub.remove();
     };
-  }, [player, reportPlayerEvent]);
+  }, [player, reportPlayerEvent, qoeMarks]);
 
   // Hardware step count of the media stream, fetched once: the volume policy
   // needs it synchronously on every drag event to split the level between the
@@ -1887,7 +1895,7 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
                     hitSlop={8}
                     style={styles.episodesBtn}
                     accessible={true}
-                    accessibilityLabel={t("player.controls.episodes", "Épisodes")}
+                    accessibilityLabel={t("player.controls.episodes", "Episodes")}
                     accessibilityRole="button"
                   >
                     <Ionicons name="list" size={ICON_SIZE.lg} color="#fff" />
@@ -1977,7 +1985,7 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
       <BottomSheet
         visible={activeSheet === "episodes"}
         onClose={() => setActiveSheet(null)}
-        title={t("player.controls.episodes", "Épisodes")}
+        title={t("player.controls.episodes", "Episodes")}
       >
         <PlayerEpisodesPanel
           seasons={seasons}

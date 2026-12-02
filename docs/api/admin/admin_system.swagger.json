@@ -1294,6 +1294,51 @@
         }
       }
     },
+    "v1SecretNeedingReentry": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "kind: \"server_config\", \"plugin_config\", \"plugin_lan\" or \"webhook\"."
+        },
+        "ref": {
+          "type": "string",
+          "title": "the config key, plugin id or webhook id"
+        },
+        "field": {
+          "type": "string",
+          "title": "plugin config field, webhook \"secret\" or \"header:\u003cname\u003e\""
+        },
+        "label": {
+          "type": "string",
+          "title": "the plugin or webhook name, for display"
+        }
+      },
+      "description": "SecretNeedingReentry is one stored secret the server cannot decrypt."
+    },
+    "v1SecretsStatus": {
+      "type": "object",
+      "properties": {
+        "keyOk": {
+          "type": "boolean",
+          "description": "key_ok: the master key is loaded; new secrets are stored encrypted.\nWhen false, key_error says why and every write of a secret is refused."
+        },
+        "keyError": {
+          "type": "string"
+        },
+        "keyId": {
+          "type": "string",
+          "title": "the key new secrets are encrypted with"
+        },
+        "needsReentry": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1SecretNeedingReentry"
+          }
+        }
+      }
+    },
     "v1ServerConfig": {
       "type": "object",
       "properties": {
@@ -1518,6 +1563,10 @@
         },
         "buildDate": {
           "type": "string"
+        },
+        "secrets": {
+          "$ref": "#/definitions/v1SecretsStatus",
+          "description": "secrets: the state of the master key that encrypts the secrets stored in\nthe database, and the secrets it cannot decrypt."
         }
       }
     },

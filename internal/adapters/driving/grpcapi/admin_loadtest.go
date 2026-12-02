@@ -100,7 +100,7 @@ func (d *adminSystemHandler) loadTestCredential(ctx context.Context, cfg appload
 		}
 		token, err := d.loadTestToken.GenerateAccessTokenWithTTL(*claims, ttl+loadTestTokenSlack)
 		if err != nil {
-			return "", status.Error(codes.Internal, "could not mint a load test credential")
+			return "", internalError(ctx, "loadtest: mint credential", err)
 		}
 		return token, nil
 	}

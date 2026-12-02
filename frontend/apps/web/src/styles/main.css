@@ -219,7 +219,9 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .toast-enter { animation: toast-slide-in 0.3s ease-out; }
 .toast-exit { animation: toast-fade-out 0.3s ease-out forwards; }
 
-/* Player fullscreen container */
+/* Player fullscreen container: the page root that outlives an episode
+   change, or the player itself where no page root wraps it */
+[data-player-fullscreen-root]:fullscreen,
 [data-player-container]:fullscreen {
   width: 100vw !important;
   height: 100vh !important;

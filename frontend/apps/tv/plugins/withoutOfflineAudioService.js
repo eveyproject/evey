@@ -1,15 +1,15 @@
 const { withAndroidManifest } = require("expo/config-plugins");
 
-// La TV embarque @evey/offline-audio pour son decodeur ac3go (le lecteur
-// decode l'AC-3/E-AC-3 quand la sortie HDMI ne prend pas le Dolby tel quel),
-// mais PAS la conversion audio des telechargements, qui n'existe que sur le
-// telephone. Le manifeste du module declare le service de premier plan de
-// cette conversion (type dataSync) et sa permission : les garder sur la TV
-// imposerait une declaration de service de premier plan dans la Play Console
-// pour une fonction absente. Ce plugin les retire au merge.
+// The TV ships @evey/offline-audio for its ac3go decoder (the player decodes
+// AC-3/E-AC-3 when the HDMI output does not take Dolby as-is), but NOT the
+// download audio conversion, which only exists on the phone. The module's
+// manifest declares the foreground service of that conversion (type
+// dataSync) and its permission: keeping them on the TV would require a
+// foreground service declaration in the Play Console for a feature that is
+// absent. This plugin removes them at merge time.
 //
-// FOREGROUND_SERVICE et WAKE_LOCK restent : la lecture (service media
-// d'expo-video) en a besoin, les retirer casserait autre chose.
+// FOREGROUND_SERVICE and WAKE_LOCK stay: playback (expo-video's media
+// service) needs them, removing them would break something else.
 const SERVICE = "com.evey.offlineaudio.OfflineAudioService";
 const DATA_SYNC = "android.permission.FOREGROUND_SERVICE_DATA_SYNC";
 
@@ -26,7 +26,7 @@ function withoutOfflineAudioService(config) {
   return withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults.manifest;
     manifest.$ = manifest.$ ?? {};
-    // Meme garde que withNoAdId : sans ce namespace, tools:node est ignore.
+    // Same guard as withNoAdId: without this namespace, tools:node is ignored.
     manifest.$["xmlns:tools"] = manifest.$["xmlns:tools"] ?? "http://schemas.android.com/tools";
 
     manifest["uses-permission"] = manifest["uses-permission"] ?? [];

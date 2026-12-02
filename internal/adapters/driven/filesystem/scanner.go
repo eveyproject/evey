@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/eveyproject/evey/internal/domain/library"
@@ -61,6 +62,63 @@ func (s *Scanner) ParseTitle(path string) string {
 func (s *Scanner) ParseYear(path string) *int {
 	return parseScanned(path).Year
 }
+
+// PlaceEpisode is how Scan files path in a television library: the show
+// title that groups it, its season and episode, and the show's own folder
+// (above a "Season N" folder when the file sits in one). Pure, no I/O.
+func (s *Scanner) PlaceEpisode(path string) library.EpisodePlacement {
+	parsed := ParsePath(path)
+	folder := filepath.Dir(path)
+	if _, ok := seasonFolderNumber(filepath.Base(folder)); ok {
+		folder = filepath.Dir(folder)
+	}
+	return library.EpisodePlacement{Show: parsed.Title, ShowFolder: folder, Season: parsed.Season, Episode: parsed.Episode}
+}
+
+// RetitleEpisode gives name the show title a scan must read from it: what
+// precedes its season and episode marker is replaced by show, written with
+// the separator the name already uses, and what stood between the title and
+// the marker stays. A "(year)" written just before the
+// marker is kept in the first name returned and dropped in the second, for
+// the caller to keep the first one that parses as it needs. Nothing when no
+// title precedes a marker: that file is filed by its folders, and renaming
+// it changes nothing.
+func (s *Scanner) RetitleEpisode(name, show string) []string {
+	words := strings.Fields(show)
+	loc := reEpisodeMarkerInName.FindStringSubmatchIndex(name)
+	if loc == nil || len(words) == 0 {
+		return nil
+	}
+	marker := loc[2]
+	if strings.TrimLeft(name[:marker], " ._-") == "" {
+		return nil
+	}
+	head, rest := name[:marker], name[marker:]
+	sep := " "
+	switch name[marker-1] {
+	case '.', '_', ' ':
+		sep = name[marker-1 : marker]
+	}
+	// What separates the title from the marker is kept as written: " - "
+	// stays " - ".
+	gap := head[len(strings.TrimRight(head, " ._-")):]
+	if gap == "" {
+		gap = sep
+	}
+	title := strings.Join(words, sep)
+	plain := title + gap + rest
+	if year := reYearBeforeMarker.FindStringSubmatch(head); year != nil {
+		return []string{title + sep + year[1] + gap + rest, plain}
+	}
+	return []string{plain}
+}
+
+// reYearBeforeMarker is a "(year)" that closes what precedes the marker.
+var reYearBeforeMarker = regexp.MustCompile(`(\((?:19|20)\d{2}\))[ ._-]*$`)
+
+// reEpisodeMarkerInName finds, in a whole file name, the marker the token
+// parser reads a season and episode from ("S02E08", "S02 E08", "2x08").
+var reEpisodeMarkerInName = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(s\d{1,2}[ ._-]*e\d{1,3}|\d{1,2}x\d{1,3})(?:[^a-z0-9]|$)`)
 
 // parseScanned is the one parse Scan, ParseTitle and ParseYear share, so a
 // title healed later matches the title the scan wrote. The year falls back

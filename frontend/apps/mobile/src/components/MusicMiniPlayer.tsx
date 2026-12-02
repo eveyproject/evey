@@ -25,7 +25,7 @@ import { coverArtUri } from "../lib/coverArtUri";
 import { useBarGesture } from "../hooks/useBarGesture";
 
 // One nowplaying "session" per mini-player mount (not one per track), so the
-// admin "En cours de lecture" panel shows a single updating tile instead of a
+// admin "Now Playing" panel shows a single updating tile instead of a
 // new row every time the track changes - mirrors the web GlobalAudioPlayer.
 const nowPlayingSessionId = `music-mobile-${
   typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -194,7 +194,7 @@ function MusicMiniPlayerImpl() {
     clear();
   }, [clear, player]);
 
-  // Report this playback to the admin "En cours de lecture" panel every ~10s,
+  // Report this playback to the admin "Now Playing" panel every ~10s,
   // mirroring the web GlobalAudioPlayer, and again on every play/pause. Remote
   // commands (play/pause/stop) arrive on a long poll the moment the admin
   // sends them; the heartbeat still carries one back as a fallback.

@@ -24,6 +24,7 @@ const SCOPE_OPTIONS = [
   "users:write",
   "playback:read",
   "playback:write",
+  "qoe:read",
 ] as const;
 
 export default function AdminAPIKeysScreen() {
@@ -262,6 +263,11 @@ export default function AdminAPIKeysScreen() {
               );
             })}
           </ScrollView>
+          {selectedScopes.has("qoe:read") && (
+            <Text accessibilityRole="alert" style={{ color: theme.colors.warning, fontSize: 12, marginTop: 8 }}>
+              {t("auth.apiKeys.qoeReadWarning")}
+            </Text>
+          )}
           <Pressable
             onPress={handleCreate}
             disabled={createKey.isPending || !keyName.trim()}

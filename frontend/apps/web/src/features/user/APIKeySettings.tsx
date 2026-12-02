@@ -26,6 +26,7 @@ const SCOPE_OPTIONS = [
   "users:write",
   "playback:read",
   "playback:write",
+  "qoe:read",
 ] as const;
 
 function maskKey(key: string): string {
@@ -221,6 +222,11 @@ export function APIKeySettings() {
                 </label>
               ))}
             </div>
+            {selectedScopes.has("qoe:read") && (
+              <div role="alert" className="mt-2 rounded-[var(--radius-md)] px-3 py-2 text-xs bg-[var(--badge-warning-bg)] border border-[var(--toast-warning-border)] text-[var(--badge-warning-text)]">
+                {t("auth.apiKeys.qoeReadWarning")}
+              </div>
+            )}
           </div>
           <div className="flex justify-end gap-2 mt-2">
             <Button variant="secondary" onClick={() => { setCreateOpen(false); setNewName(""); setNameError(""); setSelectedScopes(new Set()); }}>

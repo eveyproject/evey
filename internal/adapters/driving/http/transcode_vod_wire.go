@@ -136,6 +136,7 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 		// Per-stream hash bookkeeping: pure in-memory, no dependency, so it is
 		// always on. reclaimHash is attached below, once both producers exist.
 		streamHashes:         apptranscoding.NewStreamHashRegistry(0, 0),
+		ownLeftoverMinIdle:   ownLeftoverMinIdle,
 		mediaLookup:          mediaLookup,
 		classLookup:          classLookup,
 		prefsLookup:          prefsLookup,
@@ -159,6 +160,7 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 		cache:           cache,
 		orchestrator:    orch,
 		qoeSink:         s.QoESink,
+		qoeDecision:     s.QoEDecisionRecord,
 		complexityRepo:  s.ComplexityRepo,
 		capability: func() domaintranscoding.HostCapabilitySnapshot {
 			if s.CalibrationSvc == nil {

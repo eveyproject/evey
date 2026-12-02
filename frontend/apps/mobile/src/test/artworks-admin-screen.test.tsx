@@ -120,7 +120,7 @@ describe("ArtworksAdminScreen", () => {
     expect(screen.getByText("Cache status")).toBeTruthy();
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Download missing" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Download missing artworks" })).toBeTruthy();
     });
   });
 
@@ -149,11 +149,11 @@ describe("ArtworksAdminScreen", () => {
     render(<ArtworksAdminScreen />, { wrapper: makeWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Download missing" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Download missing artworks" })).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Download missing" }));
+      fireEvent.click(screen.getByRole("button", { name: "Download missing artworks" }));
     });
 
     await waitFor(() => {
@@ -188,11 +188,11 @@ describe("ArtworksAdminScreen", () => {
     render(<ArtworksAdminScreen />, { wrapper: makeWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Download missing" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Download missing artworks" })).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Download missing" }));
+      fireEvent.click(screen.getByRole("button", { name: "Download missing artworks" }));
     });
 
     await waitFor(() => expect(toastSuccessMock).toHaveBeenCalledTimes(1), { timeout: 5000 });

@@ -3,13 +3,16 @@ package grpcapi
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
 	appuser "github.com/eveyproject/evey/internal/app/user"
+	"github.com/eveyproject/evey/internal/domain/activity"
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/mediarequest"
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -24,6 +27,7 @@ import (
 type mediaRequestHandler struct {
 	eveyv1.UnimplementedMediaRequestServiceServer
 	svc        *appmediarequest.Service
+	fulfiller  *appmediarequest.Fulfiller // nil: no progress shown
 	libQuery   *applibrary.QueryService
 	userAccess *appuser.AccessService
 	userQuery  *appuser.QueryService
@@ -183,8 +187,9 @@ func (h *mediaRequestHandler) ListMyRequests(ctx context.Context, req *eveyv1.Li
 		return nil, internalError(ctx, "list my requests", err)
 	}
 	resp := &eveyv1.ListMyRequestsResponse{}
+	hand := fulfillmentsOf(ctx, h.fulfiller, reqs)
 	for _, r := range reqs {
-		resp.Items = append(resp.Items, toMediaRequestProto(r, ""))
+		resp.Items = append(resp.Items, withProgress(toMediaRequestProto(r, ""), r, hand[r.ID]))
 	}
 	return resp, nil
 }
@@ -207,9 +212,94 @@ func (h *mediaRequestHandler) GetRequestPolicy(ctx context.Context, _ *eveyv1.Ge
 // enforced by the RBAC interceptor (MethodRoles) ahead of these handlers.
 type adminMediaRequestHandler struct {
 	eveyv1.UnimplementedAdminMediaRequestServiceServer
-	svc        *appmediarequest.Service
-	userQuery  *appuser.QueryService
-	translator *eveyi18n.Translator
+	svc         *appmediarequest.Service
+	fulfiller   *appmediarequest.Fulfiller // nil: hand-over fields empty, its RPCs Unavailable
+	userQuery   *appuser.QueryService
+	activitySvc *appactivity.CommandService
+	translator  *eveyi18n.Translator
+}
+
+// missingItems reads the items of a preview or a creation. Series are named
+// in the refusal: a client that sends one must learn it is not built yet,
+// not that its request was malformed.
+func (h *adminMediaRequestHandler) missingItems(ctx context.Context, in []*eveyv1.MissingRequestItem) ([]appmediarequest.MissingItem, error) {
+	if len(in) == 0 || len(in) > appmediarequest.MaxMissingItems {
+		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.missing_items_invalid")
+	}
+	out := make([]appmediarequest.MissingItem, 0, len(in))
+	for _, it := range in {
+		out = append(out, appmediarequest.MissingItem{MediaType: mediarequest.MediaType(it.GetMediaType()), TmdbID: int(it.GetTmdbId())})
+	}
+	return out, nil
+}
+
+func (h *adminMediaRequestHandler) mapMissingError(ctx context.Context, op string, err error) error {
+	switch {
+	case errors.Is(err, appmediarequest.ErrMissingUnsupportedType):
+		return h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.missing_movies_only")
+	case errors.Is(err, appmediarequest.ErrMissingInvalidItems):
+		return h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.missing_items_invalid")
+	}
+	return internalError(ctx, op, err)
+}
+
+func (h *adminMediaRequestHandler) PreviewMissingRequests(ctx context.Context, req *eveyv1.PreviewMissingRequestsRequest) (*eveyv1.PreviewMissingRequestsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.PreviewMissingRequests")
+	defer span.End()
+	claims, err := requireClaims(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := h.missingItems(ctx, req.GetItems())
+	if err != nil {
+		return nil, err
+	}
+	previews, matching, err := h.svc.PreviewMissing(ctx, claims.UserID, items)
+	if err != nil {
+		return nil, h.mapMissingError(ctx, "preview missing requests", err)
+	}
+	resp := &eveyv1.PreviewMissingRequestsResponse{MatchingAutomations: int32(matching)}
+	for _, p := range previews {
+		resp.Items = append(resp.Items, &eveyv1.MissingRequestPreview{
+			MediaType: string(p.MediaType), TmdbId: int32(p.TmdbID), Title: p.Title, Year: int32(p.Year),
+			PosterUrl: p.PosterURL, State: string(p.State),
+		})
+	}
+	return resp, nil
+}
+
+func (h *adminMediaRequestHandler) CreateApprovedRequests(ctx context.Context, req *eveyv1.CreateApprovedRequestsRequest) (*eveyv1.CreateApprovedRequestsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.CreateApprovedRequests")
+	defer span.End()
+	claims, err := requireClaims(ctx)
+	if err != nil {
+		return nil, err
+	}
+	items, err := h.missingItems(ctx, req.GetItems())
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.svc.CreateApproved(ctx, shared.ProfileID(claims.ProfileID), claims.UserID, items)
+	if err != nil {
+		return nil, h.mapMissingError(ctx, "create approved requests", err)
+	}
+	resp := &eveyv1.CreateApprovedRequestsResponse{}
+	ids := make([]string, 0, len(out.Requested))
+	for _, r := range out.Requested {
+		ids = append(ids, r.RequestID)
+		resp.Requested = append(resp.Requested, &eveyv1.ApprovedRequestCreated{MediaType: string(r.MediaType), TmdbId: int32(r.TmdbID), RequestId: r.RequestID})
+	}
+	for _, sk := range out.Skipped {
+		resp.Skipped = append(resp.Skipped, &eveyv1.ApprovedRequestSkipped{MediaType: string(sk.MediaType), TmdbId: int32(sk.TmdbID), Reason: string(sk.Reason)})
+	}
+	for _, f := range out.Failed {
+		resp.Failed = append(resp.Failed, &eveyv1.ApprovedRequestFailed{MediaType: string(f.MediaType), TmdbId: int32(f.TmdbID), Message: f.Message})
+	}
+	if len(ids) > 0 {
+		recordAudit(context.WithoutCancel(ctx), h.activitySvc, claims.UserID, "create_approved_media_requests", "media_request", nil,
+			map[string]any{"request_ids": ids, "requested": len(out.Requested), "skipped": len(out.Skipped), "failed": len(out.Failed)})
+	}
+	return resp, nil
 }
 
 func (h *adminMediaRequestHandler) ListRequests(ctx context.Context, req *eveyv1.AdminListRequestsRequest) (*eveyv1.AdminListRequestsResponse, error) {
@@ -229,8 +319,10 @@ func (h *adminMediaRequestHandler) ListRequests(ctx context.Context, req *eveyv1
 	}
 	names := h.requesterNames(ctx, reqs)
 	resp := &eveyv1.AdminListRequestsResponse{}
+	hand := fulfillmentsOf(ctx, h.fulfiller, reqs)
+	pluginNames := map[string]string{}
 	for _, r := range reqs {
-		resp.Items = append(resp.Items, toMediaRequestProto(r, names[r.UserID]))
+		resp.Items = append(resp.Items, h.withHandOver(ctx, withAutomationOutcome(toMediaRequestProto(r, names[r.UserID]), r), r, hand[r.ID], pluginNames))
 	}
 	return resp, nil
 }
@@ -268,7 +360,162 @@ func (h *adminMediaRequestHandler) AnswerRequest(ctx context.Context, req *eveyv
 	if err != nil {
 		return nil, mapMediaRequestError(ctx, h.translator, "answer request", err)
 	}
-	return toMediaRequestProto(answered, ""), nil
+	return h.adminView(ctx, answered), nil
+}
+
+// adminView is one request as the moderation view shows it.
+func (h *adminMediaRequestHandler) adminView(ctx context.Context, r *mediarequest.Request) *eveyv1.MediaRequestProto {
+	hand := fulfillmentsOf(ctx, h.fulfiller, []*mediarequest.Request{r})
+	return h.withHandOver(ctx, withAutomationOutcome(toMediaRequestProto(r, ""), r), r, hand[r.ID], map[string]string{})
+}
+
+// withHandOver adds, for the admin view, the hand-over to the plugin and
+// what the plugin reported. names caches plugin names across a listing.
+func (h *adminMediaRequestHandler) withHandOver(ctx context.Context, p *eveyv1.MediaRequestProto, r *mediarequest.Request, f *mediarequest.Fulfillment, names map[string]string) *eveyv1.MediaRequestProto {
+	if f == nil {
+		return p
+	}
+	name, ok := names[f.PluginID]
+	if !ok {
+		name = h.fulfiller.PluginName(ctx, f.PluginID)
+		names[f.PluginID] = name
+	}
+	p.FulfillmentState = string(f.State)
+	p.FulfillmentPluginName = name
+	p.FulfillmentExternalRef = f.ExternalRef
+	p.FulfillmentMessage = f.AnswerMessage
+	p.FulfillmentError = f.Error
+	p.FulfillmentSentAt = toTimestamppbPtr(f.SentAt)
+	return withProgress(p, r, f)
+}
+
+// fulfillmentsOf reads the hand-overs of a page of requests; nil when the
+// fulfiller is not wired.
+func fulfillmentsOf(ctx context.Context, f *appmediarequest.Fulfiller, reqs []*mediarequest.Request) map[string]*mediarequest.Fulfillment {
+	if f == nil || len(reqs) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(reqs))
+	for _, r := range reqs {
+		ids = append(ids, r.ID)
+	}
+	return f.Fulfillments(ctx, ids)
+}
+
+// withProgress adds what the plugin reported, while the request is approved:
+// once the title arrived, or the answer changed, the report no longer
+// describes it.
+func withProgress(p *eveyv1.MediaRequestProto, r *mediarequest.Request, f *mediarequest.Fulfillment) *eveyv1.MediaRequestProto {
+	if f == nil || r.Status != mediarequest.StatusApproved || f.ProgressStatus == "" {
+		return p
+	}
+	p.ProgressStatus = string(f.ProgressStatus)
+	p.Progress = int32(f.Progress)
+	p.ProgressMessage = f.ProgressMessage
+	p.ProgressAt = toTimestamppbPtr(f.ProgressAt)
+	return p
+}
+
+func (h *adminMediaRequestHandler) fulfillerSettings(ctx context.Context) (*eveyv1.FulfillerSettings, error) {
+	st, err := h.fulfiller.Settings(ctx)
+	if err != nil {
+		return nil, internalError(ctx, "get fulfiller settings", err)
+	}
+	out := &eveyv1.FulfillerSettings{PluginId: st.PluginID, Demo: st.Demo}
+	for _, c := range st.Candidates {
+		out.Candidates = append(out.Candidates, &eveyv1.FulfillerCandidate{Id: c.ID, Name: c.Name, Enabled: c.Enabled, Running: c.Running})
+	}
+	return out, nil
+}
+
+func (h *adminMediaRequestHandler) GetFulfillerSettings(ctx context.Context, _ *eveyv1.GetFulfillerSettingsRequest) (*eveyv1.FulfillerSettings, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.GetFulfillerSettings")
+	defer span.End()
+	if h.fulfiller == nil {
+		return nil, h.translator.TranslatedError(ctx, codes.Unavailable, "errors.request.fulfiller_unavailable")
+	}
+	return h.fulfillerSettings(ctx)
+}
+
+func (h *adminMediaRequestHandler) SetFulfiller(ctx context.Context, req *eveyv1.SetFulfillerRequest) (*eveyv1.FulfillerSettings, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.SetFulfiller")
+	defer span.End()
+	if h.fulfiller == nil {
+		return nil, h.translator.TranslatedError(ctx, codes.Unavailable, "errors.request.fulfiller_unavailable")
+	}
+	if err := h.fulfiller.SetPlugin(ctx, req.GetPluginId()); err != nil {
+		return nil, h.mapFulfillError(ctx, "set fulfiller", err)
+	}
+	h.auditFulfiller(ctx, "set_request_fulfiller", "server_config", "", map[string]any{"plugin_id": req.GetPluginId()})
+	return h.fulfillerSettings(ctx)
+}
+
+func (h *adminMediaRequestHandler) ResendFulfillment(ctx context.Context, req *eveyv1.ResendFulfillmentRequest) (*eveyv1.MediaRequestProto, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.ResendFulfillment")
+	defer span.End()
+	if h.fulfiller == nil {
+		return nil, h.translator.TranslatedError(ctx, codes.Unavailable, "errors.request.fulfiller_unavailable")
+	}
+	if err := h.fulfiller.Resend(ctx, req.GetId()); err != nil {
+		return nil, h.mapFulfillError(ctx, "resend fulfillment", err)
+	}
+	h.auditFulfiller(ctx, "resend_request_fulfillment", "media_request", req.GetId(), nil)
+	return h.reread(ctx, req.GetId())
+}
+
+func (h *adminMediaRequestHandler) ConfirmFulfillment(ctx context.Context, req *eveyv1.ConfirmFulfillmentRequest) (*eveyv1.MediaRequestProto, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.mediarequest.admin.ConfirmFulfillment")
+	defer span.End()
+	if h.fulfiller == nil {
+		return nil, h.translator.TranslatedError(ctx, codes.Unavailable, "errors.request.fulfiller_unavailable")
+	}
+	if err := h.fulfiller.Confirm(ctx, req.GetId()); err != nil {
+		return nil, h.mapFulfillError(ctx, "confirm fulfillment", err)
+	}
+	h.auditFulfiller(ctx, "confirm_request_fulfillment", "media_request", req.GetId(), nil)
+	return h.reread(ctx, req.GetId())
+}
+
+func (h *adminMediaRequestHandler) reread(ctx context.Context, id string) (*eveyv1.MediaRequestProto, error) {
+	r, err := h.svc.Get(ctx, id)
+	if err != nil {
+		return nil, mapMediaRequestError(ctx, h.translator, "get request", err)
+	}
+	return h.adminView(ctx, r), nil
+}
+
+// auditFulfiller records an administrator's decision on the hand-over.
+func (h *adminMediaRequestHandler) auditFulfiller(ctx context.Context, action, resourceType, resourceID string, details map[string]any) {
+	if h.activitySvc == nil {
+		return
+	}
+	e := &activity.AuditLogEntry{Action: action, ResourceType: resourceType, Details: details}
+	if resourceID != "" {
+		e.ResourceID = &resourceID
+	}
+	if claims, err := requireClaims(ctx); err == nil {
+		e.UserID = shared.UserID(claims.UserID)
+		e.ProfileID = shared.ProfileID(claims.ProfileID)
+	}
+	if err := h.activitySvc.CreateAuditEntry(ctx, e); err != nil {
+		slog.WarnContext(ctx, "audit log failed", slog.String("action", action), slog.Any("err", err))
+	}
+}
+
+func (h *adminMediaRequestHandler) mapFulfillError(ctx context.Context, op string, err error) error {
+	switch {
+	case errors.Is(err, appmediarequest.ErrFulfillerDemo):
+		return h.translator.TranslatedError(ctx, codes.PermissionDenied, "errors.request.fulfiller_demo")
+	case errors.Is(err, appmediarequest.ErrNotFulfiller):
+		return h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.request.not_fulfiller")
+	case errors.Is(err, appmediarequest.ErrNoFulfiller):
+		return h.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.request.no_fulfiller")
+	case errors.Is(err, appmediarequest.ErrRequestNotApproved):
+		return h.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.request.not_approved")
+	case errors.Is(err, mediarequest.ErrNotResendable), errors.Is(err, mediarequest.ErrNotUncertain), errors.Is(err, mediarequest.ErrFulfillmentNotFound):
+		return h.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.request.fulfillment_state")
+	}
+	return mapMediaRequestError(ctx, h.translator, op, err)
 }
 
 func (h *adminMediaRequestHandler) GetAccessSettings(ctx context.Context, _ *eveyv1.GetAccessSettingsRequest) (*eveyv1.GetAccessSettingsResponse, error) {
@@ -353,6 +600,18 @@ func toMediaRequestProto(r *mediarequest.Request, requesterName string) *eveyv1.
 	if r.Rating != nil {
 		p.Rating = *r.Rating
 	}
+	p.AvailableAt = toTimestamppbPtr(r.AvailableAt)
+	return p
+}
+
+// withAutomationOutcome adds, for the admin view only, the automation the
+// request was last sent to and its answer.
+func withAutomationOutcome(p *eveyv1.MediaRequestProto, r *mediarequest.Request) *eveyv1.MediaRequestProto {
+	p.AutomationId = r.AutomationID
+	p.AutomationName = r.AutomationName
+	p.AutomationStatusCode = int32(r.AutomationStatusCode)
+	p.AutomationError = r.AutomationError
+	p.AutomationSentAt = toTimestamppbPtr(r.AutomationSentAt)
 	return p
 }
 

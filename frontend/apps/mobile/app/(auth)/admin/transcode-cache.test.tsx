@@ -76,7 +76,7 @@ describe("admin transcode cache screen (mobile)", () => {
     await waitFor(() => expect(screen.getByText("b/c.ts")).toBeTruthy());
     fireEvent.click(screen.getByText("Clear All Cache"));
     expect(alerts.last.message).not.toContain("viewer");
-    fireEvent.click(screen.getByRole("button", { name: "Supprimer b/c.ts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete b/c.ts" }));
     await waitFor(() => expect(eveyFetch).toHaveBeenCalledWith({ url: "/api/v1/admin/transcode-cache/b%2Fc.ts", method: "DELETE" }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Deleted"));
   });

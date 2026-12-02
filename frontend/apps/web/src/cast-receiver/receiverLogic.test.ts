@@ -415,7 +415,7 @@ describe("createStarvationWatch", () => {
     expect(w.sample(10, "PLAYING")).toBe(true); // 4 stalled samples = ~20s
   });
 
-  it("fires through a long initial BUFFERING (the 'début difficile')", () => {
+  it("fires through a long initial BUFFERING (the 'rough start')", () => {
     const w = createStarvationWatch();
     expect(w.sample(0, "BUFFERING")).toBe(false);
     expect(w.sample(0, "BUFFERING")).toBe(false);
@@ -625,39 +625,39 @@ describe("describePlayerError - an error object must never print as [object Obje
   });
 });
 
-// Incident cast du 2026-08-23 : gel a tampon PLEIN. La veille de
-// famine est structurellement AVEUGLE a ce cas, et la mesure prod le prouve
-// beacon par beacon : pendant les 5 min 30 de degradation la position avance
-// a exactement 1,000x (19:29:08 pos=62,64 -> 19:33:38 pos=332,65, soit 30,00 s
-// par battement de 30 s) et le tampon reste plein (buf=31/21 constant). Aucun
-// signal existant ne bouge - "floor" n'apparait ZERO fois dans les logs de la
-// soiree. Seule la qualite de RENDU nomme un decodeur qui decroche : des
-// frames perdues qui montent pendant que l'horloge audio tient la cadence.
-describe("createDecoderDistressWatch - le decodeur decroche, tampon plein", () => {
-  it("declenche apres une souffrance soutenue, position parfaite et tampon plein", () => {
+// Cast incident: freeze with a FULL buffer. The starvation watch is
+// structurally BLIND to this case, and the production measurement proves it
+// beacon by beacon: during the 5 min 30 of degradation the position advances
+// at exactly 1.000x (pos=62.64 -> pos=332.65 over 4 min 30, i.e. 30.00 s per
+// 30 s beat) and the buffer stays full (buf=31/21 constant). No existing
+// signal moves - "floor" appears ZERO times in the evening's logs. Only the
+// RENDER quality names a decoder that is falling behind: dropped frames
+// climbing while the audio clock keeps the cadence.
+describe("createDecoderDistressWatch - the decoder falls behind, buffer full", () => {
+  it("fires after sustained distress, perfect position and full buffer", () => {
     const w = createDecoderDistressWatch();
-    // 5s de video ~ 120 frames a 23,976 fps ; 10 % de perte = le decodeur lache.
+    // 5s of video ~ 120 frames at 23.976 fps; 10% loss = the decoder gives out.
     expect(w.sample("PLAYING", 18, 120)).toBe(false);
     expect(w.sample("PLAYING", 24, 120)).toBe(false);
-    expect(w.sample("PLAYING", 31, 120)).toBe(true); // ~15 s de souffrance
+    expect(w.sample("PLAYING", 31, 120)).toBe(true); // ~15 s of distress
   });
 
-  it("ne declenche JAMAIS sur une lecture saine - le cas nominal 6 Mbps", () => {
+  it("NEVER fires on a healthy playback - the nominal 6 Mbps case", () => {
     const w = createDecoderDistressWatch();
     for (let i = 0; i < 200; i++) expect(w.sample("PLAYING", 0, 120)).toBe(false);
-    expect(w.sample("PLAYING", 1, 120)).toBe(false); // une frame perdue isolee n'est rien
+    expect(w.sample("PLAYING", 1, 120)).toBe(false); // a single isolated dropped frame is nothing
   });
 
-  it("une reprise fait redescendre le score : un pic passager ne declenche pas", () => {
+  it("a recovery lowers the score: a passing spike does not fire", () => {
     const w = createDecoderDistressWatch();
     expect(w.sample("PLAYING", 30, 120)).toBe(false);
     expect(w.sample("PLAYING", 30, 120)).toBe(false);
-    expect(w.sample("PLAYING", 0, 120)).toBe(false); // decodeur repris
+    expect(w.sample("PLAYING", 0, 120)).toBe(false); // decoder recovered
     expect(w.sample("PLAYING", 0, 120)).toBe(false);
-    expect(w.sample("PLAYING", 30, 120)).toBe(false); // reparti de bas
+    expect(w.sample("PLAYING", 30, 120)).toBe(false); // restarted from low
   });
 
-  it("un runtime aveugle (-1) ne score ni ne decroit : pas de mesure, pas de verdict", () => {
+  it("a blind runtime (-1) neither scores nor decays: no measurement, no verdict", () => {
     const w = createDecoderDistressWatch();
     for (let i = 0; i < 10; i++) expect(w.sample("PLAYING", -1, -1)).toBe(false);
     expect(w.sample("PLAYING", 30, 120)).toBe(false);
@@ -665,22 +665,22 @@ describe("createDecoderDistressWatch - le decodeur decroche, tampon plein", () =
     expect(w.sample("PLAYING", 30, 120)).toBe(true);
   });
 
-  it("un echantillon trop maigre ne decide rien (1 frame perdue sur 3)", () => {
+  it("a sample that is too thin decides nothing (1 dropped frame out of 3)", () => {
     const w = createDecoderDistressWatch();
     for (let i = 0; i < 10; i++) expect(w.sample("PLAYING", 1, 3)).toBe(false);
   });
 
-  it("PAUSED / IDLE / BUFFERING ne sont pas son affaire", () => {
+  it("PAUSED / IDLE / BUFFERING are not its business", () => {
     const w = createDecoderDistressWatch();
     expect(w.sample("PAUSED", 60, 120)).toBe(false);
     expect(w.sample("IDLE", 60, 120)).toBe(false);
-    expect(w.sample("BUFFERING", 60, 120)).toBe(false); // la famine, pas le decodeur
+    expect(w.sample("BUFFERING", 60, 120)).toBe(false); // starvation, not the decoder
     expect(w.sample("PLAYING", 60, 120)).toBe(false);
     expect(w.sample("PLAYING", 60, 120)).toBe(false);
     expect(w.sample("PLAYING", 60, 120)).toBe(true);
   });
 
-  it("se verrouille apres avoir tire : le repli est un cliquet, pas une boucle", () => {
+  it("locks after firing: the fallback is a ratchet, not a loop", () => {
     const w = createDecoderDistressWatch();
     w.sample("PLAYING", 30, 120);
     w.sample("PLAYING", 30, 120);

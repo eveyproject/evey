@@ -16,8 +16,10 @@ import (
 	"testing"
 )
 
-// handWrittenInternalRe is the status the helper builds, written in place.
-var handWrittenInternalRe = regexp.MustCompile(`status\.Errorf?\(\s*codes\.Internal,\s*"internal error"\s*\)`)
+// handWrittenInternalRe is an Internal status built in place, whatever its
+// message: "failed to list" skips the client-cancel test exactly as the
+// helper's own "internal error" would.
+var handWrittenInternalRe = regexp.MustCompile(`status\.Errorf?\(\s*codes\.Internal,`)
 
 // grpcInternalErrorOwners may build that status themselves: the helper, and
 // the interceptors (panic recovery, error sanitizer), which run after any

@@ -1,5 +1,5 @@
 ---
-source_sha: 2f1406a949bfb11d75aba2f70e749541bc2360e2f26a52d02212ed714008cc6d
+source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
 reviewed: true
 ---
 # उपयोगकर्ता, प्रोफ़ाइल और अभिभावक नियंत्रण { #users-profiles-and-parental-control }
@@ -186,6 +186,32 @@ reviewed: true
 उपयोगकर्ताओं के लिए डिफ़ॉल्ट रूप से अनुरोधों की अनुमति दें**, फिर अपवादों के
 लिए **प्रति-उपयोगकर्ता ओवरराइड**।
 
+**स्वीकृत अनुरोध किसी टूल को सौंपें।** **प्लगइन** टैब उस प्लगइन को चुनता
+है जो स्वीकृत अनुरोध लेता है, **स्वीकृत अनुरोध संभालने वाला प्लगइन** में
+(डिफ़ॉल्ट रूप से **कोई नहीं**)। वह सिर्फ़ वे इंस्टॉल किए गए प्लगइन दिखाता है
+जो ऐसा कर सकते हैं, यानी `request.fulfiller` क्षमता वाले, जैसे Radarr या
+Sonarr के लिए कोई प्लगइन
+([प्लगइन को क्या मिलता है और वह क्या कॉल कर सकता है](../plugins.md#hand-approved-requests-to-a-plugin))।
+तब से आपका स्वीकृत हर फ़िल्म या सीरीज़ अनुरोध उसे सौंपा जाता है; लंबित,
+अस्वीकृत या टाला गया कभी नहीं। आपके चुनने से पहले स्वीकृत अनुरोध अपने आप
+नहीं भेजा जाता: उस अनुरोध पर **प्लगइन को भेजें** उसे सौंप देता है।
+
+हर सौंपा गया अनुरोध कतार में प्लगइन का जवाब (**स्वीकार किया गया**, टूल में
+उसके संदर्भ के साथ, या **अस्वीकृत**, कारण के साथ) और तब से उसकी रिपोर्ट
+दिखाता है। जब प्लगइन ने जवाब नहीं दिया, या इंतज़ार के दौरान सर्वर रुक गया,
+तो अनुरोध **अनिश्चित** दिखता है: हो सकता है वह टूल तक पहुँच गया हो, और Evey
+उसे अपने आप दोबारा नहीं भेजता, क्योंकि इससे शीर्षक दो बार जुड़ सकता है। आप
+तय करते हैं: **दोबारा भेजें**, या जब टूल में शीर्षक दिखे तो **प्राप्त के रूप
+में चिह्नित करें**। **अस्वीकृत**, **नहीं भेजा गया**, और वह अनुरोध जिसे प्लगइन अपने टूल में
+**विफल** बताता है, इन पर भी **दोबारा भेजें** मिलता है: प्लगइन उसे नए सौंपने
+के रूप में पाता है, और पिछले वाले पर उसकी आगे की रिपोर्ट अस्वीकार की जाती है।
+
+अनुरोध करने वाला व्यक्ति अपने अनुरोध पर प्रगति देखता है: **कतार में**,
+**खोज जारी**, प्रतिशत के साथ **डाउनलोड हो रहा है**, **आयात हुआ, अगले स्कैन
+पर उपलब्ध** या **विफल**, प्लगइन के संदेश के साथ, सादे टेक्स्ट के रूप में।
+अनुरोध तभी **उपलब्ध** होता है जब लाइब्रेरी स्कैन शीर्षक ढूँढ ले, प्लगइन ने
+जो भी बताया हो। डेमो इंस्टेंस पर **प्लगइन** टैब लॉक रहता है।
+
 ## होम पेज { #the-home-page }
 
 होम पेज कई लाइनों से बना है, एक के नीचे एक। जिस लाइन में दिखाने को कुछ नहीं
@@ -246,6 +272,7 @@ server-side limit, fail closed, admins exempt: internal/adapters/driving/http/pa
 downloads: internal/adapters/driving/http/compat_download_handler.go (checkParental) ; frontend/apps/mobile/src/lib/offlineAccess.ts
 library access: internal/app/user/access_service.go (GrantMany, RevokeAllLibraryAccess) ; UserRow hides the Libraries button for admins
 requests: i18n admin.mediaRequests.* (approve, reject, later, tabAccess, accessDefaultLabel, accessOverridesTitle) ; requests.*
+requests handed to a plugin: internal/app/mediarequest/fulfiller.go - onAnswered, send, outcome, Resend, Confirm ; fulfiller_test.go ; frontend/apps/web/src/features/requests/RequestFulfillment.tsx ; i18n admin.mediaRequests.tabPlugin, fulfiller.*, handOver.*, requests.progress.*
 share links: internal/adapters/driving/grpcapi/interceptors/rbac.go (ShareService RoleAdmin) ; grpcapi/share_handler.go (48 h default) ; internal/app/media/share_service.go (max 72 h, maxViews) ; http/share_download_handler.go (no auth) ; cmd/evey/gateway.go - networkGateExempt (share not exempt) ; frontend/apps/web/src/features/library/ShareLinkButton.tsx, mobile media/[id].tsx (isAdmin) ; proto/evey/v1/share.proto
 PIN lockout: internal/app/user/pin_attempts.go - Attempt (lock check, compare and count as one step), pinTiers, Reset ; internal/adapters/driving/http/auth_handler.go - resetLockout ; profile_schedule.go Unlock counts on the adult profiles tried
 opening hours: internal/domain/user/schedule.go - AccessSchedule, DefaultKidsSchedule, Window, AccessAt, OverrideUntil ; internal/app/user/profile_schedule.go - Unlock (adult PIN only) ; internal/adapters/driving/http/profile_closed.go (httpAuthMiddleware, httpStreamAuthMiddleware) ; grpcapi/interceptors/profile_hours.go ; grpcapi/playback_closing_soon.go (closingWarnLead 10 min) ; internal/app/config/timezone.go - KeyServerTimezone ; postgres profile_repo.go - scheduleFromJSON (unreadable = closed) ; i18n auth.profile.schedule.*, auth.profile.locked.*, admin.serverConfig.timezone

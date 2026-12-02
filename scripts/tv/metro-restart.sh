@@ -13,7 +13,7 @@ set -euo pipefail
 
 pkill -f "expo start --port $TV_METRO_PORT" 2>/dev/null || true
 until ! metro_up; do sleep 1; done
-step "redémarrage de Metro avec le marqueur de build $(tv_build_sha)"
+step "restarting Metro with the build marker $(tv_build_sha)"
 # Same record as tv-up: tv-state compares the app marker to THIS, not to HEAD.
 tv_build_sha > "$TV_METRO_SHA_FILE"
 ( cd "$TV_APP_DIR" \
@@ -21,5 +21,5 @@ tv_build_sha > "$TV_METRO_SHA_FILE"
      setsid npx expo start --port "$TV_METRO_PORT" \
      >"${TMPDIR:-/tmp}/evey-tv-metro.log" 2>&1 < /dev/null & )
 until metro_up; do sleep 1; done
-ok "Metro prêt"
-say "→ make tv-up pour recharger l'app avec ce bundle"
+ok "Metro ready"
+say "→ make tv-up to reload the app with this bundle"

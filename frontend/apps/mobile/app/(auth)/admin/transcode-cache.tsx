@@ -39,7 +39,7 @@ function TranscodingSettings() {
   const { t } = useTranslation();
   return (
     <ServerSettingsGroup
-      title={t("admin.transcodeCache.transcodingSettings", "Réglages de transcodage")}
+      title={t("admin.transcodeCache.transcodingSettings", "Transcoding Settings")}
       fields={["maxConcurrentTranscodes"]}
       saveTestID="transcode-cache-settings-save"
       testID="group-transcode-cache-settings"
@@ -123,7 +123,7 @@ export default function AdminTranscodeCacheScreen() {
         disabled={deletingFile === item.name}
         accessible
         accessibilityRole="button"
-        accessibilityLabel={t("common.delete", "Supprimer") + " " + item.name}
+        accessibilityLabel={t("common.delete", "Delete") + " " + item.name}
         style={{ padding: 8, opacity: deletingFile === item.name ? 0.4 : 1 }}
       >
         {deletingFile === item.name ? (

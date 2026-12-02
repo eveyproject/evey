@@ -414,14 +414,13 @@ func TestMusicTrackRepo_GetAlbums(t *testing.T) {
 	assert.Equal(t, music.AlbumID("/music/the-album"), albums[0].ID)
 }
 
-// Régression prod 2026-07-25 : la pochette d'album était `MIN(cover_art_url)`,
-// donc un choix LEXICOGRAPHIQUE. Or "/api/v1/music/album-art/…" < "/api/v1/music/
-// tracks/…" ('a' < 't'), si bien qu'une seule ligne portant une pochette iTunes
-// écrasait les pochettes EMBARQUÉES correctes de tout le dossier. Sur la
-// bibliothèque du user, l'album "Orchard Essentials" de Neon Harbor embarquait la
-// bonne pochette dans ses MP3 et affichait quand même celle de Mixed Signals,
-// devinée par iTunes. L'artwork embarqué dans le fichier est la source
-// autoritaire : il doit gagner.
+// Prod regression: the album cover was `MIN(cover_art_url)`, hence a
+// LEXICOGRAPHIC choice. But "/api/v1/music/album-art/..." < "/api/v1/music/
+// tracks/..." ('a' < 't'), so a single row carrying an iTunes cover
+// overwrote the correct EMBEDDED covers of the whole folder. In the user's
+// library, Neon Harbor's album "Orchard Essentials" embedded the right cover
+// in its MP3s and still showed Mixed Signals', guessed by iTunes. The artwork
+// embedded in the file is the authoritative source: it must win.
 func TestMusicTrackRepo_GetAlbums_EmbeddedArtBeatsFetchedArt(t *testing.T) {
 	db, cleanup := testhelpers.StartPostgres(t)
 	defer cleanup()
@@ -434,12 +433,12 @@ func TestMusicTrackRepo_GetAlbums_EmbeddedArtBeatsFetchedArt(t *testing.T) {
 	lib.Type = "music"
 	require.NoError(t, libRepo.Create(ctx, lib))
 
-	// Une piste porte une pochette embarquée (CoverArtURL non vide à l'upsert),
-	// l'autre non. Seul SetAlbumCoverArtURL sait écrire une URL album-art, donc
-	// on reproduit le geste exact du fetcher iTunes.
+	// One track carries an embedded cover (CoverArtURL non-empty at upsert),
+	// the other does not. Only SetAlbumCoverArtURL can write an album-art URL,
+	// so this reproduces the iTunes fetcher's exact gesture.
 	embedded := newTestTrack("mt-art-a", lib.ID, "At The Close", "Neon Harbor", "Orchard Essentials")
 	embedded.FilePath = "/music/essentials/01.mp3"
-	embedded.CoverArtURL = "/api/v1/music/tracks/placeholder/art" // non vide = le fichier a une pochette
+	embedded.CoverArtURL = "/api/v1/music/tracks/placeholder/art" // non-empty = the file has a cover
 	persistedA, err := repo.Upsert(ctx, embedded)
 	require.NoError(t, err)
 
@@ -452,19 +451,19 @@ func TestMusicTrackRepo_GetAlbums_EmbeddedArtBeatsFetchedArt(t *testing.T) {
 	require.NoError(t, repo.SetAlbumCoverArtURL(ctx, lib.ID, "/music/essentials",
 		"/api/v1/music/album-art/deadbeefdeadbeef"))
 
-	// 1. Le fetcher ne doit pas avoir écrasé la pochette embarquée.
+	// 1. The fetcher must not have overwritten the embedded cover.
 	trA, err := repo.GetByID(ctx, persistedA)
 	require.NoError(t, err)
 	require.NotNil(t, trA)
 	assert.Equal(t, "/api/v1/music/tracks/"+persistedA+"/art", trA.CoverArtURL,
-		"SetAlbumCoverArtURL ne doit jamais écraser une pochette venue du fichier")
+		"SetAlbumCoverArtURL must never overwrite a cover coming from the file")
 
-	// 2. Et l'album doit exposer la pochette embarquée, pas celle devinée.
+	// 2. And the album must expose the embedded cover, not the guessed one.
 	albums, err := repo.GetAlbums(ctx, lib.ID)
 	require.NoError(t, err)
 	require.Len(t, albums, 1)
 	assert.Equal(t, "/api/v1/music/tracks/"+persistedA+"/art", albums[0].CoverArtURL,
-		"la pochette embarquée doit gagner contre une pochette récupérée en externe")
+		"the embedded cover must win over an externally fetched one")
 }
 
 // One track without a year tag (stored as 0) must not hide the album's year:
@@ -510,8 +509,8 @@ func TestMusicTrackRepo_GetAlbums_UntaggedYearDoesNotHideTheAlbumYear(t *testing
 	assert.Equal(t, 0, albums[0].Year)
 }
 
-// Sans aucune pochette embarquée, l'artwork externe reste servi : le correctif
-// ci-dessus est une PRÉFÉRENCE, pas un rejet de l'artwork iTunes.
+// With no embedded cover at all, the external artwork is still served: the fix
+// above is a PREFERENCE, not a rejection of iTunes artwork.
 func TestMusicTrackRepo_GetAlbums_FetchedArtStillServedWithoutEmbedded(t *testing.T) {
 	db, cleanup := testhelpers.StartPostgres(t)
 	defer cleanup()
@@ -526,7 +525,7 @@ func TestMusicTrackRepo_GetAlbums_FetchedArtStillServedWithoutEmbedded(t *testin
 
 	tr := newTestTrack("mt-art-c", lib.ID, "Some Song", "Skyrider", "Song Of The Valley")
 	tr.FilePath = "/music/crime/01.flac"
-	tr.CoverArtURL = "" // aucune pochette dans le fichier
+	tr.CoverArtURL = "" // no cover in the file
 	_, err := repo.Upsert(ctx, tr)
 	require.NoError(t, err)
 
@@ -919,11 +918,11 @@ func TestMusicTrackRepo_CountByLibrary_AgreesWithListTotal(t *testing.T) {
 	assert.Equal(t, 1, nOther)
 }
 
-// Prod 2026-08-26 : un mp3 sans aucun tag ("Star Profile - Audio Documentary")
-// donnait un album au TITRE VIDE - en-tête blanc dans les trois clients. Le
-// dossier EST l'identité de l'album (c'est déjà la clé de groupage) : quand
-// aucune piste du groupe ne porte de tag album, son nom est le meilleur
-// affichage disponible, pas la chaîne vide.
+// Prod: an mp3 with no tag at all ("Star Profile - Audio Documentary") gave an
+// album with an EMPTY TITLE - a blank header in all three clients. The folder
+// IS the album's identity (it is already the grouping key): when no track in
+// the group carries an album tag, its name is the best display available,
+// not the empty string.
 func TestMusicTrackRepo_GetAlbums_UntaggedFolderFallsBackToFolderName(t *testing.T) {
 	db, cleanup := testhelpers.StartPostgres(t)
 	defer cleanup()

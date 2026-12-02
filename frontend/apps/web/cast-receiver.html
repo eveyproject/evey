@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <title>Evey Cast Receiver</title>
@@ -48,9 +48,9 @@
         letter-spacing: 0.04em;
         pointer-events: none;
       }
-      /* Overlay de debug : les erreurs de lecture s'affichent SUR la TV au
-         lieu de mourir en silence comme sur le Default Media Receiver.
-         En HAUT : le bas de l'écran appartient désormais au HUD. */
+      /* Debug overlay: playback errors are shown ON the TV instead of dying
+         silently as on the Default Media Receiver. At the TOP: the bottom of
+         the screen now belongs to the HUD. */
       #dbg {
         display: none;
         position: absolute;
@@ -65,8 +65,8 @@
         border-radius: 0.8vmin;
         z-index: 10;
       }
-      /* Carte « À suivre » : l'épisode suivant s'annonce à la fin, avec le
-         compte à rebours de l'auto-avance (voir castNext.ts). */
+      /* "Up next" card: the next episode announces itself at the end, with the
+         auto-advance countdown (see castNext.ts). */
       #upnext {
         display: none;
         position: absolute;
@@ -100,11 +100,11 @@
         font-size: 2.1vmin;
         color: #9ca3af;
       }
-      /* HUD de lecture : la barre du bas que les autres lecteurs Evey ont
-         (web, mobile, app TV). Le lecteur CAF n'en montre aucune ici - un
-         Chromecast n'a pas d'entrée, donc ce HUD est en LECTURE SEULE : il
-         reflète ce que la télécommande du sender vient de demander, puis
-         s'efface (voir main.ts). Marges à 6vmin pour l'overscan des TV. */
+      /* Playback HUD: the bottom bar the other Evey players have (web, mobile,
+         TV app). The CAF player shows none here - a Chromecast has no input,
+         so this HUD is READ-ONLY: it reflects what the sender's remote just
+         asked for, then fades out (see main.ts). 6vmin margins for TV
+         overscan. */
       #osd {
         position: absolute;
         left: 6vmin;
@@ -131,8 +131,8 @@
         align-items: center;
         gap: 2.4vmin;
       }
-      /* Glyphe d'état, dessiné en CSS (aucune police d'icônes sur une TV) :
-         triangle en lecture, deux barres en pause. */
+      /* State glyph, drawn in CSS (no icon font on a TV): triangle when
+         playing, two bars when paused. */
       #osd .glyph {
         flex: none;
         width: 0;
@@ -192,7 +192,7 @@
       #osd .remaining {
         color: #9ca3af;
       }
-      /* Carte de fin : la grâce d'extinction ne laisse plus un écran noir. */
+      /* End card: the shutdown grace period no longer leaves a black screen. */
       #endcard {
         display: none;
         position: absolute;

@@ -13,17 +13,17 @@ import (
 	"github.com/eveyproject/evey/internal/adapters/driven/itunes"
 )
 
-// Régression prod 2026-07-25 : le fetcher demandait limit=1 et prenait
-// Results[0] SANS vérifier que l'album renvoyé était celui demandé. Vérifié en
-// direct contre l'API iTunes réelle :
+// Prod regression: the fetcher asked for limit=1 and took Results[0] WITHOUT
+// checking that the returned album was the requested one. Verified live
+// against the real iTunes API:
 //
 //	term="Neon Harbor From Nowhere"       -> "Mixed Signals (Deluxe Edition)"
 //	term="Neon Harbor Orchard Essentials" -> "Mixed Signals"
 //
-// La recherche plein-texte d'iTunes retombe sur l'album le plus POPULAIRE de
-// l'artiste quand le titre demandé ne matche pas. Les deux albums Neon Harbor de
-// la bibliothèque du user affichaient donc tous les deux la pochette de Hybrid
-// Theory. Une pochette absente est honnête ; une pochette fausse est un mensonge.
+// iTunes' full-text search falls back to the artist's most POPULAR album when
+// the requested title does not match. Both Neon Harbor albums in the user's
+// library therefore showed the Hybrid Theory cover. A missing cover is honest;
+// a wrong cover is a lie.
 
 type fakeITunes struct {
 	results []map[string]any
@@ -57,7 +57,7 @@ func album(artist, collection, art string) map[string]any {
 
 func TestFetchRejectsAResultForAnotherAlbum(t *testing.T) {
 	fake := &fakeITunes{results: []map[string]any{
-		// Ce que renvoie réellement iTunes pour "Neon Harbor From Nowhere".
+		// What iTunes actually returns for "Neon Harbor From Nowhere".
 		album("NEON HARBOR", "Mixed Signals (Deluxe Edition)", "https://x/100x100bb.jpg"),
 		album("NEON HARBOR", "Meteora", "https://x/100x100bb.jpg"),
 	}}
@@ -66,10 +66,10 @@ func TestFetchRejectsAResultForAnotherAlbum(t *testing.T) {
 
 	_, _, err := newFetcherAgainst(t, srv).Fetch(context.Background(), "Neon Harbor", "From Nowhere")
 	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("aucun résultat ne correspond à l'album demandé : attendu os.ErrNotExist, obtenu %v", err)
+		t.Fatalf("no result matches the requested album: expected os.ErrNotExist, got %v", err)
 	}
 	if fake.artHits != 0 {
-		t.Errorf("l'image ne doit même pas être téléchargée quand rien ne correspond (%d appels)", fake.artHits)
+		t.Errorf("the image must not even be downloaded when nothing matches (%d calls)", fake.artHits)
 	}
 }
 
@@ -81,7 +81,7 @@ func TestFetchPicksTheMatchingAlbumEvenWhenItIsNotFirst(t *testing.T) {
 	srv := fake.serve()
 	defer srv.Close()
 
-	// L'URL de l'artwork doit être celle du bon album, en 600x600.
+	// The artwork URL must be the right album's, at 600x600.
 	var gotURL string
 	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if strings.Contains(r.URL.Path, "/search") {
@@ -97,47 +97,47 @@ func TestFetchPicksTheMatchingAlbumEvenWhenItIsNotFirst(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if !strings.Contains(gotURL, "/right/") {
-		t.Errorf("l'artwork du bon album doit être choisi, obtenu %q", gotURL)
+		t.Errorf("the right album's artwork must be chosen, got %q", gotURL)
 	}
 	if !strings.Contains(gotURL, "600x600bb") {
-		t.Errorf("l'artwork doit être demandé en 600x600, obtenu %q", gotURL)
+		t.Errorf("the artwork must be requested at 600x600, got %q", gotURL)
 	}
 }
 
-// Un titre d'édition ne doit pas faire rater un match légitime : la
-// bibliothèque du user contient "Song Of The Valley (Remastered 2025)", et
-// iTunes renvoie parfois le titre nu (ou l'inverse).
+// An edition title must not make a legitimate match fail: the user's library
+// contains "Song Of The Valley (Remastered 2025)", and iTunes sometimes
+// returns the bare title (or the reverse).
 func TestFetchToleratesEditionSuffixes(t *testing.T) {
 	for _, tc := range []struct{ name, asked, returned string }{
-		{"suffixe côté iTunes", "Song Of The Valley", "Song Of The Valley (Remastered 2025)"},
-		{"suffixe côté bibliothèque", "Song Of The Valley (Remastered 2025)", "Song Of The Valley"},
-		{"casse et ponctuation", "song of the valley!", "Song of the Valley"},
+		{"suffix on the iTunes side", "Song Of The Valley", "Song Of The Valley (Remastered 2025)"},
+		{"suffix on the library side", "Song Of The Valley (Remastered 2025)", "Song Of The Valley"},
+		{"case and punctuation", "song of the valley!", "Song of the Valley"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeITunes{}
 			srv := fake.serve()
 			defer srv.Close()
-			// L'URL d'artwork doit pointer sur le serveur de test, sinon le
-			// Fetch part sur le réseau réel après un match réussi.
+			// The artwork URL must point at the test server, otherwise Fetch
+			// goes out to the real network after a successful match.
 			fake.results = []map[string]any{album("Skyrider", tc.returned, srv.URL+"/art/100x100bb.jpg")}
 			if _, _, err := newFetcherAgainst(t, srv).Fetch(context.Background(), "Skyrider", tc.asked); err != nil {
-				t.Fatalf("un match légitime doit passer : %v", err)
+				t.Fatalf("a legitimate match must pass: %v", err)
 			}
 			if fake.artHits != 1 {
-				t.Errorf("l'artwork du bon album doit être téléchargé une fois, obtenu %d", fake.artHits)
+				t.Errorf("the right album's artwork must be downloaded once, got %d", fake.artHits)
 			}
 		})
 	}
 }
 
-// Même titre, autre artiste : iTunes a beaucoup d'albums "From Nowhere".
+// Same title, other artist: iTunes has many "From Nowhere" albums.
 func TestFetchRejectsTheRightTitleFromTheWrongArtist(t *testing.T) {
 	fake := &fakeITunes{results: []map[string]any{album("Indubious", "From Nowhere", "https://x/100x100bb.jpg")}}
 	srv := fake.serve()
 	defer srv.Close()
 
 	if _, _, err := newFetcherAgainst(t, srv).Fetch(context.Background(), "Neon Harbor", "From Nowhere"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist pour un homonyme d'un autre artiste, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist for a namesake by another artist, got %v", err)
 	}
 }
 
@@ -145,8 +145,8 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// Le nom d'artiste se compare strictement : « Prince Royce » n'est pas
-// « Prince », même pour un album du même titre.
+// The artist name is compared strictly: "Prince Royce" is not "Prince", even
+// for an album with the same title.
 func TestFetchRejectsAnArtistWhoseNameMerelyExtendsTheRequestedOne(t *testing.T) {
 	fake := &fakeITunes{results: []map[string]any{
 		album("Prince Royce", "Purple Rain", "https://x/100x100bb.jpg"),
@@ -156,9 +156,9 @@ func TestFetchRejectsAnArtistWhoseNameMerelyExtendsTheRequestedOne(t *testing.T)
 
 	_, _, err := newFetcherAgainst(t, srv).Fetch(context.Background(), "Prince", "Purple Rain")
 	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist pour un artiste au nom plus long, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist for an artist with a longer name, got %v", err)
 	}
 	if fake.artHits != 0 {
-		t.Errorf("l'image ne doit pas être téléchargée (%d appels)", fake.artHits)
+		t.Errorf("the image must not be downloaded (%d calls)", fake.artHits)
 	}
 }

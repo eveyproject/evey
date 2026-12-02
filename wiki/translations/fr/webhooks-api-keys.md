@@ -1,5 +1,5 @@
 ---
-source_sha: 745f1579c3d2e068044e2a60897a0af69afbbca8c999f13888b8822a7d7b2d90
+source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
 reviewed: true
 ---
 # Webhooks et clés d'API { #webhooks-and-api-keys }
@@ -41,7 +41,7 @@ webhook abonné à **Tous les événements** reçoit aussi.
 `client` quand le lecteur a demandé l'arrêt, `stale` quand le serveur a clos une
 session dont le signal de vie s'est tu (un onglet fermé, une télévision éteinte).
 
-**Envoi.** Chaque événement est un `POST` JSON, accompagné de les en-têtes suivants :
+**Envoi.** Chaque événement est un `POST` JSON, accompagné des en-têtes suivants :
 
 - `X-Evey-Delivery` : un identifiant identique pour toutes les tentatives
   d'un même envoi, qui permet à votre récepteur d'ignorer un doublon ;
@@ -100,6 +100,9 @@ un administrateur, et lui appartiennent.
 | `users:write` | La modification des utilisateurs |
 | `admin:read` | La lecture de l'activité et des statistiques d'administration |
 | `admin:write` | La modification des réglages d'administration |
+| `qoe:read` | La lecture de la qualité de lecture session par session (`/api/v1/admin/qoe/sessions`), pour un outil de supervision ; rien d'autre de l'administration |
+
+Une clé `qoe:read` donne l'historique de visionnage nominatif : qui a regardé quoi, quand et sur quel appareil, aussi longtemps que les sessions de lecture sont conservées. L'écran qui crée la clé le signale quand la permission est cochée ; ne la donnez qu'à un outil de confiance.
 
 Une clé créée sans aucune permission (**Toutes (legacy)**) a un accès complet
 aux méthodes non administratives, comme son propriétaire, mais les méthodes

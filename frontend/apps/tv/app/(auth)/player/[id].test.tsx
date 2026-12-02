@@ -196,6 +196,13 @@ vi.mock("../../../src/hooks/useDecoderTelemetry", () => ({
 }));
 vi.mock("../../../src/hooks/useAudioCapsBeacon", () => ({ useAudioCapsBeacon: () => {} }));
 vi.mock("../../../src/hooks/useQoEBeacon", () => ({ useQoEBeacon: () => {} }));
+// The marks' own logic is tested in @evey/client; here, what the screen
+// tells them: the error screen is the player giving up.
+const qoeMarks = vi.hoisted(() => ({ fatal: vi.fn(), noteSeek: vi.fn() }));
+vi.mock("../../../src/hooks/useQoEMarks", async () => ({
+  ...(await vi.importActual<typeof import("../../../src/hooks/useQoEMarks")>("../../../src/hooks/useQoEMarks")),
+  useQoEMarks: () => qoeMarks,
+}));
 interface WarmUp {
   mediaId?: string;
   isEpisode?: boolean;
@@ -572,12 +579,26 @@ describe("native player errors (TV)", () => {
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
+  it("files the QoE fatal mark with the error's short code when the error screen shows", () => {
+    qoeMarks.fatal.mockClear();
+    render(<PlayerScreen />);
+    expect(qoeMarks.fatal).not.toHaveBeenCalled();
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "Source error ERROR_CODE_IO_BAD_HTTP_STATUS https://host/seg" } });
+    });
+    expect(screen.getByText("Failed to load stream")).toBeTruthy();
+    expect(qoeMarks.fatal).toHaveBeenCalledTimes(1);
+    expect(qoeMarks.fatal).toHaveBeenCalledWith("ERROR_CODE_IO_BAD_HTTP_STATUS");
+  });
+
   it("ignores non-error status transitions", () => {
+    qoeMarks.fatal.mockClear();
     render(<PlayerScreen />);
     act(() => {
       playerListeners.get("statusChange")?.({ status: "readyToPlay", oldStatus: "loading" });
     });
     expect(screen.queryByText("Failed to load stream")).toBeNull();
+    expect(qoeMarks.fatal).not.toHaveBeenCalled();
   });
 });
 
@@ -626,9 +647,38 @@ describe("audio decoder failure (TV)", () => {
   });
 
   // The screen survives next-episode navigation: the renegotiation is one per
-  // media, so the next episode gets its own.
-  it("renegotiates again on the next media", () => {
-    refuseAudioCodecMock.mockClear().mockReturnValue(true);
+  // media, so the next episode gets its own. The real refuseAudioCodec takes a
+  // codec out once, so the mock does the same.
+  const refuseEachCodecOnce = () => {
+    const refused = new Set<string>();
+    refuseAudioCodecMock.mockClear().mockImplementation((codec: string) => {
+      if (refused.has(codec)) return false;
+      refused.add(codec);
+      return true;
+    });
+  };
+  const EAC3_FAILURE = DTS_FAILURE.replace("DTS 1509 Kbps", "E-AC-3 640 Kbps").replace("audio/vnd.dts", "audio/eac3");
+
+  it("renegotiates again when the next media fails on another codec", () => {
+    refuseEachCodecOnce();
+    restartWithTracksMock.mockClear();
+    const { rerender } = render(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
+    });
+    localSearchParamsMock.mockReturnValue({ id: "ep-2" });
+    getMediaItemMock.mockReturnValue({ data: { id: "ep-2", type: "MEDIA_ITEM_TYPE_EPISODE", title: "Episode 2" } });
+    rerender(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: EAC3_FAILURE } });
+    });
+    expect(refuseAudioCodecMock).toHaveBeenLastCalledWith("eac3");
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
+  });
+
+  it("shows the error when the next media fails on the codec already taken out", () => {
+    refuseEachCodecOnce();
     restartWithTracksMock.mockClear();
     const { rerender } = render(<PlayerScreen />);
     act(() => {
@@ -640,8 +690,8 @@ describe("audio decoder failure (TV)", () => {
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
     });
-    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText("Failed to load stream")).toBeNull();
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
   it("leaves a video decoder failure to the error screen", () => {
@@ -1585,13 +1635,12 @@ describe("released player during teardown (TV)", () => {
   });
 });
 
-// La fuite de prod du 08-09, côté TV : `?subtitleTrack=` n'est pas « le
-// sous-titre choisi », c'est l'ordre de l'incruster dans les images, et une
-// incrustation interdit le palier copie. Sur un remux 4K HEVC HDR, changer de
-// piste audio suffisait à transformer un DirectPlay en échelle transcodée
-// tonemappée, parce que le redémarrage emportait au passage un sous-titre PGS
-// que la session n'avait jamais eu.
-describe("le sous-titre ne fuit plus dans le flux (TV)", () => {
+// The production leak, TV side: `?subtitleTrack=` is not "the chosen
+// subtitle", it is the order to burn it into the images, and a burn-in rules
+// out the copy tier. On a 4K HEVC HDR remux, changing the audio track was
+// enough to turn a DirectPlay into a tonemapped transcoded ladder, because
+// the restart carried along a PGS subtitle the session never had.
+describe("the subtitle no longer leaks into the stream (TV)", () => {
   const pgs = () => {
     sessionState.mediaStreams = [
       { type: "MEDIA_STREAM_TYPE_AUDIO", index: 0, language: "eng", isDefault: true },
@@ -1606,16 +1655,16 @@ describe("le sous-titre ne fuit plus dans le flux (TV)", () => {
     ];
   };
 
-  it("une piste PGS part à l'overlay et ne redémarre rien", () => {
+  it("a PGS track goes to the overlay and restarts nothing", () => {
     pgs();
     render(<PlayerScreen />);
     act(() => { lastSubtitlePickerProps?.onSelect(2); });
-    // Ordinal RELATIF aux sous-titres (0), pas l'index absolu du flux (2).
+    // Ordinal RELATIVE to subtitles (0), not the absolute stream index (2).
     expect(lastOverlayProps?.subtitleIndex).toBe(0);
     expect(restartWithTracksMock).not.toHaveBeenCalled();
   });
 
-  it("changer de piste audio n'ajoute pas l'incrustation que la session n'a pas", () => {
+  it("changing the audio track does not add a burn-in the session does not have", () => {
     pgs();
     render(<PlayerScreen />);
     act(() => { lastSubtitlePickerProps?.onSelect(2); });
@@ -1623,7 +1672,7 @@ describe("le sous-titre ne fuit plus dans le flux (TV)", () => {
     expect(restartWithTracksMock).toHaveBeenCalledWith(1, undefined, undefined);
   });
 
-  it.each(["dvd_subtitle", "dvb_subtitle"])("un bitmap %s part à l'overlay comme le PGS et ne redémarre rien", (codec) => {
+  it.each(["dvd_subtitle", "dvb_subtitle"])("a bitmap %s goes to the overlay like PGS and restarts nothing", (codec) => {
     bitmap(codec);
     render(<PlayerScreen />);
     act(() => { lastSubtitlePickerProps?.onSelect(2); });
@@ -1631,7 +1680,7 @@ describe("le sous-titre ne fuit plus dans le flux (TV)", () => {
     expect(restartWithTracksMock).not.toHaveBeenCalled();
   });
 
-  it("un XSUB, qu'on ne sait pas décoder, reste une incrustation serveur", () => {
+  it("an XSUB, which we cannot decode, stays a server burn-in", () => {
     bitmap("xsub");
     render(<PlayerScreen />);
     act(() => { lastSubtitlePickerProps?.onSelect(2); });
@@ -1639,7 +1688,7 @@ describe("le sous-titre ne fuit plus dans le flux (TV)", () => {
     expect(restartWithTracksMock).toHaveBeenCalledWith(0, 2, undefined);
   });
 
-  it("quitter un XSUB redémarre sans incrustation", () => {
+  it("leaving an XSUB restarts without a burn-in", () => {
     bitmap("xsub");
     render(<PlayerScreen />);
     act(() => { lastSubtitlePickerProps?.onSelect(2); });
@@ -1682,10 +1731,10 @@ describe("resume position (TV)", () => {
   });
 });
 
-describe("apparence des sous-titres", () => {
-  // Le picker enregistrait le choix et l'overlay dessinait toujours le style
-  // par défaut : l'écran ne lui passait pas la préférence chargée.
-  it("l'overlay reçoit le style que le spectateur a enregistré", async () => {
+describe("subtitle appearance", () => {
+  // The picker saved the choice and the overlay always drew the default
+  // style: the screen did not pass it the loaded preference.
+  it("the overlay receives the style the viewer saved", async () => {
     await SecureStore.setItemAsync(
       "evey-subtitle-style",
       JSON.stringify({ color: "#fde047", fontSize: 150, position: "top" }),

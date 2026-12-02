@@ -287,7 +287,7 @@ describe("usePlaySession resume", () => {
     const { renderHook, waitFor } = await import("@testing-library/react");
     const { usePlaySession } = await import("./usePlaySession");
 
-    getStreamInfoMock.mockRejectedValue(Object.assign(new Error("Média introuvable"), { httpStatus: 404 }));
+    getStreamInfoMock.mockRejectedValue(Object.assign(new Error("Media not found"), { httpStatus: 404 }));
     eveyFetchMock.mockResolvedValue({ positionMs: "0" });
 
     const { result } = renderHook(() => usePlaySession("m4"));

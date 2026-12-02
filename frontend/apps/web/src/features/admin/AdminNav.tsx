@@ -10,6 +10,7 @@ import {
   Users,
   Puzzle,
   Webhook,
+  Workflow,
   Key,
   BarChart3,
   TrendingUp,
@@ -28,6 +29,7 @@ import {
 } from "lucide-react";
 import { useDemoStore } from "@evey/store";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
+import { useCorePagePlugins } from "@/features/admin/pluginCorePage";
 import { useDemoMode } from "@/hooks/useDemoMode";
 import { ICON } from "@/constants/iconSizes";
 
@@ -80,6 +82,7 @@ const sectionsDef: NavSection[] = [
     titleKey: "admin.nav.integrations",
     links: [
       { href: "/admin/plugins", labelKey: "admin.nav.plugins", icon: Puzzle },
+      { href: "/admin/automations", labelKey: "admin.nav.automations", icon: Workflow },
       { href: "/admin/webhooks", labelKey: "admin.nav.webhooks", icon: Webhook },
       { href: "/admin/api-keys", labelKey: "admin.nav.apiKeys", icon: Key },
     ],
@@ -122,7 +125,16 @@ export function AdminNav({ collapsed = false, onNavigate }: AdminNavProps) {
   const { t } = useTranslation();
   const { location } = useRouterState();
   const pathname = location.pathname;
-  const pluginEntries = usePluginSlotEntries("admin.nav");
+  const slotEntries = usePluginSlotEntries("admin.nav");
+  // A plugin holding "history.import" or "network.lan" has a page even
+  // without an admin.nav module: Evey draws its sections there.
+  const { plugins: corePlugins } = useCorePagePlugins();
+  const pluginEntries = [
+    ...slotEntries.map((e) => ({ pluginId: e.pluginId, name: e.name })),
+    ...corePlugins
+      .filter((p) => p.enabled && !slotEntries.some((e) => e.pluginId === p.pluginId))
+      .map((p) => ({ pluginId: p.pluginId, name: p.name })),
+  ];
   const demo = useDemoMode();
   const demoLocked = useDemoStore((s) => s.demoLocked);
   const offered = (link: NavLink) =>

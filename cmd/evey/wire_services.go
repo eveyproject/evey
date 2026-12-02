@@ -25,6 +25,7 @@ import (
 	grpcapi "github.com/eveyproject/evey/internal/adapters/driving/grpcapi"
 	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost"
 	appbackup "github.com/eveyproject/evey/internal/app/backup"
+	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appfeed "github.com/eveyproject/evey/internal/app/feed"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
@@ -57,7 +58,7 @@ func buildNotificationServices(ctx context.Context, cfg *config.Config, infra *i
 	r := infra.repos
 	bus := infra.bus
 	var notifOpts []appnotification.Option
-	vapidPub, vapidPriv := resolveVAPIDKeys(ctx, r.ServerCfg, cfg)
+	vapidPub, vapidPriv := resolveVAPIDKeys(ctx, r.ServerCfg, infra.secretBox, infra.secretBox.KeyOK(), cfg)
 	// Demo: no push sender at all, so the subscriptions visitors register are
 	// stored and never pushed to - the host contacts no push service. Nor a
 	// bench instance, whose subscriptions are a production copy's.
@@ -110,15 +111,14 @@ func buildMusicServices(ctx context.Context, cfg *config.Config, infra *infraDep
 	// ISO-BMFF/EBML) and ALAC (dropped sample entry) fall through to ffprobe. The
 	// dispatcher is stateless, so a fresh instance over the same ffprobe fallback.
 	musicSvc.CommandService().WithProber(proberpkg.New(infra.prober, nil, nil))
-	// Chaîne de sources d'artwork, dans cet ordre pour une raison : MusicBrainz
-	// identifie la sortie par une requête PAR CHAMPS et ne peut donc pas
-	// confondre deux albums d'un même artiste, là où la recherche plein-texte
-	// d'iTunes retombe sur l'album le plus populaire quand le titre n'est pas
-	// indexé (prod 07-25 : pochette de Mixed Signals sur deux albums Linkin
-	// Park). iTunes reste en bout de chaîne pour les albums absents de Cover Art
-	// Archive - sans risque, il vérifie désormais la correspondance lui aussi.
-	// L'artwork EMBARQUÉ dans les fichiers reste prioritaire sur toute la chaîne
-	// (cf FetchMissingAlbumArt).
+	// Artwork source chain, in this order for a reason: MusicBrainz identifies
+	// the release with a FIELD query and so cannot confuse two albums by the
+	// same artist, whereas iTunes' full-text search falls back to the most
+	// popular album when the title is not indexed (one album's cover ended up
+	// on two albums by the same artist). iTunes stays at the end of the chain
+	// for albums missing from Cover Art Archive - safe, since it now verifies
+	// the match too. Artwork EMBEDDED in the files keeps priority over the
+	// whole chain (see FetchMissingAlbumArt).
 	musicSvc.CommandService().WithAlbumArtFetcher(appmusic.NewChainAlbumArtFetcher(
 		musicbrainzadapter.NewAlbumArtFetcher(infra.metadataHTTP),
 		itunesadapter.NewAlbumArtFetcher(infra.metadataHTTP),
@@ -150,7 +150,7 @@ func buildPlaylistServices(infra *infraDeps) (*appplaylist.Service, *appplaylist
 // when no API key is configured (the feature stays cleanly disabled).
 func buildSubtitleService(ctx context.Context, infra *infraDeps, libQuerySvc *applibrary.QueryService, rootLog *slog.Logger) *appsubtitle.Service {
 	r := infra.repos
-	osAPIKey := resolveAPIKey(ctx, r.ServerCfg, "api.opensubtitles_key", "EVEY_OPENSUBTITLES_API_KEY")
+	osAPIKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, appconfig.KeyOpenSubtitlesAPIKey, "EVEY_OPENSUBTITLES_API_KEY")
 	if osAPIKey == "" {
 		return nil
 	}
@@ -196,8 +196,9 @@ func buildSyncPlayServices(db *sql.DB) (*appsyncplay.Hub, *appsyncplay.DeviceReg
 // cap override, per-title complexity classification, media_streams.level backfill
 // and keyframe indexing) and returns the two services the rest of the app keeps a
 // handle on: the cap-override service and the on-demand keyframe filler (also
-// wired as the scan-time keyframe warmer). Each worker yields to live playback via
-// hlsVODRemover's active-playback count.
+// wired as the scan-time keyframe warmer). Each background worker yields on
+// bgYield (an encode, or a viewer on a saturated disk); the on-demand filler,
+// which runs for a viewer, keeps hlsVODRemover's live count.
 func startTranscodingWorkers(
 	ctx context.Context,
 	db *sql.DB,
@@ -207,6 +208,7 @@ func startTranscodingWorkers(
 	complexityRepo domaintranscoding.ComplexityRepo,
 	complexityClassifier *ffmpeg.ComplexityClassifier,
 	hlsVODRemover *apptranscoding.ProducerSelector,
+	bgYield func() int,
 ) (*apptranscoding.CapOverrideService, *apptranscoding.KeyframeOnDemand, *proberpkg.KeyframeDispatcher, []func()) {
 	r := infra.repos
 	// Blocking stoppers for the workers this function STARTS - returned so the
@@ -235,7 +237,7 @@ func startTranscodingWorkers(
 		}),
 		apptranscoding.ComplexityWorkerOpts{},
 		slog.Default(),
-	).WithVideoDims(r.MediaStream).WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+	).WithVideoDims(r.MediaStream).WithActivePlayback(bgYield)
 	if !benchInstance {
 		complexityWorker.Start(ctx)
 		stoppers = append(stoppers, complexityWorker.Stop)
@@ -275,16 +277,16 @@ func startTranscodingWorkers(
 			levelOpts,
 			slog.Default(),
 		)
-		// Same live-session signal as the keyframe worker below: yield to
-		// viewers instead of probing alongside them (2026-07-19 incident family).
-		levelBackfillWorker.WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+		// Same signal as the keyframe worker: yield to an encode or a viewer on a
+		// saturated disk instead of probing alongside them.
+		levelBackfillWorker.WithActivePlayback(bgYield)
 		levelBackfillWorker.Start(ctx)
 		stoppers = append(stoppers, levelBackfillWorker.Stop)
 	}
 
 	// Keyframe backfill: index keyframe times for copy-eligible media so the
 	// byte-range/per-segment copy rung can cut deterministic, keyframe-aligned
-	// segments. ON by default since the mkvgo era (2026-07-08 decision): the
+	// segments. ON by default since the mkvgo era: the
 	// probe reads the container's own seek index in milliseconds and even a
 	// cue-less MKV costs a bounded in-process scan, so the historical
 	// ffprobe-era caution (opt-in + ultra-slow pacing) no longer applies -
@@ -467,6 +469,7 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 		appplugin.InstallerWithCSSSanitizer(cssSanitizer),
 		appplugin.InstallerWithRuntimeChecker(runtimeChecker),
 		appplugin.InstallerWithReleaseSource(pluginrelease.NewGitHub(nil)),
+		appplugin.InstallerWithSecretBox(infra.secretBox),
 	)
 	// Reap any plugin install dirs left behind by uninstalls that crashed
 	// before the FS removal succeeded. Async so it never blocks startup.
@@ -478,9 +481,10 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	pluginRuntimeSvc := appplugin.NewRuntimeService(r.Plugin, r.PluginRuntime, infra.pluginRunner, infra.manifestParser, bus,
 		appplugin.RuntimeWithPermissionChecker(permChecker),
 		appplugin.RuntimeWithShutdownCtx(ctx),
+		appplugin.RuntimeWithSecretBox(infra.secretBox),
 	)
 	infra.pluginRunner.WithIPCCallback(pluginRuntimeSvc.HandleIPCResult)
-	pluginQuerySvc := appplugin.NewQueryService(r.Plugin, r.PluginRuntime)
+	pluginQuerySvc := appplugin.NewQueryService(r.Plugin, r.PluginRuntime).WithSecretBox(infra.secretBox)
 	pluginTokenSvc := appplugin.NewTokenService(r.Plugin, infra.tokenGen)
 	pluginSecurityDashboardSvc := appplugin.NewSecurityDashboardService(r.Plugin, bus, infra.pluginRunner.EffectiveSandboxMode).
 		WithKeyLookup(infra.pluginPublishers.Lookup).
@@ -510,7 +514,10 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	permInterceptor := grpcapi.PluginPermissionInterceptor(permChecker)
 	pluginHostSrv := pluginhost.NewHostServer(r.MediaItemQuery, r.Plugin, bus, infra.pluginLogger, permInterceptor).
 		WithDataStore(r.PluginData).
-		WithActivityFunc(pluginIdleMgr.Touch)
+		WithMediaStreams(r.MediaStream).
+		WithSecretBox(infra.secretBox).
+		WithActivityFunc(pluginIdleMgr.Touch).
+		WithAPIUsage(infra.pluginRunner.APIUsage())
 	infra.pluginRunner.WithHostRegistry(pluginHostSrv)
 	infra.pluginLogger.StartCleanup(ctx, &pluginIDLister{repo: r.Plugin})
 
@@ -584,7 +591,7 @@ func playableLibrary(ctx context.Context, list func(context.Context, library.Lis
 				}
 			}
 			// An empty page is the end: a page shorter than asked is not, the
-			// repository caps every page (500 rows on prod 2026-10-19, which
+			// repository caps every page (500 rows on prod, which
 			// stopped the walk at 500 films and 500 episodes).
 			if len(page) == 0 || after == prev {
 				break

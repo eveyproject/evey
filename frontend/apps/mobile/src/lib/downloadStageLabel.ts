@@ -50,7 +50,7 @@ export function downloadStageLabel(
     if (collected === 0) {
       return withPercent(
         // 720 is the only reduced quality on offer (owner decision:
-        // "Original + 720p, rien d'autre"), so it is a constant, not a knob.
+        // "Original + 720p, nothing else"), so it is a constant, not a knob.
         t("downloads.reduced.preparing", "Preparing a {{height}}p copy on the server...", { height: 720 }),
         getReducedPreparePermille(mediaItemId),
       );

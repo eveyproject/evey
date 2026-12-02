@@ -11,8 +11,8 @@
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-device_ready || die "aucun device attaché" "make tv-up"
-step "purge des données de $TV_PKG"
+device_ready || die "no device attached" "make tv-up"
+step "clearing the data of $TV_PKG"
 adb_ shell pm clear "$TV_PKG" >/dev/null
-ok "données purgées (session comprise)"
+ok "data cleared (session included)"
 exec "$(dirname "${BASH_SOURCE[0]}")/up.sh"

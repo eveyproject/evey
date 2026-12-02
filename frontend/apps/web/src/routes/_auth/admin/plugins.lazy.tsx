@@ -21,6 +21,7 @@ import { pluginSettlingInterval, refreshPluginLists, useViewerListFollowsPluginS
 import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { PermissionExplanations } from "@/features/admin/pluginPermissionInfo";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { PluginCard } from "@/features/admin/PluginCard";
@@ -150,6 +151,7 @@ function PreviewPanel({
               </Badge>
             ))}
           </div>
+          <PermissionExplanations permissions={preview.permissions} />
         </div>
       )}
 
@@ -211,7 +213,7 @@ function PreviewPanel({
       {preview.analysis?.urls && preview.analysis.urls.length > 0 && (
         <div className="flex flex-col gap-1.5 text-xs">
           <span className="font-semibold text-[var(--text-muted)]">
-            {t("admin.plugin.analysisReport.urls", "URLs externes détectées")}
+            {t("admin.plugin.analysisReport.urls", "External URLs")}
           </span>
           {preview.analysis.urls.map((url, i) => (
             <span key={i} className="font-mono break-all text-[var(--text-muted)]">
@@ -352,7 +354,7 @@ function InstallPluginForm({ onSuccess }: { onSuccess: () => void }) {
           return;
         }
       }
-      if (!res.ok) throw new Error(await uploadRefusalMessage(res, t("admin.plugins.installFailed")));
+      if (!res.ok) throw new Error(await uploadRefusalMessage(res, t("admin.plugins.installFailed"), t));
       setEscalationEntries([]);
       setStep("done");
       onSuccess();
@@ -460,6 +462,7 @@ function InstallPluginForm({ onSuccess }: { onSuccess: () => void }) {
               </li>
             ))}
           </ul>
+          <PermissionExplanations permissions={escalationEntries} className="pl-6" />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={resetFileFlow}>
               {t("common.cancel")}

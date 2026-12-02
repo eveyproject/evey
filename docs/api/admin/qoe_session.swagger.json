@@ -1,0 +1,622 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "evey/v1/qoe_session.proto",
+    "version": "version not set"
+  },
+  "tags": [
+    {
+      "name": "QoESessionService",
+      "description": "QoESessionService reads playback quality back session by session: who\nplayed what on which device, what the server decided and why, how long the\nstart took, every stall and its length, the player's buffer, the rungs it\nmoved between, the bitrate served, and the server's own adjustments.\n\nAdmin only. An API key needs the qoe:read scope. Such a key gives the named\nviewing history: who watched what, when and on which device, for as long\nas play sessions are kept. Nothing leaves the server: the data is what the\nplayers already report (CMCD on their segment requests, startup, stall and\nfatal marks) and what the server recorded."
+    }
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "paths": {
+    "/api/v1/admin/qoe/sessions": {
+      "get": {
+        "summary": "ListQoESessions lists the play sessions started since `since` (default:\nthe last 24 hours, at most 31 days back), newest first, each with its\nquality summary.",
+        "operationId": "QoESessionService_ListQoESessions",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1ListQoESessionsResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "since",
+            "description": "Oldest start to list. Default: 24 hours ago. Clamped to 31 days.",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "name": "limit",
+            "description": "At most this many sessions (default 50, max 200).",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          },
+          {
+            "name": "userId",
+            "description": "Keep one account's sessions.",
+            "in": "query",
+            "required": false,
+            "type": "string"
+          }
+        ],
+        "tags": [
+          "QoESessionService"
+        ]
+      }
+    },
+    "/api/v1/admin/qoe/sessions/{sessionId}": {
+      "get": {
+        "summary": "GetQoESession returns one play session with its summary and its\ntimeline: the player's marks, the rung changes and the CMCD records.",
+        "operationId": "QoESessionService_GetQoESession",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1GetQoESessionResponse"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sessionId",
+            "description": "The play session id (the id the player got from StartStream, sent as\nCMCD sid).",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "maxSamples",
+            "description": "At most this many CMCD records, the most recent (default 500, max 5000).",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "tags": [
+          "QoESessionService"
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "protobufAny": {
+      "type": "object",
+      "properties": {
+        "@type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": {}
+    },
+    "rpcStatus": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/protobufAny"
+          }
+        }
+      }
+    },
+    "v1GetQoESessionResponse": {
+      "type": "object",
+      "properties": {
+        "session": {
+          "$ref": "#/definitions/v1QoESession"
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1QoEMark"
+          },
+          "description": "What the player reported, in order: its startup time, each stall, and\nthe moment it gave up if it did."
+        },
+        "qualityChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1QoEQualityChange"
+          },
+          "description": "Each move of the player from one rung to another."
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1QoESample"
+          },
+          "description": "The CMCD records of the session's requests, oldest first."
+        },
+        "samplesTruncated": {
+          "type": "boolean",
+          "description": "The session has more records than were returned (the oldest were left)."
+        }
+      }
+    },
+    "v1ListQoESessionsResponse": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1QoESession"
+          }
+        }
+      }
+    },
+    "v1QoECeiling": {
+      "type": "object",
+      "properties": {
+        "sourceClass": {
+          "type": "string",
+          "description": "\"\u003ccodec\u003e/\u003cheight\u003e\", e.g. \"hevc/2160p\"."
+        },
+        "maxHeight": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "starvedRatio": {
+          "type": "number",
+          "format": "double",
+          "description": "The starvation measured when it was set, over that many CMCD records."
+        },
+        "samples": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "appliedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "capped": {
+          "type": "boolean",
+          "description": "The ceiling cut this session's ladder."
+        }
+      },
+      "description": "QoECeiling is a temporary lowering of the maximum quality the server set\non a source class after its players starved too often."
+    },
+    "v1QoEDecision": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "video": {
+          "type": "string",
+          "description": "\"copy\" | \"transcode\" per track."
+        },
+        "audio": {
+          "type": "string"
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Why: the decision engine's reason codes (video_codec_unsupported,\naudio_codec_unsupported, bitrate_exceeded, resolution_exceeded,\ncontainer_incompatible, hdr_tonemapping_needed, ...). Empty when served\nas is."
+        },
+        "videoEngine": {
+          "type": "string",
+          "description": "Which engine carries each track: \"mkvgo\" (the packager) | \"ffmpeg\" |\n\"client\" (the browser decodes the audio itself)."
+        },
+        "audioEngine": {
+          "type": "string"
+        },
+        "sourceHeight": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "topRungHeight": {
+          "type": "integer",
+          "format": "int32",
+          "description": "The tallest rung the master offered."
+        },
+        "qoeCeiling": {
+          "$ref": "#/definitions/v1QoECeiling",
+          "description": "The server's adjustment: a temporary ceiling on the source class."
+        },
+        "cause": {
+          "type": "string",
+          "description": "On a transcoded video, the one fact that kept it from a copy: a reason\ncode, or \"copy_blocked:\u003cwhat\u003e\" when the source cannot ride a copy rung."
+        }
+      },
+      "description": "QoEDecision is what the server decided when it served a master playlist.\nAbsent on a direct play (no master) or a session older than the field."
+    },
+    "v1QoEDevice": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "As the client named itself at StartStream."
+        },
+        "type": {
+          "type": "string"
+        },
+        "class": {
+          "type": "string",
+          "description": "Coarse class derived from the segment requests: web-chromium,\nweb-safari, android, ios, tv, cast..."
+        }
+      }
+    },
+    "v1QoEMark": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "\"startup\" | \"stall\" | \"fatal\"."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the player reported it (the end of the stall, the failure)."
+        },
+        "durationMs": {
+          "type": "string",
+          "format": "int64",
+          "description": "startup: time to the first frame. stall: its length. fatal: how long\nthe player had been waiting for data when it gave up (the stall it was\nin, which it also reports closed as a stall, or a start that never\nreached a first frame); 0 when it was playing."
+        },
+        "positionMs": {
+          "type": "string",
+          "format": "int64",
+          "description": "Playhead at the event, ms."
+        },
+        "code": {
+          "type": "string",
+          "description": "fatal only: a short error code, never a message. Web: \"hls:\u003chls.js\nerror detail\u003e\" (e.g. \"hls:fragLoadError\"), \"hls:http_404\" when the\nsegments are gone, \"hls:token_refresh_failed\". Apps: the native player's\nERROR_CODE_* name, or \"native_error\"."
+        }
+      }
+    },
+    "v1QoEMedia": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "seriesTitle": {
+          "type": "string"
+        },
+        "seasonNumber": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "episodeNumber": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "v1QoEQualityChange": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "fromVariant": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "toVariant": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "encodedKbps": {
+          "type": "integer",
+          "format": "int32"
+        }
+      }
+    },
+    "v1QoESample": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "objectType": {
+          "type": "string",
+          "description": "CMCD ot: \"v\" video, \"a\" audio, \"av\" muxed, \"i\" init, \"m\" manifest."
+        },
+        "variant": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "segment": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "bufferMs": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "encodedKbps": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "measuredKbps": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "topKbps": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "starved": {
+          "type": "boolean",
+          "description": "CMCD bs: the buffer ran dry since the previous request."
+        },
+        "startup": {
+          "type": "boolean",
+          "description": "CMCD su: a startup or seek request."
+        }
+      },
+      "description": "QoESample is one CMCD record: a request and the player state it carried."
+    },
+    "v1QoESession": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "userId": {
+          "type": "string",
+          "description": "The account and the profile that played. No address, no user agent."
+        },
+        "username": {
+          "type": "string"
+        },
+        "profileId": {
+          "type": "string"
+        },
+        "profileName": {
+          "type": "string"
+        },
+        "device": {
+          "$ref": "#/definitions/v1QoEDevice"
+        },
+        "media": {
+          "$ref": "#/definitions/v1QoEMedia"
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "endedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Absent while the session is open."
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "positionMs": {
+          "type": "string",
+          "format": "int64",
+          "description": "Last reported playhead, and the media length."
+        },
+        "durationMs": {
+          "type": "string",
+          "format": "int64"
+        },
+        "playMethod": {
+          "type": "string",
+          "description": "\"direct_play\" | \"direct_stream\" | \"transcode\", from what was served."
+        },
+        "decision": {
+          "$ref": "#/definitions/v1QoEDecision",
+          "description": "The latest decision; decisions has them all, oldest first. A decision is\nwhat a master offered: served_video says what was actually fetched."
+        },
+        "servedVideo": {
+          "$ref": "#/definitions/v1ServedLeg",
+          "description": "What the server sent, observed on the responses that carried the bytes."
+        },
+        "servedAudio": {
+          "$ref": "#/definitions/v1ServedLeg"
+        },
+        "stats": {
+          "$ref": "#/definitions/v1QoEStats"
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1QoEDecision"
+          },
+          "description": "Every decision the server took for the session, oldest first: one per\nmaster that changed it (a player that hands a stalling copy over to the\ntranscode ladder adds one). At most the last 20."
+        }
+      },
+      "description": "QoESession is one play session and its quality."
+    },
+    "v1QoEStats": {
+      "type": "object",
+      "properties": {
+        "samples": {
+          "type": "integer",
+          "format": "int32",
+          "description": "CMCD records filed for the session (the master and the media segments;\nplaylists and inits are not counted), and how many said the buffer had\nrun dry since the previous request (bs; a seek can set it too)."
+        },
+        "starvedSamples": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "firstSampleAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastSampleAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "bufferMinMs": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Buffer ahead of the playhead the player reported (CMCD bl), ms. A player\nreports it when it asks for the next segment, after the previous one was\nappended: the minimum is never an empty buffer, read stalls for that."
+        },
+        "bufferAvgMs": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "bufferMaxMs": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "encodedAvgKbps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Encoded bitrate of the segments requested (CMCD br), kbit/s."
+        },
+        "encodedMinKbps": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "encodedMaxKbps": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "measuredAvgKbps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Throughput the player measured (CMCD mtp), kbit/s."
+        },
+        "measuredMinKbps": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "topKbps": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Top rung bitrate the player could pick (CMCD tb), kbit/s."
+        },
+        "qualityChanges": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Rung changes between consecutive video segment requests. A copy\npresentation is one rung: a hand-over from the copy to the transcode\nladder shows in decisions, not here."
+        },
+        "startupMs": {
+          "type": "string",
+          "format": "int64",
+          "description": "Time from the player asking for the stream to the first frame, ms."
+        },
+        "stalls": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Stalls outside a seek the player reported, their total and the longest."
+        },
+        "stallTotalMs": {
+          "type": "string",
+          "format": "int64"
+        },
+        "stallLongestMs": {
+          "type": "string",
+          "format": "int64"
+        },
+        "fatals": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Times the player gave up (fatal marks), and the last one's code. Non\nzero: this playback failed; the detail's marks say where."
+        },
+        "fatalCode": {
+          "type": "string"
+        }
+      },
+      "description": "QoEStats aggregates the session's CMCD records and the player's marks.\nBuffer and bitrate figures come from the video segment requests. A figure\nthe players did not report is absent (0 in JSON clients that fill\ndefaults: check samples first)."
+    },
+    "v1ServedLeg": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "type": "string",
+          "description": "\"mkvgo\" (the packager: the source's samples, repackaged) | \"ffmpeg\" |\n\"file\" (byte ranges of the source file itself: a direct play)."
+        },
+        "copy": {
+          "type": "boolean",
+          "description": "The bytes are the source's own samples: no encoder ran."
+        },
+        "track": {
+          "type": "integer",
+          "format": "int32",
+          "description": "Audio: the source's audio track (0-based, in container order). -1 when\nthe bytes carry every track (a direct play) or the server cannot tell."
+        },
+        "codec": {
+          "type": "string",
+          "description": "The codec of the bytes, read from the init segment that went out (or the\nfile's stream on a direct play). Empty when the bytes carry every audio\ntrack (a direct play)."
+        },
+        "sourceCodec": {
+          "type": "string",
+          "description": "The source track's codec, when the bytes were encoded from it."
+        },
+        "width": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "height": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "channels": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "backend": {
+          "type": "string",
+          "description": "Encoder machinery of an ffmpeg video encode: \"software\" | \"qsv\" |\n\"vaapi\" | \"nvenc\". Empty on a copy."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "description": "ServedLeg is what the server sent for one leg of a playback."
+    }
+  }
+}

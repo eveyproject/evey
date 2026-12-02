@@ -68,6 +68,11 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 	"/evey.v1.AdminPluginService/GetPluginLogs":             "plugin-scoped logs of the seeded plugin, redacted at write time",
 	"/evey.v1.AdminPluginService/GetPluginResourceLimits":   "read of the sandbox limits; changing them is locked",
 	"/evey.v1.AdminPluginService/GetPluginMetadataSettings": "read of the fields a metadata plugin may replace; changing them is locked",
+	"/evey.v1.AdminPluginService/ListPluginLanDestinations": "read of grants nobody can make here, never their keys",
+	"/evey.v1.AdminPluginService/GetPluginLanDestination":   "read of a grant nobody can make here, never its key",
+	"/evey.v1.AdminPluginService/GetHistoryImportMapping":   "read of a mapping nobody can set here",
+	"/evey.v1.AdminPluginService/GetHistoryImportStatus":    "read of an import nobody can start here",
+	"/evey.v1.AdminPluginService/GetHistoryImportPreview":   "read of a preview nobody can start here",
 
 	"/evey.v1.AdminMediaService/GetSeekIndexJob":       "read of a job's progress",
 	"/evey.v1.AdminMediaService/ScanSeekIndex":         "read of the last scan's cached result (CachedScan); the scan itself is locked",
@@ -76,6 +81,11 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 
 	"/evey.v1.WebhookService/ListWebhooks":          "read; the secret is masked (maskSecret) and the sender is a sink on the demo",
 	"/evey.v1.WebhookService/ListWebhookDeliveries": "read of the delivery log of a sink",
+
+	"/evey.v1.AutomationService/ListAutomationTriggers":   "the static list of triggers and variables",
+	"/evey.v1.AutomationService/ListAutomations":          "read of automations nobody can save here, never their keys",
+	"/evey.v1.AutomationService/PreviewAutomation":        "renders the caller's own form as text: nothing resolved, sent or stored",
+	"/evey.v1.AutomationService/ListAutomationDeliveries": "read of a history nobody can add to here",
 
 	"/evey.v1.UserService/ListUsers":       "the seeded accounts; creating, deleting or impersonating one is locked",
 	"/evey.v1.UserService/ListAllProfiles": "the seeded profiles",
@@ -92,6 +102,7 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 	"/evey.v1.ActivityService/ListServerMetrics":                 "the dashboard's CPU/memory/bandwidth history",
 	"/evey.v1.AdminMediaRequestService/ListRequests":             "read of the seeded requests",
 	"/evey.v1.AdminMediaRequestService/GetAccessSettings":        "read of who may request",
+	"/evey.v1.AdminMediaRequestService/GetFulfillerSettings":     "read of the installed plugins that could take requests; it says the setting is locked",
 
 	"/evey.v1.TranscodingService/ListActiveTranscodes":   "the now-playing panel; stopping one is locked",
 	"/evey.v1.AdminSessionService/ListActiveSessions":    "the sessions page; client_ip and user_agent are blanked by the RedactInterceptor (RedactedFields)",
@@ -121,13 +132,16 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminSessionService/SendSessionCommand":      "drives another visitor's player",
 	"/evey.v1.AdminSessionService/SendCastReceiverCommand": "same, on a cast receiver",
 
+	"/evey.v1.QoESessionService/ListQoESessions": "the viewing history of other visitors: who watched what, when, on which device",
+	"/evey.v1.QoESessionService/GetQoESession":   "same, one session in full",
+
 	"/evey.v1.UserService/CreateInviteLink": "identity: mints a registration credential",
 	"/evey.v1.UserService/CreateUser":       "identity",
 	"/evey.v1.UserService/DeleteUser":       "identity",
 	"/evey.v1.UserService/DisableUser":      "identity: locks the shared account out for everyone",
 	"/evey.v1.UserService/EnableUser":       "identity: the counterpart of DisableUser",
 	"/evey.v1.UserService/RevokeAPIKey":     "the keys belong to the shared account: a visitor would revoke another visitor's",
-	// Locked 2026-10-01 (the API needs no try-out on the demo): a minted key
+	// Locked (the API needs no try-out on the demo): a minted key
 	// outlived the visitor and the reset, and revoking it is locked above. The
 	// boot and every reset purge the keys minted before (PurgeCredentials).
 	"/evey.v1.UserService/CreateAPIKey": "a credential that outlives the visitor, which no visitor can revoke",
@@ -159,6 +173,13 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminPluginService/UpdatePluginMetadataSettings": "changes what every visitor reads on every title",
 	"/evey.v1.AdminPluginService/RefreshPluginMetadata":        "one click fans out to a plugin's service for the whole library",
 	"/evey.v1.AdminPluginService/UpdatePluginConfig":           "the seeded plugin is shared: a visitor's city would become everyone's",
+	"/evey.v1.AdminPluginService/ProbePluginLanDestination":    "connects to a caller-supplied address of the host's own network (SSRF)",
+	"/evey.v1.AdminPluginService/SetPluginLanDestination":      "opens the host's own network to a plugin",
+	"/evey.v1.AdminPluginService/ListHistoryImportSourceUsers": "sends a plugin out to its source server",
+	"/evey.v1.AdminPluginService/SetHistoryImportMapping":      "decides whose watch history an import would overwrite",
+	"/evey.v1.AdminPluginService/StartHistoryImportPreview":    "sends a plugin out to its source server for every mapped user",
+	"/evey.v1.AdminPluginService/ApplyHistoryImport":           "writes watch states into the shared profiles",
+	"/evey.v1.AdminPluginService/DiscardHistoryImportPreview":  "symmetric with the preview",
 
 	"/evey.v1.AdminMediaService/RefreshAllMetadata":       "one click fans out to the metadata providers for the whole library",
 	"/evey.v1.AdminMediaService/RelinkCollections":        "library-wide rewrite",
@@ -167,6 +188,13 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminMediaService/DeleteMediaItem":          "removes a title for everyone",
 	"/evey.v1.AdminMediaService/TrashMediaItem":           "moves a media file off the shelf for everyone",
 	"/evey.v1.AdminMediaService/RestoreTrashedMedia":      "symmetric with the trash",
+	"/evey.v1.AdminMediaService/ListTrashedMedia":         "lists file paths of the host",
+	"/evey.v1.AdminMediaService/PreviewTrashMedia":        "lists file paths of the host",
+	"/evey.v1.AdminMediaService/TrashMediaItems":          "moves media files off the shelf for everyone",
+	"/evey.v1.AdminMediaService/PreviewMergeSeries":       "lists file paths of the host",
+	"/evey.v1.AdminMediaService/MergeSeries":              "moves media files and removes an entry for everyone",
+	"/evey.v1.AdminMediaService/RestoreTrashedMediaBatch": "symmetric with the trash",
+	"/evey.v1.AdminMediaService/PurgeTrashedMedia":        "deletes files from disk for good",
 	"/evey.v1.AdminMediaService/StartSeekIndexScan":       "walks the media files; the demo runs one itself after its seed",
 	"/evey.v1.AdminMediaService/CancelSeekIndexJob":       "symmetric with the start",
 	"/evey.v1.AdminMediaService/ReindexMediaSeekIndex":    "rewrites a media file's index in place",
@@ -188,6 +216,13 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.WebhookService/UpdateWebhook": "re-points a webhook at a caller-supplied URL, same relay",
 	"/evey.v1.WebhookService/DeleteWebhook": "removes the seeded example for everyone",
 
+	"/evey.v1.AutomationService/ProbeAutomationTarget":    "connects to a caller-supplied address, the host's own network included (SSRF)",
+	"/evey.v1.AutomationService/SaveAutomation":           "points the server at a caller-supplied URL, the host's own network included",
+	"/evey.v1.AutomationService/SetAutomationEnabled":     "starts or stops the sends of an automation",
+	"/evey.v1.AutomationService/DeleteAutomation":         "removes an automation for everyone",
+	"/evey.v1.AutomationService/TestAutomation":           "outbound HTTP to a stored URL, the host's own network included (SSRF)",
+	"/evey.v1.AutomationService/ResendAutomationDelivery": "outbound HTTP to a stored URL, the host's own network included (SSRF)",
+
 	"/evey.v1.LibraryService/CreateLibrary":    "storage: names a host path",
 	"/evey.v1.LibraryService/UpdateLibrary":    "storage: can re-point a library at another host path",
 	"/evey.v1.LibraryService/DeleteLibrary":    "storage",
@@ -200,8 +235,13 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.FeedService/BatchUpdateAdminFeedConfigs":              "same",
 	"/evey.v1.NotificationService/UpdateGlobalNotificationSettings": "operator setting",
 	"/evey.v1.AdminMediaRequestService/AnswerRequest":               "answers on behalf of the operator",
+	"/evey.v1.AdminMediaRequestService/CreateApprovedRequests":      "creates approved requests on behalf of the operator",
+	"/evey.v1.AdminMediaRequestService/PreviewMissingRequests":      "asks the catalog source about up to 50 titles a call on the operator's key, and only serves the locked creation",
 	"/evey.v1.AdminMediaRequestService/SetAccessDefault":            "operator setting",
 	"/evey.v1.AdminMediaRequestService/SetUserAccess":               "operator setting",
+	"/evey.v1.AdminMediaRequestService/SetFulfiller":                "hands every approved request to a plugin, which reaches the operator's network",
+	"/evey.v1.AdminMediaRequestService/ResendFulfillment":           "hands a request to a plugin, which reaches the operator's network",
+	"/evey.v1.AdminMediaRequestService/ConfirmFulfillment":          "operator decision on a hand-over",
 
 	"/evey.v1.MKVService/GetContainerInfo":  "takes a host path",
 	"/evey.v1.MKVService/ListTracks":        "takes a host path",
@@ -380,6 +420,7 @@ var OpenRoutes = map[string]string{
 // LockedRoutes are the HTTP mux patterns the demo refuses, with the reason.
 var LockedRoutes = map[string]string{ //nolint:gosec // G101: RPC and route names with their reasons, no credential ("reset-password" is a path)
 	"GET /api/v1/admin/fs/browse":               "browses the host filesystem",
+	"GET /api/v1/admin/media/trash/poster":      "symmetric with the trash list, which is locked",
 	"GET /api/v1/admin/logs":                    "host logs carry other visitors' addresses even after redaction",
 	"GET /api/v1/admin/logs/search":             "host logs carry the addresses of other guests",
 	"GET /api/v1/admin/logs/media":              "the media filter of the log search, locked with it",
@@ -490,21 +531,35 @@ var ExtendedStaysLockedRPCs = map[string]string{ //nolint:gosec // G101: RPC nam
 	"/evey.v1.AdminSystemService/CancelLoadTest": "symmetric with the start",
 	"/evey.v1.AdminSystemService/RestartServer":  "takes the instance down until somebody restarts it",
 
-	"/evey.v1.AdminPluginService/InstallPlugin":         "fetches and runs code from a caller-supplied source",
-	"/evey.v1.AdminPluginService/PreviewPluginUpdate":   "downloads a caller-supplied URL (SSRF)",
-	"/evey.v1.AdminPluginService/ApplyPluginUpdate":     "installs code from a caller-supplied URL",
-	"/evey.v1.AdminPluginService/SetPluginUpdateFollow": "points a plugin at a caller-chosen repository, whose releases then install code",
-	"/evey.v1.AdminPluginService/CheckPluginUpdate":     "downloads and may install code from the followed repository",
-	"/evey.v1.AdminPluginService/AddPluginRuntime":      "installs a language runtime on the host",
-	"/evey.v1.AdminPluginService/RemovePluginRuntime":   "removes one",
+	"/evey.v1.AdminPluginService/InstallPlugin":               "fetches and runs code from a caller-supplied source",
+	"/evey.v1.AdminPluginService/PreviewPluginUpdate":         "downloads a caller-supplied URL (SSRF)",
+	"/evey.v1.AdminPluginService/ApplyPluginUpdate":           "installs code from a caller-supplied URL",
+	"/evey.v1.AdminPluginService/SetPluginUpdateFollow":       "points a plugin at a caller-chosen repository, whose releases then install code",
+	"/evey.v1.AdminPluginService/CheckPluginUpdate":           "downloads and may install code from the followed repository",
+	"/evey.v1.AdminPluginService/AddPluginRuntime":            "installs a language runtime on the host",
+	"/evey.v1.AdminPluginService/RemovePluginRuntime":         "removes one",
+	"/evey.v1.AdminPluginService/ProbePluginLanDestination":   "connects to a caller-supplied address of the host's own network (SSRF)",
+	"/evey.v1.AdminPluginService/SetPluginLanDestination":     "opens the host's own network to a plugin",
+	"/evey.v1.AdminPluginService/StartHistoryImportPreview":   "sends a plugin out to its source server, the host's own network",
+	"/evey.v1.AdminPluginService/ApplyHistoryImport":          "writes watch states a source server sent into the instance's profiles",
+	"/evey.v1.AdminPluginService/DiscardHistoryImportPreview": "symmetric with the preview",
 
 	"/evey.v1.WebhookService/CreateWebhook": "points the server at a caller-supplied URL: the host would relay requests",
-	"/evey.v1.WebhookService/UpdateWebhook": "re-points a webhook at a caller-supplied URL, same relay",
+
+	"/evey.v1.AutomationService/ProbeAutomationTarget":    "connects to a caller-supplied address of the host's own network (SSRF)",
+	"/evey.v1.AutomationService/SaveAutomation":           "points the server at a caller-supplied URL: the host would relay requests",
+	"/evey.v1.AutomationService/SetAutomationEnabled":     "starts the sends of a stored automation",
+	"/evey.v1.AutomationService/TestAutomation":           "outbound HTTP to a stored URL (SSRF)",
+	"/evey.v1.AutomationService/ResendAutomationDelivery": "outbound HTTP to a stored URL (SSRF)",
+	"/evey.v1.WebhookService/UpdateWebhook":               "re-points a webhook at a caller-supplied URL, same relay",
 
 	"/evey.v1.RemoteAccessService/UpdateRemoteAccess": "network: can lock every off-LAN caller out, the guest included",
 	"/evey.v1.RemoteAccessService/GetNetworkInfo":     "discloses the host's interfaces and addresses",
 
 	"/evey.v1.AdminSessionService/GetAuditLog": "carries the addresses and user agents of other guests",
+
+	"/evey.v1.QoESessionService/ListQoESessions": "the viewing history of other guests: who watched what, when, on which device",
+	"/evey.v1.QoESessionService/GetQoESession":   "same, one session in full",
 
 	// The MKV service takes a host path and writes beside it: the library
 	// editors reach the same engine through the media-health RPCs, which stay

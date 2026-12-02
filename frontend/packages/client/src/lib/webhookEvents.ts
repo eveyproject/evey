@@ -18,6 +18,7 @@ export const WEBHOOK_EVENT_TYPES = [
   "media.item.updated",
   "media.marked.watched",
   "media.request.answered",
+  "media.request.available",
   "media.request.created",
   "media.trash.finished",
   "metadata.artwork.downloaded",

@@ -271,6 +271,11 @@ func run() error {
 		deps.engagement.notifCmdSvc.StartCleanup(ctx)
 	}
 	deps.user.authSvc.StartCleanup(ctx)
+	// The automations' durable queue: what the previous run left is resumed.
+	deps.engagement.automationSvc.Start(ctx)
+	// Approved requests handed to the designated plugin: what the previous
+	// run left in flight is marked uncertain, for the administrator.
+	deps.content.requestFulfiller.Start(ctx, deps.bus)
 	deps.media.playbackSvc.CommandService().StartCleanup(ctx)
 	deps.media.playbackSvc.CommandService().StartProgressFlusher(ctx)
 	// Sweep syncplay rooms whose host created them but never opened the ws (or
@@ -391,6 +396,11 @@ func run() error {
 	// just waits for them.
 	deps.stopBackgroundWorkers()
 	deps.bus.Stop()
+	// After the bus: an event delivered during its drain is queued, then
+	// sent at the next start. The sends in flight finish first.
+	automationCtx, automationCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	deps.engagement.automationSvc.Stop(automationCtx)
+	automationCancel()
 	deps.media.streamTokenStore.Stop()
 	deps.media.mediaItemCache.Stop() // stop the cache eviction loop like the other workers
 	if gwConn != nil {

@@ -75,7 +75,7 @@ type PluginBlockedError struct {
 // anything else on the install path stays a sanitized internal error.
 var (
 	ErrInvalidManifest   = errors.New("invalid plugin manifest")
-	ErrServerTooOld      = errors.New("plugin requires a newer server")
+	ErrServerTooOld      = plugin.ErrServerTooOld
 	ErrHashMismatch      = errors.New("plugin hash mismatch")
 	ErrSourceUnavailable = errors.New("plugin source unavailable")
 	// ErrInsecureSource: a plugin is fetched over https only. Over plain
@@ -86,7 +86,27 @@ var (
 	// uploads the archive). A path on the server is for the server's own
 	// callers, never for a value that came over the API.
 	ErrNotALink = errors.New("the plugin source must be an https:// link or an uploaded archive")
+	// ErrVersionNotNewer: the archive carries the installed version or an
+	// older one. Wrapped in a *VersionNotNewerError naming both versions.
+	ErrVersionNotNewer = errors.New("plugin version is not newer than the installed one")
 )
+
+// VersionNotNewerError is an update refused because its version is not above
+// the installed one.
+type VersionNotNewerError struct {
+	Installed string
+	Candidate string
+}
+
+func (e *VersionNotNewerError) Error() string {
+	return fmt.Sprintf("plugin already installed at version %s, new version must be higher (got %s)", e.Installed, e.Candidate)
+}
+
+func (e *VersionNotNewerError) Is(target error) bool { return target == ErrVersionNotNewer }
+
+// Same reports whether the archive carries the installed version itself, as
+// opposed to an older one.
+func (e *VersionNotNewerError) Same() bool { return CompareSemver(e.Candidate, e.Installed) == 0 }
 
 // CheckRequestedSource is the gate for a source that came over the API: an
 // https link, nothing else. Every admin entry point that takes a source
@@ -337,6 +357,9 @@ func (s *InstallerService) installLocalZip(ctx context.Context, zipPath, expecte
 // behaviour.
 func (s *InstallerService) parseAndValidateManifest(zipPath string) (*plugin.PluginManifest, error) {
 	manifest, err := s.parser.Parse(zipPath)
+	if errors.Is(err, ErrServerTooOld) {
+		return nil, err // refused on its version, not a broken manifest
+	}
 	if err != nil {
 		return nil, fmt.Errorf("parse manifest: %w: %w", ErrInvalidManifest, err)
 	}
@@ -372,7 +395,7 @@ func (s *InstallerService) resolveExistingPlugin(ctx context.Context, manifest *
 	if existing != nil {
 		cmp := CompareSemver(manifest.Version, existing.Version)
 		if cmp <= 0 {
-			return nil, fmt.Errorf("plugin already installed at version %s, new version must be higher", existing.Version)
+			return nil, &VersionNotNewerError{Installed: existing.Version, Candidate: manifest.Version}
 		}
 		if !allowPermissionEscalation(ctx) {
 			if err := checkPermissionEscalation(manifest, existing); err != nil {
@@ -433,15 +456,7 @@ func (s *InstallerService) verifyPluginIntegrity(ctx context.Context, zipPath, e
 // running server's. An unknown server version (unset, or a dev build that is
 // not semver) checks nothing rather than refusing every plugin.
 func (s *InstallerService) checkMinEveyVersion(m *plugin.PluginManifest) error {
-	server := strings.TrimPrefix(strings.TrimSpace(s.serverVersion), "v")
-	minVersion := strings.TrimPrefix(strings.TrimSpace(m.MinEveyVersion), "v")
-	if minVersion == "" || server == "" || server[0] < '0' || server[0] > '9' {
-		return nil
-	}
-	if CompareSemver(minVersion, server) > 0 {
-		return fmt.Errorf("%w: %s needs Evey %s, this server is %s", ErrServerTooOld, m.Name, m.MinEveyVersion, s.serverVersion)
-	}
-	return nil
+	return plugin.CheckMinEveyVersion(m.Name, m.MinEveyVersion, s.serverVersion)
 }
 
 // signatureInspector computes a signature status regardless of policy.
@@ -500,6 +515,13 @@ func (s *InstallerService) buildPluginRecord(existing *plugin.Plugin, sourceHash
 		// added fields appear; unchanged fields keep their stored values.
 		p.Config = existing.Config
 		p.Enabled = existing.Enabled
+		// A field the new schema marks secret is stored sealed from this
+		// write on; without a key the update is refused before anything moves.
+		sealed, sealErr := plugin.SealKeptSecrets(s.box, p.ID, p.ConfigSchema, p.Config)
+		if sealErr != nil {
+			return nil, fmt.Errorf("seal plugin config: %w", sealErr)
+		}
+		p.Config = sealed
 		// The repository it follows is the admin's choice, which the upgrade
 		// keeps (Update never writes it); the record returned says so too.
 		p.UpdateSource, p.UpdateSourceID, p.AutoUpdate, p.UpdateState = existing.UpdateSource, existing.UpdateSourceID, existing.AutoUpdate, existing.UpdateState
@@ -659,6 +681,16 @@ func (s *InstallerService) swapAndPersistPlugin(ctx context.Context, p *plugin.P
 			return false, fmt.Errorf("InstallerService.InstallPlugin: %w", err)
 		}
 		return false, nil
+	}
+
+	// A LAN grant was given to the code the admin saw, with the permissions it
+	// asked for then: a new permission set drops it, before the new version
+	// can run. Failing to drop it aborts the upgrade (fail closed).
+	if s.lanGrants != nil {
+		reason := fmt.Sprintf("permissions changed by the update from %s to %s", existing.Version, p.Version)
+		if _, rerr := s.lanGrants.RevokeOnPermissionChange(ctx, existing.ID, existing.Permissions, p.Permissions, reason); rerr != nil {
+			return false, fmt.Errorf("revoke LAN destination before upgrade: %w", rerr)
+		}
 	}
 
 	// All validation on the staging dir passed: swap it over the live version.

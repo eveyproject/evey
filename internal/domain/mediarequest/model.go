@@ -40,16 +40,23 @@ const (
 	StatusRejected Status = "rejected"
 	// StatusLater means the operator deferred it (a soft "not now").
 	StatusLater Status = "later"
+	// StatusAvailable: the title arrived in the library (matched by provider
+	// id at a scan), whatever the request's answer was.
+	StatusAvailable Status = "available"
 )
 
 // IsValid reports whether the status is a known moderation state.
 func (s Status) IsValid() bool {
 	switch s {
-	case StatusPending, StatusApproved, StatusRejected, StatusLater:
+	case StatusPending, StatusApproved, StatusRejected, StatusLater, StatusAvailable:
 		return true
 	}
 	return false
 }
+
+// OpenStatuses are the states a request waits in: an arrival in the library
+// makes any of them available.
+var OpenStatuses = []Status{StatusPending, StatusApproved, StatusLater}
 
 // IsAnswer reports whether the status is an operator decision (i.e. not the
 // initial pending state). Answering a request transitions it to one of these.
@@ -71,6 +78,8 @@ var (
 	// exact title. Enforced here, not just greyed out in the UI - the client is
 	// not the authority on what the library contains.
 	ErrAlreadyHeld = errors.New("this title is already in the library")
+	// ErrNotReopenable: only a request whose title arrived can be asked again.
+	ErrNotReopenable = errors.New("only an available request can be reopened")
 )
 
 // Request is a single user-submitted media request.
@@ -104,6 +113,26 @@ type Request struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	AnsweredAt *time.Time
+
+	// The automation the request was last sent to and its answer: an HTTP
+	// status, or why nothing came back.
+	AutomationID         string
+	AutomationName       string
+	AutomationStatusCode int
+	AutomationError      string
+	AutomationSentAt     *time.Time
+	// AvailableAt and MediaItemID: when and as what the title arrived.
+	AvailableAt *time.Time
+	MediaItemID string
+}
+
+// Outcome is what an automation's send did for a request.
+type Outcome struct {
+	AutomationID   string
+	AutomationName string
+	StatusCode     int
+	Error          string
+	SentAt         time.Time
 }
 
 // Validate enforces the aggregate invariants.
@@ -203,5 +232,25 @@ func (r *Request) Answer(status Status, note string, answeredBy shared.ProfileID
 	r.AnsweredBy = answeredBy
 	r.AnsweredAt = &now
 	r.UpdatedAt = now
+	return r.Validate()
+}
+
+// Reopen puts an available request back to approved: its title arrived, then
+// left the library, and the operator asks for it again. The same request
+// carries the new ask, since a profile holds one request per title that is
+// not rejected. The arrival and the earlier answer's note are cleared: they
+// describe the ask that ended.
+func (r *Request) Reopen(answeredBy shared.ProfileID) error {
+	if r.Status != StatusAvailable {
+		return ErrNotReopenable
+	}
+	now := time.Now()
+	r.Status = StatusApproved
+	r.AdminNote = ""
+	r.AnsweredBy = answeredBy
+	r.AnsweredAt = &now
+	r.UpdatedAt = now
+	r.AvailableAt = nil
+	r.MediaItemID = ""
 	return r.Validate()
 }

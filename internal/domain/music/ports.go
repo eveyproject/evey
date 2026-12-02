@@ -64,10 +64,10 @@ type TrackWriter interface {
 	UpdateFilePath(ctx context.Context, id, newPath string, modTime time.Time) error
 	SetAlbumCoverArtURL(ctx context.Context, libraryID shared.LibraryID, albumFolder, url string) error
 
-	// SetTrackCoverArtURL fixe la pochette d'UNE piste. Sert à restaurer une
-	// pochette embarquée qu'un fetch externe avait écrasée : un scan ne
-	// ré-upsert pas un fichier inchangé, donc sans ce chemin la pochette du
-	// fichier ne revient jamais d'elle-même.
+	// SetTrackCoverArtURL sets the cover art of ONE track. Used to restore an
+	// embedded cover that an external fetch had overwritten: a scan does not
+	// re-upsert an unchanged file, so without this path the file's cover never
+	// comes back on its own.
 	SetTrackCoverArtURL(ctx context.Context, trackID, url string) error
 }
 
@@ -132,10 +132,10 @@ type AlbumKey struct {
 	AlbumFolder string
 	Artist      string
 	Album       string
-	// HasEmbeddedArt vaut true dès qu'une piste du dossier porte une pochette
-	// lue dans le fichier audio lui-même. Un fetcher externe doit alors
-	// s'abstenir : le fichier est la source autoritaire, et une devinette
-	// externe ne peut que la contredire.
+	// HasEmbeddedArt is true as soon as a track in the folder carries a cover
+	// read from the audio file itself. An external fetcher must then abstain:
+	// the file is the authoritative source, and an external guess can only
+	// contradict it.
 	HasEmbeddedArt bool
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	appconfig "github.com/eveyproject/evey/internal/app/config"
 	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
@@ -15,13 +16,15 @@ const (
 	OIDCKeyEnabled             = "oidc.enabled"
 	OIDCKeyIssuer              = "oidc.issuer"
 	OIDCKeyClientID            = "oidc.client_id"
-	OIDCKeyClientSecret        = "oidc.client_secret" //nolint:gosec // G101: a config key name, masked by appconfig.IsSecretKey
 	OIDCKeyAllowedEmailDomains = "oidc.allowed_email_domains"
 	OIDCKeyButtonLabel         = "oidc.button_label"
 	OIDCKeyLinkByEmail         = "oidc.link_by_email"
 	OIDCKeyAllowSignup         = "oidc.allow_signup"
 	OIDCKeyDefaultLibraries    = "oidc.default_libraries"
 )
+
+// OIDCKeyClientSecret is the OIDC client secret, a declared secret.
+var OIDCKeyClientSecret = appconfig.RegisterSecretKey("oidc.client_secret") //nolint:gosec // G101: a config key name, not a credential
 
 // OIDCConfigKeys lists every persisted SSO key, for change detection.
 var OIDCConfigKeys = map[string]bool{
@@ -48,8 +51,11 @@ type OIDCSettingsSource struct {
 	EnvAllowSignup string
 	Store          interface {
 		List(ctx context.Context) ([]*shared.ServerConfigEntry, error)
+		shared.ServerConfigSecretReader
 	}
 	BaseURL func() string
+	// Secrets decrypts the stored client secret; nil reads it as stored.
+	Secrets shared.SecretBox
 }
 
 // Load reads the store once and resolves every field.
@@ -66,11 +72,25 @@ func (src OIDCSettingsSource) Load(ctx context.Context) (OIDCConfig, error) {
 			}
 		}
 	}
+	// Decrypted here, when the provider is about to be used. A secret that
+	// cannot be decrypted reads as empty, so SSO reports it missing.
+	needsReentry := false
+	if v, ok := panel[OIDCKeyClientSecret]; ok && v != "" {
+		// The listing shows the secret masked: it is read with OpenSecret.
+		plain, readable, err := appconfig.OpenSecret(ctx, src.Store, src.Secrets, OIDCKeyClientSecret)
+		if err != nil {
+			return OIDCConfig{}, fmt.Errorf("load sso client secret: %w", err)
+		}
+		panel[OIDCKeyClientSecret] = plain
+		needsReentry = !readable
+	}
 	base := ""
 	if src.BaseURL != nil {
 		base = src.BaseURL()
 	}
-	return ResolveOIDCConfig(src.Env, src.EnvAllowSignup, panel, base), nil
+	cfg := ResolveOIDCConfig(src.Env, src.EnvAllowSignup, panel, base)
+	cfg.ClientSecretNeedsReentry = needsReentry
+	return cfg, nil
 }
 
 // ResolveOIDCConfig merges panel values over the environment. Pure, so the

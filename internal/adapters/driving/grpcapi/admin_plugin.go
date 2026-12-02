@@ -12,11 +12,13 @@ import (
 	"time"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	"github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
+	"github.com/eveyproject/evey/internal/pkg/secretbox"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"google.golang.org/grpc/codes"
@@ -57,9 +59,19 @@ type adminPluginHandler struct {
 	// nil when not wired (the RPCs then answer FailedPrecondition).
 	metadataSettings pluginMetadataSettings
 	metadataRefresh  pluginMetadataRefresher
+	// historyImport is the watch history import; nil when not wired.
+	historyImport pluginHistoryImport
 	// autoUpdater runs a plugin's update check on demand; nil when the plugin
 	// system is disabled.
 	autoUpdater *appplugin.AutoUpdater
+	// lanDestinations is the LAN grant of the network.lan plugins; nil when
+	// not wired (the RPCs then answer FailedPrecondition).
+	lanDestinations pluginLanDestinations
+	// userNames resolves the admin who granted a LAN destination.
+	userNames lanUserNames
+	// activitySvc records who installed, updated, removed, switched,
+	// configured a plugin or granted it a LAN destination.
+	activitySvc *appactivity.CommandService
 }
 
 // requireEnabled gates state-changing or executing plugin operations.
@@ -203,7 +215,8 @@ func (d *adminPluginHandler) InstallPlugin(ctx context.Context, req *eveyv1.Inst
 		}
 		return nil, d.installPluginError(ctx, err)
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	d.auditPlugin(ctx, "install_plugin", p.ID, pluginAuditDetails(p, req.Source))
+	return d.pluginProto(ctx, p), nil
 }
 
 // installPluginError separates a refused archive (the caller's problem, said
@@ -222,6 +235,16 @@ func (d *adminPluginHandler) installPluginError(ctx context.Context, err error) 
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.publisher_changed")
 	case errors.Is(err, appplugin.ErrSignatureLost):
 		return d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.signature_lost")
+	case errors.Is(err, shared.ErrSecretKeyUnavailable):
+		return secretKeyUnavailableError(ctx, d.translator)
+	}
+	if notNewer, ok := errors.AsType[*appplugin.VersionNotNewerError](err); ok {
+		key := "errors.plugin.version_older"
+		if notNewer.Same() {
+			key = "errors.plugin.version_installed"
+		}
+		return d.translator.TranslatedError(ctx, codes.AlreadyExists, key,
+			map[string]string{"installed": notNewer.Installed, "uploaded": notNewer.Candidate})
 	}
 	return internalError(ctx, "install plugin", err)
 }
@@ -242,6 +265,7 @@ func (d *adminPluginHandler) UninstallPlugin(ctx context.Context, req *eveyv1.Un
 		}
 		return nil, internalError(ctx, "uninstall plugin", err)
 	}
+	d.auditPlugin(ctx, "uninstall_plugin", req.Id, nil)
 	return &eveyv1.UninstallPluginResponse{}, nil
 }
 
@@ -267,6 +291,7 @@ func (d *adminPluginHandler) EnablePlugin(ctx context.Context, req *eveyv1.Enabl
 			return nil, internalError(ctx, "enable plugin", err)
 		}
 	}
+	d.auditPlugin(ctx, "enable_plugin", req.Id, nil)
 	return &eveyv1.Plugin{Id: req.Id, Enabled: true}, nil
 }
 
@@ -292,6 +317,7 @@ func (d *adminPluginHandler) DisablePlugin(ctx context.Context, req *eveyv1.Disa
 			return nil, internalError(ctx, "disable plugin", err)
 		}
 	}
+	d.auditPlugin(ctx, "disable_plugin", req.Id, nil)
 	return &eveyv1.Plugin{Id: req.Id, Enabled: false}, nil
 }
 
@@ -306,7 +332,7 @@ func (d *adminPluginHandler) ListPlugins(ctx context.Context, _ *eveyv1.ListPlug
 	}
 	resp := &eveyv1.ListPluginsResponse{}
 	for _, p := range plugins {
-		resp.Plugins = append(resp.Plugins, pluginToProto(d.withLiveTrust(ctx, p)))
+		resp.Plugins = append(resp.Plugins, d.pluginProto(ctx, p))
 	}
 	return resp, nil
 }
@@ -317,6 +343,25 @@ func (d *adminPluginHandler) publisherService() *appplugin.TrustedPublisherServi
 		return nil
 	}
 	return d.pluginInstaller.Publishers()
+}
+
+// pluginAPIUsageReader is the runner's record of the deprecated API fields
+// each running plugin sent.
+type pluginAPIUsageReader interface {
+	PluginDeprecatedFields(pluginID string) []string
+}
+
+// pluginProto is the admin view of p: the live trust verdict and the
+// deprecated API fields the running plugin sent, each with its replacement.
+func (d *adminPluginHandler) pluginProto(ctx context.Context, p *plugin.Plugin) *eveyv1.Plugin {
+	pb := pluginToProto(d.withLiveTrust(ctx, p))
+	if u, ok := d.pluginRes.(pluginAPIUsageReader); ok {
+		for _, f := range u.PluginDeprecatedFields(p.ID) {
+			pb.DeprecatedFields = append(pb.DeprecatedFields, f+" -> "+plugin.DeprecatedFieldReplacement[f])
+		}
+		pb.DeprecatedApi = len(pb.DeprecatedFields) > 0
+	}
+	return pb
 }
 
 // withLiveTrust returns p with its install-time signature verdict re-judged
@@ -432,8 +477,9 @@ func (d *adminPluginHandler) GetPluginConfig(ctx context.Context, req *eveyv1.Ge
 		return nil, d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
 	}
 	resp := &eveyv1.PluginConfig{
-		PluginId: req.PluginId,
-		Values:   maskedPluginConfig(result.Config, result.ConfigSchema),
+		PluginId:     req.PluginId,
+		Values:       maskedPluginConfig(result.Config, result.ConfigSchema),
+		NeedsReentry: result.NeedsReentry,
 	}
 	if len(result.ConfigSchema) > 0 {
 		schemaJSON, err := json.Marshal(result.ConfigSchema)
@@ -468,12 +514,22 @@ func (d *adminPluginHandler) UpdatePluginConfig(ctx context.Context, req *eveyv1
 	if err := d.pluginRuntime.UpdatePluginConfig(ctx, req.PluginId, cfg); err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
+		if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+			return nil, secretKeyUnavailableError(ctx, d.translator)
+		}
 		return nil, internalError(ctx, "update config", err)
 	}
-	return &eveyv1.PluginConfig{
+	d.auditPlugin(ctx, "update_plugin_config", req.PluginId, map[string]any{"keys": changedConfigKeys(result.Config, cfg)})
+	resp := &eveyv1.PluginConfig{
 		PluginId: req.PluginId,
 		Values:   maskedPluginConfig(cfg, result.ConfigSchema),
-	}, nil
+	}
+	// Read back: what is stored now is encrypted, and a field typed again
+	// no longer needs re-entry.
+	if after, aerr := d.pluginQuery.GetPluginConfig(ctx, req.PluginId); aerr == nil {
+		resp.NeedsReentry = after.NeedsReentry
+	}
+	return resp, nil
 }
 
 // maskedPluginConfig renders a config for a client: secret fields (password
@@ -482,7 +538,7 @@ func maskedPluginConfig(cfg, schema map[string]any) map[string]string {
 	out := make(map[string]string, len(cfg))
 	for k, v := range cfg {
 		s := stringFromInterface(v)
-		if s != "" && plugin.IsSecretConfigField(schema[k]) {
+		if s != "" && (plugin.IsSecretConfigField(schema[k]) || secretbox.IsSealed(s)) {
 			s = appconfig.SecretMask
 		}
 		out[k] = s
@@ -496,7 +552,7 @@ func maskedPluginConfig(cfg, schema map[string]any) map[string]string {
 func restoreMaskedSecrets(values map[string]string, stored, schema map[string]any) map[string]string {
 	out := make(map[string]string, len(values))
 	for k, v := range values {
-		if v == appconfig.SecretMask && plugin.IsSecretConfigField(schema[k]) {
+		if v == appconfig.SecretMask && (plugin.IsSecretConfigField(schema[k]) || secretbox.IsSealed(stringFromInterface(stored[k]))) {
 			v = stringFromInterface(stored[k])
 		}
 		out[k] = v
@@ -543,6 +599,8 @@ func (d *adminPluginHandler) PreviewPluginUpdate(ctx context.Context, req *eveyv
 		SlotsRemoved:         preview.SlotsDiff.Removed,
 		ExternalFetchAdded:   preview.ExternalFetchDiff.Added,
 		ExternalFetchRemoved: preview.ExternalFetchDiff.Removed,
+		LanRoutesAdded:       preview.LanRoutesDiff.Added,
+		LanRoutesRemoved:     preview.LanRoutesDiff.Removed,
 		SignatureStatus:      preview.SignatureStatus,
 		Signature:            signatureToProto(preview.Signature),
 		RequiresAck:          preview.RequiresAck,
@@ -601,7 +659,8 @@ func (d *adminPluginHandler) ApplyPluginUpdate(ctx context.Context, req *eveyv1.
 			return nil, d.installPluginError(ctx, err)
 		}
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	d.auditPlugin(ctx, "update_plugin", p.ID, pluginAuditDetails(p, req.Source))
+	return d.pluginProto(ctx, p), nil
 }
 
 // SetPluginUpdateFollow records the repository a plugin follows and whether
@@ -634,7 +693,7 @@ func (d *adminPluginHandler) SetPluginUpdateFollow(ctx context.Context, req *eve
 			return nil, internalError(ctx, "set plugin update follow", err)
 		}
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 // CheckPluginUpdate runs the check now for one plugin.
@@ -670,7 +729,7 @@ func (d *adminPluginHandler) CheckPluginUpdate(ctx context.Context, req *eveyv1.
 	if err != nil {
 		return nil, internalError(ctx, "check plugin update", err)
 	}
-	return pluginToProto(d.withLiveTrust(ctx, p)), nil
+	return d.pluginProto(ctx, p), nil
 }
 
 func (d *adminPluginHandler) GetPluginLogs(ctx context.Context, req *eveyv1.GetPluginLogsRequest) (*eveyv1.GetPluginLogsResponse, error) {
@@ -715,12 +774,12 @@ func (d *adminPluginHandler) GetPluginLogs(ctx context.Context, req *eveyv1.GetP
 	if offset >= len(all) {
 		return &eveyv1.GetPluginLogsResponse{Total: total}, nil
 	}
-	// Sans offset explicite, un "limit" tronque la FIN et non le début : on lit
-	// des logs pour voir ce qui vient de se passer. Le panel admin demande
-	// limit=100 sans offset - il aurait affiché les 100 plus VIEILLES lignes,
-	// c'est-à-dire potentiellement plusieurs jours avant la panne à diagnostiquer.
-	// Total reste le compte complet, donc la pagination explicite (offset > 0)
-	// garde sa sémantique chronologique habituelle.
+	// Without an explicit offset, a "limit" truncates the END and not the
+	// start: logs are read to see what just happened. The admin panel asks for
+	// limit=100 without an offset - it would have shown the 100 OLDEST lines,
+	// i.e. potentially several days before the failure to diagnose. Total
+	// stays the full count, so explicit pagination (offset > 0) keeps its usual
+	// chronological semantics.
 	if offset == 0 && limit > 0 && limit < len(all) {
 		return &eveyv1.GetPluginLogsResponse{Entries: all[len(all)-limit:], Total: total}, nil
 	}
@@ -731,27 +790,26 @@ func (d *adminPluginHandler) GetPluginLogs(ctx context.Context, req *eveyv1.GetP
 	return &eveyv1.GetPluginLogsResponse{Entries: all, Total: total}, nil
 }
 
-// pluginLogFiles liste les fichiers de log d'un plugin, du plus ancien au plus
-// récent. PluginLogger écrit "<id>-YYYY-MM-DD.log" (plus "<id>-YYYY-MM-DD-HH.log"
-// quand la taille force une rotation intra-journée) : le lecteur cherchait
-// "<id>.log", un nom que rien n'écrit, donc le visualiseur du panel admin
-// renvoyait total=0 en permanence. Le nom nu reste accepté par compatibilité.
-// Volontairement ReadDir + préfixe plutôt que filepath.Glob : un pluginID n'est
-// validé que contre les séparateurs et "..", donc un motif comme "plg-*" passerait
-// la garde et ferait fusionner les logs de TOUS les plugins - exactement la
-// confusion de périmètre que la garde de traversée existante cherche à empêcher.
+// pluginLogFiles lists a plugin's log files, oldest to newest. PluginLogger
+// writes "<id>-YYYY-MM-DD.log" (plus "<id>-YYYY-MM-DD-HH.log" when size forces
+// an intra-day rotation): the reader looked for "<id>.log", a name nothing
+// writes, so the admin panel's viewer always returned total=0. The bare name
+// is still accepted for compatibility. Deliberately ReadDir + prefix rather
+// than filepath.Glob: a pluginID is only validated against separators and
+// "..", so a pattern like "plg-*" would pass the guard and merge the logs of
+// ALL plugins - exactly the scope confusion the existing traversal guard
+// tries to prevent.
 func pluginLogFiles(dir, pluginID string) ([]string, error) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil // aucun plugin n'a encore logué
+			return nil, nil // no plugin has logged yet
 		}
 		return nil, err
 	}
 
-	// os.ReadDir trie par nom, et pour des noms datés (YYYY-MM-DD, puis -HH pour
-	// les rotations de taille intra-journée) l'ordre lexicographique EST l'ordre
-	// chronologique.
+	// os.ReadDir sorts by name, and for dated names (YYYY-MM-DD, then -HH for
+	// intra-day size rotations) lexicographic order IS chronological order.
 	var dated []string
 	var plain string
 	for _, e := range ents {
@@ -761,7 +819,7 @@ func pluginLogFiles(dir, pluginID string) ([]string, error) {
 		name := e.Name()
 		switch {
 		case name == pluginID+".log":
-			plain = filepath.Join(dir, name) // nom nu : gardé par compatibilité
+			plain = filepath.Join(dir, name) // bare name: kept for compatibility
 		case strings.HasPrefix(name, pluginID+"-") && strings.HasSuffix(name, ".log"):
 			dated = append(dated, filepath.Join(dir, name))
 		}
@@ -772,16 +830,16 @@ func pluginLogFiles(dir, pluginID string) ([]string, error) {
 	return dated, nil
 }
 
-// readPluginLogFile lit un fichier de log plugin. Trois formes de lignes
-// coexistent dans le MÊME fichier et doivent toutes ressortir :
-//   - JSON structuré (plugins qui loguent en JSON),
-//   - "<RFC3339> [LEVEL] message" (les lignes écrites par PluginLogger.WriteLog),
-//   - stdout/stderr brut du plugin, sans aucune structure - c'est la majorité du
-//     volume, et c'est précisément ce qui manquait à l'admin pendant l'incident
-//     weather-v2 : le "listening on ..." du plugin prouvait que le process
-//     tournait, alors que le serveur affichait un timeout de socket.
+// readPluginLogFile reads a plugin log file. Three line shapes coexist in the
+// SAME file and must all come out:
+//   - structured JSON (plugins that log in JSON),
+//   - "<RFC3339> [LEVEL] message" (lines written by PluginLogger.WriteLog),
+//   - raw plugin stdout/stderr, with no structure at all - the bulk of the
+//     volume, and precisely what the admin was missing during the weather-v2
+//     incident: the plugin's "listening on ..." proved the process was
+//     running, while the server showed a socket timeout.
 func readPluginLogFile(path, filterLevel string) ([]*eveyv1.PluginLogEntry, error) {
-	f, err := os.Open(path) //nolint:gosec // chemin construit à partir d'un pluginID validé (pas de séparateur ni "..")
+	f, err := os.Open(path) //nolint:gosec // path built from a validated pluginID (no separator or "..")
 	if err != nil {
 		return nil, err
 	}
@@ -789,9 +847,9 @@ func readPluginLogFile(path, filterLevel string) ([]*eveyv1.PluginLogEntry, erro
 
 	var entries []*eveyv1.PluginLogEntry
 	sc := bufio.NewScanner(f)
-	// Une ligne de stdout de plugin peut être longue (stack trace sur une ligne) :
-	// le buffer par défaut de 64 KiB ferait échouer le scan et tronquerait la
-	// suite du fichier en silence.
+	// A plugin stdout line can be long (single-line stack trace): the default
+	// 64 KiB buffer would make the scan fail and silently truncate the rest
+	// of the file.
 	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for sc.Scan() {
 		line := strings.TrimRight(sc.Text(), "\r")
@@ -819,14 +877,14 @@ func parsePluginLogLine(line string) *eveyv1.PluginLogEntry {
 
 	entry := &eveyv1.PluginLogEntry{Fields: map[string]string{}}
 	rest := line
-	// Horodatage en tête, tel que posé par WriteLog.
+	// Leading timestamp, as set by WriteLog.
 	if ts, after, ok := strings.Cut(line, " "); ok {
 		if t, tErr := time.Parse(time.RFC3339, ts); tErr == nil {
 			entry.Timestamp = timestamppb.New(t)
 			rest = after
 		}
 	}
-	// Niveau entre crochets, tel que posé par WriteLog / la plupart des plugins.
+	// Level in brackets, as set by WriteLog / most plugins.
 	if strings.HasPrefix(rest, "[") {
 		if lvl, after, ok := strings.Cut(rest[1:], "]"); ok && !strings.ContainsAny(lvl, " \t") {
 			entry.Level = strings.ToUpper(lvl)

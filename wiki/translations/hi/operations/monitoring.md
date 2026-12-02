@@ -1,5 +1,5 @@
 ---
-source_sha: d85aa75ac4fda7ad79d0aa19567a4419404091f702a6f8fe6f95be244ef924d7
+source_sha: d57fbec5deb6a085e883037a1ba2450f54fe55a5608fea644dd0288d682b3c54
 reviewed: true
 ---
 # निगरानी और लॉग { #monitoring-and-logs }
@@ -77,6 +77,47 @@ reviewed: true
 चालू सीमाएँ **स्वचालित गुणवत्ता सीमाएँ** में दिखती हैं, वजह और खत्म होने के
 समय के साथ; **रीसेट करें** किसी एक को तुरंत हटा देता है।
 
+### एक बार में एक प्लेबैक, किसी दूसरे टूल से { #one-playback-at-a-time-from-another-tool }
+
+अपने खुद के डैशबोर्ड से "यह प्लेबैक बफ़र क्यों हुआ?" का जवाब पाने के लिए, सर्वर
+अपने हाल के प्लेबैक सेशन उनकी गुणवत्ता के साथ लिस्ट करता है, और हर एक का पूरा
+ब्योरा देता है, किसी एडमिन को या `qoe:read` दायरे वाली API कुंजी को:
+
+```bash
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions?limit=20"
+curl -H "Authorization: Bearer evey_..." \
+  "https://media.example.com/api/v1/admin/qoe/sessions/<session id>"
+```
+
+हर सेशन बताता है कि किसने चलाया (खाता और प्रोफ़ाइल), किस डिवाइस पर, कौन सा
+टाइटल, सर्वर ने क्या तय किया (हर ट्रैक के लिए कॉपी या ट्रांसकोड, वजह के कोड के
+साथ) और क्या भेजा, अगर कोई अस्थायी क्वालिटी सीमा लगाई तो वह, और प्लेबैक कैसा
+रहा: पहली फ़्रेम तक का समय, अटकने की गिनती और अवधि, प्लेयर का बताया बफ़र, वह
+किन क्वालिटी स्तरों के बीच बदला और जो उसने डाउनलोड किया उसका बिटरेट, और क्या
+प्लेयर ने हार मान ली। ब्योरे में समय-रेखा भी जुड़ती है: हर अटकना उसकी पोज़िशन के
+साथ, विफलता उसकी पोज़िशन और एरर कोड के साथ, क्वालिटी स्तर का हर बदलाव, और
+प्लेयर के रिकॉर्ड एक-एक request करके।
+
+आँकड़े कहाँ से आते हैं:
+
+| आँकड़ा | स्रोत |
+| --- | --- |
+| बफ़र, बिटरेट, स्पीड, क्वालिटी स्तर के बदलाव | वे CMCD keys जो हर वेब प्लेयर और हर नेटिव ऐप अपनी requests के साथ जोड़ता है (`bl`, `br`, `mtp`, `tb`, `bs`), प्लेबैक सेशन (`sid`) के नीचे रखी जाती हैं। |
+| बफ़र पर एक बात | प्लेयर `bl` तब भेजता है जब वह अगला सेगमेंट माँगता है, पिछले को जोड़ने के ठीक बाद: इसलिए न्यूनतम मान कभी खाली बफ़र नहीं होता। बफ़र कब खाली हुआ, यह अटकने के रिकॉर्ड बताते हैं। |
+| पहली फ़्रेम तक का समय, अटकना | प्लेयर की अपनी रिपोर्ट, वेब, फ़ोन और टीवी ऐप पर एक जैसी: स्ट्रीम लोड करना शुरू करने से पहली फ़्रेम तक, और प्लेबैक शुरू होने के बाद डेटा का हर इंतज़ार, सीक और पॉज़ को छोड़कर, जो 100 ms या उससे ज़्यादा हो। ऐप के प्लेयर में सीक का कोई event नहीं है: जिस इंतज़ार में प्लेहेड आगे-पीछे कूदा, उसे सीक माना जाता है। |
+| विफलता | प्लेयर की अपनी रिपोर्ट जब वह हार मान लेता है (एरर स्क्रीन): पोज़िशन, एक छोटा एरर कोड (`hls:fragLoadError`, `hls:http_404`, `ERROR_CODE_...`, कभी कोई संदेश नहीं) और वह कितनी देर से डेटा का इंतज़ार कर रहा था। उस समय चल रहा अटकना भी उसी के साथ बंद हो जाता है। लिस्ट इन्हें हर सेशन के लिए गिनती है (`fatals`, आखिरी `fatalCode` के साथ): शून्य से ज़्यादा गिनती का मतलब है विफल प्लेबैक। |
+| फ़ैसला, वजहें, क्वालिटी सीमा | सर्वर इन्हें तब दर्ज करता है जब वह master playlist भेजता है। डायरेक्ट प्ले में ये नहीं होते (कोई master playlist नहीं)। |
+
+यह route खाते का नाम और प्लेयर का चुना डिवाइस नाम देता है, कभी IP पता या user
+agent नहीं। इसलिए `qoe:read` वाली कुंजी नाम के साथ देखने का इतिहास देती है:
+किसने क्या, कब और किस डिवाइस पर देखा, जब तक प्लेबैक सेशन रखे जाते हैं; इसे सिर्फ़
+उसी टूल को दें जिस पर आपको भरोसा है। कहीं कुछ भेजा नहीं जाता: टूल को सर्वर से
+पूछना पड़ता है। CMCD रिकॉर्ड QoE की अवधि तक रखे जाते हैं
+(`EVEY_QOE_RETENTION_DAYS`, डिफ़ॉल्ट 30 दिन), और शुरुआत, अटकने और विफलता के
+निशान तब तक जब तक उनका प्लेबैक सेशन रहता है (हर सेशन में ज़्यादा से ज़्यादा 500
+निशान)।
+
 ## इतिहास और आँकड़े { #history-and-statistics }
 
 - **एडमिन → एनालिटिक्स**: आज और इस हफ़्ते कितनी बार चलाया गया, सक्रिय
@@ -118,5 +159,6 @@ who's online: frontend/apps/web/src/features/admin/DashboardOnline.tsx (presence
 logs: internal/pkg/logger/logger.go - New (file only outside DevMode), rotatingWriter ; config EVEY_LOG_RETENTION_DAYS ; docker-compose.yml ./evey-data:/data
 labels: i18n admin.sessions.*, admin.systemHealth.*, admin.logs.where.*, admin.logs.live, admin.qoe.*, admin.analytics.*, admin.activity.*, admin.serverSettings.*RetentionDays, retentionSweepHint
 automatic limits: i18n admin.qoe.overrides.*
+per-session quality: proto/evey/v1/qoe_session.proto ; internal/adapters/driven/postgres/play_session_qoe_repo.go ; internal/adapters/driving/http/transcode_vod_qoe_decision.go ; frontend/packages/client/src/lib/qoeMarks.ts (MIN_STALL_MS, shared tracker) ; frontend/packages/client/src/native/useQoEMarks.ts (apps) ; scope internal/pkg/auth/rbac.go ScopeQoERead
 metrics: internal/pkg/metrics/metrics.go (names), HLSFirstSegmentSeconds fed by internal/adapters/driving/http/transcode_first_segment.go ; internal/adapters/driving/http/auth_middleware.go - httpScrapeOrAdminMiddleware (Bearer scrape token or admin JWT) ; docs/adr/0018-cmcd-qoe-pipeline.md
 -->

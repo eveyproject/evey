@@ -128,6 +128,8 @@ type hlsVODServe struct {
 	// session - can be told apart from a genuine second viewer. Optional: nil
 	// disables the reclaim below entirely (prior behaviour).
 	streamHashes *apptranscoding.StreamHashRegistry
+	// ownLeftoverMinIdle is reclaimOwnLeftovers' idle floor (tests lower it).
+	ownLeftoverMinIdle time.Duration
 	// reclaimHash kills the encoders of a hash no stream is on anymore and
 	// returns how many died. Paired with streamHashes: without it the registry
 	// would observe supersessions and do nothing. Optional.
@@ -234,6 +236,10 @@ type hlsVODServe struct {
 	// the effective cap. Nil-safe so tests without the worker still
 	// pass.
 	capOverride func(sourceCodec string, sourceHeight int) (domaintranscoding.CapOverride, bool)
+
+	// qoeDecision records the decision a master was served with on its
+	// session (the per-session QoE route reads it). Nil: not recorded.
+	qoeDecision QoEDecisionRecorder
 
 	// hwAccelEnabled reports whether the hardware-transcode flag
 	// (transcoding.hw_accel_enabled) is on. Read dynamically so an admin
@@ -628,6 +634,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 	// short / incompatible episode) to the normal single-episode paths below,
 	// unchanged.
 	if h.serveConcatMaster(w, r, mediaID, item, rp, span) {
+		h.recordQoEDecision(r, mediaID, streams, rp, false)
 		return
 	}
 	// fallback names why a plan's engine could not be served (a source the
@@ -645,6 +652,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 		// decodes itself (ac3go wasm) from an out-of-band rendition.
 		var served bool
 		if served, fallback = h.serveWasmAudioMaster(w, r, mediaID, item, streams, rp, span); served {
+			h.recordQoEDecision(r, mediaID, streams, rp, false)
 			return
 		}
 	case rp.Plan.Delivery.Video == apptranscoding.EngineMkvgo:
@@ -652,6 +660,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 		// Evey's audio renditions): stateless, byte-identical, DASH included.
 		var served bool
 		if served, fallback = h.servePackagerMaster(w, r, mediaID, item, streams, rp, span); served {
+			h.recordQoEDecision(r, mediaID, streams, rp, false)
 			return
 		}
 	}
@@ -666,6 +675,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 	// hash and reclaims the one it left (resolvePlan's side of probePlan).
 	r, rp = h.planAsServed(r, mediaID, item, streams, rp)
 	h.reclaimSupersededHash(r, mediaID, rp)
+	h.recordQoEDecision(r, mediaID, streams, rp, true)
 
 	// Tell a viewer the host is full BEFORE their player parses a ladder it can
 	// never fetch - the only signal a native mobile/TV player ever sees. Probed
@@ -1626,7 +1636,7 @@ func (h *hlsVODServe) serveManifestMPD(w http.ResponseWriter, r *http.Request, m
 				return
 			}
 			if perr == nil {
-				if rp.Plan.Delivery.Audio == apptranscoding.EngineFFmpeg && h.audio != nil {
+				if (rp.Plan.Delivery.Audio == apptranscoding.EngineFFmpeg || rp.Plan.Delivery.AudioPerTrack) && h.audio != nil {
 					// Hybrid: the packager's video beside Evey's renditions.
 					h.serveHybridMPD(w, r, mediaID, item, streams, rp, plan, span)
 					return
@@ -1730,5 +1740,5 @@ func blockOrderedServable(file string) bool {
 // plays through.
 func packagerCarriesWhole(item *domainlibrary.MediaItem, rp *requestPlan) bool {
 	return !item.File.NeedsRemux() ||
-		(rp.Plan.Delivery.Video == apptranscoding.EngineMkvgo && rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo)
+		(rp.Plan.Delivery.Video == apptranscoding.EngineMkvgo && rp.Plan.Delivery.Audio == apptranscoding.EngineMkvgo && !rp.Plan.Delivery.AudioPerTrack)
 }

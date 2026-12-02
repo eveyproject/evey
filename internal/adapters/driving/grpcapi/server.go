@@ -12,12 +12,14 @@ import (
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	appactivity "github.com/eveyproject/evey/internal/app/activity"
+	appautomation "github.com/eveyproject/evey/internal/app/automation"
 	appbackup "github.com/eveyproject/evey/internal/app/backup"
 	appcatalog "github.com/eveyproject/evey/internal/app/catalog"
 	appcollection "github.com/eveyproject/evey/internal/app/collection"
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appfavorite "github.com/eveyproject/evey/internal/app/favorite"
 	appfeed "github.com/eveyproject/evey/internal/app/feed"
+	"github.com/eveyproject/evey/internal/app/historyimport"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	appmaintenance "github.com/eveyproject/evey/internal/app/maintenance"
 	appmedia "github.com/eveyproject/evey/internal/app/media"
@@ -31,6 +33,7 @@ import (
 	appplaylist "github.com/eveyproject/evey/internal/app/playlist"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	apppresence "github.com/eveyproject/evey/internal/app/presence"
+	appqoe "github.com/eveyproject/evey/internal/app/qoe"
 	appsyncplay "github.com/eveyproject/evey/internal/app/syncplay"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	appuser "github.com/eveyproject/evey/internal/app/user"
@@ -70,6 +73,10 @@ type GRPCServerDeps struct {
 	// Metadata plugins: the fields each may replace and the library walk.
 	PluginMetadataSettings *appplugin.MetadataSettingsService
 	PluginMetadataRefresh  *appmetadata.PluginTextRefresher
+	// PluginHistoryImport is the watch history import of the import plugins.
+	PluginHistoryImport *historyimport.Service
+	// PluginLanDestinations is the LAN grant of the network.lan plugins.
+	PluginLanDestinations *appplugin.LanDestinationService
 	// PluginData backs the iframe-facing plugin preference RPCs.
 	PluginData      plugin.PluginDataRepository
 	UserRatings     domainlibrary.UserRatingRepository
@@ -82,12 +89,18 @@ type GRPCServerDeps struct {
 	FeedCmd         *appfeed.CommandService
 	FeedQuery       *appfeed.QueryService
 	Webhook         *appwebhook.Service
+	Automation      *appautomation.Service
 	CollectionCmd   *appcollection.CommandService
 	CollectionQuery *appcollection.QueryService
 	Playlist        *appplaylist.Service
 	Favorite        *appfavorite.Service
 	MediaRequest    *appmediarequest.Service
-	Backup          *appbackup.Service
+	// RequestFulfiller hands approved requests to the designated plugin; nil
+	// leaves the hand-over fields empty and its admin RPCs Unavailable.
+	RequestFulfiller *appmediarequest.Fulfiller
+	Backup           *appbackup.Service
+	// QoESessions reads playback quality per session. Nil: the service answers Unavailable.
+	QoESessions     *appqoe.SessionService
 	BackupScheduler *appbackup.Scheduler
 	Cfg             *config.Config
 	CfgStore        remoteAccessConfigStore
@@ -111,9 +124,10 @@ type GRPCServerDeps struct {
 	Translator      *eveyi18n.Translator
 	SMTPConfigured  func() bool                  // live: SMTP is editable from the admin panel; nil = off
 	ServerCfgSvc    *appconfig.Service           // optional: nil = service not registered
+	Secrets         SecretsStatusSource          // optional: master key state and undecryptable secrets for GetSystemInfo
 	ShareSvc        *appmedia.ShareService       // optional
 	Music           *appmusic.Service            // optional
-	MusicNowPlaying *appmusic.NowPlayingRegistry // optional; "En cours de lecture" music sessions
+	MusicNowPlaying *appmusic.NowPlayingRegistry // optional; "Now Playing" music sessions
 	Photo           *appphoto.Service            // optional
 	PushEnabled     bool                         // optional
 	VAPIDPubKey     string
@@ -218,7 +232,7 @@ func (s *GRPCServer) RegisterServices() {
 	// Operator remote-access bitrate cap, read live from cfg.RemoteAccess (the
 	// admin PUT writes it under the same lock). nil cfg (tests) leaves it off.
 	playbackRemoteAccess := remoteAccessFromConfig(d.Cfg)
-	eveyv1.RegisterLibraryServiceServer(s.server, &libraryHandler{cmd: d.LibCmd, query: d.LibQuery, metadataSvc: d.MetadataQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, scheduler: d.Scheduler, translator: d.Translator, catalog: d.Catalog})
+	eveyv1.RegisterLibraryServiceServer(s.server, &libraryHandler{cmd: d.LibCmd, query: d.LibQuery, metadataSvc: d.MetadataQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, scheduler: d.Scheduler, translator: d.Translator, catalog: d.Catalog, requests: d.MediaRequest})
 	eveyv1.RegisterUserServiceServer(s.server, &userHandler{auth: d.UserAuth, userSvc: d.UserSvc, access: d.UserAccess, query: d.UserQuery, activitySvc: d.ActivityCmd, translator: d.Translator, quickConnectHub: d.QuickConnectHub, cfg: d.Cfg, settings: d.SettingsNotifier})
 	s.playback = &playbackHandler{cmd: d.PlaybackCmd, query: d.PlaybackQuery, librarySvc: d.LibQuery, activitySvc: d.ActivityCmd, userQuery: d.UserQuery, userAccess: d.UserAccess, translator: d.Translator, metadataSvc: d.MetadataQuery, hlsManager: hlsMgr, keyframeOnDemand: d.KeyframeOnDemand, deviceDecoders: d.DeviceDecoders, remoteAccess: playbackRemoteAccess, serverLang: serverLanguageFromConfig(d.Cfg), hours: d.ProfileHours, rescanLibrary: backgroundLibraryRescan(d.LibCmd)}
 	eveyv1.RegisterPlaybackServiceServer(s.server, s.playback)
@@ -248,6 +262,7 @@ func (s *GRPCServer) RegisterServices() {
 		smtpConfigured:    d.SMTPConfigured,
 		serverCfgSvc:      d.ServerCfgSvc,
 		cfg:               d.Cfg,
+		secrets:           d.Secrets,
 		restartFn:         d.RestartFn,
 		loadTest:          loadTestOrNil(d.LoadTest),
 		loadTestBaseURL:   d.LoadTestBaseURL,
@@ -274,7 +289,11 @@ func (s *GRPCServer) RegisterServices() {
 		enabled:          d.Cfg != nil && d.Cfg.Server.PluginsEnabled,
 		metadataSettings: metadataSettingsOrNil(d.PluginMetadataSettings),
 		metadataRefresh:  metadataRefreshOrNil(d.PluginMetadataRefresh),
+		historyImport:    historyImportOrNil(d.PluginHistoryImport),
 		autoUpdater:      d.PluginAutoUpdate,
+		lanDestinations:  lanDestinationsOrNil(d.PluginLanDestinations),
+		userNames:        lanUserNamesOrNil(d.UserQuery),
+		activitySvc:      d.ActivityCmd,
 	}
 	eveyv1.RegisterAdminPluginServiceServer(s.server, adminPlugins)
 	eveyv1.RegisterPluginUserDataServiceServer(s.server, newPluginUserDataHandler(d.PluginData))
@@ -308,13 +327,17 @@ func (s *GRPCServer) RegisterServices() {
 	eveyv1.RegisterNotificationServiceServer(s.server, &notificationHandler{cmd: d.NotifCmd, query: d.NotifQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, translator: d.Translator})
 	eveyv1.RegisterFeedServiceServer(s.server, &feedHandler{commands: d.FeedCmd, queries: d.FeedQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, userQuery: d.UserQuery, translator: d.Translator, settings: d.SettingsNotifier})
 	eveyv1.RegisterWebhookServiceServer(s.server, &webhookHandler{svc: d.Webhook, translator: d.Translator})
+	if d.Automation != nil {
+		eveyv1.RegisterAutomationServiceServer(s.server, &automationHandler{svc: d.Automation, activitySvc: d.ActivityCmd, translator: d.Translator})
+	}
 	eveyv1.RegisterCollectionServiceServer(s.server, &collectionHandler{cmd: d.CollectionCmd, query: d.CollectionQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, userQuery: d.UserQuery, translator: d.Translator})
 	eveyv1.RegisterPlaylistServiceServer(s.server, &playlistHandler{svc: d.Playlist, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator, music: playlistTracksFrom(d.Music)})
 	eveyv1.RegisterFavoriteServiceServer(s.server, &favoriteHandler{svc: d.Favorite, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery})
-	eveyv1.RegisterMediaRequestServiceServer(s.server, &mediaRequestHandler{svc: d.MediaRequest, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator})
-	eveyv1.RegisterAdminMediaRequestServiceServer(s.server, &adminMediaRequestHandler{svc: d.MediaRequest, userQuery: d.UserQuery, translator: d.Translator})
+	eveyv1.RegisterMediaRequestServiceServer(s.server, &mediaRequestHandler{svc: d.MediaRequest, fulfiller: d.RequestFulfiller, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator})
+	eveyv1.RegisterAdminMediaRequestServiceServer(s.server, &adminMediaRequestHandler{svc: d.MediaRequest, fulfiller: d.RequestFulfiller, userQuery: d.UserQuery, activitySvc: d.ActivityCmd, translator: d.Translator})
 	eveyv1.RegisterTranscodeCacheServiceServer(s.server, &transcodeCacheHandler{svc: d.Transcoding, translator: d.Translator})
 	eveyv1.RegisterBackupServiceServer(s.server, &backupHandler{svc: d.Backup})
+	eveyv1.RegisterQoESessionServiceServer(s.server, &qoeSessionHandler{svc: qoeSessionReaderFrom(d.QoESessions)})
 	if d.BackupScheduler != nil {
 		eveyv1.RegisterBackupScheduleServiceServer(s.server, &backupScheduleHandler{scheduler: d.BackupScheduler, translator: d.Translator})
 	}

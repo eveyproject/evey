@@ -20,6 +20,7 @@ statusPending: Pendiente
 statusApproved: Aprobada
 statusRejected: Rechazada
 statusLater: Más tarde
+statusAvailable: "Disponible"
 adminNote: "Nota: {{note}}"
 disabledTitle: Las solicitudes están desactivadas
 disabledDesc: El administrador ha desactivado las solicitudes de contenido para tu cuenta.
@@ -29,3 +30,10 @@ watchNow: "Ver ahora"
 openOn: "Abrir en {{site}}"
 ratingLabel: "Valoración {{rating}} sobre 10"
 releaseDateLabel: "Fecha de estreno: {{date}}"
+progress:
+  queued: "En cola"
+  searching: "Buscando"
+  downloading: "Descargando"
+  imported: "Importado, disponible en el próximo escaneo"
+  failed: "Error"
+  percent: "{{percent}} %"

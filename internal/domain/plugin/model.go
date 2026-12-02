@@ -64,6 +64,9 @@ type Plugin struct {
 	// ExternalFetch is the DNS whitelist for plugins with the "network" permission.
 	// Only hostnames declared here are reachable inside the bwrap sandbox.
 	ExternalFetch []string
+	// LanRoutes are the calls the plugin may make on its LAN destination,
+	// "METHOD /prefix" (see LanRouteAllowed). FetchLan refuses any other.
+	LanRoutes []string
 	// AnalysisReport captures the static-analysis output from the install step
 	// so the admin can audit non-critical warnings (compiled binaries, symlinks,
 	// base64 blobs, suspicious URLs) after the plugin is live. Nil on legacy rows.
@@ -176,6 +179,10 @@ func NewPluginFromManifest(id, sourceHash string, manifest *PluginManifest) (*Pl
 	if err := manifest.Validate(); err != nil {
 		return nil, err
 	}
+	lanRoutes, err := NormalizeLanRoutes(manifest.LanRoutes)
+	if err != nil {
+		return nil, err
+	}
 
 	now := time.Now()
 	p := &Plugin{
@@ -194,6 +201,7 @@ func NewPluginFromManifest(id, sourceHash string, manifest *PluginManifest) (*Pl
 		ConfigSchema:  manifest.ConfigSchema,
 		Frontend:      manifest.Frontend,
 		ExternalFetch: NormalizeExternalFetch(manifest.ExternalFetch),
+		LanRoutes:     lanRoutes,
 		Config:        make(map[string]any),
 		AutoUpdate:    true,
 		SourceHash:    sourceHash,
@@ -370,6 +378,8 @@ type PluginManifest struct {
 	ConfigSchema   map[string]any `yaml:"config_schema"`
 	Frontend       []FrontModule  `yaml:"frontend"`
 	ExternalFetch  []string       `yaml:"external_fetch"`
+	// LanRoutes: what the plugin calls on its LAN destination, "POST /api/v3/movie".
+	LanRoutes []string `yaml:"lan_routes"`
 }
 
 // PluginFinding is a single static-analysis finding with full detail.

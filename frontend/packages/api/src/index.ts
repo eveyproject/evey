@@ -1,6 +1,7 @@
 export * from "./fetcher";
 export * from "./longRunning";
 export * from "./episodeLabel";
+export * from "./requestProgress";
 export * from "./watchHistoryLabel";
 export * from "./audioChannelLayout";
 export * from "./playMethod";
@@ -44,6 +45,7 @@ export * from "./generated/playback-service/playback-service";
 export * from "./generated/feed-service/feed-service";
 export * from "./generated/notification-service/notification-service";
 export * from "./generated/webhook-service/webhook-service";
+export * from "./generated/automation-service/automation-service";
 export * from "./generated/activity-service/activity-service";
 export * from "./generated/transcoding-service/transcoding-service";
 export * from "./generated/metadata-service/metadata-service";
@@ -89,7 +91,22 @@ export type {
   V1SourceClass,
   V1DecodeThroughput,
 } from "./generated/admin_system.schemas";
-export type { V1Plugin, V1PluginResourceLimits } from "./generated/admin_plugin.schemas";
+export type {
+  V1Plugin,
+  V1PluginResourceLimits,
+  V1PluginLanDestination,
+  V1PluginLanDestinationProbe,
+  V1ListPluginLanDestinationsResponse,
+  V1HistoryImportMappingEntry,
+  V1HistoryImportStatus,
+  V1HistoryImportAppliedUser,
+  V1HistoryImportUnmatched,
+  V1HistoryImportPreview,
+  V1HistoryImportPreviewItem,
+  V1HistoryImportPreviewUser,
+  V1HistoryImportPreviewPlaylist,
+  V1HistoryImportUserChoice,
+} from "./generated/admin_plugin.schemas";
 export { V1PluginState } from "./generated/admin_plugin.schemas";
 export type { V1ActiveSession, V1AuditLogEntry } from "./generated/admin_session.schemas";
 export type {
@@ -112,6 +129,7 @@ export { V1LibraryType } from "./generated/library.schemas";
 export type { V1StreamInfo, V1WatchProgress, V1GetWatchHistoryResponse, V1PlayedState, V1ServedLeg } from "./generated/playback.schemas";
 export type { V1Notification } from "./generated/notification.schemas";
 export type { V1WebhookConfig } from "./generated/webhook.schemas";
+export type { V1Automation, V1AutomationDelivery, V1AutomationPreview, V1AutomationTargetProbe, V1SaveAutomationRequest } from "./generated/automation.schemas";
 export type { V1TranscodeProfile } from "./generated/transcoding.schemas";
 export { V1HWAccelType } from "./generated/transcoding.schemas";
 export type { V1FavoriteProto } from "./generated/favorite.schemas";

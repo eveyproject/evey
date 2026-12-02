@@ -29,12 +29,31 @@ type RequestAnswered struct {
 	Status     Status
 	Note       string
 	OccurredAt time.Time
+	// Quiet: the operator made and approved the request in one act, so
+	// nobody waits for the answer. Automations and webhooks still receive
+	// the event; the requester's notification is not sent.
+	Quiet bool `json:",omitempty"`
 }
 
 // EventName implements shared.Event.
 func (RequestAnswered) EventName() string { return "media.request.answered" }
 
+// RequestAvailable: the requested title arrived in the library, matched by
+// its provider id at a scan.
+type RequestAvailable struct {
+	RequestID   string
+	ProfileID   shared.ProfileID
+	UserID      string
+	MediaType   MediaType
+	Title       string
+	MediaItemID string
+	OccurredAt  time.Time
+}
+
+func (RequestAvailable) EventName() string { return "media.request.available" }
+
 var (
+	_ shared.Event = RequestAvailable{}
 	_ shared.Event = RequestCreated{}
 	_ shared.Event = RequestAnswered{}
 )

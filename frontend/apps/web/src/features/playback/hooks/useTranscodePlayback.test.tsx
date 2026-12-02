@@ -31,6 +31,7 @@ const H = vi.hoisted(() => {
     destroy = vi.fn();
     startLoad = vi.fn();
     recoverMediaError = vi.fn();
+    swapAudioCodec = vi.fn();
     constructor(config: Record<string, unknown>) {
       this.config = config;
       FakeHls.instances.push(this);
@@ -285,7 +286,7 @@ describe("useTranscodePlayback - errors", () => {
     const { refs, spies, hls } = setup();
     refs.onStreamTokenRefreshRef.current = vi.fn(async () => { throw new Error("expired"); });
     await act(async () => hls().emit("ERROR", { fatal: true, type: "networkError", details: "fragLoadError", response: { code: 401 } }));
-    expect(spies.setFatalError).toHaveBeenCalledWith(true);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:token_refresh_failed");
   });
 
   it("a first 404 mid-stream rebuilds at the playhead, a second one kills playback", () => {
@@ -304,7 +305,9 @@ describe("useTranscodePlayback - errors", () => {
     expect(second.destroy).toHaveBeenCalledTimes(1);
     expect(refs.hlsRef.current).toBeNull();
     expect(video.load).toHaveBeenCalledTimes(1);
-    expect(spies.setFatalError).toHaveBeenCalledWith(true);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:http_404");
+    // Before the teardown empties the element: the fatal mark reads its playhead.
+    expect(spies.setFatalError.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(video.load).mock.invocationCallOrder[0]);
   });
 
   it("a 404 at position 0 refetches the master in place instead of rebuilding", () => {
@@ -324,7 +327,43 @@ describe("useTranscodePlayback - errors", () => {
     expect(report).toHaveBeenLastCalledWith(expect.objectContaining({ type: "hls_fatal", segment: 7, variant: 1, state: "snap" }));
     expect(hls().recoverMediaError).toHaveBeenCalledTimes(1);
     act(() => hls().emit("ERROR", { fatal: true, type: "otherError", details: "internalException" }));
-    expect(spies.setFatalError).toHaveBeenCalledWith(true);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:internalException");
+  });
+
+  // A fatal media error was recovered with no limit, and the recovery itself
+  // loads a fragment, which zeroed the only counter: a stream the browser
+  // cannot decode kept the player frozen on its error, forever.
+  it("recovers a fatal media error twice, then gives up instead of looping", () => {
+    const { spies, hls } = setup();
+    for (let i = 0; i < 10; i++) {
+      act(() => hls().emit("ERROR", { fatal: true, type: "mediaError", details: "bufferAppendError" }));
+      act(() => hls().emit("FRAG_LOADED", { frag: { type: "main" } }));
+    }
+    expect(hls().recoverMediaError).toHaveBeenCalledTimes(2);
+    expect(hls().swapAudioCodec).toHaveBeenCalledTimes(1);
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:bufferAppendError");
+  });
+
+  it("fails at once on a codec the browser cannot decode", () => {
+    const { spies, hls } = setup();
+    act(() => hls().emit("ERROR", { fatal: true, type: "mediaError", details: "manifestIncompatibleCodecsError" }));
+    expect(hls().recoverMediaError).not.toHaveBeenCalled();
+    expect(spies.setFatalError).toHaveBeenCalledWith(true, "hls:manifestIncompatibleCodecsError");
+  });
+
+  // A decode error late in a long film is a new incident, not the same loop:
+  // once playback has moved on, the budget is whole again.
+  it("gives the recovery budget back once playback has moved on", () => {
+    const { video, spies, hls } = setup();
+    const err = { fatal: true, type: "mediaError", details: "bufferAppendError" };
+    act(() => hls().emit("ERROR", err));
+    act(() => hls().emit("ERROR", err));
+    expect(hls().recoverMediaError).toHaveBeenCalledTimes(2);
+    video.currentTime = 30;
+    act(() => { video.dispatchEvent(new Event("timeupdate")); });
+    act(() => hls().emit("ERROR", err));
+    expect(hls().recoverMediaError).toHaveBeenCalledTimes(3);
+    expect(spies.setFatalError).not.toHaveBeenCalledWith(true, "hls:bufferAppendError");
   });
 
   it("handoffToTranscode pins vd=transcode on every later rebuild, once", () => {

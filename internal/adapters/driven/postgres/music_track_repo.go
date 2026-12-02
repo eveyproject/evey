@@ -532,12 +532,12 @@ func (r *MusicTrackRepository) GetAlbums(ctx context.Context, libraryID shared.L
 		       COALESCE(MIN(NULLIF(year,0)), 0) AS year,
 		       COUNT(*)  AS track_count,
 		       SUM(duration) AS duration,
-		       -- Préférence EXPLICITE pour la pochette embarquée dans le fichier
-		       -- (/music/tracks/<id>/art) sur celle récupérée en externe
-		       -- (/music/album-art/<hash>). Un simple MIN() tranchait par ordre
-		       -- alphabétique, et 'a' < 't' : une seule ligne iTunes suffisait à
-		       -- masquer les pochettes embarquées correctes de tout le dossier.
-		       -- L'artwork du fichier est la source autoritaire.
+		       -- EXPLICIT preference for the cover embedded in the file
+		       -- (/music/tracks/<id>/art) over the one fetched externally
+		       -- (/music/album-art/<hash>). A plain MIN() decided by alphabetical
+		       -- order, and 'a' < 't': a single iTunes row was enough to hide the
+		       -- correct embedded covers of the whole folder. The file's artwork
+		       -- is the authoritative source.
 		       COALESCE(
 		           MIN(NULLIF(cover_art_url,'')) FILTER (WHERE cover_art_url LIKE '/api/v1/music/tracks/%'),
 		           MIN(NULLIF(cover_art_url,''))
@@ -825,9 +825,9 @@ func (r *MusicTrackRepository) ListAllAlbums(ctx context.Context, libraryID shar
 		           mode() WITHIN GROUP (ORDER BY NULLIF(artist,'')),
 		           ''
 		       ) AS display_artist,
-		       -- Une seule piste à pochette embarquée suffit à pourvoir l'album :
-		       -- le service saute alors le fetch externe au lieu d'écraser une
-		       -- pochette qui vient du fichier lui-même.
+		       -- A single track with an embedded cover is enough to provide the
+		       -- album: the service then skips the external fetch instead of
+		       -- overwriting a cover that comes from the file itself.
 		       BOOL_OR(cover_art_url LIKE '/api/v1/music/tracks/%') AS has_embedded_art
 		FROM music_tracks
 		WHERE library_id=$1
@@ -848,7 +848,7 @@ func (r *MusicTrackRepository) ListAllAlbums(ctx context.Context, libraryID shar
 	var out []music.AlbumKey
 	for rows.Next() {
 		var k music.AlbumKey
-		// BOOL_OR renvoie NULL sur un groupe entièrement NULL : NullBool absorbe.
+		// BOOL_OR returns NULL on an entirely NULL group: NullBool absorbs it.
 		var hasEmbedded sql.NullBool
 		if err := rows.Scan(&k.AlbumFolder, &k.Album, &k.Artist, &hasEmbedded); err != nil {
 			span.RecordError(err)
@@ -866,8 +866,8 @@ func (r *MusicTrackRepository) ListAllAlbums(ctx context.Context, libraryID shar
 	return out, nil
 }
 
-// SetTrackCoverArtURL fixe la pochette d'une seule piste, sans passer par
-// l'upsert (qui exige les métadonnées complètes du fichier).
+// SetTrackCoverArtURL sets the cover of a single track, without going through
+// the upsert (which requires the file's complete metadata).
 func (r *MusicTrackRepository) SetTrackCoverArtURL(ctx context.Context, trackID, url string) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.musictrack.SetTrackCoverArtURL")
 	defer span.End()
@@ -888,11 +888,11 @@ func (r *MusicTrackRepository) SetTrackCoverArtURL(ctx context.Context, trackID,
 // aligned with GetAlbums / ListAlbumsMissingArt and avoids mis-stamping
 // tracks when tag values disagree within the folder.
 //
-// Les pistes portant une pochette EMBARQUÉE sont exclues : elles sont la source
-// autoritaire. L'UPDATE écrasait tout le dossier, y compris ces pistes - et
-// comme un scan ne ré-upsert PAS un fichier inchangé, la pochette embarquée ne
-// revenait jamais. C'est ce qui a durablement collé la pochette de Mixed Signals
-// sur "Orchard Essentials" en prod (07-25).
+// Tracks carrying an EMBEDDED cover are excluded: they are the authoritative
+// source. The UPDATE used to overwrite the whole folder, those tracks
+// included - and since a scan does NOT re-upsert an unchanged file, the
+// embedded cover never came back. That is what durably stuck the Mixed
+// Signals cover on "Orchard Essentials".
 func (r *MusicTrackRepository) SetAlbumCoverArtURL(ctx context.Context, libraryID shared.LibraryID, albumFolder, url string) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.musictrack.SetAlbumCoverArtURL")
 	defer span.End()

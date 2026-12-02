@@ -7,7 +7,7 @@ import (
 )
 
 // nowPlayingTTL is how long a music session survives without a heartbeat before
-// it drops off "En cours de lecture". The client heartbeats every ~10s, so this
+// it drops off "Now Playing". The client heartbeats every ~10s, so this
 // tolerates a couple of missed beats (a tab backgrounded, a network blip) yet
 // clears a session whose client crashed or navigated away.
 const nowPlayingTTL = 30 * time.Second

@@ -34,26 +34,26 @@ vi.mock("./SearchPanel", () => ({
 import { SearchOverlay } from "./SearchOverlay";
 
 describe("SearchOverlay", () => {
-  it("ne rend rien tant qu'elle n'est pas ouverte", () => {
+  it("renders nothing until it is opened", () => {
     render(<SearchOverlay visible={false} onClose={vi.fn()} />);
     expect(screen.queryByLabelText(/^panel/)).toBeNull();
   });
 
   // The field must hold the remote from the first frame: an open dropdown
   // whose input is not focused is a dropdown you cannot type into.
-  it("donne le focus initial au champ du panneau", () => {
+  it("gives the initial focus to the panel field", () => {
     render(<SearchOverlay visible onClose={vi.fn()} />);
     expect(screen.getByLabelText("panel focus=true")).toBeTruthy();
   });
 
-  it("se ferme quand le panneau emmène le spectateur ailleurs", () => {
+  it("closes when the panel takes the viewer elsewhere", () => {
     const onClose = vi.fn();
     render(<SearchOverlay visible onClose={onClose} />);
     fireEvent.click(screen.getByLabelText("panel focus=true"));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("se ferme au clic sur le fond", () => {
+  it("closes on a click on the backdrop", () => {
     const onClose = vi.fn();
     render(<SearchOverlay visible onClose={onClose} />);
     fireEvent.click(screen.getByLabelText("common.close"));

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/eveyproject/evey/internal/domain/plugin"
 )
 
 // runner_control.go holds the runtime control surface of a running plugin:
@@ -218,7 +220,7 @@ func (r *Runner) SendEvent(ctx context.Context, pluginID string, event any) erro
 }
 
 // Ask is plugin.PluginRunner: one event the plugin answers, its result kept.
-func (r *Runner) Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (map[string]any, bool, error) {
+func (r *Runner) Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (plugin.Answer, error) {
 	r.mu.RLock()
 	entry, ok := r.processes[pluginID]
 	var ipc *ipcClient
@@ -227,10 +229,10 @@ func (r *Runner) Ask(ctx context.Context, pluginID, eventType string, payload ma
 	}
 	r.mu.RUnlock()
 	if !ok {
-		return nil, false, fmt.Errorf("plugin %s not running", pluginID)
+		return plugin.Answer{}, fmt.Errorf("plugin %s not running: %w", pluginID, plugin.ErrNotDelivered)
 	}
 	if ipc == nil {
-		return nil, false, fmt.Errorf("plugin %s IPC not connected", pluginID)
+		return plugin.Answer{}, fmt.Errorf("plugin %s IPC not connected: %w", pluginID, plugin.ErrNotDelivered)
 	}
 	return ipc.Ask(ctx, eventType, payload, "host", timeout)
 }

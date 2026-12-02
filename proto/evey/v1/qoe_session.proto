@@ -1,0 +1,249 @@
+syntax = "proto3";
+
+package evey.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "evey/v1/served.proto";
+
+option go_package = "github.com/eveyproject/evey/gen/evey/v1;eveyv1";
+
+// QoESessionService reads playback quality back session by session: who
+// played what on which device, what the server decided and why, how long the
+// start took, every stall and its length, the player's buffer, the rungs it
+// moved between, the bitrate served, and the server's own adjustments.
+//
+// Admin only. An API key needs the qoe:read scope. Such a key gives the named
+// viewing history: who watched what, when and on which device, for as long
+// as play sessions are kept. Nothing leaves the server: the data is what the
+// players already report (CMCD on their segment requests, startup, stall and
+// fatal marks) and what the server recorded.
+service QoESessionService {
+  // ListQoESessions lists the play sessions started since `since` (default:
+  // the last 24 hours, at most 31 days back), newest first, each with its
+  // quality summary.
+  rpc ListQoESessions(ListQoESessionsRequest) returns (ListQoESessionsResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/qoe/sessions"
+    };
+  }
+
+  // GetQoESession returns one play session with its summary and its
+  // timeline: the player's marks, the rung changes and the CMCD records.
+  rpc GetQoESession(GetQoESessionRequest) returns (GetQoESessionResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/qoe/sessions/{session_id}"
+    };
+  }
+}
+
+message ListQoESessionsRequest {
+  // Oldest start to list. Default: 24 hours ago. Clamped to 31 days.
+  google.protobuf.Timestamp since = 1;
+  // At most this many sessions (default 50, max 200).
+  int32 limit = 2;
+  // Keep one account's sessions.
+  string user_id = 3;
+}
+
+message ListQoESessionsResponse {
+  repeated QoESession sessions = 1;
+}
+
+message GetQoESessionRequest {
+  // The play session id (the id the player got from StartStream, sent as
+  // CMCD sid).
+  string session_id = 1;
+  // At most this many CMCD records, the most recent (default 500, max 5000).
+  int32 max_samples = 2;
+}
+
+message GetQoESessionResponse {
+  QoESession session = 1;
+  // What the player reported, in order: its startup time, each stall, and
+  // the moment it gave up if it did.
+  repeated QoEMark marks = 2;
+  // Each move of the player from one rung to another.
+  repeated QoEQualityChange quality_changes = 3;
+  // The CMCD records of the session's requests, oldest first.
+  repeated QoESample samples = 4;
+  // The session has more records than were returned (the oldest were left).
+  bool samples_truncated = 5;
+}
+
+// QoESession is one play session and its quality.
+message QoESession {
+  string session_id = 1;
+  // The account and the profile that played. No address, no user agent.
+  string user_id = 2;
+  string username = 3;
+  string profile_id = 4;
+  string profile_name = 5;
+  QoEDevice device = 6;
+  QoEMedia media = 7;
+  google.protobuf.Timestamp started_at = 8;
+  // Absent while the session is open.
+  google.protobuf.Timestamp ended_at = 9;
+  bool active = 10;
+  // Last reported playhead, and the media length.
+  int64 position_ms = 11;
+  int64 duration_ms = 12;
+  // "direct_play" | "direct_stream" | "transcode", from what was served.
+  string play_method = 13;
+  // The latest decision; decisions has them all, oldest first. A decision is
+  // what a master offered: served_video says what was actually fetched.
+  QoEDecision decision = 14;
+  // What the server sent, observed on the responses that carried the bytes.
+  ServedLeg served_video = 15;
+  ServedLeg served_audio = 16;
+  QoEStats stats = 17;
+  // Every decision the server took for the session, oldest first: one per
+  // master that changed it (a player that hands a stalling copy over to the
+  // transcode ladder adds one). At most the last 20.
+  repeated QoEDecision decisions = 18;
+}
+
+message QoEDevice {
+  // As the client named itself at StartStream.
+  string name = 1;
+  string type = 2;
+  // Coarse class derived from the segment requests: web-chromium,
+  // web-safari, android, ios, tv, cast...
+  string class = 3;
+}
+
+message QoEMedia {
+  string id = 1;
+  string title = 2;
+  string type = 3;
+  string series_title = 4;
+  int32 season_number = 5;
+  int32 episode_number = 6;
+}
+
+// QoEDecision is what the server decided when it served a master playlist.
+// Absent on a direct play (no master) or a session older than the field.
+message QoEDecision {
+  google.protobuf.Timestamp at = 1;
+  // "copy" | "transcode" per track.
+  string video = 2;
+  string audio = 3;
+  // Why: the decision engine's reason codes (video_codec_unsupported,
+  // audio_codec_unsupported, bitrate_exceeded, resolution_exceeded,
+  // container_incompatible, hdr_tonemapping_needed, ...). Empty when served
+  // as is.
+  repeated string reasons = 4;
+  // Which engine carries each track: "mkvgo" (the packager) | "ffmpeg" |
+  // "client" (the browser decodes the audio itself).
+  string video_engine = 5;
+  string audio_engine = 6;
+  int32 source_height = 7;
+  // The tallest rung the master offered.
+  int32 top_rung_height = 8;
+  // The server's adjustment: a temporary ceiling on the source class.
+  QoECeiling qoe_ceiling = 9;
+  // On a transcoded video, the one fact that kept it from a copy: a reason
+  // code, or "copy_blocked:<what>" when the source cannot ride a copy rung.
+  string cause = 10;
+}
+
+// QoECeiling is a temporary lowering of the maximum quality the server set
+// on a source class after its players starved too often.
+message QoECeiling {
+  // "<codec>/<height>", e.g. "hevc/2160p".
+  string source_class = 1;
+  int32 max_height = 2;
+  // The starvation measured when it was set, over that many CMCD records.
+  double starved_ratio = 3;
+  int32 samples = 4;
+  google.protobuf.Timestamp applied_at = 5;
+  google.protobuf.Timestamp expires_at = 6;
+  // The ceiling cut this session's ladder.
+  bool capped = 7;
+}
+
+// QoEStats aggregates the session's CMCD records and the player's marks.
+// Buffer and bitrate figures come from the video segment requests. A figure
+// the players did not report is absent (0 in JSON clients that fill
+// defaults: check samples first).
+message QoEStats {
+  // CMCD records filed for the session (the master and the media segments;
+  // playlists and inits are not counted), and how many said the buffer had
+  // run dry since the previous request (bs; a seek can set it too).
+  int32 samples = 1;
+  int32 starved_samples = 2;
+  google.protobuf.Timestamp first_sample_at = 3;
+  google.protobuf.Timestamp last_sample_at = 4;
+  // Buffer ahead of the playhead the player reported (CMCD bl), ms. A player
+  // reports it when it asks for the next segment, after the previous one was
+  // appended: the minimum is never an empty buffer, read stalls for that.
+  optional int32 buffer_min_ms = 5;
+  optional int32 buffer_avg_ms = 6;
+  optional int32 buffer_max_ms = 7;
+  // Encoded bitrate of the segments requested (CMCD br), kbit/s.
+  optional int32 encoded_avg_kbps = 8;
+  optional int32 encoded_min_kbps = 9;
+  optional int32 encoded_max_kbps = 10;
+  // Throughput the player measured (CMCD mtp), kbit/s.
+  optional int32 measured_avg_kbps = 11;
+  optional int32 measured_min_kbps = 12;
+  // Top rung bitrate the player could pick (CMCD tb), kbit/s.
+  optional int32 top_kbps = 13;
+  // Rung changes between consecutive video segment requests. A copy
+  // presentation is one rung: a hand-over from the copy to the transcode
+  // ladder shows in decisions, not here.
+  int32 quality_changes = 14;
+  // Time from the player asking for the stream to the first frame, ms.
+  optional int64 startup_ms = 15;
+  // Stalls outside a seek the player reported, their total and the longest.
+  int32 stalls = 16;
+  int64 stall_total_ms = 17;
+  int64 stall_longest_ms = 18;
+  // Times the player gave up (fatal marks), and the last one's code. Non
+  // zero: this playback failed; the detail's marks say where.
+  int32 fatals = 19;
+  string fatal_code = 20;
+}
+
+message QoEMark {
+  // "startup" | "stall" | "fatal".
+  string kind = 1;
+  // When the player reported it (the end of the stall, the failure).
+  google.protobuf.Timestamp at = 2;
+  // startup: time to the first frame. stall: its length. fatal: how long
+  // the player had been waiting for data when it gave up (the stall it was
+  // in, which it also reports closed as a stall, or a start that never
+  // reached a first frame); 0 when it was playing.
+  int64 duration_ms = 3;
+  // Playhead at the event, ms.
+  int64 position_ms = 4;
+  // fatal only: a short error code, never a message. Web: "hls:<hls.js
+  // error detail>" (e.g. "hls:fragLoadError"), "hls:http_404" when the
+  // segments are gone, "hls:token_refresh_failed". Apps: the native player's
+  // ERROR_CODE_* name, or "native_error".
+  string code = 5;
+}
+
+message QoEQualityChange {
+  google.protobuf.Timestamp at = 1;
+  int32 from_variant = 2;
+  int32 to_variant = 3;
+  optional int32 encoded_kbps = 4;
+}
+
+// QoESample is one CMCD record: a request and the player state it carried.
+message QoESample {
+  google.protobuf.Timestamp at = 1;
+  // CMCD ot: "v" video, "a" audio, "av" muxed, "i" init, "m" manifest.
+  string object_type = 2;
+  optional int32 variant = 3;
+  optional int32 segment = 4;
+  optional int32 buffer_ms = 5;
+  optional int32 encoded_kbps = 6;
+  optional int32 measured_kbps = 7;
+  optional int32 top_kbps = 8;
+  // CMCD bs: the buffer ran dry since the previous request.
+  bool starved = 9;
+  // CMCD su: a startup or seek request.
+  bool startup = 10;
+}

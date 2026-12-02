@@ -22,6 +22,7 @@ import { registerRenderStats, playbackSnapshot } from "./playbackSnapshot";
 import { NextEpisodeOverlay } from "./NextEpisodeOverlay";
 import { SkipIntroButton } from "./SkipIntroButton";
 import { KeyboardShortcutsOverlay } from "./KeyboardShortcutsOverlay";
+import { fullscreenTarget, toggleFullscreenFrom } from "./fullscreenTarget";
 import { GestureFeedback, AdminMessageBanner, BufferingIndicator, FatalErrorOverlay, ShedOverlay } from "./PlayerOverlays";
 import type { Chapter } from "@/hooks/useChapters";
 import { usePlaybackSettings } from "@/hooks/usePlaybackSettings";
@@ -45,6 +46,7 @@ import { playbackServiceGetStreamInfo } from "@evey/api";
 import type { CastTarget } from "@/hooks/useCasting";
 import { useDirectPlayback } from "./hooks/useDirectPlayback";
 import { useTranscodePlayback, type ShedReason } from "./hooks/useTranscodePlayback";
+import { useQoEMarks } from "./hooks/useQoEMarks";
 import { useWasmAudioPlayback } from "./wasmaudio/useWasmAudioPlayback";
 import { CONTROLS_FADE_MS, fadeClasses, useFadeParked } from "./hooks/useFadeParked";
 import { canWasmDecodeAC3, isWasmDecodableAudioCodec } from "@/utils/codec";
@@ -164,7 +166,7 @@ export function HLSPlayer({
   // shortcut opens the same rich PiP window as the on-screen button instead of
   // the bare-<video> legacy PiP.
   const pipToggleRef = useRef<(() => void) | null>(null);
-  // Gapless multi-episode session ("lecture enchaînée"): per-series opt-in
+  // Gapless multi-episode session ("gapless playback"): per-series opt-in
   // toggle (set from the series page), read once per mount/series change -
   // same imperative localStorage pattern as the audio/subtitle series prefs
   // used below. The server falls back to today's per-episode master whenever
@@ -664,6 +666,13 @@ export function HLSPlayer({
     if (bufferingTimerRef.current !== null) clearTimeout(bufferingTimerRef.current);
   }, []);
   const [fatalError, setFatalError] = useState(false);
+  // Startup, stall and fatal marks of this play session, for the per-session
+  // QoE route. Giving up files the fatal mark, with the stall it ends.
+  const qoeMarks = useQoEMarks(videoRef, mediaId, sessionId, () => transcodeOffsetRef.current + (videoRef.current?.currentTime || 0));
+  const failPlayback = useCallback((v: boolean, code?: string) => {
+    setFatalError(v);
+    if (v) qoeMarks.fatal(code ?? "unknown");
+  }, [qoeMarks]);
   // Server-side load shed (HTTP 503): distinct from fatalError - the stream
   // itself isn't broken, the server just refused to start it right now for
   // one of two unrelated reasons. Kept separate so the overlay/copy/icon can
@@ -823,8 +832,8 @@ export function HLSPlayer({
     videoRef, hlsRef, positionRef, transcodeOffsetRef,
     wasPausedRef, streamTokenRef, onStreamTokenRefreshRef, audioTrackOverrideRef,
     pinnedQualityRef, onFragStatsRef, onBufferStallRef, audioStreams,
-    transcodeMode, mediaId, currentTrackIndex, selectedBurnInTrack,
-    startPositionMs, onEnded, setIsBuffering: setIsBufferingDebounced, setFatalError,
+    transcodeMode, mediaId, sessionId, currentTrackIndex, selectedBurnInTrack,
+    startPositionMs, onEnded, setIsBuffering: setIsBufferingDebounced, setFatalError: failPlayback,
     setShedReason,
     // On the wasm branch the correction lives in the audio engine (applied
     // live, no reload): the video leg is fetched with offset 0 so a menu change
@@ -834,6 +843,7 @@ export function HLSPlayer({
     gapless,
     wasmAudio: wasmAudioActive,
   });
+
 
   // What the audio menu offers. Normally the server's stream list; when the
   // caller has none, the renditions the MASTER declares - which is the only
@@ -1159,9 +1169,7 @@ export function HLSPlayer({
 
   const toggleFullscreen = useCallback(() => {
     const el = containerRef.current;
-    if (!el) return;
-    if (!document.fullscreenElement) void el.requestFullscreen();
-    else void document.exitFullscreen();
+    if (el) toggleFullscreenFrom(el);
   }, []);
 
   const handleSingleTap = useCallback(() => {
@@ -1271,7 +1279,7 @@ export function HLSPlayer({
       const container = containerRef.current;
       if (!container) return;
       if (e.matches && !document.fullscreenElement) {
-        void container.requestFullscreen().catch((err) => console.warn("requestFullscreen failed", err));
+        void fullscreenTarget(container).requestFullscreen().catch((err) => console.warn("requestFullscreen failed", err));
       }
     };
     mql.addEventListener("change", handler);

@@ -5,8 +5,8 @@ import (
 	"encoding/hex"
 	"io"
 	"os"
-	"strconv"
-	"strings"
+
+	"github.com/eveyproject/evey/internal/domain/plugin"
 )
 
 // semver.go holds the installer's pure helpers: file hashing, semver
@@ -28,19 +28,7 @@ func hashFile(path string) (string, error) {
 
 // CompareSemver compares two semver strings (X.Y.Z). Returns -1, 0, or 1.
 // Pre-release labels are ignored for numeric comparison.
-func CompareSemver(a, b string) int {
-	pa := parseSemverParts(a)
-	pb := parseSemverParts(b)
-	for i := range 3 {
-		if pa[i] < pb[i] {
-			return -1
-		}
-		if pa[i] > pb[i] {
-			return 1
-		}
-	}
-	return 0
-}
+func CompareSemver(a, b string) int { return plugin.CompareSemver(a, b) }
 
 // sliceToSet converts a string slice to a set map for O(1) membership tests.
 func sliceToSet(ss []string) map[string]struct{} {
@@ -49,20 +37,4 @@ func sliceToSet(ss []string) map[string]struct{} {
 		m[s] = struct{}{}
 	}
 	return m
-}
-
-func parseSemverParts(v string) [3]int {
-	// strip pre-release label
-	if idx := strings.IndexByte(v, '-'); idx >= 0 {
-		v = v[:idx]
-	}
-	parts := strings.SplitN(v, ".", 3)
-	var result [3]int
-	for i := range 3 {
-		if i < len(parts) {
-			n, _ := strconv.Atoi(parts[i])
-			result[i] = n
-		}
-	}
-	return result
 }

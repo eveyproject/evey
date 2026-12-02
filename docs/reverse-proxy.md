@@ -266,18 +266,20 @@ tokens or features break silently:
 | `'self'` | `frame-src` | Every plugin UI and theme script (blank iframe). They run in `/plugin-frame.html`, a page of Evey framed by the app (see below). |
 | `'wasm-unsafe-eval'` | `script-src` | Browser AC-3/E-AC-3 playback (the ac3go WebAssembly decoder cannot compile, so the film plays muted). This is the narrow token that permits Wasm compilation only, not general `eval()`. |
 | `https://www.gstatic.com` | `script-src` (+ `frame-src`) | The Google Cast sender SDK never loads, so nobody gets a cast button. It is the only way a browser can discover Chromecasts on the user's own LAN. |
+| `https://www.youtube.com` `https://player.vimeo.com` | `frame-src` | Trailers on a title's page open on a blank frame (YouTube or Vimeo embed). |
 | `blob:` | `media-src` | MSE playback (hls.js attaches the stream via a blob URL). |
+| `https:` | `media-src` | A trailer a metadata source hosts itself (a direct video link) does not play. |
 | `blob:` | `worker-src` | hls.js silently falls back to main-thread demuxing (choppier on mobile). |
 
 A known-good policy for a curating proxy, the one the bundled Caddy sends:
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none';
-img-src 'self' https: data: blob:; media-src 'self' blob:;
+img-src 'self' https: data: blob:; media-src 'self' blob: https:;
 style-src 'self' 'unsafe-inline';
 script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com;
 connect-src 'self' https: wss:; worker-src 'self' blob:; font-src 'self' data:;
-frame-src 'self' https://www.gstatic.com
+frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com
 ```
 
 `base-uri` and `object-src` have no fallback to `default-src`, so a policy that

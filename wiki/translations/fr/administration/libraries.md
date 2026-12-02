@@ -1,5 +1,5 @@
 ---
-source_sha: b55b50c66f5aacddf2d5e3a77ae2d21f5342d7b0463df662a937014e6c87a998
+source_sha: 86e7840b1b80a6b61743a3e70c8c381db4c066238ad55805ec022e23c6937e19
 reviewed: true
 ---
 # Bibliothèques et métadonnées { #libraries-and-metadata }
@@ -132,7 +132,7 @@ la ligne de la bibliothèque :
       bibliothèques dont la surveillance en temps réel est activée. Pour
       vérifier que cela fonctionne toujours, il écrit un petit fichier de test
       dans le dossier pendant quelques secondes. Une bibliothèque où cela
-      fonctionne n'est lue qu'une fois par heure au lieu de toutes les
+      fonctionne de façon vérifiée n'est lue qu'une fois par heure au lieu de toutes les
       2 minutes.
     - Les formulaires de bibliothèque du web et de l'application mobile
       proposent tous deux un interrupteur **Surveillance en temps réel**,
@@ -153,11 +153,38 @@ sa taille et sa qualité. Sur un oui, le fichier part, avec ses sous-titres et
 son `.nfo`, dans `.evey-trash` à la racine de sa bibliothèque, sous les mêmes
 dossiers, et le titre quitte Evey.
 
-Rien n'est effacé du disque. Videz `.evey-trash` vous-même une fois sûr ;
-pour récupérer un fichier, utilisez **Annuler** sur la page du plugin juste
-après, ou remettez-le à sa place et scannez la bibliothèque.
-Evey ne lit jamais ce dossier. Une bibliothèque montée en lecture seule ne
-peut pas utiliser la corbeille : le déplacement est refusé et le titre reste.
+Mettre à la corbeille n'efface rien du disque. Pour récupérer un fichier,
+utilisez **Annuler** sur la page du plugin juste après, ou remettez-le à sa
+place et scannez la bibliothèque. Evey ne scanne jamais ce dossier : ce qui
+est dans la corbeille n'est pas dans la bibliothèque. Une bibliothèque montée
+en lecture seule ne peut pas utiliser la corbeille : le déplacement est refusé
+et le titre reste.
+
+La même page de plugin peut lister ce que contient la corbeille dans toutes
+les bibliothèques (où était chaque fichier, sa taille, depuis quand il y
+est), remettre des fichiers à leur place, et proposer de vider la corbeille,
+en entier ou fichier par fichier. Vider est la seule étape qui efface : Evey
+demande d'abord, dans sa propre fenêtre qui donne le nombre de fichiers,
+l'espace libéré et le chemin de chacun. Sur un oui, chaque fichier est effacé
+du disque avec ses sous-titres et son `.nfo`, et rien ne permet de le
+récupérer. Seuls les fichiers dans `.evey-trash` peuvent être effacés ainsi.
+Vous pouvez aussi vider `.evey-trash` à la main.
+
+Evey garde une fiche de chaque fichier qu'il met à la corbeille, pour que la
+liste puisse dire ce qu'était le fichier : son titre (pour un épisode, sa
+série, sa saison et son numéro), son affiche, qui l'a déplacé, quand, et
+pourquoi. La raison est celle que le plugin a donnée : un doublon d'un film
+dont l'autre copie a été gardée, un épisode que l'autre entrée de sa série a
+déjà, ou un déplacement à la main ; pour les deux premières, la liste nomme le
+fichier gardé à la place. La fiche disparaît quand le fichier est remis en
+place ou effacé. Un fichier mis à la corbeille avant l'existence des fiches,
+ou déposé à la main dans `.evey-trash`, est listé avec son chemin et sa
+taille seulement.
+
+Une sélection est déplacée, ou remise en place, en une seule requête quelle
+que soit sa taille (200 fichiers au plus par appel), et le journal d'audit
+garde une entrée pour l'appel, avec le nombre de fichiers et les cinquante
+premiers.
 
 Sur des disques en pool (mergerfs, unRAID), le dossier corbeille peut se
 trouver sur un autre disque que le fichier. Le fichier y va alors comme avec
@@ -168,6 +195,48 @@ Cette copie se fait en arrière-plan : la confirmation se ferme tout de suite,
 la page du plugin montre le déplacement en cours, et une notification Evey
 prévient les administrateurs quand c'est fini, ou dit pourquoi le fichier est
 resté.
+
+## Fusionner deux entrées d'une même série { #merge-two-entries-of-one-series }
+
+Evey classe un épisode d'après le titre de série écrit dans le nom de son
+fichier : une série dont les fichiers la nomment de deux façons
+(`Quiet Storm S02E01.mkv` dans un dossier, `Quiet Storm the long way S02E02.mkv`
+dans un autre) apparaît donc deux fois. Un administrateur peut fusionner une
+entrée, la source, dans l'autre, la cible. Les deux doivent être dans la même
+bibliothèque et être la même série : le même identifiant TMDB, sinon le même
+identifiant IMDb, sinon le même titre et la même année. Tant que ce n'est pas
+le cas, la fusion est refusée : une entrée qu'Evey n'a jamais identifiée doit
+d'abord l'être (voir
+[Corriger un titre faux ou manquant](#fix-a-wrong-or-missing-title)).
+
+Pour chaque épisode de la source, le fichier part dans le dossier de la
+cible, sous un dossier de saison du même nom, avec ses sous-titres et son
+`.nfo`. Un fichier dont le nom porte le titre de la source prend celui de la
+cible à la place, le reste du nom étant conservé : laissé tel quel, le scan
+suivant le classerait de nouveau sous une seconde entrée. L'épisode rejoint
+la saison de même numéro de la cible et garde son historique de lecture, sa
+position de reprise et ses pistes.
+
+Un épisode reste où il est quand la cible a déjà cette saison et cet
+épisode, quand un fichier occupe la destination (rien n'est jamais écrasé),
+quand son entrée désigne un fichier qui n'est plus sur le disque (scannez la
+bibliothèque, puis refaites la fusion), quand il se trouve hors des dossiers de la
+bibliothèque ou derrière un lien symbolique, ou quand aucun nom ne ferait
+classer le fichier sous la cible par un scan. Une fois vide, la source quitte
+la bibliothèque, et les dossiers que la fusion a vidés sont supprimés. Ce qui
+était attaché à l'entrée source elle-même n'est pas repris : son favori, sa
+note, sa marque « vu » et ses visuels personnalisés.
+
+Deux points d'accès d'administration s'en chargent.
+`POST /api/v1/admin/media/series/merge/preview` avec
+`{"sourceId": "...", "targetId": "..."}` dit ce qui se passerait, épisode par
+épisode, et ne change rien. `POST /api/v1/admin/media/series/merge` avec le
+même corps le fait et rapporte ce qui a bougé, ce qui est resté et pourquoi ;
+le journal d'audit garde une entrée pour la fusion. Une fusion attend la fin
+d'un scan en cours de la bibliothèque et est refusée s'il ne se termine pas :
+réessayez. Entre deux dossiers d'une bibliothèque, ou sur des disques
+regroupés, un fichier est copié, vérifié, puis retiré de son ancien
+emplacement, et la réponse arrive une fois tous les fichiers traités.
 
 ## Bibliothèques de musique { #music-libraries }
 

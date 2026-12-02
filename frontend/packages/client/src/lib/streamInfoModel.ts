@@ -236,8 +236,8 @@ export function buildStreamInfoModel(streamInfo: V1StreamInfo | null | undefined
 // The badge label of a decision: copied (untouched), transcoded (re-encoded),
 // or decoded client-side (served untouched, decoded by WebAssembly).
 export function decisionBadgeKey(decision: string): { key: string; defaultValue: string } {
-  if (decision === "wasm") return { key: "player.streamInfo.decisionWasm", defaultValue: "Décodé client" };
+  if (decision === "wasm") return { key: "player.streamInfo.decisionWasm", defaultValue: "client-decoded" };
   if (decision === "direct") return { key: "player.streamInfo.fromFile", defaultValue: "fichier source" };
-  if (decision === "copy") return { key: "player.streamInfo.decisionCopy", defaultValue: "Copié" };
-  return { key: "player.streamInfo.decisionTranscode", defaultValue: "Transcodé" };
+  if (decision === "copy") return { key: "player.streamInfo.decisionCopy", defaultValue: "copied" };
+  return { key: "player.streamInfo.decisionTranscode", defaultValue: "transcoded" };
 }

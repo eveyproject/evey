@@ -7,6 +7,7 @@ import {
   useMediaRequestServiceGetRequestPolicy,
   useMediaRequestServiceListMyRequests,
   useMediaRequestServiceSearchTitles,
+  requestProgressLine,
 } from "@evey/api";
 import { toast, useDemoStore } from "@evey/store";
 import { FocusRoot } from "../tv/focus";
@@ -200,6 +201,7 @@ export function RequestsScreen() {
                 <span className="req-title">{r.title}{r.year != null && r.year > 0 ? ` (${r.year})` : ""}</span>
                 <span className={`req-status ${statusClass(r.status)}`}>{t(`requests.status${capitalize(r.status)}`)}</span>
                 {r.adminNote ? <span className="req-note">{t("requests.adminNote", { note: r.adminNote })}</span> : null}
+                {requestProgressLine(r, t) ? <span className="req-note">{requestProgressLine(r, t)}</span> : null}
               </span>
             </Pressable>
           ))}

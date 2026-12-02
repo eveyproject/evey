@@ -31,6 +31,7 @@ type Service struct {
 	repo   shared.ServerConfigRepository
 	events shared.EventBus
 	tx     shared.TransactionalUnit
+	box    shared.SecretBox
 
 	idMu     sync.Mutex
 	serverID string
@@ -55,9 +56,41 @@ func WithEventBus(bus shared.EventBus) Option {
 	return func(s *Service) { s.events = bus }
 }
 
+// WithSecretBox lets the service tell a stored secret it cannot decrypt.
+func WithSecretBox(box shared.SecretBox) Option {
+	return func(s *Service) { s.box = box }
+}
+
+// NeedsReentry reports a stored secret the server cannot decrypt (master key
+// missing or changed): the administrator has to type it again.
+func (s *Service) NeedsReentry(ctx context.Context, e *shared.ServerConfigEntry) bool {
+	return e != nil && e.Value != "" && SecretNeedsReentry(ctx, s.repo, s.box, e.Key)
+}
+
+// SecretEntry is a declared secret as a listing shows it: SecretMask when set,
+// "" when not, never its value. An ordinary Get refuses a declared secret.
+func (s *Service) SecretEntry(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	entries, err := s.repo.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if e != nil && e.Key == key {
+			return e, nil
+		}
+	}
+	return nil, shared.ErrNotFound
+}
+
 // WithUnitOfWork makes SetMany all-or-nothing.
 func WithUnitOfWork(tx shared.TransactionalUnit) Option {
 	return func(s *Service) { s.tx = tx }
+}
+
+// GetSealedSecret hands the store's sealed value of a declared secret on, for
+// OpenSecret: the service stands in for the store where one is expected.
+func (s *Service) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return s.repo.GetSealedSecret(ctx, key)
 }
 
 func (s *Service) Get(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {

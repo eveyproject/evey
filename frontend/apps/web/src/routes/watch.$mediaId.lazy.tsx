@@ -67,7 +67,7 @@ function GuestWatch() {
   if (!guest) return null;
 
   return (
-    <div className="fixed inset-0 bg-black z-overlay flex flex-col">
+    <div data-player-fullscreen-root className="fixed inset-0 bg-black z-overlay flex flex-col">
       <div className="flex-1 relative flex items-center justify-center">
         <HLSPlayer
           streamInfo={streamInfo}

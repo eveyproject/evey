@@ -33,7 +33,7 @@ describe("LoadFailed", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it("n'affiche pas de bouton quand il n'y a rien a relancer", () => {
+  it("shows no button when there is nothing to retry", () => {
     render(<LoadFailed />);
     expect(screen.queryByLabelText("common.retry")).toBeNull();
   });

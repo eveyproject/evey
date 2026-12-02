@@ -55,6 +55,7 @@ type Config struct {
 	DB           DBConfig
 	Meilisearch  MeilisearchConfig
 	JWT          JWTConfig
+	Secrets      SecretsConfig
 	Transcoding  TranscodingConfig
 	OIDC         OIDCConfig
 	Metrics      MetricsConfig
@@ -366,6 +367,13 @@ type JWTConfig struct {
 	AccessTokenTTL      time.Duration
 	RefreshTokenTTL     time.Duration
 	RefreshTokenLongTTL time.Duration
+}
+
+// SecretsConfig locates the master key that encrypts the secrets stored in
+// the database. It lives beside the data, never in it, so a database dump on
+// its own holds no usable credential.
+type SecretsConfig struct {
+	KeyFile string
 }
 
 type TranscodingConfig struct {
@@ -973,6 +981,9 @@ func Load() (*Config, error) {
 			AccessTokenTTL:      envDuration("EVEY_JWT_ACCESS_TTL", 15*time.Minute),
 			RefreshTokenTTL:     envDuration("EVEY_JWT_REFRESH_TTL", 7*24*time.Hour),
 			RefreshTokenLongTTL: envDuration("EVEY_JWT_REFRESH_LONG_TTL", 180*24*time.Hour),
+		},
+		Secrets: SecretsConfig{
+			KeyFile: envStr("EVEY_SECRETS_KEY_FILE", "/data/keys/secrets.key"),
 		},
 		Transcoding: TranscodingConfig{
 			MaxConcurrent: envInt("EVEY_TRANSCODING_MAX_CONCURRENT", 2),

@@ -21,8 +21,10 @@ import (
 	otelcodes "go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	domainplugin "github.com/eveyproject/evey/internal/domain/plugin"
+	domainshared "github.com/eveyproject/evey/internal/domain/shared"
 	pkgcache "github.com/eveyproject/evey/internal/pkg/cache"
 	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 	"github.com/eveyproject/evey/internal/pkg/safefs"
@@ -306,8 +308,8 @@ func (h *pluginAssetHandler) handlePluginAsset(w http.ResponseWriter, r *http.Re
 	// (6) Cache policy: plugin assets keep STABLE filenames (dist/index.js is
 	// rewritten in place by every plugin update and sun-live-*.jpg at runtime),
 	// so a far-future immutable would pin the OLD bundle in browsers until a
-	// manual hard refresh - a plugin update was invisible client-side
-	// (2026-07-22). no-cache forces revalidation on every use; the content
+	// manual hard refresh - a plugin update was invisible client-side.
+	// no-cache forces revalidation on every use; the content
 	// ETag turns the unchanged case into a bodyless 304 via ServeContent.
 	w.Header().Set("Cache-Control", "no-cache")
 	etag := fmt.Sprintf(`"%x"`, sha256.Sum256(data))
@@ -435,6 +437,14 @@ func stripCSSComments(s string) string {
 }
 
 func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, svc pluginManager, writeRL *ratelimit.Limiter) {
+	registerPluginUploadRouteAudited(mux, tokenGen, svc, writeRL, nil, nil)
+}
+
+// registerPluginUploadRouteAudited is the upload route recording each
+// install or update in the audit log, like the InstallPlugin RPC does.
+// installed tells an update from a first install; nil records every upload
+// as an install.
+func registerPluginUploadRouteAudited(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, svc pluginManager, writeRL *ratelimit.Limiter, audit *appactivity.CommandService, installed installedPlugins) {
 	admin := httpAdminMiddleware(tokenGen)
 	mux.HandleFunc("POST /api/v1/admin/plugins/upload", ratelimit.MiddlewareFunc(writeRL, admin(func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := tracing.StartSpan(r.Context(), "http.plugin.Upload")
@@ -495,6 +505,10 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 			installCtx = appplugin.WithAcceptNewPublisher(installCtx)
 		}
 
+		var known map[string]bool
+		if audit != nil {
+			known = installedIDs(ctx, installed)
+		}
 		p, installErr := svc.InstallPlugin(installCtx, tmpFile.Name())
 		if installErr != nil {
 			span.RecordError(installErr)
@@ -528,6 +542,10 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 				}
 				return
 			}
+			if notNewer, ok := errors.AsType[*appplugin.VersionNotNewerError](installErr); ok {
+				writeVersionNotNewer(ctx, w, notNewer)
+				return
+			}
 			if strings.Contains(installErr.Error(), "plugin blocked:") {
 				// Prefer the structured PluginBlockedError when available (the
 				// report.Safe=false path): it carries the deduplicated
@@ -556,6 +574,8 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 				}); encErr != nil {
 					slog.WarnContext(ctx, "encode blocked response", slog.Any("err", encErr))
 				}
+			} else if errors.Is(installErr, domainshared.ErrSecretKeyUnavailable) {
+				messageError(w, installErr.Error(), http.StatusConflict)
 			} else if errors.Is(installErr, appplugin.ErrInvalidManifest) || errors.Is(installErr, appplugin.ErrHashMismatch) {
 				// The archive itself is the problem: say why, like the blocked path does.
 				messageError(w, installErr.Error(), http.StatusBadRequest)
@@ -567,6 +587,7 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 
 		span.SetAttributes(attribute.String("plugin_id", p.ID))
 		slog.Info("plugin installed via upload", slog.String("id", p.ID), slog.String("name", p.Name))
+		auditPluginUpload(r, audit, p, known[p.ID])
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		perms := p.Permissions
@@ -581,6 +602,32 @@ func registerPluginUploadRoute(mux *http.ServeMux, tokenGen domainuser.TokenGene
 			slog.WarnContext(ctx, "encode plugin response", slog.Any("err", encErr))
 		}
 	})))
+}
+
+// Stable codes of an upload refused for its version, read by the admin UI.
+const (
+	uploadCodeVersionInstalled = "plugin_version_installed"
+	uploadCodeVersionOlder     = "plugin_version_older"
+)
+
+// writeVersionNotNewer answers an upload of the installed version, or of an
+// older one, with a 409 naming both versions: the archive must be bumped, the
+// server did nothing wrong.
+func writeVersionNotNewer(ctx context.Context, w http.ResponseWriter, e *appplugin.VersionNotNewerError) {
+	code := uploadCodeVersionOlder
+	if e.Same() {
+		code = uploadCodeVersionInstalled
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	if encErr := json.NewEncoder(w).Encode(map[string]any{
+		"message":           e.Error(),
+		"code":              code,
+		"installed_version": e.Installed,
+		"uploaded_version":  e.Candidate,
+	}); encErr != nil {
+		slog.WarnContext(ctx, "encode version refusal", slog.Any("err", encErr))
+	}
 }
 
 func registerPluginPreviewRoute(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, svc pluginManager, writeRL *ratelimit.Limiter) {

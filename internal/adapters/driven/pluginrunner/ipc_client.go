@@ -10,19 +10,19 @@ import (
 	"time"
 
 	pluginv1 "github.com/eveyproject/evey/gen/plugin/v1"
+	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost/compat"
+	"github.com/eveyproject/evey/internal/domain/plugin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/protobuf/types/known/structpb"
-	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 const (
-	// Plafond d'attente du bind du socket plugin. Généreux VOLONTAIREMENT :
-	// l'attente est coupée dès que le process meurt (waitForSocket surveille
-	// procDone), donc le plafond ne joue que pour un process bien vivant mais
-	// lent à démarrer. À 10 s, un node lancé pendant le scan de boot +
-	// le backfill keyframe et déprioritisé (nice 10) expirait avant son bind,
-	// et le plugin était parqué en Error alors qu'il tournait (prod 07-22).
+	// Ceiling on waiting for the plugin socket to bind. Generous ON PURPOSE:
+	// the wait is cut as soon as the process dies (waitForSocket watches
+	// procDone), so the ceiling only matters for a process that is alive but
+	// slow to start. At 10 s, a node launched during the boot scan + the
+	// keyframe backfill and deprioritised (nice 10) expired before its bind,
+	// and the plugin was parked in Error although it was running.
 	ipcConnectTimeout = 90 * time.Second
 	ipcCallTimeout    = 5 * time.Second
 	sockPollInterval  = 100 * time.Millisecond
@@ -31,12 +31,15 @@ const (
 type ipcClient struct {
 	conn   *grpc.ClientConn
 	plugin pluginv1.PluginServiceClient
+	// pluginID and usage are set before the client is published.
+	pluginID string
+	usage    *plugin.APIUsage
 }
 
-// newIPCClient attend le bind du socket puis ouvre la connexion gRPC. procDone
-// est le canal fermé quand le process du plugin meurt : il permet d'arrêter
-// l'attente tout de suite au lieu de brûler le plafond sur un process disparu
-// (passer nil = pas de surveillance, utilisé par les tests).
+// newIPCClient waits for the socket to bind then opens the gRPC connection.
+// procDone is the channel closed when the plugin process dies: it stops the
+// wait right away instead of burning the ceiling on a vanished process (pass
+// nil = no watching, used by tests).
 //
 // pluginPID is the process that must be listening on the socket (the plugin
 // itself, bwrap's sandboxed child under bubblewrap): every connection checks
@@ -102,44 +105,30 @@ func (c *ipcClient) OnEvent(ctx context.Context, eventType string, payload map[s
 	callCtx, cancel := context.WithTimeout(ctx, ipcCallTimeout)
 	defer cancel()
 
-	pbPayload, err := structpb.NewStruct(payload)
+	n, err := compat.Notification(c.pluginID, eventType, source, payload, time.Now())
 	if err != nil {
-		return fmt.Errorf("marshal event payload: %w", err)
+		return err
 	}
-
-	_, err = c.plugin.OnEvent(callCtx, &pluginv1.EventNotification{
-		EventType: eventType,
-		Payload:   pbPayload,
-		Timestamp: timestamppb.Now(),
-		Source:    source,
-	})
+	_, err = c.plugin.OnEvent(callCtx, n)
 	return err
 }
 
 // Ask is OnEvent with the plugin's answer kept, under its own timeout: a
 // metadata lookup goes out to the network and takes longer than a
 // notification.
-func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[string]any, source string, timeout time.Duration) (map[string]any, bool, error) {
+func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[string]any, source string, timeout time.Duration) (plugin.Answer, error) {
 	callCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	pbPayload, err := structpb.NewStruct(payload)
+	n, err := compat.Notification(c.pluginID, eventType, source, payload, time.Now())
 	if err != nil {
-		return nil, false, fmt.Errorf("marshal event payload: %w", err)
+		return plugin.Answer{}, fmt.Errorf("%w: %w", plugin.ErrNotDelivered, err)
 	}
-	resp, err := c.plugin.OnEvent(callCtx, &pluginv1.EventNotification{
-		EventType: eventType,
-		Payload:   pbPayload,
-		Timestamp: timestamppb.Now(),
-		Source:    source,
-	})
+	resp, err := c.plugin.OnEvent(callCtx, n)
 	if err != nil {
-		return nil, false, err
+		return plugin.Answer{}, err
 	}
-	if !resp.GetHandled() {
-		return nil, false, nil
-	}
-	return resp.GetResult().AsMap(), true, nil
+	return compat.Answer(ctx, c.usage, c.pluginID, resp)
 }
 
 func (c *ipcClient) HealthCheck(ctx context.Context) (bool, error) {
@@ -160,11 +149,11 @@ func (c *ipcClient) Close() error {
 	return nil
 }
 
-// waitForSocket sonde le socket jusqu'à ce qu'un dial aboutisse. Deux sorties
-// d'échec, à ne pas confondre côté admin : le process est mort avant de binder
-// (cause réelle, son code de sortie et son stdout sont exploitables), ou il est
-// toujours vivant et n'a pas bindé dans le plafond (bien plus rare depuis que le
-// plafond est large - cf ipcConnectTimeout).
+// waitForSocket probes the socket until a dial succeeds. Two failure exits,
+// not to be confused on the admin side: the process died before binding (the
+// real cause, its exit code and stdout are usable), or it is still alive and
+// did not bind within the ceiling (much rarer since the ceiling is wide - see
+// ipcConnectTimeout).
 func waitForSocket(ctx context.Context, sockPath string, procDone <-chan struct{}, pluginPID int) error {
 	dir := filepath.Dir(sockPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -179,8 +168,8 @@ func waitForSocket(ctx context.Context, sockPath string, procDone <-chan struct{
 		case <-ctx.Done():
 			return fmt.Errorf("timeout waiting for socket %s", sockPath)
 		case <-procDone:
-			// Un dernier essai : le process peut avoir bindé puis rendu l'âme
-			// entre deux tics, et dans ce cas le socket est exploitable.
+			// One last try: the process may have bound then given up the ghost
+			// between two ticks, in which case the socket is usable.
 			if conn, err := dialPluginSockTimeout(sockPath, pluginPID); err == nil {
 				conn.Close()
 				return nil

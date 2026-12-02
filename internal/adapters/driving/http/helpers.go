@@ -472,7 +472,9 @@ func securityHeadersMiddlewareFn(httpsOnly func() bool, next http.Handler) http.
 		// app header straight through, exactly as docs/reverse-proxy.md tells
 		// them to, and got a silently broken player. Keep this policy correct
 		// standalone - the proxy is not there to repair it.
-		// frame-src is the Cast SDK's own iframe, script-src alone is not enough.
+		// frame-src is the Cast SDK's own iframe, script-src alone is not enough,
+		// plus the YouTube and Vimeo trailer embeds. media-src https: plays a
+		// trailer a provider hosts itself; any other page opens in a new tab.
 		//
 		// /cast-receiver.html is the page LOADED BY THE CHROMECAST (custom Web
 		// Receiver declared in the Google Cast Console): the CAF player injects
@@ -483,7 +485,7 @@ func securityHeadersMiddlewareFn(httpsOnly func() bool, next http.Handler) http.
 		if r.URL.Path == "/cast-receiver.html" {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://www.gstatic.com; img-src 'self' data: https: blob:; media-src 'self' blob: https:; worker-src 'self' blob:; font-src 'self' data: https://www.gstatic.com; connect-src 'self' https: wss:; frame-src https://www.gstatic.com; base-uri 'self'; object-src 'none'")
 		} else {
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob:; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src 'self' https://www.gstatic.com; base-uri 'self'; object-src 'none'")
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: blob:; media-src 'self' blob: https:; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src 'self' https://www.gstatic.com https://www.youtube.com https://player.vimeo.com; base-uri 'self'; object-src 'none'")
 		}
 		if httpsOnly() || r.TLS != nil {
 			w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")

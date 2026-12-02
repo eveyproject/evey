@@ -1,5 +1,5 @@
 ---
-source_sha: b55b50c66f5aacddf2d5e3a77ae2d21f5342d7b0463df662a937014e6c87a998
+source_sha: 86e7840b1b80a6b61743a3e70c8c381db4c066238ad55805ec022e23c6937e19
 reviewed: true
 ---
 # Bibliotheken und Metadaten { #libraries-and-metadata }
@@ -152,12 +152,38 @@ Qualität nennt. Bei Ja wandert die Datei, mit ihren Untertiteln und der
 `.nfo`, nach `.evey-trash` im Stammverzeichnis ihrer Bibliothek, unter
 denselben Ordnern, und der Titel verschwindet aus Evey.
 
-Nichts wird von der Festplatte gelöscht. Leeren Sie `.evey-trash` selbst,
-wenn Sie sicher sind; um eine Datei zurückzuholen, nutzen Sie gleich danach **Undo** auf
-der Plugin-Seite, oder verschieben Sie sie an ihren Platz und scannen die
-Bibliothek. Evey liest diesen Ordner nie. Eine
-schreibgeschützt eingebundene Bibliothek kann den Papierkorb nicht nutzen:
-das Verschieben wird abgelehnt und der Titel bleibt.
+Das Verschieben in den Papierkorb löscht nichts von der Festplatte. Um eine
+Datei zurückzuholen, nutzen Sie gleich danach **Undo** auf der Plugin-Seite,
+oder verschieben Sie sie an ihren Platz und scannen die Bibliothek. Evey
+scannt diesen Ordner nie: Was im Papierkorb liegt, ist nicht in der
+Bibliothek. Eine schreibgeschützt eingebundene Bibliothek kann den Papierkorb
+nicht nutzen: das Verschieben wird abgelehnt und der Titel bleibt.
+
+Dieselbe Plugin-Seite kann auflisten, was der Papierkorb über alle
+Bibliotheken hinweg enthält (wo jede Datei lag, ihre Größe, seit wann sie
+dort ist), Dateien zurücklegen und anbieten, den Papierkorb zu leeren, ganz
+oder Datei für Datei. Das Leeren ist der einzige Schritt, der löscht: Evey
+fragt zuerst, in einem eigenen Fenster, das die Anzahl der Dateien, den frei
+werdenden Platz und den Pfad jeder Datei nennt. Bei Ja wird jede Datei mit
+ihren Untertiteln und der `.nfo` von der Festplatte gelöscht, und nichts
+bringt sie zurück. Nur Dateien in `.evey-trash` lassen sich so löschen. Sie
+können `.evey-trash` auch von Hand leeren.
+
+Evey hält zu jeder Datei, die es in den Papierkorb verschiebt, einen Datensatz
+fest, damit die Liste sagen kann, was die Datei war: ihr Titel (bei einer
+Episode Serie, Staffel und Episode), ihr Poster, wer sie verschoben hat, wann
+und warum. Der Grund ist der, den das Plugin angegeben hat: ein Duplikat
+eines Films, dessen andere Kopie behalten wurde, eine Episode, die der andere
+Eintrag ihrer Serie bereits hat, oder ein Verschieben von Hand; bei den
+ersten beiden nennt die Liste die Datei, die stattdessen behalten wurde. Der
+Datensatz verschwindet, wenn die Datei zurückgelegt oder gelöscht wird. Eine
+Datei, die in den Papierkorb kam, bevor es diese Datensätze gab, oder die von
+Hand in `.evey-trash` gelegt wurde, wird nur mit Pfad und Größe aufgeführt.
+
+Eine Auswahl wird in einer einzigen Anfrage verschoben oder zurückgelegt,
+egal wie groß sie ist (höchstens 200 Dateien pro Aufruf), und das
+Audit-Protokoll behält einen Eintrag für den Aufruf, mit der Zahl der Dateien
+und den ersten fünfzig.
 
 Bei zusammengefassten Platten (mergerfs, unRAID) kann der Papierkorb auf einer
 anderen Platte liegen als die Datei. Die Datei kommt dann so dorthin, wie `mv`
@@ -167,6 +193,51 @@ Minuten; das Original bleibt unangetastet, bis die Kopie vollständig ist.
 Diese Kopie läuft im Hintergrund: Die Bestätigung schließt sofort, die
 Plugin-Seite zeigt den Vorgang als laufend, und eine Evey-Benachrichtigung
 sagt den Administratoren, wann er fertig ist oder warum die Datei blieb.
+
+## Zwei Einträge derselben Serie zusammenführen { #merge-two-entries-of-one-series }
+
+Evey ordnet eine Episode nach dem Serientitel in ihrem Dateinamen ein. Eine
+Serie, deren Dateien sie auf zwei Arten benennen (`Quiet Storm S02E01.mkv` in
+einem Ordner, `Quiet Storm the long way S02E02.mkv` in einem anderen),
+erscheint deshalb zweimal. Ein Administrator kann einen Eintrag, die Quelle,
+in den anderen, das Ziel, zusammenführen. Beide müssen in derselben
+Bibliothek liegen und dieselbe Serie sein: dieselbe TMDB-ID, sonst dieselbe
+IMDb-ID, sonst derselbe Titel und dasselbe Jahr. Solange das nicht so ist,
+wird das Zusammenführen abgelehnt: Ein Eintrag, den Evey nie identifiziert
+hat, muss zuerst identifiziert werden (siehe
+[Einen falschen oder fehlenden Titel korrigieren](#fix-a-wrong-or-missing-title)).
+
+Für jede Episode der Quelle wandert die Datei in den Ordner des Ziels, in
+einen gleichnamigen Staffelordner, mit ihren Untertiteln und ihrer `.nfo`.
+Eine Datei, deren Name den Titel der Quelle nennt, erhält an dessen Stelle
+den des Ziels, der Rest des Namens bleibt: Unverändert würde der nächste Scan
+sie wieder unter einem zweiten Eintrag einordnen. Die Episode kommt in die
+Staffel des Ziels mit derselben Nummer und behält ihren Wiedergabeverlauf,
+ihre Fortsetzungsposition und ihre Spuren.
+
+Eine Episode bleibt, wo sie ist, wenn das Ziel diese Staffel und Episode
+bereits hat, wenn am Zielort eine Datei im Weg ist (nichts wird jemals
+überschrieben), wenn ihr Eintrag eine Datei nennt, die nicht mehr auf dem Datenträger liegt
+(scannen Sie die Bibliothek und führen Sie dann erneut zusammen), wenn sie
+außerhalb der Ordner der
+Bibliothek oder hinter einem symbolischen Link liegt, oder wenn kein Name
+einen Scan dazu brächte, sie unter dem Ziel einzuordnen. Sobald die Quelle
+nichts mehr enthält, verlässt sie die Bibliothek, und die Ordner, die das
+Zusammenführen geleert hat, werden entfernt. Was am Quelleintrag selbst hing,
+wird nicht übernommen: seine Favoriten-Markierung, seine Bewertung, seine
+Gesehen-Markierung und seine eigenen Bilder.
+
+Zwei Admin-Endpunkte erledigen das.
+`POST /api/v1/admin/media/series/merge/preview` mit
+`{"sourceId": "...", "targetId": "..."}` sagt, was geschehen würde, Episode
+für Episode, und ändert nichts. `POST /api/v1/admin/media/series/merge` mit
+demselben Inhalt führt es aus und meldet, was verschoben wurde, was blieb und
+warum; das Audit-Protokoll behält einen Eintrag für das Zusammenführen. Ein
+Zusammenführen wartet auf das Ende eines laufenden Scans der Bibliothek und
+wird abgelehnt, wenn er nicht endet: Versuchen Sie es erneut. Zwischen zwei
+Ordnern einer Bibliothek oder auf zusammengefassten Datenträgern wird eine
+Datei kopiert, geprüft und dann an ihrem alten Platz entfernt, und die
+Antwort kommt, sobald jede Datei erledigt ist.
 
 ## Musikbibliotheken { #music-libraries }
 

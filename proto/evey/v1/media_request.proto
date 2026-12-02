@@ -62,6 +62,28 @@ service AdminMediaRequestService {
     };
   }
 
+  // PreviewMissingRequests resolves titles the libraries miss, named by
+  // their TMDB id, from the server's own data: what each one is, what asking
+  // for it would do, and how many enabled automations would forward an
+  // approved request. Nothing is written. Movies only.
+  rpc PreviewMissingRequests(PreviewMissingRequestsRequest) returns (PreviewMissingRequestsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media-requests/missing/preview"
+      body: "*"
+    };
+  }
+
+  // CreateApprovedRequests creates one request per title, already approved,
+  // in the calling administrator's name, so the automations on "request
+  // approved" forward them. A title already requested by anyone, held by the
+  // libraries or unknown is skipped, not an error. Movies only.
+  rpc CreateApprovedRequests(CreateApprovedRequestsRequest) returns (CreateApprovedRequestsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media-requests/missing"
+      body: "*"
+    };
+  }
+
   // GetAccessSettings returns the global default plus every per-user override.
   rpc GetAccessSettings(GetAccessSettingsRequest) returns (GetAccessSettingsResponse) {
     option (google.api.http) = {
@@ -84,6 +106,42 @@ service AdminMediaRequestService {
       body: "*"
     };
   }
+
+  // GetFulfillerSettings names the plugin that takes the approved requests
+  // (capability request.fulfiller) and the plugins that could.
+  rpc GetFulfillerSettings(GetFulfillerSettingsRequest) returns (FulfillerSettings) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/media-requests/fulfiller"
+    };
+  }
+
+  // SetFulfiller designates that plugin; an empty plugin_id designates none.
+  // Requests approved before are not handed over. Refused on a demo instance.
+  rpc SetFulfiller(SetFulfillerRequest) returns (FulfillerSettings) {
+    option (google.api.http) = {
+      put: "/api/v1/admin/media-requests/fulfiller"
+      body: "*"
+    };
+  }
+
+  // ResendFulfillment hands an approved request to the designated plugin
+  // again: after an uncertain end, a refusal, a failure or a cancellation,
+  // or for the first time when it was approved before any plugin was
+  // designated.
+  rpc ResendFulfillment(ResendFulfillmentRequest) returns (MediaRequestProto) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media-requests/{id}/fulfillment/resend"
+      body: "*"
+    };
+  }
+
+  // ConfirmFulfillment records that an uncertain hand-over reached the tool.
+  rpc ConfirmFulfillment(ConfirmFulfillmentRequest) returns (MediaRequestProto) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media-requests/{id}/fulfillment/confirm"
+      body: "*"
+    };
+  }
 }
 
 message MediaRequestProto {
@@ -96,7 +154,7 @@ message MediaRequestProto {
   string title = 7;
   int32 year = 8;
   string poster_url = 9;
-  string status = 10; // pending | approved | rejected | later
+  string status = 10; // pending | approved | rejected | later | available
   string admin_note = 11;
   string answered_by = 12;
   google.protobuf.Timestamp created_at = 13;
@@ -111,6 +169,62 @@ message MediaRequestProto {
   string overview = 17;
   string release_date = 18;
   double rating = 19;
+  // The automation the request was last sent to (admin view) and its answer:
+  // an HTTP status, or why nothing came back.
+  string automation_id = 20;
+  string automation_name = 21;
+  int32 automation_status_code = 22;
+  string automation_error = 23;
+  google.protobuf.Timestamp automation_sent_at = 24;
+  // When the title arrived in the library (status available).
+  google.protobuf.Timestamp available_at = 25;
+  // The hand-over to the plugin that takes the approved requests (admin
+  // view): pending, sending, accepted, refused, uncertain, failed, cancelled
+  // or done; empty when the request was never handed to one. The plugin's
+  // name, its id for the request in its tool, its answer, and the core's
+  // words when it failed or is uncertain. All plain text.
+  string fulfillment_state = 26;
+  string fulfillment_plugin_name = 27;
+  string fulfillment_external_ref = 28;
+  string fulfillment_message = 29;
+  string fulfillment_error = 30;
+  google.protobuf.Timestamp fulfillment_sent_at = 31;
+  // What the plugin reported since (both views, while the request is
+  // approved): queued, searching, downloading, imported or failed; the
+  // percent (0 when unknown) and a message, plain text to show as text.
+  string progress_status = 32;
+  int32 progress = 33;
+  string progress_message = 34;
+  google.protobuf.Timestamp progress_at = 35;
+}
+
+message FulfillerCandidate {
+  string id = 1;
+  string name = 2;
+  bool enabled = 3;
+  bool running = 4;
+}
+
+message GetFulfillerSettingsRequest {}
+
+message FulfillerSettings {
+  // plugin_id: the designated plugin; empty when none.
+  string plugin_id = 1;
+  repeated FulfillerCandidate candidates = 2;
+  // demo: the setting is locked on this instance.
+  bool demo = 3;
+}
+
+message SetFulfillerRequest {
+  string plugin_id = 1;
+}
+
+message ResendFulfillmentRequest {
+  string id = 1;
+}
+
+message ConfirmFulfillmentRequest {
+  string id = 1;
 }
 
 message TitleCandidate {
@@ -223,3 +337,65 @@ message SetUserAccessRequest {
 }
 
 message SetUserAccessResponse {}
+
+// MissingRequestItem names one title by its TMDB id. media_type is "movie":
+// "tv" is refused, a request has no seasons.
+message MissingRequestItem {
+  string media_type = 1;
+  int32 tmdb_id = 2;
+}
+
+message PreviewMissingRequestsRequest {
+  repeated MissingRequestItem items = 1; // 1 to 50
+}
+
+// MissingRequestPreview is one title as the server resolved it. state is
+// ok | already_requested | in_library | unknown | lookup_failed; title, year
+// and poster_url are empty for an unknown id and for a failed lookup.
+// lookup_failed: the catalog source did not answer, asking again may work.
+message MissingRequestPreview {
+  string media_type = 1;
+  int32 tmdb_id = 2;
+  string title = 3;
+  int32 year = 4;
+  string poster_url = 5;
+  string state = 6;
+}
+
+message PreviewMissingRequestsResponse {
+  repeated MissingRequestPreview items = 1;
+  // matching_automations counts the enabled automations on "request approved"
+  // that would receive a movie request made by the caller. 0: the requests
+  // would be approved and nothing would forward them.
+  int32 matching_automations = 2;
+}
+
+message CreateApprovedRequestsRequest {
+  repeated MissingRequestItem items = 1; // 1 to 50
+}
+
+message ApprovedRequestCreated {
+  string media_type = 1;
+  int32 tmdb_id = 2;
+  string request_id = 3;
+}
+
+// ApprovedRequestSkipped: reason is already_requested | in_library | unknown
+// | lookup_failed (the catalog source did not answer: asking again may work).
+message ApprovedRequestSkipped {
+  string media_type = 1;
+  int32 tmdb_id = 2;
+  string reason = 3;
+}
+
+message ApprovedRequestFailed {
+  string media_type = 1;
+  int32 tmdb_id = 2;
+  string message = 3;
+}
+
+message CreateApprovedRequestsResponse {
+  repeated ApprovedRequestCreated requested = 1;
+  repeated ApprovedRequestSkipped skipped = 2;
+  repeated ApprovedRequestFailed failed = 3;
+}

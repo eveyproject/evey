@@ -108,17 +108,17 @@ const baseProps = {
   onClose: vi.fn(),
 };
 
-describe("PlayerSettingsPanel - qualite", () => {
+describe("PlayerSettingsPanel - quality", () => {
   // The defect: the menu offered "Auto" AND "Original", both sending 0. Two
   // names, one behaviour - the viewer picks between them expecting a
   // difference that does not exist. Asserted on the VALUES, because a
   // label-based check misses the duplicate the moment it comes back under a
   // name the test does not know.
-  it("ne propose jamais deux hauteurs identiques", () => {
+  it("never offers two identical heights", () => {
     expect(new Set(QUALITY_HEIGHTS).size).toBe(QUALITY_HEIGHTS.length);
   });
 
-  it("offre bien la ligne qui laisse le lecteur choisir", () => {
+  it("does offer the row that lets the player choose", () => {
     expect(QUALITY_HEIGHTS).toContain(0);
     const { queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} />);
     expect(queryByLabelText("Auto")).toBeTruthy();
@@ -126,7 +126,7 @@ describe("PlayerSettingsPanel - qualite", () => {
     expect(queryByLabelText("Original")).toBeNull();
   });
 
-  it("chaque ligne rapporte sa hauteur a l'appelant", () => {
+  it("each row reports its height to the caller", () => {
     const onQualityChange = vi.fn();
     const { getByLabelText } = render(<PlayerSettingsPanel {...baseProps} onQualityChange={onQualityChange} />);
     fireEvent.click(getByLabelText("720p"));
@@ -136,7 +136,7 @@ describe("PlayerSettingsPanel - qualite", () => {
   // The fixed ladder offered 1080p on a 720p source and then served whatever
   // the server had: a choice that does nothing is worse than no choice. The
   // manifest is the only thing that knows what exists.
-  it("n'offre que les barreaux que le manifeste declare", () => {
+  it("only offers the rungs the manifest declares", () => {
     const { queryByLabelText } = render(
       <PlayerSettingsPanel {...baseProps} availableQualities={[798, 532]} />,
     );
@@ -151,7 +151,7 @@ describe("PlayerSettingsPanel - qualite", () => {
   // The value sent back is the TIER: it goes to the server as maxHeight, and
   // the server caps on each rung's box. Since rungs declare their encoded size,
   // a scope 1080p rung reads 1920x800, and sending 800 dropped that very rung.
-  it("renvoie le palier, celui que le serveur plafonne", () => {
+  it("returns the tier, the one the server caps on", () => {
     const onQualityChange = vi.fn();
     const { getByLabelText } = render(
       <PlayerSettingsPanel {...baseProps} availableQualities={[798, 532]} onQualityChange={onQualityChange} />,
@@ -160,7 +160,7 @@ describe("PlayerSettingsPanel - qualite", () => {
     expect(onQualityChange).toHaveBeenCalledWith(720);
   });
 
-  it("un film scope demande 1080, pas les 800 lignes encodees", () => {
+  it("a scope film asks for 1080, not the 800 encoded lines", () => {
     const onQualityChange = vi.fn();
     const { getByLabelText } = render(
       <PlayerSettingsPanel
@@ -175,7 +175,7 @@ describe("PlayerSettingsPanel - qualite", () => {
 
   // Direct play has no manifest, and a manifest not read yet is not an answer:
   // in both cases the menu keeps what it always showed.
-  it("garde l'echelle statique quand le manifeste ne dit rien", () => {
+  it("keeps the static ladder when the manifest says nothing", () => {
     const { queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} availableQualities={[]} />);
     expect(queryByLabelText("1080p")).toBeTruthy();
     expect(queryByLabelText("360p")).toBeTruthy();

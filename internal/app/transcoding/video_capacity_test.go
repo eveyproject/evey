@@ -724,3 +724,8 @@ func TestVideoCostModel_RungsFor_NoDecodeEvidence_NoBreakdown(t *testing.T) {
 		assert.Empty(t, r.BySource, "rung %d", r.Height)
 	}
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (r *mapConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return r.Get(ctx, key)
+}

@@ -764,6 +764,32 @@ func sourceChangedErr(err error) error {
 	return err
 }
 
+// VideoCodec is the video track's RFC 6381 string as the plan's master writes
+// it (apptranscoding.OnDemandCodecs).
+func (p *ondemandPlan) VideoCodec() string {
+	for _, c := range p.plan.Codecs() {
+		if c.Type == extmkv.VideoTrack {
+			return c.RFC6381
+		}
+	}
+	return ""
+}
+
+// AudioCodec is the RFC 6381 string of the audio track the file numbers
+// fileTrackID, as the plan's master writes it
+// (apptranscoding.OnDemandAudioCodecs).
+func (p *ondemandPlan) AudioCodec(fileTrackID int) string {
+	if fileTrackID <= 0 {
+		return ""
+	}
+	for _, c := range p.plan.Codecs() {
+		if c.Type == extmkv.AudioTrack && c.TrackID == uint64(fileTrackID) {
+			return c.RFC6381
+		}
+	}
+	return ""
+}
+
 func (p *ondemandPlan) Resources() []string { return p.plan.Resources() }
 
 func (p *ondemandPlan) NumSegments() int { return p.plan.NumSegments() }

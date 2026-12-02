@@ -1,7 +1,7 @@
 -- Backfill: clear the stale "fully watched" flag on series that actually have an
 -- unwatched episode for that profile. A series gets watch_progress.completed=true
 -- when the profile finishes it, but adding a new episode never reset that flag,
--- so a watched series with a new episode stayed hidden in the home "Séries"
+-- so a watched series with a new episode stayed hidden in the home "Series"
 -- slider (which filters out completed series). The "Recently Added" feed already
 -- recomputes this live; this aligns the stored flag for the slider, and
 -- clearSeriesWatchedOnNewEpisode keeps it correct on every future episode add.

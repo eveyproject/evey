@@ -115,7 +115,7 @@ export default function ArtworksAdminScreen() {
       toast.success(t("admin.artworks.downloadComplete", "Artwork download complete"));
     } else if (job.status === "failed") {
       prevDoneRef.current = true;
-      toast.error(t("admin.artworks.downloadJobFailed", "Le job de téléchargement a échoué"));
+      toast.error(t("admin.artworks.downloadJobFailed", "Artwork download failed"));
     }
   }, [job, qc, t]);
 
@@ -123,7 +123,7 @@ export default function ArtworksAdminScreen() {
     prevDoneRef.current = false;
     startDownload.mutate(undefined, {
       onSuccess: (data) => setJobId(data.jobId),
-      onError: () => toast.error(t("admin.artworks.downloadFailed", "Download failed")),
+      onError: () => toast.error(t("admin.artworks.downloadFailed", "Failed to start download")),
     });
   }
 
@@ -132,7 +132,7 @@ export default function ArtworksAdminScreen() {
     backfillBlurhashes.mutate(undefined, {
       onSuccess: (data) => setJobId(data.jobId),
       onError: () =>
-        toast.error(t("admin.artworks.backfillBlurhashesFailed", "Échec du backfill des blurhash")),
+        toast.error(t("admin.artworks.backfillBlurhashesFailed", "Failed to backfill blurhashes")),
     });
   }
 
@@ -142,11 +142,11 @@ export default function ArtworksAdminScreen() {
         toast.success(
           t("admin.artworks.purgeVariantsSuccess", {
             count: data.removed,
-            defaultValue: `${data.removed} variante(s) corrompue(s) supprimée(s)`,
+            defaultValue: `Removed ${data.removed} corrupt variant(s).`,
           }),
         ),
       onError: () =>
-        toast.error(t("admin.artworks.purgeVariantsFailed", "Échec de la purge des variantes")),
+        toast.error(t("admin.artworks.purgeVariantsFailed", "Failed to purge variants")),
     });
   }
 
@@ -159,14 +159,14 @@ export default function ArtworksAdminScreen() {
       <Stack.Screen
         options={{
           headerShown: true,
-          title: t("admin.artworks.title", "Artworks"),
+          title: t("admin.artworks.title", "Artworks (local cache)"),
           headerStyle: { backgroundColor: theme.colors.surface },
           headerTintColor: theme.colors.text,
         }}
       />
 
       <Text style={s.subtitle}>
-        {t("admin.artworks.subtitle", "Local artwork cache lets posters and backdrops load offline.")}
+        {t("admin.artworks.subtitle", "Download TMDB artwork locally to serve WebP instead of redirecting")}
       </Text>
 
       {/* Stats card */}
@@ -180,7 +180,7 @@ export default function ArtworksAdminScreen() {
             <View>
               <View style={s.rowBetween}>
                 <Text style={s.muted}>
-                  {stats.withLocalPath} / {stats.totalRecords} {t("admin.artworks.storedLocally", "cached locally")}
+                  {stats.withLocalPath} / {stats.totalRecords} {t("admin.artworks.storedLocally", "artworks stored locally")}
                 </Text>
                 <Text style={s.muted}>{formatPct(stats.withLocalPath, stats.totalRecords)}%</Text>
               </View>
@@ -189,11 +189,11 @@ export default function ArtworksAdminScreen() {
 
             <View style={s.statsGrid}>
               <View style={s.statTile}>
-                <Text style={s.statLabel}>{t("admin.artworks.totalRecords", "Total")}</Text>
+                <Text style={s.statLabel}>{t("admin.artworks.totalRecords", "Total records")}</Text>
                 <Text style={s.statValue}>{stats.totalRecords}</Text>
               </View>
               <View style={s.statTile}>
-                <Text style={s.statLabel}>{t("admin.artworks.missing", "Missing")}</Text>
+                <Text style={s.statLabel}>{t("admin.artworks.missing", "Missing local copy")}</Text>
                 <Text style={[s.statValue, { color: theme.colors.warning }]}>{stats.missingLocalPath}</Text>
               </View>
             </View>
@@ -205,11 +205,11 @@ export default function ArtworksAdminScreen() {
 
       {/* Download section */}
       <View style={s.card}>
-        <Text style={s.cardTitle}>{t("admin.artworks.downloadSection", "Bulk download")}</Text>
+        <Text style={s.cardTitle}>{t("admin.artworks.downloadSection", "Download missing artworks")}</Text>
         <Text style={[s.muted, { marginBottom: theme.spacing.md }]}>
           {t(
             "admin.artworks.downloadDesc",
-            "Fetch every missing artwork from the metadata providers and store it locally.",
+            "Downloads all artworks that have a TMDB source URL but no local copy. Artworks are stored in /data/artworks and served as WebP on demand.",
           )}
         </Text>
 
@@ -218,7 +218,7 @@ export default function ArtworksAdminScreen() {
           disabled={isRunning || startDownload.isPending}
           style={[s.btn, (isRunning || startDownload.isPending) && s.btnDisabled]}
           accessibilityRole="button"
-          accessibilityLabel={t("admin.artworks.downloadMissing", "Download missing")}
+          accessibilityLabel={t("admin.artworks.downloadMissing", "Download missing artworks")}
         >
           {isRunning ? (
             <ActivityIndicator color={theme.colors.onAccent} size="small" />
@@ -231,10 +231,10 @@ export default function ArtworksAdminScreen() {
           )}
           <Text style={s.btnText}>
             {isRunning
-              ? t("admin.artworks.downloading", "Downloading…")
+              ? t("admin.artworks.downloading", "Downloading...")
               : isDone
                 ? t("admin.artworks.downloadAgain", "Download again")
-                : t("admin.artworks.downloadMissing", "Download missing")}
+                : t("admin.artworks.downloadMissing", "Download missing artworks")}
           </Text>
         </Pressable>
 
@@ -258,7 +258,7 @@ export default function ArtworksAdminScreen() {
             {job.errors.length > 0 ? (
               <View style={{ marginTop: theme.spacing.sm }}>
                 <Text style={[s.tiny, { color: theme.colors.warning }]}>
-                  {job.errors.length} {t("admin.artworks.errorsPartial", "errors")}
+                  {job.errors.length} {t("admin.artworks.errorsPartial", "errors (partial download)")}
                 </Text>
                 {job.errors.slice(0, 20).map((e, i) => (
                   <Text key={i} style={s.errorLine} numberOfLines={1}>
@@ -274,12 +274,12 @@ export default function ArtworksAdminScreen() {
       {/* Blurhash backfill */}
       <View style={s.card}>
         <Text style={s.cardTitle}>
-          {t("admin.artworks.backfillBlurhashesSection", "Backfill des blurhash")}
+          {t("admin.artworks.backfillBlurhashesSection", "Backfill blurhash placeholders")}
         </Text>
         <Text style={[s.muted, { marginBottom: theme.spacing.md }]}>
           {t(
             "admin.artworks.backfillBlurhashesDesc",
-            "Régénère le placeholder blurhash des artworks ingérées avant l'ajout de cette colonne.",
+            "Generate blurhash placeholders for artworks that pre-date the feature. Runs synchronously: roughly 1 minute per 2000 artworks. Existing placeholders are skipped.",
           )}
         </Text>
         <Pressable
@@ -287,7 +287,7 @@ export default function ArtworksAdminScreen() {
           disabled={backfillBlurhashes.isPending}
           style={[s.btn, backfillBlurhashes.isPending && s.btnDisabled]}
           accessibilityRole="button"
-          accessibilityLabel={t("admin.artworks.backfillBlurhashesRun", "Lancer le backfill")}
+          accessibilityLabel={t("admin.artworks.backfillBlurhashesRun", "Backfill blurhashes")}
         >
           {backfillBlurhashes.isPending ? (
             <ActivityIndicator color={theme.colors.onAccent} size="small" />
@@ -296,8 +296,8 @@ export default function ArtworksAdminScreen() {
           )}
           <Text style={s.btnText}>
             {backfillBlurhashes.isPending
-              ? t("admin.artworks.backfillBlurhashesRunning", "Backfill en cours…")
-              : t("admin.artworks.backfillBlurhashesRun", "Lancer le backfill")}
+              ? t("admin.artworks.backfillBlurhashesRunning", "Backfilling...")
+              : t("admin.artworks.backfillBlurhashesRun", "Backfill blurhashes")}
           </Text>
         </Pressable>
       </View>
@@ -305,12 +305,12 @@ export default function ArtworksAdminScreen() {
       {/* Purge corrupt variants */}
       <View style={s.card}>
         <Text style={s.cardTitle}>
-          {t("admin.artworks.purgeVariantsSection", "Purger les variantes corrompues")}
+          {t("admin.artworks.purgeVariantsSection", "Purge corrupt poster variants")}
         </Text>
         <Text style={[s.muted, { marginBottom: theme.spacing.md }]}>
           {t(
             "admin.artworks.purgeVariantsDesc",
-            "Supprime les variantes redimensionnées de 0 octet laissées par un resize échoué ou expiré.",
+            "Delete 0-byte resized poster variants left behind by a failed or timed-out resize. They are regenerated automatically on demand, so this just clears them in bulk.",
           )}
         </Text>
         <Pressable
@@ -318,7 +318,7 @@ export default function ArtworksAdminScreen() {
           disabled={purgeVariants.isPending}
           style={[s.btnSecondary, purgeVariants.isPending && s.btnDisabled]}
           accessibilityRole="button"
-          accessibilityLabel={t("admin.artworks.purgeVariantsRun", "Purger")}
+          accessibilityLabel={t("admin.artworks.purgeVariantsRun", "Purge corrupt variants")}
         >
           {purgeVariants.isPending ? (
             <ActivityIndicator color={theme.colors.text} size="small" />
@@ -327,8 +327,8 @@ export default function ArtworksAdminScreen() {
           )}
           <Text style={s.btnSecondaryText}>
             {purgeVariants.isPending
-              ? t("admin.artworks.purgeVariantsRunning", "Purge en cours…")
-              : t("admin.artworks.purgeVariantsRun", "Purger")}
+              ? t("admin.artworks.purgeVariantsRunning", "Purging...")
+              : t("admin.artworks.purgeVariantsRun", "Purge corrupt variants")}
           </Text>
         </Pressable>
       </View>

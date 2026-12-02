@@ -115,3 +115,8 @@ func TestCapabilityRepo_StoreError_PropagatesOnGet(t *testing.T) {
 	_, _, err := repo.Get(context.Background())
 	require.Error(t, err, "real DB errors must propagate (not be swallowed like corrupt JSON)")
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (s *fakeConfigStore) GetSealedSecret(ctx context.Context, key string) (*domainshared.ServerConfigEntry, error) {
+	return s.Get(ctx, key)
+}

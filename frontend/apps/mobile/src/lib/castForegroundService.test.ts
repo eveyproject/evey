@@ -2,54 +2,54 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { resolve } from "path";
 
-// Le service de premier plan du Cast SDK n'est declare par AUCUN AAR Google
-// (verifie sur play-services-cast-framework 22.3.1 : son manifeste ne contient
-// que MediaIntentReceiver et ReconnectionService). C'est a l'application de le
-// declarer, avec son foregroundServiceType, sinon Android refuse de le demarrer
-// et la notification media Cast n'existe jamais - l'app est alors gelee des
-// qu'elle passe en arriere-plan, le sender meurt, et le recepteur finit par
-// etre demonte par la box (incident prod 2026-07-28 18:40 UTC : ReportProgress
-// s'arrete net 21 s apres le debut du cast, puis reprend a la reactivation).
-// beta.12 avait ajoute POST_NOTIFICATIONS pour un service qui n'etait pas la.
+// The Cast SDK's foreground service is declared by NO Google AAR (checked on
+// play-services-cast-framework 22.3.1: its manifest only holds
+// MediaIntentReceiver and ReconnectionService). The app must declare it, with
+// its foregroundServiceType, or Android refuses to start it and the Cast media
+// notification never exists - the app is then frozen as soon as it goes to the
+// background, the sender dies, and the receiver ends up torn down by the box
+// (ReportProgress stops dead shortly after the cast starts, then resumes on
+// reactivation). An earlier beta added POST_NOTIFICATIONS for a service that
+// was not there.
 const MANIFEST = resolve(__dirname, "../../android/app/src/main/AndroidManifest.xml");
 
-describe("AndroidManifest - service de premier plan Cast", () => {
+describe("AndroidManifest - Cast foreground service", () => {
   const xml = readFileSync(MANIFEST, "utf8");
 
   it("declare MediaNotificationService", () => {
     expect(xml).toContain("com.google.android.gms.cast.framework.media.MediaNotificationService");
   });
 
-  it("type mediaPlayback sur ce service (obligatoire des targetSdk 34)", () => {
+  it("mediaPlayback type on this service (mandatory from targetSdk 34)", () => {
     const svc = xml.match(/<service[^>]*MediaNotificationService[^>]*\/>/s)?.[0] ?? "";
     expect(svc).toContain('android:foregroundServiceType="mediaPlayback"');
     expect(svc).toContain('android:exported="false"');
   });
 
-  it("demande la permission FOREGROUND_SERVICE_MEDIA_PLAYBACK", () => {
+  it("requests the FOREGROUND_SERVICE_MEDIA_PLAYBACK permission", () => {
     expect(xml).toContain("android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK");
   });
 
-  it("garde POST_NOTIFICATIONS, sans quoi la notification reste invisible", () => {
+  it("keeps POST_NOTIFICATIONS, without which the notification stays invisible", () => {
     expect(xml).toContain("android.permission.POST_NOTIFICATIONS");
   });
 
-  it("declare l'activite du controleur etendu que le SDK reference sans condition", () => {
+  it("declares the expanded controller activity that the SDK references unconditionally", () => {
     // GoogleCastOptionsProvider appelle setExpandedControllerActivityClassName()
-    // en dur : sans cette declaration la pile de notification du SDK vise un
-    // composant absent du manifeste.
+    // unconditionally: without this declaration the SDK's notification stack
+    // targets a component missing from the manifest.
     expect(xml).toContain("com.reactnative.googlecast.RNGCExpandedControllerActivity");
   });
 });
 
-// Le verrou CPU est la piece qui manquait a beta.15 : un service de premier
-// plan empeche Android de GELER le processus, il n'empeche pas le CPU de se
-// suspendre ecran eteint. Sans wakelock les PONG du heartbeat CASTV2 cessent,
-// la box ferme la socket sender puis demonte le recepteur - mesure prod du
-// 2026-07-28 : mort de la TV 3 min 35 puis 3 min 45 apres le silence du
-// telephone. Un client Android Cast tres repandu tient exactement ce verrou ; RNGC 4.9.1 n'en
-// tient aucun.
-describe("verrou CPU/Wi-Fi de la session Cast", () => {
+// The CPU lock is the piece that was missing: a foreground service stops
+// Android from FREEZING the process, but it does not stop the CPU from
+// suspending with the screen off. Without a wakelock the CASTV2 heartbeat
+// PONGs stop, the box closes the sender socket then tears down the receiver -
+// measured in prod: the TV died a few minutes after the phone went silent. A
+// very common Android Cast client holds exactly this lock; RNGC 4.9.1 holds
+// none.
+describe("Cast session CPU/Wi-Fi lock", () => {
   const xml = readFileSync(MANIFEST, "utf8");
   const mainApp = readFileSync(
     resolve(__dirname, "../../android/app/src/main/java/com/evey/app/MainApplication.kt"),
@@ -60,23 +60,23 @@ describe("verrou CPU/Wi-Fi de la session Cast", () => {
     "utf8",
   );
 
-  it("demande WAKE_LOCK et ACCESS_WIFI_STATE", () => {
+  it("requests WAKE_LOCK and ACCESS_WIFI_STATE", () => {
     expect(xml).toContain("android.permission.WAKE_LOCK");
     expect(xml).toContain("android.permission.ACCESS_WIFI_STATE");
   });
 
-  it("est branche au demarrage de l'application", () => {
+  it("is hooked in at application startup", () => {
     expect(mainApp).toContain("import com.evey.app.cast.CastKeepAlive");
     expect(mainApp).toContain("CastKeepAlive.install(this)");
   });
 
-  it("suit la session Cast, sans passer par le JS qui meurt avec l'ecran", () => {
+  it("follows the Cast session, without going through the JS that dies with the screen", () => {
     expect(keepAlive).toContain("SessionManagerListener<CastSession>");
     expect(keepAlive).toContain("addSessionManagerListener");
     expect(keepAlive).toContain("PARTIAL_WAKE_LOCK");
-    // Acquisition au demarrage ET a la reprise de session, liberation sur les
-    // trois fins possibles : une session qui finit ne doit pas laisser le CPU
-    // retenu, et un echec de demarrage non plus.
+    // Acquired on start AND on session resume, released on all three ways it
+    // can end: a finished session must not leave the CPU held, nor must a
+    // failed start.
     expect(keepAlive).toContain("onSessionStarted");
     expect(keepAlive).toContain("onSessionResumed");
     expect(keepAlive).toContain("onSessionEnded");
@@ -84,9 +84,10 @@ describe("verrou CPU/Wi-Fi de la session Cast", () => {
     expect(keepAlive).toContain("onSessionResumeFailed");
   });
 
-  it("n'utilise PAS le mode Wi-Fi LOW_LATENCY, inactif ecran eteint", () => {
-    // WIFI_MODE_FULL_LOW_LATENCY n'est actif que si l'app est au premier plan
-    // ET l'ecran allume : il serait sans effet dans le seul cas qu'on repare.
+  it("does NOT use the Wi-Fi LOW_LATENCY mode, inactive with the screen off", () => {
+    // WIFI_MODE_FULL_LOW_LATENCY is only active when the app is in the
+    // foreground AND the screen is on: it would do nothing in the one case
+    // being fixed.
     expect(keepAlive).not.toContain("WIFI_MODE_FULL_LOW_LATENCY");
     expect(keepAlive).toContain("WIFI_MODE_FULL_HIGH_PERF");
   });

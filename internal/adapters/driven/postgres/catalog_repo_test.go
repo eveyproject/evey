@@ -105,6 +105,16 @@ func TestCatalogRepo_RoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, parts[saga.ID], 2)
 
+	byID, err := repo.PartsByTmdbIDs(ctx, []int{1371, 1366, 4242})
+	require.NoError(t, err)
+	require.Len(t, byID, 2, "an id no saga holds is absent")
+	assert.Equal(t, "Rocky III", byID[1371].Title)
+	assert.Nil(t, byID[1371].ReleaseDate)
+	require.NotNil(t, byID[1366].ReleaseDate)
+	none2, err := repo.PartsByTmdbIDs(ctx, nil)
+	require.NoError(t, err)
+	assert.Empty(t, none2)
+
 	// A deleted series takes its stored catalog with it.
 	_, err = db.ExecContext(ctx, `DELETE FROM media_items WHERE id = 'got'`)
 	require.NoError(t, err)

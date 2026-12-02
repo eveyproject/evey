@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -22,6 +23,7 @@ type RuntimeService struct {
 	permChecker *PermissionChecker
 	pluginDir   string
 	shutdownCtx context.Context
+	box         shared.SecretBox
 }
 
 type RuntimeOption func(*RuntimeService)
@@ -32,6 +34,11 @@ func RuntimeWithPermissionChecker(pc *PermissionChecker) RuntimeOption {
 
 func RuntimeWithPluginDir(dir string) RuntimeOption {
 	return func(s *RuntimeService) { s.pluginDir = dir }
+}
+
+// RuntimeWithSecretBox stores the secret fields of a plugin config encrypted.
+func RuntimeWithSecretBox(box shared.SecretBox) RuntimeOption {
+	return func(s *RuntimeService) { s.box = box }
 }
 
 func RuntimeWithShutdownCtx(ctx context.Context) RuntimeOption {
@@ -222,13 +229,13 @@ func (s *RuntimeService) DisablePlugin(ctx context.Context, id string) error {
 // AutoStartPlugins starts all plugins that were running before shutdown, plus
 // those left in Error.
 //
-// Le retry des Error est délibéré : un boot est un état neuf, et la cause d'un
-// échec de lancement est souvent transitoire (contention I/O du scan initial,
-// runtime pas encore prêt). Sans ça, un unique ratage parquait le plugin en
-// Error DÉFINITIVEMENT - weather-v2 est resté mort 3 jours en prod (07-22 → 07-25)
-// et aucun des 3 reboots ne l'a récupéré. Un plugin réellement cassé se remettra
-// en Error avec un message frais, ce qui vaut mieux qu'un message vieux de 3 jours.
-// Un plugin DÉSACTIVÉ reste à l'arrêt : c'est une décision de l'admin.
+// The retry of Error plugins is deliberate: a boot is a fresh state, and the
+// cause of a launch failure is often transient (I/O contention from the
+// initial scan, runtime not ready yet). Without it, a single miss parked the
+// plugin in Error FOR GOOD - weather-v2 stayed dead for 3 days in prod and
+// none of the 3 reboots recovered it. A really broken plugin will go back to
+// Error with a fresh message, which beats a 3-day-old message. A DISABLED
+// plugin stays stopped: that is an admin decision.
 func (s *RuntimeService) AutoStartPlugins(ctx context.Context) {
 	all, err := s.plugins.List(ctx)
 	if err != nil {
@@ -247,11 +254,26 @@ func (s *RuntimeService) AutoStartPlugins(ctx context.Context) {
 			p.InstallDir = filepath.Join(s.pluginDir, p.ID)
 			rebuilt = true
 		}
-		if p.Entrypoint == "" {
-			if m, mErr := s.parser.ParseDir(p.InstallDir); mErr == nil && m != nil {
-				p.Entrypoint = m.Entrypoint
-				rebuilt = true
+		var m *plugin.PluginManifest
+		var mErr error
+		if s.parser != nil {
+			m, mErr = s.parser.ParseDir(p.InstallDir)
+		}
+		// A server rolled back below the plugin's min_evey_version does not
+		// start it: the plugin may rely on what this version lacks. The card
+		// says why, in the same words as an install refused for it.
+		if errors.Is(mErr, plugin.ErrServerTooOld) {
+			slog.WarnContext(ctx, "plugin not started: it needs a newer Evey", slog.String("pluginID", p.ID), slog.Any("err", mErr))
+			p.Status = plugin.Error
+			p.ErrorMessage = mErr.Error()
+			if upErr := s.plugins.Update(ctx, p); upErr != nil {
+				slog.WarnContext(ctx, "persist plugin status", slog.String("pluginID", p.ID), slog.Any("err", upErr))
 			}
+			continue
+		}
+		if p.Entrypoint == "" && mErr == nil && m != nil {
+			p.Entrypoint = m.Entrypoint
+			rebuilt = true
 		}
 		if rebuilt {
 			if upErr := s.plugins.Update(ctx, p); upErr != nil {
@@ -275,14 +297,14 @@ func (s *RuntimeService) AutoStartPlugins(ctx context.Context) {
 		if s.permChecker != nil {
 			s.permChecker.LoadPermissions(p.ID, p.Permissions)
 		}
-		// Un plugin repris depuis Error : le process est lancé mais l'IPC n'est
-		// pas encore établi. Passer en Initializing et effacer le message du
-		// boot précédent, sinon le panel admin continue d'afficher la panne
-		// périmée comme si elle était en cours jusqu'à ce que HandleIPCResult
-		// tranche. Les plugins déjà Running/Initializing ne sont PAS touchés :
-		// les repasser en Initializing élargirait à chaque boot la fenêtre où
-		// DisablePlugin (qui n'arrête le runner que sur Running) laisserait un
-		// process orphelin.
+		// A plugin resumed from Error: the process is launched but IPC is not
+		// established yet. Switch to Initializing and clear the previous boot's
+		// message, otherwise the admin panel keeps showing the stale failure as
+		// if it were ongoing until HandleIPCResult decides. Plugins already
+		// Running/Initializing are NOT touched: putting them back to
+		// Initializing would widen, at every boot, the window where
+		// DisablePlugin (which only stops the runner on Running) would leave an
+		// orphan process.
 		if retryingAfterError {
 			p.Status = plugin.Initializing
 			p.ErrorMessage = ""
@@ -300,7 +322,11 @@ func (s *RuntimeService) UpdatePluginConfig(ctx context.Context, id string, conf
 	if err != nil {
 		return ErrPluginNotFound
 	}
-	p.Config = config
+	sealed, err := plugin.SealConfigSecrets(s.box, id, p.ConfigSchema, p.Config, config)
+	if err != nil {
+		return err
+	}
+	p.Config = sealed
 	p.UpdatedAt = time.Now()
 	return s.plugins.Update(ctx, p)
 }

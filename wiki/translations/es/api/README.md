@@ -1,5 +1,5 @@
 ---
-source_sha: 22ea0e89f67cb148b89d7ee356857285ae9ca1beab97f10adb964703ca29c453
+source_sha: e9aaa9b5acdc2661c8d0570c4ac2bc988dfcacec5858dadfb47a8c95f096525e
 reviewed: true
 ---
 # API del servidor
@@ -10,6 +10,7 @@ una llamada; los archivos en sí son la referencia.
 
 | Sección | Contenido |
 |---------|-------------|
+| [Escribir un cliente de reproducción](playback-client.md) | Las llamadas de una reproducción, en orden, para una aplicación que reproduce medios del servidor. |
 | [API pública](public/README.md) | Lo que puede hacer un usuario conectado: explorar, reproducir, coleccionar, pedir. |
 | [API de administración](admin/README.md) | La administración del servidor: configuración, transcodificación, copias de seguridad, metadatos, usuarios. |
 | [API de plugins](plugins/README.md) | La gestión de plugins, los webhooks y las preferencias que la interfaz de un plugin guarda para cada usuario. |
@@ -17,16 +18,23 @@ una llamada; los archivos en sí son la referencia.
 Cada archivo `.swagger.json` se puede importar en cualquier herramienta
 OpenAPI (Swagger UI, Postman, Insomnia). Las rutas HTTP se generan a partir
 de las definiciones gRPC de `proto/evey/v1/`, así que el nombre de un método
-en un archivo es el método gRPC que hay detrás.
+en un archivo es el método gRPC que hay detrás. Un archivo es la excepción:
+`public/streaming.swagger.json` describe las rutas que un reproductor carga
+directamente (el archivo, HLS y DASH, los subtítulos, las imágenes), que no
+son métodos gRPC. Está escrito a mano, y una prueba falla en cuanto deja de
+coincidir con las rutas y los parámetros del código
+([ADR-0032](../adr/0032-streaming-routes-are-public-api.md)).
 
 ## Autenticación
 
-Tres tipos de credencial llegan a la API, todos en la cabecera `Authorization`:
+Cuatro tipos de credencial llegan a la API, todos aceptados en la cabecera
+`Authorization`:
 
 | Credencial | Quién | Cómo |
 |---|---|---|
 | Token de sesión | Una persona conectada desde una aplicación | `Bearer <token>`, se obtiene al iniciar sesión y la aplicación lo renueva. |
 | Clave de API | Un script, en nombre del administrador que la creó | `Bearer evey_...` (el prefijo `Bearer` es opcional). Con alcances y revocable: [Webhooks y claves de API](../webhooks-api-keys.md). |
+| Token de streaming | Un reproductor, para un solo medio | Se emite con `POST /api/v1/media/{id}/stream-token` y solo lo aceptan las rutas de reproducción de ese medio. Un reproductor que no puede enviar cabeceras lo pone en la URL (`?token=`); un token de sesión en una URL de reproducción se rechaza. |
 | Token de plugin | La interfaz de un plugin, a través de la página anfitriona | Se emite por cinco minutos para un plugin y un usuario, y puede llevar otros alcances concedidos al plugin, pero solo lo aceptan los métodos asociados a `public` y `prefs`; todos los demás métodos lo rechazan. El marco nunca lo tiene: la página anfitriona hace de intermediaria en las llamadas. |
 
 Un token de plugin nunca puede llegar a un método de administración, tenga
@@ -36,8 +44,9 @@ los alcances que tenga
 
 ## Regeneración
 
-Para quien contribuye: los archivos se regeneran a partir de las definiciones
-protobuf.
+Para quien contribuye: los archivos generados se regeneran a partir de las
+definiciones protobuf. `sync.py` no toca `public/streaming.swagger.json`; se
+edita a mano junto con las rutas que describe.
 
 ```bash
 buf generate --template buf.gen.local.yaml
@@ -47,5 +56,6 @@ python3 docs/api/sync.py
 <!-- sources
 session token, api key, plugin token: internal/adapters/driving/grpcapi/interceptors/auth.go - authenticate, authenticateAPIKey, authorizePluginToken
 plugin token: internal/app/plugin/token_service.go - PluginTokenTTL ; internal/pkg/auth/plugin_jwt.go - AllowedPluginScopes ; docs/adr/0003-plugin-scoped-tokens.md ; docs/adr/0012-plugin-token-deny-by-default.md
-generation: docs/api/sync.py ; buf.gen.local.yaml
+stream token: internal/adapters/driving/http/stream_token_handler.go ; internal/adapters/driving/http/helpers.go - tokenRedactMiddlewareFn, jwtQueryAllowed
+generation: docs/api/sync.py ; buf.gen.local.yaml ; streaming spec: internal/contractguard/streaming_spec_test.go
 -->

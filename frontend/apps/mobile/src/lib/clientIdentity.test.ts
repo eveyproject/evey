@@ -6,11 +6,11 @@ import { vi } from "vitest";
 // panel. The app now identifies itself with a product UA the panel and the
 // future TV app (EveyTV) share the shape of.
 //
-// La version de build a ete ajoutee le 2026-07-28 : en pleine chasse au cast
-// coupe, les logs prod montraient "EveyMobile (Android 13; TestPhone)" sans dire
-// QUEL build parlait. Impossible de trancher entre "le correctif ne marche
-// pas" et "le correctif n'est pas installe" sans aller le demander a
-// l'utilisateur. Un diagnostic ne doit pas dependre d'une question posee.
+// The build version was added because, while chasing a dropped cast, the
+// prod logs showed "EveyMobile (Android 13; TestPhone)" without saying WHICH
+// build was talking. There was no telling "the fix does not work" from "the
+// fix is not installed" without asking the user. A diagnosis must not depend
+// on a question being asked.
 let platformOS = "android";
 let platformVersion: number | string = 34;
 let platformConstants: Record<string, string> | undefined = { Release: "14", Model: "SM-G991B" };
@@ -22,13 +22,13 @@ vi.mock("react-native", () => ({
   },
 }));
 
-// Le mock reproduit la FORME REELLE d'expo-constants 55 : la version vit dans
-// expoConfig (embarque tel quel dans l'APK sous assets/app.config au build).
-// Piege paye le 2026-07-28 : `Constants.nativeAppVersion` n'existe pas dans
-// cette version, et le type se terminant par `Record<string, any>`, TypeScript
-// l'accepte sans broncher - l'UA repartait sans version, en silence. Un mock
-// qui invente un champ valide n'importe quel code : celui-ci ne doit exposer
-// QUE ce que le paquet expose vraiment.
+// The mock reproduces the REAL SHAPE of expo-constants 55: the version lives
+// in expoConfig (embedded as-is in the APK under assets/app.config at build).
+// A trap we fell into: `Constants.nativeAppVersion` does not exist in this
+// version, and since the type ends in `Record<string, any>`, TypeScript
+// accepts it without complaint - the UA went out without a version, silently.
+// A mock that invents a field validates any code: this one must expose ONLY
+// what the package really exposes.
 vi.mock("expo-constants", () => ({
   default: {
     get expoConfig() {
@@ -54,7 +54,7 @@ describe("eveyClientUserAgent", () => {
     expect(eveyClientUserAgent()).toBe("EveyMobile/0.0.1-beta.14 (Android)");
   });
 
-  it("omet la version plutot que d'ecrire un mensonge quand elle est absente", () => {
+  it("omits the version rather than writing a lie when it is absent", () => {
     platformOS = "android";
     platformConstants = { Release: "14", Model: "SM-G991B" };
     appVersion = undefined;
@@ -68,13 +68,13 @@ describe("eveyClientUserAgent", () => {
     expect(eveyClientUserAgent()).toBe("EveyMobile/0.0.1-beta.14 (iOS 17.4)");
   });
 
-  it("garde le prefixe que le panneau admin teste (startsWith eveymobile)", () => {
+  it("keeps the prefix the admin panel tests (startsWith eveymobile)", () => {
     platformOS = "android";
     platformConstants = { Release: "14", Model: "SM-G991B" };
     appVersion = "0.0.1-beta.14";
     expect(eveyClientUserAgent().toLowerCase().startsWith("eveymobile")).toBe(true);
-    // Le modele est lu entre "; " et ")" par onlineDevice.ts : la version
-    // ajoutee avant la parenthese ne doit pas deplacer ce reperage.
+    // The model is read between "; " and ")" by onlineDevice.ts: the version
+    // added before the parenthesis must not shift that lookup.
     expect(/;\s*([^)]+)\)/.exec(eveyClientUserAgent())?.[1]).toBe("SM-G991B");
   });
 });

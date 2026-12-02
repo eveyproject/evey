@@ -27,10 +27,12 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/eveyproject/evey/internal/app/presence"
 	appqoe "github.com/eveyproject/evey/internal/app/qoe"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
+	domainqoe "github.com/eveyproject/evey/internal/domain/qoe"
 	"github.com/eveyproject/evey/internal/pkg/cmcd"
 	eveymetrics "github.com/eveyproject/evey/internal/pkg/metrics"
 	"github.com/eveyproject/evey/internal/pkg/network"
@@ -64,6 +66,17 @@ const (
 	// on the file (MediaFile.DirectPlayRefused) so no later device is handed
 	// it whole either.
 	playerEventDirectPlayRefused = "native_direct_play_refused"
+	// playerEventQoEStartup / playerEventQoEStall / playerEventQoEFatal are
+	// the player's own timeline: the time to the first frame, each stall
+	// outside a seek with its length, and the moment it gave up with a short
+	// error code. Recorded on the play session, not logged.
+	playerEventQoEStartup = "qoe_startup"
+	playerEventQoEStall   = "qoe_stall"
+	playerEventQoEFatal   = "qoe_fatal"
+	// playerEventMaxMarkPosSec bounds a mark's playhead: two days.
+	playerEventMaxMarkPosSec = 48 * 3600
+	// playerEventMaxSessionID bounds the session id a mark names.
+	playerEventMaxSessionID = 64
 )
 
 // containerParseFailure mirrors the apps' playerErrorDiag rule: ExoPlayer's
@@ -106,6 +119,12 @@ type playerEventBody struct {
 	// format it was fed and whether it claimed to support it, the decoder,
 	// the cause chain, how the stream was being played. Absent elsewhere.
 	Diag *playerEventDiag `json:"diag,omitempty"`
+	// SessionID is the play session a QoE mark (qoe_startup, qoe_stall,
+	// qoe_fatal) belongs to, DurationMs its length, and ErrorCode a fatal
+	// mark's short reason. Absent elsewhere.
+	SessionID  string `json:"sessionId,omitempty"`
+	DurationMs int64  `json:"durationMs,omitempty"`
+	ErrorCode  string `json:"errorCode,omitempty"`
 }
 
 // playerEventDiag is what a native player error is made of, as fields an
@@ -177,6 +196,9 @@ type playerEventDeps struct {
 	// qoe receives the native apps' qoe_sample beacons. Nil: the samples are
 	// accepted and dropped, like a browser's CMCD when QoE is not wired.
 	qoe appqoe.EventSink
+
+	// qoeMarks receives the startup and stall marks. Nil: accepted and dropped.
+	qoeMarks QoEMarkRecorder
 
 	directPlayRefused DirectPlayRefusalRecorder
 
@@ -261,6 +283,16 @@ func WithPlayerEventPlayed(rec PlayedRecorder) PlayerEventOption {
 // panel can pause/stop/message a cast whose phone is frozen.
 func WithPlayerEventCastCommand(consume CastCommandConsumer) PlayerEventOption {
 	return func(d *playerEventDeps) { d.castCommand = consume }
+}
+
+// QoEMarkRecorder appends a player mark to a play session of profileID on
+// mediaItemID; false when the session is not that player's own.
+type QoEMarkRecorder func(ctx context.Context, profileID, mediaItemID, sessionID string, m domainqoe.Mark) bool
+
+// WithPlayerEventQoEMarks records the players' startup, stall and fatal marks
+// on their session.
+func WithPlayerEventQoEMarks(rec QoEMarkRecorder) PlayerEventOption {
+	return func(d *playerEventDeps) { d.qoeMarks = rec }
 }
 
 // WithPlayerEventQoESink routes the qoe_sample beacons of the native players
@@ -357,6 +389,15 @@ func playerEventHandler(logger *slog.Logger, opts ...PlayerEventOption) http.Han
 		// per native player would bury the admin log view it was made for.
 		if body.Type == playerEventQoESample {
 			recordQoESample(r, &deps, mediaID, userID, body)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		// The player's startup, stall and fatal marks are the session's timeline.
+		if body.Type == playerEventQoEStartup || body.Type == playerEventQoEStall || body.Type == playerEventQoEFatal {
+			if !recordQoEMark(r, &deps, mediaID, body) {
+				http.Error(w, `{"message":"invalid qoe mark"}`, http.StatusBadRequest)
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
@@ -589,6 +630,71 @@ func recordPlayed(r *http.Request, deps *playerEventDeps, mediaID, details strin
 		return true
 	}
 	deps.played(r.Context(), profileID, mediaID, p)
+	return true
+}
+
+// recordQoEMark validates a startup, stall or fatal mark and records it on the
+// caller's own session. false: the mark itself is malformed. A session that is
+// not the caller's is dropped in silence (the store refuses it), like a mark
+// that arrives with QoE not wired.
+func recordQoEMark(r *http.Request, deps *playerEventDeps, mediaID string, body playerEventBody) bool {
+	if body.SessionID == "" || len(body.SessionID) > playerEventMaxSessionID || !validMarkSessionID(body.SessionID) {
+		return false
+	}
+	if body.DurationMs < 0 || body.DurationMs > domainqoe.MaxMarkDuration.Milliseconds() || body.PosSec < 0 || body.PosSec > playerEventMaxMarkPosSec {
+		return false
+	}
+	// The players' own floor (@evey/client qoeMarks MIN_STALL_MS), held here too: a
+	// shorter wait is a segment boundary, not a stall.
+	if body.Type == playerEventQoEStall && body.DurationMs < domainqoe.MinStallDuration.Milliseconds() {
+		return false
+	}
+	// A fatal mark names its reason with a short code; a code on any other
+	// mark, or a free-text one, is not a mark.
+	if body.Type == playerEventQoEFatal {
+		if !domainqoe.ValidFatalCode(body.ErrorCode) {
+			return false
+		}
+	} else if body.ErrorCode != "" {
+		return false
+	}
+	if deps.qoeMarks == nil {
+		return true
+	}
+	profileID := ""
+	if st, ok := StreamTokenFromContext(r.Context()); ok && st != nil {
+		profileID = string(st.ProfileID)
+	} else if claims := HTTPClaimsFromContext(r.Context()); claims != nil {
+		profileID = claims.ProfileID
+	}
+	if profileID == "" {
+		return true
+	}
+	kind := domainqoe.MarkStall
+	switch body.Type {
+	case playerEventQoEStartup:
+		kind = domainqoe.MarkStartup
+	case playerEventQoEFatal:
+		kind = domainqoe.MarkFatal
+	}
+	deps.qoeMarks(r.Context(), profileID, mediaID, body.SessionID, domainqoe.Mark{
+		Kind:       kind,
+		At:         time.Now(),
+		DurationMs: body.DurationMs,
+		PositionMs: int64(body.PosSec * 1000),
+		Code:       body.ErrorCode,
+	})
+	return true
+}
+
+// validMarkSessionID: the play session ids are [A-Za-z0-9_-].
+func validMarkSessionID(s string) bool {
+	for _, c := range s {
+		allowed := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+		if !allowed {
+			return false
+		}
+	}
 	return true
 }
 

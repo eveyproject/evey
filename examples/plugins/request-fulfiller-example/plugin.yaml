@@ -1,0 +1,18 @@
+name: request-fulfiller-example
+kind: plugin
+version: 1.0.0
+description: "Example: hands approved movie requests to a Radarr of the administrator's network."
+author: Evey
+language: nodejs
+entrypoint: node main.js
+min_evey_version: "0.1.18"
+capabilities:
+  - request.fulfiller
+permissions:
+  - network.lan
+# The only calls the plugin makes on the server the administrator grants it.
+# Evey refuses every other one: the key it adds opens the whole Radarr.
+lan_routes:
+  - POST /api/v3/movie
+  - GET /api/v3/qualityprofile
+  - GET /api/v3/rootfolder

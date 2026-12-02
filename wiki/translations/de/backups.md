@@ -1,5 +1,5 @@
 ---
-source_sha: 4171accfb7b8abe361d2b71d933ac148558ac1faa59774ca37b920c38d464e97
+source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
 reviewed: true
 ---
 # Sicherungen und Updates { #backups-and-updates }
@@ -90,6 +90,62 @@ her. Um einen Rechner von Grund auf neu aufzubauen, brauchen Sie den Ordner.
 
     Eine Sicherung ist eine `.tar.gz`-Datei mit dem Datenbank-Dump und einer
     kurzen Beschreibung samt Prüfsumme (SHA256) und Schemaversion.
+
+## Geheimnisse verschlüsselt gespeichert { #secrets-encrypted-at-rest }
+
+Die Zugangsdaten, die Evey wieder lesen muss, werden verschlüsselt in der
+Datenbank gespeichert: die API-Schlüssel für Metadaten und Untertitel, das
+SMTP-Passwort, das SSO-Client-Geheimnis, der private Schlüssel der
+Push-Benachrichtigungen (VAPID), die geheimen Felder der Einstellungen eines
+Plugins, der Schlüssel des LAN-Ziels eines Plugins sowie das Signaturgeheimnis
+und die eigenen Header-Werte jedes Webhooks. Kontopasswörter, API-Schlüssel,
+Sitzungen und Links zum Zurücksetzen stehen nicht auf dieser Liste: Die
+Datenbank behält davon nur einen Hash.
+
+Der Hauptschlüssel ist die Datei `./evey-data/keys/secrets.key` (im Container
+`/data/keys/secrets.key`, oder der Pfad aus `EVEY_SECRETS_KEY_FILE`). Evey legt
+sie beim ersten Start an, nur für den Server lesbar. Sie wird nie in die
+Datenbank geschrieben, also nie in eine Sicherung, und keine Plugin-Sandbox
+kann sie lesen.
+
+- **Was das schützt:** einen Datenbank-Dump oder eine Sicherungsdatei für sich.
+  Kopiert, geleakt oder anderswo wiederhergestellt, enthält sie keine
+  verwendbaren Zugangsdaten.
+- **Was das nicht schützt:** Wer Zugang zum Rechner hat oder eine vollständige
+  Kopie von `./evey-data` samt dem Ordner `keys`, hat den Schlüssel neben den
+  Daten. Schützen Sie diesen Ordner wie die Passwörter, die er hütet.
+
+### Eine Installation umziehen { #moving-an-installation }
+
+Kopieren Sie `keys/secrets.key` zusammen mit der Sicherung (eine Kopie des
+ganzen Ordners `./evey-data` enthält sie). Ohne ihren Schlüssel
+wiederhergestellt, funktioniert die Datenbank, aber jedes verschlüsselte
+Geheimnis gilt als nicht gesetzt: Das Admin-Panel markiert jedes mit **Erneut
+eingeben** und das Dashboard listet sie auf. Ein erneut eingegebener Wert wird
+mit dem vorhandenen Schlüssel gespeichert; die alte Schlüsseldatei
+zurückzulegen macht alle wieder lesbar.
+
+### Wenn die Schlüsseldatei beschädigt ist { #when-the-key-file-is-damaged }
+
+Eine vorhandene, aber unlesbare `secrets.key` wird nie überschrieben. Der
+Server startet, das Dashboard meldet, dass der Schlüssel nicht lesbar ist, und
+jedes Speichern eines Geheimnisses wird abgelehnt, bis die Datei repariert ist:
+Ein Geheimnis wird nie im Klartext gespeichert. Eine fehlende Datei wird durch
+einen neuen Schlüssel ersetzt, und die mit dem alten verschlüsselten Werte
+müssen erneut eingegeben werden.
+
+### Den Schlüssel wechseln { #rotating-the-key }
+
+Die Datei enthält einen Schlüssel pro Zeile, `id:schlüssel` (der Schlüssel in
+Base64); die erste Zeile ist die, mit der neue Geheimnisse verschlüsselt
+werden. Zum Wechseln den Server stoppen, eine neue erste Zeile hinzufügen und
+die alte darunter behalten, dann starten: Bei jedem Start verschlüsselt Evey
+jedes Geheimnis mit dem ersten Schlüssel neu. Sobald das Dashboard nichts mehr
+zur erneuten Eingabe meldet, kann die alte Zeile weg.
+
+```sh
+printf '%s:%s\n' "$(openssl rand -hex 4)" "$(openssl rand -base64 32)"
+```
 
 ## Eine Sicherung wiederherstellen { #restore-a-backup }
 

@@ -19,7 +19,7 @@ import (
 
 // transcode_concat.go - gapless multi-episode HLS (mkvgo's mp4.PlanConcat,
 // apptranscoding.ConcatPackager). Opt-in per request (?gapless=1 on the
-// master URL, the frontend's "lecture enchaînée" toggle): the episode chain
+// master URL, the frontend's "gapless playback" toggle): the episode chain
 // starting at the requested one is packaged as ONE continuous HLS session
 // (EXT-X-DISCONTINUITY at each episode boundary, no player reload). Any
 // failure - too short a chain, an incompatible episode, encryption on, the
@@ -139,7 +139,7 @@ func (h *hlsVODServe) episodeConcatEligible(r *http.Request, item *domainlibrary
 	// Every episode of the chain must be the packager's whole presentation
 	// (video and every audio track carried verbatim): a projection of its plan.
 	d := rp.Plan.Delivery
-	return d.Video == apptranscoding.EngineMkvgo && d.Audio == apptranscoding.EngineMkvgo && !d.AudioTrimmed
+	return d.Video == apptranscoding.EngineMkvgo && d.Audio == apptranscoding.EngineMkvgo && !d.AudioTrimmed && !d.AudioPerTrack
 }
 
 // resolveEpisodeChain walks NextEpisodeOf from start, keeping only episodes

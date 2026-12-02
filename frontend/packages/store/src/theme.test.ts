@@ -54,41 +54,41 @@ describe("useThemeStore", () => {
 describe("themePreferences", () => {
   // The trap: UpdateProfile replaces the whole preferences map server-side, so
   // saving the theme with `{theme}` alone wiped audio_languages and friends.
-  it("preserve les preferences existantes", () => {
+  it("preserves the existing preferences", () => {
     const next = themePreferences({ audio_languages: "fr,en", subtitle_languages: "fr" }, "midnight");
     expect(next).toEqual({ audio_languages: "fr,en", subtitle_languages: "fr", theme: "midnight" });
   });
 
-  it("part d'une map vide quand le profil n'a rien", () => {
+  it("starts from an empty map when the profile has nothing", () => {
     expect(themePreferences(undefined, "default")).toEqual({ theme: "default" });
   });
 
-  it("enregistre le plugin qui fournit le theme", () => {
+  it("records the plugin that provides the theme", () => {
     expect(themePreferences({}, "neon", "plg-1")).toEqual({ theme: "neon", theme_plugin_id: "plg-1" });
   });
 
   // Switching from a plugin theme back to a built-in one must remove the
   // plugin id, or the next read would try to load a theme the plugin no
   // longer provides.
-  it("retire le plugin quand on revient a un theme integre", () => {
+  it("removes the plugin when going back to a built-in theme", () => {
     expect(themePreferences({ theme: "neon", theme_plugin_id: "plg-1" }, "default")).toEqual({ theme: "default" });
   });
 });
 
 describe("applyFromPreferences", () => {
-  it("adopte le theme du profil", () => {
+  it("adopts the profile's theme", () => {
     useThemeStore.getState().setTheme("default");
     useThemeStore.getState().applyFromPreferences({ theme: "midnight" });
     expect(useThemeStore.getState().theme).toBe("midnight");
   });
 
-  it("ne touche a rien quand le profil ne porte pas de theme", () => {
+  it("touches nothing when the profile carries no theme", () => {
     useThemeStore.getState().setTheme("midnight");
     useThemeStore.getState().applyFromPreferences({ audio_languages: "fr" });
     expect(useThemeStore.getState().theme).toBe("midnight");
   });
 
-  it("reprend aussi le plugin fournisseur", () => {
+  it("also takes over the provider plugin", () => {
     useThemeStore.getState().applyFromPreferences({ theme: "neon", theme_plugin_id: "plg-1" });
     expect(useThemeStore.getState().pluginId).toBe("plg-1");
   });

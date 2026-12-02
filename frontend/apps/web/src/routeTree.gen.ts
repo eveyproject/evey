@@ -61,6 +61,7 @@ import { Route as AuthAdminLogsRouteImport } from './routes/_auth/admin/logs'
 import { Route as AuthAdminLibrariesRouteImport } from './routes/_auth/admin/libraries'
 import { Route as AuthAdminFeedsRouteImport } from './routes/_auth/admin/feeds'
 import { Route as AuthAdminBackupRouteImport } from './routes/_auth/admin/backup'
+import { Route as AuthAdminAutomationsRouteImport } from './routes/_auth/admin/automations'
 import { Route as AuthAdminArtworksRouteImport } from './routes/_auth/admin/artworks'
 import { Route as AuthAdminApiKeysRouteImport } from './routes/_auth/admin/api-keys'
 import { Route as AuthAdminApiDocsRouteImport } from './routes/_auth/admin/api-docs'
@@ -413,6 +414,13 @@ const AuthAdminBackupRoute = AuthAdminBackupRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_auth/admin/backup.lazy').then((d) => d.Route),
 )
+const AuthAdminAutomationsRoute = AuthAdminAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/automations.lazy').then((d) => d.Route),
+)
 const AuthAdminArtworksRoute = AuthAdminArtworksRouteImport.update({
   id: '/artworks',
   path: '/artworks',
@@ -498,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/admin/api-docs': typeof AuthAdminApiDocsRoute
   '/admin/api-keys': typeof AuthAdminApiKeysRoute
   '/admin/artworks': typeof AuthAdminArtworksRoute
+  '/admin/automations': typeof AuthAdminAutomationsRoute
   '/admin/backup': typeof AuthAdminBackupRoute
   '/admin/feeds': typeof AuthAdminFeedsRoute
   '/admin/libraries': typeof AuthAdminLibrariesRoute
@@ -558,6 +567,7 @@ export interface FileRoutesByTo {
   '/admin/api-docs': typeof AuthAdminApiDocsRoute
   '/admin/api-keys': typeof AuthAdminApiKeysRoute
   '/admin/artworks': typeof AuthAdminArtworksRoute
+  '/admin/automations': typeof AuthAdminAutomationsRoute
   '/admin/backup': typeof AuthAdminBackupRoute
   '/admin/feeds': typeof AuthAdminFeedsRoute
   '/admin/libraries': typeof AuthAdminLibrariesRoute
@@ -621,6 +631,7 @@ export interface FileRoutesById {
   '/_auth/admin/api-docs': typeof AuthAdminApiDocsRoute
   '/_auth/admin/api-keys': typeof AuthAdminApiKeysRoute
   '/_auth/admin/artworks': typeof AuthAdminArtworksRoute
+  '/_auth/admin/automations': typeof AuthAdminAutomationsRoute
   '/_auth/admin/backup': typeof AuthAdminBackupRoute
   '/_auth/admin/feeds': typeof AuthAdminFeedsRoute
   '/_auth/admin/libraries': typeof AuthAdminLibrariesRoute
@@ -684,6 +695,7 @@ export interface FileRouteTypes {
     | '/admin/api-docs'
     | '/admin/api-keys'
     | '/admin/artworks'
+    | '/admin/automations'
     | '/admin/backup'
     | '/admin/feeds'
     | '/admin/libraries'
@@ -744,6 +756,7 @@ export interface FileRouteTypes {
     | '/admin/api-docs'
     | '/admin/api-keys'
     | '/admin/artworks'
+    | '/admin/automations'
     | '/admin/backup'
     | '/admin/feeds'
     | '/admin/libraries'
@@ -806,6 +819,7 @@ export interface FileRouteTypes {
     | '/_auth/admin/api-docs'
     | '/_auth/admin/api-keys'
     | '/_auth/admin/artworks'
+    | '/_auth/admin/automations'
     | '/_auth/admin/backup'
     | '/_auth/admin/feeds'
     | '/_auth/admin/libraries'
@@ -1225,6 +1239,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAdminBackupRouteImport
       parentRoute: typeof AuthAdminRoute
     }
+    '/_auth/admin/automations': {
+      id: '/_auth/admin/automations'
+      path: '/automations'
+      fullPath: '/admin/automations'
+      preLoaderRoute: typeof AuthAdminAutomationsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
     '/_auth/admin/artworks': {
       id: '/_auth/admin/artworks'
       path: '/artworks'
@@ -1290,6 +1311,7 @@ interface AuthAdminRouteChildren {
   AuthAdminApiDocsRoute: typeof AuthAdminApiDocsRoute
   AuthAdminApiKeysRoute: typeof AuthAdminApiKeysRoute
   AuthAdminArtworksRoute: typeof AuthAdminArtworksRoute
+  AuthAdminAutomationsRoute: typeof AuthAdminAutomationsRoute
   AuthAdminBackupRoute: typeof AuthAdminBackupRoute
   AuthAdminFeedsRoute: typeof AuthAdminFeedsRoute
   AuthAdminLibrariesRoute: typeof AuthAdminLibrariesRoute
@@ -1318,6 +1340,7 @@ const AuthAdminRouteChildren: AuthAdminRouteChildren = {
   AuthAdminApiDocsRoute: AuthAdminApiDocsRoute,
   AuthAdminApiKeysRoute: AuthAdminApiKeysRoute,
   AuthAdminArtworksRoute: AuthAdminArtworksRoute,
+  AuthAdminAutomationsRoute: AuthAdminAutomationsRoute,
   AuthAdminBackupRoute: AuthAdminBackupRoute,
   AuthAdminFeedsRoute: AuthAdminFeedsRoute,
   AuthAdminLibrariesRoute: AuthAdminLibrariesRoute,

@@ -1,28 +1,28 @@
 # Evey - Brand Kit
 
-Système d'identité visuelle pour le projet Evey (self-hosted media server).
+Visual identity system for the Evey project (self-hosted media server).
 
-## Contenu
+## Contents
 
 ```
 evey-brand/
-├── svg/                          # Vectoriel - source de vérité
-│   ├── evey-wordmark.svg                    # Logo principal (V rouge sur fond clair)
-│   ├── evey-wordmark-mono.svg               # Sans rouge
-│   ├── evey-wordmark-inverted.svg           # Sur fond noir
-│   ├── evey-wordmark-inverted-mono.svg      # Sur fond noir sans rouge
-│   ├── evey-wordmark-transparent.svg        # Fond transparent (mask)
-│   └── evey-wordmark-transparent-white.svg  # Transparent, lettres blanches
-├── png/                          # Wordmark en PNG (400 → 4000px)
+├── svg/                          # Vector - source of truth
+│   ├── evey-wordmark.svg                    # Main logo (red V on light background)
+│   ├── evey-wordmark-mono.svg               # No red
+│   ├── evey-wordmark-inverted.svg           # On black background
+│   ├── evey-wordmark-inverted-mono.svg      # On black background, no red
+│   ├── evey-wordmark-transparent.svg        # Transparent background (mask)
+│   └── evey-wordmark-transparent-white.svg  # Transparent, white letters
+├── png/                          # Wordmark as PNG (400 → 4000px)
 ├── favicon/
-│   ├── favicon.svg               # SVG (recommandé navigateurs modernes)
-│   ├── favicon.ico               # Multi-tailles 16/32/48/64/128
-│   ├── favicon-{16..512}.png     # Toutes tailles standard
+│   ├── favicon.svg               # SVG (recommended for modern browsers)
+│   ├── favicon.ico               # Multi-size 16/32/48/64/128
+│   ├── favicon-{16..512}.png     # All standard sizes
 │   ├── apple-touch-icon-180.png  # iOS
 │   └── android-chrome-{192,512}.png
 ├── play/                         # Google Play
-│   ├── play-icon-512.png                    # Icône de l'appli (512×512)
-│   └── play-feature-graphic-1024x500.png    # Image de présentation (1024×500)
+│   ├── play-icon-512.png                    # App icon (512×512)
+│   └── play-feature-graphic-1024x500.png    # Feature graphic (1024×500)
 └── social/
     ├── github-social.png         # 1280×640 (GitHub repo card)
     ├── og-image.png              # 1200×630 (Open Graph / og:image)
@@ -30,38 +30,38 @@ evey-brand/
     └── readme-hero.png           # 1600×400
 ```
 
-## Couleurs
+## Colors
 
 | Token       | Hex       | Usage                                    |
 |-------------|-----------|------------------------------------------|
-| `--evey-bg` | `#FFFFFF` | Fond clair                               |
-| `--evey-fg` | `#0A0A0A` | Lettres E, Y                             |
-| `--evey-v`  | `#DC2626` | Lettre V (référence Vendetta)            |
-| `--evey-bg-dark` | `#0A0A0A` | Fond mode sombre                    |
+| `--evey-bg` | `#FFFFFF` | Light background                         |
+| `--evey-fg` | `#0A0A0A` | Letters E, Y                             |
+| `--evey-v`  | `#DC2626` | Letter V                                 |
+| `--evey-bg-dark` | `#0A0A0A` | Dark mode background                |
 
-## Typo
+## Typography
 
-**Archivo Black** (Google Fonts, OFL) - alternative libre à Arial Black.
-Les SVG embarquent les glyphes en `<path>` : aucune dépendance font côté client.
+**Archivo Black** (Google Fonts, OFL) - a free alternative to Arial Black.
+The SVGs embed the glyphs as `<path>`: no font dependency on the client side.
 
-## Édition
+## Editing
 
-Pas de `.psd` (format Adobe propriétaire, non reproductible librement).
+No `.psd` (proprietary Adobe format, not freely reproducible).
 
-Pour éditer le système :
+To edit the system:
 
-1. **Inkscape** (gratuit, libre) - ouvre directement les `.svg`
-2. **Figma** - File > Import > sélectionne le SVG
-3. **Affinity Designer** - ouverture native SVG
+1. **Inkscape** (free, open source) - opens `.svg` files directly
+2. **Figma** - File > Import > select the SVG
+3. **Affinity Designer** - native SVG support
 
-Le SVG est la source. Pour régénérer les PNG après modif :
+The SVG is the source. To regenerate the PNGs after a change:
 ```bash
 cairosvg evey-wordmark.svg -o output.png -W 2400
 ```
 
-## Intégration web
+## Web integration
 
-### HTML head (favicon complet)
+### HTML head (full favicon set)
 ```html
 <link rel="icon" type="image/svg+xml" href="/favicon/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon/favicon-32.png">
@@ -73,24 +73,24 @@ cairosvg evey-wordmark.svg -o output.png -W 2400
 <meta name="twitter:image" content="/social/og-image.png">
 ```
 
-### README GitHub
+### GitHub README
 ```markdown
 <p align="center">
-  <img src="docs/social/readme-hero.png" alt="Evey" width="800">
+  <img src="evey-brand/social/readme-hero.png" alt="Evey" width="800">
 </p>
 ```
 
 ### GitHub repo social preview
 Settings → Social preview → upload `social/github-social.png`.
 
-## Règles d'usage
+## Usage rules
 
-- Espace de respiration min. autour du logo = hauteur d'une lettre.
-- La barre horizontale est constitutive du logo - ne pas la supprimer.
-- Le V rouge est constitutif - ne pas le mettre en noir sauf dans la variante mono explicite.
-- Ne pas étirer, déformer, ajouter d'ombre, de dégradé ou de glow.
-- Ne pas modifier l'espacement entre les lettres.
+- Minimum clear space around the logo = the height of one letter.
+- The horizontal bar is part of the logo - do not remove it.
+- The red V is part of the logo - do not make it black except in the explicit mono variant.
+- Do not stretch, distort, or add shadows, gradients or glow.
+- Do not change the spacing between the letters.
 
-## Licence
+## License
 
-À définir par l'auteur du projet (le code d'Evey est sous AGPLv3, voir `LICENSE.md` à la racine ; la marque et le logo ne sont pas couverts par cette licence).
+The Evey code is licensed under AGPLv3 (see `LICENSE.md` at the repository root). The Evey name and logo are not covered by that license.

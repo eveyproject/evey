@@ -66,7 +66,7 @@ function ScheduleSection() {
   const effectiveEnabled = enabled ?? schedule?.enabled ?? false;
   const dirty = cron !== undefined || retention !== undefined || enabled !== undefined;
   const cronError = effectiveCron && !isValidCron(effectiveCron)
-    ? t("admin.backup.schedule.cronInvalid", "Doit contenir 5 champs (minute heure jour mois jour_semaine)")
+    ? t("admin.backup.schedule.cronInvalid", "Invalid cron expression")
     : undefined;
 
   const saveMutation = useMutation({
@@ -81,9 +81,9 @@ function ScheduleSection() {
       setCron(undefined);
       setRetention(undefined);
       setEnabled(undefined);
-      toast.success(t("admin.backup.schedule.saved", "Planification enregistrée"));
+      toast.success(t("admin.backup.schedule.saved", "Schedule saved"));
     },
-    onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.backup.schedule.saveFailed", "Échec de l'enregistrement"))),
+    onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.backup.schedule.saveFailed", "Failed to save schedule"))),
   });
 
   const runMutation = useMutation({
@@ -93,27 +93,27 @@ function ScheduleSection() {
         qc.invalidateQueries({ queryKey: BACKUPS_KEY }),
         qc.invalidateQueries({ queryKey: SCHEDULE_KEY }),
       ]);
-      toast.success(t("admin.backup.schedule.runStarted", "Sauvegarde lancée"));
+      toast.success(t("admin.backup.schedule.runStarted", "Backup started"));
     },
-    onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.backup.schedule.runFailed", "Échec du lancement"))),
+    onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.backup.schedule.runFailed", "Failed to start backup"))),
   });
 
   const lastStatus = schedule?.lastStatus ?? "";
   const statusColor = lastStatus === "success" ? theme.colors.success : lastStatus === "failed" ? theme.colors.error : theme.colors.textMuted;
   const statusLabel = lastStatus === "success"
-    ? t("admin.backup.schedule.statusSuccess", "Succès")
+    ? t("admin.backup.schedule.statusSuccess", "Success")
     : lastStatus === "failed"
-      ? t("admin.backup.schedule.statusFailed", "Échec")
-      : t("admin.backup.schedule.statusUnknown", "Inconnu");
+      ? t("admin.backup.schedule.statusFailed", "Failed")
+      : t("admin.backup.schedule.statusUnknown", "-");
 
   return (
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, flexDirection: "column", alignItems: "stretch", gap: 12 }]}>
       <View>
         <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600" }}>
-          {t("admin.backup.schedule.title", "Planification")}
+          {t("admin.backup.schedule.title", "Schedule")}
         </Text>
         <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>
-          {t("admin.backup.schedule.description", "Sauvegarde automatique récurrente de la base de données")}
+          {t("admin.backup.schedule.description", "Configure automatic database backups using a cron expression.")}
         </Text>
       </View>
 
@@ -123,7 +123,7 @@ function ScheduleSection() {
         <>
           <View style={{ gap: 4 }}>
             <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-              {t("admin.backup.schedule.cronLabel", "Expression cron")}
+              {t("admin.backup.schedule.cronLabel", "Cron expression")}
             </Text>
             <TextInput
               value={effectiveCron}
@@ -137,17 +137,17 @@ function ScheduleSection() {
               <Text style={{ color: theme.colors.error, fontSize: 11 }}>{cronError}</Text>
             ) : (
               <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-                {t("admin.backup.schedule.cronHelp", "Format cron standard (minute heure jour mois jour_semaine)")}
+                {t("admin.backup.schedule.cronHelp", "Format: minute hour day month day-of-week (e.g., '0 3 * * *' = daily at 3 AM)")}
               </Text>
             )}
           </View>
 
           <View style={{ gap: 4 }}>
             <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-              {t("admin.backup.schedule.retentionLabel", "Rétention (jours)")}
+              {t("admin.backup.schedule.retentionLabel", "Retention (days)")}
             </Text>
             <TextInput
-              accessibilityLabel={t("admin.backup.schedule.retentionLabel", "Rétention (jours)")}
+              accessibilityLabel={t("admin.backup.schedule.retentionLabel", "Retention (days)")}
               value={String(effectiveRetention)}
               onChangeText={(text) => {
                 const v = Number(text);
@@ -157,13 +157,13 @@ function ScheduleSection() {
               style={[styles.input, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.bg, width: 80 }]}
             />
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-              {t("admin.backup.schedule.retentionHelp", "Les sauvegardes plus anciennes sont supprimées automatiquement")}
+              {t("admin.backup.schedule.retentionHelp", "Backups older than this are deleted automatically after each scheduled run.")}
             </Text>
           </View>
 
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-              {t("admin.backup.schedule.enabledLabel", "Activer la planification")}
+              {t("admin.backup.schedule.enabledLabel", "Enabled")}
             </Text>
             <Switch
               value={effectiveEnabled}
@@ -175,13 +175,13 @@ function ScheduleSection() {
           <View style={{ gap: 2 }}>
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
               {schedule?.lastRunAt
-                ? t("admin.backup.schedule.lastRun", { time: new Date(schedule.lastRunAt).toLocaleString(), defaultValue: `Dernière exécution : ${new Date(schedule.lastRunAt).toLocaleString()}` })
-                : t("admin.backup.schedule.lastRunNever", "Jamais exécutée")}
+                ? t("admin.backup.schedule.lastRun", { time: new Date(schedule.lastRunAt).toLocaleString(), defaultValue: `Last run: ${new Date(schedule.lastRunAt).toLocaleString()}` })
+                : t("admin.backup.schedule.lastRunNever", "Last run: never")}
             </Text>
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
               {schedule?.nextRunAt
-                ? t("admin.backup.schedule.nextRun", { time: new Date(schedule.nextRunAt).toLocaleString(), defaultValue: `Prochaine exécution : ${new Date(schedule.nextRunAt).toLocaleString()}` })
-                : t("admin.backup.schedule.nextRunNotScheduled", "Non planifiée")}
+                ? t("admin.backup.schedule.nextRun", { time: new Date(schedule.nextRunAt).toLocaleString(), defaultValue: `Next run: ${new Date(schedule.nextRunAt).toLocaleString()}` })
+                : t("admin.backup.schedule.nextRunNotScheduled", "Next run: not scheduled")}
             </Text>
             <Text style={{ color: statusColor, fontSize: 11, fontWeight: "600" }}>{statusLabel}</Text>
           </View>
@@ -195,7 +195,7 @@ function ScheduleSection() {
               {saveMutation.isPending ? (
                 <ActivityIndicator size="small" color={theme.colors.onAccent} />
               ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 13 }}>{t("admin.backup.schedule.save", "Enregistrer")}</Text>
+                <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 13 }}>{t("admin.backup.schedule.save", "Save")}</Text>
               )}
             </Pressable>
             <Pressable
@@ -206,7 +206,7 @@ function ScheduleSection() {
               {runMutation.isPending ? (
                 <ActivityIndicator size="small" color={theme.colors.text} />
               ) : (
-                <Text style={{ color: theme.colors.text, fontWeight: "600", fontSize: 13 }}>{t("admin.backup.schedule.runNow", "Lancer maintenant")}</Text>
+                <Text style={{ color: theme.colors.text, fontWeight: "600", fontSize: 13 }}>{t("admin.backup.schedule.runNow", "Run now")}</Text>
               )}
             </Pressable>
           </View>
@@ -270,8 +270,8 @@ export default function AdminBackupScreen() {
     if (res.canceled || !res.assets?.[0]?.uri) return;
     const uri = res.assets[0].uri;
     Alert.alert(
-      t("admin.backup.restoreFromFileTitle", "Restore from file"),
-      t("admin.backup.restoreFromFileDesc", "This overwrites the current database with the selected archive. Continue?"),
+      t("admin.backup.restoreFromFileTitle", "Restore from File"),
+      t("admin.backup.restoreFromFileDesc", "Upload a backup .tar.gz file to restore. This will overwrite existing data."),
       [
         { text: t("common.cancel"), style: "cancel" },
         { text: t("common.restore", "Restore"), style: "destructive", onPress: () => restoreFromFileMut.mutate(uri) },
@@ -379,7 +379,7 @@ export default function AdminBackupScreen() {
           <Ionicons name="cloud-upload-outline" size={20} color={theme.colors.text} />
         )}
         <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600" }}>
-          {t("admin.backup.restoreFromFile", "Restore from file")}
+          {t("admin.backup.restoreFromFile", "Restore from File")}
         </Text>
       </Pressable>
 

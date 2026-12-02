@@ -8,6 +8,123 @@ line - earlier history lives in git.
 ## [Unreleased]
 
 ### Added
+- Media trash: three admin endpoints work on a list of up to 200 entries in
+  one call. `POST /api/v1/admin/media/trash/preview` describes media items
+  before a move (title, file, size, quality, and whether each can go to the
+  trash), `POST /api/v1/admin/media/trash` moves them one after the other
+  and reports each refusal, and `POST /api/v1/admin/media/trash/restore-batch`
+  puts trashed files back with one scan per library. Each call writes one
+  audit entry.
+- Series: an administrator can merge two entries of the same series held by
+  one library. `POST /api/v1/admin/media/series/merge/preview` says what
+  would move, episode by episode, and `POST /api/v1/admin/media/series/merge`
+  moves each episode file into the target's folder with its subtitles and
+  `.nfo`, under a name the scan reads as the target's, and files the episode
+  under the target's season with its watch history. Nothing is overwritten,
+  an episode the target already has stays where it is, and the emptied source
+  entry leaves the library. Plugins can declare the new `media.merge`
+  permission.
+- Media trash: Evey keeps a record of each file it moves to the trash, so
+  `GET /api/v1/admin/media/trash` also gives its title, type, series, season
+  and episode, catalog ids, who trashed it, and why. `POST
+  /api/v1/admin/media/trash` takes a `reason` (`duplicate`,
+  `duplicate_episode` or `manual`) and, per item, the media item kept
+  instead. `GET /api/v1/admin/media/trash/poster?trashed_path=...&w=342`
+  serves the poster the title had (the series' for an episode), 404 when
+  none.
+- Catalog gaps: each saga carries `posterItemId`, the first film of the saga
+  the libraries hold, whose poster stands for it.
+- Plugins: an `admin.nav` page granted the new `media.request` permission
+  can ask Evey to request films the libraries miss with
+  `evey.media.request([{ type: "movie", tmdbId }])`, 50 a call. Evey shows
+  its own confirmation, from its own resolution of each film, and on yes
+  creates the requests already approved in the administrator's name, so the
+  automations on `media.request.approved` forward them. A film already
+  requested, already held, unknown, or that could not be looked up, is left
+  out with its reason, and the
+  confirmation warns when no automation would forward the requests. Films
+  only: a series is refused. The admin endpoints are
+  `POST /api/v1/admin/media-requests/missing/preview` and
+  `POST /api/v1/admin/media-requests/missing`.
+- Plugins: each missing film of `evey.media.gaps()` carries `requestStatus`
+  (`none`, `pending` or `approved`).
+- Plugins: with `media.files`, a series of `evey.media.get` and
+  `evey.media.list` carries `series`: the folder that holds its episode
+  files, the seasons and episodes that have a file, and their total size.
+- Plugins: an `admin.nav` page granted `media.trash` can list the library
+  trash folders with `evey.media.trashed()` and ask to delete trashed files
+  from the disk for good with `evey.media.purge(paths)` or
+  `evey.media.purge({ all: true })`. Evey shows its own confirmation, from
+  its own reading of the trash: the number of files, the space freed, and
+  that it cannot be undone. It lists the files, the first 500 when there are
+  more, and always counts all of them. The admin endpoints are
+  `GET /api/v1/admin/media/trash` and `POST /api/v1/admin/media/trash/purge`.
+- Plugins: the HostService call `GetMediaStreams` is served. It returns the
+  video, audio and subtitle streams of a media item as probed, under the
+  same access rule as `GetMediaItem`.
+- Plugins: a plugin with the new `network.lan` permission may reach the
+  servers of the administrator's network granted to it, a Jellyfin and a
+  Plex for instance, through the new HostService call `FetchLan`. Each
+  server is a source of the plugin with its own label (unique per plugin),
+  server kind, address and key, and `FetchLan.source_id` says which one; an
+  empty `source_id` works only for a plugin with exactly one source. Its
+  manifest names no host: the administrator adds each server on the
+  plugin's page, types its address,
+  confirms the address it resolves to and, over HTTPS, the fingerprint of its
+  certificate's public key, which is then pinned, and gives the API key and
+  how it is sent (a header or a query parameter). The plugin sends a path and
+  never sees the address nor the key; a 3xx is returned, never followed, and
+  a name that starts resolving elsewhere is refused until the administrator
+  confirms it. Revoking a source also forgets its import mapping and its
+  last report; an update that adds or removes a permission revokes every
+  source (migration 000205).
+- Plugins: watch history import. A plugin with the new `history.import`
+  permission lists the users of another media server and hands their watch
+  state to the server through the new HostService call
+  `ImportWatchHistory`; the administrator maps each source user to an Evey
+  user and profile on the plugin's own admin page, server by server, runs a
+  simulation that
+  writes nothing and shows, per user, the items marked watched, the resume
+  positions (and how many Evey positions a more recent one replaces), the
+  media not found and the skipped users, may leave a user out, then applies
+  exactly what was shown. A preview expires after an hour, or as soon as a
+  watch state it covers changes in Evey. Media are found by their file
+  first (its path within the library, or its name and size), then by their
+  ids, then by title and year; Evey's own identification is never changed. Running it again changes nothing already imported, and
+  an import never unmarks an item. Everything of the import is per source:
+  the `history.users` and `history.export` payloads carry `source_id` and
+  `server_kind`, and `ImportWatchHistory` takes the records of the running
+  simulation's source only; one simulation runs per plugin at a time, while
+  the previews of two sources may wait side by side. The Switcher plugin,
+  published on its own, imports from Jellyfin and Plex servers.
+- Plugins: the history import lists each source user with its picture
+  (PNG, JPEG, GIF or WebP, 32 KiB at most, checked by the server) and its
+  audio and subtitle language settings, normalized to the codes Evey stores,
+  and suggests the Evey user of the same name with its profile of that name,
+  else its default profile. The preview shows the source's languages beside
+  the profile's, and the administrator may apply them to the profile in the
+  same transaction as the history; a profile whose languages changed since
+  the simulation refuses the apply.
+- Plugins: the history import also offers, per source user and each
+  unchecked by default, the favorites (added, never removed), the likes
+  (only where the profile has no opinion), the playlists (created or
+  completed by name, in the source's order), the picture, the parental
+  limits (age and blocked tags; the PIN and the kids flag are never touched)
+  and the library access of the Evey user (the source's libraries matched to
+  Evey's by name, else by folder name). The plugin API carries them in
+  `HistoryUser`, `WatchRecord.favorite` and `rating`, and
+  `ImportWatchHistory.playlists`. The preview counts a newer last watched
+  date on its own and raises play counts only for titles already watched in
+  Evey.
+- Security: the secrets the server stores in its database (metadata provider
+  keys, SMTP password, SSO client secret, push private key, secret fields of
+  plugin configurations, the key of a plugin's network destination, webhook
+  secrets and headers) are encrypted with AES-256-GCM under a master key
+  created on first boot in `keys/secrets.key` of the data folder, outside the
+  database and its backups, and out of reach of the plugins. Existing values
+  are encrypted at the next boot. A missing or unreadable master key never
+  stops the server: the secrets it cannot decrypt are listed on the admin
+  dashboard as to be typed again (`EVEY_SECRETS_KEY_FILE`).
 - Missing episodes and saga films: the server learns from TMDB what each
   series and saga contains (one call per series for up to 20 seasons, one per
   saga, at most one every half second, renewed weekly) and stores it
@@ -20,6 +137,57 @@ line - earlier history lives in git.
   (https TMDB and IMDb only, on a click, web only) in a new tab.
 
 ### Changed
+- Plugins: `evey.media.trash` takes up to 200 ids a call and
+  `evey.media.restore` up to 200 paths, up from 50. The trash confirmation
+  heads its list with the number of files and their total size, and the
+  list scrolls. Only one confirmation is open at a time, a trash, a purge or
+  a request.
+- Plugins: a confirmation Evey shows for a plugin (trash, purge, request)
+  names the plugin that asks, as Evey lists it. Its confirm button is enabled
+  about a second after the dialog opens, and after a no the same plugin
+  cannot open a confirmation for two seconds. Leaving the page while a
+  confirmed action runs no longer answers `cancelled`: the promise resolves
+  with the real result.
+- Plugins: `evey.media.trash` and `evey.media.restore` cost two requests and
+  one request for a whole list, down from two and one per item. An item that
+  cannot go to the trash is shown greyed in the confirmation with the reason
+  and comes back in `failed`.
+- Plugins: the plugin API adds fields that use only types every language
+  reads the same way (strings, `int32`, `double`, booleans, messages, lists
+  and string maps). An event's payload arrives as a JSON object in
+  `payload_json` and its date as an RFC 3339 string in `occurred_at`; a
+  plugin answers in a typed field (`metadata` for `metadata.request`,
+  `history_users` and `history_export` for the history import) or, for
+  another event, with a JSON object in `result_json`, and `EmitEvent` takes
+  `payload_json`. A `result_json` or `payload_json` that is not a JSON
+  object is refused with an error naming the field. A media item carries
+  `extra_fields_json` and a media stream `bitrate_bps` (`int32`); a watch
+  record carries its date as an RFC 3339 string, its position and duration
+  as `int32`, and its files.
+- Plugins: six fields are deprecated, each with its replacement:
+  `EventNotification.payload` and `timestamp`, `EventResponse.result`,
+  `EmitEventRequest.payload`, `MediaItem.extra_fields` and
+  `MediaStream.bitrate`. They are not removed: Evey still fills them for
+  every plugin beside the new fields and still reads them from a plugin
+  that sends them. A plugin that sends one is logged once per start and its
+  card shows a **Deprecated API** badge while it runs.
+- Plugins: the network destination of a plugin offers the explicit server
+  type *Jellyfin (ApiKey query parameter, fallback)*, for a Jellyfin behind
+  a proxy that drops the Authorization header. Evey never switches to it on
+  its own.
+- Plugins: `Fetch` drops the forwarding headers a plugin sets
+  (`X-Forwarded-*`, `Forwarded`, `X-Real-IP`, `Via` and the header the
+  server reads the client's address from), as `FetchLan` does.
+- Plugins: installing, updating, uninstalling, enabling and disabling a
+  plugin, and saving its configuration, are written to the audit log; a
+  configuration change records the keys changed, never their values.
+- Remux: a file whose audio tracks cannot all be repackaged as they are (an
+  AAC beside a TrueHD) keeps every language in its playlist. Each track is
+  served on its own: MKVGo repackages those the player decodes as they are,
+  FFmpeg converts the others only once one is selected, and switching
+  language no longer restarts the video. Before, such a file was served with
+  the selected track alone. MKVGo also repackages Opus for a player that
+  accepts it in a stream.
 - Demo: the demo's own plugins update on their own: the hourly check takes a
   held release when it is signed by the project key, since no visitor can
   approve one.
@@ -30,6 +198,12 @@ line - earlier history lives in git.
   longer depends on the page staying open.
 
 ### Fixed
+- Plugins: a plugin's admin page fills the window and scrolls itself. It
+  used to stop at the height of a home widget and scroll inside the page
+  that was already scrolling.
+- Plugins: `Fetch` accepted a URL carrying credentials (`user:pass@host`),
+  on the first request and on a redirect; it is refused now, and so is a
+  call from a plugin the administrator disabled.
 - Remote access: behind Docker, a client reaching the published port over IPv6
   arrived with the bridge gateway's address, which sits in the default local
   networks, so it passed as local: remote access turned off and the remote

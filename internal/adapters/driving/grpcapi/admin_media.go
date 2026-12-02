@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
+	"os"
 	"strconv"
 	"time"
 
@@ -253,7 +255,7 @@ func (d *adminMediaHandler) TrashMediaItem(ctx context.Context, req *eveyv1.Tras
 		span.SetStatus(otelcodes.Error, "service not configured")
 		return nil, d.translator.TranslatedError(ctx, codes.Unimplemented, "errors.admin.service_not_configured")
 	}
-	res, err := d.libCmd.TrashMediaItem(ctx, req.Id)
+	res, err := d.libCmd.TrashMediaItemWith(ctx, req.Id, applibrary.TrashContext{Actor: trashActor(ctx)})
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
@@ -291,6 +293,262 @@ func (d *adminMediaHandler) RestoreTrashedMedia(ctx context.Context, req *eveyv1
 	}
 	d.audit(context.WithoutCancel(ctx), "restore_trashed_media", "media", "", map[string]any{"from": req.TrashedPath, "to": dest})
 	return &eveyv1.RestoreTrashedMediaResponse{RestoredPath: dest}, nil
+}
+
+// maxAuditedTrashEntries bounds the entries one audit row of a bulk move or
+// restore carries; the server log has a line for each.
+const maxAuditedTrashEntries = 50
+
+// trashFailureMessage words a refused move for the administrator, never with
+// the raw error: it may hold a path of the host the caller did not name.
+func trashFailureMessage(res applibrary.TrashResult, err error) string {
+	switch {
+	case res.TrashedPath != "":
+		return "the file is in the trash but its entry could not be removed"
+	case errors.Is(err, shared.ErrNotFound):
+		return "media item not found"
+	case errors.Is(err, applibrary.ErrTrashNoFile):
+		return applibrary.ErrTrashNoFile.Error()
+	case errors.Is(err, applibrary.ErrTrashOutsideLibrary):
+		return applibrary.ErrTrashOutsideLibrary.Error()
+	case errors.Is(err, os.ErrPermission):
+		return "permission denied"
+	case errors.Is(err, os.ErrNotExist):
+		return "file not found on disk"
+	}
+	return "could not be moved to the trash"
+}
+
+func restoreFailureMessage(err error) string {
+	switch {
+	case errors.Is(err, applibrary.ErrRestoreNotInTrash):
+		return applibrary.ErrRestoreNotInTrash.Error()
+	case errors.Is(err, applibrary.ErrRestoreTaken):
+		return applibrary.ErrRestoreTaken.Error()
+	case errors.Is(err, os.ErrPermission):
+		return "permission denied"
+	case errors.Is(err, os.ErrNotExist):
+		return "file no longer in the trash"
+	}
+	return "could not be restored"
+}
+
+// trashActor names who asks for a move to the trash, for its record: the
+// administrator of the session, and the plugin when the call carries a
+// plugin token.
+func trashActor(ctx context.Context) applibrary.TrashActor {
+	var actor applibrary.TrashActor
+	if c := interceptors.ClaimsFromContext(ctx); c != nil {
+		actor.UserID, actor.Name = c.UserID, c.Username
+	}
+	if pc := interceptors.PluginClaimsFromContext(ctx); pc != nil {
+		actor.PluginID = pc.PluginID
+		if actor.UserID == "" {
+			actor.UserID = pc.UserID
+		}
+	}
+	return actor
+}
+
+// trashBatchError maps the one refusal of a whole batch call.
+func (d *adminMediaHandler) trashBatchError(ctx context.Context, span trace.Span, op string, err error) error {
+	span.RecordError(err)
+	span.SetStatus(otelcodes.Error, err.Error())
+	if errors.Is(err, applibrary.ErrTrashBatchSize) {
+		return status.Error(codes.InvalidArgument, applibrary.ErrTrashBatchSize.Error())
+	}
+	if errors.Is(err, applibrary.ErrTrashReason) {
+		return d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.media.trash_reason_invalid")
+	}
+	return internalError(ctx, op, err)
+}
+
+// PreviewTrashMedia describes the items of a bulk move before it is confirmed.
+func (d *adminMediaHandler) PreviewTrashMedia(ctx context.Context, req *eveyv1.PreviewTrashMediaRequest) (*eveyv1.PreviewTrashMediaResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.PreviewTrashMedia")
+	defer span.End()
+	if d.libCmd == nil {
+		span.SetStatus(otelcodes.Error, "service not configured")
+		return nil, d.translator.TranslatedError(ctx, codes.Unimplemented, "errors.admin.service_not_configured")
+	}
+	cands, err := d.libCmd.PreviewTrash(ctx, req.GetIds())
+	if err != nil {
+		return nil, d.trashBatchError(ctx, span, "preview trash media", err)
+	}
+	resp := &eveyv1.PreviewTrashMediaResponse{Items: make([]*eveyv1.TrashCandidate, 0, len(cands))}
+	for _, c := range cands {
+		resp.Items = append(resp.Items, &eveyv1.TrashCandidate{
+			Id: c.ID, State: string(c.State), Title: c.Title, Year: clampInt32(c.Year), FilePath: c.Path, FileSize: c.Size,
+			Height: clampInt32(c.Height), VideoCodec: c.VideoCodec, Hdr: c.HDR, Bitrate: c.Bitrate,
+			AudioCodec: c.AudioCodec, Channels: clampInt32(c.Channels),
+		})
+	}
+	return resp, nil
+}
+
+func clampInt32(n int) int32 {
+	return int32(max(math.MinInt32, min(n, math.MaxInt32))) //nolint:gosec // G115: bounded on the line
+}
+
+// TrashMediaItems moves a list of items to the trash. The refusals come back
+// per item in failed; the call itself fails only on a malformed list.
+func (d *adminMediaHandler) TrashMediaItems(ctx context.Context, req *eveyv1.TrashMediaItemsRequest) (*eveyv1.TrashMediaItemsResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.TrashMediaItems")
+	defer span.End()
+	if d.libCmd == nil {
+		span.SetStatus(otelcodes.Error, "service not configured")
+		return nil, d.translator.TranslatedError(ctx, codes.Unimplemented, "errors.admin.service_not_configured")
+	}
+	kept := make(map[string]string, len(req.GetKept()))
+	for _, k := range req.GetKept() {
+		if k.GetId() != "" && k.GetKeptId() != "" {
+			kept[k.GetId()] = k.GetKeptId()
+		}
+	}
+	outcomes, err := d.libCmd.TrashMediaItemsWith(ctx, req.GetIds(),
+		applibrary.TrashBatchContext{Reason: req.GetReason(), Kept: kept, Actor: trashActor(ctx)})
+	if err != nil {
+		return nil, d.trashBatchError(ctx, span, "trash media items", err)
+	}
+	resp := &eveyv1.TrashMediaItemsResponse{}
+	audited := make([]map[string]any, 0, maxAuditedTrashEntries)
+	pending := 0
+	for _, o := range outcomes {
+		if o.Err != nil {
+			resp.Failed = append(resp.Failed, &eveyv1.TrashMediaItemFailure{Id: o.ID, Message: trashFailureMessage(o.Result, o.Err)})
+			continue
+		}
+		if o.Result.Pending {
+			pending++
+		}
+		resp.Trashed = append(resp.Trashed, &eveyv1.TrashedMediaItem{Id: o.ID, TrashedPath: o.Result.TrashedPath, Pending: o.Result.Pending})
+		if len(audited) < maxAuditedTrashEntries {
+			audited = append(audited, map[string]any{"id": o.ID, "trashed_path": o.Result.TrashedPath})
+		}
+	}
+	// One row for the call, as a purge writes: the audit page reads "200
+	// files trashed" better than two hundred rows.
+	d.audit(context.WithoutCancel(ctx), "trash_media_items", "media", "", map[string]any{
+		"items": len(resp.Trashed), "pending": pending, "failed": len(resp.Failed), "trashed": audited,
+		"reason": req.GetReason(),
+	})
+	return resp, nil
+}
+
+// RestoreTrashedMediaBatch moves a list of trashed files back.
+func (d *adminMediaHandler) RestoreTrashedMediaBatch(ctx context.Context, req *eveyv1.RestoreTrashedMediaBatchRequest) (*eveyv1.RestoreTrashedMediaBatchResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.RestoreTrashedMediaBatch")
+	defer span.End()
+	if d.libCmd == nil {
+		span.SetStatus(otelcodes.Error, "service not configured")
+		return nil, d.translator.TranslatedError(ctx, codes.Unimplemented, "errors.admin.service_not_configured")
+	}
+	outcomes, err := d.libCmd.RestoreTrashedFiles(ctx, req.GetTrashedPaths())
+	if err != nil {
+		return nil, d.trashBatchError(ctx, span, "restore trashed media", err)
+	}
+	resp := &eveyv1.RestoreTrashedMediaBatchResponse{}
+	audited := make([]string, 0, maxAuditedTrashEntries)
+	for _, o := range outcomes {
+		if o.Err != nil {
+			resp.Failed = append(resp.Failed, &eveyv1.RestoreTrashedMediaFailure{TrashedPath: o.TrashedPath, Message: restoreFailureMessage(o.Err)})
+			continue
+		}
+		resp.Restored = append(resp.Restored, &eveyv1.RestoredMedia{TrashedPath: o.TrashedPath, RestoredPath: o.RestoredPath})
+		if len(audited) < maxAuditedTrashEntries {
+			audited = append(audited, o.RestoredPath)
+		}
+	}
+	d.audit(context.WithoutCancel(ctx), "restore_trashed_media_batch", "media", "", map[string]any{
+		"files": len(resp.Restored), "failed": len(resp.Failed), "paths": audited,
+	})
+	return resp, nil
+}
+
+// ListTrashedMedia reads every library's trash.
+func (d *adminMediaHandler) ListTrashedMedia(ctx context.Context, _ *eveyv1.ListTrashedMediaRequest) (*eveyv1.ListTrashedMediaResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.ListTrashedMedia")
+	defer span.End()
+	if d.libCmd == nil {
+		span.SetStatus(otelcodes.Error, "service not configured")
+		return nil, d.translator.TranslatedError(ctx, codes.Unimplemented, "errors.admin.service_not_configured")
+	}
+	files, err := d.libCmd.ListTrash(ctx)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return nil, internalError(ctx, "list trashed media", err)
+	}
+	resp := &eveyv1.ListTrashedMediaResponse{Items: make([]*eveyv1.TrashedMedia, 0, len(files))}
+	for _, f := range files {
+		resp.TotalSize += f.Size + f.CompanionSize
+		item := &eveyv1.TrashedMedia{
+			TrashedPath:    f.Path,
+			OriginalPath:   f.OriginalPath,
+			LibraryId:      f.LibraryID,
+			LibraryName:    f.LibraryName,
+			Size:           f.Size,
+			Companions:     int32(min(f.Companions, math.MaxInt32)), //nolint:gosec // G115: bounded on the line
+			CompanionsSize: f.CompanionSize,
+			TrashedAt:      f.TrashedAt.UTC().Format(time.RFC3339),
+		}
+		if rec := f.Record; rec != nil {
+			item.Title, item.Year, item.ItemType = rec.Title, clampInt32(rec.Year), rec.ItemType
+			item.SeriesTitle, item.Season, item.Episode = rec.SeriesTitle, clampInt32(rec.Season), clampInt32(rec.Episode)
+			item.Reason, item.KeptPath = rec.Reason, rec.KeptPath
+			item.TrashedBy, item.PluginId = rec.TrashedBy, rec.PluginID
+			item.HasPoster = rec.HasPoster()
+			item.TmdbId, item.ImdbId = clampInt32(rec.TmdbID), rec.ImdbID
+		}
+		resp.Items = append(resp.Items, item)
+	}
+	return resp, nil
+}
+
+// maxPurgePaths bounds one PurgeTrashedMedia call; all has no bound.
+const maxPurgePaths = 500
+
+// maxAuditedPurgePaths bounds the paths one audit row carries.
+const maxAuditedPurgePaths = 50
+
+// PurgeTrashedMedia deletes trashed files from disk. The refusals come back
+// per path in failed; the call itself fails only when it asks for nothing.
+func (d *adminMediaHandler) PurgeTrashedMedia(ctx context.Context, req *eveyv1.PurgeTrashedMediaRequest) (*eveyv1.PurgeTrashedMediaResponse, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.PurgeTrashedMedia")
+	defer span.End()
+	if d.libCmd == nil {
+		span.SetStatus(otelcodes.Error, "service not configured")
+		return nil, d.translator.TranslatedError(ctx, codes.Unimplemented, "errors.admin.service_not_configured")
+	}
+	if !req.All && (len(req.TrashedPaths) == 0 || len(req.TrashedPaths) > maxPurgePaths) {
+		return nil, status.Errorf(codes.InvalidArgument, "trashed_paths: 1 to %d paths, or all", maxPurgePaths)
+	}
+	res, err := d.libCmd.PurgeTrash(ctx, req.TrashedPaths, req.All)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return nil, internalError(ctx, "purge trashed media", err)
+	}
+	resp := &eveyv1.PurgeTrashedMediaResponse{PurgedPaths: res.Purged, FreedBytes: res.FreedBytes}
+	for _, f := range res.Failed {
+		msg := "could not be deleted"
+		switch {
+		case errors.Is(f.Err, applibrary.ErrPurgeNotInTrash):
+			msg = applibrary.ErrPurgeNotInTrash.Error()
+		case errors.Is(f.Err, os.ErrNotExist):
+			msg = "file no longer in the trash"
+		case errors.Is(f.Err, os.ErrPermission):
+			msg = "permission denied"
+		}
+		resp.Failed = append(resp.Failed, &eveyv1.PurgeTrashedMediaFailure{TrashedPath: f.Path, Message: msg})
+	}
+	// Said even when every path was refused: somebody asked for a deletion.
+	// The paths are in the server log, one line each; the row keeps the first.
+	d.audit(context.WithoutCancel(ctx), "purge_trashed_media", "media", "", map[string]any{
+		"files": len(res.Purged), "freed_bytes": res.FreedBytes, "all": req.All, "failed": len(res.Failed),
+		"paths": res.Purged[:min(len(res.Purged), maxAuditedPurgePaths)],
+	})
+	return resp, nil
 }
 
 func (d *adminMediaHandler) seekIndexConfigured(ctx context.Context, span trace.Span) error {

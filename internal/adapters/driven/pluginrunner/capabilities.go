@@ -6,6 +6,10 @@ var KnownCapabilities = map[string]bool{
 	"media.write":         true,
 	"webhook.receiver":    true,
 	"notification.sender": true,
+	// request.fulfiller: the plugin hands approved media requests to a tool
+	// ("request.fulfill") once the administrator designated it, and reports
+	// their progress (UpdateRequestStatus).
+	"request.fulfiller": true,
 }
 
 var KnownPermissions = map[string]bool{
@@ -52,4 +56,23 @@ var KnownPermissions = map[string]bool{
 	// confirmation and calls the admin endpoint on the administrator's own
 	// session; it is never a token scope (see plugin.HostPermissions).
 	"media.trash": true,
+	// media.request lets the interface of an admin.nav page ask the host to
+	// request films the libraries miss. Host-only like media.trash: the host
+	// shows the confirmation, from the server's own resolution of each film,
+	// and creates the approved requests on the administrator's own session.
+	"media.request": true,
+	// media.merge lets the interface of an admin.nav page ask the host to
+	// merge two entries of one series. Host-only like media.trash: the host
+	// shows the confirmation, from the server's own plan of the moves, and
+	// calls the admin endpoint on the administrator's own session.
+	"media.merge": true,
+	// network.lan: the plugin may reach ONE server of the administrator's own
+	// network, and only once the administrator has typed and confirmed it
+	// (FetchLan). The manifest names no host: the destination is the
+	// administrator's to choose.
+	"network.lan": true,
+	// history.import: the plugin may hand the host watch records read from
+	// another media server (ImportWatchHistory), written to the profiles the
+	// administrator mapped, during an import the administrator started.
+	"history.import": true,
 }

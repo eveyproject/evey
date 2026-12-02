@@ -1,34 +1,36 @@
 const { withAndroidManifest, withMainApplication } = require("expo/config-plugins");
 
-// Le Cast SDK reference MediaNotificationService (c'est lui qui porte la
-// notification media, donc le service de premier plan qui empeche Android de
-// geler le sender) mais ne le declare dans AUCUN de ses AAR : verifie sur
-// play-services-cast-framework 22.3.1, dont le manifeste ne contient que
-// MediaIntentReceiver et ReconnectionService. Sans declaration cote app, le
-// service ne peut pas demarrer, l'app est gelee des qu'elle passe en
-// arriere-plan, et le recepteur finit demonte par la box faute de sender.
-// Depuis targetSdk 34 le type mediaPlayback et sa permission sont exiges.
+// The Cast SDK references MediaNotificationService (it carries the media
+// notification, hence the foreground service that keeps Android from freezing
+// the sender) but declares it in NONE of its AARs: checked on
+// play-services-cast-framework 22.3.1, whose manifest only holds
+// MediaIntentReceiver and ReconnectionService. Without an app-side
+// declaration, the service cannot start, the app is frozen as soon as it goes
+// to the background, and the receiver ends up torn down by the box for lack
+// of a sender. Since targetSdk 34 the mediaPlayback type and its permission
+// are required.
 const SERVICE = "com.google.android.gms.cast.framework.media.MediaNotificationService";
 const PERMISSION = "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK";
-// Verrous tenus par cast/CastKeepAlive.kt pendant une session Cast : le
-// service de premier plan empeche le gel du processus, pas la suspension du
-// CPU ecran eteint - sans wakelock les PONG du heartbeat CASTV2 cessent et la
-// box demonte le recepteur.
+// Locks held by cast/CastKeepAlive.kt during a Cast session: the foreground
+// service stops the process from being frozen, not the CPU from suspending
+// with the screen off - without a wakelock the CASTV2 heartbeat PONGs stop and
+// the box tears down the receiver.
 const KEEPALIVE_PERMISSIONS = [
   "android.permission.WAKE_LOCK",
   "android.permission.ACCESS_WIFI_STATE",
 ];
 
-// L'activite du controleur etendu : GoogleCastOptionsProvider appelle
-// setExpandedControllerActivityClassName() sans condition, alors que le plugin
-// du paquet ne la declare que si on lui passe expandedController: true. La
-// notification media du SDK visait donc un composant absent du manifeste.
+// The expanded controller activity: GoogleCastOptionsProvider calls
+// setExpandedControllerActivityClassName() unconditionally, while the
+// package's plugin only declares it if passed expandedController: true. The
+// SDK's media notification therefore targeted a component missing from the
+// manifest.
 const EXPANDED_CONTROLLER = "com.reactnative.googlecast.RNGCExpandedControllerActivity";
 
-// Le verrou CPU/Wi-Fi de la session Cast vit en natif (cast/CastKeepAlive.kt)
-// et doit etre branche au demarrage de l'application. Un prebuild --clean
-// regenererait MainApplication.kt sans cette ligne, et la panne reviendrait en
-// silence : ce plugin la reinjecte.
+// The Cast session CPU/Wi-Fi lock lives natively (cast/CastKeepAlive.kt) and
+// must be hooked in at application startup. A prebuild --clean would
+// regenerate MainApplication.kt without this line, and the failure would come
+// back silently: this plugin re-injects it.
 const INSTALL_LINE = "CastKeepAlive.install(this)";
 const INSTALL_IMPORT = "import com.evey.app.cast.CastKeepAlive";
 

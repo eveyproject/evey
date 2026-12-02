@@ -3,23 +3,14 @@ import { Text, Pressable, StyleSheet, Linking } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import type { V1Trailer } from "@evey/api";
+import { trailerUrl } from "@evey/client";
 import { useTheme } from "../../providers/ThemeProvider";
 
 export const TrailerButton = memo(function TrailerButton({ trailer }: { trailer: V1Trailer }) {
   const { t } = useTranslation();
   const theme = useTheme();
 
-  const url = (() => {
-    if (!trailer.key || !trailer.site) return null;
-    switch (trailer.site.toLowerCase()) {
-      case "youtube":
-        return `https://www.youtube.com/watch?v=${trailer.key}`;
-      case "vimeo":
-        return `https://vimeo.com/${trailer.key}`;
-      default:
-        return null;
-    }
-  })();
+  const url = trailerUrl(trailer);
 
   if (!url) return null;
 

@@ -52,12 +52,14 @@ type ProfilePrefsAdapter struct {
 	}
 }
 
+// GetProfilePreferences is the preference map as the API shows it, the
+// language columns under their keys (Profile.PreferenceView).
 func (a *ProfilePrefsAdapter) GetProfilePreferences(ctx context.Context, profileID string) (map[string]string, error) {
 	p, err := a.svc.GetProfileByID(ctx, profileID)
 	if err != nil {
 		return nil, err
 	}
-	return p.Preferences, nil
+	return p.PreferenceView(), nil
 }
 
 // GetProfileAudioPrefs returns the profile-level audio language fields that

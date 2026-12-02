@@ -40,6 +40,12 @@ type fakeOnDemandPlan struct {
 	// refuse makes every Resource fail with ErrSourceChanged, as a plan whose
 	// file was replaced under it.
 	refuse bool
+	// videoCodec is the RFC 6381 string the plan read in its video sample
+	// entry ("" = it names none).
+	videoCodec string
+	// audioCodecs is the RFC 6381 string of each audio track the plan
+	// packages, by the file's track number.
+	audioCodecs map[int]string
 }
 
 func (p *fakeOnDemandPlan) Resource(_ context.Context, name string) ([]byte, string, error) {
@@ -55,6 +61,10 @@ func (p *fakeOnDemandPlan) Resources() []string { return []string{"master.m3u8"}
 func (p *fakeOnDemandPlan) NumSegments() int    { return 1 }
 func (p *fakeOnDemandPlan) HasDASH() bool       { return p.dash }
 func (p *fakeOnDemandPlan) SourceID() string    { return p.sourceID }
+func (p *fakeOnDemandPlan) VideoCodec() string  { return p.videoCodec }
+func (p *fakeOnDemandPlan) AudioCodec(fileTrackID int) string {
+	return p.audioCodecs[fileTrackID]
+}
 
 type fakeOnDemandPackager struct {
 	plan     *fakeOnDemandPlan
@@ -141,7 +151,7 @@ func TestHandlerPlan_DeliveryStrategy(t *testing.T) {
 	dts := copyEligibleAV()
 	dts[1].Codec = "dts"
 	d = planFor(t, h, onDemandReq(), onDemandItem(), dts).Plan.Delivery
-	assert.Equal(t, apptranscoding.DeliveryStrategy{Video: apptranscoding.EngineMkvgo, Audio: apptranscoding.EngineFFmpeg}, d, "a non-carriable track (dts): the hybrid master")
+	assert.Equal(t, apptranscoding.DeliveryStrategy{Video: apptranscoding.EngineMkvgo, Audio: apptranscoding.EngineFFmpeg, AudioPerTrack: true}, d, "a non-carriable track (dts): the hybrid master")
 
 	noKF := copyEligibleAV()
 	noKF[0].Keyframes = nil
@@ -229,7 +239,7 @@ func TestBuildHybridMaster(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts" // audio must be re-encoded → hybrid master
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8", "video variant points at the packager")
 	assert.Contains(t, master, "#EXT-X-MEDIA:TYPE=AUDIO", "Evey audio rendition group present")
@@ -617,7 +627,7 @@ func TestBuildHybridMaster_FallbackRung(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts" // audio must be re-encoded → hybrid master
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 
 	assert.Contains(t, master, "od_playlist.m3u8", "the copy variant is still served by the packager")
@@ -667,7 +677,7 @@ func TestBuildHybridMaster_FallbackRung_VideoOnlyPlaysTheAudioGroup(t *testing.T
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	inf := fallbackInf(master)
 	require.NotEmpty(t, inf, "premise: the fallback rung is advertised")
@@ -693,7 +703,7 @@ func TestBuildHybridMaster_FallbackRung_SkippedOnLeanSource(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8")
 	assert.NotContains(t, master, "stream_0.m3u8",
@@ -716,7 +726,7 @@ func TestBuildHybridMaster_FallbackRung_FlagOff(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	assert.NotContains(t, master, "stream_0.m3u8")
 }
@@ -746,7 +756,7 @@ func TestBuildHybridMaster_FallbackRung_SkippedForCast(t *testing.T) {
 	req = req.WithContext(context.WithValue(req.Context(), streamTokenCtxKey,
 		&shared.StreamToken{UserID: "u1", ProfileID: "p1", MediaItemID: "m1", Scope: shared.ScopeStream, Cast: true}))
 
-	master, err := h.buildHybridMaster(req, "m1", item, streams, planFor(t, h, req, item, streams))
+	master, _, err := h.buildHybridMaster(req, "m1", item, streams, planFor(t, h, req, item, streams), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8", "the copy variant still serves")
 	assert.NotContains(t, master, "stream_0.m3u8",
@@ -907,12 +917,12 @@ func TestLineFit_LineNarrowsATranscodedPlanToTheRungItCarries(t *testing.T) {
 	assert.NotContains(t, master, fmt.Sprintf("stream_%d.m3u8", len(natural.Profiles)-1), "the rung the line cannot feed is not offered")
 }
 
-// Incident cast du 2026-08-23 : le cast a gele a tampon PLEIN sur un flux
-// copie de 6,87 Mbps, et l'analyse a conclu que "la box n'a nulle part ou
-// retomber". C'est vrai du MASTER (copyFallbackVariant renvoie nil pour tout
-// recepteur cast, cf. TestBuildHybridMaster_FallbackRung_SkippedForCast) mais
-// FAUX du serveur : la sortie de secours ?abr=floor existe et repond a un
-// jeton cast comme a n'importe quel autre.
+// Cast incident: the cast froze with a FULL buffer on a 6.87 Mbps copy
+// stream, and the analysis concluded that "the box has nowhere to fall back
+// to". True of the MASTER (copyFallbackVariant returns nil for any cast
+// receiver, see TestBuildHybridMaster_FallbackRung_SkippedForCast) but FALSE
+// of the server: the ?abr=floor escape hatch exists and answers a cast token
+// like any other.
 func TestLineFit_FloorStaysAvailableToACastReceiver(t *testing.T) {
 	h := lineHandler(t)
 	item := lineItem(t, 6_870_000)
@@ -923,10 +933,10 @@ func TestLineFit_FloorStaysAvailableToACastReceiver(t *testing.T) {
 		&shared.StreamToken{UserID: "u1", ProfileID: "p1", MediaItemID: "m1", Scope: shared.ScopeStream, Cast: true}))
 
 	rp := planFor(t, h, req, item, streams)
-	require.True(t, rp.Plan.Fit.Single, "un recepteur cast doit obtenir le barreau de survie quand il le demande")
+	require.True(t, rp.Plan.Fit.Single, "a cast receiver must get the survival rung when it asks for it")
 	master := masterOf(t, h, req, item, streams, rp)
 	assert.Equal(t, 1, strings.Count(master, "#EXT-X-STREAM-INF"))
-	assert.NotContains(t, master, "od_playlist.m3u8", "le barreau copie ne doit pas etre offert en mode survie")
+	assert.NotContains(t, master, "od_playlist.m3u8", "the copy rung must not be offered in survival mode")
 	assert.Contains(t, master, "vd=transcode")
 }
 
@@ -1073,7 +1083,7 @@ func TestBuildHybridMaster_FallbackRung_URIResolvesCoherently(t *testing.T) {
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	var fbURI string
 	for line := range strings.SplitSeq(master, "\n") {
@@ -1130,9 +1140,10 @@ func ac3ReceiverReq() *http.Request {
 		&domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
 }
 
-// One uncarriable track (TrueHD) no longer poisons the rest: the plan trims
-// the presentation to the selected AC-3 track and keeps it on the packager.
-func TestHandlerPlan_TrimUnlocksThePackagerAudio(t *testing.T) {
+// One uncarriable track (TrueHD) no longer poisons the rest, nor is it
+// dropped from the master: the selected AC-3 track rides the packager, the
+// TrueHD stays listed beside it on ffmpeg's rendition.
+func TestHandlerPlan_SelectedCarriableTrackRidesThePackagerBesideTheOthers(t *testing.T) {
 	h := newCopyTestHandler(t)
 	h.onDemand = &fakeOnDemandPackager{plan: &fakeOnDemandPlan{}}
 	h.audioRenditionEnabled = true
@@ -1140,8 +1151,15 @@ func TestHandlerPlan_TrimUnlocksThePackagerAudio(t *testing.T) {
 
 	rp := planFor(t, h, ac3ReceiverReq(), onDemandItem(), multiTrackTrueHDPlusAC3())
 	require.Equal(t, "copy", rp.Decision.AudioDecision, "an AC-3 5.1 track on an AC-3/6-channel receiver is a copy")
+	assert.Equal(t, apptranscoding.DeliveryStrategy{Video: apptranscoding.EngineMkvgo, Audio: apptranscoding.EngineMkvgo, AudioPerTrack: true}, rp.Plan.Delivery,
+		"the selected AC-3 track is the packager's, every track keeps its rendition")
+
+	// Without the rendition pipeline nothing can serve the TrueHD: the
+	// presentation is trimmed to the selected track, as before.
+	h.audioRenditionEnabled, h.audio = false, nil
+	rp = planFor(t, h, ac3ReceiverReq(), onDemandItem(), multiTrackTrueHDPlusAC3())
 	assert.Equal(t, apptranscoding.DeliveryStrategy{Video: apptranscoding.EngineMkvgo, Audio: apptranscoding.EngineMkvgo, AudioTrimmed: true}, rp.Plan.Delivery,
-		"trimming to the selected AC-3 track makes the presentation carriable verbatim")
+		"no pipeline for the other tracks: trimmed to the selected AC-3")
 }
 
 func TestHandlerPlan_SelectedTrackItselfUncarriableIsHybrid(t *testing.T) {
@@ -1156,8 +1174,8 @@ func TestHandlerPlan_SelectedTrackItselfUncarriableIsHybrid(t *testing.T) {
 		&domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
 
 	d := planFor(t, h, req, onDemandItem(), multiTrackTrueHDPlusAC3()).Plan.Delivery
-	assert.Equal(t, apptranscoding.DeliveryStrategy{Video: apptranscoding.EngineMkvgo, Audio: apptranscoding.EngineFFmpeg}, d,
-		"TrueHD is the selected track and CMAF cannot carry it - no trim rescues that: the hybrid master")
+	assert.Equal(t, apptranscoding.DeliveryStrategy{Video: apptranscoding.EngineMkvgo, Audio: apptranscoding.EngineFFmpeg, AudioPerTrack: true}, d,
+		"TrueHD is the selected track and CMAF cannot carry it: its rendition is ffmpeg's in the hybrid master")
 }
 
 func TestHandlerPlan_StereoOnlyClientStillFolds(t *testing.T) {
@@ -1232,7 +1250,7 @@ func TestBuildHybridMaster_FallbackRung_KeepsCopyCodec_OnHEVCCapableGPUAndClient
 	streams := copyEligibleAV()
 	streams[1].Codec = "dts"
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, streams, planFor(t, h, onDemandReq(), item, streams), nil)
 	require.NoError(t, err)
 	var fbInf, fbURI string
 	lines := strings.Split(master, "\n")
@@ -1303,7 +1321,7 @@ func TestBuildHybridMaster_FallbackRung_HEVCSource_SameGroupAdvertised(t *testin
 	require.NoError(t, err)
 	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 12_000_000}}
 
-	master, err := h.buildHybridMaster(onDemandReq(), "m1", item, hevcSDRAV(), planFor(t, h, onDemandReq(), item, hevcSDRAV()))
+	master, _, err := h.buildHybridMaster(onDemandReq(), "m1", item, hevcSDRAV(), planFor(t, h, onDemandReq(), item, hevcSDRAV()), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8")
 	assert.Contains(t, master, "stream_0.m3u8",
@@ -1332,7 +1350,7 @@ func TestBuildHybridMaster_FallbackRung_SkippedOnIncompatibleGroup(t *testing.T)
 		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1", nil)
 	req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
 
-	master, err := h.buildHybridMaster(req, "m1", item, hevcHDRAV(), planFor(t, h, req, item, hevcHDRAV()))
+	master, _, err := h.buildHybridMaster(req, "m1", item, hevcHDRAV(), planFor(t, h, req, item, hevcHDRAV()), nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, "od_playlist.m3u8", "the HDR copy variant is still served")
 	assert.NotContains(t, master, "stream_0.m3u8",
@@ -1597,4 +1615,215 @@ func TestAudioRendition_HonoursProfileChannelCap(t *testing.T) {
 	for _, ar := range in.AudioRenditions {
 		assert.LessOrEqual(t, ar.Channels, 2, "rendition %d advertises the folded layout", ar.SourceTrackIdx)
 	}
+}
+
+// The stored level (153) says nothing of the tier: a High tier stream was
+// announced "L153". The hybrid master takes the string the packager read in
+// the sample entry it serves.
+func TestBuildHybridMaster_HEVCCopyAnnouncesThePlansHighTier(t *testing.T) {
+	h := newCopyTestHandler(t)
+	h.manifestGen = apptranscoding.NewManifestGenerator()
+	h.audioRenditionEnabled = true
+
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 60_000_000}}
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1", nil)
+	req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
+	rp := planFor(t, h, req, item, hevcHDRAV())
+
+	master, _, err := h.buildHybridMaster(req, "m1", item, hevcHDRAV(), rp, &fakeOnDemandPlan{videoCodec: "hvc1.2.4.H153.B0"})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.H153.B0,`, "the tier is the stream's, as the plan read it")
+	assert.NotContains(t, master, "L153")
+
+	// A plan that names no string leaves the one derived from the stored
+	// profile and level.
+	master, _, err = h.buildHybridMaster(req, "m1", item, hevcHDRAV(), rp, &fakeOnDemandPlan{})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.L153.B0,`)
+
+	// The plan's string is taken for an HEVC copy only: a plan naming another
+	// family does not rewrite the variant.
+	master, _, err = h.buildHybridMaster(req, "m1", item, hevcHDRAV(), rp, &fakeOnDemandPlan{videoCodec: "avc1.640028"})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.L153.B0,`)
+}
+
+// --- the hybrid master, each audio track on its own engine ---
+
+// vfAACBesideVOTrueHD is a copyable H.264 film with a French AAC track (file
+// track 2, the default) and an English TrueHD one (file track 3).
+func vfAACBesideVOTrueHD() []*domainlibrary.MediaStream {
+	streams := copyEligibleAV()
+	two, eight := 2, 8
+	t2, t3 := 2, 3
+	streams[1] = &domainlibrary.MediaStream{StreamType: domainlibrary.StreamTypeAudio, Codec: "aac", Profile: "LC", Channels: &two, Language: "fre", Title: "VF", IsDefault: true, SourceTrackID: &t2}
+	return append(streams, &domainlibrary.MediaStream{StreamType: domainlibrary.StreamTypeAudio, Codec: "truehd", Channels: &eight, Language: "eng", Title: "VO", SourceTrackID: &t3})
+}
+
+// perTrackHybridHandler is a handler whose packager publishes the given
+// audio renditions (file track number -> codec string) in its plan.
+func perTrackHybridHandler(t *testing.T, published map[int]string) (*hlsVODServe, *fakeOnDemandPlan, *domainlibrary.MediaItem) {
+	t.Helper()
+	h := newCopyTestHandler(t)
+	h.manifestGen = apptranscoding.NewManifestGenerator()
+	h.audioRenditionEnabled = true
+	h.audio = &audioServe{}
+	master := "#EXTM3U\n"
+	n := 0
+	for _, track := range []int{2, 3, 4} {
+		if _, ok := published[track]; !ok {
+			continue
+		}
+		n++
+		master += fmt.Sprintf("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",NAME=\"t%d\",X-MKVGO-TRACK=\"%d\",URI=\"od_audio%d.m3u8\"\n", track, track, n)
+	}
+	master += "#EXT-X-STREAM-INF:BANDWIDTH=1\nod_playlist.m3u8\n"
+	plan := &fakeOnDemandPlan{resources: map[string][]byte{"master.m3u8": []byte(master)}, audioCodecs: published}
+	h.onDemand = &fakeOnDemandPackager{plan: plan}
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 4_000_000}}
+	return h, plan, item
+}
+
+func hybridReq(query string) *http.Request {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264&containers=mp4&"+query, nil)
+	return req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{},
+		&domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
+}
+
+func mediaLine(t *testing.T, master, name string) string {
+	t.Helper()
+	for ln := range strings.SplitSeq(master, "\n") {
+		if strings.HasPrefix(ln, "#EXT-X-MEDIA:TYPE=AUDIO") && strings.Contains(ln, `NAME="`+name+`"`) {
+			return ln
+		}
+	}
+	t.Fatalf("no audio rendition named %q in:\n%s", name, master)
+	return ""
+}
+
+// A French AAC beside an English TrueHD: one master lists both languages, the
+// AAC on the packager's own playlist (nothing spawned for it), the TrueHD on
+// ffmpeg's rendition, converted when a player asks for it. Selecting either
+// keeps the same two renditions, so a language switch never needs another
+// master.
+func TestBuildHybridMaster_AACOnThePackagerBesideTrueHDOnFFmpeg(t *testing.T) {
+	h, plan, item := perTrackHybridHandler(t, map[int]string{2: "mp4a.40.2"})
+	streams := vfAACBesideVOTrueHD()
+
+	for _, tc := range []struct {
+		name     string
+		query    string
+		selected apptranscoding.Engine
+		vfDef    string
+		voDef    string
+	}{
+		{"the AAC selected", "audioCodecs=aac&audioTrack=0", apptranscoding.EngineMkvgo, "DEFAULT=YES", "DEFAULT=NO"},
+		{"the TrueHD selected", "audioCodecs=aac&audioTrack=1", apptranscoding.EngineFFmpeg, "DEFAULT=NO", "DEFAULT=YES"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := hybridReq(tc.query)
+			rp := planFor(t, h, r, item, streams)
+			require.True(t, rp.Plan.Delivery.AudioPerTrack, "premise: the plan is the per-track hybrid")
+			require.Equal(t, tc.selected, rp.Plan.Delivery.Audio, "premise: the plan names the selected track's engine")
+
+			master, selected, err := h.buildHybridMaster(r, "m1", item, streams, rp, plan)
+			require.NoError(t, err)
+			assert.Equal(t, tc.selected, selected, "the selected track is listed on the engine the plan named")
+
+			vf, vo := mediaLine(t, master, "VF"), mediaLine(t, master, "VO")
+			assert.Contains(t, vf, `URI="od_audio1.m3u8?`, "the AAC is the packager's own playlist")
+			assert.Contains(t, vf, `X-MKVGO-TRACK="2"`, "and says which track of the file it is")
+			assert.Contains(t, vf, tc.vfDef)
+			assert.Contains(t, vo, `URI="audio_1.m3u8?`, "the TrueHD is ffmpeg's rendition")
+			assert.NotContains(t, vo, "X-MKVGO-TRACK")
+			assert.Contains(t, vo, tc.voDef)
+			assert.Contains(t, master, `,mp4a.40.2"`, "both renditions are AAC-LC: one string")
+			assert.Contains(t, master, "od_playlist.m3u8", "the video stays the packager's")
+		})
+	}
+}
+
+// What re-encodes or filters the samples takes the track off the packager:
+// loudnorm, a resync offset. Its rendition is then ffmpeg's, as before.
+func TestBuildHybridMaster_AFilteredTrackStaysOnFFmpeg(t *testing.T) {
+	streams := vfAACBesideVOTrueHD()
+
+	t.Run("loudnorm", func(t *testing.T) {
+		h, plan, item := perTrackHybridHandler(t, map[int]string{2: "mp4a.40.2"})
+		h.audioNormalizeGetter = func(context.Context) bool { return true }
+		r := hybridReq("audioCodecs=aac&audioTrack=0")
+		rp := planFor(t, h, r, item, streams)
+		master, selected, err := h.buildHybridMaster(r, "m1", item, streams, rp, plan)
+		require.NoError(t, err)
+		assert.Equal(t, apptranscoding.EngineFFmpeg, selected)
+		assert.Equal(t, rp.Plan.Delivery.Audio, selected, "the plan knew: no fallback to declare")
+		assert.Contains(t, mediaLine(t, master, "VF"), `URI="audio_0.m3u8?`)
+	})
+	t.Run("resync offset", func(t *testing.T) {
+		h, plan, item := perTrackHybridHandler(t, map[int]string{2: "mp4a.40.2"})
+		r := hybridReq("audioCodecs=aac&audioTrack=0&audioOffsetMs=200")
+		rp := planFor(t, h, r, item, streams)
+		master, selected, err := h.buildHybridMaster(r, "m1", item, streams, rp, plan)
+		require.NoError(t, err)
+		assert.Equal(t, apptranscoding.EngineFFmpeg, selected)
+		assert.Equal(t, rp.Plan.Delivery.Audio, selected, "the plan knew: no fallback to declare")
+		assert.Contains(t, mediaLine(t, master, "VF"), `URI="audio_0.m3u8?`)
+	})
+}
+
+// A track the packager's plan does not publish (dropped at build) keeps
+// ffmpeg's rendition: the master never names a playlist the plan lacks.
+func TestBuildHybridMaster_ATrackThePlanDoesNotPublishStaysOnFFmpeg(t *testing.T) {
+	h, plan, item := perTrackHybridHandler(t, map[int]string{})
+	streams := vfAACBesideVOTrueHD()
+	r := hybridReq("audioCodecs=aac&audioTrack=0")
+	rp := planFor(t, h, r, item, streams)
+	require.Equal(t, apptranscoding.EngineMkvgo, rp.Plan.Delivery.Audio, "premise: the plan expected the packager")
+
+	master, selected, err := h.buildHybridMaster(r, "m1", item, streams, rp, plan)
+	require.NoError(t, err)
+	assert.Equal(t, apptranscoding.EngineFFmpeg, selected, "served by ffmpeg: the caller declares the fallback")
+	assert.Contains(t, mediaLine(t, master, "VF"), `URI="audio_0.m3u8?`)
+	assert.NotContains(t, master, "od_audio")
+}
+
+// Opus rides the packager only for a client that declared it takes Opus in
+// fMP4; the master then announces the string the plan read in the init.
+func TestBuildHybridMaster_OpusOnThePackagerForAClientThatDeclaredIt(t *testing.T) {
+	streams := vfAACBesideVOTrueHD()
+	streams[1].Codec, streams[1].Profile = "opus", ""
+
+	h, plan, item := perTrackHybridHandler(t, map[int]string{2: "opus"})
+	r := hybridReq("audioCodecs=aac,opus&audioTrack=0&fmp4AudioPassthrough=opus")
+	master, selected, err := h.buildHybridMaster(r, "m1", item, streams, planFor(t, h, r, item, streams), plan)
+	require.NoError(t, err)
+	assert.Equal(t, apptranscoding.EngineMkvgo, selected)
+	assert.Contains(t, mediaLine(t, master, "VF"), `URI="od_audio1.m3u8?`)
+	assert.Contains(t, master, `,opus,mp4a.40.2"`, "Opus from the packager, AAC from the TrueHD's re-encode")
+
+	r = hybridReq("audioCodecs=aac,opus&audioTrack=0")
+	master, selected, err = h.buildHybridMaster(r, "m1", item, streams, planFor(t, h, r, item, streams), plan)
+	require.NoError(t, err)
+	assert.Equal(t, apptranscoding.EngineFFmpeg, selected, "not declared in fMP4: re-encoded by ffmpeg")
+	assert.Contains(t, mediaLine(t, master, "VF"), `URI="audio_0.m3u8?`)
+	assert.Contains(t, master, `CODECS="avc1.640028,mp4a.40.2"`, "nothing in the group is Opus")
+}
+
+// MP3 is not handed to the packager, whatever the client declared: its
+// rendition stays ffmpeg's copy, announced as ffmpeg's init carries it.
+func TestBuildHybridMaster_MP3StaysOnFFmpeg(t *testing.T) {
+	streams := vfAACBesideVOTrueHD()
+	streams[1].Codec, streams[1].Profile = "mp3", ""
+	h, plan, item := perTrackHybridHandler(t, map[int]string{2: "mp4a.40.34"})
+	r := hybridReq("audioCodecs=aac,mp3&audioTrack=0&fmp4AudioPassthrough=mp3")
+	master, selected, err := h.buildHybridMaster(r, "m1", item, streams, planFor(t, h, r, item, streams), plan)
+	require.NoError(t, err)
+	assert.Equal(t, apptranscoding.EngineFFmpeg, selected)
+	assert.Contains(t, mediaLine(t, master, "VF"), `URI="audio_0.m3u8?`)
+	assert.Contains(t, master, "mp4a.6B")
 }

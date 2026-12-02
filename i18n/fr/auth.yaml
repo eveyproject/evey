@@ -319,6 +319,8 @@ apiKeys:
     "users:write": "Modification utilisateurs"
     "playback:read": "Lecture état et historique"
     "playback:write": "Contrôle lecture et progression"
+    "qoe:read": Lire la qualité de lecture par session
+  qoeReadWarning: "Cette clé donne l'historique de visionnage nominatif : qui a regardé quoi, quand et sur quel appareil, pendant toute la durée de conservation des sessions de lecture. Ne la confiez qu'à un outil de confiance."
   lastUsed: "Dernière utilisation"
   created: "Créée"
   keyCreatedTitle: "Clé API créée"

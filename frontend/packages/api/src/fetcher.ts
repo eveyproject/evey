@@ -196,6 +196,11 @@ export interface RawFetcherRequest {
   // (plugin bundles) where an old cache entry may predate the server's
   // no-cache+ETag policy and would otherwise be served stale without a request.
   cache?: RequestCache;
+  // credentials: overrides the global credentials mode for this request. A
+  // Bearer request that may be redirected to another origin (an artwork whose
+  // local copy is missing goes to the provider's CDN) must not carry cookies:
+  // a CDN answering "Access-Control-Allow-Origin: *" is refused otherwise.
+  credentials?: RequestCredentials;
 }
 
 async function fetchWithRefresh(
@@ -328,7 +333,7 @@ export async function eveyFetchRaw(request: RawFetcherRequest): Promise<Response
     }
     return fetch(resolveURL(request.url), {
       method: request.method,
-      credentials: credentialsMode,
+      credentials: request.credentials ?? credentialsMode,
       headers: h,
       body: request.body,
       signal: request.signal,
@@ -350,7 +355,7 @@ export async function eveyFetchRaw(request: RawFetcherRequest): Promise<Response
   const doFetch = (authToken: string | undefined) =>
     fetch(fullURL, {
       method: request.method,
-      credentials: credentialsMode,
+      credentials: request.credentials ?? credentialsMode,
       headers: authToken ? { ...headers, Authorization: `Bearer ${authToken}` } : headers,
       body: request.body,
       signal: request.signal,

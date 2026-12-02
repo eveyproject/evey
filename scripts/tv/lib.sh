@@ -83,8 +83,8 @@ tv_connect() {
     device_ready && return 0
     "$ADB" connect "$TV_SERIAL" >/dev/null 2>&1 || true
     if [[ "$("$ADB" devices | grep -c unauthorized || true)" != "0" ]]; then
-      die "l'émulateur refuse adb (unauthorized)" \
-          "accepte la popup « Autoriser le débogage » sur l'écran de l'émulateur, puis relance."
+      die "the emulator refuses adb (unauthorized)" \
+          "accept the \"Allow debugging\" popup on the emulator screen, then retry."
     fi
     sleep 1
   done

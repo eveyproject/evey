@@ -24,7 +24,7 @@ export interface PluginInfo {
   webRoot?: string;
   external_fetch?: string[];
   externalFetch?: string[];
-  /** Granted permissions the host enforces itself (media.trash). */
+  /** Granted permissions the host enforces itself (media.trash, media.request, media.merge). */
   hostPermissions?: string[];
 }
 
@@ -39,7 +39,7 @@ export interface SlotEntry {
   /** Asset path relative to the plugin's web_root, ready for the host's src. */
   entryPath: string;
   externalFetch: string[];
-  /** Granted permissions the host enforces itself: media.trash offers evey.media.trash. */
+  /** Granted permissions the host enforces itself: media.trash offers evey.media.trash, media.request offers evey.media.request, media.merge offers evey.media.mergeSeries. */
   hostPermissions: string[];
 }
 
@@ -106,6 +106,9 @@ export function useViewerListFollowsPluginStates(plugins: ReadonlyArray<PluginSt
   }, [signature, queryClient]);
 }
 
+/** How long a failed plugin list waits before it asks the server again. */
+export const PLUGIN_LIST_ERROR_RETRY_MS = 30_000;
+
 export function usePluginList() {
   const isAuthenticated = useAuthStore((s) => !!s.accessToken);
   return useQuery<ListPluginsResponse>({
@@ -113,7 +116,20 @@ export function usePluginList() {
     queryFn: () => eveyFetch<ListPluginsResponse>({ url: "/api/v1/plugins", method: "GET" }),
     staleTime: 60_000,
     enabled: isAuthenticated,
+    // A list that failed once (a phone out of coverage when the screen
+    // opened) is asked for again until it answers. Nothing else refetches it
+    // on a screen that stays open, such as the player.
+    refetchInterval: (query) => (query.state.status === "error" ? PLUGIN_LIST_ERROR_RETRY_MS : false),
   });
+}
+
+// Slots drawn over a playing video. A failure there, of the list or of a
+// module, is never written on the picture: the viewer cannot act on it.
+const SLOTS_OVER_PLAYBACK = new Set(["player.overlay"]);
+
+/** Whether a plugin failure in `slot` stays off the screen. */
+export function slotHidesErrors(slot: string): boolean {
+  return SLOTS_OVER_PLAYBACK.has(slot);
 }
 
 /**

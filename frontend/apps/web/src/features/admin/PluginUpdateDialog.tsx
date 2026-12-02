@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { type PluginSignature, shortFingerprint, signatureKind } from "./pluginSignature";
+import { PermissionExplanations } from "./pluginPermissionInfo";
 
 // SecurityFinding mirrors the proto message SecurityFinding
 interface SecurityFinding {
@@ -27,6 +28,8 @@ interface PreviewResponse {
   slotsRemoved?: string[];
   externalFetchAdded?: string[];
   externalFetchRemoved?: string[];
+  lanRoutesAdded?: string[];
+  lanRoutesRemoved?: string[];
   newFindings?: SecurityFinding[];
   signatureStatus?: string;
   signature?: PluginSignature;
@@ -219,7 +222,7 @@ export function PluginUpdateDialog({ pluginId, pluginName, source, onClose, onAp
   // The continuity block is the publisher-changed / signature-lost verdict, separate from the permission ack.
   const publisherBlock =
     preview?.signatureStatus === "publisher-changed" || preview?.signatureStatus === "signature-lost";
-  const widens = [preview?.permissionsAdded, preview?.capabilitiesAdded, preview?.slotsAdded, preview?.externalFetchAdded]
+  const widens = [preview?.permissionsAdded, preview?.capabilitiesAdded, preview?.slotsAdded, preview?.externalFetchAdded, preview?.lanRoutesAdded]
     .some((l) => (l?.length ?? 0) > 0) || (preview?.newFindings?.length ?? 0) > 0 ||
     !!preview?.kindChange || !!preview?.languageChange;
   const needsPermAck = !!preview?.requiresAck && (!publisherBlock || widens);
@@ -327,6 +330,9 @@ export function PluginUpdateDialog({ pluginId, pluginName, source, onClose, onAp
                 emptyLabel={t("admin.plugin.updateDialog.emptyPermissions")}
               />
             )}
+            {activeTab === "permissions" && (
+              <PermissionExplanations permissions={preview.permissionsAdded} className="mt-2" />
+            )}
             {activeTab === "slots" && (
               <DiffList
                 added={preview.slotsAdded}
@@ -335,11 +341,21 @@ export function PluginUpdateDialog({ pluginId, pluginName, source, onClose, onAp
               />
             )}
             {activeTab === "externalFetch" && (
-              <DiffList
-                added={preview.externalFetchAdded}
-                removed={preview.externalFetchRemoved}
-                emptyLabel={t("admin.plugin.updateDialog.emptyExternalFetch")}
-              />
+              <>
+                <DiffList
+                  added={preview.externalFetchAdded}
+                  removed={preview.externalFetchRemoved}
+                  emptyLabel={t("admin.plugin.updateDialog.emptyExternalFetch")}
+                />
+                {/* Calls on the server of the administrator's network: each
+                    one is a new use of the key the server adds. */}
+                {((preview.lanRoutesAdded?.length ?? 0) > 0 || (preview.lanRoutesRemoved?.length ?? 0) > 0) && (
+                  <div className="mt-3" data-testid="update-lan-routes">
+                    <p className="text-xs font-medium text-[var(--text)]">{t("admin.plugin.updateDialog.lanRoutes")}</p>
+                    <DiffList added={preview.lanRoutesAdded} removed={preview.lanRoutesRemoved} emptyLabel="" />
+                  </div>
+                )}
+              </>
             )}
             {activeTab === "findings" && (
               <>

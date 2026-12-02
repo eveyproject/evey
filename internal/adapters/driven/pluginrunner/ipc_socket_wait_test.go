@@ -11,22 +11,22 @@ import (
 	"time"
 )
 
-// Régression prod 2026-07-22 (weather-v2 en ERROR pendant 3 jours) : le plugin
-// node avait été spawné pendant le scan de boot + le backfill keyframe
-// (ffprobe en boucle) et avec nice 10, donc il a mis plus de 10 s à binder son
-// socket. Le plafond de 10 s expirait AVANT le bind, sans aucune reprise, et le
-// plugin était parqué en ERROR alors que son process tournait très bien.
+// Prod regression (weather-v2 in ERROR for 3 days): the node plugin had been
+// spawned during the boot scan + the keyframe backfill (ffprobe in a loop)
+// and with nice 10, so it took more than 10 s to bind its socket. The 10 s
+// ceiling expired BEFORE the bind, with no retry, and the plugin was parked
+// in ERROR although its process was running fine.
 func TestIPCConnectTimeoutLeavesRoomForASlowBoot(t *testing.T) {
 	if ipcConnectTimeout < 60*time.Second {
-		t.Fatalf("ipcConnectTimeout=%s : trop court pour un boot chargé (nice 10 + I/O du scan initial). "+
-			"L'attente s'interrompt désormais dès la mort du process, donc un plafond large ne coûte rien.", ipcConnectTimeout)
+		t.Fatalf("ipcConnectTimeout=%s: too short for a loaded boot (nice 10 + initial scan I/O). "+
+			"The wait now stops as soon as the process dies, so a wide ceiling costs nothing.", ipcConnectTimeout)
 	}
 }
 
 func TestWaitForSocketAbortsAsSoonAsTheProcessExits(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "plugin.sock")
 	procDone := make(chan struct{})
-	close(procDone) // le process est déjà mort
+	close(procDone) // the process is already dead
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -36,13 +36,13 @@ func TestWaitForSocketAbortsAsSoonAsTheProcessExits(t *testing.T) {
 	elapsed := time.Since(start)
 
 	if err == nil {
-		t.Fatal("attendu: une erreur quand le process est mort avant le bind")
+		t.Fatal("expected: an error when the process died before the bind")
 	}
 	if !strings.Contains(err.Error(), "exited") {
-		t.Errorf("l'erreur doit dire que le process est mort, pas parler de timeout : %v", err)
+		t.Errorf("the error must say the process died, not talk about a timeout: %v", err)
 	}
 	if elapsed > 2*time.Second {
-		t.Errorf("attente de %s : la mort du process doit couper l'attente immédiatement", elapsed)
+		t.Errorf("wait of %s: the process death must cut the wait immediately", elapsed)
 	}
 }
 
@@ -63,7 +63,7 @@ func TestWaitForSocketKeepsPollingUntilABindLands(t *testing.T) {
 	defer cancel()
 
 	if err := waitForSocket(ctx, sock, procDone, 0); err != nil {
-		t.Fatalf("un bind tardif mais réussi doit être vu : %v", err)
+		t.Fatalf("a late but successful bind must be seen: %v", err)
 	}
 }
 

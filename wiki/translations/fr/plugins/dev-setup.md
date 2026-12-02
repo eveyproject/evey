@@ -1,5 +1,5 @@
 ---
-source_sha: f3c32fedbed0345e969d8297fc60bb16cf6ce06f7de011b4a299b2800d6c8a7f
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # Écrire un plugin { #writing-a-plugin }
@@ -179,6 +179,13 @@ et l'installons.
     },
     ```
 
+    Le nouveau code lit le contenu d'un événement dans `payload_json` et
+    sa date dans `occurred_at`, et répond dans un champ typé ou dans
+    `result_json` ; les champs `google.protobuf.Struct` sont obsolètes,
+    mais toujours remplis et lus. Un plugin qui en envoie un reçoit le
+    badge **API obsolète** sur sa carte ([types et champs
+    obsolètes](api-reference.md#types-and-deprecated-fields)).
+
 4. **Compressez-le.** Le manifeste doit être à la racine de l'archive, pas
    dans un sous-dossier :
 
@@ -223,10 +230,13 @@ d'aucune permission :
   (déclarées dans `config_schema`), `SetConfig` laisse le plugin y conserver
   ses propres clés ;
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` est le stockage
-  clé/valeur privé du plugin, effacé à la désinstallation.
+  clé/valeur privé du plugin, effacé à la désinstallation. Il est stocké en
+  clair : un identifiant va dans un champ de configuration marqué secret
+  (`type: password` ou `secret: true`), que le serveur chiffre au repos.
 
 `GetMediaItem` et `ListMediaItems` demandent `api.library` ou `media.read` ;
-`Fetch` demande `network`. Le tableau complet, avec les méthodes déclarées
+`Fetch` demande `network`, `FetchLan` demande `network.lan` et
+`ImportWatchHistory` demande `history.import`. Le tableau complet, avec les méthodes déclarées
 dans le contrat mais pas encore servies, est dans la
 [référence de l'API](api-reference.md#hostservice-what-the-plugin-can-call).
 
@@ -280,6 +290,48 @@ Les règles sont dans
     L'administrateur voit la liste des hôtes à la mise à jour et dans le Tableau de bord sécurité, et doit
     approuver tout ajout à la mise à jour. Limitez-la à ce dont le plugin a
     besoin, et indiquez dans votre README ce que chaque hôte reçoit.
+
+### Serveurs du réseau de l'administrateur { #servers-of-the-administrators-network }
+
+`Fetch` refuse les adresses privées, donc un plugin qui parle à des serveurs
+du propre réseau de l'administrateur (un Jellyfin, un Plex, un NAS) déclare
+plutôt `network.lan`. Le manifeste ne nomme aucun hôte : le choix des
+serveurs revient à l'administrateur, qui le fait sur la carte du plugin après
+l'installation. Chaque serveur est une *source* : une étiquette, une adresse,
+une clé d'API et la façon de l'envoyer, et en option son type (`jellyfin`,
+`plex`, ou vide si le plugin le détermine lui-même). L'administrateur peut en
+accorder plusieurs.
+
+```yaml title="plugin.yaml"
+permissions:
+  - network.lan
+```
+
+Le plugin appelle ensuite `FetchLan` avec un chemin, jamais une URL, et le
+`source_id` de la source à lire ; le serveur ajoute le schéma, l'hôte, le port
+et la clé. Les événements `history.users` et `history.export` donnent le
+`source_id` (et le `server_kind`) dans leur payload. Un `source_id` vide ne
+vaut que si le plugin a exactement une source ; avec plusieurs, l'appel
+répond `FAILED_PRECONDITION` ("several sources: say which one") :
+
+```js title="main.js (extrait)"
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+  if (err && err.code === grpc.status.FAILED_PRECONDITION) {
+    // aucun serveur accordé pour l'instant, ou son adresse a changé : prévenir l'administrateur
+  }
+});
+```
+
+Le plugin ne sait jamais où se trouve un serveur ni quelle est sa clé, donc il
+ne peut pas les envoyer ailleurs. Indiquez dans votre README quel serveur le
+plugin attend, de quelle clé il a besoin (une clé d'API, un jeton) et si elle
+passe dans un en-tête ou dans un paramètre d'URL, pour que l'administrateur
+remplisse correctement le formulaire. Tant qu'aucun serveur n'est accordé,
+chaque appel répond `FAILED_PRECONDITION` : affichez cet état plutôt que de
+réessayer en boucle. Révoquer une source fait oublier à l'hôte sa
+correspondance d'import et son dernier rapport. Les règles, les limites et les
+codes d'erreur sont dans
+[Permissions et emplacements](security-model.md#lan-destination-rules).
 
 ## 7. Signer son plugin { #7-sign-your-plugin }
 
@@ -484,7 +536,8 @@ version est poussée.
 | `manifest: external_fetch entry "*.tmdb.org" is a wildcard - use explicit hostnames` | Les jokers sont refusés à l'installation, sans exception. | Listez chaque nom d'hôte nécessaire (`api.tmdb.org`, `image.tmdb.org`). |
 | `manifest: frontend slot "admin.section" not allowed` | L'emplacement est hors de la liste autorisée. | Prenez un emplacement de la [liste](api-reference.md#slots) ; `admin.nav` est le seul emplacement de la zone d'administration. |
 | `manifest: network permission requires non-empty external_fetch` | `network` déclaré sans hôtes. | Ajoutez les hôtes, ou retirez la permission. |
-| `plugin already installed at version 1.0.0, new version must be higher` | Le ZIP porte la version déjà installée. | Incrémentez `version`, ou désinstallez d'abord. |
+| `FetchLan` répond `FAILED_PRECONDITION` | Aucun serveur n'est accordé au plugin, l'accès a été révoqué (une mise à jour qui a changé les permissions le révoque), ou le nom du serveur se résout maintenant vers une autre adresse. | Sur la carte du plugin, accordez le serveur, ou confirmez sa nouvelle adresse. |
+| « La version 1.0.0 est déjà installée » (l'envoi répond `409`, code `plugin_version_installed`, ou `plugin_version_older` pour un ZIP plus ancien) | Le ZIP porte la version déjà installée, ou une version plus ancienne. | Incrémentez `version` au-delà de la version installée, ou désinstallez d'abord. |
 | `signature does not match the package and its signing key` | Le `.sig` a été fait avec une autre clé, ou le ZIP a changé après la signature. | Re-signez le ZIP exact avec la clé privée correspondant au `cosign.pub` qu'il contient. |
 | `plugin blocked: theme.js contains forbidden pattern` | Le scanner du script de thème a trouvé une API interdite. | Un thème ne peut appeler que `evey.theme.*` : voir [Thèmes](../themes.md#what-the-scanner-refuses). |
 | Le journal se termine par `memory quota exceeded (... MB > ... MB)` | Le moniteur a arrêté le plugin au-delà de sa limite de mémoire. | Réduisez la consommation, ou montez **Mémoire max (Mio)** dans **Limites de ressources**. |
@@ -499,7 +552,7 @@ example: examples/plugins/nodejs-example/main.js, plugin.yaml
 env vars: internal/adapters/driven/pluginrunner/runner_start.go (EVEY_PLUGIN_ID, EVEY_PLUGIN_SOCK, EVEY_HOST_SOCK)
 upload route, fields: internal/adapters/driving/http/plugin_asset_handler.go (plugin, sig, accept_permission_changes)
 host RPC permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; peer auth: internal/adapters/driving/pluginhost/peer_creds.go
-host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout)
+host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout) ; fetch_lan.go - FetchLan
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge
 cosign: internal/adapters/driven/pluginrunner/cosign.go - NewCosignVerifier, readPackageKey, verifyBlobSignature ; cosign 3 vs --tlog-upload=false: release run of the project's plugin repositories (cosign-installer default) ; internal/config/config.go - CosignPolicy validation

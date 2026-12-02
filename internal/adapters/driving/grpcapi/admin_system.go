@@ -11,6 +11,7 @@ import (
 	"time"
 
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/domain/user"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
@@ -91,6 +92,7 @@ type adminSystemHandler struct {
 	translator     *eveyi18n.Translator
 	smtpConfigured func() bool        // nil = not configured
 	serverCfgSvc   *appconfig.Service // optional: nil = server.language/region can't be persisted via setup
+	secrets        SecretsStatusSource
 	// cfg is the live runtime config: the server name is read from it (the
 	// admin PUT updates it in place) and the setup wizard writes it there so
 	// the name applies without a restart. Optional: nil reports the default.
@@ -266,6 +268,10 @@ func (d *adminSystemHandler) GetSystemInfo(ctx context.Context, _ *eveyv1.GetSys
 		FfmpegVersion:           sysinfo.FFmpegVersion(d.ffmpegPath),
 		PasswordRecoveryEnabled: d.userCmd.IsPasswordRecoveryEnabled(ctx),
 		SmtpConfigured:          d.smtpConfigured != nil && d.smtpConfigured(),
+	}
+
+	if d.secrets != nil {
+		info.Secrets = secretsStatusToProto(d.secrets.Status(ctx))
 	}
 
 	if d.serverCfgSvc != nil {
@@ -459,6 +465,9 @@ func (d *adminSystemHandler) UpdateServerConfig(ctx context.Context, req *eveyv1
 			span.RecordError(err)
 			if errors.Is(err, appconfig.ErrInvalidValue) {
 				return nil, d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.config.invalid_value", map[string]string{"key": k, "value": v})
+			}
+			if errors.Is(err, shared.ErrSecretKeyUnavailable) {
+				return nil, secretKeyUnavailableError(ctx, d.translator)
 			}
 			return nil, internalError(ctx, "update server config", err)
 		}

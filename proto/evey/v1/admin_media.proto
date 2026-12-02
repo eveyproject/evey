@@ -74,6 +74,81 @@ service AdminMediaService {
     };
   }
 
+  // PreviewTrashMedia describes media items before a bulk move to the trash,
+  // from the server's own records: title, file, size, quality, and whether
+  // TrashMediaItem would take each one. A read, sent as a POST for its body;
+  // nothing is moved. 1 to 200 ids.
+  rpc PreviewTrashMedia(PreviewTrashMediaRequest) returns (PreviewTrashMediaResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media/trash/preview"
+      body: "*"
+    };
+  }
+
+  // TrashMediaItems is TrashMediaItem for 1 to 200 items in one call. The
+  // items are moved one after the other; a refusal does not stop the rest
+  // and comes back in failed. The moves go on when the caller leaves.
+  rpc TrashMediaItems(TrashMediaItemsRequest) returns (TrashMediaItemsResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media/trash"
+      body: "*"
+    };
+  }
+
+  // PreviewMergeSeries says what MergeSeries would do with these two entries
+  // of one series, and changes nothing.
+  rpc PreviewMergeSeries(MergeSeriesRequest) returns (PreviewMergeSeriesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media/series/merge/preview"
+      body: "*"
+    };
+  }
+
+  // MergeSeries brings the episodes of one entry of a series into another
+  // entry of the same series, in the same library: each episode file moves
+  // into the target's folder with its subtitles and .nfo, and the episode
+  // joins the target's season with its watch history. A file whose name
+  // states the source's title takes the target's in its place (to_path says
+  // the name), since a scan files an episode by the title in its name. An
+  // episode the target already has, or whose place is taken by a file, stays
+  // where it is and comes back in skipped. The source entry goes once it is
+  // empty. The moves go on when the caller leaves.
+  rpc MergeSeries(MergeSeriesRequest) returns (MergeSeriesResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media/series/merge"
+      body: "*"
+    };
+  }
+
+  // RestoreTrashedMediaBatch is RestoreTrashedMedia for 1 to 200 trashed
+  // paths in one call, with one scan per library that got a file back.
+  rpc RestoreTrashedMediaBatch(RestoreTrashedMediaBatchRequest) returns (RestoreTrashedMediaBatchResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media/trash/restore-batch"
+      body: "*"
+    };
+  }
+
+  // ListTrashedMedia reads the .evey-trash of every library: each file
+  // TrashMediaItem moved there and nobody restored or deleted since, with
+  // where it was, its size and the subtitles and .nfo that followed it.
+  rpc ListTrashedMedia(ListTrashedMediaRequest) returns (ListTrashedMediaResponse) {
+    option (google.api.http) = {
+      get: "/api/v1/admin/media/trash"
+    };
+  }
+
+  // PurgeTrashedMedia deletes trashed files from disk, for good: the paths
+  // given (each with its subtitles and .nfo), or everything in every
+  // library's trash with all. Nothing outside a library's .evey-trash is
+  // ever deleted; a path elsewhere comes back in failed.
+  rpc PurgeTrashedMedia(PurgeTrashedMediaRequest) returns (PurgeTrashedMediaResponse) {
+    option (google.api.http) = {
+      post: "/api/v1/admin/media/trash/purge"
+      body: "*"
+    };
+  }
+
   // ScanSeekIndex returns the cached result of the last completed scan for the
   // scope - instant, no disk I/O. scanned_at_ms is 0 when no scan has completed
   // yet; kick one with StartSeekIndexScan and poll GetSeekIndexJob. Files
@@ -821,6 +896,227 @@ message RestoreTrashedMediaRequest {
 
 message RestoreTrashedMediaResponse {
   string restored_path = 1;
+}
+
+message PreviewTrashMediaRequest {
+  repeated string ids = 1; // 1 to 200
+}
+
+// TrashCandidate is one media item as the server knows it. state is
+// ok | not_found | no_file | outside_library; only ok can go to the trash.
+// The quality fields are zero or empty when unknown.
+message TrashCandidate {
+  string id = 1;
+  string state = 2;
+  string title = 3;
+  int32 year = 4;
+  string file_path = 5;
+  int64 file_size = 6;
+  // The first video stream: its height in pixels, its codec, and "HDR",
+  // "HLG" or empty.
+  int32 height = 7;
+  string video_codec = 8;
+  string hdr = 9;
+  // Bits per second of the whole file.
+  int64 bitrate = 10;
+  // The default audio stream, else the first.
+  string audio_codec = 11;
+  int32 channels = 12;
+}
+
+message PreviewTrashMediaResponse {
+  repeated TrashCandidate items = 1;
+}
+
+message TrashMediaItemsRequest {
+  repeated string ids = 1; // 1 to 200
+  // reason says why these files go to the trash, kept with each of them:
+  // duplicate (another copy of the same film was kept) | duplicate_episode
+  // (the other entry of the series already has this episode) | manual |
+  // empty. Anything else is refused.
+  string reason = 2;
+  // kept names, for a trashed item, the media item that was kept instead.
+  // The server reads that item's file path itself; an unknown item, or one
+  // without a file, is ignored.
+  repeated TrashKept kept = 3;
+}
+
+message TrashKept {
+  // id is one of ids, kept_id the media item kept in its place.
+  string id = 1;
+  string kept_id = 2;
+}
+
+message TrashedMediaItem {
+  string id = 1;
+  // As in TrashMediaItemResponse.
+  string trashed_path = 2;
+  bool pending = 3;
+}
+
+message TrashMediaItemFailure {
+  string id = 1;
+  string message = 2;
+}
+
+message TrashMediaItemsResponse {
+  repeated TrashedMediaItem trashed = 1;
+  repeated TrashMediaItemFailure failed = 2;
+}
+
+message MergeSeriesRequest {
+  // source_id is the series entry that is emptied, target_id the one that
+  // receives its episodes.
+  string source_id = 1;
+  string target_id = 2;
+}
+
+// SeriesMergeSide is one of the two entries as the server knows it.
+message SeriesMergeSide {
+  string id = 1;
+  string title = 2;
+  int32 year = 3;
+  // folder is the series' own folder on disk, empty when it has no file.
+  string folder = 4;
+  // episodes counts the episodes that have a file.
+  int32 episodes = 5;
+}
+
+// SeriesMergeMove is one episode of the source and where it goes. state is
+// ok | conflict_episode (the target has this season and episode) |
+// conflict_path (a file is in the way, or another entry still names that
+// path) | no_file | missing_file (the entry names a file that is no longer on
+// disk: scan the library; decided before conflict_episode, to_path empty) |
+// outside_library | unreadable_name (no name would make a scan file it under
+// the target); only ok moves. An episode of the target whose own file is gone
+// holds no place: it never makes a conflict_episode.
+message SeriesMergeMove {
+  string episode_id = 1;
+  int32 season = 2;
+  int32 episode = 3;
+  string from_path = 4;
+  string to_path = 5;
+  int64 size = 6;
+  // companions counts the subtitles and .nfo that move with the file.
+  int32 companions = 7;
+  string state = 8;
+}
+
+message PreviewMergeSeriesResponse {
+  // state is ok | not_found | not_series | same_entry | different_library |
+  // different_series | no_folder; only ok can be merged. moves is empty
+  // otherwise.
+  string state = 1;
+  SeriesMergeSide source = 2;
+  SeriesMergeSide target = 3;
+  repeated SeriesMergeMove moves = 4;
+  // library_id is the library both entries are in, empty when state is
+  // not_found, not_series or different_library.
+  string library_id = 5;
+}
+
+message SeriesMergeFailure {
+  string episode_id = 1;
+  string from_path = 2;
+  string message = 3;
+}
+
+message MergeSeriesResponse {
+  repeated SeriesMergeMove moved = 1;
+  // skipped are the episodes left in the source's folder, each with the
+  // state that kept it there.
+  repeated SeriesMergeMove skipped = 2;
+  repeated SeriesMergeFailure failed = 3;
+  // source_removed is true when the source entry held nothing more and left
+  // the library.
+  bool source_removed = 4;
+}
+
+message RestoreTrashedMediaBatchRequest {
+  repeated string trashed_paths = 1; // 1 to 200
+}
+
+message RestoredMedia {
+  string trashed_path = 1;
+  string restored_path = 2;
+}
+
+message RestoreTrashedMediaFailure {
+  string trashed_path = 1;
+  string message = 2;
+}
+
+message RestoreTrashedMediaBatchResponse {
+  repeated RestoredMedia restored = 1;
+  repeated RestoreTrashedMediaFailure failed = 2;
+}
+
+message ListTrashedMediaRequest {}
+
+message TrashedMedia {
+  // Where the file is now, inside its library's .evey-trash folder: what
+  // RestoreTrashedMedia and PurgeTrashedMedia take.
+  string trashed_path = 1;
+  // Where it was, and where a restore puts it back.
+  string original_path = 2;
+  string library_id = 3;
+  string library_name = 4;
+  // Bytes of the file alone.
+  int64 size = 5;
+  // The subtitles and .nfo beside it, which are restored or deleted with it.
+  int32 companions = 6;
+  int64 companions_size = 7;
+  // When the file entered the trash, RFC 3339.
+  string trashed_at = 8;
+  // What follows is what the server recorded when it moved the file. All of
+  // it is empty for a file trashed before records were kept, or put in the
+  // trash folder by hand.
+  string title = 9;
+  int32 year = 10;
+  // item_type is movie | episode | empty.
+  string item_type = 11;
+  // series_title, season and episode are set for an episode.
+  string series_title = 12;
+  int32 season = 13;
+  int32 episode = 14;
+  // reason is the one given to TrashMediaItems, or empty.
+  string reason = 15;
+  // kept_path is the file that was kept instead, for the duplicate reasons.
+  string kept_path = 16;
+  // trashed_by is the name of the administrator who trashed it.
+  string trashed_by = 17;
+  // plugin_id is set when the request came with a plugin token.
+  string plugin_id = 18;
+  // has_poster: GET /api/v1/admin/media/trash/poster?trashed_path=... serves
+  // the poster the title had (the series' for an episode).
+  bool has_poster = 19;
+  // tmdb_id and imdb_id are the film's, or the series' for an episode.
+  int32 tmdb_id = 20;
+  string imdb_id = 21;
+}
+
+message ListTrashedMediaResponse {
+  repeated TrashedMedia items = 1;
+  // Bytes of everything listed, companions included.
+  int64 total_size = 2;
+}
+
+message PurgeTrashedMediaRequest {
+  // The trashed_path values to delete. Ignored when all is set.
+  repeated string trashed_paths = 1;
+  // Deletes everything ListTrashedMedia shows.
+  bool all = 2;
+}
+
+message PurgeTrashedMediaFailure {
+  string trashed_path = 1;
+  string message = 2;
+}
+
+message PurgeTrashedMediaResponse {
+  repeated string purged_paths = 1;
+  int64 freed_bytes = 2;
+  repeated PurgeTrashedMediaFailure failed = 3;
 }
 
 message TrashMediaItemResponse {

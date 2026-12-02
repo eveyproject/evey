@@ -46,7 +46,7 @@ func (r *FakeWatchProgressRepository) Upsert(_ context.Context, wp *playback.Wat
 	if prev, ok := r.items[k]; ok {
 		switch {
 		case wp.Completed && !prev.Completed:
-			wp.PlayCount = prev.PlayCount + 1
+			wp.PlayCount = max(prev.PlayCount+1, wp.PlayCount)
 		case prev.PlayCount > wp.PlayCount:
 			wp.PlayCount = prev.PlayCount
 		}

@@ -1,5 +1,5 @@
 ---
-source_sha: 2f1406a949bfb11d75aba2f70e749541bc2360e2f26a52d02212ed714008cc6d
+source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
 reviewed: true
 ---
 # Benutzer, Profile und Kindersicherung { #users-profiles-and-parental-control }
@@ -201,6 +201,37 @@ Um festzulegen, wer anfragen darf, öffnen Sie den Reiter **Zugriff**:
 **Anfragen standardmäßig für alle Benutzer erlauben**, dann **Sonderregelungen
 pro Benutzer** für Ausnahmen.
 
+**Genehmigte Anfragen an ein Tool übergeben.** Der Reiter **Plugin** nennt
+das Plugin, das die genehmigten Anfragen übernimmt, unter **Plugin, das
+genehmigte Anfragen übernimmt** (standardmäßig **Keines**). Er listet nur
+die installierten Plugins, die das können, also die mit der Capability
+`request.fulfiller`, etwa ein Plugin für Radarr oder Sonarr
+([was das Plugin erhält und aufrufen darf](../plugins.md#hand-approved-requests-to-a-plugin)).
+Von da an wird ihm jede Film- oder Serienanfrage übergeben, die Sie
+genehmigen; eine ausstehende, abgelehnte oder verschobene nie. Eine Anfrage,
+die vor Ihrer Wahl genehmigt wurde, wird nicht von selbst gesendet: **An das
+Plugin senden** bei dieser Anfrage übergibt sie.
+
+Jede übergebene Anfrage zeigt in der Warteschlange die Antwort des Plugins
+(**Übernommen** mit seiner Referenz im Tool oder **Abgelehnt** mit dem
+Grund) und was es seitdem meldet. Hat das Plugin nicht geantwortet, oder
+wurde der Server während des Wartens gestoppt, zeigt die Anfrage
+**Ungewiss**: Sie ist vielleicht im Tool angekommen, und Evey sendet sie
+nicht von selbst erneut, was den Titel doppelt hinzufügen könnte. Sie
+entscheiden: **Erneut senden** oder **Als empfangen markieren**, wenn Sie
+den Titel im Tool sehen. **Abgelehnt**, **Nicht gesendet** und eine
+Anfrage, die das Plugin in seinem Tool als **Fehlgeschlagen** meldet, bieten
+ebenfalls **Erneut senden** an: Das Plugin erhält sie als neue Übergabe, und
+was es noch zur früheren meldet, wird abgelehnt.
+
+Die Person, die angefragt hat, sieht den Fortschritt bei ihrer eigenen
+Anfrage: **In der Warteschlange**, **Wird gesucht**, **Wird
+heruntergeladen** mit Prozentwert, **Importiert, beim nächsten Scan
+verfügbar** oder **Fehlgeschlagen**, mit der Nachricht des Plugins als
+reinem Text. Die Anfrage wird erst **Verfügbar**, wenn ein Bibliotheksscan
+den Titel findet, egal was das Plugin gemeldet hat. Auf der Demo-Instanz ist
+der Reiter **Plugin** gesperrt.
+
 ## Die Startseite { #the-home-page }
 
 Die Startseite besteht aus Reihen, die untereinander stehen. Eine Reihe, die nichts zu zeigen
@@ -263,6 +294,7 @@ server-side limit, fail closed, admins exempt: internal/adapters/driving/http/pa
 downloads: internal/adapters/driving/http/compat_download_handler.go (checkParental) ; frontend/apps/mobile/src/lib/offlineAccess.ts
 library access: internal/app/user/access_service.go (GrantMany, RevokeAllLibraryAccess) ; UserRow hides the Libraries button for admins
 requests: i18n admin.mediaRequests.* (approve, reject, later, tabAccess, accessDefaultLabel, accessOverridesTitle) ; requests.*
+requests handed to a plugin: internal/app/mediarequest/fulfiller.go - onAnswered, send, outcome, Resend, Confirm ; fulfiller_test.go ; frontend/apps/web/src/features/requests/RequestFulfillment.tsx ; i18n admin.mediaRequests.tabPlugin, fulfiller.*, handOver.*, requests.progress.*
 share links: internal/adapters/driving/grpcapi/interceptors/rbac.go (ShareService RoleAdmin) ; grpcapi/share_handler.go (48 h default) ; internal/app/media/share_service.go (max 72 h, maxViews) ; http/share_download_handler.go (no auth) ; cmd/evey/gateway.go - networkGateExempt (share not exempt) ; frontend/apps/web/src/features/library/ShareLinkButton.tsx, mobile media/[id].tsx (isAdmin) ; proto/evey/v1/share.proto
 PIN lockout: internal/app/user/pin_attempts.go - Attempt (lock check, compare and count as one step), pinTiers, Reset ; internal/adapters/driving/http/auth_handler.go - resetLockout ; profile_schedule.go Unlock counts on the adult profiles tried
 opening hours: internal/domain/user/schedule.go - AccessSchedule, DefaultKidsSchedule, Window, AccessAt, OverrideUntil ; internal/app/user/profile_schedule.go - Unlock (adult PIN only) ; internal/adapters/driving/http/profile_closed.go (httpAuthMiddleware, httpStreamAuthMiddleware) ; grpcapi/interceptors/profile_hours.go ; grpcapi/playback_closing_soon.go (closingWarnLead 10 min) ; internal/app/config/timezone.go - KeyServerTimezone ; postgres profile_repo.go - scheduleFromJSON (unreadable = closed) ; i18n auth.profile.schedule.*, auth.profile.locked.*, admin.serverConfig.timezone

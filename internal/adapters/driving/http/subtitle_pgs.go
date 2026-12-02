@@ -154,7 +154,14 @@ func extractPGSBlob(ctx context.Context, filePath string, trackID uint64, ix *ma
 	var err error
 	if ix != nil {
 		err = matroska.ForEachSubtitlePGSFrom(ctx, filePath, trackID, ix, b.add, opts...)
-	} else {
+		if errors.Is(err, matroska.ErrIndexStale) || errors.Is(err, matroska.ErrTrackNotIndexed) {
+			// Same rule as extractBitmapBlob: an index that no longer
+			// describes the file, or not this track, leaves the walk right.
+			b = bitmapBlobBuilder{}
+			ix = nil
+		}
+	}
+	if ix == nil {
 		err = matroska.ForEachSubtitlePGS(ctx, filePath, trackID, b.add, opts...)
 	}
 	if err != nil {

@@ -1,6 +1,7 @@
 package contractguard
 
 import (
+	appautomation "github.com/eveyproject/evey/internal/app/automation"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -71,5 +72,50 @@ func TestWebhookFormListsExactlyThePublishedEvents(t *testing.T) {
 	}
 	if len(extra) > 0 {
 		t.Errorf("offered in the webhook form but never published: %v", extra)
+	}
+}
+
+// An automation starts on any event a webhook can subscribe to, plus "a
+// media request was approved": the two lists must not drift.
+func TestAutomationTriggersAreTheWebhookEvents(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot, "frontend", "packages", "client", "src", "lib", "webhookEvents.ts"))
+	if err != nil {
+		t.Fatalf("read the webhook event list: %v", err)
+	}
+	want := []string{"media.request.approved"}
+	for _, m := range webhookListRe.FindAllStringSubmatch(string(b), -1) {
+		want = append(want, m[1])
+	}
+	got := slices.Clone(appautomation.Triggers)
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("automation triggers %v, want the webhook events plus media.request.approved %v", got, want)
+	}
+}
+
+// The automation form names each trigger in the administrator's language and
+// falls back to the raw event name: a trigger without a label in a locale
+// shows up as "library.scan.completed" in the middle of translated ones.
+func TestEveryAutomationTriggerHasALabelInEveryLocale(t *testing.T) {
+	locales, err := filepath.Glob(filepath.Join(repoRoot, "i18n", "*", "admin.yaml"))
+	if err != nil || len(locales) == 0 {
+		t.Fatalf("find the admin locales: %v", err)
+	}
+	for _, path := range locales {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		_, block, found := strings.Cut(string(b), "\n  triggerLabel:\n")
+		if !found {
+			t.Errorf("%s has no automations.triggerLabel block", path)
+			continue
+		}
+		for _, tr := range appautomation.Triggers {
+			if !strings.Contains(block, "\n    "+strings.ReplaceAll(tr, ".", "_")+": \"") && !strings.HasPrefix(block, "    "+strings.ReplaceAll(tr, ".", "_")+": \"") {
+				t.Errorf("%s: no label for the trigger %s", path, tr)
+			}
+		}
 	}
 }

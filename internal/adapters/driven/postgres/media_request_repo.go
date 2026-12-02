@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lib/pq"
 	"go.opentelemetry.io/otel/attribute"
@@ -73,7 +74,8 @@ func (r *MediaRequestRepository) GetByID(ctx context.Context, id string) (*media
 	defer cancel()
 
 	req, err := scanMediaRequestRow(txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating
+		`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating,
+		        COALESCE(automation_id, ''), automation_name, automation_status_code, automation_error, automation_sent_at, available_at, media_item_id
 		 FROM media_requests WHERE id = $1`, id,
 	))
 	if err != nil {
@@ -146,7 +148,8 @@ func (r *MediaRequestRepository) ListByProfile(ctx context.Context, profileID st
 	defer cancel()
 
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
-		`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating
+		`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating,
+		        COALESCE(automation_id, ''), automation_name, automation_status_code, automation_error, automation_sent_at, available_at, media_item_id
 		 FROM media_requests WHERE profile_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
 		profileID, limit, offset,
 	)
@@ -175,7 +178,8 @@ func (r *MediaRequestRepository) ListAll(ctx context.Context, statuses []mediare
 	var err error
 	if len(statuses) == 0 {
 		rows, err = txFromCtx(ctx, r.db).QueryContext(ctx,
-			`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating
+			`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating,
+		        COALESCE(automation_id, ''), automation_name, automation_status_code, automation_error, automation_sent_at, available_at, media_item_id
 			 FROM media_requests ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`,
 			limit, offset,
 		)
@@ -185,7 +189,8 @@ func (r *MediaRequestRepository) ListAll(ctx context.Context, statuses []mediare
 			statusStrs[i] = string(s)
 		}
 		rows, err = txFromCtx(ctx, r.db).QueryContext(ctx,
-			`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating
+			`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating,
+		        COALESCE(automation_id, ''), automation_name, automation_status_code, automation_error, automation_sent_at, available_at, media_item_id
 			 FROM media_requests WHERE status = ANY($1) ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3`,
 			pq.Array(statusStrs), limit, offset,
 		)
@@ -225,6 +230,122 @@ func (r *MediaRequestRepository) HasOpenRequest(ctx context.Context, profileID s
 	return exists, nil
 }
 
+// OpenByProviderIDs maps the provider ids that have an open request, whoever
+// asked, to its status; approved wins when several profiles asked.
+func (r *MediaRequestRepository) OpenByProviderIDs(ctx context.Context, mediaType mediarequest.MediaType, provider string, providerIDs []string) (map[string]mediarequest.Status, error) {
+	out := map[string]mediarequest.Status{}
+	if len(providerIDs) == 0 {
+		return out, nil
+	}
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request.OpenByProviderIDs")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
+		`SELECT provider_id, status FROM media_requests
+		  WHERE media_type = $1 AND provider = $2 AND provider_id = ANY($3)
+		    AND status IN ('pending', 'approved', 'later')`,
+		string(mediaType), provider, pq.Array(providerIDs))
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, status string
+		if err := rows.Scan(&id, &status); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+			return nil, err
+		}
+		if out[id] != mediarequest.StatusApproved {
+			out[id] = mediarequest.Status(status)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	return out, nil
+}
+
+// CreateOrReopenApproved stores an approved request under a lock on its
+// title. The unique index is per profile: without the lock two operators
+// asking for one film at the same moment would both store it, and the
+// automations would forward it twice.
+func (r *MediaRequestRepository) CreateOrReopenApproved(ctx context.Context, req *mediarequest.Request) (*mediarequest.Request, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request.CreateOrReopenApproved")
+	defer span.End()
+	span.SetAttributes(attribute.String("media_request.id", req.ID), attribute.String("profile.id", string(req.ProfileID)))
+	// A free-text request names no title to lock or to find again.
+	if req.ProviderID == "" {
+		return req, r.Create(ctx, req)
+	}
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+
+	stored := req
+	err := NewTxUnit(r.db).Do(ctx, func(ctx context.Context) error {
+		ex := txFromCtx(ctx, r.db)
+		if _, err := ex.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`,
+			"media_requests."+string(req.MediaType)+":"+req.Provider+":"+req.ProviderID); err != nil {
+			return err
+		}
+		var open bool
+		if err := ex.QueryRowContext(ctx,
+			`SELECT EXISTS(SELECT 1 FROM media_requests
+			  WHERE media_type = $1 AND provider = $2 AND provider_id = $3
+			    AND status IN ('pending', 'approved', 'later'))`,
+			string(req.MediaType), req.Provider, req.ProviderID).Scan(&open); err != nil {
+			return err
+		}
+		if open {
+			return mediarequest.ErrDuplicate
+		}
+		// The row the unique index (000140) would refuse the insert for.
+		own, err := scanMediaRequestRow(ex.QueryRowContext(ctx,
+			`SELECT id, profile_id, user_id, media_type, provider, provider_id, title, year, poster_url, status, admin_note, answered_by, created_at, updated_at, answered_at, overview, release_date, rating,
+			        COALESCE(automation_id, ''), automation_name, automation_status_code, automation_error, automation_sent_at, available_at, media_item_id
+			   FROM media_requests
+			  WHERE profile_id = $1 AND media_type = $2 AND provider_id = $3 AND status <> 'rejected'
+			    FOR UPDATE`,
+			req.ProfileID, string(req.MediaType), req.ProviderID))
+		if errors.Is(err, sql.ErrNoRows) {
+			return r.Create(ctx, req)
+		}
+		if err != nil {
+			return err
+		}
+		if err := own.Reopen(req.AnsweredBy); err != nil {
+			if errors.Is(err, mediarequest.ErrNotReopenable) {
+				return mediarequest.ErrDuplicate
+			}
+			return err
+		}
+		if _, err := ex.ExecContext(ctx,
+			`UPDATE media_requests SET status = $2, admin_note = $3, answered_by = $4, answered_at = $5, updated_at = $6,
+			        available_at = NULL, media_item_id = ''
+			  WHERE id = $1`,
+			own.ID, string(own.Status), own.AdminNote, sql.NullString{String: string(own.AnsweredBy), Valid: own.AnsweredBy != ""},
+			own.AnsweredAt, own.UpdatedAt); err != nil {
+			return err
+		}
+		stored = own
+		return nil
+	})
+	if err != nil {
+		if !errors.Is(err, mediarequest.ErrDuplicate) {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		return nil, err
+	}
+	return stored, nil
+}
+
 func scanMediaRequestRow(row *sql.Row) (*mediarequest.Request, error) {
 	req := &mediarequest.Request{}
 	var mediaType, status string
@@ -233,6 +354,8 @@ func scanMediaRequestRow(row *sql.Row) (*mediarequest.Request, error) {
 		&req.ID, &req.ProfileID, &req.UserID, &mediaType, &req.Provider, &req.ProviderID,
 		&req.Title, &req.Year, &req.PosterURL, &status, &req.AdminNote, &answeredBy,
 		&req.CreatedAt, &req.UpdatedAt, &req.AnsweredAt, &req.Overview, &req.ReleaseDate, &req.Rating,
+		&req.AutomationID, &req.AutomationName, &req.AutomationStatusCode, &req.AutomationError, &req.AutomationSentAt,
+		&req.AvailableAt, &req.MediaItemID,
 	); err != nil {
 		return nil, err
 	}
@@ -254,6 +377,8 @@ func scanMediaRequestRows(rows *sql.Rows) ([]*mediarequest.Request, error) {
 			&req.ID, &req.ProfileID, &req.UserID, &mediaType, &req.Provider, &req.ProviderID,
 			&req.Title, &req.Year, &req.PosterURL, &status, &req.AdminNote, &answeredBy,
 			&req.CreatedAt, &req.UpdatedAt, &req.AnsweredAt, &req.Overview, &req.ReleaseDate, &req.Rating,
+			&req.AutomationID, &req.AutomationName, &req.AutomationStatusCode, &req.AutomationError, &req.AutomationSentAt,
+			&req.AvailableAt, &req.MediaItemID,
 		); err != nil {
 			return nil, err
 		}
@@ -272,6 +397,43 @@ func scanMediaRequestRows(rows *sql.Rows) ([]*mediarequest.Request, error) {
 
 var _ mediarequest.Repository = (*MediaRequestRepository)(nil)
 
+// SetOutcome records the automation a request was last sent to.
+func (r *MediaRequestRepository) SetOutcome(ctx context.Context, requestID string, o mediarequest.Outcome) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request.SetOutcome")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`UPDATE media_requests SET automation_id = (SELECT id FROM automations WHERE id = $2), automation_name = $3,
+		 automation_status_code = $4, automation_error = $5, automation_sent_at = $6
+		 WHERE id = $1`,
+		requestID, o.AutomationID, o.AutomationName, o.StatusCode, o.Error, o.SentAt)
+	if err != nil {
+		span.RecordError(err)
+	}
+	return err
+}
+
+// MarkAvailable moves an open request to available, once.
+func (r *MediaRequestRepository) MarkAvailable(ctx context.Context, requestID, mediaItemID string, at time.Time) (bool, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request.MarkAvailable")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	res, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`UPDATE media_requests SET status = 'available', available_at = $3, media_item_id = $2, updated_at = $3
+		 WHERE id = $1 AND status IN ('pending', 'approved', 'later')`,
+		requestID, mediaItemID, at)
+	if err != nil {
+		span.RecordError(err)
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+var _ mediarequest.FollowUp = (*MediaRequestRepository)(nil)
+
 // MediaRequestAccessRepository implements mediarequest.Access: a global
 // default stored in server_config, overridable per user in
 // media_request_access.
@@ -289,17 +451,14 @@ func (r *MediaRequestAccessRepository) GlobalDefault(ctx context.Context) (bool,
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 
-	var value string
-	err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT value FROM server_config WHERE key = $1`, mediaRequestAccessDefaultKey,
-	).Scan(&value)
+	value, found, err := configValue(ctx, txFromCtx(ctx, r.db), mediaRequestAccessDefaultKey)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return true, nil
-		}
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		return false, err
+	}
+	if !found {
+		return true, nil
 	}
 	enabled, err := strconv.ParseBool(value)
 	if err != nil {
@@ -316,11 +475,7 @@ func (r *MediaRequestAccessRepository) SetGlobalDefault(ctx context.Context, ena
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 
-	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,
-		`INSERT INTO server_config (key, value, updated_at) VALUES ($1, $2, NOW())
-		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-		mediaRequestAccessDefaultKey, strconv.FormatBool(enabled),
-	)
+	err := putConfigValue(ctx, txFromCtx(ctx, r.db), mediaRequestAccessDefaultKey, strconv.FormatBool(enabled))
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

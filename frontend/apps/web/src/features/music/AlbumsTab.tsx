@@ -88,12 +88,12 @@ function AlbumCard({
   return (
     <div
       {...drag.props}
-      // Largeur FIXE, calée sur MediaCard (w-40 sm:w-48 = les minima des
-      // pistes de MediaGrid). MediaGrid pose `justify-items-start` pour
-      // aligner ces cartes à largeur fixe : sans largeur déclarée, la carte
-      // se dimensionne sur son contenu, donc sur la longueur du titre, et la
-      // pochette en aspect-square suivait - titre long = vignette géante,
-      // titre court = vignette minuscule.
+      // FIXED width, matched to MediaCard (w-40 sm:w-48 = the minimums of the
+      // MediaGrid tracks). MediaGrid sets `justify-items-start` to align
+      // these fixed-width cards: without a declared width, the card sizes
+      // itself on its content, so on the title length, and the aspect-square
+      // cover followed - long title = giant thumbnail, short title = tiny
+      // thumbnail.
       className={`evey-album-card relative w-40 sm:w-48 rounded-[var(--radius-md)] overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors-fast group ${drag.dragging ? "opacity-40" : ""}`}
     >
       <div

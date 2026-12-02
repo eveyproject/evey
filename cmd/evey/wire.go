@@ -29,6 +29,7 @@ import (
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appdemo "github.com/eveyproject/evey/internal/app/demo"
 	appfavorite "github.com/eveyproject/evey/internal/app/favorite"
+	apphistoryimport "github.com/eveyproject/evey/internal/app/historyimport"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
 	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
@@ -49,6 +50,7 @@ import (
 	"github.com/eveyproject/evey/internal/domain/shared"
 	domaintranscoding "github.com/eveyproject/evey/internal/domain/transcoding"
 	"github.com/eveyproject/evey/internal/domain/webhook"
+	"github.com/eveyproject/evey/internal/pkg/avatarfile"
 	"github.com/eveyproject/evey/internal/pkg/bgloop"
 	"github.com/eveyproject/evey/internal/pkg/bgtasks"
 	"github.com/eveyproject/evey/internal/pkg/coalesce"
@@ -165,6 +167,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	)
 	libCmdSvc.WithSubtitleScanner(infra.subScanner)
 	libCmdSvc.WithArtworkPurger(r.Artwork)
+	libCmdSvc.WithTrashRecords(postgres.NewTrashRecordRepository(db), artworkPosterFinder{artwork: r.Artwork}, trashPosterDir)
 	libCmdSvc.WithPruneGuard(applibrary.PruneGuard{
 		MaxMissingRatio: cfg.Library.PruneMaxMissingPercent / 100,
 		MinMissing:      cfg.Library.PruneMinMissing,
@@ -184,6 +187,9 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	}()
 	mediaItemCache := applibrary.NewCachedMediaItemQueryRepo(r.MediaItemQuery, 30*time.Second)
 	mediaItemCache.Register(bus)
+	// A series merge rewrites episode paths: the cache must not serve the old
+	// one until it expires.
+	libCmdSvc.WithItemInvalidator(mediaItemCache.Invalidate)
 	cachingPersonRepo := applibrary.NewCachingPersonRepo(r.Person, infra.personFetcher, infra.personFetcher, r.PersonTranslation, eveyi18n.SupportedLocales())
 	// Metadata plugins' texts, kept beside TMDB's and laid over the
 	// translations on every read (applibrary.WithPluginTexts).
@@ -210,7 +216,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Username: cfg.SMTP.Username,
 		Password: cfg.SMTP.Password, From: cfg.SMTP.From, TLS: cfg.SMTP.TLS,
 	}, cfg.Server.Demo || cfg.Server.BenchInstance)
-	liveSMTP.Watch(bus)
+	liveSMTP.WithSecretBox(infra.secretBox).Watch(bus)
 	// guardedTokens enforces users.token_epoch on every access-token mint and
 	// validation: bumping the epoch (disable, role change, password change,
 	// admin session kill) revokes outstanding tokens within ~30s instead of
@@ -284,6 +290,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		},
 		EnvAllowSignup: cfg.OIDC.AllowSignup,
 		Store:          r.ServerCfg,
+		Secrets:        infra.secretBox,
 		BaseURL:        cfg.EffectiveBaseURL,
 	}
 	oidcSvc, oidcErr := appuser.NewOIDCService(
@@ -443,6 +450,30 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// Before any plugin starts (AutoStartPlugins runs at boot, later): a
 	// metadata plugin may give its texts unasked (HostService.UpdateMetadata).
 	pluginHostSrv.WithPluginTexts(pluginTexts)
+	historyImportStore := postgres.NewHistoryImportRepository(db)
+	historyImportSvc := apphistoryimport.NewService(ctx, apphistoryimport.Deps{
+		Plugins:     r.Plugin,
+		Runner:      infra.pluginRunner,
+		Users:       r.User,
+		Profiles:    r.Profile,
+		Mapping:     historyImportStore,
+		Reports:     historyImportStore,
+		Sources:     postgres.NewPluginLanDestinationRepository(db),
+		Matcher:     postgres.NewHistoryMatchRepository(db),
+		States:      postgres.NewHistoryStateRepository(db),
+		UnitOfWork:  postgres.NewTxUnit(db),
+		Waker:       pluginIdleMgr,
+		UserList:    r.User,
+		ProfileList: r.Profile,
+		Languages:   postgres.NewHistoryLanguageRepository(db),
+		Extras:      postgres.NewHistoryExtrasRepository(db),
+		// The data directory the avatar route serves from (http.go).
+		Avatars: avatarfile.Store{DataDir: "/data"},
+	})
+	pluginHostSrv.WithHistoryImport(historyImportSvc)
+	pluginLanDestinations := wireLanDestinations(cfg, db, r.Plugin, activityCmdSvc, pluginInstallerSvc, pluginHostSrv, infra.secretBox)
+	// A revoked source takes its preview with it, not only its stored rows.
+	pluginLanDestinations.SetSourceForgetter(historyImportSvc)
 
 	webhookLog := eveylogger.NewWith(rootLog, "webhook")
 	var webhookSender webhook.Sender = webhooksender.New()
@@ -454,6 +485,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		webhookSender = webhooksender.Discard{}
 	}
 	webhookSvc := appwebhook.NewService(r.Webhook, r.WebhookDelivery, webhookSender, webhookLog, bus)
+	webhookSvc.SetSecretBox(infra.secretBox)
 	// The delivery log is append-only and purely diagnostic; without a sweep it
 	// grew for the lifetime of the deployment. Rides the same daily retention
 	// loop as audit_log and the QoE events.
@@ -481,7 +513,15 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	mediaRequestProviders := append([]metadata.MetadataProvider{}, metaProviders...)
 	mediaRequestProviders = append(mediaRequestProviders, decorate(metadataadapter.NewMusicBrainzProvider()))
 	mediaRequestSvc := appmediarequest.NewService(r.MediaRequest, r.MediaRequestAccess, mediaRequestProviders, bus).
-		WithLibraryLookup(postgres.NewLibraryLookupRepository(db))
+		WithLibraryLookup(postgres.NewLibraryLookupRepository(db)).
+		WithFollowUp(r.MediaRequest).
+		WithPartLookup(postgres.NewCatalogRepo(db))
+	mediaRequestSvc.SubscribeArrivals(ctx, bus)
+	automationSvc := wireAutomations(cfg, db, bus, infra.secretBox, tmdbWrapped, r.User, r.MediaRequest,
+		eveylogger.NewWith(rootLog, "automation"))
+	mediaRequestSvc.WithApprovedAutomations(automationSvc)
+	requestFulfiller := wireRequestFulfiller(cfg, db, r, infra, pluginIdleMgr, tmdbWrapped, activityCmdSvc, rootLog)
+	pluginHostSrv.WithRequestReporter(requestFulfiller)
 	photoScanner := filesystem.NewPhotoScanner()
 	photoSvc := appphoto.NewService(r.Photo, bus, r.Library, photoScanner)
 	musicSvc, musicNowPlaying := buildMusicServices(ctx, cfg, infra)
@@ -498,7 +538,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// whether or not OpenSubtitles is configured now.
 	appsubtitle.SubscribeReplacedFileCleanup(bus, r.Subtitle)
 
-	serverCfgSvc := appconfig.NewService(r.ServerCfg, appconfig.WithEventBus(bus), appconfig.WithUnitOfWork(postgres.NewTxUnit(db)))
+	serverCfgSvc := appconfig.NewService(r.ServerCfg, appconfig.WithEventBus(bus), appconfig.WithUnitOfWork(postgres.NewTxUnit(db)), appconfig.WithSecretBox(infra.secretBox))
 
 	backupSvc, backupScheduler := buildBackupServices(cfg, infra, rootLog)
 
@@ -562,7 +602,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	//
 	// It is the only record of what ffmpeg ACHIEVED over time; everything else
 	// this server logs is what it DECIDED. The argv, the spawn, the kill and
-	// the reach verdict all describe intent, and on 2026-09-06 that left the
+	// the reach verdict all describe intent, and once that left the
 	// question "was the encoder actually too far behind when the client hung
 	// up?" answerable only by deduction. One file per encoder is real disk and
 	// real writes on a weak NAS, hence off by default and worth every byte when
@@ -584,7 +624,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		FFmpegProgressLogDir:  ffmpegProgressLogDir,
 		// Debounce rapid seeks so a burst on a heavy rung spawns one encoder at
 		// the final position, not one per seek that the next seek kills before it
-		// produces (prod 2026-09-15). ~150 ms is under a fragment RTT: a single
+		// produces (in prod). ~150 ms is under a fragment RTT: a single
 		// seek is unaffected in practice, a rafale of seeks collapses to one spawn.
 		SeekCoalesceWindow: 150 * time.Millisecond,
 	}, slog.Default())
@@ -675,6 +715,12 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	playbackActivity := apptranscoding.NewPlaybackActivity(apptranscoding.PlaybackActivityTTL)
 	hlsVODRemover := apptranscoding.NewProducerSelector(hlsVODSoftware, hlsVODOrch).
 		WithPlaybackActivity(playbackActivity)
+	// What background analysis yields on: an encode, or a viewer on a disk that
+	// is actually saturated (see backgroundYield). Serving-side gates (cache
+	// eviction, calibration, load test, repair jobs) keep the live count.
+	diskLoad := sysinfo.NewDiskPressure(5*time.Second, 30*time.Second)
+	diskLoad.Start(ctx)
+	bgYield := backgroundYield{counts: hlsVODRemover, disk: diskLoad}
 
 	// The one sweep of the transcode cache: segments, remuxes and compat
 	// downloads under the admin's budget (10 GB by default, an absolute
@@ -737,10 +783,10 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		}
 		return playing, nil
 	})
-	// Trickplay generation throttles while any stream is live - feed it the
-	// fan-out selector so SOFTWARE streams also hold it off, not just HW ones (a
-	// weak NAS must not burn CPU on trickplay during an SW transcode).
-	libCmdSvc.SetTrickplayActiveStreamChecker(hlsVODRemover)
+	// Trickplay generation throttles while an encode runs (SOFTWARE streams
+	// included: a weak NAS must not burn CPU on trickplay during an SW
+	// transcode) or a viewer's disk is saturated.
+	libCmdSvc.SetTrickplayActiveStreamChecker(bgYield)
 
 	// Audio rendition orchestrator: shares the segment cache with the
 	// video pipeline but addresses sessions by AudioFingerprint (its own
@@ -839,12 +885,12 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// EnsureCalibrated below is unaffected (it bypasses Recalibrate; no streams at boot).
 	calibrationSvc.SetActiveStreamChecker(hlsVODRemover.ActivePlaybackCount)
 	// Yield ALL background analysis ffmpeg (intro detection, complexity sampling,
-	// chromaprint) to real work: each SIGSTOPs itself while a playback/transcode
-	// session is live OR a recalibration is running, and resumes when the box is
-	// idle - CPU/memory-bandwidth/I/O go to what matters, the decode keeps its
-	// progress (no re-run).
+	// chromaprint) to real work: each SIGSTOPs itself while an encode runs, a
+	// viewer's disk is saturated (bgYield) OR a recalibration is running, and
+	// resumes after - CPU/I/O go to what matters, the decode keeps its progress
+	// (no re-run).
 	isBusy := func() bool {
-		return hlsVODRemover.ActivePlaybackCount() > 0 || calibrationSvc.IsBenchmarking()
+		return bgYield.ActivePlaybackCount() > 0 || calibrationSvc.IsBenchmarking()
 	}
 	if infra.introDetector != nil {
 		infra.introDetector.WithBusyChecker(isBusy)
@@ -975,7 +1021,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		}
 	}()
 
-	capsOverrideSvc, keyframeOnDemand, kfProber, bgStoppers := startTranscodingWorkers(ctx, db, infra, libCmdSvc, libQuerySvc, complexityRepo, complexityClassifier, hlsVODRemover)
+	capsOverrideSvc, keyframeOnDemand, kfProber, bgStoppers := startTranscodingWorkers(ctx, db, infra, libCmdSvc, libQuerySvc, complexityRepo, complexityClassifier, hlsVODRemover, bgYield.ActivePlaybackCount)
 
 	// Built-in load test: synthetic viewers against this server's OWN stack,
 	// through the loopback (real routing, auth, middleware - not a shortcut).
@@ -1040,7 +1086,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			kfProber,
 			kfOpts,
 			slog.Default(),
-		).WithActivePlayback(hlsVODRemover.ActivePlaybackCount).
+		).WithActivePlayback(bgYield.ActivePlaybackCount).
 			// Same paced pass as the keyframe walk: classify CFR/VFR via
 			// mkvgo ops.Analyze and persist it, so the decision engine can
 			// gate the copy rung off VFR sources (HLS copy segments drift
@@ -1075,7 +1121,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			domaintranscoding.CostModelV2,
 			apptranscoding.ProbeWorkerOpts{},
 			slog.Default(),
-		).WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+		).WithActivePlayback(bgYield.ActivePlaybackCount)
 		probeWorker.Start(ctx)
 		bgStoppers = append(bgStoppers, probeWorker.Stop)
 		slog.Default().Info("title probe worker enabled (default-on; opt out with server_config transcoding.title_probe=off)")
@@ -1114,6 +1160,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		DropMetric: eveymetrics.QoEIngestDrops,
 	}, slog.Default())
 	qoeQuerySvc := appqoe.NewQueryService(qoeReaderAdapter{reader: postgres.NewPlaybackQoEReader(db)})
+	qoeSessionRepo := postgres.NewPlaySessionQoERepo(db)
+	qoeSessionSvc := appqoe.NewSessionService(qoeSessionRepo)
 
 	introDetectionSvc := applibrary.NewIntroDetectionService(
 		r.MediaSegment,
@@ -1124,7 +1172,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		cfg.Transcoding.TrickplayCacheDir,
 	)
 	introDetectionSvc.WithShutdownCtx(ctx)
-	introDetectionSvc.WithActivePlayback(hlsVODRemover.ActivePlaybackCount)
+	introDetectionSvc.WithActivePlayback(bgYield.ActivePlaybackCount)
+	introDetectionSvc.WithBusyChecker(isBusy)
 	phashFPStore := filesystem.NewPhashFingerprintStore(fingerprintRoot)
 	audioFPStore := filesystem.NewAudioFingerprintStore(fingerprintRoot)
 	introDetectionSvc.WithFingerprintCache(phashFPStore)
@@ -1172,7 +1221,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			introProvidersEnabled = entry.Value == "true"
 		}
 	}
-	tidbKey := resolveAPIKey(ctx, r.ServerCfg, "api.tidb_key", "EVEY_INTRO_TIDB_API_KEY")
+	tidbKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, appconfig.KeyIntroDBAPIKey, "EVEY_INTRO_TIDB_API_KEY")
 	if introProvidersEnabled {
 		resolver := introproviders.NewAncestorResolver(r.MediaItem)
 		clients := []introproviders.Client{
@@ -1258,6 +1307,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			audioOrch:        audioOrch,
 			qoeSink:          qoeSink,
 			qoeQuerySvc:      qoeQuerySvc,
+			qoeSessionSvc:    qoeSessionSvc,
+			qoeSessionRec:    qoeSessionRepo,
 			complexityRepo:   complexityRepo,
 			calibrationSvc:   calibrationSvc,
 			videoLimiter:     videoLimiter,
@@ -1284,6 +1335,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			collectionQuerySvc: collectionQuerySvc,
 			favoriteSvc:        favoriteSvc,
 			mediaRequestSvc:    mediaRequestSvc,
+			requestFulfiller:   requestFulfiller,
 			playlistSvc:        playlistSvc,
 			playlistGenSvc:     playlistGenSvc,
 		},
@@ -1297,6 +1349,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			feedCmdSvc:                 feedCmdSvc,
 			feedQuerySvc:               feedQuerySvc,
 			webhookSvc:                 webhookSvc,
+			automationSvc:              automationSvc,
 			pluginInstallerSvc:         pluginInstallerSvc,
 			pluginRuntimeSvc:           pluginRuntimeSvc,
 			pluginQuerySvc:             pluginQuerySvc,
@@ -1307,6 +1360,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			pluginIdleMgr:              pluginIdleMgr,
 			pluginMetadataSettings:     appplugin.NewMetadataSettingsService(r.Plugin, postgres.NewPluginMetadataSettingsRepository(db)),
 			pluginMetadataRefresh:      appmetadata.NewPluginTextRefresher(ctx, enricher),
+			pluginHistoryImport:        historyImportSvc,
+			pluginLanDestinations:      pluginLanDestinations,
 		},
 		auth: authDeps{
 			tokenGen:     infra.tokenGen,
@@ -1335,6 +1390,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		},
 		cfgStore:          httpapi.NewServerConfigStore(r.ServerCfg),
 		serverCfgSvc:      serverCfgSvc,
+		secretsStatus:     infra.secretSweeper,
 		liveSMTP:          liveSMTP,
 		smtpSender:        smtpSender,
 		pluginRunner:      infra.pluginRunner,

@@ -9,8 +9,11 @@ import {
   useAdminMediaRequestServiceGetAccessSettings,
   useAdminMediaRequestServiceSetAccessDefault,
   useAdminMediaRequestServiceSetUserAccess,
+  useAdminMediaRequestServiceGetFulfillerSettings,
+  useAdminMediaRequestServiceSetFulfiller,
   getAdminMediaRequestServiceListRequestsQueryKey,
   getAdminMediaRequestServiceGetAccessSettingsQueryKey,
+  getAdminMediaRequestServiceGetFulfillerSettingsQueryKey,
   useUserServiceListUsers,
   V1AccessMode,
   type V1MediaRequestProto,
@@ -27,20 +30,22 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FetchErrorState } from "@/components/ui/FetchErrorState";
 import { RequestPoster } from "@/features/requests/RequestPoster";
 import { ExternalTitleLink, RequestFacts, RequestOverview } from "@/features/requests/RequestDetails";
+import { RequestHandOver } from "@/features/requests/RequestFulfillment";
 import { useDemoLock } from "@/hooks/useDemoMode";
 
 export const Route = createLazyFileRoute("/_auth/admin/media-requests")({
   component: AdminMediaRequestsPage,
 });
 
-type AdminTab = "queue" | "access";
-type StatusFilter = "all" | "pending" | "approved" | "rejected" | "later";
+type AdminTab = "queue" | "access" | "plugin";
+type StatusFilter = "all" | "pending" | "approved" | "rejected" | "later" | "available";
 
 const statusVariant: Record<string, "default" | "success" | "warning" | "error"> = {
   pending: "default",
   approved: "success",
   rejected: "error",
   later: "warning",
+  available: "success",
 };
 
 function capitalize(s?: string) {
@@ -48,7 +53,22 @@ function capitalize(s?: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-function RequestRow({ request }: { request: V1MediaRequestProto }) {
+/** Which automation the request was last sent to, and what came back. */
+function AutomationOutcome({ request }: { request: V1MediaRequestProto }) {
+  const { t } = useTranslation();
+  if (!request.automationName && !request.automationSentAt) return null;
+  const code = request.automationStatusCode ?? 0;
+  const ok = code >= 200 && code < 300 && !request.automationError;
+  return (
+    <p className="text-xs flex gap-2 items-center flex-wrap" data-testid="request-automation">
+      <span className="text-[var(--text-muted)]">{t("admin.mediaRequests.sentTo", { name: request.automationName })}</span>
+      <Badge variant={ok ? "success" : "error"}>{code ? `HTTP ${code}` : t("admin.automations.noAnswer")}</Badge>
+      {request.automationError && <span className="text-[var(--color-danger)]">{request.automationError}</span>}
+    </p>
+  );
+}
+
+function RequestRow({ request, designated }: { request: V1MediaRequestProto; designated: boolean }) {
   const { t } = useTranslation();
   const { lock } = useDemoLock();
   const queryClient = useQueryClient();
@@ -102,6 +122,8 @@ function RequestRow({ request }: { request: V1MediaRequestProto }) {
             {t("admin.mediaRequests.requestedBy", { name: request.requesterName })}
           </p>
         )}
+        <AutomationOutcome request={request} />
+        <RequestHandOver request={request} designated={designated} />
         {isPending ? (
           <div className="flex flex-col gap-2 pt-1">
             <Textarea
@@ -140,8 +162,10 @@ function QueueTab() {
     filter === "all" ? {} : { statuses: [filter] },
   );
   const items = data?.items ?? [];
+  const { data: fulfiller } = useAdminMediaRequestServiceGetFulfillerSettings();
+  const designated = !!fulfiller?.pluginId && !fulfiller?.demo;
 
-  const filters: StatusFilter[] = ["all", "pending", "approved", "rejected", "later"];
+  const filters: StatusFilter[] = ["all", "pending", "approved", "available", "rejected", "later"];
 
   return (
     <div className="flex flex-col gap-4">
@@ -174,7 +198,7 @@ function QueueTab() {
       ) : (
         <div className="flex flex-col gap-2">
           {items.map((r) => (
-            <RequestRow key={r.id} request={r} />
+            <RequestRow key={r.id} request={r} designated={designated} />
           ))}
         </div>
       )}
@@ -299,6 +323,72 @@ function AccessTab() {
   );
 }
 
+/**
+ * The plugin that takes the approved requests (capability
+ * request.fulfiller): one at a time, or none.
+ */
+function PluginTab() {
+  const { t } = useTranslation();
+  const { demo, lock } = useDemoLock();
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, error, refetch } = useAdminMediaRequestServiceGetFulfillerSettings();
+  const setFulfiller = useAdminMediaRequestServiceSetFulfiller({
+    mutation: {
+      onSuccess: (next) => {
+        queryClient.setQueryData(getAdminMediaRequestServiceGetFulfillerSettingsQueryKey(), next);
+        toast.success(t("admin.mediaRequests.fulfiller.saved"));
+      },
+      onError: () => toast.error(t("admin.mediaRequests.fulfiller.saveFailed")),
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-10">
+        <Spinner />
+      </div>
+    );
+  }
+  if (isError) return <FetchErrorState error={error} onRetry={() => void refetch()} />;
+
+  const candidates = data?.candidates ?? [];
+  const options = [
+    { value: "", label: t("admin.mediaRequests.fulfiller.none") },
+    ...candidates.map((c) => ({
+      value: c.id ?? "",
+      label: c.enabled ? (c.name ?? c.id ?? "") : t("admin.mediaRequests.fulfiller.disabledPlugin", { name: c.name ?? c.id }),
+    })),
+  ];
+  const locked = demo || !!data?.demo;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="flex flex-col gap-3">
+        <div>
+          <p className="text-sm font-medium text-[var(--text)]">{t("admin.mediaRequests.fulfiller.label")}</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">{t("admin.mediaRequests.fulfiller.desc")}</p>
+        </div>
+        {candidates.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)]" data-testid="fulfiller-none-installed">
+            {t("admin.mediaRequests.fulfiller.noCandidate")}
+          </p>
+        ) : (
+          <Select
+            value={data?.pluginId ?? ""}
+            onChange={(pluginId) => setFulfiller.mutate({ data: { pluginId } })}
+            options={options}
+            className="max-w-sm"
+            disabled={locked || setFulfiller.isPending}
+            title={lock.title}
+            aria-label={t("admin.mediaRequests.fulfiller.label")}
+          />
+        )}
+        <p className="text-xs text-[var(--text-muted)]">{t("admin.mediaRequests.fulfiller.howItWorks")}</p>
+      </Card>
+    </div>
+  );
+}
+
 function AdminMediaRequestsPage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<AdminTab>("queue");
@@ -311,7 +401,7 @@ function AdminMediaRequestsPage() {
       </div>
 
       <div className="flex gap-1 border-b border-[var(--border)]">
-        {(["queue", "access"] as AdminTab[]).map((tb) => (
+        {(["queue", "access", "plugin"] as AdminTab[]).map((tb) => (
           <button
             key={tb}
             onClick={() => setTab(tb)}
@@ -321,12 +411,12 @@ function AdminMediaRequestsPage() {
                 : "border-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
             }`}
           >
-            {t(tb === "queue" ? "admin.mediaRequests.tabQueue" : "admin.mediaRequests.tabAccess")}
+            {t(tb === "queue" ? "admin.mediaRequests.tabQueue" : tb === "access" ? "admin.mediaRequests.tabAccess" : "admin.mediaRequests.tabPlugin")}
           </button>
         ))}
       </div>
 
-      {tab === "queue" ? <QueueTab /> : <AccessTab />}
+      {tab === "queue" ? <QueueTab /> : tab === "access" ? <AccessTab /> : <PluginTab />}
     </div>
   );
 }

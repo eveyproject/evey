@@ -31,16 +31,16 @@ func TestChainStopsAtTheFirstSourceThatKnowsTheAlbum(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if string(data) != "MB" || mime != "image/jpeg" {
-		t.Errorf("la première source doit gagner, obtenu %q/%q", data, mime)
+		t.Errorf("the first source must win, got %q/%q", data, mime)
 	}
 	if second.calls != 0 {
-		t.Errorf("la source suivante ne doit pas être interrogée (%d appels)", second.calls)
+		t.Errorf("the next source must not be queried (%d calls)", second.calls)
 	}
 }
 
-// Une source qui ne connaît pas l'album (os.ErrNotExist) ne doit pas arrêter la
-// chaîne : c'est tout l'intérêt de garder iTunes derrière MusicBrainz pour les
-// albums absents de Cover Art Archive.
+// A source that does not know the album (os.ErrNotExist) must not stop the
+// chain: that is the whole point of keeping iTunes behind MusicBrainz for
+// albums missing from Cover Art Archive.
 func TestChainFallsThroughOnNotExist(t *testing.T) {
 	first := &stubSource{err: os.ErrNotExist}
 	second := &stubSource{data: []byte("ITUNES"), mime: "image/jpeg"}
@@ -51,11 +51,11 @@ func TestChainFallsThroughOnNotExist(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if string(data) != "ITUNES" {
-		t.Errorf("la seconde source doit prendre le relais, obtenu %q", data)
+		t.Errorf("the second source must take over, got %q", data)
 	}
 }
 
-// Une panne réseau ne doit pas non plus priver les sources suivantes.
+// A network outage must not deprive the following sources either.
 func TestChainFallsThroughOnTransientFailure(t *testing.T) {
 	first := &stubSource{err: errors.New("musicbrainz status 503")}
 	second := &stubSource{data: []byte("ITUNES"), mime: "image/jpeg"}
@@ -66,12 +66,12 @@ func TestChainFallsThroughOnTransientFailure(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if string(data) != "ITUNES" {
-		t.Errorf("une source en panne doit être contournée, obtenu %q", data)
+		t.Errorf("a failing source must be bypassed, got %q", data)
 	}
 }
 
-// Le contrat compte : l'appelant distingue « album inconnu » (ErrNotExist, il
-// retire alors une image périmée) d'une panne. Épuiser la chaîne = absence.
+// The contract matters: the caller tells "unknown album" (ErrNotExist, it then
+// removes a stale image) from an outage. Exhausting the chain = absence.
 func TestChainReturnsNotExistWhenNoSourceKnowsTheAlbum(t *testing.T) {
 	first := &stubSource{err: os.ErrNotExist}
 	second := &stubSource{err: errors.New("boom")}
@@ -79,11 +79,11 @@ func TestChainReturnsNotExistWhenNoSourceKnowsTheAlbum(t *testing.T) {
 	_, _, err := appmusic.NewChainAlbumArtFetcher(first, second).
 		Fetch(context.Background(), "A", "B")
 	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("attendu os.ErrNotExist, obtenu %v", err)
+		t.Fatalf("expected os.ErrNotExist, got %v", err)
 	}
 }
 
-// Un succès à corps vide n'a pas à produire un fichier de 0 octet en cache.
+// A success with an empty body must not produce a 0-byte file in the cache.
 func TestChainTreatsAnEmptyBodyAsAnAbsence(t *testing.T) {
 	first := &stubSource{data: nil, mime: "image/jpeg"}
 	second := &stubSource{data: []byte("ITUNES"), mime: "image/jpeg"}
@@ -94,12 +94,12 @@ func TestChainTreatsAnEmptyBodyAsAnAbsence(t *testing.T) {
 		t.Fatalf("Fetch: %v", err)
 	}
 	if string(data) != "ITUNES" {
-		t.Errorf("un corps vide doit être ignoré, obtenu %q", data)
+		t.Errorf("an empty body must be ignored, got %q", data)
 	}
 }
 
-// Une annulation du scan arrête la chaîne au lieu de traverser toutes les
-// sources pour échouer autant de fois.
+// A scan cancellation stops the chain instead of going through all the
+// sources to fail as many times.
 func TestChainStopsOnContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -109,19 +109,19 @@ func TestChainStopsOnContextCancellation(t *testing.T) {
 
 	_, _, err := appmusic.NewChainAlbumArtFetcher(first, second).Fetch(ctx, "A", "B")
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("attendu context.Canceled, obtenu %v", err)
+		t.Fatalf("expected context.Canceled, got %v", err)
 	}
 	if first.calls != 0 || second.calls != 0 {
-		t.Errorf("aucune source ne doit être interrogée après annulation (%d, %d)", first.calls, second.calls)
+		t.Errorf("no source must be queried after cancellation (%d, %d)", first.calls, second.calls)
 	}
 }
 
 func TestChainIgnoresNilSourcesAndHandlesAnEmptyChain(t *testing.T) {
 	only := &stubSource{data: []byte("MB"), mime: "image/jpeg"}
 	if _, _, err := appmusic.NewChainAlbumArtFetcher(nil, only, nil).Fetch(context.Background(), "A", "B"); err != nil {
-		t.Fatalf("les sources nil doivent être ignorées : %v", err)
+		t.Fatalf("nil sources must be ignored: %v", err)
 	}
 	if _, _, err := appmusic.NewChainAlbumArtFetcher().Fetch(context.Background(), "A", "B"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("chaîne vide : attendu os.ErrNotExist, obtenu %v", err)
+		t.Fatalf("empty chain: expected os.ErrNotExist, got %v", err)
 	}
 }

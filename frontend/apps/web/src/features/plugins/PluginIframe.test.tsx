@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, act, cleanup } from "@testing-library/react";
 import { PluginIframe, suggestedSlotHeight, isAllowedNavPath } from "./PluginIframe";
 
 const { navigateMock, toastMocks } = vi.hoisted(() => ({
@@ -410,5 +410,306 @@ describe("PluginIframe assets.read bridge", () => {
     });
     const traversalCall = eveyFetchRawMock.mock.calls.find(([r]) => (r as { url: string }).url.includes("etc/passwd"));
     expect(traversalCall).toBeFalsy();
+  });
+});
+
+describe("PluginIframe media.request bridge", () => {
+  async function ask(slot: string, onMediaRequest?: (items: unknown[]) => Promise<unknown>) {
+    render(<PluginIframe pluginId="plg-test1" slot={slot} src="index.js" onMediaRequest={onMediaRequest} />);
+    const iframe = (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+    const post = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", { value: { postMessage: post }, configurable: true });
+    dispatchPluginMessage(iframe, { type: "rpc", id: 9, method: "media.request", args: { items: [{ type: "movie", tmdbId: 603 }] } });
+    let result: { ok: boolean; error?: string; data?: unknown } | undefined;
+    await waitFor(() => {
+      const call = post.mock.calls.find(([m]) => (m as { type?: string; id?: number }).type === "rpc-result" && (m as { id?: number }).id === 9);
+      expect(call, "rpc-result for id 9 expected").toBeTruthy();
+      result = call![0] as typeof result;
+    });
+    return result!;
+  }
+
+  it("hands the films to the host's confirmation on an admin page that was given one", async () => {
+    const onMediaRequest = vi.fn(async () => ({ requested: [] }));
+    const res = await ask("admin.nav", onMediaRequest);
+    expect(res).toMatchObject({ ok: true, data: { requested: [] } });
+    expect(onMediaRequest).toHaveBeenCalledWith([{ type: "movie", tmdbId: 603 }]);
+  });
+
+  it("refuses it on an admin page of a plugin without the permission", async () => {
+    const res = await ask("admin.nav");
+    expect(res).toMatchObject({ ok: false, error: "method not permitted: media.request" });
+  });
+
+  it("refuses it outside an admin page, whatever the caller passed", async () => {
+    const onMediaRequest = vi.fn(async () => ({}));
+    const res = await ask("home.section", onMediaRequest);
+    expect(res).toMatchObject({ ok: false, error: "method not permitted: media.request" });
+    expect(onMediaRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe("PluginIframe keeps its hooks in order", () => {
+  it("shows the load error when the bundle is refused, instead of crashing", async () => {
+    eveyFetchRawMock.mockResolvedValue({ ok: false, status: 404, text: async () => "" });
+    render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" fillViewport />);
+    expect(await screen.findByText("Front module failed to load")).toBeInTheDocument();
+    expect(screen.queryByTitle(/plg-test1/)).toBeNull();
+  });
+
+  it("draws the frame when the token arrives after the first render, and nothing again on logout", async () => {
+    mockToken = null;
+    const { container, rerender } = render(<PluginIframe pluginId="plg-test1" slot="home.section" src="index.js" />);
+    expect(container.innerHTML).toBe("");
+    mockToken = "USER-ACCESS-TOKEN";
+    rerender(<PluginIframe pluginId="plg-test1" slot="home.section" src="index.js" />);
+    expect(await screen.findByTitle(/plg-test1/)).toBeInTheDocument();
+    mockToken = null;
+    rerender(<PluginIframe pluginId="plg-test1" slot="home.section" src="index.js" />);
+    expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("PluginIframe fillViewport", () => {
+  // The frame's place in the window, as the layout would report it.
+  let top = 200;
+  let observers: { cb: () => void; targets: Element[] }[] = [];
+  let rect: { mockRestore: () => void };
+  afterEach(() => {
+    rect.mockRestore();
+    vi.unstubAllGlobals();
+  });
+  beforeEach(() => {
+    top = 200;
+    observers = [];
+    rect = vi.spyOn(HTMLIFrameElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect);
+    vi.stubGlobal("ResizeObserver", class {
+      entry: { cb: () => void; targets: Element[] };
+      constructor(cb: () => void) { this.entry = { cb, targets: [] }; observers.push(this.entry); }
+      observe(el: Element) { this.entry.targets.push(el); }
+      unobserve() {}
+      disconnect() { this.entry.targets = []; }
+    });
+    Object.defineProperty(window, "innerHeight", { value: 1000, configurable: true });
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  });
+
+  async function mountFilling() {
+    render(<div data-testid="page"><PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" fillViewport /></div>);
+    return (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+  }
+
+  it("fills the window from the frame's top down, whatever the plugin asks with resize", async () => {
+    const iframe = await mountFilling();
+    expect(iframe.style.height).toBe("784px");
+    dispatchPluginMessage(iframe, { type: "resize", height: 300 });
+    expect(iframe.style.height).toBe("784px");
+  });
+
+  it("does not grow when the window is resized while the page is scrolled", async () => {
+    const iframe = await mountFilling();
+    // Scrolled 150px down: the frame now sits 50px from the window's top.
+    top = 50;
+    Object.defineProperty(window, "scrollY", { value: 150, configurable: true });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(iframe.style.height).toBe("784px");
+    // The same through a scrolling ancestor rather than the window.
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    Object.defineProperty(screen.getByTestId("page"), "scrollTop", { value: 150, configurable: true });
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(iframe.style.height).toBe("784px");
+  });
+
+  it("measures again when what sits above the frame changes height", async () => {
+    const iframe = await mountFilling();
+    const watching = observers.filter((o) => o.targets.includes(screen.getByTestId("page")));
+    expect(watching.length).toBeGreaterThan(0);
+    // A section loaded above pushed the frame 100px down.
+    top = 300;
+    act(() => { for (const o of watching) o.cb(); });
+    expect(iframe.style.height).toBe("684px");
+  });
+
+  it("leaves a frame that does not fill at the height its plugin asked for", async () => {
+    render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" />);
+    const iframe = (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+    dispatchPluginMessage(iframe, { type: "resize", height: 300 });
+    expect(iframe.style.height).toBe("300px");
+  });
+});
+
+describe("PluginIframe media.mergeSeries bridge", () => {
+  async function ask(slot: string, onMergeRequest?: (target: unknown) => Promise<unknown>, args: Record<string, unknown> = { from: "s-dup", into: "s-main" }, others: Record<string, unknown> = {}) {
+    render(<PluginIframe pluginId="plg-test1" slot={slot} src="index.js" onMergeRequest={onMergeRequest} {...others} />);
+    const iframe = (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+    const post = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", { value: { postMessage: post }, configurable: true });
+    dispatchPluginMessage(iframe, { type: "rpc", id: 11, method: "media.mergeSeries", args });
+    let result: { ok: boolean; error?: string; data?: unknown } | undefined;
+    await waitFor(() => {
+      const call = post.mock.calls.find(([m]) => (m as { type?: string; id?: number }).type === "rpc-result" && (m as { id?: number }).id === 11);
+      expect(call, "rpc-result for id 11 expected").toBeTruthy();
+      result = call![0] as typeof result;
+    });
+    return result!;
+  }
+
+  it("hands the two ids to the host's confirmation on an admin page that was given one", async () => {
+    const onMergeRequest = vi.fn(async () => ({ moved: [], sourceRemoved: false }));
+    const res = await ask("admin.nav", onMergeRequest, { from: "s-dup", into: "s-main", title: "Forged title" });
+    expect(res).toMatchObject({ ok: true, data: { moved: [], sourceRemoved: false } });
+    expect(onMergeRequest).toHaveBeenCalledWith({ from: "s-dup", into: "s-main" });
+  });
+
+  it("refuses it on an admin page of a plugin without media.merge, whatever else it holds", async () => {
+    expect(await ask("admin.nav")).toMatchObject({ ok: false, error: "method not permitted: media.mergeSeries" });
+    cleanup();
+    const others = { onTrashRequest: vi.fn(async () => ({})), onPurgeRequest: vi.fn(async () => ({})), onMediaRequest: vi.fn(async () => ({})) };
+    expect(await ask("admin.nav", undefined, undefined, others)).toMatchObject({ ok: false, error: "method not permitted: media.mergeSeries" });
+    for (const fn of Object.values(others)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("refuses it outside an admin page, whatever the caller passed", async () => {
+    const onMergeRequest = vi.fn(async () => ({}));
+    const res = await ask("home.section", onMergeRequest);
+    expect(res).toMatchObject({ ok: false, error: "method not permitted: media.mergeSeries" });
+    expect(onMergeRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuses malformed ids before the host is asked", async () => {
+    const onMergeRequest = vi.fn(async () => ({}));
+    const res = await ask("admin.nav", onMergeRequest, { from: "s-dup", into: "s-dup" });
+    expect(res).toMatchObject({ ok: false, error: "media.mergeSeries needs { from, into }: two different series ids" });
+    expect(onMergeRequest).not.toHaveBeenCalled();
+  });
+
+  it("answers the plugin with the host's refusal", async () => {
+    const res = await ask("admin.nav", async () => { throw new Error("cancelled"); });
+    expect(res).toMatchObject({ ok: false, error: "cancelled" });
+  });
+});
+
+describe("PluginIframe poster bridge", () => {
+  const POSTER = "https://image.tmdb.org/t/p/w500/abc.jpg";
+  const path = "/m/.evey-trash/a.mkv";
+  const fetchSpy = vi.fn();
+  beforeEach(() => {
+    fetchSpy.mockReset();
+    fetchSpy.mockResolvedValue(new Response(new Blob(["JPEG"]), { status: 200, headers: { "content-type": "image/jpeg" } }));
+    vi.stubGlobal("fetch", fetchSpy);
+    // The host turns the image into a thumbnail through a canvas the test DOM lacks.
+    vi.stubGlobal("createImageBitmap", undefined);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function call(iframe: HTMLIFrameElement, id: number, method: string, args: Record<string, unknown>) {
+    const post = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", { value: { postMessage: post }, configurable: true });
+    dispatchPluginMessage(iframe, { type: "rpc", id, method, args });
+    let result: { ok: boolean; error?: string; data?: unknown } | undefined;
+    await waitFor(() => {
+      const hit = post.mock.calls.find(([m]) => (m as { type?: string; id?: number }).type === "rpc-result" && (m as { id?: number }).id === id);
+      expect(hit, `rpc-result for id ${id} expected`).toBeTruthy();
+      result = hit![0] as typeof result;
+    });
+    return result!;
+  }
+  const frame = async () => (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+
+  it("refuses both poster calls outside an admin page, whatever the caller passed", async () => {
+    const onTrashedPosterRequest = vi.fn(async () => new Blob());
+    render(<PluginIframe pluginId="plg-test1" slot="home.section" src="index.js" onTrashRequest={vi.fn()} onTrashedPosterRequest={onTrashedPosterRequest} catalogPosters />);
+    const iframe = await frame();
+    expect(await call(iframe, 41, "media.trashedPoster", { path })).toMatchObject({ ok: false, error: "method not permitted: media.trashedPoster" });
+    expect(await call(iframe, 42, "media.catalogPoster", { url: POSTER })).toMatchObject({ ok: false, error: "method not permitted: media.catalogPoster" });
+    expect(onTrashedPosterRequest).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refuses each on an admin page of a plugin without its permission", async () => {
+    // media.trash alone: no catalog poster. media.gaps alone: no trashed poster.
+    const first = render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" onTrashRequest={vi.fn()} onTrashedPosterRequest={vi.fn(async () => new Blob())} />);
+    expect(await call(await frame(), 43, "media.catalogPoster", { url: POSTER })).toMatchObject({ ok: false, error: "method not permitted: media.catalogPoster" });
+    first.unmount();
+    render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" catalogPosters />);
+    expect(await call(await frame(), 44, "media.trashedPoster", { path })).toMatchObject({ ok: false, error: "method not permitted: media.trashedPoster" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("asks the host for a trashed poster at the plugin poster width, and passes a missing one on", async () => {
+    const onTrashedPosterRequest = vi.fn(async (_p: string, _w: number): Promise<Blob> => { throw new Error("no poster"); });
+    render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" onTrashRequest={vi.fn()} onTrashedPosterRequest={onTrashedPosterRequest} />);
+    const iframe = await frame();
+    expect(await call(iframe, 45, "media.trashedPoster", { path })).toMatchObject({ ok: false, error: "no poster" });
+    expect(onTrashedPosterRequest).toHaveBeenCalledWith(path, 342);
+    expect(await call(iframe, 46, "media.trashedPoster", { path: "" })).toMatchObject({ ok: false, error: "media.trashedPoster needs one trashed path" });
+    expect(onTrashedPosterRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it("fetches a catalog poster itself, at the URL it built, and nothing outside the allowlist", async () => {
+    render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" catalogPosters />);
+    const iframe = await frame();
+    await call(iframe, 47, "media.catalogPoster", { url: POSTER });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith("https://image.tmdb.org/t/p/w342/abc.jpg", { method: "GET", mode: "cors", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+    for (const [id, url] of [[48, "https://evil.test/t/p/w342/abc.jpg"], [49, "https://image.tmdb.org@evil.test/t/p/w342/abc.jpg"], [50, "/api/v1/admin/users"]] as const) {
+      expect(await call(iframe, id, "media.catalogPoster", { url })).toMatchObject({ ok: false, error: "media.catalogPoster needs a https://image.tmdb.org/t/p/<size>/<file> poster URL" });
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    fetchSpy.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect(await call(iframe, 51, "media.catalogPoster", { url: POSTER })).toMatchObject({ ok: false, error: "no poster" });
+  });
+});
+
+describe("PluginIframe trash bridge", () => {
+  const handlers = () => ({
+    onTrashRequest: vi.fn(async () => ({ trashed: [] })),
+    onRestoreRequest: vi.fn(async () => ({ restored: [] })),
+    onTrashedRequest: vi.fn(async () => ({ items: [], totalSize: 0 })),
+    onPurgeRequest: vi.fn(async () => ({ purged: [] })),
+  });
+
+  async function call(iframe: HTMLIFrameElement, id: number, method: string, args: Record<string, unknown>) {
+    const post = vi.fn();
+    Object.defineProperty(iframe, "contentWindow", { value: { postMessage: post }, configurable: true });
+    dispatchPluginMessage(iframe, { type: "rpc", id, method, args });
+    let result: { ok: boolean; error?: string } | undefined;
+    await waitFor(() => {
+      const hit = post.mock.calls.find(([m]) => (m as { type?: string; id?: number }).type === "rpc-result" && (m as { id?: number }).id === id);
+      expect(hit, `rpc-result for id ${id} expected`).toBeTruthy();
+      result = hit![0] as typeof result;
+    });
+    return result!;
+  }
+
+  it("refuses trashed, purge and restore outside an admin page, whatever the caller passed", async () => {
+    const h = handlers();
+    render(<PluginIframe pluginId="plg-test1" slot="home.section" src="index.js" {...h} />);
+    const iframe = (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+    expect(await call(iframe, 21, "media.trashed", {})).toMatchObject({ ok: false, error: "method not permitted: media.trashed" });
+    expect(await call(iframe, 22, "media.purge", { all: true })).toMatchObject({ ok: false, error: "method not permitted: media.purge" });
+    expect(await call(iframe, 23, "media.restore", { paths: ["/m/.evey-trash/a.mkv"] })).toMatchObject({ ok: false, error: "method not permitted: media.restore" });
+    for (const fn of Object.values(h)) expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("refuses them on an admin page of a plugin without the permission", async () => {
+    render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" />);
+    const iframe = (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+    expect(await call(iframe, 24, "media.trashed", {})).toMatchObject({ ok: false, error: "method not permitted: media.trashed" });
+    expect(await call(iframe, 25, "media.purge", { all: true })).toMatchObject({ ok: false, error: "method not permitted: media.purge" });
+  });
+
+  it("answers all four once the permission is known, even when it arrives after the first render", async () => {
+    const h = handlers();
+    // The plugin list is still loading: no handler yet.
+    const { rerender } = render(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" />);
+    const iframe = (await screen.findByTitle(/plg-test1/)) as HTMLIFrameElement;
+    rerender(<PluginIframe pluginId="plg-test1" slot="admin.nav" src="index.js" {...h} />);
+    expect(await call(iframe, 26, "media.trashed", {})).toMatchObject({ ok: true });
+    expect(await call(iframe, 27, "media.purge", { all: true })).toMatchObject({ ok: true });
+    expect(await call(iframe, 28, "media.restore", { paths: ["/m/.evey-trash/a.mkv"] })).toMatchObject({ ok: true });
+    expect(await call(iframe, 29, "media.trash", { ids: ["m1"] })).toMatchObject({ ok: true });
+    expect(h.onTrashedRequest).toHaveBeenCalledTimes(1);
+    expect(h.onPurgeRequest).toHaveBeenCalledWith({ all: true });
   });
 });

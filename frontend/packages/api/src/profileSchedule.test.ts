@@ -36,7 +36,7 @@ describe("the profile-closed signal", () => {
 
     fetchMock.mockResolvedValueOnce(json(403, {
       code: 7,
-      message: "Ce profil est verrouillé",
+      message: "This profile is locked",
       details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "PROFILE_CLOSED", metadata: { next_open: "2026-10-05T16:00:00Z" } }],
     }));
     const err = await eveyFetch({ url: "/api/v1/feeds/home", method: "GET" }).catch((e) => e);

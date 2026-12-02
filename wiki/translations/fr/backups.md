@@ -1,5 +1,5 @@
 ---
-source_sha: 4171accfb7b8abe361d2b71d933ac148558ac1faa59774ca37b920c38d464e97
+source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
 reviewed: true
 ---
 # Sauvegardes et mises à jour { #backups-and-updates }
@@ -95,6 +95,59 @@ dossier.
     de données et une courte description avec son empreinte (SHA256) et sa
     version de schéma.
 
+## Secrets chiffrés au repos { #secrets-encrypted-at-rest }
+
+Les identifiants qu'Evey doit relire sont stockés chiffrés dans la base de
+données : les clés d'API des métadonnées et des sous-titres, le mot de passe
+SMTP, le secret client SSO, la clé privée des notifications push (VAPID), les
+champs secrets des réglages d'un plugin, la clé de la destination réseau local
+d'un plugin, et le secret de signature et les en-têtes personnalisés de chaque
+webhook. Les mots de passe des comptes, les clés d'API, les sessions et les
+liens de réinitialisation n'y figurent pas : la base n'en garde qu'une empreinte.
+
+La clé maîtresse est le fichier `./evey-data/keys/secrets.key` (dans le
+conteneur `/data/keys/secrets.key`, ou le chemin de `EVEY_SECRETS_KEY_FILE`).
+Evey le crée au premier démarrage, lisible par le serveur seul. Il n'est jamais
+écrit dans la base de données, donc jamais dans une sauvegarde, et aucun bac à
+sable de plugin ne peut le lire.
+
+- **Ce que cela protège :** un dump de la base ou un fichier de sauvegarde seul.
+  Copié, divulgué ou restauré ailleurs, il ne contient aucun identifiant
+  utilisable.
+- **Ce que cela ne protège pas :** quiconque accède à la machine, ou possède une
+  copie complète de `./evey-data` avec son dossier `keys`, a la clé à côté des
+  données. Protégez ce dossier comme les mots de passe qu'il garde.
+
+### Déplacer une installation { #moving-an-installation }
+
+Copiez `keys/secrets.key` avec la sauvegarde (une copie de tout le dossier
+`./evey-data` l'inclut). Restaurée sans sa clé, la base fonctionne, mais chaque
+secret chiffré se lit comme vide : le panneau d'administration marque chacun
+**À ressaisir** et le tableau de bord les liste. Une valeur ressaisie est
+stockée avec la clé en place ; remettre l'ancien fichier de clé les rend toutes
+lisibles à nouveau.
+
+### Quand le fichier de clé est abîmé { #when-the-key-file-is-damaged }
+
+Un `secrets.key` présent mais illisible n'est jamais écrasé. Le serveur démarre,
+le tableau de bord indique que la clé est illisible, et chaque enregistrement
+d'un secret est refusé tant que le fichier n'est pas réparé : un secret n'est
+jamais stocké en clair. Un fichier absent est remplacé par une nouvelle clé, et
+les valeurs chiffrées avec l'ancienne sont à ressaisir.
+
+### Changer de clé { #rotating-the-key }
+
+Le fichier contient une clé par ligne, `id:clé` (la clé en base64), la première
+ligne étant celle qui chiffre les nouveaux secrets. Pour changer de clé, arrêtez
+le serveur, ajoutez une nouvelle première ligne en gardant l'ancienne en
+dessous, puis démarrez-le : à chaque démarrage, Evey rechiffre chaque secret
+avec la première clé. Quand le tableau de bord n'a plus rien à ressaisir,
+l'ancienne ligne peut partir.
+
+```sh
+printf '%s:%s\n' "$(openssl rand -hex 4)" "$(openssl rand -base64 32)"
+```
+
 ## Restaurer une sauvegarde { #restore-a-backup }
 
 **Administration → Sauvegarde BDD et restauration** liste les sauvegardes.
@@ -111,7 +164,7 @@ ce qui a changé depuis cette sauvegarde est perdu.
 
 Si le serveur ne démarre plus, la ligne de commande peut restaurer les copies
 de secours faites avant une mise à jour (`pre-migration-*.sql.gz`), pas les
-sauvegardes `.tar.gz` de ce panneau : voir [Restauration](runbooks/recovery.md).
+sauvegardes `.tar.gz` de ce panneau : voir [Récupération](runbooks/recovery.md).
 
 ## Mettre à jour Evey { #updating-evey }
 
@@ -157,12 +210,12 @@ C'est toute la mise à jour.
    avec le chemin du fichier.
 3. Lancez `docker compose up -d`.
 
-Les empreintes de détection des génériques sont les seules données qui ne vous
+Les empreintes de détection des intros sont les seules données qui ne vous
 suivent pas. Le premier démarrage d'une version qui les garde dans
 `./evey-data/fingerprints` les y déplace depuis la base de données et efface
 les lignes déplacées. Une version plus ancienne ne les lit que dans la base,
 n'en trouve aucune et les recalcule à partir des fichiers au fil de la
-détection des génériques : rien n'est perdu, mais le serveur est plus occupé
+détection des intros : rien n'est perdu, mais le serveur est plus occupé
 pendant un moment. Une sauvegarde faite avant la mise à jour contient encore
 ces lignes, et la restaurer les ramène.
 

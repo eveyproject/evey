@@ -99,6 +99,10 @@ const (
 	ScopeUsersWrite    = "users:write"
 	ScopePlaybackRead  = "playback:read"
 	ScopePlaybackWrite = "playback:write"
+	// ScopeQoERead reads playback quality per session (who played what, on
+	// which device, how it buffered). Its own scope, not admin:read: a
+	// monitoring tool gets that and nothing of the server's administration.
+	ScopeQoERead = "qoe:read"
 )
 
 // AllAPIKeyScopes lists the canonical set of scopes presented to users.
@@ -107,6 +111,7 @@ var AllAPIKeyScopes = []string{
 	ScopeAdminRead, ScopeAdminWrite,
 	ScopeUsersRead, ScopeUsersWrite,
 	ScopePlaybackRead, ScopePlaybackWrite,
+	ScopeQoERead,
 }
 
 // APIKeyScopeFor maps gRPC method full names to the coarse-grained API key scope
@@ -291,6 +296,9 @@ var APIKeyScopeFor = map[string]string{
 	"/evey.v1.ActivityService/GetUserStats":      ScopeAdminRead,
 	"/evey.v1.ActivityService/GetAnalytics":      ScopeAdminRead,
 	"/evey.v1.LibraryService/GetLibrarySchedule": ScopeAdminRead,
+	// Playback quality per session: admin-only (MethodRoles), its own scope.
+	"/evey.v1.QoESessionService/ListQoESessions": ScopeQoERead,
+	"/evey.v1.QoESessionService/GetQoESession":   ScopeQoERead,
 	// Admin write
 	// LibrarySchedule mutations are handler-enforced admin-only (library_handler.go),
 	// same bucket as ScanLibrary's server-config siblings.

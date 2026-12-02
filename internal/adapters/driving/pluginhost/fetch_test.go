@@ -87,7 +87,7 @@ func (noopMediaQuerier) Count(context.Context, library.ListMediaItemsFilter) (in
 func newFetchTestServer(t *testing.T, allow []string) *HostServer {
 	t.Helper()
 	h := NewHostServer(noopMediaQuerier{}, &fakePluginStore{
-		plugin: &plugindomain.Plugin{ID: "plg-weather", ExternalFetch: allow},
+		plugin: &plugindomain.Plugin{ID: "plg-weather", ExternalFetch: allow, Enabled: true},
 	}, nil, nil, nil)
 	return h
 }

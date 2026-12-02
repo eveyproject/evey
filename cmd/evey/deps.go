@@ -9,12 +9,14 @@ import (
 	httpapi "github.com/eveyproject/evey/internal/adapters/driving/http"
 	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost"
 	appactivity "github.com/eveyproject/evey/internal/app/activity"
+	appautomation "github.com/eveyproject/evey/internal/app/automation"
 	appbackup "github.com/eveyproject/evey/internal/app/backup"
 	appcatalog "github.com/eveyproject/evey/internal/app/catalog"
 	appcollection "github.com/eveyproject/evey/internal/app/collection"
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appfavorite "github.com/eveyproject/evey/internal/app/favorite"
 	appfeed "github.com/eveyproject/evey/internal/app/feed"
+	apphistoryimport "github.com/eveyproject/evey/internal/app/historyimport"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
 	appmaintenance "github.com/eveyproject/evey/internal/app/maintenance"
@@ -30,6 +32,7 @@ import (
 	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	apppresence "github.com/eveyproject/evey/internal/app/presence"
 	appqoe "github.com/eveyproject/evey/internal/app/qoe"
+	appsecrets "github.com/eveyproject/evey/internal/app/secrets"
 	appsubtitle "github.com/eveyproject/evey/internal/app/subtitle"
 	appsyncplay "github.com/eveyproject/evey/internal/app/syncplay"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
@@ -38,6 +41,7 @@ import (
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 	domainnotif "github.com/eveyproject/evey/internal/domain/notification"
 	domainplugin "github.com/eveyproject/evey/internal/domain/plugin"
+	domainqoe "github.com/eveyproject/evey/internal/domain/qoe"
 	domainshared "github.com/eveyproject/evey/internal/domain/shared"
 	domaintranscoding "github.com/eveyproject/evey/internal/domain/transcoding"
 	domainuser "github.com/eveyproject/evey/internal/domain/user"
@@ -90,9 +94,13 @@ type mediaDeps struct {
 	// wired (uses the same hlsVODCache); the HTTP routes that consume
 	// it gate on Cfg.Transcoding.AudioRenditionEnabled so it stays
 	// inert until the feature flag flips.
-	audioOrch      *apptranscoding.AudioSegmentOrchestrator
-	qoeSink        appqoe.EventSink
-	qoeQuerySvc    *appqoe.QueryService
+	audioOrch   *apptranscoding.AudioSegmentOrchestrator
+	qoeSink     appqoe.EventSink
+	qoeQuerySvc *appqoe.QueryService
+	// qoeSessionSvc reads sessions back with their quality; qoeSessionRec
+	// writes the decision and the player marks onto them.
+	qoeSessionSvc  *appqoe.SessionService
+	qoeSessionRec  domainqoe.SessionRecorder
 	complexityRepo domaintranscoding.ComplexityRepo
 	calibrationSvc *apptranscoding.CalibrationService
 	videoLimiter   *apptranscoding.VideoSessionLimiter
@@ -127,6 +135,7 @@ type contentDeps struct {
 	collectionQuerySvc *appcollection.QueryService
 	favoriteSvc        *appfavorite.Service
 	mediaRequestSvc    *appmediarequest.Service
+	requestFulfiller   *appmediarequest.Fulfiller
 	playlistSvc        *appplaylist.Service
 	playlistGenSvc     *appplaylist.GeneratorService
 }
@@ -142,6 +151,7 @@ type engagementDeps struct {
 	feedCmdSvc                 *appfeed.CommandService
 	feedQuerySvc               *appfeed.QueryService
 	webhookSvc                 *appwebhook.Service
+	automationSvc              *appautomation.Service
 	pluginInstallerSvc         *appplugin.InstallerService
 	pluginRuntimeSvc           *appplugin.RuntimeService
 	pluginQuerySvc             *appplugin.QueryService
@@ -152,6 +162,8 @@ type engagementDeps struct {
 	pluginIdleMgr              *appplugin.IdleManager
 	pluginMetadataSettings     *appplugin.MetadataSettingsService
 	pluginMetadataRefresh      *appmetadata.PluginTextRefresher
+	pluginHistoryImport        *apphistoryimport.Service
+	pluginLanDestinations      *appplugin.LanDestinationService
 }
 
 // authDeps groups authentication infrastructure.
@@ -205,6 +217,7 @@ type appDeps struct {
 	bus                    *eventbus.InMemoryEventBus
 	cfgStore               *httpapi.ServerConfigStore
 	serverCfgSvc           *appconfig.Service
+	secretsStatus          *appsecrets.Sweeper
 	liveSMTP               *appconfig.LiveSMTP
 	smtpSender             *email.LiveSMTPSender
 	pluginRunner           *pluginrunner.Runner

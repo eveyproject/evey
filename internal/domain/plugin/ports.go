@@ -72,9 +72,11 @@ type PluginRunner interface {
 	Health(ctx context.Context, pluginID string) (bool, error)
 	SendEvent(ctx context.Context, pluginID string, event any) error
 	// Ask sends one event the plugin answers (OnEvent's result) within
-	// timeout. handled is the plugin's own word that the event was its to
-	// answer; a plugin that declines returns handled false and no result.
-	Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (result map[string]any, handled bool, err error)
+	// timeout. Answer.Handled is the plugin's own word that the event was its
+	// to answer; a plugin that declines returns Handled false and no result.
+	// An answer that breaks the contract (result_json not a JSON object) is
+	// an error.
+	Ask(ctx context.Context, pluginID, eventType string, payload map[string]any, timeout time.Duration) (Answer, error)
 }
 
 type ManifestParser interface {

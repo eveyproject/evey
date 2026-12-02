@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/eveyproject/evey/internal/domain/plugin"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 )
 
@@ -23,6 +24,13 @@ var (
 type QueryService struct {
 	plugins  plugin.PluginRepository
 	runtimes plugin.PluginRuntimeRepository
+	box      shared.SecretBox
+}
+
+// WithSecretBox lets GetPluginConfig report the secret fields it cannot decrypt.
+func (s *QueryService) WithSecretBox(box shared.SecretBox) *QueryService {
+	s.box = box
+	return s
 }
 
 func NewQueryService(
@@ -50,6 +58,8 @@ func (s *QueryService) GetPlugin(ctx context.Context, id string) (*plugin.Plugin
 type PluginConfigWithSchema struct {
 	Config       map[string]any
 	ConfigSchema map[string]any
+	// NeedsReentry: stored fields encrypted with a key the server lacks.
+	NeedsReentry []string
 }
 
 func (s *QueryService) GetPluginConfig(ctx context.Context, id string) (*PluginConfigWithSchema, error) {
@@ -63,6 +73,7 @@ func (s *QueryService) GetPluginConfig(ctx context.Context, id string) (*PluginC
 	return &PluginConfigWithSchema{
 		Config:       p.Config,
 		ConfigSchema: p.ConfigSchema,
+		NeedsReentry: plugin.ConfigNeedsReentry(s.box, id, p.Config),
 	}, nil
 }
 

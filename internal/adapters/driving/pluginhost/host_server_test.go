@@ -425,7 +425,7 @@ func TestHostEmitEvent_WithPayload(t *testing.T) {
 
 	_, err = h.EmitEvent(ctx, &pluginv1.EmitEventRequest{
 		EventType: "test.payload",
-		Payload:   payload,
+		Payload:   payload, //nolint:staticcheck // the deprecated payload still works
 	})
 	require.NoError(t, err)
 	require.Len(t, bus.published, 1)
@@ -676,23 +676,6 @@ func TestHostSetConfig_UpdateError(t *testing.T) {
 	st, ok := status.FromError(err)
 	require.True(t, ok)
 	assert.Equal(t, codes.Internal, st.Code())
-}
-
-// --- mediaItemToProto ---
-
-func TestMediaItemToProto_NoYear(t *testing.T) {
-	item := &library.MediaItem{
-		ID: "m2", LibraryID: "lib1", Title: "No Year",
-	}
-	pb := mediaItemToProto(item)
-	assert.Equal(t, int32(0), pb.Year)
-	assert.Nil(t, pb.ProviderIds)
-}
-
-func TestMediaItemToProto_Nil(t *testing.T) {
-	assert.NotPanics(t, func() {
-		assert.Nil(t, mediaItemToProto(nil))
-	})
 }
 
 // nilItemMediaQuerier simulates a repo returning a nil item with a nil error,

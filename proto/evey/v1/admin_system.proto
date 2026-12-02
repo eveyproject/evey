@@ -111,6 +111,27 @@ message SystemInfo {
   // too old to answer" from "this build genuinely does not know".
   string commit = 13;
   string build_date = 14;
+  // secrets: the state of the master key that encrypts the secrets stored in
+  // the database, and the secrets it cannot decrypt.
+  SecretsStatus secrets = 15;
+}
+
+message SecretsStatus {
+  // key_ok: the master key is loaded; new secrets are stored encrypted.
+  // When false, key_error says why and every write of a secret is refused.
+  bool key_ok = 1;
+  string key_error = 2;
+  string key_id = 3;                 // the key new secrets are encrypted with
+  repeated SecretNeedingReentry needs_reentry = 4;
+}
+
+// SecretNeedingReentry is one stored secret the server cannot decrypt.
+message SecretNeedingReentry {
+  // kind: "server_config", "plugin_config", "plugin_lan" or "webhook".
+  string kind = 1;
+  string ref = 2;                    // the config key, plugin id or webhook id
+  string field = 3;                  // plugin config field, webhook "secret" or "header:<name>"
+  string label = 4;                  // the plugin or webhook name, for display
 }
 
 // LoadTestSourceMix is one source class and how many viewers were placed on it.

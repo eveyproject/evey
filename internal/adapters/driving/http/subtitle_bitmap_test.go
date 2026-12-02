@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gravity-zero/mkvgo/matroska"
@@ -224,6 +225,49 @@ func TestExtractBitmapBlob_StaleIndexFallsBackToWalk(t *testing.T) {
 	}
 	if !bytes.Equal(walked, got) {
 		t.Fatal("a stale index changed the blob")
+	}
+}
+
+// The PGS path follows the same rule as VobSub and DVB: an index that does
+// not describe the file is refused and the track is walked, rather than the
+// extraction failing and the failure being remembered as a 422.
+func TestExtractBitmapBlob_PGSStaleIndexFallsBackToWalk(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not available")
+	}
+	sup, dvb := mkvgoFixture(t, "pgs_sub.sup"), mkvgoFixture(t, "dvbsub.mkv")
+	ctx := context.Background()
+	pgs := filepath.Join(t.TempDir(), "pgs.mkv")
+	if out, err := exec.Command("ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "sup", "-i", sup, "-map", "0", "-c", "copy", pgs).CombinedOutput(); err != nil {
+		t.Fatalf("mux pgs into matroska: %v\n%s", err, out)
+	}
+	c, err := reader.OpenMeta(ctx, pgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var track bitmapTrack
+	for _, tr := range c.Tracks {
+		if isPGSCodec(tr.Codec) {
+			track = bitmapTrack{ID: tr.ID, Codec: tr.Codec}
+		}
+	}
+	if track.Codec == "" {
+		t.Fatal("no PGS track in the muxed file")
+	}
+	other, err := matroska.BuildSubtitleIndex(ctx, dvb, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	walked, err := extractBitmapBlob(ctx, pgs, track, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := extractBitmapBlob(ctx, pgs, track, other)
+	if err != nil {
+		t.Fatalf("stale index: %v", err)
+	}
+	if !bytes.Equal(walked, got) {
+		t.Fatal("a stale index changed the PGS blob")
 	}
 }
 
@@ -448,5 +492,24 @@ func TestExtractExternalBitmapBlob_SubInAnotherCase(t *testing.T) {
 	}
 	if len(h.Cues) != 43 {
 		t.Fatalf("%d cues, want 43", len(h.Cues))
+	}
+}
+
+// A picture subtitle sidecar is read off the same disk as the film: while a
+// stream is being served its reads go through the pacer, as an embedded
+// track's do.
+func TestExtractExternalBitmapBlob_ReadsAreRoutedThroughThePacer(t *testing.T) {
+	sup := mkvgoFixture(t, "pgs_sub.sup")
+	var asked atomic.Int32
+	prev := subtitleReadPacer
+	subtitleReadPacer = newMediaReadPacer(func() bool { asked.Add(1); return false }, 1<<20)
+	subtitleReadPacer.sampleInterval = 0
+	t.Cleanup(func() { subtitleReadPacer = prev })
+
+	if _, err := extractExternalBitmapBlob(context.Background(), sup, ""); err != nil {
+		t.Fatal(err)
+	}
+	if asked.Load() == 0 {
+		t.Fatal("the sidecar was read without asking the pacer whether a stream is playing")
 	}
 }

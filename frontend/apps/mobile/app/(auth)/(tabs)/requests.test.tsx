@@ -49,7 +49,10 @@ let mineLoading = false;
 let mineError = false;
 const refetchMine = vi.fn();
 
-vi.mock("@evey/api", () => ({
+// The real module first: the screen also uses shared helpers of @evey/api
+// (requestProgressLine), which a bare mock would hide.
+vi.mock("@evey/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@evey/api")>()),
   useMediaRequestServiceGetRequestPolicy: () => ({ data: { canRequest: true }, isLoading: false, isError: false, refetch: vi.fn() }),
   useMediaRequestServiceSearchTitles: () => ({ data: undefined, isFetching: false, isError: false, refetch: vi.fn() }),
   useMediaRequestServiceCreateRequest: () => ({ mutate: vi.fn(), isPending: false }),

@@ -59,6 +59,35 @@ service HostService {
   // SSRF-safe dialer (rejects private/reserved IPs after DNS resolution).
   // Requires the "network" permission.
   rpc Fetch(FetchRequest) returns (FetchResponse);
+
+  // Network - one server of the administrator's own network. The plugin gives
+  // a path, the host builds the URL from the destination the administrator
+  // granted to this plugin (scheme, host and port never come from the plugin)
+  // and adds the API key the administrator typed, which the plugin never
+  // sees. GET, HEAD and POST, each only on a route the manifest declares in
+  // lan_routes (PermissionDenied otherwise); a 3xx is returned as it is,
+  // never followed. Requires the "network.lan" permission.
+  // FailedPrecondition when no destination is granted, when it was revoked,
+  // or when the address its name resolves to has changed since the
+  // administrator confirmed it.
+  rpc FetchLan(FetchLanRequest) returns (FetchResponse);
+
+  // Watch history - hands the host a batch of watch records read from another
+  // media server. The host finds the media and the Evey profile itself; a
+  // record of a source user the administrator has not mapped is counted and
+  // dropped. Accepted only while an import the administrator started is
+  // running for this plugin (FailedPrecondition otherwise). Requires the
+  // "history.import" permission.
+  rpc ImportWatchHistory(ImportWatchHistoryRequest) returns (ImportWatchHistoryResponse);
+
+  // Media requests - how a request the host entrusted to this plugin
+  // ("request.fulfill") is getting on in the plugin's tool. Accepted only for
+  // a request_id the host handed this plugin, while the request is still
+  // waiting for its title; any other id is refused (PermissionDenied) and
+  // written to the audit log. The host owns the request: the plugin reports,
+  // the host decides what the requester sees, and only a library scan makes
+  // a request available. Requires the "request.fulfiller" capability.
+  rpc UpdateRequestStatus(UpdateRequestStatusRequest) returns (UpdateRequestStatusResponse);
 }
 
 // --- Enums ---
@@ -90,16 +119,96 @@ message ShutdownRequest {
 
 message ShutdownResponse {}
 
+// Contract rule for this API: only types every language reads the same way
+// (string, int32, double, bool, messages, repeated, map<string, string>).
+// No google.protobuf.Struct, Value, Any or Timestamp, no 64-bit integers:
+// ids are strings, dates are RFC 3339 strings, free payloads are JSON.
+//
+// The fields marked deprecated below are kept and still work: the host fills
+// both forms of what it sends, and reads a plugin's answer from the typed
+// field first, then the *_json field, then the deprecated one. A plugin that
+// sends a deprecated field is logged and flagged on its admin card
+// (see docs/plugins/api-reference.md).
+
 message EventNotification {
   string event_type = 1;
-  google.protobuf.Struct payload = 2;
-  google.protobuf.Timestamp timestamp = 3;
+  google.protobuf.Struct payload = 2 [deprecated = true];      // use payload_json
+  google.protobuf.Timestamp timestamp = 3 [deprecated = true]; // use occurred_at
   string source = 4;
+  string payload_json = 5;  // the event's payload, a JSON object ("{}" when empty)
+  string occurred_at = 6;   // RFC 3339, UTC
 }
 
 message EventResponse {
   bool handled = 1;
-  google.protobuf.Struct result = 2;
+  google.protobuf.Struct result = 2 [deprecated = true]; // use a typed result or result_json
+  // result_json: the answer to an event whose result has no typed field
+  // below, a JSON object. The host refuses a value that is not one.
+  string result_json = 3;
+  // Typed answers: the host reads the one that matches the event it asked.
+  MetadataResult metadata = 4;            // "metadata.request"
+  HistoryUsersResult history_users = 5;   // "history.users"
+  HistoryExportResult history_export = 6; // "history.export"
+  RequestFulfillResult request_fulfill = 7; // "request.fulfill"
+}
+
+// MetadataText is one locale's texts for a media item; an empty field is
+// left to the other sources.
+message MetadataText {
+  string locale = 1;   // "fr", "en-US"...
+  string title = 2;
+  string overview = 3;
+  string tagline = 4;
+}
+
+message MetadataResult {
+  repeated MetadataText texts = 1;
+}
+
+message HistoryUser {
+  string id = 1;       // the user's id on the source server
+  string name = 2;
+  // avatar_base64: the user's picture, small (ask the server for about
+  // 96 px), PNG, JPEG, GIF or WebP, base64; at most 32 KiB once decoded, the
+  // host drops a larger one or anything that is not one of those images.
+  // Empty when the user has none.
+  string avatar_base64 = 3;
+  // The user's language settings as the source stores them ("fre", "en",
+  // "pt-BR"); empty when unset. The host normalizes them.
+  string audio_language = 4;
+  string subtitle_language = 5;
+  // subtitle_mode: the source's own name for its subtitle mode ("Always",
+  // "OnlyForced", "None", or Plex's number), shown to the administrator.
+  string subtitle_mode = 6;
+  // Parental limits set on the source: has_parental_limit with
+  // parental_max_age (the highest age rating allowed, 0 = all ages only),
+  // and the tags blocked for the user.
+  bool has_parental_limit = 7;
+  int32 parental_max_age = 8;
+  repeated string blocked_tags = 9;
+  // Libraries: all_libraries, or the libraries the user may see.
+  bool all_libraries = 10;
+  repeated SourceLibrary libraries = 11;
+}
+
+message HistoryUsersResult {
+  repeated HistoryUser users = 1;
+  string error = 2;    // why the source could not be read; users is then empty
+}
+
+message HistoryExportResult {
+  int32 sent = 1;      // records handed to ImportWatchHistory
+  string error = 2;    // why the export stopped
+}
+
+// RequestFulfillResult is the answer to "request.fulfill": whether the
+// plugin's tool took the request. accepted false is a refusal the
+// administrator sees with its message; the host does not send the request
+// again on its own.
+message RequestFulfillResult {
+  bool accepted = 1;
+  string external_ref = 2; // the request's id in the tool, shown to the administrator; at most 200 characters
+  string message = 3;      // plain text, at most 500 characters
 }
 
 message HealthCheckRequest {}
@@ -136,7 +245,8 @@ message MediaItem {
   map<string, string> provider_ids = 8;
   repeated string genres = 9;
   string file_path = 10;
-  google.protobuf.Struct extra_fields = 11;
+  google.protobuf.Struct extra_fields = 11 [deprecated = true]; // use extra_fields_json
+  string extra_fields_json = 12; // a JSON object
 }
 
 message GetMediaItemRequest {
@@ -179,8 +289,9 @@ message MediaStream {
   int32 height = 8;
   int32 bit_depth = 9;
   int32 channels = 10;
-  int64 bitrate = 11;
+  int64 bitrate = 11 [deprecated = true]; // use bitrate_bps
   string hdr_type = 12;
+  int32 bitrate_bps = 13;  // bits per second
 }
 
 message GetMediaStreamsRequest {
@@ -265,7 +376,8 @@ message SendNotificationResponse {
 
 message EmitEventRequest {
   string event_type = 1;
-  google.protobuf.Struct payload = 2;
+  google.protobuf.Struct payload = 2 [deprecated = true]; // use payload_json
+  string payload_json = 3; // a JSON object; the host refuses a value that is not one
 }
 
 message EmitEventResponse {}
@@ -342,6 +454,103 @@ message FetchResponse {
   bytes body = 3;                   // capped by the host; truncated flag reports if the cap was hit
   bool truncated = 4;
 }
+
+message FetchLanRequest {
+  string path = 1;                  // "/path?query", joined to the granted destination; never a full URL
+  string method = 2;                // GET (default), HEAD or POST, on a route the manifest declares (lan_routes)
+  map<string, string> headers = 3;  // request headers; forwarding headers and the key's own name are dropped
+  // source_id: which granted server, as the host names it in the
+  // "history.users" / "history.export" payloads; empty works only when the
+  // plugin has exactly one.
+  string source_id = 4;
+  bytes body = 5;                   // POST only, at most 1 MiB; set Content-Type in headers
+}
+
+// --- Watch history import messages ---
+
+// WatchRecord is what one source user did with one movie or one episode.
+message WatchRecord {
+  string source_user_id = 1;          // the user's id on the source server, as listed by "history.users"
+  string kind = 2;                    // "movie" or "episode"
+  map<string, string> ids = 3;        // the item's OWN ids: keys "tmdb", "imdb", "tvdb"
+  map<string, string> show_ids = 4;   // episode only: the SHOW's ids, same keys
+  int32 season = 5;                   // episode only; 0 is the specials season
+  int32 episode = 6;                  // episode only; first episode of the file
+  int32 episode_end = 7;              // episode only; last episode of a multi-episode file, 0 otherwise
+  string title = 8;                   // the movie's title, or the SHOW's title for an episode
+  string original_title = 9;
+  int32 year = 10;                    // the movie's year, or the show's first year; 0 when unknown
+  bool played = 11;
+  int32 position_ms = 12;             // resume position; 0 when none
+  int32 duration_ms = 13;             // 0 when unknown
+  int32 play_count = 14;
+  string last_played_at = 15;         // RFC 3339; empty when the source does not know it
+  string source_item_id = 16;         // the item's id on the source server, for the report
+  // files: the item's files as the source server sees them, the first thing
+  // the host matches on. A film in several versions has several.
+  repeated SourceFile files = 17;
+  // favorite: the user marked the item a favorite on the source. A record
+  // may carry only this (or a rating), unplayed.
+  bool favorite = 18;
+  // rating: the user's own opinion, folded to Evey's: 1 likes, -1 dislikes,
+  // 0 none. A plugin maps only an explicit opinion (see the plugin's docs).
+  int32 rating = 19;
+}
+
+// SourcePlaylist is one playlist of a source user. Its items name media
+// like WatchRecord does (kind, ids, titles, files); their watch fields are
+// ignored. Items keep the playlist's order.
+message SourcePlaylist {
+  string source_user_id = 1;
+  string id = 2;                      // the playlist's id on the source
+  string name = 3;
+  repeated WatchRecord items = 4;     // at most 2000
+}
+
+// SourceLibrary is a library of the source server: its name and the root
+// paths of its folders as the source sees them.
+message SourceLibrary {
+  string name = 1;
+  repeated string paths = 2;
+}
+
+// SourceFile is one file of a source item. Absolute paths differ between
+// servers (each mounts the media its own way), so the host compares the
+// path relative to the root of the source library, then the file name and
+// its size.
+message SourceFile {
+  string path = 1;                    // absolute, as the source server sees it
+  string library_relative_path = 2;   // relative to the root of its source library, "/" separated; empty when unknown
+  double size_bytes = 3;              // 0 when unknown; exact up to 2^53
+}
+
+message ImportWatchHistoryRequest {
+  repeated WatchRecord records = 1;   // at most 500 per call
+  repeated SourcePlaylist playlists = 2; // at most 50 per call
+  // source_id: the source of the import the host asked ("history.export"
+  // payload); records for another source are refused.
+  string source_id = 3;
+}
+
+message ImportWatchHistoryResponse {
+  int32 imported = 1;       // records written to a profile's watch state
+  int32 unmatched = 2;      // records whose media is not in the libraries
+  int32 skipped_user = 3;   // records of a source user that is not mapped
+  int32 ignored = 4;        // records with nothing worth keeping (unplayed, under a minute in)
+}
+
+// --- Media request messages ---
+
+message UpdateRequestStatusRequest {
+  string request_id = 1;  // as the "request.fulfill" payload named it
+  // status: "queued", "searching", "downloading", "imported" or "failed".
+  // "available" is the host's alone: it follows the library scan.
+  string status = 2;
+  int32 progress = 3;     // percent, 0 to 100; 0 when unknown
+  string message = 4;     // plain text, at most 500 characters, shown as text wherever users see it
+}
+
+message UpdateRequestStatusResponse {}
 
 // --- Static analysis (returned by host on install) ---
 

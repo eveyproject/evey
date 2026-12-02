@@ -2,6 +2,7 @@ package grpcapi
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -96,6 +97,36 @@ func (f *fakeMediaRequestRepo) HasOpenRequest(_ context.Context, profileID strin
 		}
 	}
 	return false, nil
+}
+
+func (f *fakeMediaRequestRepo) CreateOrReopenApproved(_ context.Context, r *mediarequest.Request) (*mediarequest.Request, error) {
+	for _, e := range f.byID {
+		if e.MediaType != r.MediaType || e.Provider != r.Provider || e.ProviderID != r.ProviderID {
+			continue
+		}
+		if slices.Contains(mediarequest.OpenStatuses, e.Status) {
+			return nil, mediarequest.ErrDuplicate
+		}
+		if e.ProfileID == r.ProfileID && e.Status == mediarequest.StatusAvailable {
+			return e, e.Reopen(r.AnsweredBy)
+		}
+	}
+	f.byID[r.ID] = r
+	return r, nil
+}
+
+func (f *fakeMediaRequestRepo) OpenByProviderIDs(_ context.Context, mediaType mediarequest.MediaType, provider string, providerIDs []string) (map[string]mediarequest.Status, error) {
+	out := map[string]mediarequest.Status{}
+	for _, r := range f.byID {
+		if r.MediaType != mediaType || r.Provider != provider || !slices.Contains(providerIDs, r.ProviderID) ||
+			!slices.Contains(mediarequest.OpenStatuses, r.Status) {
+			continue
+		}
+		if out[r.ProviderID] != mediarequest.StatusApproved {
+			out[r.ProviderID] = r.Status
+		}
+	}
+	return out, nil
 }
 
 func sortRequestsNewestFirst(rs []*mediarequest.Request) {

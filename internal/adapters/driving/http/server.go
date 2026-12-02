@@ -164,6 +164,10 @@ type HTTPServer struct {
 	// QoESink ingests CMCD telemetry from every segment / master / variant
 	// request. Nil-safe: the VOD handler short-circuits when this is unset.
 	QoESink appqoe.EventSink
+	// QoEDecisionRecord / QoEMarkRecord write the decision of a master and the
+	// player's startup and stall marks onto the play session. Nil-safe.
+	QoEDecisionRecord QoEDecisionRecorder
+	QoEMarkRecord     QoEMarkRecorder
 	// DirectPlayRefusals records a native player's refusal of a raw file on
 	// the catalog. Nil-safe: the beacon is then only logged.
 	DirectPlayRefusals DirectPlayRefusalRecorder
@@ -236,7 +240,7 @@ type HTTPServer struct {
 
 	// Music
 	MusicSvc        *appmusic.Service
-	MusicNowPlaying *appmusic.NowPlayingRegistry // "En cours de lecture" heartbeat registry
+	MusicNowPlaying *appmusic.NowPlayingRegistry // "Now Playing" heartbeat registry
 
 	// Photo
 	PhotoSvc        *appphoto.Service
@@ -578,6 +582,8 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 			// And as the native players' QoE feed: ExoPlayer/AVPlayer send no
 			// CMCD of their own, the app posts qoe_sample beacons instead.
 			WithPlayerEventQoESink(s.QoESink),
+			// And as the web player's startup and stall marks, per session.
+			WithPlayerEventQoEMarks(s.QoEMarkRecord),
 			// And as the catalog's memory of a raw file a device refused.
 			WithPlayerEventDirectPlayRefusal(s.DirectPlayRefusals),
 			// And as the devices' decoder checks, for the stream verdict.
@@ -643,6 +649,7 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 	mux.HandleFunc("POST /api/v1/admin/media/{id}/trickplay/generate", admin(ratelimit.MiddlewareFunc(s.AdminHeavyRL, trickplayGenerateHandler(s.LibCmdSvc, s.ServerCtx))))
 	mux.HandleFunc("POST /api/v1/admin/trickplay/generate-all", admin(ratelimit.MiddlewareFunc(s.AdminHeavyRL, trickplayGenerateAllHandler(s.LibCmdSvc))))
 	mux.HandleFunc("GET /api/v1/admin/libraries/prune-suspended", admin(pruneSuspensionsHandler(s.LibCmdSvc)))
+	mux.HandleFunc("GET /api/v1/admin/media/trash/poster", admin(trashPosterHandler(s.LibCmdSvc, s.ImageConverter)))
 	mux.HandleFunc("POST /api/v1/admin/libraries/{id}/prune/confirm", admin(ratelimit.MiddlewareFunc(s.AdminHeavyRL, pruneConfirmHandler(s.LibCmdSvc, s.ServerCtx, s.LibraryAccessRepo))))
 	mux.HandleFunc("POST /api/v1/admin/search/reindex", admin(ratelimit.MiddlewareFunc(s.AdminHeavyRL, searchReindexHandler(s.LibCmdSvc, s.ServerCtx))))
 
@@ -923,7 +930,7 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 		registerPluginAssetRoutes(mux, s.TokenGen, s.PluginTokenGen, s.PluginRepo, s.PluginDir, s.CSSSanitizer, s.PluginWakener)
 		registerThemeAssetRoutes(mux, s.TokenGen, s.PluginRepo, s.PluginDir)
 		if s.PluginSvc != nil {
-			registerPluginUploadRoute(mux, s.TokenGen, s.PluginSvc, s.AdminWriteRL)
+			registerPluginUploadRouteAudited(mux, s.TokenGen, s.PluginSvc, s.AdminWriteRL, s.ActivityCmdSvc, s.PluginRepo)
 			registerPluginPreviewRoute(mux, s.TokenGen, s.PluginSvc, s.AdminWriteRL)
 		}
 	}

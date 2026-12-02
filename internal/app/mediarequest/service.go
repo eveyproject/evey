@@ -82,7 +82,12 @@ type Service struct {
 	access    mediarequest.Access
 	providers []metadata.MetadataProvider // movie/tv (TMDB/OMDb/IMDb) + music (MusicBrainz)
 	events    shared.EventBus
-	library   LibraryLookup // optional
+	library   LibraryLookup         // optional
+	followUp  mediarequest.FollowUp // optional
+	// parts and automations serve the requests made for missing titles
+	// (missing.go); both optional.
+	parts       PartLookup
+	automations ApprovedAutomations
 }
 
 // WithLibraryLookup enables the "already on the server" resolution.
@@ -314,6 +319,11 @@ func (s *Service) ListMyRequests(ctx context.Context, profileID string, limit, o
 		limit = 50
 	}
 	return s.repo.ListByProfile(ctx, profileID, limit, offset)
+}
+
+// Get reads one request (operator view).
+func (s *Service) Get(ctx context.Context, id string) (*mediarequest.Request, error) {
+	return s.repo.GetByID(ctx, id)
 }
 
 // ListAll is the operator moderation view, optionally filtered by status.

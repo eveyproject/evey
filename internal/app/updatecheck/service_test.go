@@ -121,3 +121,8 @@ func TestSemverOrder(t *testing.T) {
 	_, ok := parseSemver("beta-0.0.1")
 	assert.False(t, ok, "a branch tag is not a version")
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (c fakeCfg) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return c.Get(ctx, key)
+}

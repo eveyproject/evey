@@ -20,6 +20,7 @@ statusPending: Pending
 statusApproved: Approved
 statusRejected: Rejected
 statusLater: Later
+statusAvailable: "Available"
 adminNote: "Note: {{note}}"
 disabledTitle: Requests are disabled
 disabledDesc: The administrator has disabled media requests for your account.
@@ -29,3 +30,10 @@ watchNow: "Watch now"
 openOn: "Open on {{site}}"
 ratingLabel: "Rating {{rating}} out of 10"
 releaseDateLabel: "Release date: {{date}}"
+progress:
+  queued: "Queued"
+  searching: "Searching"
+  downloading: "Downloading"
+  imported: "Imported, arriving at the next scan"
+  failed: "Failed"
+  percent: "{{percent}} %"

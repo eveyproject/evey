@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FetchErrorState } from "@/components/ui/FetchErrorState";
 import { RequestPoster } from "@/features/requests/RequestPoster";
 import { ExternalTitleLink, RequestFacts, RequestOverview } from "@/features/requests/RequestDetails";
+import { RequestProgress } from "@/features/requests/RequestFulfillment";
 import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
 import { useDemoLock } from "@/hooks/useDemoMode";
 
@@ -354,6 +355,7 @@ function MineTab({
             {r.adminNote && (
               <p className="text-xs text-[var(--text-muted)] mt-1">{t("requests.adminNote", { note: r.adminNote })}</p>
             )}
+            <RequestProgress request={r} />
           </div>
         </Card>
       ))}

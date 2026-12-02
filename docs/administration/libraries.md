@@ -131,11 +131,33 @@ names each file, its path, size and quality. On yes, the file goes, with its
 subtitles and `.nfo`, to `.evey-trash` at the root of its library, under the
 same folders, and the title leaves Evey.
 
-Nothing is deleted from the disk. Empty `.evey-trash` yourself once you are
-sure. To bring a file back, use **Undo** on the plugin page right after, or
-move it to where it was and scan the library.
-Evey never reads that folder. A library on a read-only mount cannot use the
-trash: the move is refused and the title stays.
+Moving to the trash deletes nothing from the disk. To bring a file back, use
+**Undo** on the plugin page right after, or move it to where it was and scan
+the library. Evey never scans that folder: what is in the trash is not in
+the library. A library on a read-only mount cannot use the trash: the move
+is refused and the title stays.
+
+The same plugin page can list what the trash holds across the libraries
+(where each file was, its size, when it got there), put files back, and
+offer to empty the trash, in whole or file by file. Emptying is the one
+step that deletes: Evey asks first, in its own window that gives the number
+of files, the space freed and the path of each one. On yes, each file is
+deleted from the disk with its subtitles and `.nfo`, and nothing brings it
+back. Only files inside `.evey-trash` can be deleted this way. You can also
+empty `.evey-trash` by hand.
+
+Evey keeps a record of each file it moves to the trash, so the list can say
+what the file was: its title (for an episode, its series, season and
+episode), its poster, who moved it, when, and why. The reason is the one the
+plugin gave: a duplicate of a film whose other copy was kept, an episode the
+other entry of its series already has, or a move by hand; for the first two
+the list names the file that was kept instead. The record goes when the file
+is put back or deleted. A file trashed before records were kept, or dropped
+into `.evey-trash` by hand, is listed with its path and size alone.
+
+A selection is moved, or put back, in one request whatever its size (200
+files at most a call), and the audit log keeps one entry for the call with
+the number of files and the first fifty.
 
 On pooled disks (mergerfs, unRAID) the trash folder can sit on another disk
 than the file. The file then gets there the way `mv` does it: copied, checked,
@@ -145,6 +167,43 @@ copy is whole.
 That copy runs in the background: the confirmation closes at once, the
 plugin page shows the move as in progress, and an Evey notification tells the
 administrators when it is done, or why the file stayed.
+
+## Merge two entries of one series
+
+Evey files an episode by the series title in its file name, so a series
+whose files name it two ways (`Quiet Storm S02E01.mkv` in one folder,
+`Quiet Storm the long way S02E02.mkv` in another) shows up twice. An
+administrator can merge one entry, the source, into the other, the target.
+Both must be in the same library and be the same series: the same TMDB id,
+else the same IMDb id, else the same title and year. Until they are, the
+merge is refused: an entry Evey never identified must be identified first
+(see [Fix a wrong or missing title](#fix-a-wrong-or-missing-title)).
+
+For each episode of the source, the file moves into the target's folder,
+under a season folder of the same name, with its subtitles and `.nfo`. A
+file whose name states the source's title takes the target's in its place,
+the rest of the name kept: left as it was, the next scan would file it under
+a second entry again. The episode joins the target's season of the same
+number and keeps its watch history, its resume position and its tracks.
+
+An episode stays where it is when the target already has that season and
+episode, when a file is in the way at the destination (nothing is ever
+overwritten), when its entry names a file that is no longer on disk (scan
+the library, then merge again), when it lies outside the library's
+folders or behind a symbolic link, or when no name would make a scan file it
+under the target. Once the source holds nothing more it leaves the library,
+and the folders the merge emptied are removed. What was attached to the
+source entry itself is not carried over: its favourite, rating, watched mark
+and custom artwork.
+
+Two admin endpoints do it. `POST /api/v1/admin/media/series/merge/preview`
+with `{"sourceId": "...", "targetId": "..."}` says what would happen, episode
+by episode, and changes nothing. `POST /api/v1/admin/media/series/merge` with
+the same body does it and reports what moved, what stayed and why; the audit
+log keeps one entry for the merge. A merge waits for a running scan of the
+library to end and is refused if it does not: try again. Between two folders
+of a library, or on pooled disks, a file is copied, checked, then removed
+from its old place, and the answer comes once every file is done.
 
 ## Music libraries
 

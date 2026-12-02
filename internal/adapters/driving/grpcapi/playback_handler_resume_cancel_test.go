@@ -26,9 +26,18 @@ func TestPlaybackHandler_GetResumeItems_ClientCancelIsNotInternal(t *testing.T) 
 			h, _, progressRepo, _, _, _ := newTestPlaybackHandler()
 			progressRepo.Err = fmt.Errorf("WatchProgressRepo.GetResumeItems: %w", cause)
 
-			_, err := h.GetResumeItems(pbAdminCtx(), &eveyv1.GetResumeItemsRequest{Limit: 10})
+			// The client went away: its request context is done, and the
+			// repository fails because of it.
+			ctx, cancel := context.WithCancel(pbAdminCtx())
+			cancel()
+			_, err := h.GetResumeItems(ctx, &eveyv1.GetResumeItemsRequest{Limit: 10})
 			require.Error(t, err)
 			assert.Equal(t, codes.Canceled, status.Code(err))
+
+			// The same error on a request still alive came from a deadline the
+			// server set on its own query: a fault.
+			_, err = h.GetResumeItems(pbAdminCtx(), &eveyv1.GetResumeItemsRequest{Limit: 10})
+			assert.Equal(t, codes.Internal, status.Code(err), "a server-side cancel on a live request is a fault")
 		})
 	}
 

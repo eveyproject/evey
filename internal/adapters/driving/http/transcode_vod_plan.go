@@ -258,7 +258,11 @@ func (h *hlsVODServe) reclaimSupersededHash(r *http.Request, mediaID string, rp 
 	if h.streamHashes == nil || rp.IsCopy || rp.FPHash == "" {
 		return
 	}
-	superseded, ok := h.streamHashes.Bind(RawTokenFromContext(r.Context()), mediaID, rp.FPHash)
+	profileID := ""
+	if claims := HTTPClaimsFromContext(r.Context()); claims != nil {
+		profileID = claims.ProfileID
+	}
+	superseded, ok := h.streamHashes.BindFor(RawTokenFromContext(r.Context()), profileID, mediaID, rp.FPHash)
 	if !ok || h.reclaimHash == nil {
 		return
 	}

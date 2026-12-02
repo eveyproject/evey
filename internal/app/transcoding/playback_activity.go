@@ -39,17 +39,16 @@ import (
 // definition, background. Erring toward protecting playback is the cheap side.
 const PlaybackActivityTTL = time.Minute
 
-// mediaActivity is one media's activity state. Both fields are needed because
-// the two serving paths have opposite traffic shapes:
+// mediaActivity is one media's activity state: when it was last served, and
+// how many holds the server itself has open on it (see Begin).
 //
-//   - on-demand HLS is MANY SHORT requests, so the media is active between them
-//     and only lastSeen can express that;
-//   - direct play is ONE LONG request that can block for the whole film, so a
-//     TTL measured from its start would expire mid-playback and only an
-//     in-flight count can express that.
+// Both serving paths report through lastSeen, in the shape their traffic takes:
 //
-// A media is active when EITHER holds, which covers both shapes and their
-// mixtures (a direct-play client issuing many short range requests).
+//   - on-demand HLS is MANY SHORT requests, each one a Touch;
+//   - direct play is ONE LONG request, which Touches while its bytes keep
+//     leaving (see serveFileLogged). It must not hold the media for as long as
+//     the request is open: a paused player that stops reading keeps its
+//     connection, and that held every background worker off for a night.
 type mediaActivity struct {
 	lastSeen time.Time
 	inFlight int
@@ -97,10 +96,11 @@ func (a *PlaybackActivity) Touch(mediaItemID string) {
 	a.entry(mediaItemID).lastSeen = a.now()
 }
 
-// Begin marks the start of a LONG-LIVED request and returns its release func,
-// meant to be deferred. The media counts as active for the whole time the
-// request runs, however long that is, and then for one TTL window after it ends
-// so a client making back-to-back range requests doesn't flap.
+// Begin opens a hold and returns its release func, meant to be deferred. The
+// media counts as active for the whole time the hold is open, however long
+// that is, and then for one TTL window after it ends. Only for a hold whose end
+// the server controls (the load test's own run); never for a request a client
+// can leave open without reading - report its progress with Touch instead.
 //
 // The release is idempotent: a double call (a defer plus a manual one, or a
 // retry path) must not push the count negative or leave a media stuck active.

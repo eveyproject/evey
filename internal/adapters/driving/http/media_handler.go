@@ -29,7 +29,7 @@ import (
 // Every refusal below used to set an OpenTelemetry span status and nothing
 // else, so a user reporting "the download does nothing" left no trace at all in
 // the logs an operator can actually search - the same blind spot that made the
-// 2026-07-29 remote-access lockout take a full day to pin down. Spans are not a
+// remote-access lockout take a full day to pin down. Spans are not a
 // substitute: tracing is sampled and is not what an admin greps.
 //
 // WARN, not INFO: a refusal on a route the client only reaches after minting a
@@ -200,16 +200,18 @@ func (h *mediaServe) handleStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setCORSHeaders(w, r, h.baseURL)
-	// Begin, not Touch: ServeFile can block for the whole film on a single
-	// request, so the media must count as active for as long as this call runs,
-	// not for a TTL measured from its start. Placed after every access gate so a
-	// refused request never registers as playback.
+	// One request can serve the whole film, so the media counts as active while
+	// its bytes keep leaving (serveFileLogged touches it as they go), not for as
+	// long as the request is open: a paused player that stops reading keeps its
+	// connection, and counting that held every background worker off for a
+	// whole night. Placed after every access gate so a refused request never
+	// registers as playback.
 	//
 	// Streaming only, deliberately - serveDownload is NOT tracked. The guards
 	// exist so a viewer doesn't stutter; a download doesn't stutter, and a 40 GB
 	// remux would otherwise hold every background worker off the disk for the
 	// hour it takes to transfer.
-	defer h.activity.Begin(mediaID)()
+	h.activity.Touch(mediaID)
 	// Cast progress: a direct-play receiver reads the file progressively with
 	// Range requests, so the byte offset maps to a position by simple ratio.
 	// VBR skews it (dense scenes understate, credits overstate), but a
@@ -227,7 +229,7 @@ func (h *mediaServe) handleStream(w http.ResponseWriter, r *http.Request) {
 			return lister.GetMediaStreams(ctx, mediaID)
 		})
 	}
-	serveFileLogged(w, r, mediaID, item.File.Path)
+	serveFileLogged(w, r, mediaID, item.File.Path, func() { h.activity.Touch(mediaID) })
 }
 
 func downloadHandler(libSvc MediaArchiveSource, baseURL string, libraryAccess LibraryAccessChecker, parental ParentalChecker) http.HandlerFunc {

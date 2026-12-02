@@ -68,7 +68,7 @@ function QueuePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-// A stable id for this tab's music playback, so the admin "En cours de lecture"
+// A stable id for this tab's music playback, so the admin "Now Playing"
 // panel tracks one session per player (not one per track). Module-level, so it
 // MUST NOT touch crypto.randomUUID directly: absent on plain http, and this
 // module is in AuthLayout's chunk - the throw blanked every page.
@@ -217,7 +217,7 @@ export function GlobalAudioPlayer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- playing?.ID already tracks every playing transition, see the effect above
   }, [externallyPaused, playing?.ID]);
 
-  // Report this playback to the admin "En cours de lecture" panel every ~10s
+  // Report this playback to the admin "Now Playing" panel every ~10s
   // while a track is loaded, and again on every play/pause so the admin card
   // follows within its own refresh. Remote commands (play/pause/stop) arrive
   // on a long poll the moment the admin sends them; the heartbeat still

@@ -66,7 +66,7 @@ export function setPlayerVolume(volume: number) {
 interface SeriesTrackPrefs {
   audioLang?: string;
   subtitleLang?: string | null;
-  // gapless: "lecture enchaînée" - request the server's concatenated,
+  // gapless: "gapless playback" - request the server's concatenated,
   // multi-episode HLS session (?gapless=1) instead of reloading the player at
   // each episode boundary. Per-series (some shows/binges want it, others -
   // anthologies, mixed specials - don't), opt-in, undefined/false = today's

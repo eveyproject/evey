@@ -371,6 +371,18 @@ func (r *MediaItemQueryRepoAdapter) DescendantIDs(ctx context.Context, id shared
 	return ids, nil
 }
 
+func (r *MediaItemQueryRepoAdapter) SeriesFilesByIDs(ctx context.Context, seriesIDs []shared.MediaItemID) (map[shared.MediaItemID]library.SeriesFiles, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.libraryquery.SeriesFilesByIDs")
+	defer span.End()
+	out, err := r.items.SeriesFilesByIDs(ctx, seriesIDs)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	return out, nil
+}
+
 func (r *MediaItemQueryRepoAdapter) SeriesAggregate(ctx context.Context, seriesID shared.MediaItemID) (library.SeriesAggregate, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.libraryquery.SeriesAggregate")
 	defer span.End()

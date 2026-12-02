@@ -174,6 +174,11 @@ func checkPermissionEscalation(manifest *plugin.PluginManifest, existing *plugin
 			added = append(added, "slot:"+f.Slot)
 		}
 	}
+	// A new call on the LAN destination is a new use of the administrator's
+	// key: "GET /api/v3/movie" granted does not grant "POST /api/v3/movie".
+	for _, r := range DiffLanRoutes(existing.LanRoutes, manifest.LanRoutes).Added {
+		added = append(added, "lan_route:"+r)
+	}
 
 	if len(added) > 0 {
 		return fmt.Errorf("%w: new entries requested: %s", ErrPluginPermissionEscalation, strings.Join(added, ", "))

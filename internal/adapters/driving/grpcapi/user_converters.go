@@ -2,8 +2,6 @@ package grpcapi
 
 import (
 	"fmt"
-	"maps"
-	"strings"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	"github.com/eveyproject/evey/internal/domain/user"
@@ -37,14 +35,7 @@ func userToProto(u *user.User) *eveyv1.User {
 }
 
 func profileToProto(p *user.Profile) *eveyv1.Profile {
-	prefs := make(map[string]string)
-	maps.Copy(prefs, p.Preferences)
-	if len(p.AudioLanguages) > 0 {
-		prefs["audio_languages"] = strings.Join(p.AudioLanguages, ",")
-	}
-	if len(p.SubtitleLanguages) > 0 {
-		prefs["subtitle_languages"] = strings.Join(p.SubtitleLanguages, ",")
-	}
+	prefs := p.PreferenceView()
 	if p.MaxBitrateKbps != nil {
 		prefs["max_bitrate_kbps"] = fmt.Sprintf("%d", *p.MaxBitrateKbps)
 	}

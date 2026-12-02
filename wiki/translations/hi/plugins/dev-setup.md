@@ -1,5 +1,5 @@
 ---
-source_sha: f3c32fedbed0345e969d8297fc60bb16cf6ce06f7de011b4a299b2800d6c8a7f
+source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -170,6 +170,13 @@ make dev                        # postgres, meilisearch, सर्वर (Air), 
     },
     ```
 
+    नया कोड किसी इवेंट का पेलोड `payload_json` से और उसकी तारीख
+    `occurred_at` से पढ़ता है, और टाइप किए गए फ़ील्ड में या
+    `result_json` में जवाब देता है; `google.protobuf.Struct` फ़ील्ड
+    deprecated हैं, पर अब भी भरे और पढ़े जाते हैं। जो प्लगइन उनमें से
+    कोई भेजता है, उसके कार्ड पर **पुराना API** बैज लगता है ([टाइप और
+    deprecated फ़ील्ड](api-reference.md#types-and-deprecated-fields))।
+
 4. **ZIP बनाएँ।** manifest आर्काइव के root में होना चाहिए, किसी सब-फ़ोल्डर में
    नहीं:
 
@@ -211,10 +218,13 @@ make dev                        # postgres, meilisearch, सर्वर (Air), 
   `config_schema` में बताए गए हैं); `SetConfig` से प्लगइन वहाँ अपनी कुंजियाँ रख
   सकता है;
 - `GetData` / `SetData` / `DeleteData` / `ListDataKeys` प्लगइन का निजी
-  key/value स्टोर है, जो अनइंस्टॉल करने पर मिट जाता है।
+  key/value स्टोर है, जो अनइंस्टॉल करने पर मिट जाता है। यह बिना एन्क्रिप्शन
+  के रखा जाता है: कोई क्रेडेंशियल secret चिह्नित कॉन्फ़िग फ़ील्ड में रखें
+  (`type: password` या `secret: true`), जिसे सर्वर एन्क्रिप्ट करके रखता है।
 
 `GetMediaItem` और `ListMediaItems` को `api.library` या `media.read` चाहिए;
-`Fetch` को `network` चाहिए। पूरी तालिका, उन method के साथ जो अनुबंध में बताए गए
+`Fetch` को `network` चाहिए, `FetchLan` को `network.lan` और
+`ImportWatchHistory` को `history.import`। पूरी तालिका, उन method के साथ जो अनुबंध में बताए गए
 हैं पर अभी दिए नहीं जाते, [प्लगइन API संदर्भ](api-reference.md#hostservice-what-the-plugin-can-call)
 में है।
 
@@ -264,6 +274,45 @@ broker `http` और `https`, `GET` और `HEAD` स्वीकार कर�
     एडमिन अपडेट के समय और सुरक्षा डैशबोर्ड पर होस्ट की सूची देखता है, और अपडेट पर हर नए होस्ट को
     मंज़ूरी देनी होती है। सूची में सिर्फ़ वही रखें जिसकी प्लगइन को ज़रूरत है, और
     अपनी README में बताएँ कि हर होस्ट को क्या मिलता है।
+
+### एडमिन के नेटवर्क के सर्वर { #servers-of-the-administrators-network }
+
+`Fetch` निजी पतों को मना करता है, इसलिए जो प्लगइन एडमिन के अपने नेटवर्क के
+सर्वरों (कोई Jellyfin, कोई Plex, कोई NAS) से बात करता है, वह इसकी जगह `network.lan`
+बताता है। manifest किसी होस्ट का नाम नहीं लेता: कौन-से सर्वर, यह एडमिन का चुनाव
+है, जो इंस्टॉल के बाद प्लगइन के कार्ड पर किया जाता है। हर सर्वर एक *source* है:
+एक लेबल, एक पता, एक API कुंजी और उसे भेजने का तरीका, और वैकल्पिक रूप से उसका
+प्रकार (`jellyfin`, `plex`, या खाली, यदि प्लगइन खुद पता लगाता है)। एडमिन कई दे
+सकता है।
+
+```yaml title="plugin.yaml"
+permissions:
+  - network.lan
+```
+
+फिर प्लगइन `FetchLan` को एक path के साथ कॉल करता है, कभी URL के साथ नहीं, और
+उस source के `source_id` के साथ जिसे पढ़ना है; सर्वर scheme, होस्ट, port और कुंजी
+जोड़ता है। `history.users` और `history.export` इवेंट अपने payload में `source_id`
+(और `server_kind`) देते हैं। खाली `source_id` केवल तब चलता है जब प्लगइन के पास
+ठीक एक source हो; कई होने पर कॉल `FAILED_PRECONDITION` ("several sources: say which
+one") लौटाता है:
+
+```js title="main.js (excerpt)"
+host.FetchLan({ source_id: payload.source_id, path: "/System/Info", method: "GET", headers: { Accept: "application/json" } }, (err, res) => {
+  if (err && err.code === grpc.status.FAILED_PRECONDITION) {
+    // अभी कोई सर्वर नहीं दिया गया, या उसका पता बदल गया: एडमिन को बताएँ
+  }
+});
+```
+
+प्लगइन को कभी पता नहीं चलता कि कोई सर्वर कहाँ है या उसकी कुंजी क्या है, इसलिए वह
+उन्हें कहीं और नहीं भेज सकता। अपनी README में बताएँ कि प्लगइन किस सर्वर की
+अपेक्षा करता है, उसे कौन-सी कुंजी चाहिए (API कुंजी, token) और वह हेडर में जाती
+है या क्वेरी पैरामीटर में, ताकि एडमिन फ़ॉर्म सही भरे। जब तक कोई सर्वर नहीं दिया
+जाता, हर कॉल `FAILED_PRECONDITION` लौटाता है: loop में दोबारा कोशिश करने के बजाय
+यह स्थिति दिखाएँ। किसी source को रद्द करने पर होस्ट उसका import mapping और आख़िरी
+रिपोर्ट भूल जाता है। नियम, सीमाएँ और error code
+[अनुमतियाँ और स्लॉट](security-model.md#lan-destination-rules) में हैं।
 
 ## 7. अपने प्लगइन पर सिग्नेचर करें { #7-sign-your-plugin }
 
@@ -451,7 +500,8 @@ Evey प्रोजेक्ट के प्लगइन इसी तरह �
 | `manifest: external_fetch entry "*.tmdb.org" is a wildcard - use explicit hostnames` | इंस्टॉल के समय wildcard मना हैं, कोई छूट नहीं। | हर ज़रूरी होस्ट का नाम लिखें (`api.tmdb.org`, `image.tmdb.org`)। |
 | `manifest: frontend slot "admin.section" not allowed` | स्लॉट अनुमति वाली सूची से बाहर है। | [स्लॉट की सूची](api-reference.md#slots) से एक स्लॉट चुनें; एडमिन वाले हिस्से में `admin.nav` ही अकेला स्लॉट है। |
 | `manifest: network permission requires non-empty external_fetch` | `network` बताया गया, पर होस्ट नहीं। | होस्ट जोड़ें, या अनुमति हटा दें। |
-| `plugin already installed at version 1.0.0, new version must be higher` | ZIP में वही वर्ज़न है जो इंस्टॉल है। | `version` बढ़ाएँ, या पहले अनइंस्टॉल करें। |
+| `FetchLan` `FAILED_PRECONDITION` लौटाता है | प्लगइन को कोई सर्वर नहीं दिया गया, अनुमति रद्द कर दी गई (अनुमतियाँ बदलने वाला अपडेट उसे रद्द कर देता है), या सर्वर का नाम अब किसी दूसरे पते पर हल होता है। | प्लगइन के कार्ड पर सर्वर दें, या उसके नए पते की पुष्टि करें। |
+| "वर्ज़न 1.0.0 पहले से इंस्टॉल है" (अपलोड `409` लौटाता है, कोड `plugin_version_installed`, या पुराने ZIP के लिए `plugin_version_older`) | ZIP में वही वर्ज़न है जो इंस्टॉल है, या उससे पुराना। | `version` को इंस्टॉल वर्ज़न से ऊपर बढ़ाएँ, या पहले अनइंस्टॉल करें। |
 | `signature does not match the package and its signing key` | `.sig` किसी और कुंजी से बनी, या साइन करने के बाद ZIP बदला। | ठीक उसी ZIP को उस private key से फिर से साइन करें जो उसके अंदर वाली `cosign.pub` से मेल खाती है। |
 | `plugin blocked: theme.js contains forbidden pattern` | थीम script की जाँच ने एक मना की गई API पकड़ी। | थीम सिर्फ़ `evey.theme.*` कॉल कर सकती है: देखें [थीम](../themes.md#what-the-scanner-refuses)। |
 | लॉग `memory quota exceeded (... MB > ... MB)` पर ख़त्म होता है | निगरानी ने मेमोरी की सीमा पार होने पर प्लगइन रोक दिया। | मेमोरी का इस्तेमाल घटाएँ, या **संसाधन सीमाएँ** में **अधिकतम मेमोरी (MiB)** बढ़ाएँ। |
@@ -466,7 +516,7 @@ example: examples/plugins/nodejs-example/main.js, plugin.yaml
 env vars: internal/adapters/driven/pluginrunner/runner_start.go (EVEY_PLUGIN_ID, EVEY_PLUGIN_SOCK, EVEY_HOST_SOCK)
 upload route, fields: internal/adapters/driving/http/plugin_asset_handler.go (plugin, sig, accept_permission_changes)
 host RPC permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; peer auth: internal/adapters/driving/pluginhost/peer_creds.go
-host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout)
+host RPCs: internal/adapters/driving/pluginhost/host_server.go - Log, GetConfig, SetConfig, GetData ; fetch.go - Fetch (GET/HEAD, maxFetchBytes, fetchTimeout) ; fetch_lan.go - FetchLan
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge
 cosign: internal/adapters/driven/pluginrunner/cosign.go - NewCosignVerifier, readPackageKey, verifyBlobSignature ; cosign 3 vs --tlog-upload=false: release run of the project's plugin repositories (cosign-installer default) ; internal/config/config.go - CosignPolicy validation
