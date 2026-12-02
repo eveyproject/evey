@@ -47,6 +47,8 @@ type recorded struct {
 	headers http.Header
 	query   url.Values
 	paths   []string
+	methods []string
+	body    []byte
 }
 
 func (r *recorded) record(req *http.Request) {
@@ -55,6 +57,8 @@ func (r *recorded) record(req *http.Request) {
 	r.headers = req.Header.Clone()
 	r.query = req.URL.Query()
 	r.paths = append(r.paths, req.URL.Path)
+	r.methods = append(r.methods, req.Method)
+	r.body, _ = io.ReadAll(req.Body)
 }
 
 // lanTestClient stands in for the LAN dialer, which refuses loopback: it
@@ -123,7 +127,7 @@ func newLanSetup(t *testing.T, handler http.HandlerFunc, tlsServer bool) *lanSet
 		s.dest.CertSHA256 = ssrf.SPKISHA256(s.srv.Certificate())
 	}
 	s.lan = &fakeLanResolver{d: s.dest}
-	s.plg = &plugindomain.Plugin{ID: "plg-lan", Enabled: true, Permissions: []string{plugindomain.PermissionNetworkLAN}}
+	s.plg = &plugindomain.Plugin{ID: "plg-lan", Enabled: true, Permissions: []string{plugindomain.PermissionNetworkLAN}, LanRoutes: []string{"GET /", "POST /"}}
 	s.h = NewHostServer(noopMediaQuerier{}, &fakePluginStore{plugin: s.plg}, nil, nil, nil).
 		WithLanDestinations(s.lan).WithRealIPHeader("X-Client-IP")
 	s.opts = useLanTestClient(t, u.Host)
@@ -177,8 +181,17 @@ func TestFetchLan_PathForms(t *testing.T) {
 
 func TestFetchLan_MethodAndHeaderLimits(t *testing.T) {
 	s := newLanSetup(t, nil, false)
-	if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: "/", Method: "POST"}); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("POST: %v", err)
+	for _, m := range []string{"PUT", "DELETE", "PATCH", "OPTIONS"} {
+		if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: "/", Method: m}); status.Code(err) != codes.InvalidArgument {
+			t.Fatalf("%s: %v", m, err)
+		}
+	}
+	if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: "/", Body: []byte("x")}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("GET with a body: %v", err)
+	}
+	big := make([]byte, maxLanBodyBytes+1)
+	if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: "/", Method: "POST", Body: big}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("POST over the cap: %v", err)
 	}
 	if _, err := s.fetch("/", map[string]string{"X-Big": strings.Repeat("a", maxFetchHeaderBytes+1)}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("big headers: %v", err)
@@ -652,5 +665,144 @@ func TestFetchLan_AStoredMetadataAddressIsNeverDialed(t *testing.T) {
 		if len(s.rec.paths) != 0 {
 			t.Fatalf("%s: the request reached a server", ip)
 		}
+	}
+}
+
+// POST carries the plugin's body to the declared route, with the key the
+// host adds, and nothing that would turn it into another method.
+func TestFetchLan_PostOnADeclaredRoute(t *testing.T) {
+	s := newLanSetup(t, nil, false)
+	s.plg.LanRoutes = []string{"POST /api/v3/movie", "GET /api/v3/rootfolder"}
+	body := []byte(`{"tmdbId":603}`)
+	_, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{
+		Path: "/api/v3/movie", Method: "post", Body: body,
+		Headers: map[string]string{"Content-Type": "application/json", "X-HTTP-Method-Override": "DELETE", "X-Method-Override": "DELETE"},
+	})
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	if s.rec.methods[0] != http.MethodPost || string(s.rec.body) != string(body) {
+		t.Fatalf("server saw %v %q", s.rec.methods, s.rec.body)
+	}
+	if s.rec.headers.Get("X-Api-Key") != lanSecret || s.rec.headers.Get("Content-Type") != "application/json" {
+		t.Fatalf("headers %v", s.rec.headers)
+	}
+	if s.rec.headers.Get("X-HTTP-Method-Override") != "" || s.rec.headers.Get("X-Method-Override") != "" {
+		t.Fatalf("a method override reached the server: %v", s.rec.headers)
+	}
+}
+
+// Only the declared calls reach the destination: the key the host adds would
+// open every other one (DELETE /api/v3/movie/1?deleteFiles=true).
+func TestFetchLan_UndeclaredRoutesRefused(t *testing.T) {
+	s := newLanSetup(t, nil, false)
+	s.plg.LanRoutes = []string{"POST /api/v3/movie", "GET /api/v3/rootfolder"}
+	refused := []struct{ method, path string }{
+		{"GET", "/api/v3/movie"},       // declared for POST only
+		{"POST", "/api/v3/rootfolder"}, // declared for GET only
+		{"POST", "/api/v3/movies"},     // not below the prefix
+		{"POST", "/api/v3/moviefile"},  // compared segment by segment
+		{"GET", "/api/v3/rootfolderx"},
+		{"GET", "/api/v3/system/status"},         // not declared
+		{"POST", "/api/v3/movie/../command"},     // dot segment
+		{"POST", "/api/v3/movie/%2e%2e/command"}, // encoded dot segment
+		{"POST", "/api/v3/movie%2F..%2Fcommand"}, // encoded separator
+		{"POST", "/api/v3/movie//x"},             // empty segment
+		{"POST", "/api/v3/movie?_method=DELETE"}, // method override in the query
+		{"POST", "/api/v3/movie?_METHOD=delete"},
+	}
+	for _, c := range refused {
+		_, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: c.path, Method: c.method})
+		if code := status.Code(err); code != codes.PermissionDenied && code != codes.InvalidArgument {
+			t.Errorf("%s %s: want a refusal, got %v", c.method, c.path, err)
+		}
+	}
+	if len(s.rec.paths) != 0 {
+		t.Fatalf("a refused call reached the server: %v", s.rec.paths)
+	}
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/v3/movie"}, {"POST", "/api/v3/movie/import"}, {"POST", "/api/v3/movie/"},
+		{"GET", "/api/v3/rootfolder?x=1"}, {"HEAD", "/api/v3/rootfolder"},
+	} {
+		if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: c.path, Method: c.method}); err != nil {
+			t.Errorf("%s %s: %v", c.method, c.path, err)
+		}
+	}
+	// A plugin with network.lan and no route reaches nothing, a GET-only
+	// import plugin included.
+	s.plg.LanRoutes = nil
+	if _, err := s.fetch("/Users", nil); status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("no routes: %v", err)
+	}
+}
+
+// A tool under a base path: the plugin declares and asks for /api/v3/movie,
+// the server reaches /radarr/api/v3/movie, the routes are matched after the
+// prefix segment by segment, and the plugin can neither leave the prefix nor
+// read it back from a redirect.
+func TestFetchLan_BasePath(t *testing.T) {
+	s := newLanSetup(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/radarr/api/v3/movie/redirect" {
+			w.Header().Set("Location", "/radarr/login?next=1")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "ok")
+	}, false)
+	s.dest.BasePath = "/radarr"
+	s.plg.LanRoutes = []string{"POST /api/v3/movie", "GET /api/v3/movie/redirect"}
+
+	if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: "/api/v3/movie", Method: "POST", Body: []byte("{}")}); err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	if s.rec.paths[0] != "/radarr/api/v3/movie" {
+		t.Fatalf("server saw %v", s.rec.paths)
+	}
+	resp, err := s.fetch("/api/v3/movie/redirect", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := resp.Headers["Location"]; loc != "/login?next=1" {
+		t.Fatalf("Location %q carries the prefix", loc)
+	}
+
+	before := len(s.rec.paths)
+	for _, p := range []string{
+		"/api/v3/moviefile",          // segment by segment after the prefix
+		"/radarr/api/v3/movie",       // the prefix is not the plugin's to give
+		"/../sonarr/api/v3/movie",    // out of the prefix
+		"/api/v3/movie/../../sonarr", // out of the prefix
+		"/api/v3/movie/..;/x",
+		"/api/v3/movie/%2e%2e/x",
+		"/api/v3/movie%2f..%2fx",
+		"/api/v3/movie/%c0%ae%c0%ae/x",
+	} {
+		_, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: p, Method: "POST"})
+		if code := status.Code(err); code != codes.PermissionDenied && code != codes.InvalidArgument {
+			t.Errorf("%s: want a refusal, got %v", p, err)
+		}
+	}
+	if len(s.rec.paths) != before {
+		t.Fatalf("a refused call reached the server: %v", s.rec.paths[before:])
+	}
+}
+
+func TestHideBasePath(t *testing.T) {
+	d := &plugindomain.LanDestination{Host: "media.lan", BasePath: "/radarr"}
+	for in, want := range map[string]string{
+		"/radarr":                        "/",
+		"/radarr/":                       "/",
+		"/radarr/login?x=1":              "/login?x=1",
+		"http://media.lan:7878/radarr/a": "/a",
+		"http://other.example/radarr/a":  "http://other.example/radarr/a",
+		"/radarrish/a":                   "/radarrish/a",
+		"/elsewhere":                     "/elsewhere",
+	} {
+		if got := hideBasePath(in, d); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+	if got := hideBasePath("/radarr/a", &plugindomain.LanDestination{}); got != "/radarr/a" {
+		t.Errorf("no base path: %q", got)
 	}
 }

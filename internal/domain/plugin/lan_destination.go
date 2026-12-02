@@ -40,6 +40,11 @@ type LanDestination struct {
 	Scheme     string // "http" or "https"
 	Host       string // as the administrator typed it
 	Port       int
+	// BasePath is the path the tool answers under on its host ("/radarr"),
+	// as the administrator typed it after the port; empty for the root. The
+	// host puts it before every path a plugin asks for, and the plugin never
+	// sees it (NormalizeLanBasePath).
+	BasePath string
 	// PinnedIP is the address confirmed at the grant; stored empty when
 	// DynamicDNS, and filled for one request with the address recognized then.
 	PinnedIP string

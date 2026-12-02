@@ -1,5 +1,5 @@
 ---
-source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
+source_sha: b4c987438433931498b4221db38e11db42037a4ec23d599bad94fb45d9f1fbf0
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -243,10 +243,19 @@ la forma de enviar su clave. Si lo dejas en *Detectar automáticamente*, el
 plugin lo averigua por sí mismo.
 
 1. **Escribe la dirección del servidor** en **Dirección del servidor**:
-   esquema, host y puerto, sin ruta: `http://192.168.1.10:8096`,
+   esquema, host y puerto: `http://192.168.1.10:8096`,
    `https://192.168.1.10:8920`, o el nombre de un contenedor de la misma red
-   Docker, `http://jellyfin:8096`. **Comprobar** se conecta a él y muestra lo
-   que Evey encontró.
+   Docker, `http://jellyfin:8096`. Cuando la herramienta responde bajo un
+   camino de su host en lugar de en su raíz (un Radarr con una **URL Base**
+   `/radarr`, un Radarr detrás de un proxy inverso en `/radarr`, un mismo
+   host que sirve varias herramientas bajo `/radarr` y `/sonarr`), añade ese
+   camino después del puerto: `http://192.168.1.20:8264/radarr`. Evey lo pone
+   delante de cada camino que pide el plugin, y el plugin nunca lo ve: un
+   plugin que llama a `/api/v3/movie` llega a `/radarr/api/v3/movie`. El camino
+   se rechaza cuando un servidor podría leerlo como otro (`..`, `..;`, `/`,
+   `\` o `.` escritos en `%`, `%c0`, `%c1`), igual que una query, un
+   fragmento, y un nombre y una contraseña en la dirección. **Comprobar** se
+   conecta y muestra lo que Evey encontró.
 2. **Confirma la dirección** (**Esta dirección es mi servidor**). La
    comprobación muestra la dirección IP a la que se resuelve el nombre. Evey
    se conecta a esa dirección y a ninguna otra: si el nombre apunta más tarde
@@ -289,6 +298,13 @@ plugin lo averigua por sí mismo.
     **Cambiar** modifica el acceso concedido; cambiar la dirección borra la
     clave: vuelve a escribirla.
 
+**Lo que el plugin puede llamar** lista, encima del formulario, cada llamada
+que su manifiesto declara hacia ese servidor, un método y una ruta
+(`POST /api/v3/movie`, `GET /api/v3/rootfolder`). La clave suele abrir todo
+el servidor, borrado incluido; Evey rechaza toda llamada que no esté en esta
+lista antes de que salga. Un plugin que solo lee lista solo llamadas `GET`.
+Una actualización que añade una llamada te espera, como un permiso nuevo.
+
 Lo que recibe el plugin es lo que responde ese servidor, y el plugin puede
 mostrarlo, en sus widgets, a personas que no son administradores. Da acceso a
 un servidor solo a un plugin al que confiarías lo que esa clave puede leer.
@@ -299,6 +315,33 @@ servidores del plugin se quedan como están. Una actualización del plugin que
 añade o quita un permiso elimina todos sus servidores, y vuelves a
 concederlos después de leer los nuevos permisos. Cada concesión,
 cambio y revocación se anota en el registro de auditoría, sin la clave.
+
+## Entregar las solicitudes aprobadas a un plugin { #hand-approved-requests-to-a-plugin }
+
+Un plugin con la capacidad `request.fulfiller` puede tomar las solicitudes
+de contenido que apruebas y pasarlas a una herramienta de tu red, como
+Radarr para películas o Sonarr para series. Lo eliges, y sigues cada
+solicitud que toma, en **Administración → Solicitudes de contenido**
+([Solicitudes](administration/users.md#requests)). Solo un plugin las toma a
+la vez.
+
+El plugin recibe cada solicitud de película o de serie que apruebas, y solo
+esas: una solicitud pendiente, rechazada o pospuesta nunca le llega, y un
+plugin instalado pero no elegido no recibe nada. Recibe el título, el año,
+el tipo, los ids (TMDB, TVDB, IMDb) y las temporadas de la solicitud, y una
+referencia opaca a quien pidió, la misma para todas las solicitudes de una
+misma persona a este plugin y distinta para cualquier otro plugin; ni su
+nombre ni nada más de tus usuarios, de sus otras
+solicitudes ni de tus notas. Llega a la herramienta por el servidor que le
+concedes en **Servidores de tu red**
+([más arriba](#give-a-plugin-access-to-a-server-of-your-network)), solo con
+las llamadas que lista su manifiesto, e informa solo de las solicitudes que
+se le entregaron, hasta que cada una termina. Un informe sobre otra
+solicitud, o después de que hayas elegido otro plugin, se rechaza y queda en
+el registro de auditoría.
+
+Las automatizaciones siguen siendo la otra vía: un webhook en **Solicitud:
+aprobada**, sin plugin ([Automatizaciones](administration/automations.md)).
 
 ## Importar el historial de visionado desde Jellyfin o Plex { #import-watch-history-from-jellyfin-or-plex }
 
@@ -508,13 +551,16 @@ Los temas del proyecto aparecen en
 | [Webhooks y claves de API](webhooks-api-keys.md) | Integrar Evey con otras herramientas sin escribir un plugin. |
 
 <!-- sources
+official plugins, install by repository link whatever the kind, project key trusted: github.com/eveyproject (evey-plugin-weather, evey-plugin-marquee, evey-plugin-librarian, evey-theme-cshell, evey-theme-dark-blue, evey-plugin-template - plugin.yaml) ; internal/app/plugin/install_source.go - resolveInstallSource, followRepository ; migration 000196
 install dialog, from URL with #sha256: i18n admin.plugins.installPlugin, pluginFileZip, sigFileOptional, fromUrl, installFromUrlHint, previewInstall, staticAnalysis ; internal/app/plugin/install.go - downloadIfURL, CheckRequestedSource ; internal/adapters/driving/grpcapi/admin_plugin.go - InstallPlugin, PreviewPluginUpdate, ApplyPluginUpdate ; i18n admin.plugin.updateSourceLabel
 critical findings refuse, warnings: internal/app/plugin/install.go - validateStagedPlugin, checkEscalatedWarnings ; i18n admin.plugins.blockedByAnalysis, installAnyway
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ;
-deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go
+metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
+ secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

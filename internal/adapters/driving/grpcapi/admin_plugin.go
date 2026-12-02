@@ -599,6 +599,8 @@ func (d *adminPluginHandler) PreviewPluginUpdate(ctx context.Context, req *eveyv
 		SlotsRemoved:         preview.SlotsDiff.Removed,
 		ExternalFetchAdded:   preview.ExternalFetchDiff.Added,
 		ExternalFetchRemoved: preview.ExternalFetchDiff.Removed,
+		LanRoutesAdded:       preview.LanRoutesDiff.Added,
+		LanRoutesRemoved:     preview.LanRoutesDiff.Removed,
 		SignatureStatus:      preview.SignatureStatus,
 		Signature:            signatureToProto(preview.Signature),
 		RequiresAck:          preview.RequiresAck,

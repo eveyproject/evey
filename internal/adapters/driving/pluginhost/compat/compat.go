@@ -93,6 +93,9 @@ func Answer(ctx context.Context, usage *plugin.APIUsage, pluginID string, resp *
 	if e := resp.GetHistoryExport(); e != nil {
 		a.HistoryExport = &plugin.HistoryExportAnswer{Sent: int(e.GetSent()), Error: e.GetError()}
 	}
+	if f := resp.GetRequestFulfill(); f != nil {
+		a.RequestFulfill = &plugin.RequestFulfillAnswer{Accepted: f.GetAccepted(), ExternalRef: f.GetExternalRef(), Message: f.GetMessage()}
+	}
 	js, err := DecodeObject("result_json", resp.GetResultJson())
 	if err != nil {
 		return plugin.Answer{}, fmt.Errorf("plugin %s: %w", pluginID, err)

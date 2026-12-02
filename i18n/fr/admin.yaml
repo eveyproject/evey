@@ -141,9 +141,12 @@ plugin:
   lan:
     title: "Serveurs de votre réseau"
     description: "Ce plugin peut joindre les serveurs de votre réseau que vous ajoutez ici, chacun avec son adresse et sa clé. Evey ajoute la clé à chaque requête : le plugin ne la voit jamais."
+    routesTitle: "Ce que le plugin peut appeler"
+    routesNone: "Le manifeste ne déclare aucun appel : toute requête du plugin vers ces serveurs est refusée."
+    routesHelp: "La clé que vous donnez ouvre en général tout le serveur, suppression comprise. Evey refuse tout appel absent de cette liste avant qu'il ne parte."
     warning: "Le plugin verra les données renvoyées par ce serveur et peut les montrer à des utilisateurs qui ne sont pas administrateurs."
     url: "Adresse du serveur"
-    urlHint: "schéma://hôte:port, sans chemin."
+    urlHint: "schéma://hôte:port, puis le chemin sous lequel l'outil répond s'il en a un, par exemple /radarr."
     check: "Vérifier"
     checkFailed: "La vérification a échoué"
     unreachable: "Le serveur est injoignable : {{error}}"
@@ -479,6 +482,7 @@ plugin:
     urls: "URL externes"
   updateDialog:
     title: "Mise à jour {{name}}"
+    lanRoutes: "Appels vers les serveurs de votre réseau"
     titleWithVersions: "Mise à jour {{name}} : {{from}} → {{to}}"
     analyzing: "Analyse du candidat en cours…"
     previewError: "Erreur lors du chargement de la prévisualisation"
@@ -831,6 +835,36 @@ mediaRequests:
   subtitle: "Passez en revue les demandes soumises par les utilisateurs et gérez qui peut faire une demande."
   tabQueue: File d'attente
   tabAccess: Accès
+  tabPlugin: "Plugin"
+  fulfiller:
+    label: "Plugin qui traite les demandes validées"
+    desc: "Chaque demande de film ou de série que vous validez est confiée à ce plugin, qui la transmet à son outil (Radarr, Sonarr...). Un seul plugin à la fois."
+    none: "Aucun"
+    disabledPlugin: "{{name}} (désactivé)"
+    noCandidate: "Aucun plugin installé ne traite les demandes de médias. Installez-en un qui déclare la capacité request.fulfiller."
+    howItWorks: "Les demandes en attente, refusées ou reportées ne parviennent jamais au plugin. Celles validées avant votre choix ne sont pas envoyées : utilisez Envoyer au plugin sur chacune."
+    saved: "Plugin enregistré."
+    saveFailed: "Impossible d'enregistrer le plugin."
+  handOver:
+    plugin: "Confiée à {{name}}"
+    ref: "Référence : {{ref}}"
+    answer: "Plugin : {{message}}"
+    uncertainHelp: "La demande est peut-être arrivée dans l'outil : Evey ne la renvoie pas de lui-même. Renvoyez-la, ou marquez-la comme reçue."
+    resend: "Renvoyer"
+    send: "Envoyer au plugin"
+    confirm: "Marquer comme reçue"
+    resent: "La demande va être confiée au plugin."
+    resendFailed: "Impossible d'envoyer la demande au plugin."
+    confirmFailed: "Impossible de marquer la demande comme reçue."
+    state:
+      pending: "En attente"
+      sending: "En cours d'envoi"
+      accepted: "Prise en charge"
+      refused: "Refusée"
+      uncertain: "Incertaine"
+      failed: "Non envoyée"
+      cancelled: "Annulée"
+      done: "Terminée"
   filterAll: Toutes
   filterPending: En attente
   filterApproved: Acceptées

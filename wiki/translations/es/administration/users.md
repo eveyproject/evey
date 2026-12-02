@@ -1,5 +1,5 @@
 ---
-source_sha: 2f1406a949bfb11d75aba2f70e749541bc2360e2f26a52d02212ed714008cc6d
+source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
 reviewed: true
 ---
 # Usuarios, perfiles y control parental { #users-profiles-and-parental-control }
@@ -194,6 +194,35 @@ Para elegir quién puede pedir, abre la pestaña **Acceso**: **Permitir
 solicitudes por defecto para todos los usuarios**, y después **Excepciones
 por usuario** para los casos especiales.
 
+**Entregar las solicitudes aprobadas a una herramienta.** La pestaña
+**Plugin** nombra el plugin que toma las solicitudes aprobadas, en **Plugin
+que gestiona las solicitudes aprobadas** (**Ninguno** por defecto). Solo
+lista los plugins instalados que pueden hacerlo, los que tienen la capacidad
+`request.fulfiller`, como un plugin para Radarr o Sonarr
+([lo que el plugin recibe y puede llamar](../plugins.md#hand-approved-requests-to-a-plugin)).
+Desde entonces, cada solicitud de película o de serie que apruebas se le
+entrega; una pendiente, rechazada o pospuesta nunca. Una solicitud aprobada
+antes de tu elección no se envía sola: **Enviar al plugin**, en esa
+solicitud, se la entrega.
+
+Cada solicitud entregada muestra, en la cola, la respuesta del plugin
+(**Aceptada** con su referencia en la herramienta, o **Rechazada** con su
+motivo) y lo que informa desde entonces. Cuando el plugin no respondió, o el
+servidor se detuvo mientras esperaba, la solicitud muestra **Incierta**:
+quizá llegó a la herramienta, y Evey no la reenvía por sí solo, lo que
+podría añadir el título dos veces. Tú decides: **Reenviar**, o **Marcar como
+recibida** cuando veas el título en la herramienta. **Rechazada**, **No
+enviada** y una solicitud que el plugin informa como **Error** en su
+herramienta ofrecen también **Reenviar**: el plugin la recibe como una nueva
+entrega, y lo que siga informando sobre la anterior se rechaza.
+
+Quien pidió ve el avance en su propia solicitud: **En cola**, **Buscando**,
+**Descargando** con un porcentaje, **Importado, disponible en el próximo
+escaneo** o **Error**, con el mensaje del plugin como texto plano. La
+solicitud solo pasa a **Disponible** cuando un escaneo de la biblioteca
+encuentra el título, diga lo que diga el plugin. En la instancia de
+demostración, la pestaña **Plugin** está bloqueada.
+
 ## La página de inicio { #the-home-page }
 
 La página de inicio está formada por filas. Una fila que no tiene nada que
@@ -256,6 +285,7 @@ server-side limit, fail closed, admins exempt: internal/adapters/driving/http/pa
 downloads: internal/adapters/driving/http/compat_download_handler.go (checkParental) ; frontend/apps/mobile/src/lib/offlineAccess.ts
 library access: internal/app/user/access_service.go (GrantMany, RevokeAllLibraryAccess) ; UserRow hides the Libraries button for admins
 requests: i18n admin.mediaRequests.* (approve, reject, later, tabAccess, accessDefaultLabel, accessOverridesTitle) ; requests.*
+requests handed to a plugin: internal/app/mediarequest/fulfiller.go - onAnswered, send, outcome, Resend, Confirm ; fulfiller_test.go ; frontend/apps/web/src/features/requests/RequestFulfillment.tsx ; i18n admin.mediaRequests.tabPlugin, fulfiller.*, handOver.*, requests.progress.*
 share links: internal/adapters/driving/grpcapi/interceptors/rbac.go (ShareService RoleAdmin) ; grpcapi/share_handler.go (48 h default) ; internal/app/media/share_service.go (max 72 h, maxViews) ; http/share_download_handler.go (no auth) ; cmd/evey/gateway.go - networkGateExempt (share not exempt) ; frontend/apps/web/src/features/library/ShareLinkButton.tsx, mobile media/[id].tsx (isAdmin) ; proto/evey/v1/share.proto
 PIN lockout: internal/app/user/pin_attempts.go - Attempt (lock check, compare and count as one step), pinTiers, Reset ; internal/adapters/driving/http/auth_handler.go - resetLockout ; profile_schedule.go Unlock counts on the adult profiles tried
 opening hours: internal/domain/user/schedule.go - AccessSchedule, DefaultKidsSchedule, Window, AccessAt, OverrideUntil ; internal/app/user/profile_schedule.go - Unlock (adult PIN only) ; internal/adapters/driving/http/profile_closed.go (httpAuthMiddleware, httpStreamAuthMiddleware) ; grpcapi/interceptors/profile_hours.go ; grpcapi/playback_closing_soon.go (closingWarnLead 10 min) ; internal/app/config/timezone.go - KeyServerTimezone ; postgres profile_repo.go - scheduleFromJSON (unreadable = closed) ; i18n auth.profile.schedule.*, auth.profile.locked.*, admin.serverConfig.timezone

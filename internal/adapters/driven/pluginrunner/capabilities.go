@@ -6,6 +6,10 @@ var KnownCapabilities = map[string]bool{
 	"media.write":         true,
 	"webhook.receiver":    true,
 	"notification.sender": true,
+	// request.fulfiller: the plugin hands approved media requests to a tool
+	// ("request.fulfill") once the administrator designated it, and reports
+	// their progress (UpdateRequestStatus).
+	"request.fulfiller": true,
 }
 
 var KnownPermissions = map[string]bool{

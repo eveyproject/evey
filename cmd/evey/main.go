@@ -273,6 +273,9 @@ func run() error {
 	deps.user.authSvc.StartCleanup(ctx)
 	// The automations' durable queue: what the previous run left is resumed.
 	deps.engagement.automationSvc.Start(ctx)
+	// Approved requests handed to the designated plugin: what the previous
+	// run left in flight is marked uncertain, for the administrator.
+	deps.content.requestFulfiller.Start(ctx, deps.bus)
 	deps.media.playbackSvc.CommandService().StartCleanup(ctx)
 	deps.media.playbackSvc.CommandService().StartProgressFlusher(ctx)
 	// Sweep syncplay rooms whose host created them but never opened the ws (or

@@ -416,6 +416,10 @@ message Plugin {
   // deprecated_api is true when that list is not empty. Memory only.
   repeated string deprecated_fields = 25;
   bool deprecated_api = 26;
+  // lan_routes: the calls the plugin may make on the server of the
+  // administrator's network it was granted, "POST /api/v3/movie" (manifest
+  // lan_routes). Every other call is refused.
+  repeated string lan_routes = 27;
 }
 
 // PluginUpdateState is the last look at a followed repository.
@@ -589,6 +593,11 @@ message PreviewPluginUpdateResponse {
   // sets requires_ack.
   string kind_change = 16;
   string language_change = 17;
+  // lan_routes_added / lan_routes_removed: calls on the LAN destination the
+  // update asks for or gives up ("POST /api/v3/movie"). An added one sets
+  // requires_ack.
+  repeated string lan_routes_added = 18;
+  repeated string lan_routes_removed = 19;
 }
 
 message SetPluginUpdateFollowRequest {
@@ -706,11 +715,15 @@ message PluginLanDestination {
   string source_id = 20;
   string label = 21;
   string server_kind = 22;
+  // base_path: the path the tool answers under on its host ("/radarr"),
+  // typed after the port; empty for the root. Put before every path the
+  // plugin asks for; the plugin never sees it.
+  string base_path = 23;
 }
 
 message ProbePluginLanDestinationRequest {
   string plugin_id = 1;
-  string url = 2;                    // scheme://host[:port], no path, no credentials
+  string url = 2;                    // scheme://host[:port] and an optional base path (/radarr); no credentials, query or fragment
 }
 
 message PluginLanDestinationProbe {
@@ -725,6 +738,7 @@ message PluginLanDestinationProbe {
   string cert_subject = 9;
   google.protobuf.Timestamp cert_not_after = 10;
   string error = 11;                 // why it is not reachable, when it is not
+  string base_path = 12;             // the path typed after the port ("/radarr"), normalized; empty for the root
 }
 
 message SetPluginLanDestinationRequest {

@@ -36,10 +36,17 @@ const (
 	maxLanPathBytes = 8 << 10
 	// maxLanSourceIDBytes caps the source id a plugin names.
 	maxLanSourceIDBytes = 64
+	// maxLanBodyBytes caps what a plugin POSTs: a tool's API takes a JSON
+	// object, not an upload.
+	maxLanBodyBytes = 1 << 20
 	// minRedactedBodySecret: a shorter key would match ordinary body bytes.
 	minRedactedBodySecret = 8
 	lanRedacted           = "[redacted]"
 )
+
+// methodOverrideHeaders are the headers some frameworks read as the real
+// method of a POST.
+var methodOverrideHeaders = []string{"X-HTTP-Method-Override", "X-HTTP-Method", "X-Method-Override"}
 
 // newLanClient is overridable in tests: loopback, where an httptest server
 // listens, is always refused by the LAN dialer.
@@ -67,8 +74,9 @@ func validateLanPath(p string) error {
 	return nil
 }
 
-// FetchLan performs a GET or HEAD toward a server of the administrator's
-// network granted to the calling plugin, the source req.source_id names. The plugin gives a path; scheme,
+// FetchLan performs a GET, HEAD or POST toward a server of the administrator's
+// network granted to the calling plugin, the source req.source_id names, on a
+// route its manifest declares (lan_routes). The plugin gives a path; scheme,
 // host and port come from the grant, the dialer reaches the pinned address
 // (or, for a Docker container name, each answer checked) and nothing else,
 // HTTPS is verified by the confirmed public key, the key is added by the host
@@ -91,8 +99,14 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	if method == "" {
 		method = http.MethodGet
 	}
-	if method != http.MethodGet && method != http.MethodHead {
-		return nil, status.Error(codes.InvalidArgument, "only GET and HEAD are allowed")
+	if !slices.Contains(plugindomain.LanRouteMethods, method) {
+		return nil, status.Error(codes.InvalidArgument, "only GET, HEAD and POST are allowed")
+	}
+	if len(req.GetBody()) > 0 && method != http.MethodPost {
+		return nil, status.Error(codes.InvalidArgument, "only a POST carries a body")
+	}
+	if len(req.GetBody()) > maxLanBodyBytes {
+		return nil, status.Errorf(codes.InvalidArgument, "body is larger than %d bytes", maxLanBodyBytes)
 	}
 
 	p, err := h.plugins.GetByID(ctx, pluginID)
@@ -104,6 +118,11 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	}
 	if !slices.Contains(p.Permissions, plugindomain.PermissionNetworkLAN) {
 		return nil, status.Error(codes.PermissionDenied, "plugin does not hold network.lan")
+	}
+	// The key the host adds opens the whole tool: only the calls the
+	// manifest declared, and the administrator saw, go through.
+	if !plugindomain.LanRouteAllowed(p.LanRoutes, method, req.GetPath()) {
+		return nil, status.Errorf(codes.PermissionDenied, "%s on this path is not among the routes the manifest declares (lan_routes)", method)
 	}
 	if h.lan == nil {
 		return nil, status.Error(codes.FailedPrecondition, "no LAN destination granted")
@@ -141,11 +160,20 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	}
 	defer release()
 
-	httpReq, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
+	var reqBody io.Reader
+	if method == http.MethodPost {
+		reqBody = bytes.NewReader(req.GetBody())
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, method, target.String(), reqBody)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "cannot build request")
 	}
 	copyPluginHeaders(httpReq.Header, req.GetHeaders(), h.realIPHeader, d.InjectName)
+	// A method override would turn a declared POST into an undeclared
+	// DELETE on a server that honours one.
+	for _, k := range methodOverrideHeaders {
+		httpReq.Header.Del(k)
+	}
 	if d.InjectMode == plugindomain.LanInjectHeader && d.InjectName != "" && d.Secret != "" {
 		httpReq.Header.Set(d.InjectName, d.InjectValue(d.Secret))
 	}
@@ -199,6 +227,9 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 		for _, sec := range secrets {
 			v = redactString(v, sec)
 		}
+		if strings.EqualFold(k, "Location") {
+			v = hideBasePath(v, d)
+		}
 		respHeaders[k] = v
 	}
 	// Redaction and the cap change the body: the server's length would lie.
@@ -215,12 +246,17 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 // parameter named like the key, adds the key when it travels in the query,
 // and checks the result still points at the grant.
 func buildLanURL(d *plugindomain.LanDestination, path string) (*url.URL, error) {
-	u, err := url.Parse(d.Origin() + path)
+	// The base path the tool answers under goes first; the plugin's path,
+	// matched against lan_routes on its own, follows it.
+	u, err := url.Parse(d.Origin() + d.BasePath + path)
 	if err != nil {
 		return nil, errors.New("invalid path")
 	}
 	if !strings.EqualFold(u.Scheme, d.Scheme) || !strings.EqualFold(u.Hostname(), d.Host) || u.Port() != strconv.Itoa(d.Port) || u.User != nil {
 		return nil, errors.New("path must not name a server")
+	}
+	if d.BasePath != "" && !strings.HasPrefix(u.EscapedPath(), d.BasePath+"/") {
+		return nil, errors.New("path must stay under the destination")
 	}
 	if d.InjectName != "" && u.RawQuery != "" {
 		q, err := url.ParseQuery(u.RawQuery)
@@ -247,6 +283,33 @@ func buildLanURL(d *plugindomain.LanDestination, path string) (*url.URL, error) 
 		u.RawQuery = q.Encode()
 	}
 	return u, nil
+}
+
+// hideBasePath removes the destination's base path from a redirect, so the
+// plugin reads it in its own terms (the path it would ask for next) and
+// never learns the prefix: "/radarr/login" becomes "/login".
+func hideBasePath(loc string, d *plugindomain.LanDestination) string {
+	if d.BasePath == "" {
+		return loc
+	}
+	u, err := url.Parse(loc)
+	if err != nil || (u.Host != "" && !strings.EqualFold(u.Hostname(), d.Host)) {
+		return loc
+	}
+	p := u.EscapedPath()
+	switch {
+	case p == d.BasePath:
+		p = "/"
+	case strings.HasPrefix(p, d.BasePath+"/"):
+		p = strings.TrimPrefix(p, d.BasePath)
+	default:
+		return loc
+	}
+	out := p
+	if u.RawQuery != "" {
+		out += "?" + u.RawQuery
+	}
+	return out
 }
 
 // lanFetchError maps a client error to a status that never carries the URL

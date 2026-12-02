@@ -93,7 +93,33 @@ function SourceCard({
  * card carries the import from that server: two servers side by side keep
  * their own mapping, preview and report.
  */
-export function PluginLanSources({ pluginId, historyImport }: { pluginId: string; historyImport: boolean }) {
+/**
+ * The calls the plugin's manifest declares on its servers (lan_routes): the
+ * key Evey adds usually opens the whole server, so Evey refuses every other
+ * call. Shown before the administrator grants a server.
+ */
+export function LanRoutesList({ routes }: { routes: string[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1" data-testid="lan-routes">
+      <p className="text-xs font-medium text-[var(--text)]">{t("admin.plugin.lan.routesTitle")}</p>
+      {routes.length === 0 ? (
+        <p className="text-xs text-[var(--color-danger)]">{t("admin.plugin.lan.routesNone")}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-1.5">
+          {routes.map((r) => (
+            <li key={r}>
+              <code className="text-xs px-1.5 py-0.5 rounded bg-[var(--surface-raised)] text-[var(--text)]">{r}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.routesHelp")}</p>
+    </div>
+  );
+}
+
+export function PluginLanSources({ pluginId, historyImport, lanRoutes = [] }: { pluginId: string; historyImport: boolean; lanRoutes?: string[] }) {
   const { t } = useTranslation();
   const { lock: setLock } = useDemoLockFor("/evey.v1.AdminPluginService/SetPluginLanDestination");
   const { data, isLoading } = useAdminPluginServiceListPluginLanDestinations(pluginId);
@@ -112,6 +138,7 @@ export function PluginLanSources({ pluginId, historyImport }: { pluginId: string
   return (
     <div className="flex flex-col gap-3" data-testid="plugin-lan-sources">
       <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.lan.description")}</p>
+      <LanRoutesList routes={lanRoutes} />
       {historyImport && (
         <>
           <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.historyImport.description")}</p>

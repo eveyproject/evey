@@ -43,6 +43,10 @@ var methodPermissions = map[string][]string{
 	"/plugin.v1.HostService/FetchLan": {"network.lan"},
 	// Watch records from another server, written to the mapped profiles.
 	"/plugin.v1.HostService/ImportWatchHistory": {"history.import"},
+	// A report on a media request: no permission, the handler checks the
+	// request.fulfiller capability and that the request was entrusted to
+	// the calling plugin.
+	"/plugin.v1.HostService/UpdateRequestStatus": nil,
 }
 
 // PluginPermissionInterceptor returns a gRPC UnaryServerInterceptor that

@@ -1,5 +1,5 @@
 ---
-source_sha: 27ec4264e95787e8994b69b48e4e5fa27d6989979c5cc83ef8f815c11731c4bc
+source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
 reviewed: true
 ---
 # अनुमतियाँ और स्लॉट { #permissions-and-slots }
@@ -64,7 +64,7 @@ manifest कुछ भी बताए:
 | अनुमति | यह क्या देती है |
 |---|---|
 | `network` | बैकएंड `Fetch` कॉल कर सकता है। इसके साथ खाली न हो ऐसी `external_fetch` सूची होनी चाहिए; उसके बिना इंस्टॉल के समय मना। प्रोसेस के पास खुद फिर भी कोई socket नहीं होता। |
-| `network.lan` | बैकएंड `FetchLan` कॉल कर सकता है, एडमिन के नेटवर्क के उन सर्वरों की ओर जिनकी अनुमति एडमिन इंस्टॉल के बाद देता है, हर एक अपने पते और अपनी कुंजी वाला एक स्रोत। manifest किसी होस्ट का नाम नहीं लेता। अनुमति के बिना हर कॉल मना होता है। देखें [LAN गंतव्य के नियम](#lan-destination-rules)। |
+| `network.lan` | बैकएंड `FetchLan` कॉल कर सकता है, एडमिन के नेटवर्क के उन सर्वरों की ओर जिनकी अनुमति एडमिन इंस्टॉल के बाद देता है, हर एक अपने पते और अपनी कुंजी वाला एक स्रोत। manifest किसी होस्ट का नाम नहीं लेता। अनुमति के बिना हर कॉल मना होता है। देखें [LAN गंतव्य के नियम](#lan-destination-rules)। मैनिफ़ेस्ट को `lan_routes` में वे कॉल लिखनी होती हैं जो प्लगइन वहाँ करता है। |
 | `history.import` | बैकएंड `ImportWatchHistory` कॉल कर सकता है और `history.users` और `history.export` event पाता है, सिर्फ़ तब जब एडमिन इस प्लगइन के लिए कोई आयात तैयार करता या चलाता है। देखें [देखने के इतिहास का आयात](api-reference.md#watch-history-import)। |
 | `subprocess` | बैकएंड child process शुरू कर सकता है। इसके बिना launcher का kernel फ़िल्टर `fork`, `vfork` और `CLONE_THREAD` के बिना `clone` को मना करता है, और interpreter वाले प्लगइन के लिए seccomp shim `execve` को मना करता है। thread दोनों हालत में काम करते हैं। एडमिन को एक अलग चेतावनी दिखती है। |
 | `native-binary` | पैकेज में `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, अंदर रखे आर्काइव या ऐसा native code हो सकता है जिसे विश्लेषण पढ़ नहीं सकता। एडमिन को ऐसा कोड दिखता है जिसे पढ़ा नहीं जा सकता, और उसे यह स्वीकार करना होता है। `go` प्लगइन के लिए ज़रूरी। |
@@ -133,12 +133,47 @@ manifest कुछ भी बताए:
 और `history.export` events में देता है; खाली `source_id` सिर्फ़ तब स्वीकार होता है जब
 प्लगइन के पास ठीक एक स्रोत हो।
 
+प्लगइन वहाँ क्या कॉल कर सकता है, यह उसका मैनिफ़ेस्ट तय करता है। सर्वर जो
+key जोड़ता है वह आमतौर पर पूरा टूल खोल देती है (Radarr में वह किसी फ़िल्म को
+उसकी फ़ाइलों समेत हटा भी देती है): इसलिए मैनिफ़ेस्ट `lan_routes` में प्लगइन
+की हर कॉल लिखता है, एक method (`GET`, `HEAD` या `POST`) और एक path prefix:
+`POST /api/v3/movie`, `GET /api/v3/rootfolder`। एडमिन स्रोत देते समय प्लगइन
+के पेज पर सूची पढ़ता है, और route जोड़ने वाला अपडेट एडमिन का इंतज़ार करता
+है। सर्वर बाकी हर कॉल को बाहर जाने से पहले मना करता है, सिर्फ़ पढ़ने वाले
+प्लगइन (Jellyfin या Plex से इंपोर्ट) के लिए भी:
+
+- method किसी route का ही होना चाहिए (`GET` route `HEAD` को भी कवर करता
+  है), और path route का prefix होना चाहिए या उसके नीचे होना चाहिए, segment
+  दर segment: `POST /api/v3/movie` `/api/v3/movie/import` को कवर करता है,
+  `/api/v3/movies` को कभी नहीं;
+- `.` या `..` segment वाला path (`;` parameter के साथ भी: `..;`, जिसे Java
+  सर्वर `..` पढ़ते हैं), खाली segment, percent-encoded `/`, `\` या `.`, या
+  ज़रूरत से लंबे UTF-8 bytes `%c0` और `%c1`, route जो भी हों, मना है: कोई
+  सर्वर उसे दूसरा path पढ़ सकता है;
+- method बदलने वाले हेडर (`X-HTTP-Method-Override`, `X-HTTP-Method`,
+  `X-Method-Override`) हटा दिए जाते हैं, और query में `_method` parameter
+  मना है: घोषित `POST` उन्हें मानने वाले सर्वर पर `DELETE` नहीं बन सकता।
+
 प्लगइन क्या देता है, और क्या कभी नहीं देखता:
 
 - प्लगइन एक **path** देता है, `/` से शुरू होने वाला, अपनी query के साथ
   (`/Items?userId=...&limit=500`)। पूरा URL, `//` से शुरू होने वाला path, कोई
-  backslash या control character मना है। सर्वर दिए गए scheme, होस्ट और port से
+  backslash या control character मना है। सर्वर दिए गए scheme, होस्ट, port और बेस path से
   URL बनाता है: ठीक वही, कोई wildcard नहीं।
+- **बेस path** वह path है जिसके नीचे टूल अपने होस्ट पर जवाब देता है, जिसे
+  एडमिन port के बाद लिखता है (`http://192.168.1.20:8264/radarr`) और स्रोत
+  सहेजते समय जाँचा जाता है, प्लगइन के path जैसी ही मनाहियों के साथ (`.` और
+  `..` segment, `..;`, खाली segment, `%` में encoded `/`, `\` और `.`,
+  `%c0`, `%c1`), बिना query, fragment, credentials या `@` के। सर्वर उसे
+  प्लगइन के path के आगे लगाता है और `lan_routes` की तुलना सिर्फ़ प्लगइन के
+  path से करता है, जैसे routes उसके बाद शुरू होते हों: बेस path `/radarr`
+  के साथ `POST /api/v3/movie` `/radarr/api/v3/movie` तक पहुँचता है और फिर
+  भी `/radarr/api/v3/moviefile` को कभी कवर नहीं करता। प्लगइन उसे कभी नहीं
+  पढ़ता: कोई API उसे नहीं देती, उसके नीचे का redirect उसके बिना लौटता है
+  (`/radarr/login` `/login` पढ़ा जाता है), और उससे बाहर जाने वाला path
+  (`/..`, `/%2e%2e`) मना है। टूल अपने जवाबों की body में जो लिखता है वह जैसा
+  है वैसा लौटता है। बेस path बदलने पर, पता बदलने की तरह, key फिर से माँगी
+  जाती है।
 - प्लगइन कभी होस्ट, पता या कुंजी नहीं देखता। एडमिन कुंजी लिखता है और चुनता है
   कि सर्वर उसे कैसे जोड़े: हेडर या क्वेरी पैरामीटर, उसके चुने नाम से, अकेली कुंजी
   या उसके चारों ओर लिखे गए मान के भीतर (`MediaBrowser Token="{key}"`: `{key}`
@@ -160,7 +195,7 @@ manifest कुछ भी बताए:
 
 हर request पर सर्वर क्या लागू करता है:
 
-- सिर्फ़ `GET` और `HEAD`; body 8 MiB तक सीमित (`truncated` यह बताता है), request
+- सिर्फ़ `GET`, `HEAD` और `POST`, और सिर्फ़ घोषित route पर; `POST` की body 1 MiB तक और जवाब की body 8 MiB तक सीमित (`truncated` यह बताता है), request
   20 सेकंड तक, हेडर 8 KiB तक, और एक प्लगइन के ज़्यादा से ज़्यादा 4 request एक साथ
   चल सकते हैं, `Fetch` और `FetchLan` मिलाकर।
 - 3xx प्लगइन को जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता।
@@ -200,8 +235,8 @@ manifest कुछ भी बताए:
 | `source_id` खाली है जबकि प्लगइन के कई स्रोत हैं ("several sources: say which one") | `FAILED_PRECONDITION` |
 | नाम अब उस पते पर हल नहीं होता जिसकी एडमिन ने पुष्टि की | `FAILED_PRECONDITION` |
 | सर्वर के प्रमाणपत्र में अब pin की गई कुंजी नहीं है | `FAILED_PRECONDITION` |
-| प्लगइन अक्षम है, इंस्टेंस डेमो है, या पता उनमें से है जो हमेशा अस्वीकार किए जाते हैं | `PERMISSION_DENIED` |
-| ऐसा path जो path नहीं है, `GET` या `HEAD` के अलावा कोई method, 8 KiB से ज़्यादा हेडर | `INVALID_ARGUMENT` |
+| प्लगइन अक्षम है, इंस्टेंस डेमो है, पता उनमें से है जो हमेशा अस्वीकार किए जाते हैं, या `lan_routes` का कोई route कॉल को कवर नहीं करता | `PERMISSION_DENIED` |
+| ऐसा path जो path नहीं है, `GET`, `HEAD` या `POST` के अलावा कोई method, `GET` या `HEAD` पर body, 1 MiB से बड़ी body, 8 KiB से ज़्यादा हेडर | `INVALID_ARGUMENT` |
 | प्लगइन के 4 request पहले से चल रहे हैं | `RESOURCE_EXHAUSTED` |
 | request को 20 सेकंड से ज़्यादा लगे | `DEADLINE_EXCEEDED` |
 | सर्वर तक पहुँचा नहीं जा सकता | `UNAVAILABLE` |
@@ -247,7 +282,7 @@ bridge सीमित करता है कि फ़्रेम पेज �
 
 1. एडमिन एक नया ZIP अपलोड करता है। `PreviewPluginUpdate` स्थैतिक विश्लेषण और
    सिग्नेचर की जाँच चलाता है, और इंस्टॉल किए गए वर्ज़न से अनुमतियों, क्षमताओं,
-   स्लॉट और `external_fetch` का फ़र्क लौटाता है।
+   स्लॉट, `external_fetch` और `lan_routes` का फ़र्क लौटाता है।
 2. अगर फ़र्क खाली नहीं है, तो अपडेट लागू होने से पहले एडमिन को उसे स्वीकार करना
    होता है (`requires_ack = true`; अपलोड route से, `accept_permission_changes=true`)।
 3. पैकेज का hash पूर्वावलोकन के समय लिया जाता है और लागू करते समय जाँचा जाता है:
@@ -307,7 +342,9 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
-LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
+LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
+min_evey_version first: internal/domain/plugin/min_version.go - CheckMinEveyVersion ; pluginrunner/manifest.go - checkVersionFirst ; internal/app/plugin/min_version_chain_test.go
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

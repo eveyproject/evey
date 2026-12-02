@@ -76,6 +76,7 @@ type HostServer struct {
 	pluginTexts     library.PluginTextRepository      // metadata plugins' texts; nil disables UpdateMetadata
 	historyImport   historyIngester                   // watch history import; nil disables ImportWatchHistory
 	lan             LanDestinationResolver            // granted LAN destinations; nil refuses FetchLan
+	requests        requestReporter                   // media request hand-over; nil disables UpdateRequestStatus
 	demo            bool                              // demo instance: FetchLan refused whatever is stored
 	realIPHeader    string                            // EVEY_REAL_IP_HEADER, dropped from brokered requests
 	secrets         shared.SecretBox                  // config secret fields encrypted at rest; nil keeps them as given

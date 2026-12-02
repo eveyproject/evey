@@ -95,7 +95,10 @@ type GRPCServerDeps struct {
 	Playlist        *appplaylist.Service
 	Favorite        *appfavorite.Service
 	MediaRequest    *appmediarequest.Service
-	Backup          *appbackup.Service
+	// RequestFulfiller hands approved requests to the designated plugin; nil
+	// leaves the hand-over fields empty and its admin RPCs Unavailable.
+	RequestFulfiller *appmediarequest.Fulfiller
+	Backup           *appbackup.Service
 	// QoESessions reads playback quality per session. Nil: the service answers Unavailable.
 	QoESessions     *appqoe.SessionService
 	BackupScheduler *appbackup.Scheduler
@@ -330,8 +333,8 @@ func (s *GRPCServer) RegisterServices() {
 	eveyv1.RegisterCollectionServiceServer(s.server, &collectionHandler{cmd: d.CollectionCmd, query: d.CollectionQuery, userAccess: d.UserAccess, libQuery: d.LibQuery, userQuery: d.UserQuery, translator: d.Translator})
 	eveyv1.RegisterPlaylistServiceServer(s.server, &playlistHandler{svc: d.Playlist, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator, music: playlistTracksFrom(d.Music)})
 	eveyv1.RegisterFavoriteServiceServer(s.server, &favoriteHandler{svc: d.Favorite, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery})
-	eveyv1.RegisterMediaRequestServiceServer(s.server, &mediaRequestHandler{svc: d.MediaRequest, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator})
-	eveyv1.RegisterAdminMediaRequestServiceServer(s.server, &adminMediaRequestHandler{svc: d.MediaRequest, userQuery: d.UserQuery, activitySvc: d.ActivityCmd, translator: d.Translator})
+	eveyv1.RegisterMediaRequestServiceServer(s.server, &mediaRequestHandler{svc: d.MediaRequest, fulfiller: d.RequestFulfiller, libQuery: d.LibQuery, userAccess: d.UserAccess, userQuery: d.UserQuery, translator: d.Translator})
+	eveyv1.RegisterAdminMediaRequestServiceServer(s.server, &adminMediaRequestHandler{svc: d.MediaRequest, fulfiller: d.RequestFulfiller, userQuery: d.UserQuery, activitySvc: d.ActivityCmd, translator: d.Translator})
 	eveyv1.RegisterTranscodeCacheServiceServer(s.server, &transcodeCacheHandler{svc: d.Transcoding, translator: d.Translator})
 	eveyv1.RegisterBackupServiceServer(s.server, &backupHandler{svc: d.Backup})
 	eveyv1.RegisterQoESessionServiceServer(s.server, &qoeSessionHandler{svc: qoeSessionReaderFrom(d.QoESessions)})

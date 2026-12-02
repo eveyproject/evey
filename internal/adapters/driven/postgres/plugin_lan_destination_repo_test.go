@@ -48,8 +48,9 @@ func TestPluginLanDestinationRepo_RoundTripUpsertDelete(t *testing.T) {
 	assert.Equal(t, "s3cret-value", got.Secret)
 	assert.Equal(t, "u1", got.GrantedBy)
 	assert.True(t, got.GrantedAt.Equal(at))
+	assert.Empty(t, got.BasePath, "no base path is the root")
 
-	d.Host, d.PinnedIP, d.DynamicDNS, d.GrantedBy = "jellyfin", "", true, ""
+	d.Host, d.PinnedIP, d.DynamicDNS, d.GrantedBy, d.BasePath = "jellyfin", "", true, "", "/radarr"
 	require.NoError(t, repo.Upsert(ctx, d))
 	got, err = repo.Get(ctx, "p1", "src-a")
 	require.NoError(t, err)
@@ -57,6 +58,7 @@ func TestPluginLanDestinationRepo_RoundTripUpsertDelete(t *testing.T) {
 	assert.True(t, got.DynamicDNS)
 	assert.Empty(t, got.PinnedIP)
 	assert.Empty(t, got.GrantedBy)
+	assert.Equal(t, "/radarr", got.BasePath)
 
 	// An empty template is stored as the bare key.
 	d.InjectTemplate = ""

@@ -1,5 +1,5 @@
 ---
-source_sha: 4186b3771a294928c5dbc2a9b45e97d18ca021e7ed8caf829832e0ac6a4c0044
+source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -25,7 +25,7 @@ entrypoint: node index.js    # प्लगइन के लिए ज़रू�
 display_name: My Plugin      # वैकल्पिक; एक स्ट्रिंग, या एक map {en: ..., fr: ...}
 description: "..."           # वैकल्पिक
 author: "..."                # वैकल्पिक
-min_evey_version: "1.0.0"    # वैकल्पिक; सर्वर के वर्शन से ऊपर हो तो इंस्टॉल/अपडेट मना
+min_evey_version: "1.0.0"    # वैकल्पिक; सबसे पहले पढ़ा जाता है: पुराना सर्वर प्लगइन को उसके वर्ज़न के कारण मना करता है
 
 permissions:                 # बैकएंड और इंटरफ़ेस क्या कॉल कर सकते हैं
   - network
@@ -54,12 +54,14 @@ config_schema:               # प्लगइन के कार्ड पर 
 | फ़ील्ड | नियम |
 |---|---|
 | `name`, `version`, `kind` | ज़रूरी। `version` `X.Y.Z` या `X.Y.Z-label` जैसा होना चाहिए; अपडेट का वर्ज़न इंस्टॉल किए गए वर्ज़न से ऊँचा होना चाहिए। |
+| `min_evey_version` | वैकल्पिक। मैनिफ़ेस्ट के बाकी हिस्से से पहले पढ़ा जाता है: पुराने सर्वर पर इंस्टॉल, अपडेट, अपडेट की जाँच और इंस्टॉल किए गए प्लगइन की शुरुआत «needs Evey X or later» के साथ मना हो जाती है, मैनिफ़ेस्ट में बाकी जो भी लिखा हो। 0.1.17 तक के सर्वर पहले अनुमतियाँ जाँचते हैं और इसकी जगह «unknown permission» जवाब देते हैं। |
 | `display_name` | वह नाम जो लोग देखते हैं; `name` वही पहचान रहता है जिससे अपडेट को उसके plugin से जोड़ा जाता है। एक अकेली स्ट्रिंग अंग्रेज़ी मानी जाती है और सभी भाषाओं के लिए चलती है; map की keys भाषा के कोड होते हैं (`en`, `fr`, `pt-BR`)। हर मान 1 से 40 अक्षरों का होता है, आगे-पीछे खाली जगह या control अक्षरों के बिना। अभी इसे थीम चुनने वाली जगह दिखाती है। |
 | `language` | `kind: plugin` के लिए ज़रूरी, कोई भी मान। इससे तय होता है कि कौन से stub entrypoint के बगल में कॉपी हों (`sdk/<language>/` वाले)। shebang से शुरू होने वाली स्क्रिप्ट (`entrypoint: main.py`) के लिए `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` और `sh` में इमेज में वह interpreter भी चाहिए। यह कुछ शुरू नहीं करता। |
 | `entrypoint` | `kind: plugin` के लिए ज़रूरी। पहला शब्द पैकेज की कोई फ़ाइल है (binary, `native-binary` के साथ, या स्क्रिप्ट) या फिर इमेज की कोई कमांड जो उसके `PATH` में मिलती है (`node`, `python3`, `java`, `dotnet`), बाकी उसके arguments; कमांड न मिले तो इंस्टॉल मना हो जाता है। प्रोसेस प्लगइन के फ़ोल्डर में चलता है। |
-| `permissions` | हर मान [अनुमतियों की सूची](security-model.md#permissions-catalog) में होना चाहिए। `network` के लिए `external_fetch` खाली नहीं होना चाहिए। `network.lan` किसी होस्ट का नाम नहीं लेता: एडमिन इंस्टॉल के बाद गंतव्य की अनुमति देता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
+| `permissions` | हर मान [अनुमतियों की सूची](security-model.md#permissions-catalog) में होना चाहिए। `network` के लिए `external_fetch` खाली नहीं होना चाहिए। `network.lan` किसी होस्ट का नाम नहीं लेता: एडमिन इंस्टॉल के बाद गंतव्य की अनुमति देता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। `network.lan` के साथ खाली न होने वाला `lan_routes` भी ज़रूरी है। |
+| `lan_routes` | वे कॉल जो प्लगइन अपने LAN गंतव्य पर करता है, हर एक `"METHOD /path"` के रूप में: `GET`, `HEAD` या `POST`, और एक path prefix जिसमें query न हो, `.` या `..` segment न हो, खाली segment न हो और percent-encoded `/`, `\` या `.` न हो (ज़्यादा से ज़्यादा 64)। `FetchLan` बाकी हर कॉल मना करता है। एक route अपने path और उसके नीचे की हर चीज़ को segment दर segment कवर करता है (`POST /api/v3/movie` `/api/v3/movie/import` को कवर करता है, `/api/v3/movies` को कभी नहीं); `GET` route `HEAD` को भी कवर करता है। `network.lan` के साथ ज़रूरी, उसके बिना मना। एडमिन गंतव्य देते समय सूची देखता है, और अपडेट से जोड़ा गया route नई अनुमति की तरह एडमिन का इंतज़ार करता है। routes गंतव्य के बेस path के बाद शुरू होते हैं, जिसे एडमिन port के बाद लिख सकता है (`/radarr`): prefix जो भी हो, प्लगइन `/api/v3/movie` ही घोषित करता है। |
 | `external_fetch` | होस्ट के नाम। scheme और अंत का path पार्स के समय हटा दिए जाते हैं; होस्ट ठीक-ठीक मिलने चाहिए, `*.example.com` जैसा wildcard इंस्टॉल पर मना हो जाता है; बिना port वाली एंट्री सिर्फ़ port 80 और 443 की अनुमति देती है, `host:port` सिर्फ़ उसी port की; IP लिखने पर इंस्टॉल मना होता है ([नियम](security-model.md#external-fetch-rules))। |
-| `capabilities` | `metadata.provider`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
+| `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
 | `web_root` | `frontend` खाली न हो तो ज़रूरी; relative, बिना `..`, बिना backslash। `.` प्लगइन का पूरा फ़ोल्डर देता है और सिर्फ़ एक चेतावनी लॉग करता है। |
 | `frontend[]` | `slot` [स्लॉट की सूची](#slots) में होना चाहिए; `src` `web_root` के अंदर होना चाहिए। |
 | `config_schema` | फ़ील्ड के नाम से `{type, label, description, required, default, min, max, options}` तक का map; `label` दिखाया नहीं जाता, पैनल फ़ील्ड को उनकी key से नाम देता है। टाइप: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (`options: [{value, label}]` के साथ)। |
@@ -149,7 +151,7 @@ value (एक खाली `Value`, जिसे कुछ लाइब्रे
 | `Initialize(plugin_id, config, host_version)` | जब प्रोसेस अपने socket से जुड़ जाए, एक बार। `config` में `config_schema` के वे मान होते हैं जो एडमिन ने सेट किए। शुरू होने से मना करने के लिए `error` के साथ `success: false` लौटाएँ। |
 | `HealthCheck()` | समय-समय पर, ताकि चलता हुआ प्रोसेस अटके हुए प्रोसेस से अलग पहचाना जा सके। जब तक आप जवाब दे सकते हैं, `healthy: true` लौटाएँ। |
 | `Shutdown(reason)` | जब प्लगइन अक्षम, अपडेट या अनइंस्टॉल हो, या सर्वर रुके। जवाब देने के बाद जल्दी बंद हो जाएँ। |
-| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests)); `history.users` और `history.export`, `history.import` अनुमति वाले प्लगइन को, जब एडमिन कोई आयात तैयार करता या चलाता है (नीचे [देखने के इतिहास का आयात](#watch-history-import))। किसी भी दूसरे event पर `handled: false` लौटाएँ। |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, उस प्लगइन को जिसके पास `metadata.provider` क्षमता हो (नीचे [मेटाडेटा अनुरोध](#metadata-requests)); `history.users` और `history.export`, `history.import` अनुमति वाले प्लगइन को, जब एडमिन कोई आयात तैयार करता या चलाता है (नीचे [देखने के इतिहास का आयात](#watch-history-import))। `request.fulfill` उस प्लगइन को जाता है जिसमें `request.fulfiller` क्षमता है और जिसे एडमिन ने चुना है, हर स्वीकृत मीडिया अनुरोध के लिए (नीचे [मीडिया अनुरोध](#media-requests))। किसी भी दूसरे event पर `handled: false` लौटाएँ। |
 | `GetCapabilities()` | अनुबंध में परिभाषित; सर्वर आज इसे कॉल नहीं करता। |
 
 ### HostService: प्लगइन क्या कॉल कर सकता है { #hostservice-what-the-plugin-can-call }
@@ -167,7 +169,8 @@ value (एक खाली `Value`, जिसे कुछ लाइब्रे
 | `EmitEvent(event_type, payload_json)` | कोई नहीं | सर्वर की event bus पर `plugin.event.<event_type>` के रूप में प्रकाशित होता है, जहाँ वेबहुक इसकी सदस्यता ले सकते हैं। `payload_json` एक JSON object है; कुछ और हो तो `INVALID_ARGUMENT` लौटता है। |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` या `media.read` | मीडिया का पूरा रिकॉर्ड, `file_path`, `provider_ids` और `genres` के साथ। |
 | `Fetch(url, method, headers)` | `network` | सैंडबॉक्स से बाहर जाने का अकेला रास्ता: `http` या `https`, `GET` या `HEAD`, `external_fetch` का कोई होस्ट; पता निकालने के बाद और redirect में भी निजी पते मना हैं। body 8 MiB तक सीमित है (`truncated` यह बताता है) और पूरा request 20 सेकंड तक। सर्वर अपनी तरफ़ से कोई credential नहीं जोड़ता। |
-| `FetchLan(path, method, headers, source_id)` | `network.lan` | एडमिन के नेटवर्क का एक सर्वर जिसकी अनुमति एडमिन ने इस प्लगइन को दी है, एक *स्रोत*। एक प्लगइन के पास कई हो सकते हैं; `source_id` एक का नाम देता है, जैसा `history.users` और `history.export` के payload देते हैं। खाली `source_id` सिर्फ़ तब चलता है जब प्लगइन के पास ठीक एक स्रोत हो; कोई न हो, या कई हों, तो कॉल `FAILED_PRECONDITION` ("several sources: say which one") लौटाता है, जैसे अज्ञात `source_id` पर। प्लगइन अपनी query के साथ एक path देता है (`/Users?limit=50`); सर्वर उस स्रोत की अनुमति से URL बनाता है और उसकी API कुंजी जोड़ता है, जिसे प्लगइन कभी नहीं देखता। `GET` या `HEAD`; 3xx जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता। `Fetch` जैसी ही सीमाएँ ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | एडमिन के नेटवर्क का एक सर्वर जिसकी अनुमति एडमिन ने इस प्लगइन को दी है, एक *स्रोत*। एक प्लगइन के पास कई हो सकते हैं; `source_id` एक का नाम देता है, जैसा `history.users` और `history.export` के payload देते हैं। खाली `source_id` सिर्फ़ तब चलता है जब प्लगइन के पास ठीक एक स्रोत हो; कोई न हो, या कई हों, तो कॉल `FAILED_PRECONDITION` ("several sources: say which one") लौटाता है, जैसे अज्ञात `source_id` पर। प्लगइन अपनी query के साथ एक path देता है (`/Users?limit=50`); सर्वर उस स्रोत की अनुमति से URL बनाता है और उसकी API कुंजी जोड़ता है, जिसे प्लगइन कभी नहीं देखता। `GET`, `HEAD` या `POST` (`body` के साथ, ज़्यादा से ज़्यादा 1 MiB, और उसका `Content-Type` `headers` में), और सिर्फ़ उस route पर जिसे मैनिफ़ेस्ट `lan_routes` में घोषित करता है: बाकी हर कॉल `PERMISSION_DENIED` लौटाती है और कभी सर्वर से बाहर नहीं जाती। 3xx जैसा है वैसा लौटाया जाता है, कभी फ़ॉलो नहीं किया जाता। `Fetch` जैसी ही सीमाएँ ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। |
+| `UpdateRequestStatus(request_id, status, progress, message)` | कोई नहीं, और `request.fulfiller` क्षमता | बताता है कि सर्वर ने इस प्लगइन को जो अनुरोध सौंपा, वह उसके टूल में कहाँ तक पहुँचा (नीचे [मीडिया अनुरोध](#media-requests))। जो अनुरोध इस प्लगइन का नहीं है या पूरा हो चुका है, या जो प्लगइन अब चुना हुआ नहीं है, उसे मना किया जाता है और ऑडिट लॉग में लिखा जाता है। |
 | `ImportWatchHistory(records, playlists, source_id)` | `history.import` | किसी दूसरे मीडिया सर्वर से पढ़े गए ज़्यादा से ज़्यादा 500 देखने के रिकॉर्ड और 50 प्लेलिस्ट सर्वर को देता है, सिर्फ़ तब जब एडमिन का शुरू किया कोई आयात इस प्लगइन के लिए, और `source_id` जिस स्रोत का नाम दे उसके लिए, चल रहा हो (नीचे [देखने के इतिहास का आयात](#watch-history-import))। |
 | `GetMediaStreams(id)` | `api.library` या `media.read` | किसी मीडिया की वीडियो, ऑडियो और सबटाइटल स्ट्रीम, जैसी जाँची गई (attachments छोड़कर), `MediaStream` का हर फ़ील्ड भरा हुआ, `bitrate_bps` और पुराना `bitrate` दोनों भरे। पहुँच का नियम `GetMediaItem` जैसा ही; अज्ञात id पर `NOT_FOUND`। |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` या `media.read` | *दिया नहीं जाता।* |
@@ -216,6 +219,104 @@ JSON object के रूप में भी लौटा सकता है: 
 जगह ले, और आपसे एक साथ पूरी लाइब्रेरी के बारे में पूछ सकता है
 ([मेटाडेटा प्लगइन](../plugins.md#metadata-plugins))। सीज़न और एपिसोड नहीं भेजे
 जाते।
+
+### मीडिया अनुरोध { #media-requests }
+
+एडमिन `request.fulfiller` क्षमता वाला एक प्लगइन चुनता है (**एडमिन → मीडिया
+अनुरोध**, **प्लगइन** टैब)। हर बार जब किसी फ़िल्म या सीरीज़ का अनुरोध
+स्वीकृत होता है, सर्वर उस प्लगइन को `event_type` `request.fulfill` के साथ
+एक `OnEvent` भेजता है और 30 सेकंड तक इंतज़ार करता है। प्लगइन को सिर्फ़
+स्वीकृत अनुरोध के लिए बुलाया जाता है, और सिर्फ़ तब तक जब तक वह चुना हुआ
+प्लगइन है: दोनों बातें कॉल से ठीक पहले फिर से जाँची जाती हैं। उसे कभी
+लंबित, अस्वीकृत या टाला गया अनुरोध नहीं मिलता, न दूसरे उपयोगकर्ताओं के
+अनुरोध, न एडमिन का नोट। `payload_json` में ये फ़ील्ड होते हैं और कोई दूसरा
+नहीं:
+
+| फ़ील्ड | सामग्री |
+|---|---|
+| `request_id` | अनुरोध का यह सौंपना, `<request id>.<n>`, `UpdateRequestStatus` के लिए। जब एडमिन अनुरोध दोबारा भेजता है, नए सौंपने को अगला `n` मिलता है, और पिछले वाले पर रिपोर्ट अस्वीकार की जाती है। |
+| `media_type` | `movie` या `series`। |
+| `provider_ids` | `tmdb`, `tvdb` और `imdb` में से ज्ञात id। |
+| `title` | अनुरोध करने वाले का चुना हुआ शीर्षक। |
+| `year` | पता न हो तो नहीं होता। |
+| `seasons` | सीरीज़ के लिए, उसके सीज़न के नंबर जब पता हों (`[1, 2, 3]`); वरना नहीं होता। |
+| `requested_by` | अनुरोध करने वाले का एक अपारदर्शी संदर्भ, `usr-` और 32 hexadecimal अक्षर: एक उपयोगकर्ता के इस प्लगइन को भेजे हर अनुरोध के लिए एक ही, हर प्लगइन के लिए अलग, ताकि दो प्लगइन अपने संदर्भ मिला न सकें। न उपयोगकर्ता का नाम, न उसकी id सर्वर से बाहर जाती है। |
+
+`handled: true` के साथ `request_fulfill` जवाब दें, एक `RequestFulfillResult`:
+
+```js
+{ handled: true, request_fulfill: { accepted: true, external_ref: "603", message: "Added to Radarr" } }
+```
+
+`accepted: false` एक इनकार है जिसे एडमिन उसके `message` के साथ पढ़ता है;
+`external_ref` (ज़्यादा से ज़्यादा 200 अक्षर) आपके टूल में अनुरोध की id है,
+जो एडमिन को दिखाई जाती है। दोनों टेक्स्ट एक लाइन में सादे टेक्स्ट के रूप
+में रखे जाते हैं, `message` 500 अक्षरों पर काटा जाता है। typed फ़ील्ड के
+बिना कोई प्लगइन यही object `result_json` में जवाब दे सकता है।
+`handled: false` इनकार माना जाता है।
+
+सर्वर ऐसे अनुरोध के लिए अपने आप दोबारा कॉल नहीं करता जिसकी कॉल प्लगइन तक
+पहुँच गई हो सकती है: timeout, कॉल निकल जाने के बाद की गड़बड़ी, या इंतज़ार
+के दौरान रुका सर्वर अनुरोध को *अनिश्चित* छोड़ देते हैं, और एडमिन तय करता है
+(दोबारा भेजें, या दर्ज करें कि वह टूल तक पहुँच गया)। सिर्फ़ वह कॉल दोबारा
+आज़माई जाती है जो कभी सर्वर से बाहर नहीं गई (प्लगइन चल नहीं रहा था), एक दिन
+तक। जल्दी जवाब दें और लंबा काम बाद में करें।
+
+फिर `UpdateRequestStatus` से बताएँ: `status` `queued`, `searching`,
+`downloading`, `imported` या `failed` है, `progress` 0 से 100 तक प्रतिशत
+(पता न हो तो 0), `message` सादा टेक्स्ट जो 500 अक्षरों पर काटा जाता है।
+सर्वर इसे सिर्फ़ तब तक मानता है जब तक ये सब सच हो, वरना मना करता है और
+इनकार व उसका कारण ऑडिट लॉग में लिखता है:
+
+| स्थिति | कोड | ऑडिट लॉग में कारण |
+|---|---|---|
+| `request_id` इस प्लगइन को कभी सौंपा नहीं गया, किसी दूसरे प्लगइन का है, या अनुरोध हटा दिया गया | `PERMISSION_DENIED` | `not_entrusted` |
+| प्लगइन अब चुना हुआ प्लगइन नहीं है | `PERMISSION_DENIED` | `not_designated` |
+| `request_id` ऐसे सौंपने को नाम देता है जिसे एडमिन ने अनुरोध दोबारा भेजकर बदल दिया | `FAILED_PRECONDITION` | `superseded` |
+| अनुरोध पूरा हो चुका है: आप पहले ही `imported` या `failed` बता चुके हैं, वह अब स्वीकृत नहीं है (अस्वीकृत, टाला गया, आ चुका), या उसका सौंपना रद्द हुआ | `FAILED_PRECONDITION` | `closed` |
+
+`imported` और `failed` अंतिम हैं: उनके बाद कोई रिपोर्ट नहीं आती। एडमिन
+वह अनुरोध दोबारा भेज सकता है जिसे आपने विफल बताया: तब आपको नए `request_id`
+के साथ एक नया `request.fulfill` मिलता है। ऑडिट लॉग
+किसी प्लगइन का पहला इनकार तुरंत लिखता है और अगले मिनट के इनकारों को एक ही
+प्रविष्टि में गिनता है: loop में id आज़माने वाला प्लगइन लॉग को भरे बिना दिख
+जाता है। अनुरोध पर सर्वर का ही अधिकार रहता है: उपयोगकर्ता जो स्टेटस देखते
+हैं, उनकी सूचनाएँ, और *उपलब्ध*, जिसे सिर्फ़ लाइब्रेरी स्कैन शीर्षक आने पर
+लगाता है। `imported` का मतलब है कि आपके टूल ने फ़ाइल रख दी; अनुरोध अगले
+स्कैन पर उपलब्ध होता है।
+
+टूल की अपनी कॉल [`FetchLan`](#hostservice-what-the-plugin-can-call) से
+एडमिन के दिए गंतव्य तक जाती हैं, मैनिफ़ेस्ट के `lan_routes` तक सीमित। routes
+टूल की API की जड़ से घोषित करें, कभी prefix के साथ नहीं: जब टूल अपने host
+के किसी path के नीचे जवाब देता है (`/radarr` URL Base वाला Radarr, या ऐसा
+host जो अपनी Radarr API `/radarr` के नीचे देता है), तो एडमिन उसे port के
+बाद लिखता है (`http://192.168.1.20:8264/radarr`), सर्वर उसे आपके दिए हर path
+के आगे लगाता है और routes की तुलना उसके बाद वाले path से करता है: `POST /api/v3/movie`
+`/radarr/api/v3/movie` तक पहुँचता है, और वही प्लगइन prefix के साथ या बिना
+चलता है। आप prefix कभी नहीं देखते: redirect उसके बिना लौटता है। Radarr और
+Sonarr के लिए:
+
+```yaml
+capabilities: [request.fulfiller]
+permissions: [network.lan]
+lan_routes:
+  - POST /api/v3/movie
+  - POST /api/v3/series
+  - GET /api/v3/qualityprofile
+  - GET /api/v3/rootfolder
+```
+
+आकार, सब सर्वर लागू करता है:
+
+| क्या | सीमा |
+|---|---|
+| `FetchLan` से भेजे गए `POST` की body | 1 MiB; उससे ज़्यादा पर कॉल `INVALID_ARGUMENT` लौटाती है और कुछ बाहर नहीं जाता |
+| `FetchLan` से लौटी जवाब की body | 8 MiB, बाकी काटा जाता है (`truncated`) |
+| `UpdateRequestStatus` और `request_fulfill` का `message` | 500 अक्षर, काटा हुआ, एक लाइन में, control अक्षर हटाए हुए |
+| `request_fulfill` का `external_ref` | 200 अक्षर, उसी तरह काटा हुआ |
+| `lan_routes` | 64 प्रविष्टियाँ, हर path ज़्यादा से ज़्यादा 256 अक्षर |
+
+डेमो इंस्टेंस पर चुनाव, कॉल और रिपोर्ट लॉक रहते हैं।
 
 ### देखने के इतिहास का आयात { #watch-history-import }
 
@@ -860,13 +961,16 @@ await evey.config.save({ city: "Brest", lat: "48.39", lon: "-4.49" });
 ## क्षमताएँ { #capabilities }
 
 क्षमता वह भूमिका बताती है जो प्लगइन निभाने का दावा करता है: `metadata.provider`,
-`media.read`, `media.write`, `webhook.receiver` या `notification.sender`। इंस्टॉलर
-नाम जाँचता है, एडमिन पूर्वावलोकन में सूची देखता है और अपडेट पर हर नई क्षमता
-देखता है, और सुरक्षा डैशबोर्ड उसे दर्ज करता है। सर्वर इनमें से एक के आधार पर
-भेजता है: `metadata.provider` को [मेटाडेटा अनुरोध](#metadata-requests) मिलते हैं
-और वह `UpdateMetadata` कॉल कर सकता है। बाकी आज कुछ नहीं भेजतीं;
-`webhook.receiver` को कोई आने वाला request नहीं मिलता। प्लगइन असल में क्या कर
-सकता है, यह उसकी **अनुमतियाँ** तय करती हैं।
+`request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` या
+`notification.sender`। इंस्टॉलर नाम जाँचता है, एडमिन पूर्वावलोकन में सूची
+देखता है और अपडेट पर हर नई क्षमता देखता है, और सुरक्षा डैशबोर्ड उसे दर्ज
+करता है। सर्वर इनमें से दो के आधार पर भेजता है: `metadata.provider` को
+[मेटाडेटा अनुरोध](#metadata-requests) मिलते हैं और वह `UpdateMetadata` कॉल
+कर सकता है; एडमिन का चुना हुआ `request.fulfiller` स्वीकृत
+[मीडिया अनुरोध](#media-requests) पाता है और `UpdateRequestStatus` कॉल कर
+सकता है। बाकी आज कुछ नहीं भेजतीं; `webhook.receiver` को कोई आने वाला request
+नहीं मिलता। प्लगइन असल में क्या कर सकता है, यह उसकी **अनुमतियाँ** तय करती
+हैं।
 
 ## इंटरफ़ेस की अनुमतियाँ { #permissions-of-the-interface }
 
@@ -894,16 +998,17 @@ provider (`metadata-example`), एक वेबहुक receiver (`webhook-rece
 अलग repository में रहते हैं।
 
 <!-- sources
-manifest fields, validation: internal/domain/plugin/model.go - PluginManifest, Validate, validateWebRoot, validateSrcUnderWebRoot, IsSecretConfigField ; internal/adapters/driven/pluginrunner/manifest.go - Parse, validateManifest, validateExternalFetch ; capabilities.go - KnownCapabilities, KnownPermissions
+manifest fields, validation: internal/domain/plugin/model.go - PluginManifest, Validate, validateWebRoot, validateSrcUnderWebRoot, IsSecretConfigField ; display_name.go - DisplayName ; internal/adapters/driven/pluginrunner/manifest.go - Parse, validateManifest, validateExternalFetch ; capabilities.go - KnownCapabilities, KnownPermissions
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckEntrypoint ; launchers: runner_start.go - resolveCommand ; launcher_resolve.go - lookupLauncher
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
-env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
+env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent, Ask ; runner_control.go - SendEvent (no caller), Ask
 api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
 import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
+metadata requests: internal/app/plugin/metadata_source.go - MetadataRequestEvent, metadataAskTimeout, metadataRequestPayload, parseMetadataAnswer, maxAnswerField, normalizeLocale ; internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/plugin/metadata_source_test.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan (maxLanBodyBytes, methodOverrideHeaders) ; domain/plugin/lan_routes.go - lan_routes (ParseLanRoute, LanRouteAllowed) ; request_status.go - UpdateRequestStatus ; app/mediarequest/fulfiller.go - request.fulfill (FulfillEvent, fulfillAskTimeout, fulfillGiveUp, PlainText) ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

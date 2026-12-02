@@ -32,6 +32,7 @@ func pluginToProto(p *plugin.Plugin) *eveyv1.Plugin {
 		ErrorMessage:  p.ErrorMessage,
 		Kind:          string(p.Kind),
 		ExternalFetch: p.ExternalFetch,
+		LanRoutes:     p.LanRoutes,
 		WebRoot:       p.WebRoot,
 	}
 	for _, m := range p.Frontend {

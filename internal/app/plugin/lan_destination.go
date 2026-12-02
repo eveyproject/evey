@@ -216,16 +216,28 @@ type ParsedLanURL struct {
 	Scheme string
 	Host   string
 	Port   int
+	// BasePath is the path the tool answers under ("/radarr"); empty for
+	// the root.
+	BasePath string
 }
 
-// ParseLanURL accepts scheme://host[:port] with an optional trailing "/" and
-// nothing else: no credentials, path, query or fragment.
+// maxLanURLBytes bounds the address the administrator types.
+const maxLanURLBytes = 2048
+
+// ParseLanURL accepts scheme://host[:port] followed by an optional base
+// path, the path the tool answers under (http://192.168.1.20:8264/radarr):
+// no credentials, query or fragment, and a base path held to the checks a
+// plugin's path passes (plugin.NormalizeLanBasePath).
 func ParseLanURL(raw string) (ParsedLanURL, error) {
-	u, err := landest.ParseURL(raw, landest.Rules{NumericLastLabel: true})
+	u, err := landest.ParseURL(raw, landest.Rules{NumericLastLabel: true, Path: true, MaxLen: maxLanURLBytes})
 	if err != nil {
 		return ParsedLanURL{}, ErrLanInvalidURL
 	}
-	return ParsedLanURL{Scheme: u.Scheme, Host: u.Host, Port: u.Port}, nil
+	base, err := plugin.NormalizeLanBasePath(u.Path)
+	if err != nil {
+		return ParsedLanURL{}, ErrLanInvalidURL
+	}
+	return ParsedLanURL{Scheme: u.Scheme, Host: u.Host, Port: u.Port, BasePath: base}, nil
 }
 
 // inspector is the shared destination reader, on this service's resolvers,
@@ -599,6 +611,7 @@ func (s *LanDestinationService) Set(ctx context.Context, in LanSetInput) (*LanSe
 		Scheme:     u.Scheme,
 		Host:       u.Host,
 		Port:       u.Port,
+		BasePath:   u.BasePath,
 		DynamicDNS: dynamic,
 		InjectMode: mode,
 		InjectName: name,
@@ -703,7 +716,7 @@ func isControlRune(r rune) bool { return r < 0x20 || r == 0x7f }
 
 // sameEndpoint: a stored key may only follow the very server it was typed for.
 func sameEndpoint(a, b *plugin.LanDestination) bool {
-	return a.Scheme == b.Scheme && a.Host == b.Host && a.Port == b.Port &&
+	return a.Scheme == b.Scheme && a.Host == b.Host && a.Port == b.Port && a.BasePath == b.BasePath &&
 		a.PinnedIP == b.PinnedIP && a.DynamicDNS == b.DynamicDNS
 }
 

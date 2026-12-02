@@ -1,5 +1,5 @@
 ---
-source_sha: 4186b3771a294928c5dbc2a9b45e97d18ca021e7ed8caf829832e0ac6a4c0044
+source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -26,7 +26,7 @@ entrypoint: node index.js    # Pflicht für ein Plugin; die Befehlszeile, die de
 display_name: My Plugin      # optional; eine Zeichenkette oder eine Map {en: ..., fr: ...}
 description: "..."           # optional
 author: "..."                # optional
-min_evey_version: "1.0.0"    # optional; Installation/Update abgelehnt, wenn höher als die Serverversion
+min_evey_version: "1.0.0"    # optional; zuerst gelesen: ein älterer Server lehnt das Plugin wegen seiner Version ab
 
 permissions:                 # was Backend und Oberfläche aufrufen dürfen
   - network
@@ -55,12 +55,14 @@ config_schema:               # die Felder des Bereichs Konfiguration auf der Kar
 | Feld | Regel |
 |---|---|
 | `name`, `version`, `kind` | Pflicht. `version` muss `X.Y.Z` oder `X.Y.Z-label` entsprechen; ein Update muss eine höhere Version tragen als die installierte. |
+| `min_evey_version` | Optional. Wird vor dem Rest des Manifests gelesen: Auf einem älteren Server werden die Installation, ein Update, die Update-Prüfung und der Start eines installierten Plugins mit „needs Evey X or later" abgelehnt, egal was das Manifest sonst nennt. Server bis 0.1.17 prüfen zuerst die Berechtigungen und antworten stattdessen „unknown permission". |
 | `display_name` | Der Name, den die Leute sehen; `name` bleibt die Kennung, über die ein Update zugeordnet wird. Eine einzelne Zeichenkette zählt als Englisch und gilt für alle Sprachen; eine Map ist nach Sprachcode geschlüsselt (`en`, `fr`, `pt-BR`). Jeder Wert hat 1 bis 40 Zeichen, ohne umgebende Leerzeichen oder Steuerzeichen. Derzeit zeigt ihn die Theme-Auswahl an. |
 | `language` | Pflicht für `kind: plugin`, beliebiger Wert. Es bestimmt die Stubs, die neben den Einstiegspunkt kopiert werden (die aus `sdk/<language>/`). Bei einem Skript, das über seinen Shebang gestartet wird (`entrypoint: main.py`), verlangen `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` und `sh` zusätzlich diesen Interpreter im Image. Es startet selbst nichts. |
 | `entrypoint` | Pflicht für `kind: plugin`. Das erste Wort ist eine Datei des Pakets (eine Binärdatei, mit `native-binary`, oder ein Skript) oder sonst ein Befehl des Images, der in seinem `PATH` gefunden wird (`node`, `python3`, `java`, `dotnet`), der Rest sind seine Argumente; ein fehlender Befehl lehnt die Installation ab. Der Prozess läuft im Verzeichnis des Plugins. |
-| `permissions` | Jeder Wert muss im [Katalog der Berechtigungen](security-model.md#permissions-catalog) stehen. `network` verlangt ein nicht leeres `external_fetch`. `network.lan` nennt keinen Host: Der Administrator erteilt das Ziel nach der Installation ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
+| `permissions` | Jeder Wert muss im [Katalog der Berechtigungen](security-model.md#permissions-catalog) stehen. `network` verlangt ein nicht leeres `external_fetch`. `network.lan` nennt keinen Host: Der Administrator erteilt das Ziel nach der Installation ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). `network.lan` verlangt außerdem ein nicht leeres `lan_routes`. |
+| `lan_routes` | Die Aufrufe, die das Plugin an sein LAN-Ziel richtet, je einer als `"METHOD /path"`: `GET`, `HEAD` oder `POST` und ein Pfadpräfix ohne Query, ohne `.`- oder `..`-Segment, ohne leeres Segment und ohne prozentkodiertes `/`, `\` oder `.` (höchstens 64). `FetchLan` lehnt jeden anderen Aufruf ab. Eine Route deckt ihren Pfad und alles darunter ab, Segment für Segment (`POST /api/v3/movie` deckt `/api/v3/movie/import` ab, nie `/api/v3/movies`); eine `GET`-Route deckt auch `HEAD` ab. Pflicht mit `network.lan`, ohne diese Berechtigung abgelehnt. Der Administrator sieht die Liste, wenn er das Ziel freigibt, und eine Route, die ein Update hinzufügt, wartet wie eine neue Berechtigung auf einen Administrator. Die Routen beginnen nach dem Basispfad des Ziels, den der Administrator nach dem Port eingeben kann (`/radarr`): Das Plugin deklariert `/api/v3/movie`, egal welches Präfix gilt. |
 | `external_fetch` | Hostnamen. Ein Schema und ein abschließender Pfad werden beim Einlesen entfernt; Hosts müssen exakt passen, ein Platzhalter `*.example.com` wird bei der Installation abgelehnt; ein Eintrag ohne Port erlaubt nur die Ports 80 und 443, `host:port` nur diesen Port; eine IP-Adresse lässt die Installation scheitern ([Regeln](security-model.md#external-fetch-rules)). |
-| `capabilities` | `metadata.provider`, `media.read`, `media.write`, `webhook.receiver` oder `notification.sender`; alles andere wird abgelehnt. Ein Theme darf keine angeben. |
+| `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` oder `notification.sender`; alles andere wird abgelehnt. Ein Theme darf keine angeben. |
 | `web_root` | Pflicht, wenn `frontend` nicht leer ist; relativ, kein `..`, kein Backslash. `.` liefert das ganze Plugin-Verzeichnis aus und schreibt nur eine Warnung ins Protokoll. |
 | `frontend[]` | `slot` muss in der [Liste der Slots](#slots) stehen; `src` muss unter `web_root` liegen. |
 | `config_schema` | Eine Zuordnung von Feldname zu `{type, label, description, required, default, min, max, options}`; `label` wird nicht angezeigt, das Panel beschriftet Felder mit dem Schlüssel. Typen: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (mit `options: [{value, label}]`). |
@@ -155,7 +157,7 @@ Plugin und Feldpfad protokolliert.
 | `Initialize(plugin_id, config, host_version)` | Sobald der Prozess seinen Socket gebunden hat. `config` enthält die Werte aus `config_schema`, die der Administrator gesetzt hat. Antworten Sie `success: false` mit einem `error`, um den Start abzulehnen. |
 | `HealthCheck()` | Regelmäßig, um einen lebenden Prozess von einem hängenden zu unterscheiden. Antworten Sie `healthy: true`, solange Sie arbeiten können. |
 | `Shutdown(reason)` | Wenn das Plugin deaktiviert, aktualisiert oder deinstalliert wird oder der Server stoppt. Beenden Sie sich kurz nach der Antwort. |
-| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, an ein Plugin mit der Capability `metadata.provider` ([Metadatenanfragen](#metadata-requests) weiter unten); `history.users` und `history.export`, an ein Plugin mit der Berechtigung `history.import`, während der Administrator einen Import vorbereitet oder ausführt ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). Antworten Sie auf jedes andere Ereignis `handled: false`. |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`, an ein Plugin mit der Capability `metadata.provider` ([Metadatenanfragen](#metadata-requests) weiter unten); `history.users` und `history.export`, an ein Plugin mit der Berechtigung `history.import`, während der Administrator einen Import vorbereitet oder ausführt ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). `request.fulfill` geht an das Plugin mit der Capability `request.fulfiller`, das der Administrator bestimmt hat, für jede genehmigte Medienanfrage ([Medienanfragen](#media-requests) unten). Antworten Sie auf jedes andere Ereignis `handled: false`. |
 | `GetCapabilities()` | Im Vertrag definiert; der Server ruft es heute nicht auf. |
 
 ### HostService: was das Plugin aufrufen kann { #hostservice-what-the-plugin-can-call }
@@ -173,7 +175,8 @@ und stehen hier, damit ein Stub Sie nicht in die Irre führt.
 | `EmitEvent(event_type, payload_json)` | keine | Auf dem Ereignisbus des Servers als `plugin.event.<event_type>` veröffentlicht, wo Webhooks es abonnieren können. `payload_json` ist ein JSON-Objekt; alles andere antwortet `INVALID_ARGUMENT`. |
 | `GetMediaItem(id)`, `ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` oder `media.read` | Der vollständige Datensatz des Mediums, mit `file_path`, `provider_ids` und `genres`. |
 | `Fetch(url, method, headers)` | `network` | Die einzige Verbindung aus der Sandbox nach außen: `http` oder `https`, `GET` oder `HEAD`, ein Host aus `external_fetch`, private Adressen nach der Auflösung und bei Weiterleitungen abgelehnt. Der Inhalt ist auf 8 MiB begrenzt (`truncated` zeigt es an), die ganze Anfrage auf 20 Sekunden. Der Server hängt keine eigenen Zugangsdaten an. |
-| `FetchLan(path, method, headers, source_id)` | `network.lan` | Ein Server aus dem Netzwerk des Administrators, für den der Administrator diesem Plugin Zugriff erteilt hat, eine *Quelle*. Ein Plugin kann mehrere haben; `source_id` benennt eine, so wie die Payloads von `history.users` und `history.export` sie angeben. Eine leere `source_id` funktioniert nur, wenn das Plugin genau eine Quelle hat; bei keiner oder mehreren antwortet der Aufruf mit `FAILED_PRECONDITION` („several sources: say which one“), ebenso bei einer unbekannten `source_id`. Das Plugin gibt einen Pfad mit seiner Query an (`/Users?limit=50`); der Server baut die URL aus der Freigabe dieser Quelle und fügt ihren API-Schlüssel hinzu, den das Plugin nie sieht. `GET` oder `HEAD`; ein 3xx wird unverändert zurückgegeben und nie verfolgt. Dieselben Grenzen wie bei `Fetch` ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | Ein Server aus dem Netzwerk des Administrators, für den der Administrator diesem Plugin Zugriff erteilt hat, eine *Quelle*. Ein Plugin kann mehrere haben; `source_id` benennt eine, so wie die Payloads von `history.users` und `history.export` sie angeben. Eine leere `source_id` funktioniert nur, wenn das Plugin genau eine Quelle hat; bei keiner oder mehreren antwortet der Aufruf mit `FAILED_PRECONDITION` („several sources: say which one“), ebenso bei einer unbekannten `source_id`. Das Plugin gibt einen Pfad mit seiner Query an (`/Users?limit=50`); der Server baut die URL aus der Freigabe dieser Quelle und fügt ihren API-Schlüssel hinzu, den das Plugin nie sieht. `GET`, `HEAD` oder `POST` (mit `body`, höchstens 1 MiB, und seinem `Content-Type` in `headers`), und nur auf einer Route, die das Manifest in `lan_routes` deklariert: Jeder andere Aufruf antwortet `PERMISSION_DENIED` und verlässt den Server nie. Ein 3xx wird unverändert zurückgegeben und nie verfolgt. Dieselben Grenzen wie bei `Fetch` ([Regeln für LAN-Ziele](security-model.md#lan-destination-rules)). |
+| `UpdateRequestStatus(request_id, status, progress, message)` | keine, und die Capability `request.fulfiller` | Meldet, wie es mit einer Anfrage, die der Server diesem Plugin übergeben hat, in seinem Tool vorangeht ([Medienanfragen](#media-requests) unten). Eine Anfrage, die nicht die des Plugins ist oder abgeschlossen ist, oder ein nicht mehr bestimmtes Plugin wird abgelehnt und im Audit-Log festgehalten. |
 | `ImportWatchHistory(records, playlists, source_id)` | `history.import` | Übergibt dem Server bis zu 500 Verlaufseinträge und 50 Playlists, die von einem anderen Medienserver gelesen wurden, nur solange ein vom Administrator gestarteter Import für dieses Plugin und für die Quelle läuft, die `source_id` benennt ([Import des Wiedergabeverlaufs](#watch-history-import) weiter unten). |
 | `GetMediaStreams(id)` | `api.library` oder `media.read` | Die Video-, Audio- und Untertitelströme eines Mediums wie geprüft (ohne Anhänge), jedes Feld von `MediaStream` gefüllt, `bitrate_bps` und das veraltete `bitrate` beide gesetzt. Gleiche Zugriffsregel wie `GetMediaItem`; eine unbekannte ID antwortet `NOT_FOUND`. |
 | `SearchMedia`, `GetChapters`, `GetSubtitles` | `api.library` oder `media.read` | *Nicht bedient.* |
@@ -223,6 +226,112 @@ Der Administrator wählt, welche von `title`, `overview` und `tagline` Ihr Text
 ersetzt, und kann Sie zur ganzen Bibliothek auf einmal befragen
 ([Metadaten-Plugins](../plugins.md#metadata-plugins)). Staffeln und Episoden
 werden nicht gesendet.
+
+### Medienanfragen { #media-requests }
+
+Der Administrator bestimmt ein Plugin mit der Capability `request.fulfiller`
+(**Verwaltung → Medienanfragen**, Reiter **Plugin**). Jedes Mal, wenn eine
+Film- oder Serienanfrage genehmigt wird, schickt der Server diesem Plugin
+ein `OnEvent` mit dem `event_type` `request.fulfill` und wartet bis zu
+30 Sekunden. Das Plugin wird nur für eine genehmigte Anfrage aufgerufen und
+nur, solange es das bestimmte Plugin ist: Beides wird unmittelbar vor dem
+Aufruf erneut geprüft. Es erhält nie eine ausstehende, abgelehnte oder
+verschobene Anfrage, weder die Anfragen anderer Benutzer noch die Notiz des
+Administrators. `payload_json` enthält diese Felder und keine anderen:
+
+| Feld | Inhalt |
+|---|---|
+| `request_id` | Diese Übergabe der Anfrage, `<request id>.<n>`, für `UpdateRequestStatus`. Sendet der Administrator die Anfrage erneut, erhält die neue Übergabe das nächste `n`, und Meldungen zur früheren werden abgelehnt. |
+| `media_type` | `movie` oder `series`. |
+| `provider_ids` | Die bekannten IDs unter `tmdb`, `tvdb` und `imdb`. |
+| `title` | Der Titel, den der Anfragende gewählt hat. |
+| `year` | Fehlt, wenn unbekannt. |
+| `seasons` | Bei einer Serie die Nummern ihrer Staffeln, wenn bekannt (`[1, 2, 3]`); sonst fehlt das Feld. |
+| `requested_by` | Eine opake Referenz auf den Anfragenden, `usr-` und 32 Hexadezimalzeichen: gleich für alle Anfragen eines Benutzers an dieses Plugin, für jedes Plugin anders, damit zwei Plugins ihre Referenzen nicht abgleichen können. Weder der Name des Benutzers noch seine ID verlassen den Server. |
+
+Antworten Sie `handled: true` mit `request_fulfill`, einem `RequestFulfillResult`:
+
+```js
+{ handled: true, request_fulfill: { accepted: true, external_ref: "603", message: "Added to Radarr" } }
+```
+
+`accepted: false` ist eine Ablehnung, die der Administrator mit ihrer
+`message` liest; `external_ref` (höchstens 200 Zeichen) ist die ID der
+Anfrage in Ihrem Tool und wird dem Administrator angezeigt. Beide Texte
+werden als reiner Text in einer Zeile gespeichert, `message` auf
+500 Zeichen gekürzt. Ein Plugin ohne das typisierte Feld kann dasselbe
+Objekt in `result_json` antworten. `handled: false` zählt als Ablehnung.
+
+Der Server ruft eine Anfrage, deren Aufruf das Plugin erreicht haben könnte,
+nie von sich aus erneut auf: Eine Zeitüberschreitung, ein Fehler, nachdem
+der Aufruf abgeschickt war, oder ein während des Wartens gestoppter Server
+lassen die Anfrage *ungewiss*, und der Administrator entscheidet (erneut
+senden oder festhalten, dass sie im Tool angekommen ist). Nur ein Aufruf,
+der den Server nie verlassen hat (das Plugin lief nicht), wird erneut
+versucht, einen Tag lang. Antworten Sie schnell und erledigen Sie die lange
+Arbeit danach.
+
+Melden Sie danach mit `UpdateRequestStatus`: `status` ist `queued`,
+`searching`, `downloading`, `imported` oder `failed`, `progress` ein
+Prozentwert von 0 bis 100 (0, wenn unbekannt), `message` reiner Text, auf
+500 Zeichen gekürzt. Der Server nimmt die Meldung nur an, solange all das
+gilt, und lehnt sie sonst ab, wobei er die Ablehnung und ihren Grund im
+Audit-Log festhält:
+
+| Fall | Code | Grund im Audit-Log |
+|---|---|---|
+| Die `request_id` wurde diesem Plugin nie übergeben, gehört einem anderen Plugin, oder die Anfrage wurde gelöscht | `PERMISSION_DENIED` | `not_entrusted` |
+| Das Plugin ist nicht mehr das bestimmte | `PERMISSION_DENIED` | `not_designated` |
+| Die `request_id` nennt eine Übergabe, die der Administrator durch erneutes Senden der Anfrage ersetzt hat | `FAILED_PRECONDITION` | `superseded` |
+| Die Anfrage ist abgeschlossen: Sie haben bereits `imported` oder `failed` gemeldet, sie ist nicht mehr genehmigt (abgelehnt, verschoben, angekommen), oder ihre Übergabe wurde abgebrochen | `FAILED_PRECONDITION` | `closed` |
+
+`imported` und `failed` sind endgültig: Danach folgt keine Meldung mehr.
+Der Administrator kann eine Anfrage, die Sie als fehlgeschlagen gemeldet
+haben, erneut senden: Sie erhalten dann ein neues `request.fulfill` mit einer
+neuen `request_id`. Das
+Audit-Log schreibt die erste Ablehnung eines Plugins sofort und zählt die
+der folgenden Minute in einem einzigen Eintrag: Ein Plugin, das IDs in einer
+Schleife durchprobiert, fällt auf, ohne das Log zu fluten. Der Server bleibt
+Herr der Anfrage: die Status, die Benutzer sehen, ihre Benachrichtigungen
+und *verfügbar*, das nur ein Bibliotheksscan setzt, wenn der Titel ankommt.
+`imported` sagt, dass Ihr Tool die Datei abgelegt hat; die Anfrage wird
+beim nächsten Scan verfügbar.
+
+Die Aufrufe an das Tool selbst laufen über
+[`FetchLan`](#hostservice-what-the-plugin-can-call) an das Ziel, das der
+Administrator freigegeben hat, beschränkt auf die `lan_routes` des
+Manifests. Deklarieren Sie die Routen ab der Wurzel der API des Tools, nie
+mit einem Präfix: Antwortet das Tool unter einem Pfad seines Hosts (ein
+Radarr mit der URL Base `/radarr` oder ein Host, der seine Radarr-API unter
+`/radarr` bereitstellt), gibt der Administrator ihn nach dem Port ein
+(`http://192.168.1.20:8264/radarr`), der Server setzt ihn vor jeden Pfad,
+den Sie angeben, und vergleicht die Routen mit dem Pfad dahinter: `POST /api/v3/movie`
+erreicht `/radarr/api/v3/movie`, und dasselbe Plugin funktioniert mit oder
+ohne Präfix. Sie sehen das Präfix nie: Eine Weiterleitung kommt ohne es
+zurück. Für Radarr und Sonarr:
+
+```yaml
+capabilities: [request.fulfiller]
+permissions: [network.lan]
+lan_routes:
+  - POST /api/v3/movie
+  - POST /api/v3/series
+  - GET /api/v3/qualityprofile
+  - GET /api/v3/rootfolder
+```
+
+Größen, alle vom Server durchgesetzt:
+
+| Was | Grenze |
+|---|---|
+| Inhalt eines `POST` über `FetchLan` | 1 MiB; darüber antwortet der Aufruf `INVALID_ARGUMENT` und nichts geht hinaus |
+| Antwortinhalt, den `FetchLan` zurückgibt | 8 MiB, der Rest abgeschnitten (`truncated`) |
+| `message` von `UpdateRequestStatus` und von `request_fulfill` | 500 Zeichen, gekürzt, in einer Zeile, Steuerzeichen entfernt |
+| `external_ref` von `request_fulfill` | 200 Zeichen, ebenso gekürzt |
+| `lan_routes` | 64 Einträge, jeder Pfad höchstens 256 Zeichen |
+
+Auf einer Demo-Instanz sind die Bestimmung, die Aufrufe und die Meldungen
+gesperrt.
 
 ### Import des Wiedergabeverlaufs { #watch-history-import }
 
@@ -951,15 +1060,17 @@ abgelehnt.
 ## Capabilities { #capabilities }
 
 Eine Capability gibt die Rolle an, die das Plugin nach eigener Angabe erfüllt:
-`metadata.provider`, `media.read`, `media.write`, `webhook.receiver` oder
-`notification.sender`. Der Installer prüft den Namen, der Administrator
-sieht die Liste in der Vorschau und jede Ergänzung beim Update, und das
-Sicherheits-Dashboard hält sie fest. Der Server leitet anhand einer davon
-weiter: Ein `metadata.provider` erhält die
-[Metadatenanfragen](#metadata-requests) und darf `UpdateMetadata` aufrufen.
+`metadata.provider`, `request.fulfiller`, `media.read`, `media.write`,
+`webhook.receiver` oder `notification.sender`. Der Installer prüft den
+Namen, der Administrator sieht die Liste in der Vorschau und jede Ergänzung
+beim Update, und das Sicherheits-Dashboard hält sie fest. Der Server leitet
+anhand von zweien davon weiter: Ein `metadata.provider` erhält die
+[Metadatenanfragen](#metadata-requests) und darf `UpdateMetadata` aufrufen;
+ein vom Administrator bestimmter `request.fulfiller` erhält die genehmigten
+[Medienanfragen](#media-requests) und darf `UpdateRequestStatus` aufrufen.
 Die anderen leiten heute nichts weiter; ein `webhook.receiver` erhält keine
-eingehende Anfrage. Was ein
-Plugin wirklich tun kann, entscheiden seine **Berechtigungen**.
+eingehende Anfrage. Was ein Plugin wirklich tun kann, entscheiden seine
+**Berechtigungen**.
 
 ## Berechtigungen der Oberfläche { #permissions-of-the-interface }
 
@@ -990,16 +1101,17 @@ Plugins und Themes des Projekts - das Wetter-Widget, CShell, Dark Blue und die
 anderen - liegen jeweils in einem eigenen Repository unter [eveyproject](https://github.com/eveyproject).
 
 <!-- sources
-manifest fields, validation: internal/domain/plugin/model.go - PluginManifest, Validate, validateWebRoot, validateSrcUnderWebRoot, IsSecretConfigField ; internal/adapters/driven/pluginrunner/manifest.go - Parse, validateManifest, validateExternalFetch ; capabilities.go - KnownCapabilities, KnownPermissions
+manifest fields, validation: internal/domain/plugin/model.go - PluginManifest, Validate, validateWebRoot, validateSrcUnderWebRoot, IsSecretConfigField ; display_name.go - DisplayName ; internal/adapters/driven/pluginrunner/manifest.go - Parse, validateManifest, validateExternalFetch ; capabilities.go - KnownCapabilities, KnownPermissions
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckEntrypoint ; launchers: runner_start.go - resolveCommand ; launcher_resolve.go - lookupLauncher
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
-env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
+env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent, Ask ; runner_control.go - SendEvent (no caller), Ask
 api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
 import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
+metadata requests: internal/app/plugin/metadata_source.go - MetadataRequestEvent, metadataAskTimeout, metadataRequestPayload, parseMetadataAnswer, maxAnswerField, normalizeLocale ; internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/plugin/metadata_source_test.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan (maxLanBodyBytes, methodOverrideHeaders) ; domain/plugin/lan_routes.go - lan_routes (ParseLanRoute, LanRouteAllowed) ; request_status.go - UpdateRequestStatus ; app/mediarequest/fulfiller.go - request.fulfill (FulfillEvent, fulfillAskTimeout, fulfillGiveUp, PlainText) ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

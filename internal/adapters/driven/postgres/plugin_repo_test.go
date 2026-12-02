@@ -271,11 +271,13 @@ func TestPluginRepo_SecurityColumns_RoundTrip(t *testing.T) {
 	assert.Nil(t, got.AnalysisReport)
 	assert.Nil(t, got.Signature)
 	assert.Empty(t, got.ExternalFetch)
+	assert.Empty(t, got.LanRoutes)
 
 	full := newTestPlugin("plsec-full")
 	full.SourceHash = "abc123"
 	full.WebRoot = "web"
 	full.ExternalFetch = []string{"api.example.test", "cdn.example.test"}
+	full.LanRoutes = []string{"POST /api/v3/movie", "GET /api/v3/rootfolder"}
 	full.AnalysisReport = &plugin.AnalysisReport{
 		Safe: false, Issues: []string{"[HIGH] main.js:3 - eval (dynamic-eval)"}, Categories: []string{"dynamic-eval"}, FileCount: 4,
 		URLs: []plugin.ExtractedURL{{URL: "https://api.example.test", File: "main.js", Line: 7, Type: "literal"}},
@@ -287,6 +289,7 @@ func TestPluginRepo_SecurityColumns_RoundTrip(t *testing.T) {
 	assert.Equal(t, "abc123", got.SourceHash)
 	assert.Equal(t, "web", got.WebRoot)
 	assert.Equal(t, full.ExternalFetch, got.ExternalFetch)
+	assert.Equal(t, full.LanRoutes, got.LanRoutes)
 	require.NotNil(t, got.AnalysisReport)
 	assert.False(t, got.AnalysisReport.Safe)
 	assert.Equal(t, full.AnalysisReport.Issues, got.AnalysisReport.Issues)
@@ -301,12 +304,14 @@ func TestPluginRepo_SecurityColumns_RoundTrip(t *testing.T) {
 	// leaving the old verdict standing.
 	got.Signature = nil
 	got.ExternalFetch = nil
+	got.LanRoutes = []string{"GET /api/v3/rootfolder"}
 	got.AnalysisReport = &plugin.AnalysisReport{Safe: true, FileCount: 1}
 	require.NoError(t, repo.Update(ctx, got))
 	again, err := repo.GetByID(ctx, full.ID)
 	require.NoError(t, err)
 	assert.Nil(t, again.Signature)
 	assert.Empty(t, again.ExternalFetch)
+	assert.Equal(t, []string{"GET /api/v3/rootfolder"}, again.LanRoutes)
 	require.NotNil(t, again.AnalysisReport)
 	assert.True(t, again.AnalysisReport.Safe)
 	assert.Empty(t, again.AnalysisReport.Issues)

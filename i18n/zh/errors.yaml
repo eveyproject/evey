@@ -189,6 +189,12 @@ request:
   invalid_access_mode: "访问模式无效"
   missing_items_invalid: "需要 1 到 50 部带有正数 TMDB ID 的电影"
   missing_movies_only: "目前只能以这种方式请求电影：暂不支持剧集"
+  fulfiller_unavailable: "此服务器上没有将请求交给插件的服务"
+  fulfiller_demo: "请求插件在此演示实例上已锁定"
+  not_fulfiller: "此插件不处理媒体请求"
+  no_fulfiller: "没有插件处理已批准的请求：请先选择一个"
+  not_approved: "只有已批准的电影或剧集请求才会交给插件"
+  fulfillment_state: "此移交在当前状态下无法执行该操作"
 
 photo:
   not_found: "未找到照片"

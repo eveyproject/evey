@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"sync"
@@ -12,10 +13,11 @@ import (
 // decoded when result_json is empty).
 type Answer struct {
 	// Handled is the plugin's own word that the event was its to answer.
-	Handled       bool
-	Metadata      *MetadataAnswer
-	HistoryUsers  *HistoryUsersAnswer
-	HistoryExport *HistoryExportAnswer
+	Handled        bool
+	Metadata       *MetadataAnswer
+	HistoryUsers   *HistoryUsersAnswer
+	HistoryExport  *HistoryExportAnswer
+	RequestFulfill *RequestFulfillAnswer
 	// JSON is the untyped answer; nil when the plugin sent none.
 	JSON map[string]any
 	// LegacyStruct: JSON came from the deprecated Struct result.
@@ -74,6 +76,19 @@ type HistoryExportAnswer struct {
 	Error string
 }
 
+// ErrNotDelivered: an Ask that never left the host (the plugin is not
+// running, or its event could not be built). Any other Ask error may have
+// reached the plugin.
+var ErrNotDelivered = errors.New("event not delivered to the plugin")
+
+// RequestFulfillAnswer is the typed answer to "request.fulfill", as sent;
+// the caller bounds and cleans the texts.
+type RequestFulfillAnswer struct {
+	Accepted    bool
+	ExternalRef string
+	Message     string
+}
+
 // Deprecated plugin API fields a plugin can send, and what replaces each.
 // The host fills both forms of what it sends itself, so only these are
 // seen.
@@ -84,7 +99,7 @@ const (
 
 // DeprecatedFieldReplacement names the field to use instead of a deprecated one.
 var DeprecatedFieldReplacement = map[string]string{
-	FieldEventResponseResult: "a typed result (metadata, history_users, history_export) or result_json",
+	FieldEventResponseResult: "a typed result (metadata, history_users, history_export, request_fulfill) or result_json",
 	FieldEmitEventPayload:    "payload_json",
 }
 

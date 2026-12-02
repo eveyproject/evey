@@ -213,7 +213,7 @@ func buildInfra(ctx context.Context, cfg *config.Config, db *sql.DB, rootLog *sl
 	// races on some kernels); each leaked node runtime holds ~25 MB. Sweep
 	// them before AutoStartPlugins spawns fresh ones.
 	pluginRunner.ReapStaleProcesses()
-	manifestParser := pluginrunner.NewManifestParser()
+	manifestParser := pluginrunner.NewManifestParser().WithServerVersion(buildID().Version)
 	pluginInstaller := pluginrunner.NewZipInstaller()
 	pluginAnalyzer := pluginrunner.NewStaticAnalyzer()
 	pluginPublishers := appplugin.NewTrustedPublisherService(r.TrustedPublisher, r.Plugin)

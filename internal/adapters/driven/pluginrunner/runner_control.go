@@ -229,10 +229,10 @@ func (r *Runner) Ask(ctx context.Context, pluginID, eventType string, payload ma
 	}
 	r.mu.RUnlock()
 	if !ok {
-		return plugin.Answer{}, fmt.Errorf("plugin %s not running", pluginID)
+		return plugin.Answer{}, fmt.Errorf("plugin %s not running: %w", pluginID, plugin.ErrNotDelivered)
 	}
 	if ipc == nil {
-		return plugin.Answer{}, fmt.Errorf("plugin %s IPC not connected", pluginID)
+		return plugin.Answer{}, fmt.Errorf("plugin %s IPC not connected: %w", pluginID, plugin.ErrNotDelivered)
 	}
 	return ipc.Ask(ctx, eventType, payload, "host", timeout)
 }
