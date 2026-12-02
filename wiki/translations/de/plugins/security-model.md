@@ -1,5 +1,5 @@
 ---
-source_sha: cbfda928b7ff2dbe06e270d584193b43894d1eca0f262b80b852128232ab2433
+source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -207,8 +207,23 @@ Was das Plugin angibt und was es nie sieht:
 - Das Plugin gibt einen **Pfad** an, der mit `/` beginnt, mit seiner Query
   (`/Items?userId=...&limit=500`). Eine vollständige URL, ein Pfad, der mit
   `//` beginnt, ein Backslash oder ein Steuerzeichen wird abgelehnt. Der
-  Server baut die URL aus dem freigegebenen Schema, Host und Port: genau
-  diesen, ohne Platzhalter.
+  Server baut die URL aus dem freigegebenen Schema, Host, Port und
+  Basispfad: genau diesen, ohne Platzhalter.
+- Der **Basispfad** ist der Pfad, unter dem das Tool auf seinem Host
+  antwortet, vom Administrator nach dem Port eingegeben
+  (`http://192.168.1.20:8264/radarr`) und beim Speichern der Quelle geprüft,
+  mit denselben Ablehnungen wie der Pfad eines Plugins (`.`- und
+  `..`-Segmente, `..;`, ein leeres Segment, `/`, `\` und `.` in `%`
+  kodiert, `%c0`, `%c1`), ohne Query, Fragment, Zugangsdaten oder `@`. Der
+  Server setzt ihn vor den Pfad des Plugins und vergleicht `lan_routes` nur
+  mit dem Pfad des Plugins, als begännen die Routen dahinter: Mit dem
+  Basispfad `/radarr` erreicht `POST /api/v3/movie` `/radarr/api/v3/movie`
+  und deckt `/radarr/api/v3/moviefile` weiterhin nie ab. Das Plugin liest
+  ihn nie: Keine API gibt ihn heraus, eine Weiterleitung darunter kommt ohne
+  ihn zurück (`/radarr/login` wird zu `/login`), und ein Pfad, der ihn
+  verlassen würde (`/..`, `/%2e%2e`), wird abgelehnt. Was das Tool in seine
+  eigenen Antwortinhalte schreibt, wird unverändert zurückgegeben. Den
+  Basispfad zu ändern verlangt, wie die Adresse, den Schlüssel erneut.
 - Das Plugin sieht nie den Host, die Adresse oder den Schlüssel. Der
   Administrator gibt den Schlüssel ein und wählt, wie der Server ihn
   hinzufügt: als Header oder als URL-Parameter, unter dem Namen, den er

@@ -184,7 +184,22 @@ What the plugin gives, and what it never sees:
 - The plugin gives a **path**, starting with `/`, with its query
   (`/Items?userId=...&limit=500`). A full URL, a path starting with `//`, a
   backslash or a control character is refused. The server builds the URL
-  from the granted scheme, host and port: exactly those, no wildcard.
+  from the granted scheme, host, port and base path: exactly those, no
+  wildcard.
+- The **base path** is the path the tool answers under on its host, typed
+  by the administrator after the port (`http://192.168.1.20:8264/radarr`)
+  and checked when the source is saved, with the same refusals as a
+  plugin's path (`.` and `..` segments, `..;`, an empty segment, `/`, `\`
+  and `.` encoded in `%`, `%c0`, `%c1`), no query, fragment, credentials or
+  `@`. The server puts it before the plugin's path and matches `lan_routes`
+  on the plugin's path alone, as if the routes began after it: with the base
+  path `/radarr`, `POST /api/v3/movie` reaches `/radarr/api/v3/movie` and
+  still never covers `/radarr/api/v3/moviefile`. The plugin never reads it:
+  no API hands it over, a redirect under it comes back without it
+  (`/radarr/login` reads `/login`), and a path that would leave it (`/..`,
+  `/%2e%2e`) is refused. What the tool writes in its own response bodies is
+  returned as it is. Changing the base path, like the address, asks for the
+  key again.
 - The plugin never sees the host, the address or the key. The administrator
   types the key and chooses how the server adds it: a header or a query
   parameter, under the name they chose, as the bare key or inside a value
@@ -362,7 +377,7 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
-LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
+LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath, NormalizeLanBasePath ; base path: internal/app/plugin/lan_destination.go - ParseLanURL, sameEndpoint ; pluginhost/fetch_lan.go - buildLanURL, hideBasePath ; fetch_lan_test.go - TestFetchLan_BasePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
 min_evey_version first: internal/domain/plugin/min_version.go - CheckMinEveyVersion ; pluginrunner/manifest.go - checkVersionFirst ; internal/app/plugin/min_version_chain_test.go
 LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy

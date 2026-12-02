@@ -1,5 +1,5 @@
 ---
-source_sha: cbfda928b7ff2dbe06e270d584193b43894d1eca0f262b80b852128232ab2433
+source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -204,8 +204,23 @@ Ce que le plugin fournit, et ce qu'il ne voit jamais :
 - Le plugin fournit un **chemin**, qui commence par `/`, avec sa requête
   (`/Items?userId=...&limit=500`). Une URL complète, un chemin qui commence
   par `//`, une barre oblique inverse ou un caractère de contrôle est refusé.
-  Le serveur construit l'URL à partir du schéma, de l'hôte et du port
-  accordés : exactement ceux-là, sans joker.
+  Le serveur construit l'URL à partir du schéma, de l'hôte, du port et du
+  chemin de base accordés : exactement ceux-là, sans joker.
+- Le **chemin de base** est le chemin sous lequel l'outil répond sur son
+  hôte, saisi par l'administrateur après le port
+  (`http://192.168.1.20:8264/radarr`) et vérifié à l'enregistrement de la
+  source, avec les mêmes refus que le chemin d'un plugin (segments `.` et
+  `..`, `..;`, segment vide, `/`, `\` et `.` encodés en `%`, `%c0`, `%c1`),
+  sans requête, fragment, identifiants ni `@`. Le serveur le place devant le
+  chemin du plugin et compare `lan_routes` au seul chemin du plugin, comme si
+  les routes commençaient après lui : avec le chemin de base `/radarr`,
+  `POST /api/v3/movie` atteint `/radarr/api/v3/movie` et ne couvre toujours
+  jamais `/radarr/api/v3/moviefile`. Le plugin ne le lit jamais : aucune API
+  ne le lui donne, une redirection sous ce chemin revient au plugin sans ce préfixe
+  (`/radarr/login` se lit `/login`), et un chemin qui en sortirait (`/..`,
+  `/%2e%2e`) est refusé. Ce que l'outil écrit dans le corps de ses propres
+  réponses est renvoyé tel quel. Changer le chemin de base, comme l'adresse,
+  redemande la clé.
 - Le plugin ne voit jamais l'hôte, l'adresse ni la clé. L'administrateur
   saisit la clé et choisit comment le serveur l'ajoute : un en-tête ou un
   paramètre d'URL, sous le nom qu'il a choisi, avec la clé seule ou dans une

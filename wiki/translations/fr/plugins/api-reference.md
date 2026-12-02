@@ -1,5 +1,5 @@
 ---
-source_sha: 1bf301c8bef2129ad25d5ec07704e2e5998a5f515540ffb8760dbfef8c63dbfc
+source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -60,7 +60,7 @@ config_schema:               # les champs du panneau Config sur la carte du plug
 | `language` | Obligatoire pour `kind: plugin`, toute valeur. Il choisit les stubs copiés à côté du point d'entrée (ceux de `sdk/<language>/`). Pour un script lancé par son shebang (`entrypoint: main.py`), `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` et `sh` exigent en plus cet interpréteur dans l'image. Il ne lance rien. |
 | `entrypoint` | Obligatoire pour `kind: plugin`. Le premier mot est un fichier du paquet (un binaire, avec `native-binary`, ou un script) ou sinon une commande de l'image trouvée dans son `PATH` (`node`, `python3`, `java`, `dotnet`), le reste ses arguments ; une commande absente refuse l'installation. Le processus tourne dans le dossier du plugin. |
 | `permissions` | Chaque valeur doit figurer dans le [catalogue des permissions](security-model.md#permissions-catalog). `network` exige un `external_fetch` non vide. `network.lan` ne nomme aucun hôte : l'administrateur accorde la destination après l'installation ([règles des destinations du réseau local](security-model.md#lan-destination-rules)). `network.lan` exige aussi des `lan_routes` non vides. |
-| `lan_routes` | Les appels que le plugin fait vers sa destination du réseau local, un `"METHOD /path"` chacun : `GET`, `HEAD` ou `POST`, et un préfixe de chemin sans requête, sans segment `.` ou `..`, sans segment vide et sans `/`, `\` ou `.` encodé en pourcent (64 au plus). `FetchLan` refuse tout autre appel. Une route couvre son chemin et ce qui se trouve en dessous, segment par segment (`POST /api/v3/movie` couvre `/api/v3/movie/import`, jamais `/api/v3/movies`) ; une route `GET` couvre aussi `HEAD`. Obligatoire avec `network.lan`, refusée sans. L'administrateur voit la liste quand il accorde la destination, et une route ajoutée par une mise à jour attend un administrateur comme une nouvelle permission. |
+| `lan_routes` | Les appels que le plugin fait vers sa destination du réseau local, un `"METHOD /path"` chacun : `GET`, `HEAD` ou `POST`, et un préfixe de chemin sans requête, sans segment `.` ou `..`, sans segment vide et sans `/`, `\` ou `.` encodé en pourcent (64 au plus). `FetchLan` refuse tout autre appel. Une route couvre son chemin et ce qui se trouve en dessous, segment par segment (`POST /api/v3/movie` couvre `/api/v3/movie/import`, jamais `/api/v3/movies`) ; une route `GET` couvre aussi `HEAD`. Obligatoire avec `network.lan`, refusée sans. L'administrateur voit la liste quand il accorde la destination, et une route ajoutée par une mise à jour attend un administrateur comme une nouvelle permission. Les routes commencent après le chemin de base de la destination, que l'administrateur peut saisir après le port (`/radarr`) : le plugin déclare `/api/v3/movie` quel que soit le préfixe. |
 | `external_fetch` | Des noms d'hôte. Un schéma et un chemin final sont retirés à l'analyse ; les hôtes correspondent exactement, un joker `*.example.com` est refusé à l'installation ; une entrée sans port n'autorise que les ports 80 et 443, `host:port` n'autorise que ce port ; une adresse IP fait refuser l'installation ([règles](security-model.md#external-fetch-rules)). |
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` ou `notification.sender` ; toute autre valeur est refusée. Un thème ne peut en déclarer aucune. |
 | `web_root` | Obligatoire quand `frontend` n'est pas vide ; relatif, sans `..`, sans barre oblique inverse. `.` sert tout le dossier du plugin et ne produit qu'un avertissement. |
@@ -293,8 +293,15 @@ place ; la demande devient disponible au scan suivant.
 
 Les appels à l'outil lui-même passent par
 [`FetchLan`](#hostservice-what-the-plugin-can-call) vers la destination que
-l'administrateur a accordée, limités aux `lan_routes` du manifeste. Pour
-Radarr et Sonarr :
+l'administrateur a accordée, limités aux `lan_routes` du manifeste.
+Déclarez les routes depuis la racine de l'API de l'outil, jamais avec un
+préfixe : quand l'outil répond sous un chemin de son hôte (un Radarr avec
+l'URL Base `/radarr`, ou un hôte qui sert son API Radarr sous `/radarr`),
+l'administrateur le saisit après le port (`http://192.168.1.20:8264/radarr`),
+le serveur le place devant chaque chemin que vous donnez et compare les
+routes sur ce qui suit : `POST /api/v3/movie` atteint `/radarr/api/v3/movie`, et
+le même plugin fonctionne avec ou sans préfixe. Vous ne voyez jamais le
+préfixe : une redirection vous revient sans lui. Pour Radarr et Sonarr :
 
 ```yaml
 capabilities: [request.fulfiller]

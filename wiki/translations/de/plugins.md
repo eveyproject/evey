@@ -1,5 +1,5 @@
 ---
-source_sha: e44a79730e39b47bf9516bee1af5bc66e2f70f103f863071df79120b98761221
+source_sha: ba905c0e616cdba63e7fef5384b46f7c6f6ca2c2a38d8fae729fddad01a049e5
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -252,11 +252,20 @@ Pflicht und für das Plugin eindeutig. **Servertyp** (*Automatisch erkennen*,
 wählt auch gleich die Art vor, wie sein Schlüssel gesendet wird. Bleibt er
 auf *Automatisch erkennen*, findet das Plugin es selbst heraus.
 
-1. **Geben Sie die Adresse des Servers** unter **Serveradresse** ein, mit
-   Schema, Host und Port, ohne Pfad: `http://192.168.1.10:8096`,
-   `https://192.168.1.10:8920` oder der Name eines Containers im selben
-   Docker-Netzwerk, `http://jellyfin:8096`. **Prüfen** verbindet sich mit ihm
-   und zeigt, was Evey gefunden hat.
+1. **Geben Sie die Adresse des Servers ein**, in **Serveradresse**: Schema,
+   Host und Port: `http://192.168.1.10:8096`, `https://192.168.1.10:8920`
+   oder der Name eines Containers im selben Docker-Netzwerk,
+   `http://jellyfin:8096`. Antwortet das Tool unter einem Pfad seines Hosts
+   statt an dessen Wurzel (ein Radarr mit der **URL Base** `/radarr`, ein
+   Radarr hinter einem Reverse Proxy auf `/radarr`, ein Host, der mehrere
+   Tools unter `/radarr` und `/sonarr` bereitstellt), hängen Sie diesen Pfad
+   nach dem Port an: `http://192.168.1.20:8264/radarr`. Evey setzt ihn vor
+   jeden Pfad, den das Plugin anfragt, und das Plugin sieht ihn nie: Ein
+   Plugin, das `/api/v3/movie` aufruft, erreicht `/radarr/api/v3/movie`. Der
+   Pfad wird abgelehnt, wenn ein Server ihn als einen anderen lesen könnte
+   (`..`, `..;`, `/`, `\` oder `.` in `%` geschrieben, `%c0`, `%c1`), ebenso
+   eine Query, ein Fragment sowie Name und Passwort in der Adresse.
+   **Prüfen** verbindet sich damit und zeigt, was Evey gefunden hat.
 2. **Bestätigen Sie die Adresse** (**Diese Adresse ist mein Server**). Die
    Prüfung zeigt die IP-Adresse, zu der der Name aufgelöst wird. Evey
    verbindet sich mit dieser Adresse und keiner anderen: Zeigt der Name später

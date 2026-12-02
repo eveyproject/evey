@@ -1,5 +1,5 @@
 ---
-source_sha: e44a79730e39b47bf9516bee1af5bc66e2f70f103f863071df79120b98761221
+source_sha: ba905c0e616cdba63e7fef5384b46f7c6f6ca2c2a38d8fae729fddad01a049e5
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -249,10 +249,19 @@ un type présélectionne aussi la manière d'envoyer sa clé. Laissé sur
 *Détecter automatiquement*, le plugin le découvre de lui-même.
 
 1. **Saisissez l'adresse du serveur** dans **Adresse du serveur** : schéma,
-   hôte et port, sans chemin : `http://192.168.1.10:8096`,
-   `https://192.168.1.10:8920`, ou le nom d'un conteneur du même réseau
-   Docker, `http://jellyfin:8096`. **Vérifier** s'y connecte et montre ce
-   qu'Evey a trouvé.
+   hôte et port : `http://192.168.1.10:8096`, `https://192.168.1.10:8920`,
+   ou le nom d'un conteneur du même réseau Docker, `http://jellyfin:8096`.
+   Quand l'outil répond sous un chemin de son hôte plutôt qu'à sa racine (un
+   Radarr avec une **URL Base** `/radarr`, un Radarr derrière un reverse
+   proxy sur `/radarr`, un même hôte qui sert plusieurs outils sous `/radarr`
+   et `/sonarr`), ajoutez ce chemin après le port :
+   `http://192.168.1.20:8264/radarr`. Evey le place devant chaque chemin que
+   demande le plugin, et le plugin ne le voit jamais : un plugin qui appelle
+   `/api/v3/movie` atteint `/radarr/api/v3/movie`. Le chemin est refusé
+   quand un serveur pourrait le lire comme un autre (`..`, `..;`, `/`, `\` ou
+   `.` écrits en `%`, `%c0`, `%c1`), tout comme une requête, un fragment, et
+   un nom et un mot de passe dans l'adresse. **Vérifier** s'y connecte et
+   montre ce qu'Evey a trouvé.
 2. **Confirmez l'adresse** (**Cette adresse est bien mon serveur**). La
    vérification montre l'adresse IP vers laquelle le nom se résout. Evey se
    connecte à cette adresse et à aucune autre : si le nom pointe plus tard

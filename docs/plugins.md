@@ -232,9 +232,18 @@ the plugin what it talks to; choosing a type also preselects the way its key
 is sent. Left on *Detect automatically*, the plugin finds out by itself.
 
 1. **Type the server's address** in **Server address**, scheme, host and
-   port, without a path: `http://192.168.1.10:8096`,
-   `https://192.168.1.10:8920`, or the name of a container of the same Docker
-   network, `http://jellyfin:8096`. **Check** connects to it and shows what
+   port: `http://192.168.1.10:8096`, `https://192.168.1.10:8920`, or the name
+   of a container of the same Docker network, `http://jellyfin:8096`. When
+   the tool answers under a path of its host rather than at its root (a
+   Radarr with a **URL Base** of `/radarr`, a Radarr behind a reverse proxy
+   on `/radarr`, one host serving several tools under `/radarr` and
+   `/sonarr`), add that path after the port:
+   `http://192.168.1.20:8264/radarr`. Evey puts it before every path the
+   plugin asks for, and the plugin never sees it: a plugin that calls
+   `/api/v3/movie` reaches `/radarr/api/v3/movie`. The path is refused
+   when a server could read it as another one (`..`, `..;`, `/`, `\` or `.`
+   written in `%`, `%c0`, `%c1`), and so are a query, a fragment and a name
+   and password in the address. **Check** connects to it and shows what
    Evey found.
 2. **Confirm the address** (**This address is my server**). The check shows
    the IP address the name resolves to. Evey connects to that address and to no other: if the name later points

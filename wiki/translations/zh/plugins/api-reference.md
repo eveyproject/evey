@@ -1,5 +1,5 @@
 ---
-source_sha: 1bf301c8bef2129ad25d5ec07704e2e5998a5f515540ffb8760dbfef8c63dbfc
+source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -56,7 +56,7 @@ config_schema:               # 插件卡片上“配置”面板里的字段
 | `language` | `kind: plugin` 必填，可以是任意值。它决定把哪些存根复制到入口旁边（即 `sdk/<language>/` 里的）。对于通过 shebang 启动的脚本（`entrypoint: main.py`），`python`、`nodejs`、`php`、`ruby`、`lua`、`bash` 和 `sh` 还要求镜像里有对应的解释器。它本身不启动任何东西。 |
 | `entrypoint` | `kind: plugin` 必填。第一个词是插件包里的文件（二进制文件，声明了 `native-binary` 时；或脚本），或者是镜像里能在其 `PATH` 中找到的命令（`node`、`python3`、`java`、`dotnet`），其余是它的参数；命令找不到会让安装被拒绝。进程在插件的目录里运行。 |
 | `permissions` | 每个值都必须在[权限目录](security-model.md#permissions-catalog)里。`network` 要求 `external_fetch` 不为空。`network.lan` 不指定任何主机：目标由管理员在安装之后授予（[局域网目标规则](security-model.md#lan-destination-rules)）。`network.lan` 还要求非空的 `lan_routes`。 |
-| `lan_routes` | 插件对其局域网目标发起的调用，每条写成 `"METHOD /path"`：`GET`、`HEAD` 或 `POST`，加上一个路径前缀，不带查询、不含 `.` 或 `..` 段、不含空段，也不含百分号编码的 `/`、`\` 或 `.`（最多 64 条）。`FetchLan` 拒绝其他任何调用。一条路由覆盖它的路径及其下的一切，逐段比较（`POST /api/v3/movie` 覆盖 `/api/v3/movie/import`，从不覆盖 `/api/v3/movies`）；`GET` 路由也覆盖 `HEAD`。有 `network.lan` 时必填，没有时会被拒绝。管理员在授予目标时会看到这份列表，更新新增的路由会像新权限一样等待管理员确认。 |
+| `lan_routes` | 插件对其局域网目标发起的调用，每条写成 `"METHOD /path"`：`GET`、`HEAD` 或 `POST`，加上一个路径前缀，不带查询、不含 `.` 或 `..` 段、不含空段，也不含百分号编码的 `/`、`\` 或 `.`（最多 64 条）。`FetchLan` 拒绝其他任何调用。一条路由覆盖它的路径及其下的一切，逐段比较（`POST /api/v3/movie` 覆盖 `/api/v3/movie/import`，从不覆盖 `/api/v3/movies`）；`GET` 路由也覆盖 `HEAD`。有 `network.lan` 时必填，没有时会被拒绝。管理员在授予目标时会看到这份列表，更新新增的路由会像新权限一样等待管理员确认。路由从目标的基础路径之后开始，管理员可以把基础路径写在端口之后（`/radarr`）：无论前缀是什么，插件都声明 `/api/v3/movie`。 |
 | `external_fetch` | 主机名。协议前缀和末尾的路径在解析时会被丢弃；主机必须完全匹配，`*.example.com` 这样的通配符在安装时会被拒绝；不带端口的条目只允许 80 和 443 端口，`host:port` 只允许该端口；IP 地址会导致安装被拒绝（[规则](security-model.md#external-fetch-rules)）。 |
 | `capabilities` | `metadata.provider`、`request.fulfiller`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`；其他值都会被拒绝。主题不能声明任何能力。 |
 | `web_root` | `frontend` 不为空时必填；必须是相对路径，不能含 `..`，不能含反斜杠。写 `.` 会把整个插件目录都提供出去，只会记录一条警告。 |
@@ -215,6 +215,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 `imported` 表示您的工具已把文件放好；请求会在下一次扫描时变为已可用。
 
 对工具本身的调用通过 [`FetchLan`](#hostservice-what-the-plugin-can-call) 发往管理员授予的目标，并且仅限清单中的 `lan_routes`。
+请从工具 API 的根路径开始声明路由，永远不要带前缀：当工具在其主机的某个路径下响应时（URL Base 为 `/radarr` 的 Radarr，或在 `/radarr` 下提供 Radarr API 的主机），管理员会把该路径写在端口之后（`http://192.168.1.20:8264/radarr`），服务器把它放在您给出的每个路径前面，并只用它之后的部分比较路由：`POST /api/v3/movie` 到达 `/radarr/api/v3/movie`，同一个插件有没有前缀都能工作。
+您永远看不到这个前缀：重定向返回时不带它。
 以 Radarr 和 Sonarr 为例：
 
 ```yaml

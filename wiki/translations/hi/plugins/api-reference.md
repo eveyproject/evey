@@ -1,5 +1,5 @@
 ---
-source_sha: 1bf301c8bef2129ad25d5ec07704e2e5998a5f515540ffb8760dbfef8c63dbfc
+source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -59,7 +59,7 @@ config_schema:               # प्लगइन के कार्ड पर 
 | `language` | `kind: plugin` के लिए ज़रूरी, कोई भी मान। इससे तय होता है कि कौन से stub entrypoint के बगल में कॉपी हों (`sdk/<language>/` वाले)। shebang से शुरू होने वाली स्क्रिप्ट (`entrypoint: main.py`) के लिए `python`, `nodejs`, `php`, `ruby`, `lua`, `bash` और `sh` में इमेज में वह interpreter भी चाहिए। यह कुछ शुरू नहीं करता। |
 | `entrypoint` | `kind: plugin` के लिए ज़रूरी। पहला शब्द पैकेज की कोई फ़ाइल है (binary, `native-binary` के साथ, या स्क्रिप्ट) या फिर इमेज की कोई कमांड जो उसके `PATH` में मिलती है (`node`, `python3`, `java`, `dotnet`), बाकी उसके arguments; कमांड न मिले तो इंस्टॉल मना हो जाता है। प्रोसेस प्लगइन के फ़ोल्डर में चलता है। |
 | `permissions` | हर मान [अनुमतियों की सूची](security-model.md#permissions-catalog) में होना चाहिए। `network` के लिए `external_fetch` खाली नहीं होना चाहिए। `network.lan` किसी होस्ट का नाम नहीं लेता: एडमिन इंस्टॉल के बाद गंतव्य की अनुमति देता है ([LAN गंतव्य के नियम](security-model.md#lan-destination-rules))। `network.lan` के साथ खाली न होने वाला `lan_routes` भी ज़रूरी है। |
-| `lan_routes` | वे कॉल जो प्लगइन अपने LAN गंतव्य पर करता है, हर एक `"METHOD /path"` के रूप में: `GET`, `HEAD` या `POST`, और एक path prefix जिसमें query न हो, `.` या `..` segment न हो, खाली segment न हो और percent-encoded `/`, `\` या `.` न हो (ज़्यादा से ज़्यादा 64)। `FetchLan` बाकी हर कॉल मना करता है। एक route अपने path और उसके नीचे की हर चीज़ को segment दर segment कवर करता है (`POST /api/v3/movie` `/api/v3/movie/import` को कवर करता है, `/api/v3/movies` को कभी नहीं); `GET` route `HEAD` को भी कवर करता है। `network.lan` के साथ ज़रूरी, उसके बिना मना। एडमिन गंतव्य देते समय सूची देखता है, और अपडेट से जोड़ा गया route नई अनुमति की तरह एडमिन का इंतज़ार करता है। |
+| `lan_routes` | वे कॉल जो प्लगइन अपने LAN गंतव्य पर करता है, हर एक `"METHOD /path"` के रूप में: `GET`, `HEAD` या `POST`, और एक path prefix जिसमें query न हो, `.` या `..` segment न हो, खाली segment न हो और percent-encoded `/`, `\` या `.` न हो (ज़्यादा से ज़्यादा 64)। `FetchLan` बाकी हर कॉल मना करता है। एक route अपने path और उसके नीचे की हर चीज़ को segment दर segment कवर करता है (`POST /api/v3/movie` `/api/v3/movie/import` को कवर करता है, `/api/v3/movies` को कभी नहीं); `GET` route `HEAD` को भी कवर करता है। `network.lan` के साथ ज़रूरी, उसके बिना मना। एडमिन गंतव्य देते समय सूची देखता है, और अपडेट से जोड़ा गया route नई अनुमति की तरह एडमिन का इंतज़ार करता है। routes गंतव्य के बेस path के बाद शुरू होते हैं, जिसे एडमिन port के बाद लिख सकता है (`/radarr`): prefix जो भी हो, प्लगइन `/api/v3/movie` ही घोषित करता है। |
 | `external_fetch` | होस्ट के नाम। scheme और अंत का path पार्स के समय हटा दिए जाते हैं; होस्ट ठीक-ठीक मिलने चाहिए, `*.example.com` जैसा wildcard इंस्टॉल पर मना हो जाता है; बिना port वाली एंट्री सिर्फ़ port 80 और 443 की अनुमति देती है, `host:port` सिर्फ़ उसी port की; IP लिखने पर इंस्टॉल मना होता है ([नियम](security-model.md#external-fetch-rules))। |
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
 | `web_root` | `frontend` खाली न हो तो ज़रूरी; relative, बिना `..`, बिना backslash। `.` प्लगइन का पूरा फ़ोल्डर देता है और सिर्फ़ एक चेतावनी लॉग करता है। |
@@ -283,8 +283,15 @@ JSON object के रूप में भी लौटा सकता है: 
 स्कैन पर उपलब्ध होता है।
 
 टूल की अपनी कॉल [`FetchLan`](#hostservice-what-the-plugin-can-call) से
-एडमिन के दिए गंतव्य तक जाती हैं, मैनिफ़ेस्ट के `lan_routes` तक सीमित।
-Radarr और Sonarr के लिए:
+एडमिन के दिए गंतव्य तक जाती हैं, मैनिफ़ेस्ट के `lan_routes` तक सीमित। routes
+टूल की API की जड़ से घोषित करें, कभी prefix के साथ नहीं: जब टूल अपने host
+के किसी path के नीचे जवाब देता है (`/radarr` URL Base वाला Radarr, या ऐसा
+host जो अपनी Radarr API `/radarr` के नीचे देता है), तो एडमिन उसे port के
+बाद लिखता है (`http://192.168.1.20:8264/radarr`), सर्वर उसे आपके दिए हर path
+के आगे लगाता है और routes की तुलना उसके बाद वाले path से करता है: `POST /api/v3/movie`
+`/radarr/api/v3/movie` तक पहुँचता है, और वही प्लगइन prefix के साथ या बिना
+चलता है। आप prefix कभी नहीं देखते: redirect उसके बिना लौटता है। Radarr और
+Sonarr के लिए:
 
 ```yaml
 capabilities: [request.fulfiller]

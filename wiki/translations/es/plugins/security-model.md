@@ -1,5 +1,5 @@
 ---
-source_sha: cbfda928b7ff2dbe06e270d584193b43894d1eca0f262b80b852128232ab2433
+source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -200,8 +200,23 @@ Lo que da el plugin, y lo que nunca ve:
 - El plugin da una **ruta**, que empieza por `/`, con su consulta
   (`/Items?userId=...&limit=500`). Se rechaza una URL completa, una ruta que
   empieza por `//`, una barra invertida o un carácter de control. El servidor
-  construye la URL a partir del esquema, el host y el puerto concedidos:
-  exactamente esos, sin comodín.
+  construye la URL a partir del esquema, el host, el puerto y el camino base
+  concedidos: exactamente esos, sin comodín.
+- El **camino base** es el camino bajo el que responde la herramienta en su
+  host, escrito por el administrador después del puerto
+  (`http://192.168.1.20:8264/radarr`) y comprobado al guardar la fuente, con
+  los mismos rechazos que el camino de un plugin (segmentos `.` y `..`,
+  `..;`, un segmento vacío, `/`, `\` y `.` codificados en `%`, `%c0`, `%c1`),
+  sin query, fragmento, credenciales ni `@`. El servidor lo pone delante del
+  camino del plugin y compara `lan_routes` solo con el camino del plugin,
+  como si las rutas empezaran después: con el camino base `/radarr`,
+  `POST /api/v3/movie` llega a `/radarr/api/v3/movie` y nunca
+  cubre `/radarr/api/v3/moviefile`. El plugin nunca lo lee: ninguna API se lo
+  da, una redirección bajo él le llega sin él (`/radarr/login` se lee
+  `/login`), y un camino que saldría de él (`/..`, `/%2e%2e`) se rechaza.
+  Lo que la herramienta escribe en el cuerpo de sus propias respuestas se
+  devuelve tal cual. Cambiar el camino base, como la dirección, vuelve a pedir
+  la clave.
 - El plugin nunca ve el host, la dirección ni la clave. El administrador
   escribe la clave y elige cómo la añade el servidor: una cabecera o un
   parámetro de URL, con el nombre que haya elegido, con la clave sola o
