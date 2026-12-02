@@ -218,7 +218,7 @@ Seasons and episodes keep TMDB's text, and search still matches TMDB's titles.
 
 A plugin with the `network.lan` permission may talk to the servers of your
 own network you grant it: a Jellyfin, a Plex, a NAS, one or several. Its
-manifest names no server: you add each one in **Server on your network**, on
+manifest names no server: you add each one in **Servers on your network**, on
 the plugin's page, after the install, and until you do,
 the plugin reaches nothing. The plugin never learns a server's address nor
 its key; it asks the Evey server for a path on one of its servers, and Evey
@@ -273,6 +273,13 @@ is sent. Left on *Detect automatically*, the plugin finds out by itself.
     that server: the key of one server never opens for another. **Change**
     edits the grant; changing the address drops the key: type it again.
 
+**What the plugin may call** lists, above the form, each call its manifest
+declares on that server, a method and a path (`POST /api/v3/movie`,
+`GET /api/v3/rootfolder`). The key usually opens the whole server, deleting
+included; Evey refuses every call that is not in this list, before it
+leaves. A plugin that only reads lists only `GET` calls. An update that adds
+a call waits for you, like a new permission.
+
 What the plugin receives is what that server answers, and the plugin may show
 it to people who are not administrators, in its widgets. Grant a server only to
 a plugin you trust with what that key can read.
@@ -283,6 +290,30 @@ left as they are. An update of the plugin that
 adds or removes a permission removes every one of its servers, and you grant
 them again after reading the new permissions. Every grant, change and revocation is written to
 the audit log, without the key.
+
+## Hand approved requests to a plugin
+
+A plugin with the `request.fulfiller` capability can take the media requests
+you approve and pass them on to a tool of your network, such as Radarr for
+movies or Sonarr for series. You choose it, and follow each request it
+takes, in **Admin → Media Requests**
+([Requests](administration/users.md#requests)). Only one plugin takes them
+at a time.
+
+The plugin is handed each movie or series request you approve, and only
+those: a request still pending, rejected or postponed never reaches it, and
+a plugin installed but not chosen receives nothing. It receives the
+request's title, year, type, ids (TMDB, TVDB, IMDb), seasons and the
+requester's user name; nothing else of your users, of their other requests
+or of your notes. It reaches the tool through the server you grant it in
+**Servers on your network**
+([above](#give-a-plugin-access-to-a-server-of-your-network)), only with the
+calls its manifest lists, and reports on the requests it was handed alone,
+until each one is over. A report on any other request, or after you chose
+another plugin, is refused and written to the audit log.
+
+Automations stay the other way: a webhook on **Request: approved**, without a
+plugin ([Automations](administration/automations.md)).
 
 ## Import watch history from Jellyfin or Plex
 

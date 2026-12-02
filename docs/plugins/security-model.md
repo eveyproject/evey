@@ -62,7 +62,7 @@ install. Receiving webhooks (`webhook.receiver`) and providing metadata
 | Permission | What it grants |
 |---|---|
 | `network` | The backend may call `Fetch`. Must be combined with a non-empty `external_fetch` list; refused at install without it. The process itself still has no socket. |
-| `network.lan` | The backend may call `FetchLan`, toward the servers of the administrator's network that the administrator grants after the install, each one a source with its own address and key. The manifest names no host. Without a grant every call is refused. See [LAN destination rules](#lan-destination-rules). |
+| `network.lan` | The backend may call `FetchLan`, toward the servers of the administrator's network that the administrator grants after the install, each one a source with its own address and key. The manifest names no host, and must list the calls the plugin makes there in `lan_routes`. Without a grant every call is refused. See [LAN destination rules](#lan-destination-rules). |
 | `history.import` | The backend may call `ImportWatchHistory` and receives the `history.users` and `history.export` events, only while the administrator prepares or runs an import for this plugin. See [Watch history import](api-reference.md#watch-history-import). |
 | `subprocess` | The backend may spawn child processes. Without it, the launcher's kernel filter refuses `fork`, `vfork` and `clone` without `CLONE_THREAD`, and the seccomp shim refuses `execve` for interpreted plugins. Threads keep working either way. The administrator sees a dedicated warning. |
 | `native-binary` | The package may ship `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, embedded archives or native code the analysis cannot read. The administrator sees and must accept opaque code. Required for a `go` plugin. |
@@ -155,6 +155,30 @@ change it. The plugin names the source of each request by its `source_id`,
 which the host gives it in the `history.users` and `history.export` events;
 an empty one is accepted only when the plugin holds exactly one source.
 
+What the plugin may call there is fixed by its manifest. The key the
+server adds usually opens the whole tool (in Radarr it also deletes a film
+with its files), so the manifest lists each call the plugin makes in
+`lan_routes`, a method (`GET`, `HEAD` or `POST`) and a path prefix:
+`POST /api/v3/movie`, `GET /api/v3/rootfolder`. The administrator reads the
+list on the plugin's page when granting a source, and an update that adds a
+route waits for an administrator. The server refuses every other call before
+it leaves, a plugin that only reads (an import from Jellyfin or Plex)
+included:
+
+- the method must be the one a route names (a `GET` route also covers
+  `HEAD`), and the path must be the route's prefix or lie below it, segment
+  by segment: `POST /api/v3/movie` covers `/api/v3/movie/import`, never
+  `/api/v3/movies`;
+- a path with a `.` or `..` segment (also followed by a `;` parameter:
+  `..;`, which Java servers read as `..`), an empty segment, a
+  percent-encoded `/`, `\` or `.`, or the overlong UTF-8 bytes `%c0` and
+  `%c1`, is refused whatever the routes: a server could read it as another
+  path;
+- the method-override headers (`X-HTTP-Method-Override`, `X-HTTP-Method`,
+  `X-Method-Override`) are dropped, and a `_method` query parameter is
+  refused, so a declared `POST` cannot become a `DELETE` on a server that
+  honours them.
+
 What the plugin gives, and what it never sees:
 
 - The plugin gives a **path**, starting with `/`, with its query
@@ -181,7 +205,8 @@ What the plugin gives, and what it never sees:
 
 What the server enforces at each request:
 
-- `GET` and `HEAD` only; the body is capped at 8 MiB (`truncated` says so),
+- `GET`, `HEAD` and `POST`, on a declared route only; a `POST` body is
+  capped at 1 MiB; the response body is capped at 8 MiB (`truncated` says so),
   the request at 20 seconds, the headers at 8 KiB, and a plugin has at most
   4 requests in flight, `Fetch` and `FetchLan` together.
 - A 3xx is returned to the plugin as it is, never followed.
@@ -226,8 +251,8 @@ is always refused.
 | `source_id` empty while the plugin holds several sources ("several sources: say which one") | `FAILED_PRECONDITION` |
 | The name no longer resolves to the address the administrator confirmed | `FAILED_PRECONDITION` |
 | The server's certificate no longer carries the pinned key | `FAILED_PRECONDITION` |
-| The plugin is disabled, the instance is a demo, or the address is one that is always refused | `PERMISSION_DENIED` |
-| A path that is not a path, a method other than `GET` or `HEAD`, headers over 8 KiB | `INVALID_ARGUMENT` |
+| The plugin is disabled, the instance is a demo, the address is one that is always refused, or no route of `lan_routes` covers the call | `PERMISSION_DENIED` |
+| A path that is not a path, a method other than `GET`, `HEAD` or `POST`, a body on a `GET` or `HEAD`, a body over 1 MiB, headers over 8 KiB | `INVALID_ARGUMENT` |
 | 4 requests already in flight for the plugin | `RESOURCE_EXHAUSTED` |
 | The request took longer than 20 seconds | `DEADLINE_EXCEEDED` |
 | The server is unreachable | `UNAVAILABLE` |
@@ -275,8 +300,8 @@ server refuses by default every method that token does not name.
 
 1. The administrator uploads a new ZIP. `PreviewPluginUpdate` runs the static
    analysis and the signature check and returns the difference in
-   permissions, capabilities, slots and `external_fetch` against the installed
-   version.
+   permissions, capabilities, slots, `external_fetch` and `lan_routes`
+   against the installed version.
 2. If the difference is not empty, the administrator must acknowledge it
    before the update is applied (`requires_ack = true`; through the upload
    route, `accept_permission_changes=true`).
@@ -337,6 +362,8 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
+LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
+min_evey_version first: internal/domain/plugin/min_version.go - CheckMinEveyVersion ; pluginrunner/manifest.go - checkVersionFirst ; internal/app/plugin/min_version_chain_test.go
 LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots

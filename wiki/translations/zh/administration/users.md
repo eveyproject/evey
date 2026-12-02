@@ -1,5 +1,5 @@
 ---
-source_sha: 2f1406a949bfb11d75aba2f70e749541bc2360e2f26a52d02212ed714008cc6d
+source_sha: 27d28c05e4237a5c1e8b80d5cdf35e39c5ea0214d4d6a045007c2fafaaf5d07d
 reviewed: true
 ---
 # 用户、个人资料和家长控制 { #users-profiles-and-parental-control }
@@ -118,6 +118,21 @@ reviewed: true
 
 要决定谁可以发起请求，请打开**访问权限**标签页：先设置**默认允许所有用户发起请求**，再在**按用户设置**里设定例外。
 
+**把已批准的请求交给工具。**
+**插件**标签页在**处理已批准请求的插件**中指定接收已批准请求的插件（默认为**无**）。
+它只列出能做到这一点的已安装插件，即具有 `request.fulfiller` 能力的插件，例如用于 Radarr 或 Sonarr 的插件（[插件收到什么、能调用什么](../plugins.md#hand-approved-requests-to-a-plugin)）。
+从此以后，您批准的每一条电影或电视剧请求都会交给它；待处理、已拒绝或已推迟的请求永远不会。
+在您选择之前就已批准的请求不会自动发送：在该请求上点击**发送给插件**即可移交。
+
+每条已移交的请求都会在队列中显示插件的答复（**已接受**及其在工具中的参考号，或**被拒绝**及原因），以及之后它报告的进展。
+如果插件没有答复，或服务器在等待期间停止，请求会显示**不确定**：它可能已到达工具，而 Evey 不会自行重新发送，否则可能把同一标题添加两次。
+由您决定：**重新发送**，或在工具中看到该标题后**标记为已接收**。
+**被拒绝**和**未发送**也提供**重新发送**。
+
+请求者会在自己的请求上看到进展：**排队中**、**搜索中**、带百分比的**下载中**、**已导入，下次扫描时可用**或**失败**，以及插件的消息，以纯文本显示。
+只有资料库扫描找到该标题时，请求才会变为**已可用**，不论插件报告了什么。
+在演示实例上，**插件**标签页被锁定。
+
 ## 首页 { #the-home-page }
 
 首页由一行一行的内容堆叠而成。没有内容可显示的行会被隐藏。
@@ -162,6 +177,7 @@ server-side limit, fail closed, admins exempt: internal/adapters/driving/http/pa
 downloads: internal/adapters/driving/http/compat_download_handler.go (checkParental) ; frontend/apps/mobile/src/lib/offlineAccess.ts
 library access: internal/app/user/access_service.go (GrantMany, RevokeAllLibraryAccess) ; UserRow hides the Libraries button for admins
 requests: i18n admin.mediaRequests.* (approve, reject, later, tabAccess, accessDefaultLabel, accessOverridesTitle) ; requests.*
+requests handed to a plugin: internal/app/mediarequest/fulfiller.go - onAnswered, send, outcome, Resend, Confirm ; fulfiller_test.go ; frontend/apps/web/src/features/requests/RequestFulfillment.tsx ; i18n admin.mediaRequests.tabPlugin, fulfiller.*, handOver.*, requests.progress.*
 share links: internal/adapters/driving/grpcapi/interceptors/rbac.go (ShareService RoleAdmin) ; grpcapi/share_handler.go (48 h default) ; internal/app/media/share_service.go (max 72 h, maxViews) ; http/share_download_handler.go (no auth) ; cmd/evey/gateway.go - networkGateExempt (share not exempt) ; frontend/apps/web/src/features/library/ShareLinkButton.tsx, mobile media/[id].tsx (isAdmin) ; proto/evey/v1/share.proto
 PIN lockout: internal/app/user/pin_attempts.go - Attempt (lock check, compare and count as one step), pinTiers, Reset ; internal/adapters/driving/http/auth_handler.go - resetLockout ; profile_schedule.go Unlock counts on the adult profiles tried
 opening hours: internal/domain/user/schedule.go - AccessSchedule, DefaultKidsSchedule, Window, AccessAt, OverrideUntil ; internal/app/user/profile_schedule.go - Unlock (adult PIN only) ; internal/adapters/driving/http/profile_closed.go (httpAuthMiddleware, httpStreamAuthMiddleware) ; grpcapi/interceptors/profile_hours.go ; grpcapi/playback_closing_soon.go (closingWarnLead 10 min) ; internal/app/config/timezone.go - KeyServerTimezone ; postgres profile_repo.go - scheduleFromJSON (unreadable = closed) ; i18n auth.profile.schedule.*, auth.profile.locked.*, admin.serverConfig.timezone

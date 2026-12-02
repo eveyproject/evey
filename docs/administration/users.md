@@ -177,6 +177,31 @@ is notified of your answer.
 To choose who may ask, open the **Access** tab: **Allow requests by default
 for all users**, then **Per-user overrides** for exceptions.
 
+**Hand approved requests to a tool.** The **Plugin** tab names the plugin
+that takes the approved requests, in **Plugin that takes approved requests**
+(**None** by default). It lists only the installed plugins that can, those
+with the `request.fulfiller` capability, such as a plugin for Radarr or
+Sonarr ([what the plugin receives and may call](../plugins.md#hand-approved-requests-to-a-plugin)).
+From then on each movie or series request you approve is handed to it; a
+request pending, rejected or postponed never is. A request approved before
+you chose the plugin is not sent by itself: **Send to the plugin**, on that
+request, hands it over.
+
+Each request handed over shows, in the queue, the plugin's answer (**Taken**
+with its reference in the tool, or **Refused** with its reason) and what it
+reports since. When the plugin did not answer, or the server stopped while
+waiting, the request shows **Uncertain**: it may have reached the tool, and
+Evey does not send it again by itself, which could add the title twice. You
+decide: **Send again**, or **Mark as received** when you see the title in
+the tool. **Refused** and **Not sent** offer **Send again** too.
+
+The person who asked sees the progress on their own request: **Queued**,
+**Searching**, **Downloading** with a percent, **Imported, arriving at the
+next scan** or **Failed**, with the plugin's message, shown as plain text.
+The request becomes **Available** only when a library scan finds the title,
+whatever the plugin reported. On the demo instance the **Plugin** tab is
+locked.
+
 ## The home page
 
 The home page is a stack of rows. A row with nothing to show is hidden.
@@ -235,6 +260,7 @@ server-side limit, fail closed, admins exempt: internal/adapters/driving/http/pa
 downloads: internal/adapters/driving/http/compat_download_handler.go (checkParental) ; frontend/apps/mobile/src/lib/offlineAccess.ts
 library access: internal/app/user/access_service.go (GrantMany, RevokeAllLibraryAccess) ; UserRow hides the Libraries button for admins
 requests: i18n admin.mediaRequests.* (approve, reject, later, tabAccess, accessDefaultLabel, accessOverridesTitle) ; requests.*
+requests handed to a plugin: internal/app/mediarequest/fulfiller.go - onAnswered, send, outcome, Resend, Confirm ; fulfiller_test.go ; frontend/apps/web/src/features/requests/RequestFulfillment.tsx ; i18n admin.mediaRequests.tabPlugin, fulfiller.*, handOver.*, requests.progress.*
 share links: internal/adapters/driving/grpcapi/interceptors/rbac.go (ShareService RoleAdmin) ; grpcapi/share_handler.go (48 h default) ; internal/app/media/share_service.go (max 72 h, maxViews) ; http/share_download_handler.go (no auth) ; cmd/evey/gateway.go - networkGateExempt (share not exempt) ; frontend/apps/web/src/features/library/ShareLinkButton.tsx, mobile media/[id].tsx (isAdmin) ; proto/evey/v1/share.proto
 PIN lockout: internal/app/user/pin_attempts.go - Attempt (lock check, compare and count as one step), pinTiers, Reset ; internal/adapters/driving/http/auth_handler.go - resetLockout ; profile_schedule.go Unlock counts on the adult profiles tried
 opening hours: internal/domain/user/schedule.go - AccessSchedule, DefaultKidsSchedule, Window, AccessAt, OverrideUntil ; internal/app/user/profile_schedule.go - Unlock (adult PIN only) ; internal/adapters/driving/http/profile_closed.go (httpAuthMiddleware, httpStreamAuthMiddleware) ; grpcapi/interceptors/profile_hours.go ; grpcapi/playback_closing_soon.go (closingWarnLead 10 min) ; internal/app/config/timezone.go - KeyServerTimezone ; postgres profile_repo.go - scheduleFromJSON (unreadable = closed) ; i18n auth.profile.schedule.*, auth.profile.locked.*, admin.serverConfig.timezone

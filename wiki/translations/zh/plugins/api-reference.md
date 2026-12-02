@@ -1,5 +1,5 @@
 ---
-source_sha: 4186b3771a294928c5dbc2a9b45e97d18ca021e7ed8caf829832e0ac6a4c0044
+source_sha: 1bf301c8bef2129ad25d5ec07704e2e5998a5f515540ffb8760dbfef8c63dbfc
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -22,7 +22,7 @@ entrypoint: node index.js    # 插件必填；服务器执行的命令行
 display_name: My Plugin      # 可选；一个字符串，或一个映射 {en: ..., fr: ...}
 description: "..."           # 可选
 author: "..."                # 可选
-min_evey_version: "1.0.0"    # 可选；高于服务器版本时，拒绝安装或更新
+min_evey_version: "1.0.0"    # 可选；最先读取：较旧的服务器会因版本拒绝该插件
 
 permissions:                 # 后端和界面可以调用什么
   - network
@@ -51,12 +51,14 @@ config_schema:               # 插件卡片上“配置”面板里的字段
 | 字段 | 规则 |
 |---|---|
 | `name`、`version`、`kind` | 必填。`version` 必须符合 `X.Y.Z` 或 `X.Y.Z-label`；更新包的版本必须高于已安装的版本。 |
+| `min_evey_version` | 可选。在清单其余部分之前读取：在较旧的服务器上，安装、更新、更新检查以及已安装插件的启动都会被拒绝，提示「needs Evey X or later」，不论清单其余部分写了什么。0.1.17 及更早的服务器会先检查权限，转而回答「unknown permission」。 |
 | `display_name` | 给人看的名称；`name` 仍是更新时用来对应插件的标识。只写一个字符串时算作英文，适用于所有语言；映射以语言代码为键（`en`、`fr`、`pt-BR`）。每个值 1 到 40 个字符，前后不能有空格，也不能含控制字符。目前由主题选择器显示。 |
 | `language` | `kind: plugin` 必填，可以是任意值。它决定把哪些存根复制到入口旁边（即 `sdk/<language>/` 里的）。对于通过 shebang 启动的脚本（`entrypoint: main.py`），`python`、`nodejs`、`php`、`ruby`、`lua`、`bash` 和 `sh` 还要求镜像里有对应的解释器。它本身不启动任何东西。 |
 | `entrypoint` | `kind: plugin` 必填。第一个词是插件包里的文件（二进制文件，声明了 `native-binary` 时；或脚本），或者是镜像里能在其 `PATH` 中找到的命令（`node`、`python3`、`java`、`dotnet`），其余是它的参数；命令找不到会让安装被拒绝。进程在插件的目录里运行。 |
-| `permissions` | 每个值都必须在[权限目录](security-model.md#permissions-catalog)里。`network` 要求 `external_fetch` 不为空。`network.lan` 不指定任何主机：目标由管理员在安装之后授予（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
+| `permissions` | 每个值都必须在[权限目录](security-model.md#permissions-catalog)里。`network` 要求 `external_fetch` 不为空。`network.lan` 不指定任何主机：目标由管理员在安装之后授予（[局域网目标规则](security-model.md#lan-destination-rules)）。`network.lan` 还要求非空的 `lan_routes`。 |
+| `lan_routes` | 插件对其局域网目标发起的调用，每条写成 `"METHOD /path"`：`GET`、`HEAD` 或 `POST`，加上一个路径前缀，不带查询、不含 `.` 或 `..` 段、不含空段，也不含百分号编码的 `/`、`\` 或 `.`（最多 64 条）。`FetchLan` 拒绝其他任何调用。一条路由覆盖它的路径及其下的一切，逐段比较（`POST /api/v3/movie` 覆盖 `/api/v3/movie/import`，从不覆盖 `/api/v3/movies`）；`GET` 路由也覆盖 `HEAD`。有 `network.lan` 时必填，没有时会被拒绝。管理员在授予目标时会看到这份列表，更新新增的路由会像新权限一样等待管理员确认。 |
 | `external_fetch` | 主机名。协议前缀和末尾的路径在解析时会被丢弃；主机必须完全匹配，`*.example.com` 这样的通配符在安装时会被拒绝；不带端口的条目只允许 80 和 443 端口，`host:port` 只允许该端口；IP 地址会导致安装被拒绝（[规则](security-model.md#external-fetch-rules)）。 |
-| `capabilities` | `metadata.provider`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`；其他值都会被拒绝。主题不能声明任何能力。 |
+| `capabilities` | `metadata.provider`、`request.fulfiller`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`；其他值都会被拒绝。主题不能声明任何能力。 |
 | `web_root` | `frontend` 不为空时必填；必须是相对路径，不能含 `..`，不能含反斜杠。写 `.` 会把整个插件目录都提供出去，只会记录一条警告。 |
 | `frontend[]` | `slot` 必须在[插槽列表](#slots)里；`src` 必须位于 `web_root` 之下。 |
 | `config_schema` | 字段名到 `{type, label, description, required, default, min, max, options}` 的映射；`label` 不会显示，面板用键名作为字段标签。类型：`string`、`text`、`password`、`boolean`、`integer`、`number`、`select`（配合 `options: [{value, label}]`）。 |
@@ -113,7 +115,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `Initialize(plugin_id, config, host_version)` | 进程绑定好自己的套接字之后，调用一次。`config` 带着管理员设置的 `config_schema` 的值。回答 `success: false` 并附上 `error`，就表示拒绝启动。 |
 | `HealthCheck()` | 定期调用，用来区分正常运行的进程和无响应的进程。只要还能提供服务，就回答 `healthy: true`。 |
 | `Shutdown(reason)` | 插件被禁用、更新、卸载，或服务器停止时。回答之后请尽快退出。 |
-| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）；`history.users` 和 `history.export`，在管理员准备或运行导入时，发给具有 `history.import` 权限的插件（见下文[观看历史导入](#watch-history-import)）。对其他任何事件都回答 `handled: false`。 |
+| `OnEvent(event_type, payload_json, occurred_at, source)` | `metadata.request`，发给具有 `metadata.provider` 能力的插件（见下文[元数据请求](#metadata-requests)）；`history.users` 和 `history.export`，在管理员准备或运行导入时，发给具有 `history.import` 权限的插件（见下文[观看历史导入](#watch-history-import)）。`request.fulfill` 会发给管理员指定的、具有 `request.fulfiller` 能力的插件，每个已批准的媒体请求一次（见下文[媒体请求](#media-requests)）。对其他任何事件都回答 `handled: false`。 |
 | `GetCapabilities()` | 在契约中定义；服务器目前不调用它。 |
 
 ### HostService：插件能调用什么 { #hostservice-what-the-plugin-can-call }
@@ -129,7 +131,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | `EmitEvent(event_type, payload_json)` | 无 | 以 `plugin.event.<event_type>` 的名字发布到服务器的事件总线上，Webhook 可以订阅它。`payload_json` 是一个 JSON 对象；其他内容会返回 `INVALID_ARGUMENT`。 |
 | `GetMediaItem(id)`、`ListMediaItems(library_id, type, parent_id, limit, offset)` | `api.library` 或 `media.read` | 完整的媒体记录，包括 `file_path`、`provider_ids` 和 `genres`。 |
 | `Fetch(url, method, headers)` | `network` | 访问沙箱外部的唯一途径：`http` 或 `https`，`GET` 或 `HEAD`，目标是 `external_fetch` 里的主机；私有地址在解析后和重定向时都会被拒绝。响应体最大 8 MiB（`truncated` 会注明是否被截断），整个请求最长 20 秒。服务器不会附加自己的任何凭据。 |
-| `FetchLan(path, method, headers, source_id)` | `network.lan` | 管理员授予此插件的、管理员网络中的一台服务器，即一个*来源*。一个插件可以有多个；`source_id` 指明其中一个，如 `history.users` 和 `history.export` 的载荷所给出的那样。空的 `source_id` 仅当插件恰好有一个来源时可用；没有来源或有多个来源时，调用返回 `FAILED_PRECONDITION`（"several sources: say which one"），未知的 `source_id` 同样如此。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据该来源的授权构建 URL 并添加它的 API 密钥，插件永远看不到这个密钥。`GET` 或 `HEAD`；3xx 原样返回，从不跟随。限制与 `Fetch` 相同（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
+| `FetchLan(path, method, headers, source_id)` | `network.lan` | 管理员授予此插件的、管理员网络中的一台服务器，即一个*来源*。一个插件可以有多个；`source_id` 指明其中一个，如 `history.users` 和 `history.export` 的载荷所给出的那样。空的 `source_id` 仅当插件恰好有一个来源时可用；没有来源或有多个来源时，调用返回 `FAILED_PRECONDITION`（"several sources: say which one"），未知的 `source_id` 同样如此。插件提供一个带查询串的路径（`/Users?limit=50`）；服务器根据该来源的授权构建 URL 并添加它的 API 密钥，插件永远看不到这个密钥。`GET`、`HEAD` 或 `POST`（带 `body`，最多 1 MiB，其 `Content-Type` 放在 `headers` 里），且只能用于清单在 `lan_routes` 中声明的路由：其他任何调用都会返回 `PERMISSION_DENIED`，并且永远不会离开服务器。3xx 原样返回，从不跟随。限制与 `Fetch` 相同（[局域网目标规则](security-model.md#lan-destination-rules)）。 |
+| `UpdateRequestStatus(request_id, status, progress, message)` | 无，需要 `request.fulfiller` 能力 | 报告服务器交给此插件的请求在其工具中的进展（见下文[媒体请求](#media-requests)）。不属于此插件或已结束的请求，或已不再被指定的插件，都会被拒绝并写入审计日志。 |
 | `ImportWatchHistory(records, playlists, source_id)` | `history.import` | 把从另一台媒体服务器读取的最多 500 条观看记录和 50 个播放列表交给服务器，仅限管理员为此插件、并为 `source_id` 所指的来源启动的导入正在进行时（见下文[观看历史导入](#watch-history-import)）。 |
 | `GetMediaStreams(id)` | `api.library` 或 `media.read` | 媒体的视频、音频和字幕流，按探测结果返回（不含附件），`MediaStream` 的每个字段都已填写，`bitrate_bps` 和已弃用的 `bitrate` 都已设置。访问规则与 `GetMediaItem` 相同；未知 id 返回 `NOT_FOUND`。 |
 | `SearchMedia`、`GetChapters`、`GetSubtitles` | `api.library` 或 `media.read` | *未提供。* |
@@ -163,6 +166,78 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 没有 `locale` 的文本使用请求中的 `language`。您不覆盖的字段请留空。没有类型化字段的插件仍可以在 `result_json` 中以 JSON 对象给出同样的回答：`{"locale": "fr", "title": "...", "overview": "...", "tagline": "...", "translations": {"de": {"overview": "..."}}}`。语言标签会被截为语言部分（`fr-FR` 视为 `fr`），超过 8 KiB 的字段会被忽略。一个回答会替换您之前为该作品提供的全部内容；`handled: false` 或不含文本的回答表示您不认识该作品，并会清除您为该作品提供的内容。出错或超时则保留您之前提供的内容。
 
 管理员选择您的文本替换 `title`、`overview` 和 `tagline` 中的哪些字段，并可以一次性就整个媒体库向您查询（[元数据插件](../plugins.md#metadata-plugins)）。季和单集不会发送。
+
+### 媒体请求 { #media-requests }
+
+管理员指定一个具有 `request.fulfiller` 能力的插件（**管理 → 媒体请求**，**插件**标签页）。
+每当一条电影或电视剧请求被批准，服务器就向该插件发送一个 `event_type` 为 `request.fulfill` 的 `OnEvent`，最多等待 30 秒。
+插件只会因已批准的请求被调用，并且只在它仍是被指定的插件时：这两点都会在调用前一刻再次检查。
+它永远不会收到待处理、已拒绝或已推迟的请求，也不会收到其他用户的请求或管理员的备注。
+`payload_json` 只包含以下字段：
+
+| 字段 | 内容 |
+|---|---|
+| `request_id` | 请求的 id，供 `UpdateRequestStatus` 使用。 |
+| `media_type` | `movie` 或 `series`。 |
+| `provider_ids` | `tmdb`、`tvdb` 和 `imdb` 中已知的 id。 |
+| `title` | 请求者选择的标题。 |
+| `year` | 未知时不出现。 |
+| `seasons` | 电视剧已知的季号（`[1, 2, 3]`）；否则不出现。 |
+| `requested_by` | 请求者的用户名。 |
+
+以 `handled: true` 加上 `request_fulfill`（一个 `RequestFulfillResult`）作答：
+
+```js
+{ handled: true, request_fulfill: { accepted: true, external_ref: "603", message: "Added to Radarr" } }
+```
+
+`accepted: false` 是一次拒绝，管理员会连同它的 `message` 一起看到；`external_ref`（最多 200 个字符）是请求在您的工具中的 id，会显示给管理员。
+两段文字都以纯文本保存在一行里，`message` 截断到 500 个字符。
+没有类型化字段的插件可以在 `result_json` 中返回同样的对象。
+`handled: false` 视为拒绝。
+
+对于调用可能已到达插件的请求，服务器绝不会自行再次调用：超时、调用发出后的错误，或等待期间服务器停止，都会让请求处于*不确定*状态，由管理员决定（重新发送，或记下它已到达工具）。
+只有从未离开服务器的调用（插件当时没有运行）才会重试，持续一天。
+请尽快作答，把耗时的工作放到之后。
+
+之后用 `UpdateRequestStatus` 报告进展：`status` 取 `queued`、`searching`、`downloading`、`imported` 或 `failed`，`progress` 是 0 到 100 的百分比（未知时为 0），`message` 是纯文本，截断到 500 个字符。
+只有在以下条件全部成立时服务器才会接受，否则拒绝，并把拒绝及其原因写入审计日志：
+
+| 情况 | 代码 | 审计日志中的原因 |
+|---|---|---|
+| 该 `request_id` 从未交给此插件、属于其他插件，或请求已被删除 | `PERMISSION_DENIED` | `not_entrusted` |
+| 该插件已不再是被指定的插件 | `PERMISSION_DENIED` | `not_designated` |
+| 请求已结束：您已报告过 `imported` 或 `failed`，它已不再处于批准状态（被拒绝、被推迟、已到达），或其移交已被取消 | `FAILED_PRECONDITION` | `closed` |
+
+`imported` 和 `failed` 是最终状态：之后不再接受任何报告。
+审计日志会立即写下某个插件的第一次拒绝，并把随后一分钟内的拒绝计入同一条记录：循环尝试 id 的插件会被发现，而不会刷爆日志。
+请求始终由服务器掌控：用户看到的状态、他们收到的通知，以及*已可用*，后者只在资料库扫描发现该标题时才会设置。
+`imported` 表示您的工具已把文件放好；请求会在下一次扫描时变为已可用。
+
+对工具本身的调用通过 [`FetchLan`](#hostservice-what-the-plugin-can-call) 发往管理员授予的目标，并且仅限清单中的 `lan_routes`。
+以 Radarr 和 Sonarr 为例：
+
+```yaml
+capabilities: [request.fulfiller]
+permissions: [network.lan]
+lan_routes:
+  - POST /api/v3/movie
+  - POST /api/v3/series
+  - GET /api/v3/qualityprofile
+  - GET /api/v3/rootfolder
+```
+
+大小限制，全部由服务器强制执行：
+
+| 项目 | 限制 |
+|---|---|
+| 通过 `FetchLan` 发送的 `POST` 请求体 | 1 MiB；超过时调用返回 `INVALID_ARGUMENT`，什么都不会发出 |
+| `FetchLan` 返回的响应体 | 8 MiB，其余被截断（`truncated`） |
+| `UpdateRequestStatus` 和 `request_fulfill` 的 `message` | 500 个字符，截断，单行，去掉控制字符 |
+| `request_fulfill` 的 `external_ref` | 200 个字符，同样截断 |
+| `lan_routes` | 64 条，每条路径最多 256 个字符 |
+
+在演示实例上，指定插件、调用和报告都被锁定。
 
 ### 观看历史导入 { #watch-history-import }
 
@@ -603,9 +678,9 @@ await evey.config.save({ city: "Brest", lat: "48.39", lon: "-4.49" });
 
 ## 能力 { #capabilities }
 
-能力声明的是插件自称承担的角色：`metadata.provider`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`。
+能力声明的是插件自称承担的角色：`metadata.provider`、`request.fulfiller`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`。
 安装程序会检查名称，管理员会在预览里看到这份列表，以及更新时新增的项，**安全仪表板**也会记录它。
-服务器会根据其中一种能力转发：`metadata.provider` 会收到[元数据请求](#metadata-requests)，并可以调用 `UpdateMetadata`。其他能力目前不转发任何东西；`webhook.receiver` 收不到任何传入的请求。
+服务器会根据其中两种能力转发：`metadata.provider` 会收到[元数据请求](#metadata-requests)，并可以调用 `UpdateMetadata`；管理员指定的 `request.fulfiller` 会收到已批准的[媒体请求](#media-requests)，并可以调用 `UpdateRequestStatus`。其他能力目前不转发任何东西；`webhook.receiver` 收不到任何传入的请求。
 插件实际能做什么，由它的**权限**决定。
 
 ## 界面的权限 { #permissions-of-the-interface }
@@ -627,16 +702,17 @@ await evey.config.save({ city: "Brest", lat: "48.39", lon: "-4.49" });
 `make plugin-zips` 会把它们全部打包。项目自己的插件和主题（天气小组件、CShell、Dark Blue 等）各自位于 [eveyproject](https://github.com/eveyproject) 下的独立仓库中。
 
 <!-- sources
-manifest fields, validation: internal/domain/plugin/model.go - PluginManifest, Validate, validateWebRoot, validateSrcUnderWebRoot, IsSecretConfigField ; internal/adapters/driven/pluginrunner/manifest.go - Parse, validateManifest, validateExternalFetch ; capabilities.go - KnownCapabilities, KnownPermissions
+manifest fields, validation: internal/domain/plugin/model.go - PluginManifest, Validate, validateWebRoot, validateSrcUnderWebRoot, IsSecretConfigField ; display_name.go - DisplayName ; internal/adapters/driven/pluginrunner/manifest.go - Parse, validateManifest, validateExternalFetch ; capabilities.go - KnownCapabilities, KnownPermissions
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - CheckEntrypoint ; launchers: runner_start.go - resolveCommand ; launcher_resolve.go - lookupLauncher
 config field types: frontend/apps/web/src/features/admin/PluginCard.tsx ; examples/plugins/config-demo/plugin.yaml
 secrets masked: internal/adapters/driving/grpcapi/admin_plugin.go (SecretMask)
-env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent ; runner_control.go - SendEvent (no caller)
+env vars, Initialize call: internal/adapters/driven/pluginrunner/runner_start.go ; ipc_client.go - Initialize, Shutdown, HealthCheck, OnEvent, Ask ; runner_control.go - SendEvent (no caller), Ask
 api version: internal/adapters/driving/pluginhost/compat/compat.go - Notification, Answer, EmitPayload, MediaItem, MediaStream ; json.go - DecodeObject, MaxBytes ; proto/plugin/v1/plugin_api.proto - EventNotification, EventResponse, MetadataResult, HistoryUsersResult, HistoryExportResult ; internal/domain/plugin/api_usage.go ; internal/adapters/driving/grpcapi/admin_plugin.go (deprecated_api) ; frontend/apps/web/src/features/admin/PluginCard.tsx (Deprecated API badge)
 import matching: internal/app/historyimport
 import extras, playlists, parental, libraries: internal/app/historyimport/extras.go - previewExtras, resolveSourceLibraries, gatherExtras, lockExtras, writeExtras, maxPlaylistItems ; ingest.go - IngestBatch, ingestPlaylists, foldRating, maxPlaylistsPerUser ; internal/adapters/driving/pluginhost/import.go - MaxPlaylistsPerCall, MaxPlaylistItems ; compat/compat.go - maxHistoryUserTags ; internal/adapters/driven/postgres/history_import_extras.go
+metadata requests: internal/app/plugin/metadata_source.go - MetadataRequestEvent, metadataAskTimeout, metadataRequestPayload, parseMetadataAnswer, maxAnswerField, normalizeLocale ; internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/plugin/metadata_source_test.go
 peer auth, rate limit: internal/adapters/driving/pluginhost/host_server.go - makePluginAuthInterceptor, pluginRPCRatePerMin ; peer_creds.go
-host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
+host RPCs and permissions: internal/adapters/driving/grpcapi/plugin_interceptor.go ; fetch_lan.go - FetchLan (maxLanBodyBytes, methodOverrideHeaders) ; domain/plugin/lan_routes.go - lan_routes (ParseLanRoute, LanRouteAllowed) ; request_status.go - UpdateRequestStatus ; app/mediarequest/fulfiller.go - request.fulfill (FulfillEvent, fulfillAskTimeout, fulfillGiveUp, PlainText) ; import.go - ImportWatchHistory ; pluginhost/host_server.go - Log, GetConfig, SetConfig (maxConfigKeys, maxConfigKeyLen, maxConfigValueLen), EmitEvent (pluginEmittedEvent.EventName), GetMediaItem, GetMediaStreams, ListMediaItems, mediaItemToProto, UpdateMetadata (maxPluginTextField, normalizePluginLocale, library.CheckPluginTextQuota: MaxPluginTextLocalesPerItem, MaxPluginTextRows, MaxPluginTextBytes), GetUserPreferences (Unimplemented), UnimplementedHostServiceServer ; fetch.go - Fetch, maxFetchBytes, fetchTimeout
 proto: proto/plugin/v1/plugin_api.proto - PluginService, HostService, InitRequest, FetchRequest, FetchResponse, MediaItem
 frame policy: internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy ; frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc, ALLOWED_NAV_PREFIXES, SLOT_MAX_HEIGHT, clampSlotHeight, TOAST_MAX, TOAST_WINDOW_MS, TOAST_MAX_LENGTH ; frontend/packages/client/src/web/PluginIframe.tsx - MIN_SLOT_HEIGHT, suggestedSlotHeight ; frontend/packages/client/src/native/PluginWebView.tsx (surface)
 bridge: frontend/packages/client/src/plugins/bridgeScript.ts - EveyBridge ; pluginRpc.ts - pluginRequestFor

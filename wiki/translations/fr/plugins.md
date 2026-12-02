@@ -1,5 +1,5 @@
 ---
-source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
+source_sha: e44a79730e39b47bf9516bee1af5bc66e2f70f103f863071df79120b98761221
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -296,6 +296,14 @@ un type présélectionne aussi la manière d'envoyer sa clé. Laissé sur
     autre. **Modifier** change l'accès accordé ; changer l'adresse efface la
     clé : saisissez-la à nouveau.
 
+**Ce que le plugin peut appeler** liste, au-dessus du formulaire, chaque
+appel que son manifeste déclare vers ce serveur, une méthode et un chemin
+(`POST /api/v3/movie`, `GET /api/v3/rootfolder`). La clé ouvre en général
+tout le serveur, suppression comprise ; Evey refuse tout appel absent de
+cette liste avant qu'il ne parte. Un plugin qui ne fait que lire ne liste
+que des appels `GET`. Une mise à jour qui ajoute un appel vous attend, comme
+une nouvelle permission.
+
 Ce que le plugin reçoit, c'est ce que ce serveur répond, et le plugin peut le
 montrer, dans ses widgets, à des personnes qui ne sont pas administrateurs.
 N'accordez un serveur qu'à un plugin auquel vous confiez ce que cette clé
@@ -307,6 +315,31 @@ autres serveurs du plugin restent comme ils sont. Une mise à jour du plugin
 qui ajoute ou retire une permission supprime tous ses serveurs, et vous les
 accordez à nouveau après avoir lu les nouvelles permissions. Chaque accord,
 modification et révocation est inscrit dans le journal d'audit, sans la clé.
+
+## Confier les demandes validées à un plugin { #hand-approved-requests-to-a-plugin }
+
+Un plugin doté de la capacité `request.fulfiller` peut prendre les demandes
+de médias que vous validez et les transmettre à un outil de votre réseau,
+comme Radarr pour les films ou Sonarr pour les séries. Vous le choisissez,
+et vous suivez chaque demande qu'il prend, dans **Administration → Demandes
+de média** ([Demandes](administration/users.md#requests)). Un seul plugin
+les prend à la fois.
+
+Le plugin reçoit chaque demande de film ou de série que vous validez, et
+seulement celles-là : une demande en attente, refusée ou reportée ne
+l'atteint jamais, et un plugin installé mais non choisi ne reçoit rien. Il
+reçoit le titre de la demande, son année, son type, ses identifiants (TMDB,
+TVDB, IMDb), ses saisons et le nom d'utilisateur du demandeur ; rien d'autre
+de vos utilisateurs, de leurs autres demandes ni de vos notes. Il atteint
+l'outil par le serveur que vous lui accordez dans **Serveurs de votre
+réseau** ([plus haut](#give-a-plugin-access-to-a-server-of-your-network)),
+seulement avec les appels que liste son manifeste, et ne rend compte que des
+demandes qui lui ont été confiées, jusqu'à ce que chacune soit terminée. Un
+compte rendu sur une autre demande, ou après que vous avez choisi un autre
+plugin, est refusé et inscrit au journal d'audit.
+
+Les automatisations restent l'autre voie : un webhook sur **Demande :
+approuvée**, sans plugin ([Automatisations](administration/automations.md)).
 
 ## Importer l'historique de visionnage depuis Jellyfin ou Plex { #import-watch-history-from-jellyfin-or-plex }
 
@@ -518,13 +551,16 @@ Les thèmes du projet sont listés dans
 | [Webhooks et clés d'API](webhooks-api-keys.md) | Relier Evey à d'autres outils sans écrire de plugin. |
 
 <!-- sources
+official plugins, install by repository link whatever the kind, project key trusted: github.com/eveyproject (evey-plugin-weather, evey-plugin-marquee, evey-plugin-librarian, evey-theme-cshell, evey-theme-dark-blue, evey-plugin-template - plugin.yaml) ; internal/app/plugin/install_source.go - resolveInstallSource, followRepository ; migration 000196
 install dialog, from URL with #sha256: i18n admin.plugins.installPlugin, pluginFileZip, sigFileOptional, fromUrl, installFromUrlHint, previewInstall, staticAnalysis ; internal/app/plugin/install.go - downloadIfURL, CheckRequestedSource ; internal/adapters/driving/grpcapi/admin_plugin.go - InstallPlugin, PreviewPluginUpdate, ApplyPluginUpdate ; i18n admin.plugin.updateSourceLabel
 critical findings refuse, warnings: internal/app/plugin/install.go - validateStagedPlugin, checkEscalatedWarnings ; i18n admin.plugins.blockedByAnalysis, installAnyway
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ;
-deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go
+metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
+ secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

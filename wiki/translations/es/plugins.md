@@ -1,5 +1,5 @@
 ---
-source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
+source_sha: e44a79730e39b47bf9516bee1af5bc66e2f70f103f863071df79120b98761221
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -289,6 +289,13 @@ plugin lo averigua por sí mismo.
     **Cambiar** modifica el acceso concedido; cambiar la dirección borra la
     clave: vuelve a escribirla.
 
+**Lo que el plugin puede llamar** lista, encima del formulario, cada llamada
+que su manifiesto declara hacia ese servidor, un método y una ruta
+(`POST /api/v3/movie`, `GET /api/v3/rootfolder`). La clave suele abrir todo
+el servidor, borrado incluido; Evey rechaza toda llamada que no esté en esta
+lista antes de que salga. Un plugin que solo lee lista solo llamadas `GET`.
+Una actualización que añade una llamada te espera, como un permiso nuevo.
+
 Lo que recibe el plugin es lo que responde ese servidor, y el plugin puede
 mostrarlo, en sus widgets, a personas que no son administradores. Da acceso a
 un servidor solo a un plugin al que confiarías lo que esa clave puede leer.
@@ -299,6 +306,31 @@ servidores del plugin se quedan como están. Una actualización del plugin que
 añade o quita un permiso elimina todos sus servidores, y vuelves a
 concederlos después de leer los nuevos permisos. Cada concesión,
 cambio y revocación se anota en el registro de auditoría, sin la clave.
+
+## Entregar las solicitudes aprobadas a un plugin { #hand-approved-requests-to-a-plugin }
+
+Un plugin con la capacidad `request.fulfiller` puede tomar las solicitudes
+de contenido que apruebas y pasarlas a una herramienta de tu red, como
+Radarr para películas o Sonarr para series. Lo eliges, y sigues cada
+solicitud que toma, en **Administración → Solicitudes de contenido**
+([Solicitudes](administration/users.md#requests)). Solo un plugin las toma a
+la vez.
+
+El plugin recibe cada solicitud de película o de serie que apruebas, y solo
+esas: una solicitud pendiente, rechazada o pospuesta nunca le llega, y un
+plugin instalado pero no elegido no recibe nada. Recibe el título, el año,
+el tipo, los ids (TMDB, TVDB, IMDb) y las temporadas de la solicitud, y el
+nombre de usuario de quien pidió; nada más de tus usuarios, de sus otras
+solicitudes ni de tus notas. Llega a la herramienta por el servidor que le
+concedes en **Servidores de tu red**
+([más arriba](#give-a-plugin-access-to-a-server-of-your-network)), solo con
+las llamadas que lista su manifiesto, e informa solo de las solicitudes que
+se le entregaron, hasta que cada una termina. Un informe sobre otra
+solicitud, o después de que hayas elegido otro plugin, se rechaza y queda en
+el registro de auditoría.
+
+Las automatizaciones siguen siendo la otra vía: un webhook en **Solicitud:
+aprobada**, sin plugin ([Automatizaciones](administration/automations.md)).
 
 ## Importar el historial de visionado desde Jellyfin o Plex { #import-watch-history-from-jellyfin-or-plex }
 
@@ -508,13 +540,16 @@ Los temas del proyecto aparecen en
 | [Webhooks y claves de API](webhooks-api-keys.md) | Integrar Evey con otras herramientas sin escribir un plugin. |
 
 <!-- sources
+official plugins, install by repository link whatever the kind, project key trusted: github.com/eveyproject (evey-plugin-weather, evey-plugin-marquee, evey-plugin-librarian, evey-theme-cshell, evey-theme-dark-blue, evey-plugin-template - plugin.yaml) ; internal/app/plugin/install_source.go - resolveInstallSource, followRepository ; migration 000196
 install dialog, from URL with #sha256: i18n admin.plugins.installPlugin, pluginFileZip, sigFileOptional, fromUrl, installFromUrlHint, previewInstall, staticAnalysis ; internal/app/plugin/install.go - downloadIfURL, CheckRequestedSource ; internal/adapters/driving/grpcapi/admin_plugin.go - InstallPlugin, PreviewPluginUpdate, ApplyPluginUpdate ; i18n admin.plugin.updateSourceLabel
 critical findings refuse, warnings: internal/app/plugin/install.go - validateStagedPlugin, checkEscalatedWarnings ; i18n admin.plugins.blockedByAnalysis, installAnyway
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ;
-deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
+deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go
+metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
+ secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

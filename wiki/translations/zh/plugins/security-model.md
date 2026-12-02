@@ -1,5 +1,5 @@
 ---
-source_sha: 27ec4264e95787e8994b69b48e4e5fa27d6989979c5cc83ef8f815c11731c4bc
+source_sha: cbfda928b7ff2dbe06e270d584193b43894d1eca0f262b80b852128232ab2433
 reviewed: true
 ---
 # 权限与插槽 { #permissions-and-slots }
@@ -46,7 +46,7 @@ reviewed: true
 | 权限 | 授予什么 |
 |---|---|
 | `network` | 后端可以调用 `Fetch`。必须同时提供一个非空的 `external_fetch` 列表；没有的话安装会被拒绝。进程本身仍然没有任何套接字。 |
-| `network.lan` | 后端可以调用 `FetchLan`，访问管理员在安装之后授予的、管理员网络中的那些服务器，每台都是一个有自己地址和密钥的来源。清单不指定任何主机。没有授权时，每次调用都会被拒绝。请看[局域网目标规则](#lan-destination-rules)。 |
+| `network.lan` | 后端可以调用 `FetchLan`，访问管理员在安装之后授予的、管理员网络中的那些服务器，每台都是一个有自己地址和密钥的来源。清单不指定任何主机。没有授权时，每次调用都会被拒绝。请看[局域网目标规则](#lan-destination-rules)。清单必须在 `lan_routes` 中列出插件在那里发起的调用。 |
 | `history.import` | 后端可以调用 `ImportWatchHistory`，并接收 `history.users` 和 `history.export` 事件，仅限管理员为此插件准备或运行导入时。请看[观看历史导入](api-reference.md#watch-history-import)。 |
 | `subprocess` | 后端可以创建子进程。没有这个权限时，启动器的内核过滤器会拒绝 `fork`、`vfork` 以及不带 `CLONE_THREAD` 的 `clone`；对于解释型插件，seccomp 垫片还会拒绝 `execve`。无论哪种情况，线程都能正常工作。管理员会看到一条专门的警告。 |
 | `native-binary` | 包里可以带 `.so`、`.dll`、`.exe`、`.wasm`、`.jar`、内嵌的压缩包，或分析无法读取的原生代码。管理员会看到这些不透明的代码，并且必须接受。`go` 插件必须声明它。 |
@@ -100,6 +100,15 @@ reviewed: true
 只有这次确认才会写入授权；插件既不能读取也不能修改它。插件用 `source_id` 指明每个请求的来源，宿主在 `history.users` 和 `history.export` 事件中把它交给插件；
 空的 `source_id` 仅当插件恰好有一个来源时才被接受。
 
+插件在那里能调用什么，由它的清单决定。
+服务器添加的密钥通常能打开整个工具（在 Radarr 中它还能连同文件删除一部电影）：因此清单要在 `lan_routes` 中列出插件的每一个调用，一个方法（`GET`、`HEAD` 或 `POST`）加一个路径前缀：`POST /api/v3/movie`、`GET /api/v3/rootfolder`。
+管理员在授予来源时会在插件页面上看到这份列表，新增路由的更新会等待管理员确认。
+服务器会在其他任何调用发出前拒绝它，只读的插件（从 Jellyfin 或 Plex 导入）也一样：
+
+- 方法必须是某条路由的方法（`GET` 路由也覆盖 `HEAD`），路径必须是路由的前缀或位于其下，逐段比较：`POST /api/v3/movie` 覆盖 `/api/v3/movie/import`，从不覆盖 `/api/v3/movies`；
+- 含有 `.` 或 `..` 段的路径（包括后面跟着 `;` 参数的 `..;`，Java 服务器会把它读成 `..`）、空段、百分号编码的 `/`、`\` 或 `.`，或过长的 UTF-8 字节 `%c0` 和 `%c1`，不论路由如何都会被拒绝：服务器可能把它读成另一个路径；
+- 用于改变方法的请求头（`X-HTTP-Method-Override`、`X-HTTP-Method`、`X-Method-Override`）会被去掉，查询中的 `_method` 参数会被拒绝：声明的 `POST` 不会在遵循它们的服务器上变成 `DELETE`。
+
 插件提供什么，以及它永远看不到什么：
 
 - 插件提供一个以 `/` 开头、带查询串的**路径**（`/Items?userId=...&limit=500`）。完整的 URL、以 `//` 开头的路径、
@@ -115,7 +124,7 @@ reviewed: true
 
 服务器在每个请求上强制执行的规则：
 
-- 只允许 `GET` 和 `HEAD`；响应体最大 8 MiB（`truncated` 会注明是否被截断），请求最长 20 秒，请求头最大 8 KiB，
+- 只允许 `GET`、`HEAD` 和 `POST`，且只能用于已声明的路由；`POST` 请求体最大 1 MiB，响应体最大 8 MiB（`truncated` 会注明是否被截断），请求最长 20 秒，请求头最大 8 KiB，
   一个插件同时最多有 4 个进行中的请求，`Fetch` 和 `FetchLan` 合计。
 - 3xx 会原样返回给插件，从不跟随。
 - 服务器只连接管理员确认过的地址，不连接其他任何地址。名称在连接之前会重新解析：当它不再指向已确认的地址时，
@@ -135,8 +144,8 @@ reviewed: true
 | 插件有多个来源而 `source_id` 为空（"several sources: say which one"） | `FAILED_PRECONDITION` |
 | 名称不再解析到管理员确认过的地址 | `FAILED_PRECONDITION` |
 | 服务器的证书不再带有固定的密钥 | `FAILED_PRECONDITION` |
-| 插件已被禁用、实例是演示实例，或者该地址属于始终被拒绝的地址 | `PERMISSION_DENIED` |
-| 不是路径的路径、`GET` 或 `HEAD` 之外的方法、超过 8 KiB 的请求头 | `INVALID_ARGUMENT` |
+| 插件已被禁用、实例是演示实例、该地址属于始终被拒绝的地址，或者 `lan_routes` 中没有路由覆盖该调用 | `PERMISSION_DENIED` |
+| 不是路径的路径、`GET`、`HEAD` 或 `POST` 之外的方法、`GET` 或 `HEAD` 带请求体、超过 1 MiB 的请求体、超过 8 KiB 的请求头 | `INVALID_ARGUMENT` |
 | 该插件已有 4 个进行中的请求 | `RESOURCE_EXHAUSTED` |
 | 请求耗时超过 20 秒 | `DEADLINE_EXCEEDED` |
 | 服务器无法访问 | `UNAVAILABLE` |
@@ -173,7 +182,7 @@ reviewed: true
 ## 更新流程 { #update-workflow }
 
 1. 管理员上传新的 ZIP 包。`PreviewPluginUpdate` 会运行静态分析和签名检查，并返回与已安装版本相比，
-   权限、能力、插槽和 `external_fetch` 有哪些不同。
+   权限、能力、插槽、`external_fetch` 和 `lan_routes` 有哪些不同。
 2. 如果有不同，管理员必须先确认，更新才会应用（`requires_ack = true`；通过上传路由时为 `accept_permission_changes=true`）。
 3. 包的哈希值在预览时记下，在应用时核对：被分析的 ZIP，就是被安装的那个 ZIP。
 4. 当差异增加或删除了某个权限时，插件的[局域网目标](#lan-destination-rules)（如果有）会在应用时被撤销：
@@ -218,7 +227,9 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
-LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
+LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
+min_evey_version first: internal/domain/plugin/min_version.go - CheckMinEveyVersion ; pluginrunner/manifest.go - checkVersionFirst ; internal/app/plugin/min_version_chain_test.go
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

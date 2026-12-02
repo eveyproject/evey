@@ -1,5 +1,5 @@
 ---
-source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
+source_sha: e44a79730e39b47bf9516bee1af5bc66e2f70f103f863071df79120b98761221
 reviewed: true
 ---
 # प्लगइन { #plugins }
@@ -277,6 +277,13 @@ manifest किसी सर्वर का नाम नहीं लेता
     **बदलें** अनुमति को संपादित करता है; पता बदलने पर कुंजी हट जाती है: उसे फिर से
     लिखें।
 
+**प्लगइन क्या कॉल कर सकता है** फ़ॉर्म के ऊपर हर वह कॉल दिखाता है जो उसका
+मैनिफ़ेस्ट उस सर्वर के लिए घोषित करता है, एक method और एक path
+(`POST /api/v3/movie`, `GET /api/v3/rootfolder`)। key आमतौर पर पूरा सर्वर
+खोल देती है, हटाना भी; Evey इस सूची में न होने वाली हर कॉल को बाहर जाने से
+पहले मना करता है। सिर्फ़ पढ़ने वाला प्लगइन सिर्फ़ `GET` कॉल लिखता है। कॉल
+जोड़ने वाला अपडेट नई अनुमति की तरह आपका इंतज़ार करता है।
+
 प्लगइन को वही मिलता है जो वह सर्वर जवाब देता है, और प्लगइन उसे अपने widget में
 उन लोगों को दिखा सकता है जो व्यवस्थापक नहीं हैं। सर्वर सिर्फ़ उसी प्लगइन को दें
 जिस पर आप उस कुंजी से पढ़ी जा सकने वाली चीज़ों के लिए भरोसा करते हैं।
@@ -287,6 +294,28 @@ manifest किसी सर्वर का नाम नहीं लेता
 उसके हर सर्वर को हटा देता है, और नई अनुमतियाँ पढ़ने के बाद आप उन्हें फिर से देते
 हैं। हर अनुमति, बदलाव और रद्दीकरण audit log में
 लिखा जाता है, कुंजी के बिना।
+
+## स्वीकृत अनुरोध किसी प्लगइन को सौंपें { #hand-approved-requests-to-a-plugin }
+
+`request.fulfiller` क्षमता वाला प्लगइन आपके स्वीकृत मीडिया अनुरोध लेकर
+आपके नेटवर्क के किसी टूल तक पहुँचा सकता है, जैसे फ़िल्मों के लिए Radarr या
+सीरीज़ के लिए Sonarr। आप उसे **एडमिन → मीडिया अनुरोध** में चुनते हैं और
+वह जो भी अनुरोध लेता है, उसे वहीं देखते हैं ([अनुरोध](administration/users.md#requests))।
+एक समय में एक ही प्लगइन उन्हें लेता है।
+
+प्लगइन को आपका स्वीकृत हर फ़िल्म या सीरीज़ अनुरोध मिलता है, और सिर्फ़ वही:
+लंबित, अस्वीकृत या टाला गया अनुरोध उस तक कभी नहीं पहुँचता, और इंस्टॉल किया
+गया पर न चुना गया प्लगइन कुछ नहीं पाता। उसे अनुरोध का शीर्षक, साल, प्रकार,
+id (TMDB, TVDB, IMDb), सीज़न और अनुरोध करने वाले का उपयोगकर्ता नाम मिलता है;
+आपके उपयोगकर्ताओं, उनके दूसरे अनुरोधों या आपके नोट के बारे में और कुछ नहीं।
+वह टूल तक उस सर्वर से पहुँचता है जो आप उसे **आपके नेटवर्क के सर्वर** में
+देते हैं ([ऊपर](#give-a-plugin-access-to-a-server-of-your-network)), सिर्फ़
+उन कॉल से जो उसका मैनिफ़ेस्ट लिखता है, और सिर्फ़ उसे सौंपे गए अनुरोधों की
+रिपोर्ट देता है, हर एक के पूरा होने तक। किसी दूसरे अनुरोध पर, या आपके दूसरा
+प्लगइन चुनने के बाद की रिपोर्ट मना होती है और ऑडिट लॉग में लिखी जाती है।
+
+ऑटोमेशन दूसरा रास्ता बने रहते हैं: **अनुरोध: स्वीकृत** पर एक वेबहुक, बिना
+प्लगइन के ([ऑटोमेशन](administration/automations.md))।
 
 ## Jellyfin या Plex से देखने का इतिहास आयात करें { #import-watch-history-from-jellyfin-or-plex }
 
@@ -474,13 +503,16 @@ id किसी दूसरे शीर्षक की ओर इशारा
 | [वेबहुक और API कुंजियाँ](webhooks-api-keys.md) | प्लगइन लिखे बिना Evey को दूसरे टूल से जोड़ना। |
 
 <!-- sources
+official plugins, install by repository link whatever the kind, project key trusted: github.com/eveyproject (evey-plugin-weather, evey-plugin-marquee, evey-plugin-librarian, evey-theme-cshell, evey-theme-dark-blue, evey-plugin-template - plugin.yaml) ; internal/app/plugin/install_source.go - resolveInstallSource, followRepository ; migration 000196
 install dialog, from URL with #sha256: i18n admin.plugins.installPlugin, pluginFileZip, sigFileOptional, fromUrl, installFromUrlHint, previewInstall, staticAnalysis ; internal/app/plugin/install.go - downloadIfURL, CheckRequestedSource ; internal/adapters/driving/grpcapi/admin_plugin.go - InstallPlugin, PreviewPluginUpdate, ApplyPluginUpdate ; i18n admin.plugin.updateSourceLabel
 critical findings refuse, warnings: internal/app/plugin/install.go - validateStagedPlugin, checkEscalatedWarnings ; i18n admin.plugins.blockedByAnalysis, installAnyway
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
 deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go
+metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
+ secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled

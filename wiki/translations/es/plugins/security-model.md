@@ -1,5 +1,5 @@
 ---
-source_sha: 27ec4264e95787e8994b69b48e4e5fa27d6989979c5cc83ef8f815c11731c4bc
+source_sha: cbfda928b7ff2dbe06e270d584193b43894d1eca0f262b80b852128232ab2433
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -71,7 +71,7 @@ metadatos (`metadata.provider`) son capacidades, que se declaran en
 | Permiso | Lo que concede |
 |---|---|
 | `network` | El backend puede llamar a `Fetch`. Tiene que ir con una lista `external_fetch` no vacía; sin ella, se rechaza la instalación. El proceso en sí sigue sin tener ningún socket. |
-| `network.lan` | El backend puede llamar a `FetchLan`, hacia los servidores de la red del administrador a los que el administrador da acceso después de la instalación, cada uno una fuente con su propia dirección y su propia clave. El manifiesto no nombra ningún host. Sin acceso concedido, se rechaza cada llamada. Ver [Reglas de destino LAN](#lan-destination-rules). |
+| `network.lan` | El backend puede llamar a `FetchLan`, hacia los servidores de la red del administrador a los que el administrador da acceso después de la instalación, cada uno una fuente con su propia dirección y su propia clave. El manifiesto no nombra ningún host. Sin acceso concedido, se rechaza cada llamada. Ver [Reglas de destino LAN](#lan-destination-rules). El manifiesto debe listar en `lan_routes` las llamadas que el plugin hace allí. |
 | `history.import` | El backend puede llamar a `ImportWatchHistory` y recibe los eventos `history.users` e `history.export`, solo mientras el administrador prepara o ejecuta una importación para este plugin. Ver [Importación del historial de visionado](api-reference.md#watch-history-import). |
 | `subprocess` | El backend puede lanzar procesos hijos. Sin él, el filtro del núcleo del lanzador rechaza `fork`, `vfork` y `clone` sin `CLONE_THREAD`, y la capa seccomp rechaza `execve` en los plugins interpretados. Los hilos siguen funcionando en ambos casos. El administrador ve un aviso específico. |
 | `native-binary` | El paquete puede incluir `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, archivos comprimidos incrustados o código nativo que el análisis no puede leer. El administrador ve ese código opaco y tiene que aceptarlo. Obligatorio para un plugin `go`. |
@@ -171,6 +171,30 @@ leerlo ni cambiarlo. El plugin nombra la fuente de cada petición con su
 `history.export`; uno vacío solo se acepta cuando el plugin tiene exactamente
 una fuente.
 
+Lo que el plugin puede llamar allí lo fija su manifiesto. La clave que añade
+el servidor suele abrir toda la herramienta (en Radarr también borra una
+película con sus archivos): por eso el manifiesto lista en `lan_routes` cada
+llamada que hace el plugin, un método (`GET`, `HEAD` o `POST`) y un prefijo
+de ruta: `POST /api/v3/movie`, `GET /api/v3/rootfolder`. El administrador
+lee la lista en la página del plugin al conceder una fuente, y una
+actualización que añade una ruta espera a un administrador. El servidor
+rechaza cualquier otra llamada antes de que salga, también para un plugin
+que solo lee (una importación desde Jellyfin o Plex):
+
+- el método debe ser el de una ruta (una ruta `GET` cubre también `HEAD`), y
+  el camino debe ser el prefijo de la ruta o quedar por debajo, segmento a
+  segmento: `POST /api/v3/movie` cubre `/api/v3/movie/import`, nunca
+  `/api/v3/movies`;
+- un camino con un segmento `.` o `..` (también seguido de un parámetro `;`:
+  `..;`, que los servidores Java leen como `..`), un segmento vacío, un `/`,
+  `\` o `.` codificado en porcentaje, o los bytes UTF-8 sobrelargos `%c0` y
+  `%c1`, se rechaza sean cuales sean las rutas: un servidor podría leerlo
+  como otro camino;
+- se quitan las cabeceras de cambio de método (`X-HTTP-Method-Override`,
+  `X-HTTP-Method`, `X-Method-Override`) y se rechaza un parámetro `_method`
+  en la query: un `POST` declarado no puede convertirse en un `DELETE` en un
+  servidor que las respete.
+
 Lo que da el plugin, y lo que nunca ve:
 
 - El plugin da una **ruta**, que empieza por `/`, con su consulta
@@ -200,7 +224,7 @@ Lo que da el plugin, y lo que nunca ve:
 
 Lo que el servidor impone en cada petición:
 
-- Solo `GET` y `HEAD`; el cuerpo se limita a 8 MiB (`truncated` lo indica),
+- Solo `GET`, `HEAD` y `POST`, y solo en una ruta declarada; el cuerpo de un `POST` se limita a 1 MiB y el de la respuesta a 8 MiB (`truncated` lo indica),
   la petición a 20 segundos, las cabeceras a 8 KiB, y un plugin tiene como
   máximo 4 peticiones en curso, `Fetch` y `FetchLan` juntas.
 - Un 3xx se devuelve al plugin tal cual, nunca se sigue.
@@ -247,8 +271,8 @@ administrador vuelve a concederlas. En una instancia de demostración,
 | `source_id` vacío mientras el plugin tiene varias fuentes («several sources: say which one») | `FAILED_PRECONDITION` |
 | El nombre ya no se resuelve a la dirección que confirmó el administrador | `FAILED_PRECONDITION` |
 | El certificado del servidor ya no lleva la clave fijada | `FAILED_PRECONDITION` |
-| El plugin está desactivado, la instancia es de demostración, o la dirección es de las que siempre se rechazan | `PERMISSION_DENIED` |
-| Una ruta que no es una ruta, un método distinto de `GET` o `HEAD`, cabeceras de más de 8 KiB | `INVALID_ARGUMENT` |
+| El plugin está desactivado, la instancia es de demostración, la dirección es de las que siempre se rechazan, o ninguna ruta de `lan_routes` cubre la llamada | `PERMISSION_DENIED` |
+| Una ruta que no es una ruta, un método distinto de `GET`, `HEAD` o `POST`, un cuerpo en un `GET` o un `HEAD`, un cuerpo de más de 1 MiB, cabeceras de más de 8 KiB | `INVALID_ARGUMENT` |
 | Ya hay 4 peticiones en curso para el plugin | `RESOURCE_EXHAUSTED` |
 | La petición tardó más de 20 segundos | `DEADLINE_EXCEEDED` |
 | El servidor no responde | `UNAVAILABLE` |
@@ -299,7 +323,7 @@ método que ese token no nombre.
 
 1. El administrador sube un ZIP nuevo. `PreviewPluginUpdate` ejecuta el
    análisis estático y la comprobación de la firma, y devuelve la diferencia
-   de permisos, capacidades, slots y `external_fetch` con la versión
+   de permisos, capacidades, slots, `external_fetch` y `lan_routes` con la versión
    instalada.
 2. Si la diferencia no está vacía, el administrador tiene que aceptarla antes
    de que se aplique la actualización (`requires_ack = true`; por la ruta de
@@ -364,7 +388,9 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
-LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
+LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
+min_evey_version first: internal/domain/plugin/min_version.go - CheckMinEveyVersion ; pluginrunner/manifest.go - checkVersionFirst ; internal/app/plugin/min_version_chain_test.go
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

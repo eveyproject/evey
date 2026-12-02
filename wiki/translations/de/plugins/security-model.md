@@ -1,5 +1,5 @@
 ---
-source_sha: 27ec4264e95787e8994b69b48e4e5fa27d6989979c5cc83ef8f815c11731c4bc
+source_sha: cbfda928b7ff2dbe06e270d584193b43894d1eca0f262b80b852128232ab2433
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -74,7 +74,7 @@ unter `capabilities` angegeben: siehe
 | Berechtigung | Was sie gewährt |
 |---|---|
 | `network` | Das Backend darf `Fetch` aufrufen. Nur zusammen mit einer nicht leeren Liste `external_fetch`; ohne sie wird die Installation abgelehnt. Der Prozess selbst hat weiterhin keinen Socket. |
-| `network.lan` | Das Backend darf `FetchLan` aufrufen, zu den Servern aus dem Netzwerk des Administrators, die der Administrator nach der Installation freigibt, jeder eine Quelle mit eigener Adresse und eigenem Schlüssel. Das Manifest nennt keinen Host. Ohne Freigabe wird jeder Aufruf abgelehnt. Siehe [Regeln für LAN-Ziele](#lan-destination-rules). |
+| `network.lan` | Das Backend darf `FetchLan` aufrufen, zu den Servern aus dem Netzwerk des Administrators, die der Administrator nach der Installation freigibt, jeder eine Quelle mit eigener Adresse und eigenem Schlüssel. Das Manifest nennt keinen Host. Ohne Freigabe wird jeder Aufruf abgelehnt. Siehe [Regeln für LAN-Ziele](#lan-destination-rules). Das Manifest muss in `lan_routes` die Aufrufe auflisten, die das Plugin dort macht. |
 | `history.import` | Das Backend darf `ImportWatchHistory` aufrufen und erhält die Ereignisse `history.users` und `history.export`, nur solange der Administrator für dieses Plugin einen Import vorbereitet oder ausführt. Siehe [Import des Wiedergabeverlaufs](api-reference.md#watch-history-import). |
 | `subprocess` | Das Backend darf Kindprozesse starten. Ohne diese Berechtigung lehnt der Kernel-Filter des Launchers `fork`, `vfork` und `clone` ohne `CLONE_THREAD` ab, und die seccomp-Zwischenschicht lehnt `execve` für interpretierte Plugins ab. Threads funktionieren in beiden Fällen. Der Administrator sieht eine eigene Warnung. |
 | `native-binary` | Das Paket darf `.so`, `.dll`, `.exe`, `.wasm`, `.jar`, eingebettete Archive oder nativen Code enthalten, den die Analyse nicht lesen kann. Der Administrator sieht Code, den die Analyse nicht prüfen kann, und muss ihn akzeptieren. Pflicht für ein `go`-Plugin. |
@@ -177,6 +177,31 @@ noch ändern. Das Plugin benennt die Quelle jeder Anfrage mit ihrer
 `history.export` gibt; eine leere wird nur akzeptiert, wenn das Plugin genau
 eine Quelle hat.
 
+Was das Plugin dort aufrufen darf, legt sein Manifest fest. Der Schlüssel,
+den der Server hinzufügt, öffnet meist das ganze Tool (in Radarr löscht er
+auch einen Film samt Dateien): Das Manifest listet daher in `lan_routes`
+jeden Aufruf des Plugins auf, eine Methode (`GET`, `HEAD` oder `POST`) und
+ein Pfadpräfix: `POST /api/v3/movie`, `GET /api/v3/rootfolder`. Der
+Administrator liest die Liste auf der Seite des Plugins, wenn er eine Quelle
+freigibt, und ein Update, das eine Route hinzufügt, wartet auf einen
+Administrator. Der Server lehnt jeden anderen Aufruf ab, bevor er
+hinausgeht, auch bei einem Plugin, das nur liest (ein Import aus Jellyfin
+oder Plex):
+
+- die Methode muss die einer Route sein (eine `GET`-Route deckt auch `HEAD`
+  ab), und der Pfad muss das Präfix der Route sein oder darunter liegen,
+  Segment für Segment: `POST /api/v3/movie` deckt `/api/v3/movie/import` ab,
+  nie `/api/v3/movies`;
+- ein Pfad mit einem `.`- oder `..`-Segment (auch gefolgt von einem
+  `;`-Parameter: `..;`, das Java-Server als `..` lesen), einem leeren
+  Segment, einem prozentkodierten `/`, `\` oder `.` oder den überlangen
+  UTF-8-Bytes `%c0` und `%c1` wird abgelehnt, egal welche Routen gelten: Ein
+  Server könnte ihn als anderen Pfad lesen;
+- die Header zum Methodenwechsel (`X-HTTP-Method-Override`, `X-HTTP-Method`,
+  `X-Method-Override`) werden entfernt, und ein Query-Parameter `_method`
+  wird abgelehnt: Ein deklarierter `POST` kann auf einem Server, der sie
+  beachtet, nicht zum `DELETE` werden.
+
 Was das Plugin angibt und was es nie sieht:
 
 - Das Plugin gibt einen **Pfad** an, der mit `/` beginnt, mit seiner Query
@@ -206,7 +231,7 @@ Was das Plugin angibt und was es nie sieht:
 
 Was der Server bei jeder Anfrage durchsetzt:
 
-- Nur `GET` und `HEAD`; der Inhalt ist auf 8 MiB begrenzt (`truncated` zeigt
+- Nur `GET`, `HEAD` und `POST`, und nur auf einer deklarierten Route; der Inhalt eines `POST` ist auf 1 MiB begrenzt, der Antwortinhalt auf 8 MiB (`truncated` zeigt
   es an), die Anfrage auf 20 Sekunden, die Header auf 8 KiB, und ein Plugin
   hat höchstens 4 Anfragen gleichzeitig offen, `Fetch` und `FetchLan`
   zusammen.
@@ -254,8 +279,8 @@ Demo-Instanz wird `FetchLan` immer abgelehnt.
 | `source_id` leer, obwohl das Plugin mehrere Quellen hat („several sources: say which one“) | `FAILED_PRECONDITION` |
 | Der Name wird nicht mehr zu der Adresse aufgelöst, die der Administrator bestätigt hat | `FAILED_PRECONDITION` |
 | Das Zertifikat des Servers trägt den festgelegten Schlüssel nicht mehr | `FAILED_PRECONDITION` |
-| Das Plugin ist deaktiviert, die Instanz ist eine Demo, oder die Adresse gehört zu denen, die immer abgelehnt werden | `PERMISSION_DENIED` |
-| Ein Pfad, der kein Pfad ist, eine andere Methode als `GET` oder `HEAD`, Header über 8 KiB | `INVALID_ARGUMENT` |
+| Das Plugin ist deaktiviert, die Instanz ist eine Demo, die Adresse gehört zu denen, die immer abgelehnt werden, oder keine Route aus `lan_routes` deckt den Aufruf ab | `PERMISSION_DENIED` |
+| Ein Pfad, der kein Pfad ist, eine andere Methode als `GET`, `HEAD` oder `POST`, ein Inhalt bei `GET` oder `HEAD`, ein Inhalt über 1 MiB, Header über 8 KiB | `INVALID_ARGUMENT` |
 | Bereits 4 Anfragen des Plugins offen | `RESOURCE_EXHAUSTED` |
 | Die Anfrage dauerte länger als 20 Sekunden | `DEADLINE_EXCEEDED` |
 | Der Server ist nicht erreichbar | `UNAVAILABLE` |
@@ -305,7 +330,7 @@ lehnt standardmäßig jede Methode ab, die dieser Token nicht nennt.
 
 1. Der Administrator lädt ein neues ZIP hoch. `PreviewPluginUpdate` führt
    die statische Analyse und die Signaturprüfung aus und liefert den
-   Unterschied bei Berechtigungen, Capabilities, Slots und `external_fetch`
+   Unterschied bei Berechtigungen, Capabilities, Slots, `external_fetch` und `lan_routes`
    gegenüber der installierten Version.
 2. Ist der Unterschied nicht leer, muss der Administrator ihn bestätigen,
    bevor das Update angewendet wird (`requires_ack = true`; über die
@@ -373,7 +398,9 @@ subprocess, deny-fork, deny-inet, render-dev: cmd/evey-plugin-launcher/main.go ;
 resource defaults: internal/config/config.go - Plugins
 permission per RPC: internal/adapters/driving/grpcapi/plugin_interceptor.go ; served or not: internal/adapters/driving/pluginhost/host_server.go
 broker: internal/adapters/driving/pluginhost/fetch.go - Fetch, hostAllowed, maxFetchBytes, fetchTimeout
-LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
+LAN routes: internal/domain/plugin/lan_routes.go - ParseLanRoute, LanRouteAllowed, checkLanRoutePath ; lan_routes_test.go ; pluginhost/fetch_lan_test.go - TestFetchLan_UndeclaredRoutesRefused ; fetch_lan.go - methodOverrideHeaders, maxLanBodyBytes ; internal/app/plugin/update.go - checkPermissionEscalation (lan_route:)
+min_evey_version first: internal/domain/plugin/min_version.go - CheckMinEveyVersion ; pluginrunner/manifest.go - checkVersionFirst ; internal/app/plugin/min_version_chain_test.go
+LAN destination: internal/adapters/driving/pluginhost/fetch_lan.go - FetchLan ; key sealed at rest: internal/app/plugin/lan_destination.go - Set, ResolveForFetch ; internal/pkg/ssrf/lan.go ; internal/domain/plugin/lan_destination.go ; internal/adapters/driven/postgres/migrations/000205_plugin_lan_destination_history_import.up.sql
 frame connect-src: frontend/packages/client/src/plugins/hostProtocol.ts - buildConnectSrc ; internal/adapters/driving/http/plugin_frame_handler.go - pluginFramePolicy
 slots: internal/domain/plugin/slots.go - AllowedSlots
 bridge limits: frontend/packages/client/src/plugins/hostProtocol.ts ; token: internal/app/plugin/token_service.go - PluginTokenTTL ; docs/adr/0012-plugin-token-deny-by-default.md

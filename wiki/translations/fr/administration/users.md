@@ -1,5 +1,5 @@
 ---
-source_sha: 2f1406a949bfb11d75aba2f70e749541bc2360e2f26a52d02212ed714008cc6d
+source_sha: 27d28c05e4237a5c1e8b80d5cdf35e39c5ea0214d4d6a045007c2fafaaf5d07d
 reviewed: true
 ---
 # Utilisateurs, profils et contrôle parental { #users-profiles-and-parental-control }
@@ -201,6 +201,34 @@ réponse.
 Pour choisir qui peut demander, ouvrez l'onglet **Accès** : **Autoriser les
 demandes par défaut pour tous les utilisateurs**, puis **Dérogations par
 utilisateur** pour les exceptions.
+
+**Confier les demandes validées à un outil.** L'onglet **Plugin** nomme le
+plugin qui prend les demandes validées, dans **Plugin qui traite les
+demandes validées** (**Aucun** par défaut). Il ne liste que les plugins
+installés qui le peuvent, ceux dotés de la capacité `request.fulfiller`,
+comme un plugin pour Radarr ou Sonarr
+([ce que le plugin reçoit et peut appeler](../plugins.md#hand-approved-requests-to-a-plugin)).
+Dès lors, chaque demande de film ou de série que vous validez lui est
+confiée ; une demande en attente, refusée ou reportée ne l'est jamais. Une
+demande validée avant votre choix n'est pas envoyée d'elle-même : **Envoyer
+au plugin**, sur cette demande, la lui confie.
+
+Chaque demande confiée montre, dans la file, la réponse du plugin (**Prise
+en charge** avec sa référence dans l'outil, ou **Refusée** avec sa raison)
+et ce qu'il signale depuis. Quand le plugin n'a pas répondu, ou que le
+serveur s'est arrêté pendant l'attente, la demande affiche **Incertaine** :
+elle est peut-être arrivée dans l'outil, et Evey ne la renvoie pas de
+lui-même, ce qui pourrait ajouter le titre deux fois. Vous décidez :
+**Renvoyer**, ou **Marquer comme reçue** quand vous voyez le titre dans
+l'outil. **Refusée** et **Non envoyée** proposent aussi **Renvoyer**.
+
+La personne qui a demandé voit l'avancement sur sa propre demande : **En
+file d'attente**, **Recherche en cours**, **Téléchargement** avec un
+pourcentage, **Importé, disponible au prochain scan** ou **Échec**, avec le
+message du plugin, affiché en texte brut. La demande ne devient
+**Disponible** que lorsqu'un scan de la bibliothèque trouve le titre, quoi
+qu'ait signalé le plugin. Sur l'instance de démonstration, l'onglet
+**Plugin** est verrouillé.
 
 ## La page d'accueil { #the-home-page }
 

@@ -1,5 +1,5 @@
 ---
-source_sha: d0cb9a5c04e0b2dc0e0af61a7e0e7379385fb2cfa4116231ad208337391030c2
+source_sha: e44a79730e39b47bf9516bee1af5bc66e2f70f103f863071df79120b98761221
 reviewed: true
 ---
 # 插件 { #plugins }
@@ -197,12 +197,30 @@ CPU 优先级对之后启动的插件生效；更改沙箱模式会立即重启�
     密钥保存在 Evey 服务器上，不会再显示，也只会发送给那台服务器：一台服务器的密钥永远打不开另一台。
     **更改**用于修改授权；更改地址会丢弃密钥：需要重新输入。
 
+**插件可以调用的内容**在表单上方列出其清单为该服务器声明的每个调用，一个方法加一个路径（`POST /api/v3/movie`、`GET /api/v3/rootfolder`）。
+密钥通常能打开整个服务器，包括删除；Evey 会在调用发出前拒绝任何不在这份列表中的调用。
+只读的插件只列出 `GET` 调用。
+新增调用的更新会像新权限一样等待您确认。
+
 插件收到的是那台服务器返回的内容，插件可能会在它的小部件里把这些内容展示给非管理员用户。
 只把服务器授予您信任的插件，信任它能处理那把密钥可以读取的内容。
 
 **撤销**会立即删除该服务器，连同已保存的密钥、其用户的对应关系和它上一次导入的报告；插件的其他服务器保持原样。
 增加或删除权限的插件更新会删除它的每一台服务器，您在阅读新的权限之后再重新授予。
 每一次授予、更改和撤销都会写入审计日志，但不包含密钥。
+
+## 把已批准的请求交给插件 { #hand-approved-requests-to-a-plugin }
+
+具有 `request.fulfiller` 能力的插件可以接收您批准的媒体请求，并转交给您网络中的某个工具，例如电影用 Radarr、电视剧用 Sonarr。
+您在**管理 → 媒体请求**中选择它，并在那里跟踪它接收的每个请求（[请求](administration/users.md#requests)）。
+同一时间只有一个插件接收请求。
+
+插件会收到您批准的每一条电影或电视剧请求，而且只收到这些：待处理、已拒绝或已推迟的请求永远不会到达它，已安装但未被选中的插件什么都收不到。
+它收到请求的标题、年份、类型、id（TMDB、TVDB、IMDb）、季，以及请求者的用户名；不会收到关于您的用户、他们的其他请求或您的备注的任何其他内容。
+它通过您在**你网络中的服务器**中授予它的服务器访问工具（[见上文](#give-a-plugin-access-to-a-server-of-your-network)），只能使用清单列出的调用，并且只报告交给它的请求，直到每一条结束。
+对其他请求的报告，或在您选择了另一个插件之后的报告，都会被拒绝并写入审计日志。
+
+自动化仍是另一条路：在**请求：已批准**上设置一个 webhook，不需要插件（[自动化](administration/automations.md)）。
 
 ## 从 Jellyfin 或 Plex 导入观看历史 { #import-watch-history-from-jellyfin-or-plex }
 
@@ -298,13 +316,16 @@ Evey 找不到的媒体会列在报告中，不会为它写入任何内容：请
 | [Webhook 与 API 密钥](webhooks-api-keys.md) | 不写插件，也能把 Evey 和其他工具集成起来。 |
 
 <!-- sources
+official plugins, install by repository link whatever the kind, project key trusted: github.com/eveyproject (evey-plugin-weather, evey-plugin-marquee, evey-plugin-librarian, evey-theme-cshell, evey-theme-dark-blue, evey-plugin-template - plugin.yaml) ; internal/app/plugin/install_source.go - resolveInstallSource, followRepository ; migration 000196
 install dialog, from URL with #sha256: i18n admin.plugins.installPlugin, pluginFileZip, sigFileOptional, fromUrl, installFromUrlHint, previewInstall, staticAnalysis ; internal/app/plugin/install.go - downloadIfURL, CheckRequestedSource ; internal/adapters/driving/grpcapi/admin_plugin.go - InstallPlugin, PreviewPluginUpdate, ApplyPluginUpdate ; i18n admin.plugin.updateSourceLabel
 critical findings refuse, warnings: internal/app/plugin/install.go - validateStagedPlugin, checkEscalatedWarnings ; i18n admin.plugins.blockedByAnalysis, installAnyway
 runtimes: internal/adapters/driven/pluginrunner/runtime_availability.go - runtimeBinaries ; i18n admin.plugins.availableRuntimes
 cosign policy: internal/config/config.go - CosignPolicy, CosignPublicKey ; internal/adapters/driven/pluginrunner/cosign.go
 update, version higher, escalation, hash re-checked: internal/app/plugin/install.go - resolveExistingPlugin ; internal/app/plugin/update.go - ApplyUpdate ; internal/app/plugin/permissions.go - DiffPermissions ; i18n admin.plugin.update, admin.plugins.permissionEscalation.*
-card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall ; secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
+card actions: i18n admin.plugin.enabled, disabled, config, logs, uninstall, metadata.title ;
 deprecated API badge: frontend/apps/web/src/features/admin/PluginCard.tsx ; i18n admin.plugin.deprecatedApi, deprecatedApiHint ; internal/domain/plugin/api_usage.go
+metadata plugins: internal/app/metadata/enricher.go - enrichPluginTexts, takesPluginTexts ; internal/app/library/query_service.go - GetMediaItemTranslations, pluginTextsFor ; internal/domain/library/plugin_text.go - OverlayPluginTexts ; internal/adapters/driving/grpcapi/media_item_overlay.go - overlayItems (admin edits after) ; internal/domain/plugin/metadata_fields.go - DefaultMetadataFields ; internal/adapters/driven/postgres/plugin_text_repo.go - DisplayedForLocale (enabled plugins only) ; migration 000182 (ON DELETE CASCADE) ; internal/app/metadata/plugin_text_refresh.go ; i18n admin.plugin.metadata.* ; search: internal/app/library/search_reindex.go (TMDB translations only)
+ secrets masked: internal/domain/plugin/model.go - IsSecretConfigField ; internal/adapters/driving/grpcapi/admin_plugin.go
 resource limits defaults and env: internal/config/config.go - Plugins (MemoryMB, PIDsMax, DiskMaxMB, CPUNice, SandboxMode) ; i18n admin.plugins.resourceLimits.*
 security dashboard, host sandbox: i18n admin.plugins.security.* ; internal/app/plugin/security_dashboard_service.go
 plugins enabled flag: internal/config/config.go - PluginsEnabled
