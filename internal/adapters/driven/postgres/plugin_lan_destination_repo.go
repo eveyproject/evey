@@ -27,7 +27,7 @@ func NewPluginLanDestinationRepository(db *sql.DB) *PluginLanDestinationReposito
 var _ plugin.LanDestinationRepository = (*PluginLanDestinationRepository)(nil)
 
 const lanDestinationColumns = `plugin_id, id, label, server_kind, scheme, host, port, pinned_ip, dynamic_dns, cert_sha256,
-		       inject_mode, inject_name, inject_template, secret, granted_by, granted_at`
+		       inject_mode, inject_name, inject_template, secret, granted_by, granted_at, base_path`
 
 func scanLanDestination(sc interface{ Scan(...any) error }) (*plugin.LanDestination, error) {
 	var (
@@ -36,7 +36,7 @@ func scanLanDestination(sc interface{ Scan(...any) error }) (*plugin.LanDestinat
 	)
 	if err := sc.Scan(&d.PluginID, &d.SourceID, &d.Label, &d.ServerKind, &d.Scheme, &d.Host, &d.Port, &d.PinnedIP,
 		&d.DynamicDNS, &d.CertSHA256, &d.InjectMode, &d.InjectName, &d.InjectTemplate, &d.Secret,
-		&grantedBy, &d.GrantedAt); err != nil {
+		&grantedBy, &d.GrantedAt, &d.BasePath); err != nil {
 		return nil, err
 	}
 	d.GrantedBy = grantedBy.String
@@ -109,18 +109,18 @@ func (r *PluginLanDestinationRepository) Upsert(ctx context.Context, d *plugin.L
 	_, err := txFromCtx(ctx, r.db).ExecContext(ctx, `
 		INSERT INTO plugin_lan_destinations
 			(plugin_id, id, label, server_kind, scheme, host, port, pinned_ip, dynamic_dns, cert_sha256,
-			 inject_mode, inject_name, inject_template, secret, granted_by, granted_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			 inject_mode, inject_name, inject_template, secret, granted_by, granted_at, base_path)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		ON CONFLICT (plugin_id, id) DO UPDATE SET
 			label = EXCLUDED.label, server_kind = EXCLUDED.server_kind,
-			scheme = EXCLUDED.scheme, host = EXCLUDED.host, port = EXCLUDED.port,
+			scheme = EXCLUDED.scheme, host = EXCLUDED.host, port = EXCLUDED.port, base_path = EXCLUDED.base_path,
 			pinned_ip = EXCLUDED.pinned_ip, dynamic_dns = EXCLUDED.dynamic_dns,
 			cert_sha256 = EXCLUDED.cert_sha256, inject_mode = EXCLUDED.inject_mode,
 			inject_name = EXCLUDED.inject_name, inject_template = EXCLUDED.inject_template,
 			secret = EXCLUDED.secret,
 			granted_by = EXCLUDED.granted_by, granted_at = EXCLUDED.granted_at
 	`, d.PluginID, d.SourceID, d.Label, d.ServerKind, d.Scheme, d.Host, d.Port, d.PinnedIP, d.DynamicDNS, d.CertSHA256,
-		d.InjectMode, d.InjectName, injectTemplate, d.Secret, grantedBy, d.GrantedAt)
+		d.InjectMode, d.InjectName, injectTemplate, d.Secret, grantedBy, d.GrantedAt, d.BasePath)
 	if err != nil {
 		// Two admins adding the same label at once: the index decides.
 		var pqErr *pq.Error

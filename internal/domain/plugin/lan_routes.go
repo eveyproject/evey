@@ -73,6 +73,40 @@ func NormalizeLanRoutes(entries []string) ([]string, error) {
 	return out, nil
 }
 
+// maxLanBasePath bounds the base path of a LAN destination.
+const maxLanBasePath = 256
+
+// ErrLanInvalidBasePath refuses a base path the server could read as
+// another one, or that carries what a path does not.
+var ErrLanInvalidBasePath = errors.New("invalid base path")
+
+// NormalizeLanBasePath reads the path a LAN destination answers under, as
+// the administrator typed it after the port: "" or "/" is the root (""), a
+// trailing "/" is dropped. It must start with "/" and pass the checks a
+// plugin's path passes (no "." or ".." segment, "..;" included, no empty
+// segment, no percent-encoded "/", "\" or ".", no "%c0"/"%c1"), with no
+// query, fragment, whitespace, control character or backslash.
+func NormalizeLanBasePath(p string) (string, error) {
+	if p == "" || p == "/" {
+		return "", nil
+	}
+	if len(p) > maxLanBasePath || p[0] != '/' || strings.HasPrefix(p, "//") {
+		return "", ErrLanInvalidBasePath
+	}
+	for _, r := range p {
+		if r <= 0x20 || r == 0x7f || r == '\\' || r == '?' || r == '#' || r == '@' {
+			return "", ErrLanInvalidBasePath
+		}
+	}
+	if checkLanRoutePath(p) != nil {
+		return "", ErrLanInvalidBasePath
+	}
+	if _, err := url.PathUnescape(p); err != nil {
+		return "", ErrLanInvalidBasePath
+	}
+	return strings.TrimSuffix(p, "/"), nil
+}
+
 // errLanPathAmbiguous: a path a server could read as another one.
 var errLanPathAmbiguous = errors.New("the path carries a dot segment, an empty segment or an encoded separator")
 

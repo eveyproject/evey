@@ -147,7 +147,7 @@ plugin:
     routesHelp: "你提供的密钥通常能打开整个服务器，包括删除操作。Evey 会在发出前拒绝任何不在此列表中的调用。"
     warning: "插件将看到此服务器返回的数据，并可能将其展示给非管理员用户。"
     url: "服务器地址"
-    urlHint: "scheme://host:port，不带路径。"
+    urlHint: "scheme://host:port，如果工具在某个路径下响应，再加上该路径，例如 /radarr。"
     check: "检查"
     checkFailed: "检查失败"
     unreachable: "无法连接服务器：{{error}}"

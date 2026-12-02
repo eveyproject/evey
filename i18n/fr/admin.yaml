@@ -146,7 +146,7 @@ plugin:
     routesHelp: "La clé que vous donnez ouvre en général tout le serveur, suppression comprise. Evey refuse tout appel absent de cette liste avant qu'il ne parte."
     warning: "Le plugin verra les données renvoyées par ce serveur et peut les montrer à des utilisateurs qui ne sont pas administrateurs."
     url: "Adresse du serveur"
-    urlHint: "schéma://hôte:port, sans chemin."
+    urlHint: "schéma://hôte:port, puis le chemin sous lequel l'outil répond s'il en a un, par exemple /radarr."
     check: "Vérifier"
     checkFailed: "La vérification a échoué"
     unreachable: "Le serveur est injoignable : {{error}}"

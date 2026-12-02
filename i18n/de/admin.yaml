@@ -147,7 +147,7 @@ plugin:
     routesHelp: "Der Schlüssel, den du angibst, öffnet meist den ganzen Server, Löschen inklusive. Evey lehnt jeden Aufruf, der nicht in dieser Liste steht, ab, bevor er rausgeht."
     warning: "Das Plugin sieht die Daten, die dieser Server zurückgibt, und kann sie Nutzern zeigen, die keine Administratoren sind."
     url: "Serveradresse"
-    urlHint: "Schema://Host:Port, ohne Pfad."
+    urlHint: "Schema://Host:Port, dann der Pfad, unter dem das Tool antwortet, falls es einen hat, etwa /radarr."
     check: "Prüfen"
     checkFailed: "Die Prüfung ist fehlgeschlagen"
     unreachable: "Der Server ist nicht erreichbar: {{error}}"

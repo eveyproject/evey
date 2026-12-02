@@ -272,6 +272,11 @@ describe("PluginLanDestination", () => {
     expect(screen.queryByTestId("lan-summary-fingerprint")).toBeNull();
   });
 
+  it("displayUrl ends with the base path the tool answers under", () => {
+    expect(displayUrl({ scheme: "http", host: "192.168.1.20", port: 8264, basePath: "/radarr" })).toBe("http://192.168.1.20:8264/radarr");
+    expect(displayUrl({ scheme: "http", host: "radarr", port: 7878, basePath: "" })).toBe("http://radarr:7878");
+  });
+
   it("displayUrl drops only the default port of the scheme", () => {
     expect(displayUrl({ scheme: "https", host: "a", port: 443 })).toBe("https://a");
     expect(displayUrl({ scheme: "http", host: "a", port: 80 })).toBe("http://a");

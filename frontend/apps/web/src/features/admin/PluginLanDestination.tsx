@@ -111,7 +111,7 @@ export function groupFingerprint(hex?: string): string {
 }
 
 export function destinationUrl(d: V1PluginLanDestination): string {
-  return `${d.scheme}://${d.host}:${d.port}`;
+  return `${d.scheme}://${d.host}:${d.port}${d.basePath ?? ""}`;
 }
 
 const DEFAULT_PORTS: Record<string, number> = { https: 443, http: 80 };
@@ -119,7 +119,7 @@ const DEFAULT_PORTS: Record<string, number> = { https: 443, http: 80 };
 /** The address as people write it: the scheme's default port is left out. */
 export function displayUrl(d: V1PluginLanDestination): string {
   const port = d.port && d.port !== DEFAULT_PORTS[d.scheme ?? ""] ? `:${d.port}` : "";
-  return `${d.scheme}://${d.host}${port}`;
+  return `${d.scheme}://${d.host}${port}${d.basePath ?? ""}`;
 }
 
 const PRESET_SUMMARY_KEYS: Record<keyof typeof LAN_PRESETS, string> = {
@@ -439,6 +439,7 @@ export function PluginLanDestination({
   const sameDestination =
     granted && fresh && !!data.hasSecret && !data.secretNeedsReentry &&
     probe?.scheme === data.scheme && probe?.host === data.host && probe?.port === data.port &&
+    (probe?.basePath ?? "") === (data.basePath ?? "") &&
     (probe?.resolvedIp ?? "") === (data.pinnedIp ?? "");
   const templateOk = mode === "none" || validTemplate(template);
   const keyOk = mode === "none" || (!!name.trim() && templateOk && (!!secret || sameDestination));

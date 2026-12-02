@@ -308,7 +308,7 @@ func TestLanSet_Validations(t *testing.T) {
 		want error
 	}{
 		{"credentials", LanSetInput{URL: "http://a:b@media.lan:8096", ConfirmedIP: "192.168.1.20"}, ErrLanInvalidURL},
-		{"path", LanSetInput{URL: "http://media.lan:8096/x", ConfirmedIP: "192.168.1.20"}, ErrLanInvalidURL},
+		{"base path with a dot segment", LanSetInput{URL: "http://media.lan:8096/radarr/..", ConfirmedIP: "192.168.1.20"}, ErrLanInvalidURL},
 		{"query", LanSetInput{URL: "http://media.lan:8096?a=1", ConfirmedIP: "192.168.1.20"}, ErrLanInvalidURL},
 		{"scheme", LanSetInput{URL: "ftp://media.lan", ConfirmedIP: "192.168.1.20"}, ErrLanInvalidURL},
 		{"port", LanSetInput{URL: "http://media.lan:70000", ConfirmedIP: "192.168.1.20"}, ErrLanInvalidURL},
@@ -613,6 +613,71 @@ func TestLan_NetworkProbeRefusesBeforeDialing(t *testing.T) {
 		_, err := f.svc.networkProbe(context.Background(), LanProbeTarget{Scheme: "http", Host: ip, IP: net.ParseIP(ip), Port: 8096})
 		if !errors.Is(err, ssrf.ErrLanRefused) {
 			t.Errorf("%s: got %v, want ssrf.ErrLanRefused", ip, err)
+		}
+	}
+}
+
+// A tool that answers under a path of its host (a Radarr with a URL base,
+// Mediarium's /radarr): the administrator types it after the port, the
+// server stores it normalized, and refuses what a server could read as
+// another path, as it does for a plugin's own path.
+func TestLanSet_BasePath(t *testing.T) {
+	f := newLanFixture(t)
+	key := LanSetInput{PluginID: "plg-1", ConfirmedIP: "192.168.1.20", InjectMode: "header", InjectName: "X-Api-Key", Secret: "key-123456"}
+
+	for _, bad := range []string{
+		"/radarr/..", "/radarr/../sonarr", "/a/..;/b", "/a/.;x/b", "/%2e%2e/x", "/a%2fb", "/a%2Fb", "/a%5cb", "/a%2e",
+		"/%c0%ae%c0%ae", "/%C1%9C", "/a//b", "/./a", "/a?x=1", "/a#frag", "/a%zz", "/a@b",
+	} {
+		in := key
+		in.URL = "http://media.lan:8096" + bad
+		if _, err := f.set(in); !errors.Is(err, ErrLanInvalidURL) {
+			t.Errorf("base path %q: got %v", bad, err)
+		}
+	}
+	in := key
+	in.URL = "http://u:p@media.lan:8096/radarr"
+	if _, err := f.set(in); !errors.Is(err, ErrLanInvalidURL) {
+		t.Errorf("credentials: got %v", err)
+	}
+	if len(f.repo.rows) != 0 {
+		t.Fatal("a refused base path wrote a row")
+	}
+
+	in = key
+	in.URL = "http://media.lan:8096/radarr/"
+	if _, err := f.set(in); err != nil {
+		t.Fatal(err)
+	}
+	if d := f.repo.one("plg-1"); d.BasePath != "/radarr" || d.Port != 8096 || d.Host != "media.lan" {
+		t.Fatalf("stored %+v", d)
+	}
+
+	// Another base path is another tool: its key is typed again.
+	in = key
+	in.Secret = ""
+	in.URL = "http://media.lan:8096/sonarr"
+	if _, err := f.set(in); !errors.Is(err, ErrLanSecretRequired) {
+		t.Fatalf("base path changed, key kept: %v", err)
+	}
+	// The same base path keeps it.
+	in.URL = "http://media.lan:8096/radarr"
+	if _, err := f.set(in); err != nil {
+		t.Fatalf("same base path: %v", err)
+	}
+}
+
+func TestParseLanURL_BasePath(t *testing.T) {
+	for raw, want := range map[string]string{
+		"http://media.lan:8096":             "",
+		"http://media.lan:8096/":            "",
+		"http://media.lan:8096/radarr":      "/radarr",
+		"http://media.lan:8096/radarr/":     "/radarr",
+		"http://media.lan:8096/apps/radarr": "/apps/radarr",
+	} {
+		u, err := ParseLanURL(raw)
+		if err != nil || u.BasePath != want {
+			t.Errorf("%s: %q %v, want %q", raw, u.BasePath, err, want)
 		}
 	}
 }

@@ -119,6 +119,7 @@ func (d *adminPluginHandler) ProbePluginLanDestination(ctx context.Context, req 
 		Scheme:            res.Scheme,
 		Host:              res.Host,
 		Port:              int32(res.Port),
+		BasePath:          res.BasePath,
 		ResolvedIp:        res.ResolvedIP,
 		DynamicResolution: res.Dynamic,
 		PlainHttp:         res.PlainHTTP,
@@ -244,6 +245,7 @@ func (d *adminPluginHandler) lanDestinationProto(ctx context.Context, pluginID s
 	out.Scheme = dest.Scheme
 	out.Host = dest.Host
 	out.Port = int32(dest.Port)
+	out.BasePath = dest.BasePath
 	out.PinnedIp = dest.PinnedIP
 	out.DynamicResolution = dest.DynamicDNS
 	out.CertSha256 = dest.CertSHA256

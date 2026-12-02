@@ -147,7 +147,7 @@ plugin:
     routesHelp: "La clave que das suele abrir todo el servidor, borrado incluido. Evey rechaza toda llamada que no esté en esta lista antes de que salga."
     warning: "El plugin verá los datos que devuelve este servidor y puede mostrarlos a usuarios que no son administradores."
     url: "Dirección del servidor"
-    urlHint: "esquema://host:puerto, sin ruta."
+    urlHint: "esquema://host:puerto, y después la ruta bajo la que responde la herramienta si tiene una, por ejemplo /radarr."
     check: "Comprobar"
     checkFailed: "La comprobación ha fallado"
     unreachable: "No se puede acceder al servidor: {{error}}"

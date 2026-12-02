@@ -2,6 +2,12 @@
 -- (lan_routes): "POST /api/v3/movie". FetchLan refuses every other one.
 ALTER TABLE plugins ADD COLUMN IF NOT EXISTS lan_routes JSONB;
 
+-- The path a LAN destination's tool answers under ("/radarr" for a Radarr
+-- with a URL base, or behind a proxy); '' for the root. The core puts it
+-- before every path the plugin gives, and matches lan_routes after it.
+ALTER TABLE plugin_lan_destinations ADD COLUMN IF NOT EXISTS base_path TEXT NOT NULL DEFAULT ''
+    CHECK (length(base_path) <= 256);
+
 -- An approved media request handed to the plugin the administrator
 -- designated (capability request.fulfiller): one row per request, the
 -- plugin it was entrusted to, where the hand-over stands and what the

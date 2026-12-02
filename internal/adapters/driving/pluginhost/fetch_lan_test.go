@@ -735,3 +735,74 @@ func TestFetchLan_UndeclaredRoutesRefused(t *testing.T) {
 		t.Fatalf("no routes: %v", err)
 	}
 }
+
+// A tool under a base path: the plugin declares and asks for /api/v3/movie,
+// the server reaches /radarr/api/v3/movie, the routes are matched after the
+// prefix segment by segment, and the plugin can neither leave the prefix nor
+// read it back from a redirect.
+func TestFetchLan_BasePath(t *testing.T) {
+	s := newLanSetup(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/radarr/api/v3/movie/redirect" {
+			w.Header().Set("Location", "/radarr/login?next=1")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		_, _ = io.WriteString(w, "ok")
+	}, false)
+	s.dest.BasePath = "/radarr"
+	s.plg.LanRoutes = []string{"POST /api/v3/movie", "GET /api/v3/movie/redirect"}
+
+	if _, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: "/api/v3/movie", Method: "POST", Body: []byte("{}")}); err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	if s.rec.paths[0] != "/radarr/api/v3/movie" {
+		t.Fatalf("server saw %v", s.rec.paths)
+	}
+	resp, err := s.fetch("/api/v3/movie/redirect", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc := resp.Headers["Location"]; loc != "/login?next=1" {
+		t.Fatalf("Location %q carries the prefix", loc)
+	}
+
+	before := len(s.rec.paths)
+	for _, p := range []string{
+		"/api/v3/moviefile",          // segment by segment after the prefix
+		"/radarr/api/v3/movie",       // the prefix is not the plugin's to give
+		"/../sonarr/api/v3/movie",    // out of the prefix
+		"/api/v3/movie/../../sonarr", // out of the prefix
+		"/api/v3/movie/..;/x",
+		"/api/v3/movie/%2e%2e/x",
+		"/api/v3/movie%2f..%2fx",
+		"/api/v3/movie/%c0%ae%c0%ae/x",
+	} {
+		_, err := s.h.FetchLan(authCtx("plg-lan"), &pluginv1.FetchLanRequest{Path: p, Method: "POST"})
+		if code := status.Code(err); code != codes.PermissionDenied && code != codes.InvalidArgument {
+			t.Errorf("%s: want a refusal, got %v", p, err)
+		}
+	}
+	if len(s.rec.paths) != before {
+		t.Fatalf("a refused call reached the server: %v", s.rec.paths[before:])
+	}
+}
+
+func TestHideBasePath(t *testing.T) {
+	d := &plugindomain.LanDestination{Host: "media.lan", BasePath: "/radarr"}
+	for in, want := range map[string]string{
+		"/radarr":                        "/",
+		"/radarr/":                       "/",
+		"/radarr/login?x=1":              "/login?x=1",
+		"http://media.lan:7878/radarr/a": "/a",
+		"http://other.example/radarr/a":  "http://other.example/radarr/a",
+		"/radarrish/a":                   "/radarrish/a",
+		"/elsewhere":                     "/elsewhere",
+	} {
+		if got := hideBasePath(in, d); got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+	if got := hideBasePath("/radarr/a", &plugindomain.LanDestination{}); got != "/radarr/a" {
+		t.Errorf("no base path: %q", got)
+	}
+}

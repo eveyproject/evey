@@ -715,11 +715,15 @@ message PluginLanDestination {
   string source_id = 20;
   string label = 21;
   string server_kind = 22;
+  // base_path: the path the tool answers under on its host ("/radarr"),
+  // typed after the port; empty for the root. Put before every path the
+  // plugin asks for; the plugin never sees it.
+  string base_path = 23;
 }
 
 message ProbePluginLanDestinationRequest {
   string plugin_id = 1;
-  string url = 2;                    // scheme://host[:port], no path, no credentials
+  string url = 2;                    // scheme://host[:port] and an optional base path (/radarr); no credentials, query or fragment
 }
 
 message PluginLanDestinationProbe {
@@ -734,6 +738,7 @@ message PluginLanDestinationProbe {
   string cert_subject = 9;
   google.protobuf.Timestamp cert_not_after = 10;
   string error = 11;                 // why it is not reachable, when it is not
+  string base_path = 12;             // the path typed after the port ("/radarr"), normalized; empty for the root
 }
 
 message SetPluginLanDestinationRequest {

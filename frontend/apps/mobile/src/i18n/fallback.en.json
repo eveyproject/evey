@@ -1196,7 +1196,7 @@
   "admin.plugin.lan.title": "Servers on your network",
   "admin.plugin.lan.unreachable": "The server cannot be reached: {{error}}",
   "admin.plugin.lan.url": "Server address",
-  "admin.plugin.lan.urlHint": "scheme://host:port, without a path.",
+  "admin.plugin.lan.urlHint": "scheme://host:port, then the path the tool answers under when it has one, such as /radarr.",
   "admin.plugin.lan.warning": "The plugin will see the data this server returns and may show it to users who are not administrators.",
   "admin.plugin.logs": "Logs",
   "admin.plugin.metadata.description": "This plugin can replace the text TMDB gives, field by field. TMDB stays the source of the match, the cast and the artwork.",

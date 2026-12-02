@@ -1,6 +1,9 @@
 package plugin
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestNormalizeLanRoutes(t *testing.T) {
 	got, err := NormalizeLanRoutes([]string{"post /api/v3/movie/", " GET   /api/v3/rootfolder", "POST /api/v3/movie"})
@@ -49,5 +52,21 @@ func TestLanRouteAllowed(t *testing.T) {
 	}
 	if LanRouteAllowed(nil, "GET", "/") {
 		t.Error("no routes allowed a call")
+	}
+}
+
+func TestNormalizeLanBasePath(t *testing.T) {
+	for in, want := range map[string]string{"": "", "/": "", "/radarr": "/radarr", "/radarr/": "/radarr", "/apps/radarr": "/apps/radarr", "/a%20b": "/a%20b"} {
+		if got, err := NormalizeLanBasePath(in); err != nil || got != want {
+			t.Errorf("%q: %q %v, want %q", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{
+		"radarr", "//radarr", "/radarr/..", "/a/../b", "/a/..;/b", "/a/.;x", "/%2e%2e", "/a%2fb", "/a%5Cb", "/a%2E",
+		"/%c0%ae", "/%C1%9C", "/a//b", "/a?x", "/a#x", "/a b", "/a\\b", "/a@b", "/a%zz", "/" + strings.Repeat("a", maxLanBasePath),
+	} {
+		if _, err := NormalizeLanBasePath(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
 }

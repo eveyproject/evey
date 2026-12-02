@@ -227,6 +227,9 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 		for _, sec := range secrets {
 			v = redactString(v, sec)
 		}
+		if strings.EqualFold(k, "Location") {
+			v = hideBasePath(v, d)
+		}
 		respHeaders[k] = v
 	}
 	// Redaction and the cap change the body: the server's length would lie.
@@ -243,12 +246,17 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 // parameter named like the key, adds the key when it travels in the query,
 // and checks the result still points at the grant.
 func buildLanURL(d *plugindomain.LanDestination, path string) (*url.URL, error) {
-	u, err := url.Parse(d.Origin() + path)
+	// The base path the tool answers under goes first; the plugin's path,
+	// matched against lan_routes on its own, follows it.
+	u, err := url.Parse(d.Origin() + d.BasePath + path)
 	if err != nil {
 		return nil, errors.New("invalid path")
 	}
 	if !strings.EqualFold(u.Scheme, d.Scheme) || !strings.EqualFold(u.Hostname(), d.Host) || u.Port() != strconv.Itoa(d.Port) || u.User != nil {
 		return nil, errors.New("path must not name a server")
+	}
+	if d.BasePath != "" && !strings.HasPrefix(u.EscapedPath(), d.BasePath+"/") {
+		return nil, errors.New("path must stay under the destination")
 	}
 	if d.InjectName != "" && u.RawQuery != "" {
 		q, err := url.ParseQuery(u.RawQuery)
@@ -275,6 +283,33 @@ func buildLanURL(d *plugindomain.LanDestination, path string) (*url.URL, error) 
 		u.RawQuery = q.Encode()
 	}
 	return u, nil
+}
+
+// hideBasePath removes the destination's base path from a redirect, so the
+// plugin reads it in its own terms (the path it would ask for next) and
+// never learns the prefix: "/radarr/login" becomes "/login".
+func hideBasePath(loc string, d *plugindomain.LanDestination) string {
+	if d.BasePath == "" {
+		return loc
+	}
+	u, err := url.Parse(loc)
+	if err != nil || (u.Host != "" && !strings.EqualFold(u.Hostname(), d.Host)) {
+		return loc
+	}
+	p := u.EscapedPath()
+	switch {
+	case p == d.BasePath:
+		p = "/"
+	case strings.HasPrefix(p, d.BasePath+"/"):
+		p = strings.TrimPrefix(p, d.BasePath)
+	default:
+		return loc
+	}
+	out := p
+	if u.RawQuery != "" {
+		out += "?" + u.RawQuery
+	}
+	return out
 }
 
 // lanFetchError maps a client error to a status that never carries the URL
