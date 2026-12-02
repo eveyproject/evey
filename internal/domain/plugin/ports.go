@@ -2,8 +2,13 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"time"
 )
+
+// ErrConfigFull: a new config key refused because the config already holds the
+// maximum number of keys.
+var ErrConfigFull = errors.New("plugin config holds the maximum number of keys")
 
 type PluginRepository interface {
 	Create(ctx context.Context, p *Plugin) error
@@ -16,6 +21,12 @@ type PluginRepository interface {
 	// snapshot over permissions, external_fetch, enabled and status. Any path
 	// where the writer is the PLUGIN itself must use this, never Update.
 	UpdateConfig(ctx context.Context, id string, config map[string]any) error
+	// SetConfigValue writes ONE key of the config column in a single
+	// statement, leaving every other key as the row holds it at that moment:
+	// the plugin's own write must not replay the snapshot it read over an
+	// admin's save. A key not yet present is refused with ErrConfigFull once
+	// the config holds maxKeys keys.
+	SetConfigValue(ctx context.Context, id, key string, value any, maxKeys int) error
 	// SetUpdateFollow writes ONLY update_source and auto_update; Update never
 	// touches them, so an upgrade keeps what the admin chose.
 	SetUpdateFollow(ctx context.Context, id, source string, sourceID int64, autoUpdate bool) error
