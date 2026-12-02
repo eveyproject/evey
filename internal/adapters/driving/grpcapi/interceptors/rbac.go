@@ -178,6 +178,10 @@ func DefaultRBACConfig() RBACConfig {
 			"/evey.v1.AdminMediaRequestService/GetAccessSettings":           RoleAdmin,
 			"/evey.v1.AdminMediaRequestService/SetAccessDefault":            RoleAdmin,
 			"/evey.v1.AdminMediaRequestService/SetUserAccess":               RoleAdmin,
+			"/evey.v1.AdminMediaRequestService/GetFulfillerSettings":        RoleAdmin,
+			"/evey.v1.AdminMediaRequestService/SetFulfiller":                RoleAdmin,
+			"/evey.v1.AdminMediaRequestService/ResendFulfillment":           RoleAdmin,
+			"/evey.v1.AdminMediaRequestService/ConfirmFulfillment":          RoleAdmin,
 			// MetadataService is intentionally NOT gated to admin: editing
 			// metadata is a per-item action, gated inside the handler via
 			// checkMediaItemAccess so a non-admin can only refresh / override

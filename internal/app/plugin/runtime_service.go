@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -253,11 +254,26 @@ func (s *RuntimeService) AutoStartPlugins(ctx context.Context) {
 			p.InstallDir = filepath.Join(s.pluginDir, p.ID)
 			rebuilt = true
 		}
-		if p.Entrypoint == "" {
-			if m, mErr := s.parser.ParseDir(p.InstallDir); mErr == nil && m != nil {
-				p.Entrypoint = m.Entrypoint
-				rebuilt = true
+		var m *plugin.PluginManifest
+		var mErr error
+		if s.parser != nil {
+			m, mErr = s.parser.ParseDir(p.InstallDir)
+		}
+		// A server rolled back below the plugin's min_evey_version does not
+		// start it: the plugin may rely on what this version lacks. The card
+		// says why, in the same words as an install refused for it.
+		if errors.Is(mErr, plugin.ErrServerTooOld) {
+			slog.WarnContext(ctx, "plugin not started: it needs a newer Evey", slog.String("pluginID", p.ID), slog.Any("err", mErr))
+			p.Status = plugin.Error
+			p.ErrorMessage = mErr.Error()
+			if upErr := s.plugins.Update(ctx, p); upErr != nil {
+				slog.WarnContext(ctx, "persist plugin status", slog.String("pluginID", p.ID), slog.Any("err", upErr))
 			}
+			continue
+		}
+		if p.Entrypoint == "" && mErr == nil && m != nil {
+			p.Entrypoint = m.Entrypoint
+			rebuilt = true
 		}
 		if rebuilt {
 			if upErr := s.plugins.Update(ctx, p); upErr != nil {

@@ -1,0 +1,7 @@
+{
+  "name": "evey-plugin-request-fulfiller-example",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "_comment": "The nodejs and full images provide @grpc/grpc-js + @grpc/proto-loader via NODE_PATH."
+}

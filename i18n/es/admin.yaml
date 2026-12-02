@@ -142,6 +142,9 @@ plugin:
   lan:
     title: "Servidores de tu red"
     description: "Este plugin puede acceder a los servidores de tu red que añadas aquí, cada uno con su dirección y su clave. Evey añade la clave a cada petición: el plugin nunca la ve."
+    routesTitle: "Lo que el plugin puede llamar"
+    routesNone: "El manifiesto no declara ninguna llamada: toda petición del plugin a estos servidores se rechaza."
+    routesHelp: "La clave que das suele abrir todo el servidor, borrado incluido. Evey rechaza toda llamada que no esté en esta lista antes de que salga."
     warning: "El plugin verá los datos que devuelve este servidor y puede mostrarlos a usuarios que no son administradores."
     url: "Dirección del servidor"
     urlHint: "esquema://host:puerto, sin ruta."
@@ -480,6 +483,7 @@ plugin:
     urls: "URL externas"
   updateDialog:
     title: "Actualizar {{name}}"
+    lanRoutes: "Llamadas a los servidores de tu red"
     titleWithVersions: "Actualizar {{name}}: {{from}} → {{to}}"
     analyzing: "Analizando candidato…"
     previewError: "Error al cargar la vista previa"
@@ -832,6 +836,36 @@ mediaRequests:
   subtitle: Revisa las solicitudes enviadas por los usuarios y gestiona quién puede solicitar contenido.
   tabQueue: Cola
   tabAccess: Acceso
+  tabPlugin: "Plugin"
+  fulfiller:
+    label: "Plugin que gestiona las solicitudes aprobadas"
+    desc: "Cada solicitud de película o serie que apruebas se entrega a este plugin, que la pasa a su herramienta (Radarr, Sonarr...). Un solo plugin a la vez."
+    none: "Ninguno"
+    disabledPlugin: "{{name}} (desactivado)"
+    noCandidate: "Ningún plugin instalado gestiona solicitudes de medios. Instala uno con la capacidad request.fulfiller."
+    howItWorks: "Las solicitudes pendientes, rechazadas o pospuestas nunca llegan al plugin. Las aprobadas antes de elegirlo no se envían: usa Enviar al plugin en cada una."
+    saved: "Plugin guardado."
+    saveFailed: "No se pudo guardar el plugin."
+  handOver:
+    plugin: "Entregada a {{name}}"
+    ref: "Referencia: {{ref}}"
+    answer: "Plugin: {{message}}"
+    uncertainHelp: "Puede que la solicitud haya llegado a la herramienta: Evey no la vuelve a enviar por sí solo. Envíala de nuevo o márcala como recibida."
+    resend: "Reenviar"
+    send: "Enviar al plugin"
+    confirm: "Marcar como recibida"
+    resent: "La solicitud se entregará al plugin."
+    resendFailed: "No se pudo enviar la solicitud al plugin."
+    confirmFailed: "No se pudo marcar la solicitud como recibida."
+    state:
+      pending: "En espera"
+      sending: "Enviando"
+      accepted: "Aceptada"
+      refused: "Rechazada"
+      uncertain: "Incierta"
+      failed: "No enviada"
+      cancelled: "Cancelada"
+      done: "Terminada"
   filterAll: Todas
   filterPending: Pendientes
   filterApproved: Aprobadas

@@ -520,6 +520,8 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	automationSvc := wireAutomations(cfg, db, bus, infra.secretBox, tmdbWrapped, r.User, r.MediaRequest,
 		eveylogger.NewWith(rootLog, "automation"))
 	mediaRequestSvc.WithApprovedAutomations(automationSvc)
+	requestFulfiller := wireRequestFulfiller(cfg, db, r, infra, pluginIdleMgr, tmdbWrapped, activityCmdSvc, rootLog)
+	pluginHostSrv.WithRequestReporter(requestFulfiller)
 	photoScanner := filesystem.NewPhotoScanner()
 	photoSvc := appphoto.NewService(r.Photo, bus, r.Library, photoScanner)
 	musicSvc, musicNowPlaying := buildMusicServices(ctx, cfg, infra)
@@ -1333,6 +1335,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			collectionQuerySvc: collectionQuerySvc,
 			favoriteSvc:        favoriteSvc,
 			mediaRequestSvc:    mediaRequestSvc,
+			requestFulfiller:   requestFulfiller,
 			playlistSvc:        playlistSvc,
 			playlistGenSvc:     playlistGenSvc,
 		},

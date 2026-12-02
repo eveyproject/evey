@@ -1,6 +1,7 @@
 export * from "./fetcher";
 export * from "./longRunning";
 export * from "./episodeLabel";
+export * from "./requestProgress";
 export * from "./watchHistoryLabel";
 export * from "./audioChannelLayout";
 export * from "./playMethod";

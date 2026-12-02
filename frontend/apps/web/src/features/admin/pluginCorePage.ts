@@ -15,6 +15,8 @@ export interface CorePagePlugin {
   enabled: boolean;
   historyImport: boolean;
   lan: boolean;
+  /** The calls the manifest declares on the LAN destination (lan_routes). */
+  lanRoutes: string[];
 }
 
 /** The installed plugins that get a core section on their admin page. */
@@ -28,6 +30,7 @@ export function useCorePagePlugins(): { plugins: CorePagePlugin[]; isLoading: bo
       enabled: !!p.enabled,
       historyImport: !!p.permissions?.includes("history.import"),
       lan: !!p.permissions?.includes("network.lan"),
+      lanRoutes: p.lanRoutes ?? [],
     }));
   return { plugins, isLoading };
 }

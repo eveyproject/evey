@@ -36,10 +36,17 @@ const (
 	maxLanPathBytes = 8 << 10
 	// maxLanSourceIDBytes caps the source id a plugin names.
 	maxLanSourceIDBytes = 64
+	// maxLanBodyBytes caps what a plugin POSTs: a tool's API takes a JSON
+	// object, not an upload.
+	maxLanBodyBytes = 1 << 20
 	// minRedactedBodySecret: a shorter key would match ordinary body bytes.
 	minRedactedBodySecret = 8
 	lanRedacted           = "[redacted]"
 )
+
+// methodOverrideHeaders are the headers some frameworks read as the real
+// method of a POST.
+var methodOverrideHeaders = []string{"X-HTTP-Method-Override", "X-HTTP-Method", "X-Method-Override"}
 
 // newLanClient is overridable in tests: loopback, where an httptest server
 // listens, is always refused by the LAN dialer.
@@ -67,8 +74,9 @@ func validateLanPath(p string) error {
 	return nil
 }
 
-// FetchLan performs a GET or HEAD toward a server of the administrator's
-// network granted to the calling plugin, the source req.source_id names. The plugin gives a path; scheme,
+// FetchLan performs a GET, HEAD or POST toward a server of the administrator's
+// network granted to the calling plugin, the source req.source_id names, on a
+// route its manifest declares (lan_routes). The plugin gives a path; scheme,
 // host and port come from the grant, the dialer reaches the pinned address
 // (or, for a Docker container name, each answer checked) and nothing else,
 // HTTPS is verified by the confirmed public key, the key is added by the host
@@ -91,8 +99,14 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	if method == "" {
 		method = http.MethodGet
 	}
-	if method != http.MethodGet && method != http.MethodHead {
-		return nil, status.Error(codes.InvalidArgument, "only GET and HEAD are allowed")
+	if !slices.Contains(plugindomain.LanRouteMethods, method) {
+		return nil, status.Error(codes.InvalidArgument, "only GET, HEAD and POST are allowed")
+	}
+	if len(req.GetBody()) > 0 && method != http.MethodPost {
+		return nil, status.Error(codes.InvalidArgument, "only a POST carries a body")
+	}
+	if len(req.GetBody()) > maxLanBodyBytes {
+		return nil, status.Errorf(codes.InvalidArgument, "body is larger than %d bytes", maxLanBodyBytes)
 	}
 
 	p, err := h.plugins.GetByID(ctx, pluginID)
@@ -104,6 +118,11 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	}
 	if !slices.Contains(p.Permissions, plugindomain.PermissionNetworkLAN) {
 		return nil, status.Error(codes.PermissionDenied, "plugin does not hold network.lan")
+	}
+	// The key the host adds opens the whole tool: only the calls the
+	// manifest declared, and the administrator saw, go through.
+	if !plugindomain.LanRouteAllowed(p.LanRoutes, method, req.GetPath()) {
+		return nil, status.Errorf(codes.PermissionDenied, "%s on this path is not among the routes the manifest declares (lan_routes)", method)
 	}
 	if h.lan == nil {
 		return nil, status.Error(codes.FailedPrecondition, "no LAN destination granted")
@@ -141,11 +160,20 @@ func (h *HostServer) FetchLan(ctx context.Context, req *pluginv1.FetchLanRequest
 	}
 	defer release()
 
-	httpReq, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
+	var reqBody io.Reader
+	if method == http.MethodPost {
+		reqBody = bytes.NewReader(req.GetBody())
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, method, target.String(), reqBody)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, "cannot build request")
 	}
 	copyPluginHeaders(httpReq.Header, req.GetHeaders(), h.realIPHeader, d.InjectName)
+	// A method override would turn a declared POST into an undeclared
+	// DELETE on a server that honours one.
+	for _, k := range methodOverrideHeaders {
+		httpReq.Header.Del(k)
+	}
 	if d.InjectMode == plugindomain.LanInjectHeader && d.InjectName != "" && d.Secret != "" {
 		httpReq.Header.Set(d.InjectName, d.InjectValue(d.Secret))
 	}

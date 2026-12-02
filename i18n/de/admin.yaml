@@ -142,6 +142,9 @@ plugin:
   lan:
     title: "Server in deinem Netzwerk"
     description: "Dieses Plugin darf die Server deines Netzwerks erreichen, die du hier hinzufügst, jeder mit eigener Adresse und eigenem Schlüssel. Evey fügt den Schlüssel jeder Anfrage hinzu: Das Plugin sieht ihn nie."
+    routesTitle: "Was das Plugin aufrufen darf"
+    routesNone: "Das Manifest deklariert keinen Aufruf: Jede Anfrage des Plugins an diese Server wird abgelehnt."
+    routesHelp: "Der Schlüssel, den du angibst, öffnet meist den ganzen Server, Löschen inklusive. Evey lehnt jeden Aufruf, der nicht in dieser Liste steht, ab, bevor er rausgeht."
     warning: "Das Plugin sieht die Daten, die dieser Server zurückgibt, und kann sie Nutzern zeigen, die keine Administratoren sind."
     url: "Serveradresse"
     urlHint: "Schema://Host:Port, ohne Pfad."
@@ -480,6 +483,7 @@ plugin:
     urls: Externe URLs
   updateDialog:
     title: "{{name}} aktualisieren"
+    lanRoutes: "Aufrufe an die Server deines Netzwerks"
     titleWithVersions: "{{name}} aktualisieren: {{from}} → {{to}}"
     analyzing: "Kandidat wird analysiert …"
     previewError: "Vorschau konnte nicht geladen werden"
@@ -832,6 +836,36 @@ mediaRequests:
   subtitle: Prüfen Sie die von Nutzern eingereichten Anfragen und legen Sie fest, wer Anfragen stellen darf.
   tabQueue: Warteschlange
   tabAccess: Zugriff
+  tabPlugin: "Plugin"
+  fulfiller:
+    label: "Plugin, das genehmigte Anfragen übernimmt"
+    desc: "Jede Film- oder Serienanfrage, die du genehmigst, wird diesem Plugin übergeben, das sie an sein Tool weiterreicht (Radarr, Sonarr...). Immer nur ein Plugin."
+    none: "Keines"
+    disabledPlugin: "{{name}} (deaktiviert)"
+    noCandidate: "Kein installiertes Plugin übernimmt Medienanfragen. Installiere eines mit der Fähigkeit request.fulfiller."
+    howItWorks: "Ausstehende, abgelehnte oder verschobene Anfragen erreichen das Plugin nie. Vor deiner Wahl genehmigte Anfragen werden nicht gesendet: nutze bei jeder An das Plugin senden."
+    saved: "Plugin gespeichert."
+    saveFailed: "Das Plugin konnte nicht gespeichert werden."
+  handOver:
+    plugin: "Übergeben an {{name}}"
+    ref: "Referenz: {{ref}}"
+    answer: "Plugin: {{message}}"
+    uncertainHelp: "Die Anfrage hat das Tool vielleicht erreicht: Evey sendet sie nicht von selbst erneut. Sende sie erneut oder markiere sie als empfangen."
+    resend: "Erneut senden"
+    send: "An das Plugin senden"
+    confirm: "Als empfangen markieren"
+    resent: "Die Anfrage wird dem Plugin übergeben."
+    resendFailed: "Die Anfrage konnte nicht an das Plugin gesendet werden."
+    confirmFailed: "Die Anfrage konnte nicht als empfangen markiert werden."
+    state:
+      pending: "Wartend"
+      sending: "Wird gesendet"
+      accepted: "Übernommen"
+      refused: "Abgelehnt"
+      uncertain: "Ungewiss"
+      failed: "Nicht gesendet"
+      cancelled: "Abgebrochen"
+      done: "Erledigt"
   filterAll: Alle
   filterPending: Ausstehend
   filterApproved: Genehmigt

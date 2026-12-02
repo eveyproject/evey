@@ -135,6 +135,7 @@ type contentDeps struct {
 	collectionQuerySvc *appcollection.QueryService
 	favoriteSvc        *appfavorite.Service
 	mediaRequestSvc    *appmediarequest.Service
+	requestFulfiller   *appmediarequest.Fulfiller
 	playlistSvc        *appplaylist.Service
 	playlistGenSvc     *appplaylist.GeneratorService
 }

@@ -416,6 +416,10 @@ message Plugin {
   // deprecated_api is true when that list is not empty. Memory only.
   repeated string deprecated_fields = 25;
   bool deprecated_api = 26;
+  // lan_routes: the calls the plugin may make on the server of the
+  // administrator's network it was granted, "POST /api/v3/movie" (manifest
+  // lan_routes). Every other call is refused.
+  repeated string lan_routes = 27;
 }
 
 // PluginUpdateState is the last look at a followed repository.
@@ -589,6 +593,11 @@ message PreviewPluginUpdateResponse {
   // sets requires_ack.
   string kind_change = 16;
   string language_change = 17;
+  // lan_routes_added / lan_routes_removed: calls on the LAN destination the
+  // update asks for or gives up ("POST /api/v3/movie"). An added one sets
+  // requires_ack.
+  repeated string lan_routes_added = 18;
+  repeated string lan_routes_removed = 19;
 }
 
 message SetPluginUpdateFollowRequest {

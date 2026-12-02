@@ -20,10 +20,35 @@ import (
 
 var semverRe = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?$`)
 
-type YAMLManifestParser struct{}
+type YAMLManifestParser struct {
+	// serverVersion is checked against min_evey_version before anything
+	// else of the manifest; empty checks nothing.
+	serverVersion string
+}
 
 func NewManifestParser() *YAMLManifestParser {
 	return &YAMLManifestParser{}
+}
+
+// WithServerVersion sets the running server's version, which a manifest's
+// min_evey_version must not exceed.
+func (p *YAMLManifestParser) WithServerVersion(v string) *YAMLManifestParser {
+	p.serverVersion = v
+	return p
+}
+
+// checkVersionFirst reads only name and min_evey_version: a plugin written
+// for a later Evey may carry a permission, a capability or a key this one
+// does not know, and is refused on its version, never on that name.
+func (p *YAMLManifestParser) checkVersionFirst(data []byte) error {
+	var head struct {
+		Name           string `yaml:"name"`
+		MinEveyVersion string `yaml:"min_evey_version"`
+	}
+	if err := yaml.Unmarshal(data, &head); err != nil {
+		return nil // the full parse reports it
+	}
+	return plugin.CheckMinEveyVersion(head.Name, head.MinEveyVersion, p.serverVersion)
 }
 
 func (p *YAMLManifestParser) Parse(zipPath string) (*plugin.PluginManifest, error) {
@@ -55,6 +80,9 @@ func (p *YAMLManifestParser) Parse(zipPath string) (*plugin.PluginManifest, erro
 		return nil, fmt.Errorf("read manifest: %w", err)
 	}
 
+	if err := p.checkVersionFirst(data); err != nil {
+		return nil, err
+	}
 	var manifest plugin.PluginManifest
 	if err := yaml.Unmarshal(data, &manifest); err != nil {
 		return nil, fmt.Errorf("parse yaml: %w", err)
@@ -86,6 +114,9 @@ func (p *YAMLManifestParser) ParseDir(dir string) (*plugin.PluginManifest, error
 		return nil, fmt.Errorf("read manifest from dir: %w", readErr)
 	}
 
+	if err := p.checkVersionFirst(data); err != nil {
+		return nil, err
+	}
 	var manifest plugin.PluginManifest
 	if err := yaml.Unmarshal(data, &manifest); err != nil {
 		return nil, fmt.Errorf("parse yaml: %w", err)
@@ -156,6 +187,20 @@ func validateManifest(m *plugin.PluginManifest) error {
 
 	if slices.Contains(m.Permissions, "network") && len(m.ExternalFetch) == 0 {
 		return errors.New("manifest: network permission requires non-empty external_fetch")
+	}
+
+	// The key the host adds on the LAN destination opens the whole tool: the
+	// manifest names each call the plugin makes there, and FetchLan refuses
+	// the others.
+	if _, err := plugin.NormalizeLanRoutes(m.LanRoutes); err != nil {
+		return fmt.Errorf("manifest: %w", err)
+	}
+	hasLAN := slices.Contains(m.Permissions, plugin.PermissionNetworkLAN)
+	if hasLAN && len(m.LanRoutes) == 0 {
+		return errors.New("manifest: network.lan permission requires non-empty lan_routes")
+	}
+	if !hasLAN && len(m.LanRoutes) > 0 {
+		return errors.New("manifest: lan_routes requires the network.lan permission")
 	}
 
 	// web_root is enforced when frontend modules are declared. Domain layer

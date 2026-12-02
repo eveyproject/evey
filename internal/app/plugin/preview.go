@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -47,6 +48,7 @@ type PluginUpdatePreview struct {
 	CapabilitiesDiff  PermissionDiff
 	SlotsDiff         PermissionDiff
 	ExternalFetchDiff PermissionDiff
+	LanRoutesDiff     PermissionDiff
 
 	// NewFindings are analysis findings present in the candidate but not
 	// critical-blocking (those would prevent the preview from being built).
@@ -76,6 +78,9 @@ type PluginUpdatePreview struct {
 
 func (s *InstallerService) PreviewPlugin(ctx context.Context, zipPath string) (*PluginPreview, error) {
 	manifest, err := s.parser.Parse(zipPath)
+	if errors.Is(err, ErrServerTooOld) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("parse manifest: %w", err)
 	}
@@ -148,6 +153,9 @@ func (s *InstallerService) PreviewUpdate(ctx context.Context, pluginID, source s
 	}
 
 	manifest, parseErr := s.parser.Parse(localPath)
+	if errors.Is(parseErr, ErrServerTooOld) {
+		return nil, parseErr
+	}
 	if parseErr != nil {
 		return nil, fmt.Errorf("parse manifest: %w: %w", ErrInvalidManifest, parseErr)
 	}
@@ -164,11 +172,12 @@ func (s *InstallerService) PreviewUpdate(ctx context.Context, pluginID, source s
 	capDiff := DiffCapabilities(existing.Capabilities, manifest.Capabilities)
 	slotDiff := DiffSlots(existing.Frontend, manifest.Frontend)
 	fetchDiff := DiffExternalFetch(existing.ExternalFetch, manifest.ExternalFetch)
+	routesDiff := DiffLanRoutes(existing.LanRoutes, manifest.LanRoutes)
 
 	kindChange := KindChange(existing, manifest)
 	langChange := LanguageChange(existing, manifest)
 	requiresAck := len(permDiff.Added) > 0 || len(capDiff.Added) > 0 ||
-		len(slotDiff.Added) > 0 || len(fetchDiff.Added) > 0 || kindChange != "" || langChange != ""
+		len(slotDiff.Added) > 0 || len(fetchDiff.Added) > 0 || len(routesDiff.Added) > 0 || kindChange != "" || langChange != ""
 
 	preview := &PluginUpdatePreview{
 		CurrentVersion:    existing.Version,
@@ -177,6 +186,7 @@ func (s *InstallerService) PreviewUpdate(ctx context.Context, pluginID, source s
 		CapabilitiesDiff:  capDiff,
 		SlotsDiff:         slotDiff,
 		ExternalFetchDiff: fetchDiff,
+		LanRoutesDiff:     routesDiff,
 		KindChange:        kindChange,
 		LanguageChange:    langChange,
 		RequiresAck:       requiresAck,

@@ -189,6 +189,12 @@ request:
   invalid_access_mode: "Invalid access mode"
   missing_items_invalid: "1 to 50 movies with a positive TMDB id are required"
   missing_movies_only: "Only movies can be requested this way for now: series are not supported yet"
+  fulfiller_unavailable: "The service that hands requests to a plugin is not available on this server"
+  fulfiller_demo: "Request plugins are locked on this demo instance"
+  not_fulfiller: "This plugin does not take media requests"
+  no_fulfiller: "No plugin takes the approved requests: choose one first"
+  not_approved: "Only an approved movie or series request is handed to a plugin"
+  fulfillment_state: "This hand-over cannot do that in its current state"
 
 photo:
   not_found: "Photo not found"

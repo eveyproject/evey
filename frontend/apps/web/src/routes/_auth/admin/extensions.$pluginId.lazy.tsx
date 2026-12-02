@@ -76,7 +76,7 @@ function PluginExtensionPage() {
               {core.lan && (
                 <Card>
                   <h2 className="text-sm font-semibold mb-2 text-[var(--text)]">{t("admin.plugin.lan.title")}</h2>
-                  <PluginLanSources pluginId={core.pluginId} historyImport={core.historyImport} />
+                  <PluginLanSources pluginId={core.pluginId} historyImport={core.historyImport} lanRoutes={core.lanRoutes} />
                 </Card>
               )}
               {core.historyImport && !core.lan && (

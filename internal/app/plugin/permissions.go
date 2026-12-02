@@ -74,6 +74,19 @@ func DiffExternalFetch(current, candidate []string) PermissionDiff {
 	}
 }
 
+// DiffLanRoutes computes the lan_routes diff between current and candidate,
+// both in their canonical spelling.
+func DiffLanRoutes(current, candidate []string) PermissionDiff {
+	cand, err := plugin.NormalizeLanRoutes(candidate)
+	if err != nil {
+		cand = candidate
+	}
+	return PermissionDiff{
+		Added:   stringSetDiff(cand, current),
+		Removed: stringSetDiff(current, cand),
+	}
+}
+
 var ErrPermissionDenied = errors.New("plugin permission denied")
 
 // PermissionChecker verifies that plugins have the required permissions before

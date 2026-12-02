@@ -1,0 +1,647 @@
+package mediarequest_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
+	"github.com/eveyproject/evey/internal/domain/activity"
+	"github.com/eveyproject/evey/internal/domain/mediarequest"
+	mrfakes "github.com/eveyproject/evey/internal/domain/mediarequest/fakes"
+	"github.com/eveyproject/evey/internal/domain/plugin"
+	pluginfakes "github.com/eveyproject/evey/internal/domain/plugin/fakes"
+	"github.com/eveyproject/evey/internal/domain/shared"
+	sharedfakes "github.com/eveyproject/evey/internal/domain/shared/fakes"
+)
+
+type askCall struct {
+	plugin, event string
+	payload       map[string]any
+}
+
+type fakeAudit struct {
+	mu      sync.Mutex
+	entries []*activity.AuditLogEntry
+}
+
+func (a *fakeAudit) CreateAuditEntry(_ context.Context, e *activity.AuditLogEntry) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.entries = append(a.entries, e)
+	return nil
+}
+
+type fakeExternals struct{}
+
+func (fakeExternals) ExternalIDs(_ context.Context, tmdbID string, mt mediarequest.MediaType) (string, string, []int, error) {
+	if mt == mediarequest.MediaTypeTV {
+		return "tt0903747", "81189", []int{1, 2}, nil
+	}
+	return "tt0133093", "", nil, nil
+}
+
+type fakeNames struct{}
+
+func (fakeNames) UserName(context.Context, string) string { return "alice" }
+
+type fulfillEnv struct {
+	t        *testing.T
+	repo     *mrfakes.FakeRepository
+	store    *mrfakes.FakeFulfillments
+	plugins  *pluginfakes.FakePluginRepository
+	runner   *pluginfakes.FakePluginRunner
+	bus      *sharedfakes.FakeEventBus
+	svc      *appmediarequest.Service
+	f        *appmediarequest.Fulfiller
+	audit    *fakeAudit
+	now      time.Time
+	mu       sync.Mutex
+	asks     []askCall
+	reply    plugin.Answer
+	askErr   error
+	answerFn func(askCall) (plugin.Answer, error)
+}
+
+func newFulfillEnv(t *testing.T, demo bool) *fulfillEnv {
+	t.Helper()
+	e := &fulfillEnv{t: t, repo: mrfakes.NewFakeRepository(), plugins: pluginfakes.NewFakePluginRepository(),
+		runner: pluginfakes.NewFakePluginRunner(), bus: sharedfakes.NewFakeEventBus(), audit: &fakeAudit{},
+		now:   time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC),
+		reply: plugin.Answer{Handled: true, RequestFulfill: &plugin.RequestFulfillAnswer{Accepted: true, ExternalRef: "radarr-42", Message: "Added"}}}
+	e.store = mrfakes.NewFakeFulfillments(e.repo)
+	e.runner.AskFunc = func(_ context.Context, pluginID, event string, payload map[string]any, _ time.Duration) (plugin.Answer, error) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		c := askCall{pluginID, event, payload}
+		e.asks = append(e.asks, c)
+		if e.answerFn != nil {
+			return e.answerFn(c)
+		}
+		return e.reply, e.askErr
+	}
+	for _, p := range []*plugin.Plugin{
+		{ID: "plg-radarr", Name: "radarr", Enabled: true, Status: plugin.Running, Capabilities: []string{plugin.CapabilityRequestFulfiller}},
+		{ID: "plg-other", Name: "other", Enabled: true, Status: plugin.Running, Capabilities: []string{plugin.CapabilityRequestFulfiller}},
+		{ID: "plg-meta", Name: "meta", Enabled: true, Status: plugin.Running, Capabilities: []string{plugin.CapabilityMetadataProvider}},
+	} {
+		if err := e.plugins.Create(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.svc = appmediarequest.NewService(e.repo, mrfakes.NewFakeAccess(true), nil, e.bus)
+	e.f = appmediarequest.NewFulfiller(appmediarequest.FulfillerDeps{
+		Requests: e.repo, Store: e.store, Setting: e.store, Plugins: e.plugins, Runner: e.runner,
+		External: fakeExternals{}, Users: fakeNames{}, Audit: e.audit, Demo: demo,
+	})
+	appmediarequest.SetFulfillerClock(e.f, func() time.Time { return e.now })
+	e.f.Subscribe(e.bus)
+	return e
+}
+
+func (e *fulfillEnv) designate(id string) {
+	e.t.Helper()
+	if err := e.store.SetFulfillerPluginID(context.Background(), id); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *fulfillEnv) create(mt mediarequest.MediaType, providerID string) *mediarequest.Request {
+	e.t.Helper()
+	r, err := e.svc.CreateRequest(context.Background(), shared.ProfileID("pro-1"), "usr-1", appmediarequest.CreateInput{
+		MediaType: mt, Provider: "tmdb", ProviderID: providerID, Title: "Title " + providerID, Year: new(1999),
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return r
+}
+
+func (e *fulfillEnv) answer(id string, st mediarequest.Status) {
+	e.t.Helper()
+	if _, err := e.svc.Answer(context.Background(), id, st, "", "pro-admin"); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *fulfillEnv) asked() []askCall {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]askCall(nil), e.asks...)
+}
+
+// Only an approved request reaches the plugin, and only the designated one;
+// a created, rejected or deferred one never does.
+func TestFulfiller_OnlyApprovedRequestsReachTheDesignatedPlugin(t *testing.T) {
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	ctx := context.Background()
+
+	pending := e.create(mediarequest.MediaTypeMovie, "1")
+	rejected := e.create(mediarequest.MediaTypeMovie, "2")
+	e.answer(rejected.ID, mediarequest.StatusRejected)
+	later := e.create(mediarequest.MediaTypeMovie, "3")
+	e.answer(later.ID, mediarequest.StatusLater)
+	e.f.RunDue(ctx)
+	if got := e.asked(); len(got) != 0 {
+		t.Fatalf("a request that is not approved reached a plugin: %+v", got)
+	}
+	for _, r := range []*mediarequest.Request{pending, rejected, later} {
+		if e.store.Row(r.ID) != nil {
+			t.Fatalf("request %s was entrusted without an approval", r.ID)
+		}
+	}
+
+	approved := e.create(mediarequest.MediaTypeMovie, "603")
+	e.answer(approved.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	got := e.asked()
+	if len(got) != 1 || got[0].plugin != "plg-radarr" || got[0].event != appmediarequest.FulfillEvent {
+		t.Fatalf("asks %+v", got)
+	}
+	row := e.store.Row(approved.ID)
+	if row.State != mediarequest.FulfillAccepted || row.ExternalRef != "radarr-42" || row.AnswerMessage != "Added" {
+		t.Fatalf("row %+v", row)
+	}
+}
+
+// The plugin reads the request it is entrusted with and nothing else: no
+// note, no profile, no other request.
+func TestFulfiller_PayloadCarriesOnlyTheDocumentedFields(t *testing.T) {
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	movie := e.create(mediarequest.MediaTypeMovie, "603")
+	if _, err := e.svc.Answer(context.Background(), movie.ID, mediarequest.StatusApproved, "secret operator note", "pro-admin"); err != nil {
+		t.Fatal(err)
+	}
+	series := e.create(mediarequest.MediaTypeTV, "1396")
+	e.answer(series.ID, mediarequest.StatusApproved)
+	e.f.RunDue(context.Background())
+	got := e.asked()
+	if len(got) != 2 {
+		t.Fatalf("asks %d", len(got))
+	}
+	allowed := map[string]bool{"request_id": true, "media_type": true, "provider_ids": true, "title": true, "year": true, "seasons": true, "requested_by": true}
+	for _, c := range got {
+		for k := range c.payload {
+			if !allowed[k] {
+				t.Errorf("payload carries %q", k)
+			}
+		}
+		if strings.Contains(fmt.Sprint(c.payload), "secret operator note") || strings.Contains(fmt.Sprint(c.payload), "pro-1") {
+			t.Errorf("payload leaks the note or the profile: %v", c.payload)
+		}
+	}
+	byID := map[string]map[string]any{}
+	for _, c := range got {
+		byID[c.payload["request_id"].(string)] = c.payload
+	}
+	m := byID[movie.ID]
+	if m["media_type"] != "movie" || m["title"] != "Title 603" || m["year"] != float64(1999) || m["requested_by"] != "alice" {
+		t.Fatalf("movie payload %v", m)
+	}
+	if ids := m["provider_ids"].(map[string]any); ids["tmdb"] != "603" || ids["imdb"] != "tt0133093" {
+		t.Fatalf("movie ids %v", ids)
+	}
+	if _, ok := m["seasons"]; ok {
+		t.Fatalf("a movie has no seasons: %v", m)
+	}
+	s := byID[series.ID]
+	if s["media_type"] != "series" || fmt.Sprint(s["seasons"]) != "[1 2]" || s["provider_ids"].(map[string]any)["tvdb"] != "81189" {
+		t.Fatalf("series payload %v", s)
+	}
+}
+
+// Nothing is handed over without a designated plugin, to a plugin without
+// the capability, on a demo instance, or for a music request.
+func TestFulfiller_NoHandOverWithoutADesignatedFulfiller(t *testing.T) {
+	ctx := context.Background()
+	t.Run("none designated", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		r := e.create(mediarequest.MediaTypeMovie, "1")
+		e.answer(r.ID, mediarequest.StatusApproved)
+		e.f.RunDue(ctx)
+		if len(e.asked()) != 0 || e.store.Row(r.ID) != nil {
+			t.Fatal("handed over with no plugin designated")
+		}
+	})
+	t.Run("designation refused for a plugin without the capability", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		if err := e.f.SetPlugin(ctx, "plg-meta"); !errors.Is(err, appmediarequest.ErrNotFulfiller) {
+			t.Fatalf("got %v", err)
+		}
+		if err := e.f.SetPlugin(ctx, "plg-missing"); !errors.Is(err, appmediarequest.ErrNotFulfiller) {
+			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("demo", func(t *testing.T) {
+		e := newFulfillEnv(t, true)
+		if err := e.f.SetPlugin(ctx, "plg-radarr"); !errors.Is(err, appmediarequest.ErrFulfillerDemo) {
+			t.Fatalf("SetPlugin on a demo: %v", err)
+		}
+		e.designate("plg-radarr") // stored before the instance became a demo
+		r := e.create(mediarequest.MediaTypeMovie, "1")
+		e.answer(r.ID, mediarequest.StatusApproved)
+		e.f.RunDue(ctx)
+		if len(e.asked()) != 0 {
+			t.Fatal("handed over on a demo instance")
+		}
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrFulfillerDemo) {
+			t.Fatalf("UpdateStatus on a demo: %v", err)
+		}
+		if err := e.f.Resend(ctx, r.ID); !errors.Is(err, appmediarequest.ErrFulfillerDemo) {
+			t.Fatalf("Resend on a demo: %v", err)
+		}
+	})
+	t.Run("music", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.designate("plg-radarr")
+		r := e.create(mediarequest.MediaTypeMusic, "mb-1")
+		e.answer(r.ID, mediarequest.StatusApproved)
+		e.f.RunDue(ctx)
+		if len(e.asked()) != 0 {
+			t.Fatal("a music request was handed over")
+		}
+	})
+}
+
+// Approval and designation are checked again right before the call: a
+// request rejected, or a plugin replaced, between the two is not sent.
+func TestFulfiller_ChecksAgainBeforeTheCall(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	rejected := e.create(mediarequest.MediaTypeMovie, "1")
+	e.answer(rejected.ID, mediarequest.StatusApproved)
+	e.answer(rejected.ID, mediarequest.StatusRejected)
+	replaced := e.create(mediarequest.MediaTypeMovie, "2")
+	e.answer(replaced.ID, mediarequest.StatusApproved)
+	e.designate("plg-other")
+	e.f.RunDue(ctx)
+	if got := e.asked(); len(got) != 0 {
+		t.Fatalf("sent anyway: %+v", got)
+	}
+	if row := e.store.Row(rejected.ID); row.State != mediarequest.FulfillCancelled {
+		t.Fatalf("rejected: %+v", row)
+	}
+	if row := e.store.Row(replaced.ID); row.State != mediarequest.FulfillCancelled {
+		t.Fatalf("replaced: %+v", row)
+	}
+}
+
+// A call that may have reached the plugin is never made again on its own:
+// the request waits, uncertain, for the administrator. One that never left
+// the host is tried again.
+func TestFulfiller_UncertainIsNeverSentAgainOnItsOwn(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	e.askErr = context.DeadlineExceeded
+	r := e.create(mediarequest.MediaTypeMovie, "603")
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	row := e.store.Row(r.ID)
+	if row.State != mediarequest.FulfillUncertain || row.Error == "" {
+		t.Fatalf("row %+v", row)
+	}
+	// Approved again, time passes, the loop runs: still one call.
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.now = e.now.Add(48 * time.Hour)
+	e.f.RunDue(ctx)
+	if n := len(e.asked()); n != 1 {
+		t.Fatalf("sent %d times", n)
+	}
+	// The administrator decides: sent again, once.
+	e.askErr = nil
+	if err := e.f.Resend(ctx, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.f.RunDue(ctx)
+	if n := len(e.asked()); n != 2 {
+		t.Fatalf("after resend: %d calls", n)
+	}
+	if row := e.store.Row(r.ID); row.State != mediarequest.FulfillAccepted {
+		t.Fatalf("row %+v", row)
+	}
+	if err := e.f.Resend(ctx, r.ID); !errors.Is(err, mediarequest.ErrNotResendable) {
+		t.Fatalf("resend of an accepted hand-over: %v", err)
+	}
+
+	t.Run("not delivered is tried again", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.designate("plg-radarr")
+		e.askErr = fmt.Errorf("plugin not running: %w", plugin.ErrNotDelivered)
+		r := e.create(mediarequest.MediaTypeMovie, "1")
+		e.answer(r.ID, mediarequest.StatusApproved)
+		e.f.RunDue(ctx)
+		if row := e.store.Row(r.ID); row.State != mediarequest.FulfillPending || row.NextAttemptAt == nil {
+			t.Fatalf("row %+v", row)
+		}
+		e.f.RunDue(ctx) // not due yet
+		if n := len(e.asked()); n != 1 {
+			t.Fatalf("retried before its time: %d", n)
+		}
+		e.now = e.now.Add(time.Minute)
+		e.askErr = nil
+		e.f.RunDue(ctx)
+		if row := e.store.Row(r.ID); row.State != mediarequest.FulfillAccepted {
+			t.Fatalf("row %+v", row)
+		}
+	})
+
+	t.Run("a stop while sending leaves it uncertain", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.store.Put(&mediarequest.Fulfillment{RequestID: "req-x", PluginID: "plg-radarr", State: mediarequest.FulfillSending})
+		e.f.Recover(ctx)
+		if row := e.store.Row("req-x"); row.State != mediarequest.FulfillUncertain {
+			t.Fatalf("row %+v", row)
+		}
+	})
+
+	t.Run("the administrator confirms", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.store.Put(&mediarequest.Fulfillment{RequestID: "req-y", PluginID: "plg-radarr", State: mediarequest.FulfillUncertain})
+		if err := e.f.Confirm(ctx, "req-y"); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.f.Confirm(ctx, "req-y"); !errors.Is(err, mediarequest.ErrNotUncertain) {
+			t.Fatalf("second confirm: %v", err)
+		}
+	})
+}
+
+// A refusal is the plugin's answer; the request is not sent again on its own.
+func TestFulfiller_RefusalAndPlainText(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	e.answer2(plugin.Answer{Handled: true, RequestFulfill: &plugin.RequestFulfillAnswer{
+		Accepted: false, Message: "<b>no</b>\nroot\u202efolder\x00 " + strings.Repeat("x", 600),
+	}})
+	r := e.create(mediarequest.MediaTypeMovie, "1")
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	row := e.store.Row(r.ID)
+	if row.State != mediarequest.FulfillRefused {
+		t.Fatalf("row %+v", row)
+	}
+	if strings.ContainsAny(row.AnswerMessage, "\n\x00\u202e") || len([]rune(row.AnswerMessage)) > mediarequest.MaxFulfillMessageRunes {
+		t.Fatalf("message not bounded plain text: %q", row.AnswerMessage)
+	}
+	if !strings.HasPrefix(row.AnswerMessage, "<b>no</b> rootfolder") {
+		t.Fatalf("message %q", row.AnswerMessage)
+	}
+}
+
+func (e *fulfillEnv) answer2(a plugin.Answer) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.reply = a
+}
+
+// The plugin writes only on the requests entrusted to it, with the fixed
+// statuses; anything else is refused and audited.
+func TestFulfiller_UpdateStatusIsLocked(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	mine := e.create(mediarequest.MediaTypeMovie, "603")
+	e.answer(mine.ID, mediarequest.StatusApproved)
+	other := e.create(mediarequest.MediaTypeMovie, "604")
+	e.f.RunDue(ctx)
+
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, "downloading", 42, "  2 of 3\nfiles "); err != nil {
+		t.Fatal(err)
+	}
+	row := e.store.Row(mine.ID)
+	if row.ProgressStatus != mediarequest.ProgressDownloading || row.Progress != 42 || row.ProgressMessage != "2 of 3 files" {
+		t.Fatalf("row %+v", row)
+	}
+
+	for _, st := range []string{"available", "approved", "", "DOWNLOADING"} {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, st, 0, ""); !errors.Is(err, appmediarequest.ErrInvalidProgress) {
+			t.Errorf("status %q: %v", st, err)
+		}
+	}
+	for _, p := range []int{-1, 101} {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, "queued", p, ""); !errors.Is(err, appmediarequest.ErrInvalidProgress) {
+			t.Errorf("progress %d: %v", p, err)
+		}
+	}
+	// Another plugin, a request not handed over, an unknown id.
+	if err := e.f.UpdateStatus(ctx, "plg-other", mine.ID, "failed", 0, "x"); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+		t.Fatalf("other plugin: %v", err)
+	}
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", other.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+		t.Fatalf("pending request: %v", err)
+	}
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", "req-nope", "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+		t.Fatalf("unknown: %v", err)
+	}
+	if err := e.f.UpdateStatus(ctx, "plg-meta", mine.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotFulfiller) {
+		t.Fatalf("no capability: %v", err)
+	}
+	if row := e.store.Row(mine.ID); row.ProgressStatus != mediarequest.ProgressDownloading {
+		t.Fatalf("a refused write changed the row: %+v", row)
+	}
+	// Audited: one entry per plugin at once, the rest counted when the minute ends.
+	e.audit.mu.Lock()
+	n := len(e.audit.entries)
+	e.audit.mu.Unlock()
+	if n != 2 {
+		t.Fatalf("audit entries %d, want 2 (plg-other, plg-radarr)", n)
+	}
+	e.now = e.now.Add(2 * time.Minute)
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", "req-again", "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+		t.Fatal(err)
+	}
+	e.audit.mu.Lock()
+	defer e.audit.mu.Unlock()
+	var summary *activity.AuditLogEntry
+	for _, en := range e.audit.entries {
+		if en.Action != "plugin_request_status_refused" || en.ResourceType != "plugin" {
+			t.Fatalf("entry %+v", en)
+		}
+		if *en.ResourceID == "plg-radarr" && en.Details["refused"] == 1 && fmt.Sprint(en.Details["request_ids"]) == "[req-nope (not_entrusted)]" {
+			summary = en
+		}
+	}
+	if summary == nil {
+		t.Fatalf("the refusals after the first were not written: %+v", e.audit.entries)
+	}
+
+	// Closed once the request is no longer approved, or arrived.
+	e.answer(mine.ID, mediarequest.StatusRejected)
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+		t.Fatalf("rejected: %v", err)
+	}
+}
+
+// The arrival closes the hand-over; a reopened request is handed over anew.
+func TestFulfiller_ArrivalClosesAndReopenHandsOverAgain(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	r := e.create(mediarequest.MediaTypeMovie, "603")
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	if err := e.bus.Publish(ctx, mediarequest.RequestAvailable{RequestID: r.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if row := e.store.Row(r.ID); row.State != mediarequest.FulfillDone {
+		t.Fatalf("row %+v", row)
+	}
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	if n := len(e.asked()); n != 2 {
+		t.Fatalf("calls %d", n)
+	}
+}
+
+// auditedFor lists the request ids (with their reason) the audit log names
+// for a plugin.
+func (e *fulfillEnv) auditedFor(pluginID string) []string {
+	e.audit.mu.Lock()
+	defer e.audit.mu.Unlock()
+	var out []string
+	for _, en := range e.audit.entries {
+		if en.ResourceID != nil && *en.ResourceID == pluginID {
+			if ids, ok := en.Details["request_ids"].([]string); ok {
+				out = append(out, ids...)
+			}
+		}
+	}
+	return out
+}
+
+// A second plugin with the capability, installed and running but not
+// designated, never receives a request: not at approval, not after a
+// re-approval, not after the designation moved away from it.
+func TestFulfiller_OnlyTheDesignatedPluginReceivesRequests(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	for _, id := range []string{"1", "2", "3"} {
+		r := e.create(mediarequest.MediaTypeMovie, id)
+		e.answer(r.ID, mediarequest.StatusApproved)
+	}
+	series := e.create(mediarequest.MediaTypeTV, "10")
+	e.answer(series.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	e.designate("plg-other")
+	e.designate("plg-radarr")
+	late := e.create(mediarequest.MediaTypeMovie, "4")
+	e.answer(late.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	got := e.asked()
+	if len(got) != 5 {
+		t.Fatalf("calls %d, want 5", len(got))
+	}
+	for _, c := range got {
+		if c.plugin != "plg-radarr" {
+			t.Fatalf("request.fulfill reached %s", c.plugin)
+		}
+	}
+}
+
+// Once the request is over, deleted, or the plugin replaced, a report on it
+// is refused and written to the audit log with the reason.
+func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
+	ctx := context.Background()
+	handed := func(t *testing.T, e *fulfillEnv, providerID string) *mediarequest.Request {
+		t.Helper()
+		r := e.create(mediarequest.MediaTypeMovie, providerID)
+		e.answer(r.ID, mediarequest.StatusApproved)
+		e.f.RunDue(ctx)
+		if row := e.store.Row(r.ID); row == nil || row.State != mediarequest.FulfillAccepted {
+			t.Fatalf("not handed over: %+v", row)
+		}
+		return r
+	}
+	t.Run("imported and failed are final", func(t *testing.T) {
+		for _, final := range []string{"imported", "failed"} {
+			e := newFulfillEnv(t, false)
+			e.designate("plg-radarr")
+			r := handed(t, e, "1")
+			if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, final, 0, ""); err != nil {
+				t.Fatalf("%s: %v", final, err)
+			}
+			if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "downloading", 50, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+				t.Fatalf("after %s: %v", final, err)
+			}
+			if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (closed)" {
+				t.Fatalf("after %s audited %v", final, got)
+			}
+			if row := e.store.Row(r.ID); string(row.ProgressStatus) != final {
+				t.Fatalf("the refused report was written: %+v", row)
+			}
+		}
+	})
+	t.Run("cancelled before the hand-over", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.designate("plg-radarr")
+		r := e.create(mediarequest.MediaTypeMovie, "1")
+		e.answer(r.ID, mediarequest.StatusApproved)
+		e.answer(r.ID, mediarequest.StatusRejected)
+		e.f.RunDue(ctx)
+		if row := e.store.Row(r.ID); row.State != mediarequest.FulfillCancelled {
+			t.Fatalf("row %+v", row)
+		}
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+			t.Fatalf("cancelled: %v", err)
+		}
+		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (closed)" {
+			t.Fatalf("audited %v", got)
+		}
+	})
+	t.Run("answered otherwise after the hand-over", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.designate("plg-radarr")
+		r := handed(t, e, "1")
+		e.answer(r.ID, mediarequest.StatusLater)
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+			t.Fatalf("later: %v", err)
+		}
+		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (closed)" {
+			t.Fatalf("audited %v", got)
+		}
+	})
+	t.Run("deleted", func(t *testing.T) {
+		e := newFulfillEnv(t, false)
+		e.designate("plg-radarr")
+		r := handed(t, e, "1")
+		if err := e.repo.Delete(ctx, r.ID); err != nil {
+			t.Fatal(err)
+		}
+		// The SQL row goes with the request (ON DELETE CASCADE): the fake
+		// drops it the same way.
+		e.store.Drop(r.ID)
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+			t.Fatalf("deleted: %v", err)
+		}
+		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (not_entrusted)" {
+			t.Fatalf("audited %v", got)
+		}
+	})
+	t.Run("no longer designated", func(t *testing.T) {
+		for _, next := range []string{"plg-other", ""} {
+			e := newFulfillEnv(t, false)
+			e.designate("plg-radarr")
+			r := handed(t, e, "1")
+			e.designate(next)
+			if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "downloading", 10, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+				t.Fatalf("designated %q: %v", next, err)
+			}
+			if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (not_designated)" {
+				t.Fatalf("designated %q: audited %v", next, got)
+			}
+			if row := e.store.Row(r.ID); row.ProgressStatus != "" {
+				t.Fatalf("the refused report was written: %+v", row)
+			}
+		}
+	})
+}

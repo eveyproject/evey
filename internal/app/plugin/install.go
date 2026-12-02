@@ -75,7 +75,7 @@ type PluginBlockedError struct {
 // anything else on the install path stays a sanitized internal error.
 var (
 	ErrInvalidManifest   = errors.New("invalid plugin manifest")
-	ErrServerTooOld      = errors.New("plugin requires a newer server")
+	ErrServerTooOld      = plugin.ErrServerTooOld
 	ErrHashMismatch      = errors.New("plugin hash mismatch")
 	ErrSourceUnavailable = errors.New("plugin source unavailable")
 	// ErrInsecureSource: a plugin is fetched over https only. Over plain
@@ -357,6 +357,9 @@ func (s *InstallerService) installLocalZip(ctx context.Context, zipPath, expecte
 // behaviour.
 func (s *InstallerService) parseAndValidateManifest(zipPath string) (*plugin.PluginManifest, error) {
 	manifest, err := s.parser.Parse(zipPath)
+	if errors.Is(err, ErrServerTooOld) {
+		return nil, err // refused on its version, not a broken manifest
+	}
 	if err != nil {
 		return nil, fmt.Errorf("parse manifest: %w: %w", ErrInvalidManifest, err)
 	}
@@ -453,15 +456,7 @@ func (s *InstallerService) verifyPluginIntegrity(ctx context.Context, zipPath, e
 // running server's. An unknown server version (unset, or a dev build that is
 // not semver) checks nothing rather than refusing every plugin.
 func (s *InstallerService) checkMinEveyVersion(m *plugin.PluginManifest) error {
-	server := strings.TrimPrefix(strings.TrimSpace(s.serverVersion), "v")
-	minVersion := strings.TrimPrefix(strings.TrimSpace(m.MinEveyVersion), "v")
-	if minVersion == "" || server == "" || server[0] < '0' || server[0] > '9' {
-		return nil
-	}
-	if CompareSemver(minVersion, server) > 0 {
-		return fmt.Errorf("%w: %s needs Evey %s, this server is %s", ErrServerTooOld, m.Name, m.MinEveyVersion, s.serverVersion)
-	}
-	return nil
+	return plugin.CheckMinEveyVersion(m.Name, m.MinEveyVersion, s.serverVersion)
 }
 
 // signatureInspector computes a signature status regardless of policy.

@@ -27,6 +27,11 @@ var DefaultMetadataFields = []string{MetadataFieldOverview, MetadataFieldTagline
 // answers metadata requests.
 const CapabilityMetadataProvider = "metadata.provider"
 
+// CapabilityRequestFulfiller is the manifest capability of a plugin that
+// hands approved media requests to a tool ("request.fulfill"), once the
+// administrator designated it.
+const CapabilityRequestFulfiller = "request.fulfiller"
+
 // NormalizeMetadataFields checks a field choice and returns it deduplicated in
 // display order.
 func NormalizeMetadataFields(fields []string) ([]string, error) {

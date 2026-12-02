@@ -142,6 +142,9 @@ plugin:
   lan:
     title: "Servers on your network"
     description: "This plugin may reach the servers of your network you add here, each with its own address and key. Evey adds the key to each request: the plugin never sees it."
+    routesTitle: "What the plugin may call"
+    routesNone: "The manifest declares no call: every request of the plugin to these servers is refused."
+    routesHelp: "The key you give usually opens the whole server, deleting included. Evey refuses every call that is not in this list before it leaves."
     warning: "The plugin will see the data this server returns and may show it to users who are not administrators."
     url: "Server address"
     urlHint: "scheme://host:port, without a path."
@@ -480,6 +483,7 @@ plugin:
     urls: External URLs
   updateDialog:
     title: "Update {{name}}"
+    lanRoutes: "Calls on the servers of your network"
     titleWithVersions: "Update {{name}}: {{from}} → {{to}}"
     analyzing: "Analyzing candidate..."
     previewError: Failed to load the preview
@@ -832,6 +836,36 @@ mediaRequests:
   subtitle: Review requests submitted by users and manage who can request media.
   tabQueue: Queue
   tabAccess: Access
+  tabPlugin: "Plugin"
+  fulfiller:
+    label: "Plugin that takes approved requests"
+    desc: "Each movie or series request you approve is handed to this plugin, which passes it on to its tool (Radarr, Sonarr...). One plugin at a time."
+    none: "None"
+    disabledPlugin: "{{name}} (disabled)"
+    noCandidate: "No installed plugin takes media requests. Install one with the request.fulfiller capability."
+    howItWorks: "Requests that are pending, rejected or postponed never reach the plugin. Requests approved before you chose it are not sent: use Send to the plugin on each one."
+    saved: "Plugin saved."
+    saveFailed: "Failed to save the plugin."
+  handOver:
+    plugin: "Handed to {{name}}"
+    ref: "Reference: {{ref}}"
+    answer: "Plugin: {{message}}"
+    uncertainHelp: "The request may have reached the tool: Evey does not send it again by itself. Send it again, or mark it as received."
+    resend: "Send again"
+    send: "Send to the plugin"
+    confirm: "Mark as received"
+    resent: "The request will be handed to the plugin."
+    resendFailed: "Failed to send the request to the plugin."
+    confirmFailed: "Failed to mark the request as received."
+    state:
+      pending: "Waiting"
+      sending: "Sending"
+      accepted: "Taken"
+      refused: "Refused"
+      uncertain: "Uncertain"
+      failed: "Not sent"
+      cancelled: "Cancelled"
+      done: "Done"
   filterAll: All
   filterPending: Pending
   filterApproved: Approved

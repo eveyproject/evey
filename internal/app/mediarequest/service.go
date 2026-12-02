@@ -321,6 +321,11 @@ func (s *Service) ListMyRequests(ctx context.Context, profileID string, limit, o
 	return s.repo.ListByProfile(ctx, profileID, limit, offset)
 }
 
+// Get reads one request (operator view).
+func (s *Service) Get(ctx context.Context, id string) (*mediarequest.Request, error) {
+	return s.repo.GetByID(ctx, id)
+}
+
 // ListAll is the operator moderation view, optionally filtered by status.
 func (s *Service) ListAll(ctx context.Context, statuses []mediarequest.Status, limit, offset int) ([]*mediarequest.Request, error) {
 	ctx, span := tracing.StartSpan(ctx, "app.mediarequest.ListAll")

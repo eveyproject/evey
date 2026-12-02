@@ -265,6 +265,10 @@ func TestDefaultRBACConfig_AdminMethods(t *testing.T) {
 		"/evey.v1.AdminMediaRequestService/GetAccessSettings",
 		"/evey.v1.AdminMediaRequestService/SetAccessDefault",
 		"/evey.v1.AdminMediaRequestService/SetUserAccess",
+		"/evey.v1.AdminMediaRequestService/GetFulfillerSettings",
+		"/evey.v1.AdminMediaRequestService/SetFulfiller",
+		"/evey.v1.AdminMediaRequestService/ResendFulfillment",
+		"/evey.v1.AdminMediaRequestService/ConfirmFulfillment",
 	}
 
 	require.Len(t, cfg.MethodRoles, len(expectedAdmin), "MethodRoles count mismatch - was a mapping added or removed?")

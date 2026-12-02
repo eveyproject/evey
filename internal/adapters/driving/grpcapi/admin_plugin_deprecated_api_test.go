@@ -29,7 +29,7 @@ func TestPluginProto_DeprecatedFieldsFromRuntimeUse(t *testing.T) {
 		"emits": {"EmitEventRequest.payload -> payload_json"},
 		"both": {
 			"EmitEventRequest.payload -> payload_json",
-			"EventResponse.result -> a typed result (metadata, history_users, history_export) or result_json",
+			"EventResponse.result -> a typed result (metadata, history_users, history_export, request_fulfill) or result_json",
 		},
 		"clean": nil,
 	} {

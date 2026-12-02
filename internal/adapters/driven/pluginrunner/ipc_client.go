@@ -122,7 +122,7 @@ func (c *ipcClient) Ask(ctx context.Context, eventType string, payload map[strin
 
 	n, err := compat.Notification(c.pluginID, eventType, source, payload, time.Now())
 	if err != nil {
-		return plugin.Answer{}, err
+		return plugin.Answer{}, fmt.Errorf("%w: %w", plugin.ErrNotDelivered, err)
 	}
 	resp, err := c.plugin.OnEvent(callCtx, n)
 	if err != nil {

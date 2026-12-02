@@ -208,6 +208,7 @@ func buildGRPCServer(deps *appDeps, cfg *config.Config, rootLog *slog.Logger, lo
 		Playlist:               deps.content.playlistSvc,
 		Favorite:               deps.content.favoriteSvc,
 		MediaRequest:           deps.content.mediaRequestSvc,
+		RequestFulfiller:       deps.content.requestFulfiller,
 		Backup:                 deps.backupSvc,
 		QoESessions:            deps.media.qoeSessionSvc,
 		BackupScheduler:        deps.backupScheduler,

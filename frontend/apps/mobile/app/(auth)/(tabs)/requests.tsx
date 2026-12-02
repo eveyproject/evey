@@ -23,6 +23,7 @@ import {
   getMediaRequestServiceListMyRequestsQueryKey,
   type V1TitleCandidate,
   type V1MediaRequestProto,
+  requestProgressLine,
 } from "@evey/api";
 import { toast, useDemoStore } from "@evey/store";
 import { useTheme } from "../../../src/providers/ThemeProvider";
@@ -417,6 +418,11 @@ export default function RequestsScreen() {
                 {item.adminNote ? (
                   <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>
                     {t("requests.adminNote", { note: item.adminNote })}
+                  </Text>
+                ) : null}
+                {requestProgressLine(item, t) ? (
+                  <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }} testID="request-progress">
+                    {requestProgressLine(item, t)}
                   </Text>
                 ) : null}
               </View>

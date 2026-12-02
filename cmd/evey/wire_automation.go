@@ -7,12 +7,16 @@ import (
 	"slices"
 
 	"github.com/eveyproject/evey/internal/adapters/driven/postgres"
+	appactivity "github.com/eveyproject/evey/internal/app/activity"
 	appautomation "github.com/eveyproject/evey/internal/app/automation"
+	appmediarequest "github.com/eveyproject/evey/internal/app/mediarequest"
+	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	"github.com/eveyproject/evey/internal/config"
 	"github.com/eveyproject/evey/internal/domain/mediarequest"
 	"github.com/eveyproject/evey/internal/domain/metadata"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/domain/user"
+	eveylogger "github.com/eveyproject/evey/internal/pkg/logger"
 )
 
 // tmdbExternalIDs reads a title's IMDb and TVDB ids and its seasons from the
@@ -65,4 +69,29 @@ func wireAutomations(cfg *config.Config, db *sql.DB, bus shared.EventBus, box sh
 	)
 	svc.Subscribe(bus)
 	return svc
+}
+
+// wireRequestFulfiller builds the hand-over of approved media requests to
+// the plugin the administrator designates. Started with the server (Start):
+// it subscribes to the request events then.
+func wireRequestFulfiller(cfg *config.Config, db *sql.DB, r *postgres.Repos, infra *infraDeps, waker *appplugin.IdleManager,
+	tmdb metadata.MetadataProvider, audit *appactivity.CommandService, log *slog.Logger,
+) *appmediarequest.Fulfiller {
+	store := postgres.NewMediaRequestFulfillmentRepository(db)
+	d := appmediarequest.FulfillerDeps{
+		Requests: r.MediaRequest,
+		Store:    store,
+		Setting:  store,
+		Plugins:  r.Plugin,
+		Runner:   infra.pluginRunner,
+		External: tmdbExternalIDs{tmdb: tmdb},
+		Users:    userNames{users: r.User},
+		Audit:    audit,
+		Demo:     cfg.Server.Demo || cfg.Server.BenchInstance,
+		Log:      eveylogger.NewWith(log, "request-fulfiller"),
+	}
+	if waker != nil {
+		d.Waker = waker
+	}
+	return appmediarequest.NewFulfiller(d)
 }

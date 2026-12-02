@@ -649,10 +649,97 @@ entrypoint: ./plugin
 permissions:
   - network.lan
   - history.import
+lan_routes:
+  - GET /Users
 `
 	zipPath := createTestZip(t, "plugin.yaml", yml)
 	m, err := NewManifestParser().Parse(zipPath)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"network.lan", "history.import"}, m.Permissions)
 	assert.Empty(t, m.ExternalFetch)
+}
+
+// The key the host adds opens the whole tool: network.lan comes with the
+// list of the calls, and the list with the permission.
+func TestParse_LanRoutes(t *testing.T) {
+	base := `
+name: test
+kind: plugin
+version: "1.0.0"
+language: go
+entrypoint: ./plugin
+`
+	cases := []struct {
+		name, extra, wantErr string
+	}{
+		{"network.lan without routes", "permissions:\n  - network.lan\n", "requires non-empty lan_routes"},
+		{"routes without network.lan", "lan_routes:\n  - GET /api\n", "requires the network.lan permission"},
+		{"unknown method", "permissions:\n  - network.lan\nlan_routes:\n  - DELETE /api/v3/movie\n", "method must be one of"},
+		{"no path", "permissions:\n  - network.lan\nlan_routes:\n  - POST\n", "want \"METHOD /path\""},
+		{"dot segment", "permissions:\n  - network.lan\nlan_routes:\n  - GET /api/../system\n", "dot segment"},
+		{"encoded slash", "permissions:\n  - network.lan\nlan_routes:\n  - GET /api%2Fv3\n", "encoded separator"},
+		{"query", "permissions:\n  - network.lan\nlan_routes:\n  - GET /api?x=1\n", "no query"},
+		{"ok", "permissions:\n  - network.lan\nlan_routes:\n  - POST /api/v3/movie\n  - get /api/v3/rootfolder/\n", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := NewManifestParser().Parse(createTestZip(t, "plugin.yaml", base+tc.extra))
+			if tc.wantErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []string{"POST /api/v3/movie", "get /api/v3/rootfolder/"}, m.LanRoutes)
+		})
+	}
+}
+
+// futureManifest is a plugin written for a later Evey: a key, a permission
+// and a capability this one does not know, and a min_evey_version above it.
+const futureManifest = `
+name: future-plugin
+kind: plugin
+version: "2.0.0"
+language: go
+entrypoint: ./plugin
+min_evey_version: "9.0.0"
+future_key:
+  nested: true
+permissions:
+  - future.permission
+capabilities:
+  - future.capability
+`
+
+// min_evey_version is read before anything else: a plugin for a later Evey
+// is refused on its version, in words the administrator can act on, never
+// on a name this version does not know.
+func TestParse_MinEveyVersionReadFirst(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "plugin.yaml"), []byte(futureManifest), 0o600))
+	zipPath := createTestZip(t, "plugin.yaml", futureManifest)
+
+	old := NewManifestParser().WithServerVersion("0.1.18")
+	for name, parse := range map[string]func() (*plugin.PluginManifest, error){
+		"zip": func() (*plugin.PluginManifest, error) { return old.Parse(zipPath) },
+		"dir": func() (*plugin.PluginManifest, error) { return old.ParseDir(dir) },
+	} {
+		_, err := parse()
+		require.ErrorIs(t, err, plugin.ErrServerTooOld, name)
+		assert.Contains(t, err.Error(), "future-plugin needs Evey 9.0.0 or later, this server is 0.1.18", name)
+		for _, parseWord := range []string{"unknown", "parse", "yaml", "future.permission", "future.capability", "future_key"} {
+			assert.NotContains(t, err.Error(), parseWord, name)
+		}
+	}
+
+	// The symmetric case: on a server recent enough, the same manifest is
+	// judged on its content, so the refusal above came from the version.
+	_, err := NewManifestParser().WithServerVersion("9.0.0").Parse(zipPath)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, plugin.ErrServerTooOld)
+	assert.Contains(t, err.Error(), "unknown")
+	// A dev build (no semver) checks no version, as the installer does.
+	_, err = NewManifestParser().WithServerVersion("dev").Parse(zipPath)
+	assert.NotErrorIs(t, err, plugin.ErrServerTooOld)
 }

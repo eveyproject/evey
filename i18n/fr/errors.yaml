@@ -189,6 +189,12 @@ request:
   invalid_access_mode: "Mode d'accès non valide"
   missing_items_invalid: "Il faut de 1 à 50 films avec un identifiant TMDB positif"
   missing_movies_only: "Seuls les films peuvent être demandés ainsi pour le moment : les séries ne sont pas encore prises en charge"
+  fulfiller_unavailable: "Le service qui confie les demandes à un plugin n'est pas disponible sur ce serveur"
+  fulfiller_demo: "Les plugins de demandes sont verrouillés sur cette instance de démonstration"
+  not_fulfiller: "Ce plugin ne traite pas les demandes de médias"
+  no_fulfiller: "Aucun plugin ne traite les demandes validées : choisissez-en un d'abord"
+  not_approved: "Seule une demande de film ou de série validée est confiée à un plugin"
+  fulfillment_state: "Cette transmission ne le permet pas dans son état actuel"
 
 photo:
   not_found: "Photo introuvable"

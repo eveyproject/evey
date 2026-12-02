@@ -102,6 +102,7 @@ var OpenAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC and route nam
 	"/evey.v1.ActivityService/ListServerMetrics":                 "the dashboard's CPU/memory/bandwidth history",
 	"/evey.v1.AdminMediaRequestService/ListRequests":             "read of the seeded requests",
 	"/evey.v1.AdminMediaRequestService/GetAccessSettings":        "read of who may request",
+	"/evey.v1.AdminMediaRequestService/GetFulfillerSettings":     "read of the installed plugins that could take requests; it says the setting is locked",
 
 	"/evey.v1.TranscodingService/ListActiveTranscodes":   "the now-playing panel; stopping one is locked",
 	"/evey.v1.AdminSessionService/ListActiveSessions":    "the sessions page; client_ip and user_agent are blanked by the RedactInterceptor (RedactedFields)",
@@ -238,6 +239,9 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminMediaRequestService/PreviewMissingRequests":      "asks the catalog source about up to 50 titles a call on the operator's key, and only serves the locked creation",
 	"/evey.v1.AdminMediaRequestService/SetAccessDefault":            "operator setting",
 	"/evey.v1.AdminMediaRequestService/SetUserAccess":               "operator setting",
+	"/evey.v1.AdminMediaRequestService/SetFulfiller":                "hands every approved request to a plugin, which reaches the operator's network",
+	"/evey.v1.AdminMediaRequestService/ResendFulfillment":           "hands a request to a plugin, which reaches the operator's network",
+	"/evey.v1.AdminMediaRequestService/ConfirmFulfillment":          "operator decision on a hand-over",
 
 	"/evey.v1.MKVService/GetContainerInfo":  "takes a host path",
 	"/evey.v1.MKVService/ListTracks":        "takes a host path",
