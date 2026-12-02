@@ -7,9 +7,10 @@ package mediarequest
 // reads the typed answer EventResponse.request_fulfill, else result_json
 // {"accepted", "external_ref", "message"}. Payload:
 //
-//	{"request_id", "media_type": "movie"|"series", "provider_ids": {"tmdb",
-//	 "tvdb", "imdb"} (the ids known), "title", "year" (absent when unknown),
-//	 "seasons": [1, 2, ...] (series, when known), "requested_by"}
+//	{"request_id": "<request id>.<generation>", "media_type": "movie"|"series",
+//	 "provider_ids": {"tmdb", "tvdb", "imdb"} (the ids known), "title",
+//	 "year" (absent when unknown), "seasons": [1, 2, ...] (series, when known),
+//	 "requested_by": an opaque reference to the requester (RequesterRef)}
 //
 // Only an approved request reaches the plugin, and only the plugin
 // designated when it is handed over: both are checked again right before
@@ -20,6 +21,9 @@ package mediarequest
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"slices"
@@ -72,11 +76,6 @@ type FulfillExternalIDs interface {
 	ExternalIDs(ctx context.Context, tmdbID string, mediaType mediarequest.MediaType) (imdb, tvdb string, seasons []int, err error)
 }
 
-// FulfillUserNames resolves a requester's name.
-type FulfillUserNames interface {
-	UserName(ctx context.Context, userID string) string
-}
-
 // FulfillAudit writes the audit log.
 type FulfillAudit interface {
 	CreateAuditEntry(ctx context.Context, entry *activity.AuditLogEntry) error
@@ -92,7 +91,6 @@ type FulfillerDeps struct {
 	Runner   plugin.PluginRunner
 	Waker    FulfillPluginWaker
 	External FulfillExternalIDs
-	Users    FulfillUserNames
 	Audit    FulfillAudit
 	Demo     bool
 	Log      *slog.Logger
@@ -283,7 +281,11 @@ func (f *Fulfiller) send(ctx context.Context, row *mediarequest.Fulfillment) {
 		f.cancel(ctx, row, mediarequest.FulfillFailed, "the plugin is disabled")
 		return
 	}
-	payload := f.payload(ctx, req)
+	payload, err := f.payload(ctx, row, req)
+	if err != nil {
+		f.d.Log.Warn("request fulfiller: build the request for the plugin failed", "request", row.RequestID, "err", err)
+		return
+	}
 	claimed, err := f.d.Store.Claim(ctx, row.RequestID, f.now())
 	if err != nil || !claimed {
 		return
@@ -356,7 +358,7 @@ func retryDelay(attempt int) time.Duration {
 
 // payload is the request as the plugin reads it: these fields and nothing
 // else of the request, its requester or the other requests.
-func (f *Fulfiller) payload(ctx context.Context, r *mediarequest.Request) map[string]any {
+func (f *Fulfiller) payload(ctx context.Context, row *mediarequest.Fulfillment, r *mediarequest.Request) (map[string]any, error) {
 	mediaType := "movie"
 	if r.MediaType == mediarequest.MediaTypeTV {
 		mediaType = "series"
@@ -392,11 +394,10 @@ func (f *Fulfiller) payload(ctx context.Context, r *mediarequest.Request) map[st
 		}
 	}
 	p := map[string]any{
-		"request_id":   r.ID,
+		"request_id":   row.HandoverID(),
 		"media_type":   mediaType,
 		"provider_ids": ids,
 		"title":        r.Title,
-		"requested_by": "",
 	}
 	if r.Year != nil && *r.Year > 0 {
 		p["year"] = float64(*r.Year)
@@ -404,10 +405,27 @@ func (f *Fulfiller) payload(ctx context.Context, r *mediarequest.Request) map[st
 	if len(seasons) > 0 {
 		p["seasons"] = seasons
 	}
-	if f.d.Users != nil {
-		p["requested_by"] = f.d.Users.UserName(ctx, r.UserID)
+	ref, err := f.RequesterRef(ctx, row.PluginID, r.UserID)
+	if err != nil {
+		return nil, err
 	}
-	return p
+	p["requested_by"] = ref
+	return p, nil
+}
+
+// RequesterRef is the requester as a plugin reads it: an opaque reference,
+// the same for every request of one user to one plugin, so the plugin can
+// group them, and another for another plugin, so two plugins cannot match
+// their references. Neither the name nor the user id leaves the server.
+// HMAC-SHA256 under the server's key (FulfillerSetting.RequesterRefKey).
+func (f *Fulfiller) RequesterRef(ctx context.Context, pluginID, userID string) (string, error) {
+	key, err := f.d.Setting.RequesterRefKey(ctx)
+	if err != nil {
+		return "", err
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("requested_by\x00" + pluginID + "\x00" + userID))
+	return "usr-" + hex.EncodeToString(mac.Sum(nil)[:16]), nil
 }
 
 func allDigits(s string) bool {
@@ -471,7 +489,12 @@ func (f *Fulfiller) UpdateStatus(ctx context.Context, pluginID, requestID, statu
 		f.auditRefused(ctx, pluginID, requestID, refusedNotDesignated)
 		return ErrNotEntrusted
 	}
-	res, err := f.d.Store.SetProgress(ctx, requestID, pluginID, mediarequest.Progress{
+	reqID, generation, ok := mediarequest.ParseHandoverID(requestID)
+	if !ok {
+		f.auditRefused(ctx, pluginID, requestID, refusedNotEntrusted)
+		return ErrNotEntrusted
+	}
+	res, err := f.d.Store.SetProgress(ctx, reqID, generation, pluginID, mediarequest.Progress{
 		Status: st, Percent: percent, Message: PlainText(message, mediarequest.MaxFulfillMessageRunes), At: f.now(),
 	})
 	if err != nil {
@@ -484,6 +507,9 @@ func (f *Fulfiller) UpdateStatus(ctx context.Context, pluginID, requestID, statu
 	case mediarequest.ProgressClosed:
 		f.auditRefused(ctx, pluginID, requestID, refusedClosed)
 		return ErrRequestClosed
+	case mediarequest.ProgressSuperseded:
+		f.auditRefused(ctx, pluginID, requestID, refusedSuperseded)
+		return ErrRequestClosed
 	}
 	return nil
 }
@@ -493,6 +519,7 @@ const (
 	refusedNotEntrusted  = "not_entrusted"  // unknown id, another plugin's, or the request was deleted
 	refusedNotDesignated = "not_designated" // the plugin is no longer the designated one
 	refusedClosed        = "closed"         // imported or failed already reported, no longer approved, or the hand-over ended
+	refusedSuperseded    = "superseded"     // a hand-over the administrator replaced by sending the request again
 )
 
 // auditRefused writes a refused report to the audit log. The first refusal

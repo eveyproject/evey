@@ -53,6 +53,16 @@ describe("RequestHandOver", () => {
     expect(api.confirm).toHaveBeenCalledWith({ id: "req-1", data: {} });
   });
 
+  it("offers send again once the plugin reported the request failed", () => {
+    renderWithQueryClient(
+      <RequestHandOver designated request={{ id: "req-1", status: "approved", fulfillmentState: "accepted", progressStatus: "failed", progressMessage: "no release" }} />,
+    );
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(api.resend).toHaveBeenCalledWith({ id: "req-1", data: {} });
+  });
+
   it("offers nothing on a hand-over the plugin took", () => {
     renderWithQueryClient(
       <RequestHandOver designated request={{ id: "req-1", status: "approved", fulfillmentState: "accepted", fulfillmentExternalRef: "603" }} />,

@@ -4,6 +4,7 @@ import {
   useAdminMediaRequestServiceConfirmFulfillment,
   useAdminMediaRequestServiceResendFulfillment,
   getAdminMediaRequestServiceListRequestsQueryKey,
+  handOverActions,
   type V1MediaRequestProto,
 } from "@evey/api";
 import { toast } from "@evey/store";
@@ -76,8 +77,6 @@ const handOverVariant: Record<string, "default" | "info" | "success" | "warning"
   done: "success",
 };
 
-const resendable = new Set(["uncertain", "refused", "failed", "cancelled"]);
-
 /**
  * The hand-over of an approved request to the plugin that takes them, for
  * the administrator: its state, the plugin's answer, and the decisions only
@@ -105,10 +104,9 @@ export function RequestHandOver({ request, designated }: { request: V1MediaReque
   });
 
   const state = request.fulfillmentState ?? "";
-  const approved = request.status === "approved";
   // A request approved before any plugin was designated can be handed over
   // by hand; without a designated plugin there is nobody to send it to.
-  const canResend = designated && approved && (state === "" || resendable.has(state));
+  const { resend: canResend, confirm: canConfirm } = handOverActions(request, designated);
   if (!state && !canResend) return null;
 
   return (
@@ -149,7 +147,7 @@ export function RequestHandOver({ request, designated }: { request: V1MediaReque
           >
             {state ? t("admin.mediaRequests.handOver.resend") : t("admin.mediaRequests.handOver.send")}
           </Button>
-          {state === "uncertain" && (
+          {canConfirm && (
             <Button
               size="sm"
               variant="ghost"

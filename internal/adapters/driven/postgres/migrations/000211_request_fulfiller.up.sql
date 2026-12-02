@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS media_request_fulfillments (
     -- failed: never reached the plugin; cancelled: the request was no longer
     -- approved, or the plugin no longer designated, before it was handed
     -- over; done: the title arrived.
+    -- Each hand-over of the request gets the next generation; the plugin
+    -- reports on "<request_id>.<generation>", so a report on a hand-over the
+    -- administrator replaced never lands on the current one.
+    generation       INT NOT NULL DEFAULT 1 CHECK (generation >= 1),
     state            TEXT NOT NULL CHECK (state IN ('pending', 'sending', 'accepted', 'refused', 'uncertain', 'failed', 'cancelled', 'done')),
     attempts         INT NOT NULL DEFAULT 0,
     next_attempt_at  TIMESTAMPTZ,

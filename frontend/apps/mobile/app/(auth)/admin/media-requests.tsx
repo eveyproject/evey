@@ -11,6 +11,7 @@ import {
   useAdminMediaRequestServiceGetAccessSettings,
   useAdminMediaRequestServiceSetAccessDefault,
   useAdminMediaRequestServiceSetUserAccess,
+  useAdminMediaRequestServiceGetFulfillerSettings,
   getAdminMediaRequestServiceListRequestsQueryKey,
   getAdminMediaRequestServiceGetAccessSettingsQueryKey,
   useUserServiceListUsers,
@@ -22,6 +23,7 @@ import { useTheme } from "../../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { capitalizeStatus, requestStatusI18nKey, STATUS_FILTERS, type StatusFilter } from "../../../src/components/admin/mediaRequestsHelpers";
 import { RequestFacts, RequestOverview, RequestTitleLink, useExternalTitleLink } from "../../../src/components/requests/RequestDetails";
+import { RequestHandOver } from "../../../src/components/admin/RequestHandOver";
 
 type Tab = "queue" | "access";
 
@@ -80,7 +82,7 @@ function RequestPosterThumb({ request, theme }: { request: V1MediaRequestProto; 
   );
 }
 
-function RequestRow({ request, theme }: { request: V1MediaRequestProto; theme: ReturnType<typeof useTheme> }) {
+function RequestRow({ request, theme, designated }: { request: V1MediaRequestProto; theme: ReturnType<typeof useTheme>; designated: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
@@ -123,6 +125,7 @@ function RequestRow({ request, theme }: { request: V1MediaRequestProto; theme: R
             {t("admin.mediaRequests.requestedBy", { name: request.requesterName })}
           </Text>
         ) : null}
+        <RequestHandOver request={request} designated={designated} />
 
         {isPending ? (
           <View style={{ marginTop: 10, gap: 8 }}>
@@ -199,6 +202,9 @@ function QueueTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
       (last.items?.length ?? 0) < QUEUE_PAGE_SIZE ? undefined : lastOffset + QUEUE_PAGE_SIZE,
   });
   const items = useMemo(() => data?.pages.flatMap((p) => p.items ?? []) ?? [], [data]);
+  // Without a designated plugin there is nobody to hand a request to.
+  const { data: fulfiller } = useAdminMediaRequestServiceGetFulfillerSettings();
+  const designated = !!fulfiller?.pluginId && !fulfiller?.demo;
   const handleEndReached = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
@@ -207,7 +213,7 @@ function QueueTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
     <FlatList
       data={items}
       keyExtractor={(item, index) => item.id ?? String(index)}
-      renderItem={({ item }) => <RequestRow request={item} theme={theme} />}
+      renderItem={({ item }) => <RequestRow request={item} theme={theme} designated={designated} />}
       contentContainerStyle={{ padding: 16, gap: 8 }}
       refreshing={isLoading}
       onRefresh={refetch}

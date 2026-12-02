@@ -39,7 +39,7 @@ func TestMediaRequestFulfillmentRepo_Transitions(t *testing.T) {
 	assert.Equal(t, "plg-radarr", due[0].PluginID)
 
 	// Reports before the hand-over went out are refused as closed.
-	w, err := store.SetProgress(ctx, "req-a", "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressQueued, At: at})
+	w, err := store.SetProgress(ctx, "req-a", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressQueued, At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressClosed, w)
 
@@ -60,13 +60,13 @@ func TestMediaRequestFulfillmentRepo_Transitions(t *testing.T) {
 
 	// The entrusted plugin may report; another may not; a request entrusted
 	// to nobody is not entrusted.
-	w, err = store.SetProgress(ctx, "req-a", "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressDownloading, Percent: 40, Message: "half", At: at})
+	w, err = store.SetProgress(ctx, "req-a", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressDownloading, Percent: 40, Message: "half", At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressWritten, w)
-	w, err = store.SetProgress(ctx, "req-a", "plg-other", mediarequest.Progress{Status: mediarequest.ProgressFailed, At: at})
+	w, err = store.SetProgress(ctx, "req-a", 1, "plg-other", mediarequest.Progress{Status: mediarequest.ProgressFailed, At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressNotEntrusted, w)
-	w, err = store.SetProgress(ctx, "req-b", "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressQueued, At: at})
+	w, err = store.SetProgress(ctx, "req-b", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressQueued, At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressNotEntrusted, w)
 
@@ -77,10 +77,10 @@ func TestMediaRequestFulfillmentRepo_Transitions(t *testing.T) {
 	_, err = store.Claim(ctx, "req-c", at)
 	require.NoError(t, err)
 	require.NoError(t, store.Settle(ctx, "req-c", mediarequest.SettleOutcome{State: mediarequest.FulfillAccepted}, at))
-	w, err = store.SetProgress(ctx, "req-c", "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressImported, At: at})
+	w, err = store.SetProgress(ctx, "req-c", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressImported, At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressWritten, w)
-	w, err = store.SetProgress(ctx, "req-c", "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressDownloading, Percent: 5, At: at})
+	w, err = store.SetProgress(ctx, "req-c", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressDownloading, Percent: 5, At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressClosed, w)
 
@@ -102,7 +102,7 @@ func TestMediaRequestFulfillmentRepo_Transitions(t *testing.T) {
 	// Once the request is no longer approved, the plugin's reports are closed.
 	_, err = db.ExecContext(ctx, `UPDATE media_requests SET status = 'rejected' WHERE id = 'req-a'`)
 	require.NoError(t, err)
-	w, err = store.SetProgress(ctx, "req-a", "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressImported, At: at})
+	w, err = store.SetProgress(ctx, "req-a", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressImported, At: at})
 	require.NoError(t, err)
 	assert.Equal(t, mediarequest.ProgressClosed, w)
 
@@ -154,4 +154,61 @@ func TestMediaRequestFulfillmentRepo_Setting(t *testing.T) {
 	id, err = store.FulfillerPluginID(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, id)
+}
+
+// A request the plugin reported failed is sent again as the next
+// generation; a report on the earlier one is superseded, and the key of
+// the requester references is created once.
+func TestMediaRequestFulfillmentRepo_ResendAfterFailedIsANewGeneration(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	repo, uid, pid := seedRequestOwner(t, db, "regen")
+	store := postgres.NewMediaRequestFulfillmentRepository(db)
+	at := time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)
+	require.NoError(t, repo.Create(ctx, newTestRequest("req-f", "700", mediarequest.StatusApproved, uid, pid)))
+
+	_, err := store.Entrust(ctx, "req-f", "plg-radarr", at)
+	require.NoError(t, err)
+	_, err = store.Claim(ctx, "req-f", at)
+	require.NoError(t, err)
+	require.NoError(t, store.Settle(ctx, "req-f", mediarequest.SettleOutcome{State: mediarequest.FulfillAccepted}, at))
+
+	// Taken and going: not resendable.
+	ok, err := store.Rearm(ctx, "req-f", "plg-radarr", at)
+	require.NoError(t, err)
+	assert.False(t, ok)
+
+	w, err := store.SetProgress(ctx, "req-f", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressFailed, Message: "no release", At: at})
+	require.NoError(t, err)
+	assert.Equal(t, mediarequest.ProgressWritten, w)
+
+	ok, err = store.Rearm(ctx, "req-f", "plg-radarr", at)
+	require.NoError(t, err)
+	assert.True(t, ok, "a request the plugin reported failed can be sent again")
+	got, err := store.Get(ctx, "req-f")
+	require.NoError(t, err)
+	assert.Equal(t, 2, got.Generation)
+	assert.Equal(t, mediarequest.FulfillPending, got.State)
+	assert.Empty(t, string(got.ProgressStatus))
+	assert.Equal(t, "req-f.2", got.HandoverID())
+
+	_, err = store.Claim(ctx, "req-f", at)
+	require.NoError(t, err)
+	w, err = store.SetProgress(ctx, "req-f", 1, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressDownloading, At: at})
+	require.NoError(t, err)
+	assert.Equal(t, mediarequest.ProgressSuperseded, w)
+	w, err = store.SetProgress(ctx, "req-f", 3, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressDownloading, At: at})
+	require.NoError(t, err)
+	assert.Equal(t, mediarequest.ProgressNotEntrusted, w)
+	w, err = store.SetProgress(ctx, "req-f", 2, "plg-radarr", mediarequest.Progress{Status: mediarequest.ProgressQueued, At: at})
+	require.NoError(t, err)
+	assert.Equal(t, mediarequest.ProgressWritten, w)
+
+	k1, err := store.RequesterRefKey(ctx)
+	require.NoError(t, err)
+	k2, err := store.RequesterRefKey(ctx)
+	require.NoError(t, err)
+	assert.Len(t, k1, 32)
+	assert.Equal(t, k1, k2, "the key is created once")
 }

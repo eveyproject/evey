@@ -45,10 +45,6 @@ func (fakeExternals) ExternalIDs(_ context.Context, tmdbID string, mt mediareque
 	return "tt0133093", "", nil, nil
 }
 
-type fakeNames struct{}
-
-func (fakeNames) UserName(context.Context, string) string { return "alice" }
-
 type fulfillEnv struct {
 	t        *testing.T
 	repo     *mrfakes.FakeRepository
@@ -96,7 +92,7 @@ func newFulfillEnv(t *testing.T, demo bool) *fulfillEnv {
 	e.svc = appmediarequest.NewService(e.repo, mrfakes.NewFakeAccess(true), nil, e.bus)
 	e.f = appmediarequest.NewFulfiller(appmediarequest.FulfillerDeps{
 		Requests: e.repo, Store: e.store, Setting: e.store, Plugins: e.plugins, Runner: e.runner,
-		External: fakeExternals{}, Users: fakeNames{}, Audit: e.audit, Demo: demo,
+		External: fakeExternals{}, Audit: e.audit, Demo: demo,
 	})
 	appmediarequest.SetFulfillerClock(e.f, func() time.Time { return e.now })
 	e.f.Subscribe(e.bus)
@@ -126,6 +122,15 @@ func (e *fulfillEnv) answer(id string, st mediarequest.Status) {
 	if _, err := e.svc.Answer(context.Background(), id, st, "", "pro-admin"); err != nil {
 		e.t.Fatal(err)
 	}
+}
+
+// ho is the request_id the plugin was handed for a request: its current
+// hand-over, or the first one when it was never handed over.
+func (e *fulfillEnv) ho(requestID string) string {
+	if row := e.store.Row(requestID); row != nil {
+		return row.HandoverID()
+	}
+	return requestID + ".1"
 }
 
 func (e *fulfillEnv) asked() []askCall {
@@ -200,8 +205,8 @@ func TestFulfiller_PayloadCarriesOnlyTheDocumentedFields(t *testing.T) {
 	for _, c := range got {
 		byID[c.payload["request_id"].(string)] = c.payload
 	}
-	m := byID[movie.ID]
-	if m["media_type"] != "movie" || m["title"] != "Title 603" || m["year"] != float64(1999) || m["requested_by"] != "alice" {
+	m := byID[movie.ID+".1"]
+	if m["media_type"] != "movie" || m["title"] != "Title 603" || m["year"] != float64(1999) {
 		t.Fatalf("movie payload %v", m)
 	}
 	if ids := m["provider_ids"].(map[string]any); ids["tmdb"] != "603" || ids["imdb"] != "tt0133093" {
@@ -210,7 +215,7 @@ func TestFulfiller_PayloadCarriesOnlyTheDocumentedFields(t *testing.T) {
 	if _, ok := m["seasons"]; ok {
 		t.Fatalf("a movie has no seasons: %v", m)
 	}
-	s := byID[series.ID]
+	s := byID[series.ID+".1"]
 	if s["media_type"] != "series" || fmt.Sprint(s["seasons"]) != "[1 2]" || s["provider_ids"].(map[string]any)["tvdb"] != "81189" {
 		t.Fatalf("series payload %v", s)
 	}
@@ -250,7 +255,7 @@ func TestFulfiller_NoHandOverWithoutADesignatedFulfiller(t *testing.T) {
 		if len(e.asked()) != 0 {
 			t.Fatal("handed over on a demo instance")
 		}
-		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrFulfillerDemo) {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(r.ID), "queued", 0, ""); !errors.Is(err, appmediarequest.ErrFulfillerDemo) {
 			t.Fatalf("UpdateStatus on a demo: %v", err)
 		}
 		if err := e.f.Resend(ctx, r.ID); !errors.Is(err, appmediarequest.ErrFulfillerDemo) {
@@ -414,7 +419,7 @@ func TestFulfiller_UpdateStatusIsLocked(t *testing.T) {
 	other := e.create(mediarequest.MediaTypeMovie, "604")
 	e.f.RunDue(ctx)
 
-	if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, "downloading", 42, "  2 of 3\nfiles "); err != nil {
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(mine.ID), "downloading", 42, "  2 of 3\nfiles "); err != nil {
 		t.Fatal(err)
 	}
 	row := e.store.Row(mine.ID)
@@ -423,26 +428,26 @@ func TestFulfiller_UpdateStatusIsLocked(t *testing.T) {
 	}
 
 	for _, st := range []string{"available", "approved", "", "DOWNLOADING"} {
-		if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, st, 0, ""); !errors.Is(err, appmediarequest.ErrInvalidProgress) {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(mine.ID), st, 0, ""); !errors.Is(err, appmediarequest.ErrInvalidProgress) {
 			t.Errorf("status %q: %v", st, err)
 		}
 	}
 	for _, p := range []int{-1, 101} {
-		if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, "queued", p, ""); !errors.Is(err, appmediarequest.ErrInvalidProgress) {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(mine.ID), "queued", p, ""); !errors.Is(err, appmediarequest.ErrInvalidProgress) {
 			t.Errorf("progress %d: %v", p, err)
 		}
 	}
 	// Another plugin, a request not handed over, an unknown id.
-	if err := e.f.UpdateStatus(ctx, "plg-other", mine.ID, "failed", 0, "x"); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+	if err := e.f.UpdateStatus(ctx, "plg-other", e.ho(mine.ID), "failed", 0, "x"); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
 		t.Fatalf("other plugin: %v", err)
 	}
-	if err := e.f.UpdateStatus(ctx, "plg-radarr", other.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(other.ID), "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
 		t.Fatalf("pending request: %v", err)
 	}
 	if err := e.f.UpdateStatus(ctx, "plg-radarr", "req-nope", "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
 		t.Fatalf("unknown: %v", err)
 	}
-	if err := e.f.UpdateStatus(ctx, "plg-meta", mine.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotFulfiller) {
+	if err := e.f.UpdateStatus(ctx, "plg-meta", e.ho(mine.ID), "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotFulfiller) {
 		t.Fatalf("no capability: %v", err)
 	}
 	if row := e.store.Row(mine.ID); row.ProgressStatus != mediarequest.ProgressDownloading {
@@ -476,7 +481,7 @@ func TestFulfiller_UpdateStatusIsLocked(t *testing.T) {
 
 	// Closed once the request is no longer approved, or arrived.
 	e.answer(mine.ID, mediarequest.StatusRejected)
-	if err := e.f.UpdateStatus(ctx, "plg-radarr", mine.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(mine.ID), "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
 		t.Fatalf("rejected: %v", err)
 	}
 }
@@ -567,13 +572,13 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 			e := newFulfillEnv(t, false)
 			e.designate("plg-radarr")
 			r := handed(t, e, "1")
-			if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, final, 0, ""); err != nil {
+			if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(r.ID), final, 0, ""); err != nil {
 				t.Fatalf("%s: %v", final, err)
 			}
-			if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "downloading", 50, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+			if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(r.ID), "downloading", 50, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
 				t.Fatalf("after %s: %v", final, err)
 			}
-			if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (closed)" {
+			if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != e.ho(r.ID)+" (closed)" {
 				t.Fatalf("after %s audited %v", final, got)
 			}
 			if row := e.store.Row(r.ID); string(row.ProgressStatus) != final {
@@ -591,10 +596,10 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 		if row := e.store.Row(r.ID); row.State != mediarequest.FulfillCancelled {
 			t.Fatalf("row %+v", row)
 		}
-		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(r.ID), "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
 			t.Fatalf("cancelled: %v", err)
 		}
-		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (closed)" {
+		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != e.ho(r.ID)+" (closed)" {
 			t.Fatalf("audited %v", got)
 		}
 	})
@@ -603,10 +608,10 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 		e.designate("plg-radarr")
 		r := handed(t, e, "1")
 		e.answer(r.ID, mediarequest.StatusLater)
-		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(r.ID), "queued", 0, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
 			t.Fatalf("later: %v", err)
 		}
-		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (closed)" {
+		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != e.ho(r.ID)+" (closed)" {
 			t.Fatalf("audited %v", got)
 		}
 	})
@@ -619,11 +624,12 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 		}
 		// The SQL row goes with the request (ON DELETE CASCADE): the fake
 		// drops it the same way.
+		ho := e.ho(r.ID)
 		e.store.Drop(r.ID)
-		if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", ho, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
 			t.Fatalf("deleted: %v", err)
 		}
-		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (not_entrusted)" {
+		if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != ho+" (not_entrusted)" {
 			t.Fatalf("audited %v", got)
 		}
 	})
@@ -633,10 +639,10 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 			e.designate("plg-radarr")
 			r := handed(t, e, "1")
 			e.designate(next)
-			if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID, "downloading", 10, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+			if err := e.f.UpdateStatus(ctx, "plg-radarr", e.ho(r.ID), "downloading", 10, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
 				t.Fatalf("designated %q: %v", next, err)
 			}
-			if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != r.ID+" (not_designated)" {
+			if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != e.ho(r.ID)+" (not_designated)" {
 				t.Fatalf("designated %q: audited %v", next, got)
 			}
 			if row := e.store.Row(r.ID); row.ProgressStatus != "" {
@@ -644,4 +650,101 @@ func TestFulfiller_ReportsAfterTheEndAreRefusedAndAudited(t *testing.T) {
 			}
 		}
 	})
+}
+
+// requested_by is an opaque reference, never the name nor the user id: the
+// same for one user and one plugin, another for another plugin or user, so
+// two plugins cannot match who asked.
+func TestFulfiller_RequestedByIsAnOpaqueReferencePerPlugin(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	r1 := e.create(mediarequest.MediaTypeMovie, "603")
+	e.answer(r1.ID, mediarequest.StatusApproved)
+	r2 := e.create(mediarequest.MediaTypeMovie, "604")
+	e.answer(r2.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	got := e.asked()
+	if len(got) != 2 {
+		t.Fatalf("calls %d", len(got))
+	}
+	ref1, _ := got[0].payload["requested_by"].(string)
+	ref2, _ := got[1].payload["requested_by"].(string)
+	if ref1 == "" || ref1 != ref2 {
+		t.Fatalf("not stable for one user and one plugin: %q %q", ref1, ref2)
+	}
+	if !strings.HasPrefix(ref1, "usr-") || len(ref1) != len("usr-")+32 {
+		t.Fatalf("reference %q", ref1)
+	}
+	for _, leak := range []string{"usr-1", "alice", "pro-1"} {
+		if strings.Contains(ref1, leak) && ref1 != leak {
+			t.Fatalf("reference %q carries %q", ref1, leak)
+		}
+	}
+	if ref1 == "usr-1" {
+		t.Fatal("the user id itself was sent")
+	}
+	again, err := e.f.RequesterRef(ctx, "plg-radarr", "usr-1")
+	if err != nil || again != ref1 {
+		t.Fatalf("RequesterRef %q %v, sent %q", again, err, ref1)
+	}
+	other, _ := e.f.RequesterRef(ctx, "plg-other", "usr-1")
+	if other == ref1 {
+		t.Fatal("two plugins receive the same reference for one user")
+	}
+	otherUser, _ := e.f.RequesterRef(ctx, "plg-radarr", "usr-2")
+	if otherUser == ref1 {
+		t.Fatal("two users share a reference")
+	}
+}
+
+// A request the plugin reported failed can be sent again; the resend is a
+// new hand-over, and a report on the old one is refused and audited.
+func TestFulfiller_FailedRequestSentAgainAsANewHandOver(t *testing.T) {
+	ctx := context.Background()
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	r := e.create(mediarequest.MediaTypeMovie, "603")
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+	first := e.ho(r.ID)
+	if first != r.ID+".1" || e.asked()[0].payload["request_id"] != first {
+		t.Fatalf("first hand-over %q, sent %v", first, e.asked()[0].payload["request_id"])
+	}
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", first, "failed", 0, "no release found"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.f.Resend(ctx, r.ID); err != nil {
+		t.Fatalf("resend of a failed request: %v", err)
+	}
+	e.f.RunDue(ctx)
+	got := e.asked()
+	if len(got) != 2 || got[1].payload["request_id"] != r.ID+".2" {
+		t.Fatalf("second hand-over: %+v", got)
+	}
+	row := e.store.Row(r.ID)
+	if row.State != mediarequest.FulfillAccepted || row.ProgressStatus != "" || row.Generation != 2 {
+		t.Fatalf("row %+v", row)
+	}
+	// The old hand-over is over: refused and audited.
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", first, "downloading", 50, ""); !errors.Is(err, appmediarequest.ErrRequestClosed) {
+		t.Fatalf("report on the old hand-over: %v", err)
+	}
+	if got := e.auditedFor("plg-radarr"); len(got) != 1 || got[0] != first+" (superseded)" {
+		t.Fatalf("audited %v", got)
+	}
+	// The new one is the plugin's.
+	if err := e.f.UpdateStatus(ctx, "plg-radarr", r.ID+".2", "downloading", 50, ""); err != nil {
+		t.Fatalf("report on the new hand-over: %v", err)
+	}
+	// A hand-over id that was never given, or not of this form, is not entrusted.
+	for _, bad := range []string{r.ID + ".3", r.ID, r.ID + ".0", r.ID + ".01", r.ID + ".x"} {
+		if err := e.f.UpdateStatus(ctx, "plg-radarr", bad, "queued", 0, ""); !errors.Is(err, appmediarequest.ErrNotEntrusted) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	// Taken and still going: nothing to send again.
+	if err := e.f.Resend(ctx, r.ID); !errors.Is(err, mediarequest.ErrNotResendable) {
+		t.Fatalf("resend of a request in progress: %v", err)
+	}
 }

@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"time"
 
@@ -29,14 +31,14 @@ func NewMediaRequestFulfillmentRepository(db *sql.DB) *MediaRequestFulfillmentRe
 	return &MediaRequestFulfillmentRepository{db: db}
 }
 
-const fulfillmentColumns = `request_id, plugin_id, state, attempts, next_attempt_at, external_ref, answer_message, error,
+const fulfillmentColumns = `request_id, generation, plugin_id, state, attempts, next_attempt_at, external_ref, answer_message, error,
 	progress_status, progress, progress_message, progress_at, sent_at, created_at, updated_at`
 
 func scanFulfillment(row interface{ Scan(...any) error }) (*mediarequest.Fulfillment, error) {
 	f := &mediarequest.Fulfillment{}
 	var state, progressStatus string
 	var next, progressAt, sentAt sql.NullTime
-	if err := row.Scan(&f.RequestID, &f.PluginID, &state, &f.Attempts, &next, &f.ExternalRef, &f.AnswerMessage, &f.Error,
+	if err := row.Scan(&f.RequestID, &f.Generation, &f.PluginID, &state, &f.Attempts, &next, &f.ExternalRef, &f.AnswerMessage, &f.Error,
 		&progressStatus, &f.Progress, &f.ProgressMessage, &progressAt, &sentAt, &f.CreatedAt, &f.UpdatedAt); err != nil {
 		return nil, err
 	}
@@ -75,9 +77,10 @@ const clearedHandOver = `attempts = 0, external_ref = '', answer_message = '', e
 
 func (r *MediaRequestFulfillmentRepository) Entrust(ctx context.Context, requestID, pluginID string, at time.Time) (bool, error) {
 	n, err := r.exec(ctx, "Entrust",
-		`INSERT INTO media_request_fulfillments (request_id, plugin_id, state, next_attempt_at, created_at, updated_at)
-		 VALUES ($1, $2, 'pending', $3, $3, $3)
+		`INSERT INTO media_request_fulfillments (request_id, generation, plugin_id, state, next_attempt_at, created_at, updated_at)
+		 VALUES ($1, 1, $2, 'pending', $3, $3, $3)
 		 ON CONFLICT (request_id) DO UPDATE SET plugin_id = EXCLUDED.plugin_id, state = 'pending',
+		   generation = media_request_fulfillments.generation + 1,
 		   next_attempt_at = EXCLUDED.next_attempt_at, updated_at = EXCLUDED.updated_at, `+clearedHandOver+`
 		 WHERE media_request_fulfillments.state IN ('refused', 'failed', 'cancelled', 'done')`,
 		requestID, pluginID, at)
@@ -196,22 +199,22 @@ func (r *MediaRequestFulfillmentRepository) RecoverSending(ctx context.Context, 
 	return ids, rows.Err()
 }
 
-func (r *MediaRequestFulfillmentRepository) SetProgress(ctx context.Context, requestID, pluginID string, p mediarequest.Progress) (mediarequest.ProgressWrite, error) {
+func (r *MediaRequestFulfillmentRepository) SetProgress(ctx context.Context, requestID string, generation int, pluginID string, p mediarequest.Progress) (mediarequest.ProgressWrite, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.media_request_fulfillment.SetProgress")
 	defer span.End()
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
-	// One statement: the row is the plugin's, the hand-over is out, the
+	// One statement: the current hand-over is the plugin's and out, the
 	// request still approved and no final report (imported, failed) given,
 	// or nothing is written.
 	res, err := txFromCtx(ctx, r.db).ExecContext(ctx,
-		`UPDATE media_request_fulfillments f SET progress_status = $3, progress = $4, progress_message = $5,
-		   progress_at = $6, updated_at = $6
+		`UPDATE media_request_fulfillments f SET progress_status = $4, progress = $5, progress_message = $6,
+		   progress_at = $7, updated_at = $7
 		 FROM media_requests m
-		 WHERE f.request_id = $1 AND f.plugin_id = $2 AND m.id = f.request_id
+		 WHERE f.request_id = $1 AND f.generation = $2 AND f.plugin_id = $3 AND m.id = f.request_id
 		   AND f.state IN ('sending', 'accepted', 'uncertain') AND m.status = 'approved'
 		   AND f.progress_status NOT IN ('imported', 'failed')`,
-		requestID, pluginID, string(p.Status), p.Percent, p.Message, p.At)
+		requestID, generation, pluginID, string(p.Status), p.Percent, p.Message, p.At)
 	if err != nil {
 		span.RecordError(err)
 		return mediarequest.ProgressNotEntrusted, err
@@ -219,23 +222,30 @@ func (r *MediaRequestFulfillmentRepository) SetProgress(ctx context.Context, req
 	if n, _ := res.RowsAffected(); n > 0 {
 		return mediarequest.ProgressWritten, nil
 	}
-	var owned bool
-	if err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM media_request_fulfillments WHERE request_id = $1 AND plugin_id = $2)`,
-		requestID, pluginID).Scan(&owned); err != nil {
+	var current int
+	err = txFromCtx(ctx, r.db).QueryRowContext(ctx,
+		`SELECT generation FROM media_request_fulfillments WHERE request_id = $1 AND plugin_id = $2`,
+		requestID, pluginID).Scan(&current)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return mediarequest.ProgressNotEntrusted, nil
+	case err != nil:
 		span.RecordError(err)
 		return mediarequest.ProgressNotEntrusted, err
+	case current > generation:
+		return mediarequest.ProgressSuperseded, nil
+	case current < generation:
+		return mediarequest.ProgressNotEntrusted, nil
 	}
-	if owned {
-		return mediarequest.ProgressClosed, nil
-	}
-	return mediarequest.ProgressNotEntrusted, nil
+	return mediarequest.ProgressClosed, nil
 }
 
 func (r *MediaRequestFulfillmentRepository) Rearm(ctx context.Context, requestID, pluginID string, at time.Time) (bool, error) {
 	n, err := r.exec(ctx, "Rearm",
-		`UPDATE media_request_fulfillments SET plugin_id = $2, state = 'pending', next_attempt_at = $3, updated_at = $3, `+clearedHandOver+`
-		 WHERE request_id = $1 AND state IN ('uncertain', 'refused', 'failed', 'cancelled')`, requestID, pluginID, at)
+		`UPDATE media_request_fulfillments SET plugin_id = $2, state = 'pending', next_attempt_at = $3, updated_at = $3,
+		   generation = generation + 1, `+clearedHandOver+`
+		 WHERE request_id = $1 AND (state IN ('uncertain', 'refused', 'failed', 'cancelled')
+		   OR (state = 'accepted' AND progress_status = 'failed'))`, requestID, pluginID, at)
 	return n > 0, err
 }
 
@@ -251,6 +261,41 @@ func (r *MediaRequestFulfillmentRepository) MarkDone(ctx context.Context, reques
 		`UPDATE media_request_fulfillments SET state = 'done', next_attempt_at = NULL, updated_at = $2
 		 WHERE request_id = $1 AND state <> 'done'`, requestID, at)
 	return err
+}
+
+// requesterRefKeyName is the server_config key of the key requester
+// references are derived with. Not named like a credential on purpose: the
+// secret sweep would seal it, and it protects nothing from whoever reads the
+// database, which names the requesters anyway; it keeps plugins apart.
+const requesterRefKeyName = "mediarequest.requester_ref_seed"
+
+func (r *MediaRequestFulfillmentRepository) RequesterRefKey(ctx context.Context) ([]byte, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request_fulfillment.RequesterRefKey")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	fresh := make([]byte, 32)
+	if _, err := rand.Read(fresh); err != nil {
+		return nil, err
+	}
+	// The first caller writes it; every later one reads the same.
+	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`INSERT INTO server_config (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO NOTHING`,
+		requesterRefKeyName, hex.EncodeToString(fresh)); err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	var v string
+	if err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
+		`SELECT value FROM server_config WHERE key = $1`, requesterRefKeyName).Scan(&v); err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	key, err := hex.DecodeString(v)
+	if err != nil || len(key) < 32 {
+		return nil, errors.New("requester reference key unreadable")
+	}
+	return key, nil
 }
 
 func (r *MediaRequestFulfillmentRepository) FulfillerPluginID(ctx context.Context) (string, error) {

@@ -2,6 +2,7 @@ package fakes
 
 import (
 	"context"
+	"crypto/rand"
 	"slices"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ type FakeFulfillments struct {
 	mu       sync.Mutex
 	rows     map[string]*mediarequest.Fulfillment
 	plugin   string
+	refKey   []byte
 	Requests *FakeRepository
 }
 
@@ -48,6 +50,9 @@ func (f *FakeFulfillments) Put(r *mediarequest.Fulfillment) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c := *r
+	if c.Generation == 0 {
+		c.Generation = 1
+	}
 	f.rows[r.RequestID] = &c
 }
 
@@ -56,7 +61,7 @@ func (f *FakeFulfillments) in(r *mediarequest.Fulfillment, states ...mediareques
 }
 
 func rearm(r *mediarequest.Fulfillment, pluginID string, at time.Time) {
-	*r = mediarequest.Fulfillment{RequestID: r.RequestID, PluginID: pluginID, State: mediarequest.FulfillPending,
+	*r = mediarequest.Fulfillment{RequestID: r.RequestID, Generation: r.Generation + 1, PluginID: pluginID, State: mediarequest.FulfillPending,
 		NextAttemptAt: &at, CreatedAt: r.CreatedAt, UpdatedAt: at}
 }
 
@@ -65,7 +70,7 @@ func (f *FakeFulfillments) Entrust(_ context.Context, requestID, pluginID string
 	defer f.mu.Unlock()
 	r := f.rows[requestID]
 	if r == nil {
-		f.rows[requestID] = &mediarequest.Fulfillment{RequestID: requestID, PluginID: pluginID, State: mediarequest.FulfillPending,
+		f.rows[requestID] = &mediarequest.Fulfillment{RequestID: requestID, Generation: 1, PluginID: pluginID, State: mediarequest.FulfillPending,
 			NextAttemptAt: &at, CreatedAt: at, UpdatedAt: at}
 		return true, nil
 	}
@@ -156,7 +161,7 @@ func (f *FakeFulfillments) RecoverSending(_ context.Context, reason string, at t
 	return ids, nil
 }
 
-func (f *FakeFulfillments) SetProgress(ctx context.Context, requestID, pluginID string, p mediarequest.Progress) (mediarequest.ProgressWrite, error) {
+func (f *FakeFulfillments) SetProgress(ctx context.Context, requestID string, generation int, pluginID string, p mediarequest.Progress) (mediarequest.ProgressWrite, error) {
 	approved := false
 	if f.Requests != nil {
 		if req, err := f.Requests.GetByID(ctx, requestID); err == nil {
@@ -166,8 +171,11 @@ func (f *FakeFulfillments) SetProgress(ctx context.Context, requestID, pluginID 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r := f.rows[requestID]
-	if r == nil || r.PluginID != pluginID {
+	if r == nil || r.PluginID != pluginID || generation > r.Generation {
 		return mediarequest.ProgressNotEntrusted, nil
+	}
+	if generation < r.Generation {
+		return mediarequest.ProgressSuperseded, nil
 	}
 	final := r.ProgressStatus == mediarequest.ProgressImported || r.ProgressStatus == mediarequest.ProgressFailed
 	if !approved || final || !f.in(r, mediarequest.FulfillSending, mediarequest.FulfillAccepted, mediarequest.FulfillUncertain) {
@@ -181,7 +189,7 @@ func (f *FakeFulfillments) Rearm(_ context.Context, requestID, pluginID string, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r := f.rows[requestID]
-	if !f.in(r, mediarequest.Resendable...) {
+	if r == nil || !r.CanResend() {
 		return false, nil
 	}
 	rearm(r, pluginID, at)
@@ -212,6 +220,16 @@ func (f *FakeFulfillments) FulfillerPluginID(context.Context) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.plugin, nil
+}
+
+func (f *FakeFulfillments) RequesterRefKey(context.Context) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refKey == nil {
+		f.refKey = make([]byte, 32)
+		_, _ = rand.Read(f.refKey)
+	}
+	return f.refKey, nil
 }
 
 func (f *FakeFulfillments) SetFulfillerPluginID(_ context.Context, id string) error {

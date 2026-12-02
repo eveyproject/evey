@@ -85,7 +85,6 @@ func wireRequestFulfiller(cfg *config.Config, db *sql.DB, r *postgres.Repos, inf
 		Plugins:  r.Plugin,
 		Runner:   infra.pluginRunner,
 		External: tmdbExternalIDs{tmdb: tmdb},
-		Users:    userNames{users: r.User},
 		Audit:    audit,
 		Demo:     cfg.Server.Demo || cfg.Server.BenchInstance,
 		Log:      eveylogger.NewWith(log, "request-fulfiller"),

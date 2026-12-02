@@ -18,3 +18,22 @@ export function requestProgressLine(
   if (r.progressMessage) parts.push(r.progressMessage);
   return parts.join(" · ");
 }
+
+const resendableStates = new Set(["uncertain", "refused", "failed", "cancelled"]);
+
+/**
+ * What the administrator may do on the hand-over of a request to the plugin
+ * that takes the approved requests: send it (again) and, when the call may
+ * have reached the tool, record that it did. A request the plugin reported
+ * failed in its tool can be sent again, as after a refusal. The server is
+ * the authority; this only decides which buttons show.
+ */
+export function handOverActions(
+  r: { status?: string; fulfillmentState?: string; progressStatus?: string },
+  designated: boolean,
+): { resend: boolean; confirm: boolean } {
+  const state = r.fulfillmentState ?? "";
+  const failedInTool = state === "accepted" && r.progressStatus === "failed";
+  const resend = designated && r.status === "approved" && (state === "" || resendableStates.has(state) || failedInTool);
+  return { resend, confirm: resend && state === "uncertain" };
+}

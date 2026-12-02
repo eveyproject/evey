@@ -74,6 +74,8 @@ vi.mock("../../../src/providers/ThemeProvider", () => ({
 // --- @evey/store -------------------------------------------------------------------------
 vi.mock("@evey/store", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
+  // The hand-over block greys its buttons on the demo.
+  useDemoStore: (select: (s: { demoMode: boolean }) => unknown) => select({ demoMode: false }),
 }));
 
 // --- @tanstack/react-query -----------------------------------------------------------------
@@ -110,6 +112,9 @@ vi.mock("@evey/api", async (importOriginal) => ({
   useAdminMediaRequestServiceGetAccessSettings: () => ({ data: { overrides: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
   useAdminMediaRequestServiceSetAccessDefault: () => ({ mutate: vi.fn(), isPending: false }),
   useAdminMediaRequestServiceSetUserAccess: () => ({ mutate: vi.fn(), isPending: false }),
+  useAdminMediaRequestServiceGetFulfillerSettings: () => ({ data: { pluginId: "", candidates: [] } }),
+  useAdminMediaRequestServiceResendFulfillment: () => ({ mutate: vi.fn(), isPending: false }),
+  useAdminMediaRequestServiceConfirmFulfillment: () => ({ mutate: vi.fn(), isPending: false }),
   getAdminMediaRequestServiceListRequestsQueryKey: () => ["requests"],
   getAdminMediaRequestServiceGetAccessSettingsQueryKey: () => ["requests-access"],
   useUserServiceListUsers: () => ({ data: { users: [] } }),
