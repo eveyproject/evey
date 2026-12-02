@@ -385,3 +385,44 @@ func TestSweepLanKeyBoundToItsSource(t *testing.T) {
 		t.Fatalf("unreadable LAN keys %v", lan)
 	}
 }
+
+// Only the declared secrets are swept: a setting named like a credential and
+// not declared stays in clear and readable, and one an earlier version
+// sealed by its name is reported at boot, left as it is.
+func TestSweepSealsDeclaredSecretsOnlyAndReportsUndeclaredSealed(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	box := boxWith(t, newKey(t))
+	oldSealed, err := box.Seal(secretbox.ServerConfigAAD("custom.webhook_token"), "was-sealed-by-name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{
+		"mediarequest.requester_ref_key": "plain-setting",
+		"custom.webhook_token":           oldSealed,
+	} {
+		if serr := w.config.Set(ctx, k, v); serr != nil {
+			t.Fatal(serr)
+		}
+	}
+
+	rep, err := w.sweeper(box).Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := w.config.Get(ctx, "mediarequest.requester_ref_key")
+	if e.Value != "plain-setting" {
+		t.Fatalf("an undeclared *_key setting was changed: %q", e.Value)
+	}
+	if len(rep.SealedUndeclared) != 1 || rep.SealedUndeclared[0] != "custom.webhook_token" {
+		t.Fatalf("undeclared sealed values reported %v", rep.SealedUndeclared)
+	}
+	if kept, _ := w.config.Get(ctx, "custom.webhook_token"); kept.Value != oldSealed {
+		t.Fatal("an undeclared sealed value was rewritten")
+	}
+	// A declared secret is sealed and reads back.
+	e, _ = w.config.Get(ctx, "api.tmdb_key")
+	if got, ok := box.Open(secretbox.ServerConfigAAD("api.tmdb_key"), e.Value); !secretbox.IsSealed(e.Value) || !ok || got != "tmdb-plain" {
+		t.Fatalf("declared secret %q -> %q %v", e.Value, got, ok)
+	}
+}

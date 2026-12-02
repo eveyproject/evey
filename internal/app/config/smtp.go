@@ -17,10 +17,12 @@ const (
 	KeySMTPHost     = "smtp.host"
 	KeySMTPPort     = "smtp.port"
 	KeySMTPUsername = "smtp.username"
-	KeySMTPPassword = "smtp.password" //nolint:gosec // G101: a config key name, not a credential
 	KeySMTPFrom     = "smtp.from"
 	KeySMTPTLS      = "smtp.tls"
 )
+
+// KeySMTPPassword is the SMTP password, a declared secret.
+var KeySMTPPassword = RegisterSecretKey("smtp.password") //nolint:gosec // G101: a config key name, not a credential
 
 // ErrSMTPNotConfigured is returned when a mail must go out and no SMTP host is
 // in force (none in the panel nor the environment, or the demo).

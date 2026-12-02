@@ -25,6 +25,7 @@ import (
 	grpcapi "github.com/eveyproject/evey/internal/adapters/driving/grpcapi"
 	"github.com/eveyproject/evey/internal/adapters/driving/pluginhost"
 	appbackup "github.com/eveyproject/evey/internal/app/backup"
+	appconfig "github.com/eveyproject/evey/internal/app/config"
 	appfeed "github.com/eveyproject/evey/internal/app/feed"
 	applibrary "github.com/eveyproject/evey/internal/app/library"
 	apploadtest "github.com/eveyproject/evey/internal/app/loadtest"
@@ -149,7 +150,7 @@ func buildPlaylistServices(infra *infraDeps) (*appplaylist.Service, *appplaylist
 // when no API key is configured (the feature stays cleanly disabled).
 func buildSubtitleService(ctx context.Context, infra *infraDeps, libQuerySvc *applibrary.QueryService, rootLog *slog.Logger) *appsubtitle.Service {
 	r := infra.repos
-	osAPIKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, "api.opensubtitles_key", "EVEY_OPENSUBTITLES_API_KEY")
+	osAPIKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, appconfig.KeyOpenSubtitlesAPIKey, "EVEY_OPENSUBTITLES_API_KEY")
 	if osAPIKey == "" {
 		return nil
 	}

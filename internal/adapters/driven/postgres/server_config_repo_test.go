@@ -9,6 +9,7 @@ import (
 	"github.com/eveyproject/evey/internal/adapters/driven/postgres/testhelpers"
 	appconfig "github.com/eveyproject/evey/internal/app/config"
 	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/pkg/secretbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -116,4 +117,50 @@ func TestServerConfig_SetManyIsAllOrNothing(t *testing.T) {
 	e, err := repo.Get(ctx, "sso.z_allowed_domains")
 	require.NoError(t, err)
 	assert.Equal(t, "example.com", e.Value)
+}
+
+// keyringBox is a shared.SecretBox over a real keyring.
+type keyringBox struct{ k *secretbox.Keyring }
+
+func (b keyringBox) Seal(aad, plaintext string) (string, error) { return b.k.Seal(aad, plaintext) }
+
+func (b keyringBox) Open(aad, stored string) (string, bool) {
+	if !secretbox.IsSealed(stored) {
+		return stored, true
+	}
+	v, err := b.k.Open(aad, stored)
+	return v, err == nil
+}
+
+// With the sealer wired as at boot, a declared secret lands encrypted in the
+// table and opens back; a setting merely named like one lands in clear.
+func TestServerConfigRepo_SealsDeclaredSecretsOnly(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	key, err := secretbox.GenerateKey()
+	require.NoError(t, err)
+	ring, err := secretbox.NewKeyring([]secretbox.Key{key})
+	require.NoError(t, err)
+	box := keyringBox{ring}
+	repo := postgres.NewServerConfigRepository(db).WithSecretSealer(appconfig.SecretSealer(box))
+
+	require.NoError(t, repo.Set(ctx, "mediarequest.requester_ref_key", "0123abcd"))
+	require.NoError(t, repo.Set(ctx, appconfig.KeySMTPPassword, "smtp-pass"))
+
+	var raw string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT value FROM server_config WHERE key = $1`, "mediarequest.requester_ref_key").Scan(&raw))
+	assert.Equal(t, "0123abcd", raw, "an undeclared *_key setting is stored in clear")
+	e, err := repo.Get(ctx, "mediarequest.requester_ref_key")
+	require.NoError(t, err)
+	assert.Equal(t, "0123abcd", e.Value)
+
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT value FROM server_config WHERE key = $1`, appconfig.KeySMTPPassword).Scan(&raw))
+	assert.True(t, secretbox.IsSealed(raw), "a declared secret is stored encrypted")
+	assert.NotContains(t, raw, "smtp-pass")
+	e, err = repo.Get(ctx, appconfig.KeySMTPPassword)
+	require.NoError(t, err)
+	plain, ok := appconfig.OpenSecret(box, appconfig.KeySMTPPassword, e.Value)
+	assert.True(t, ok)
+	assert.Equal(t, "smtp-pass", plain)
 }

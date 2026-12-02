@@ -1221,7 +1221,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			introProvidersEnabled = entry.Value == "true"
 		}
 	}
-	tidbKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, "api.tidb_key", "EVEY_INTRO_TIDB_API_KEY")
+	tidbKey := resolveAPIKey(ctx, r.ServerCfg, infra.secretBox, appconfig.KeyIntroDBAPIKey, "EVEY_INTRO_TIDB_API_KEY")
 	if introProvidersEnabled {
 		resolver := introproviders.NewAncestorResolver(r.MediaItem)
 		clients := []introproviders.Client{
