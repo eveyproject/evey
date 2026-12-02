@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -51,6 +52,7 @@ type (
 	ConfigStore interface {
 		List(ctx context.Context) ([]*shared.ServerConfigEntry, error)
 		Set(ctx context.Context, key, value string) error
+		shared.ServerConfigSecretReader
 	}
 	PluginStore interface {
 		List(ctx context.Context) ([]*plugin.Plugin, error)
@@ -170,15 +172,21 @@ func (w *Sweeper) sweepConfig(ctx context.Context, write bool, rep *SweepReport)
 	if err != nil {
 		return fmt.Errorf("server config: %w", err)
 	}
+	// A listing masks the declared secrets: it serves to find a sealed
+	// value under a key that is not declared. The secrets themselves are
+	// read sealed, one by one.
 	for _, e := range entries {
-		if e == nil {
+		if e != nil && !appconfig.IsSecretKey(e.Key) && secretbox.IsSealed(e.Value) {
+			rep.SealedUndeclared = append(rep.SealedUndeclared, e.Key)
+		}
+	}
+	for _, key := range appconfig.SecretKeys() {
+		e, gerr := w.config.GetSealedSecret(ctx, key)
+		if errors.Is(gerr, shared.ErrNotFound) {
 			continue
 		}
-		if !appconfig.IsSecretKey(e.Key) {
-			if secretbox.IsSealed(e.Value) {
-				rep.SealedUndeclared = append(rep.SealedUndeclared, e.Key)
-			}
-			continue
+		if gerr != nil {
+			return fmt.Errorf("server config %s: %w", key, gerr)
 		}
 		s := slot{where: Unreadable{Kind: KindServerConfig, Ref: e.Key}, aad: secretbox.ServerConfigAAD(e.Key), value: e.Value}
 		next, change, derr := w.decide(s, rep)

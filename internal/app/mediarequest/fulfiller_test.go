@@ -676,10 +676,9 @@ func TestFulfiller_RequestedByIsAnOpaqueReferencePerPlugin(t *testing.T) {
 	if !strings.HasPrefix(ref1, "usr-") || len(ref1) != len("usr-")+32 {
 		t.Fatalf("reference %q", ref1)
 	}
-	for _, leak := range []string{"usr-1", "alice", "pro-1"} {
-		if strings.Contains(ref1, leak) && ref1 != leak {
-			t.Fatalf("reference %q carries %q", ref1, leak)
-		}
+	// After its prefix, nothing but the HMAC in hex: no name, no id.
+	if strings.Trim(strings.TrimPrefix(ref1, "usr-"), "0123456789abcdef") != "" {
+		t.Fatalf("reference %q carries more than a digest", ref1)
 	}
 	if ref1 == "usr-1" {
 		t.Fatal("the user id itself was sent")

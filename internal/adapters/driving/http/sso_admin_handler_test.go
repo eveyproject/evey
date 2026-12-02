@@ -146,7 +146,7 @@ func TestSSOAdmin_PutAppliesLiveAndKeepsMaskedSecret(t *testing.T) {
 	if out["clientSecret"] != appconfig.SecretMask || strings.Contains(w.Body.String(), "s3cret") {
 		t.Error("secret echoed in clear")
 	}
-	if e, _ := f.store.Get(context.Background(), appuser.OIDCKeyClientSecret); e == nil || e.Value != "s3cret" {
+	if e, _ := f.store.GetSealedSecret(context.Background(), appuser.OIDCKeyClientSecret); e == nil || e.Value != "s3cret" {
 		t.Fatalf("secret not stored: %+v", e)
 	}
 	if e, _ := f.store.Get(context.Background(), appuser.OIDCKeyAllowedEmailDomains); e.Value != "example.com" {
@@ -161,7 +161,7 @@ func TestSSOAdmin_PutAppliesLiveAndKeepsMaskedSecret(t *testing.T) {
 	if w, _ := f.do(t, http.MethodPut, "/api/v1/admin/sso", f.adminTok, map[string]any{"clientSecret": appconfig.SecretMask, "enabled": false}); w.Code != http.StatusOK {
 		t.Fatalf("PUT 2: %d", w.Code)
 	}
-	if e, _ := f.store.Get(context.Background(), appuser.OIDCKeyClientSecret); e.Value != "s3cret" {
+	if e, _ := f.store.GetSealedSecret(context.Background(), appuser.OIDCKeyClientSecret); e.Value != "s3cret" {
 		t.Fatalf("mask overwrote the secret: %q", e.Value)
 	}
 	if _, cfg := f.do(t, http.MethodGet, "/api/v1/auth/oidc/config", "", nil); cfg["enabled"] != false {

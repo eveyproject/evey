@@ -32,7 +32,11 @@ func (h *serverConfigHandler) GetServerConfigEntry(ctx context.Context, req *eve
 	if req.Key == "" {
 		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.config.key_required")
 	}
-	e, err := h.svc.Get(ctx, req.Key)
+	get := h.svc.Get
+	if appconfig.IsSecretKey(req.Key) {
+		get = h.svc.SecretEntry // masked: an ordinary read refuses a secret
+	}
+	e, err := get(ctx, req.Key)
 	if err != nil {
 		if errors.Is(err, shared.ErrNotFound) {
 			return nil, h.translator.TranslatedError(ctx, codes.NotFound, "errors.config.key_not_found")
@@ -42,7 +46,7 @@ func (h *serverConfigHandler) GetServerConfigEntry(ctx context.Context, req *eve
 	// A credential never leaves the server, not even to an admin: this response
 	// is JSON in a browser, and the panel only ever needed to know whether a
 	// value is set. See appconfig.MaskSecretValue.
-	return &eveyv1.ServerConfigEntryResponse{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt), NeedsReentry: h.svc.NeedsReentry(e)}, nil
+	return &eveyv1.ServerConfigEntryResponse{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt), NeedsReentry: h.svc.NeedsReentry(ctx, e)}, nil
 }
 
 func (h *serverConfigHandler) SetServerConfigEntry(ctx context.Context, req *eveyv1.SetServerConfigEntryRequest) (*eveyv1.SetServerConfigEntryResponse, error) {
@@ -79,7 +83,7 @@ func (h *serverConfigHandler) ListServerConfigEntries(ctx context.Context, _ *ev
 	}
 	resp := &eveyv1.ListServerConfigEntriesResponse{}
 	for _, e := range entries {
-		resp.Entries = append(resp.Entries, &eveyv1.ServerConfigEntry{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt), NeedsReentry: h.svc.NeedsReentry(e)})
+		resp.Entries = append(resp.Entries, &eveyv1.ServerConfigEntry{Key: e.Key, Value: appconfig.MaskSecretValue(e.Key, e.Value), UpdatedAt: toTimestamppb(e.UpdatedAt), NeedsReentry: h.svc.NeedsReentry(ctx, e)})
 	}
 	return resp, nil
 }

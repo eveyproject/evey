@@ -82,12 +82,14 @@ const builtinTMDBKey = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI0OTdmMDk2NTBlOTlkNGJjZmM
 // one that cannot be decrypted reads as unset (and the panel asks for it).
 func resolveAPIKeyWithBuiltin(ctx context.Context, cfgRepo shared.ServerConfigRepository, box shared.SecretBox, dbKey, envVar, builtin string) string {
 	stored := ""
-	if entry, err := cfgRepo.Get(ctx, dbKey); err == nil {
-		plain, ok := appconfig.OpenSecret(box, dbKey, entry.Value)
-		if !ok {
-			slog.Warn("api key cannot be decrypted, type it again in the admin panel", slog.String("key", dbKey))
-		}
+	plain, ok, err := appconfig.OpenSecret(ctx, cfgRepo, box, dbKey)
+	switch {
+	case err == nil && !ok:
+		slog.Warn("api key cannot be decrypted, type it again in the admin panel", slog.String("key", dbKey))
+	case err == nil:
 		stored = plain
+	case !errors.Is(err, shared.ErrNotFound):
+		slog.Warn("api key unreadable", slog.String("key", dbKey), slog.Any("err", err))
 	}
 	if stored != "" && stored != builtin {
 		return stored
@@ -145,8 +147,7 @@ func resolveVAPIDKeys(ctx context.Context, cfgRepo shared.ServerConfigRepository
 		if e, err := cfgRepo.Get(ctx, "vapid.public_key"); err == nil && e.Value != "" {
 			pub = e.Value
 		}
-		if e, err := cfgRepo.Get(ctx, appconfig.KeyVAPIDPrivateKey); err == nil && e.Value != "" {
-			plain, ok := appconfig.OpenSecret(box, appconfig.KeyVAPIDPrivateKey, e.Value)
+		if plain, ok, err := appconfig.OpenSecret(ctx, cfgRepo, box, appconfig.KeyVAPIDPrivateKey); err == nil && (plain != "" || !ok) {
 			if !ok {
 				slog.Warn("stored VAPID private key cannot be decrypted")
 				pub = ""

@@ -1727,3 +1727,8 @@ func TestDetectSeason_ShutdownCancelDoesNotConsumeAnAttempt(t *testing.T) {
 	_, recorded := segRepo.attempts[string(epID)]
 	require.False(t, recorded, "a canceled sweep must not park the episode it was interrupted on")
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (r *fakeConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return r.Get(ctx, key)
+}

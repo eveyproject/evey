@@ -51,6 +51,7 @@ type OIDCSettingsSource struct {
 	EnvAllowSignup string
 	Store          interface {
 		List(ctx context.Context) ([]*shared.ServerConfigEntry, error)
+		shared.ServerConfigSecretReader
 	}
 	BaseURL func() string
 	// Secrets decrypts the stored client secret; nil reads it as stored.
@@ -74,8 +75,12 @@ func (src OIDCSettingsSource) Load(ctx context.Context) (OIDCConfig, error) {
 	// Decrypted here, when the provider is about to be used. A secret that
 	// cannot be decrypted reads as empty, so SSO reports it missing.
 	needsReentry := false
-	if v, ok := panel[OIDCKeyClientSecret]; ok {
-		plain, readable := appconfig.OpenSecret(src.Secrets, OIDCKeyClientSecret, v)
+	if v, ok := panel[OIDCKeyClientSecret]; ok && v != "" {
+		// The listing shows the secret masked: it is read with OpenSecret.
+		plain, readable, err := appconfig.OpenSecret(ctx, src.Store, src.Secrets, OIDCKeyClientSecret)
+		if err != nil {
+			return OIDCConfig{}, fmt.Errorf("load sso client secret: %w", err)
+		}
 		panel[OIDCKeyClientSecret] = plain
 		needsReentry = !readable
 	}

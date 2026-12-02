@@ -1,7 +1,13 @@
 package config
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
+
+	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/domain/shared/fakes"
 
 	"github.com/eveyproject/evey/internal/pkg/secretbox"
 )
@@ -64,13 +70,9 @@ func TestSealerSealsOnlyDeclaredSecrets(t *testing.T) {
 	if err != nil || plain != "0123abcd" {
 		t.Fatalf("an undeclared *_key setting was changed: %q %v", plain, err)
 	}
-	if got, ok := OpenSecret(box, "mediarequest.requester_ref_key", plain); !ok || got != "0123abcd" {
-		t.Fatalf("read back %q %v", got, ok)
-	}
 	if MaskSecretValue("mediarequest.requester_ref_key", plain) != plain {
 		t.Fatal("an undeclared setting is masked")
 	}
-
 	sealed, err := seal(KeyTMDBAPIKey, "tmdb-secret-value")
 	if err != nil {
 		t.Fatal(err)
@@ -78,12 +80,90 @@ func TestSealerSealsOnlyDeclaredSecrets(t *testing.T) {
 	if !secretbox.IsSealed(sealed) || sealed == "tmdb-secret-value" {
 		t.Fatalf("a declared secret was stored in clear: %q", sealed)
 	}
-	if got, ok := OpenSecret(box, KeyTMDBAPIKey, sealed); !ok || got != "tmdb-secret-value" {
-		t.Fatalf("a declared secret read back %q %v", got, ok)
+}
+
+// storeWith is a config store holding what the boot sealer would write.
+func storeWith(t *testing.T, box shared.SecretBox, entries map[string]string) *fakes.FakeServerConfigRepository {
+	t.Helper()
+	repo := fakes.NewFakeServerConfigRepository()
+	seal := SecretSealer(box)
+	for k, v := range entries {
+		stored, err := seal(k, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Set(context.Background(), k, stored); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repo
+}
+
+// An ordinary read of a declared secret fails with ErrSecretRead instead of
+// handing out the sealed value; OpenSecret reads it; a setting that is not
+// declared, *_key or not, reads as it is.
+func TestOrdinaryReadOfASecretIsRefused(t *testing.T) {
+	ctx := context.Background()
+	box := newTestBox(t)
+	repo := storeWith(t, box, map[string]string{
+		KeyTMDBAPIKey:                    "tmdb-secret-value",
+		"mediarequest.requester_ref_key": "0123abcd",
+		"server.name":                    "Home",
+	})
+	svc := NewService(repo, WithSecretBox(box))
+
+	for name, get := range map[string]func(context.Context, string) (*shared.ServerConfigEntry, error){
+		"store": repo.Get, "service": svc.Get,
+	} {
+		e, err := get(ctx, KeyTMDBAPIKey)
+		if !errors.Is(err, shared.ErrSecretRead) || e != nil {
+			t.Fatalf("%s: ordinary read of a secret gave %v, %v", name, e, err)
+		}
+		if !strings.Contains(err.Error(), "OpenSecret") || !strings.Contains(err.Error(), KeyTMDBAPIKey) {
+			t.Fatalf("%s: the error does not say what to do: %v", name, err)
+		}
+		for key, want := range map[string]string{"mediarequest.requester_ref_key": "0123abcd", "server.name": "Home"} {
+			e, err := get(ctx, key)
+			if err != nil || e.Value != want {
+				t.Fatalf("%s: setting %s read %v %v", name, key, e, err)
+			}
+		}
+	}
+
+	plain, ok, err := OpenSecret(ctx, repo, box, KeyTMDBAPIKey)
+	if err != nil || !ok || plain != "tmdb-secret-value" {
+		t.Fatalf("OpenSecret %q %v %v", plain, ok, err)
+	}
+	if _, _, serr := OpenSecret(ctx, repo, box, "server.name"); serr == nil {
+		t.Fatal("OpenSecret read a setting that is not a declared secret")
+	}
+	if _, _, uerr := OpenSecret(ctx, repo, box, KeyOMDbAPIKey); !errors.Is(uerr, shared.ErrNotFound) {
+		t.Fatalf("unset secret: %v", uerr)
+	}
+
+	// A listing shows the secret masked, never its value.
+	entries, err := svc.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Key == KeyTMDBAPIKey && e.Value != SecretMask {
+			t.Fatalf("listed secret %q", e.Value)
+		}
+	}
+	if svc.NeedsReentry(ctx, &shared.ServerConfigEntry{Key: KeyTMDBAPIKey, Value: SecretMask}) {
+		t.Fatal("a readable secret reported as needing re-entry")
 	}
 	// Sealed for one key, it does not open under another.
-	if _, ok := OpenSecret(box, KeyOMDbAPIKey, sealed); ok {
+	sealed, _ := repo.GetSealedSecret(ctx, KeyTMDBAPIKey)
+	if err := repo.Set(ctx, KeyOMDbAPIKey, sealed.Value); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := OpenSecret(ctx, repo, box, KeyOMDbAPIKey); ok {
 		t.Fatal("a sealed value opened under another key")
+	}
+	if !svc.NeedsReentry(ctx, &shared.ServerConfigEntry{Key: KeyOMDbAPIKey, Value: SecretMask}) {
+		t.Fatal("an undecryptable secret not reported")
 	}
 }
 

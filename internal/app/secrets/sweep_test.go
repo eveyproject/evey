@@ -94,7 +94,11 @@ func (w *world) stored(t *testing.T) map[string]string {
 	ctx := context.Background()
 	out := map[string]string{}
 	for _, k := range []string{"api.tmdb_key", "smtp.password", "vapid.public_key", "server.name", "api.omdb_key"} {
-		e, err := w.config.Get(ctx, k)
+		get := w.config.Get
+		if appconfig.IsSecretKey(k) {
+			get = w.config.GetSealedSecret // the stored, sealed value
+		}
+		e, err := get(ctx, k)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -258,7 +262,7 @@ func TestSweepMalformedKeyFileRefusesWritesAndReports(t *testing.T) {
 			t.Fatalf("%s rewritten without a key", k)
 		}
 	}
-	if e, _ := w.config.Get(ctx, "api.tidb_key"); e.Value != "tidb-plain" {
+	if e, _ := w.config.GetSealedSecret(ctx, "api.tidb_key"); e.Value != "tidb-plain" {
 		t.Fatal("plaintext changed without a key")
 	}
 	st := sw.Status(ctx)
@@ -278,7 +282,11 @@ func TestSweepMalformedKeyFileRefusesWritesAndReports(t *testing.T) {
 		t.Fatalf("non-secret write refused: %q %v", v, err)
 	}
 	// A value never encrypted still works; a sealed one reads as unset.
-	if v, ok := appconfig.OpenSecret(box, "api.tidb_key", "tidb-plain"); !ok || v != "tidb-plain" {
+	legacy := sharedfakes.NewFakeServerConfigRepository()
+	if err := legacy.Set(context.Background(), "api.tidb_key", "tidb-plain"); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok, err := appconfig.OpenSecret(context.Background(), legacy, box, "api.tidb_key"); err != nil || !ok || v != "tidb-plain" {
 		t.Fatal("clear legacy value unreadable")
 	}
 	if v, ok := box.Open(aads["lan:p1"], after["lan:p1"]); ok || v != "" {
@@ -348,10 +356,14 @@ func TestSealedValueDoesNotOpenElsewhere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := appconfig.OpenSecret(box, "api.omdb_key", sealed); ok {
+	store := sharedfakes.NewFakeServerConfigRepository()
+	ctx := context.Background()
+	_ = store.Set(ctx, "api.tmdb_key", sealed)
+	_ = store.Set(ctx, "api.omdb_key", sealed)
+	if _, ok, _ := appconfig.OpenSecret(ctx, store, box, "api.omdb_key"); ok {
 		t.Fatal("a value copied to another key opened")
 	}
-	if v, ok := appconfig.OpenSecret(box, "api.tmdb_key", sealed); !ok || v != "tmdb" {
+	if v, ok, err := appconfig.OpenSecret(ctx, store, box, "api.tmdb_key"); err != nil || !ok || v != "tmdb" {
 		t.Fatal("value does not open in its own place")
 	}
 	// Seal leaves a sealed value (a caller writing back what it read) as is.
@@ -421,7 +433,7 @@ func TestSweepSealsDeclaredSecretsOnlyAndReportsUndeclaredSealed(t *testing.T) {
 		t.Fatal("an undeclared sealed value was rewritten")
 	}
 	// A declared secret is sealed and reads back.
-	e, _ = w.config.Get(ctx, "api.tmdb_key")
+	e, _ = w.config.GetSealedSecret(ctx, "api.tmdb_key")
 	if got, ok := box.Open(secretbox.ServerConfigAAD("api.tmdb_key"), e.Value); !secretbox.IsSealed(e.Value) || !ok || got != "tmdb-plain" {
 		t.Fatalf("declared secret %q -> %q %v", e.Value, got, ok)
 	}

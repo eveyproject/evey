@@ -182,7 +182,7 @@ func TestServerConfigHandler_SetSecret_MaskKeepsStoredValue(t *testing.T) {
 	_, err := h.SetServerConfigEntry(ctx, &eveyv1.SetServerConfigEntryRequest{Key: "smtp.password", Value: appconfig.SecretMask})
 	require.NoError(t, err)
 
-	stored, err := repo.Get(ctx, "smtp.password")
+	stored, err := repo.GetSealedSecret(ctx, "smtp.password")
 	require.NoError(t, err)
 	assert.Equal(t, "hunter2", stored.Value)
 }
@@ -196,13 +196,13 @@ func TestServerConfigHandler_SetSecret_RealValueAndClearStillWork(t *testing.T) 
 
 	_, err := h.SetServerConfigEntry(ctx, &eveyv1.SetServerConfigEntryRequest{Key: "smtp.password", Value: "correct horse"})
 	require.NoError(t, err)
-	stored, err := repo.Get(ctx, "smtp.password")
+	stored, err := repo.GetSealedSecret(ctx, "smtp.password")
 	require.NoError(t, err)
 	assert.Equal(t, "correct horse", stored.Value)
 
 	_, err = h.SetServerConfigEntry(ctx, &eveyv1.SetServerConfigEntryRequest{Key: "smtp.password", Value: ""})
 	require.NoError(t, err)
-	stored, err = repo.Get(ctx, "smtp.password")
+	stored, err = repo.GetSealedSecret(ctx, "smtp.password")
 	require.NoError(t, err)
 	assert.Empty(t, stored.Value)
 }

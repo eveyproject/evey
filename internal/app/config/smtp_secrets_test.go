@@ -23,7 +23,8 @@ func smtpBox(t *testing.T) *appsecrets.Service {
 	return appsecrets.New(secretbox.LoadResult{Keyring: ring})
 }
 
-// The live settings keep the password encrypted; it is decrypted for a send.
+// The live settings never hold the password: the listing shows it masked,
+// and it is read with OpenSecret for a send.
 func TestLiveSMTPKeepsPasswordSealedUntilSend(t *testing.T) {
 	ctx := context.Background()
 	box := smtpBox(t)
@@ -36,20 +37,20 @@ func TestLiveSMTPKeepsPasswordSealedUntilSend(t *testing.T) {
 	_ = repo.Set(ctx, appconfig.KeySMTPPassword, sealed)
 
 	live := appconfig.NewLiveSMTP(ctx, repo, appconfig.SMTPSettings{}, false).WithSecretBox(box)
-	if got := live.Current().Password; got != sealed {
-		t.Fatalf("cached password = %q, want the sealed value", got)
+	if got := live.Current().Password; got != appconfig.SecretMask {
+		t.Fatalf("cached password = %q, want the mask", got)
 	}
-	if got := live.WithPassword(live.Current()).Password; got != "pa ss" {
+	if got := live.WithPassword(ctx, live.Current()).Password; got != "pa ss" {
 		t.Fatalf("send password = %q", got)
 	}
 	// Key lost: the password reads as unset.
 	live.WithSecretBox(smtpBox(t))
-	if got := live.WithPassword(live.Current()).Password; got != "" {
+	if got := live.WithPassword(ctx, live.Current()).Password; got != "" {
 		t.Fatalf("undecryptable password = %q", got)
 	}
 	// An environment password (never stored) passes through.
 	env := appconfig.NewLiveSMTP(ctx, nil, appconfig.SMTPSettings{Host: "h", Password: "env-pw"}, false).WithSecretBox(box)
-	if got := env.WithPassword(env.Current()).Password; got != "env-pw" {
+	if got := env.WithPassword(ctx, env.Current()).Password; got != "env-pw" {
 		t.Fatalf("env password = %q", got)
 	}
 }

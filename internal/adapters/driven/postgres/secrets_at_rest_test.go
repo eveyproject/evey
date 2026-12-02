@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"testing"
 	"time"
 
@@ -27,12 +28,12 @@ func TestServerConfigRepo_SealerOnEveryWrite(t *testing.T) {
 		return "sealed(" + value + ")", nil
 	})
 	require.NoError(t, repo.Set(ctx, "api.tmdb_key", "k"))
-	e, err := repo.Get(ctx, "api.tmdb_key")
+	e, err := repo.GetSealedSecret(ctx, "api.tmdb_key")
 	require.NoError(t, err)
 	assert.Equal(t, "sealed(k)", e.Value)
 	require.ErrorIs(t, repo.Set(ctx, "smtp.password", "pw"), refuse)
-	_, err = repo.Get(ctx, "smtp.password")
-	require.Error(t, err)
+	_, err = repo.GetSealedSecret(ctx, "smtp.password")
+	require.ErrorIs(t, err, shared.ErrNotFound)
 }
 
 func TestPluginLanDestinationRepo_ListAndSetSecret(t *testing.T) {

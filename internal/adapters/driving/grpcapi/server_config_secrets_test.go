@@ -2,6 +2,7 @@ package grpcapi
 
 import (
 	"context"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"testing"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
@@ -47,7 +48,7 @@ func TestServerConfigSecretsMaskedAndReentryFlagged(t *testing.T) {
 	h := NewServerConfigHandler(appconfig.NewService(repo, appconfig.WithSecretBox(writer)))
 	_, err := h.SetServerConfigEntry(ctx, &eveyv1.SetServerConfigEntryRequest{Key: "api.tmdb_key", Value: "tmdb-123"})
 	require.NoError(t, err)
-	stored, _ := inner.Get(ctx, "api.tmdb_key")
+	stored, _ := inner.GetSealedSecret(ctx, "api.tmdb_key")
 	require.True(t, secretbox.IsSealed(stored.Value), "stored in clear")
 
 	list, err := h.ListServerConfigEntries(ctx, &eveyv1.ListServerConfigEntriesRequest{})
@@ -70,8 +71,8 @@ func TestServerConfigSecretsMaskedAndReentryFlagged(t *testing.T) {
 	_, err = h.SetServerConfigEntry(ctx, &eveyv1.SetServerConfigEntryRequest{Key: "smtp.password", Value: "pw"})
 	require.Error(t, err)
 	assert.Equal(t, codes.FailedPrecondition, status.Code(err))
-	_, err = inner.Get(ctx, "smtp.password")
-	require.Error(t, err, "refused secret was stored")
+	_, err = inner.GetSealedSecret(ctx, "smtp.password")
+	require.ErrorIs(t, err, shared.ErrNotFound, "refused secret was stored")
 	_, err = h.SetServerConfigEntry(ctx, &eveyv1.SetServerConfigEntryRequest{Key: "server.name", Value: "ok"})
 	require.NoError(t, err, "a non-secret write must still work without a key")
 }

@@ -73,3 +73,8 @@ func TestResolveMemoryProfile_UnknownBudgetIsNormal(t *testing.T) {
 	assert.Equal(t, MemoryProfileNormal, profile)
 	assert.Equal(t, int64(0), budget)
 }
+
+// GetSealedSecret: this fake keeps no sealed secrets apart from its settings.
+func (r *fakeConfigRepo) GetSealedSecret(ctx context.Context, key string) (*shared.ServerConfigEntry, error) {
+	return r.Get(ctx, key)
+}

@@ -1,8 +1,9 @@
 package config
 
 import (
-	"slices"
-	"sync"
+	"context"
+	"errors"
+	"fmt"
 
 	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/pkg/secretbox"
@@ -31,50 +32,22 @@ import (
 // ShouldKeepStoredSecret). An operator whose credential is literally eight
 // bullet characters cannot change it through the panel; that is the whole cost
 // of this design, and it is worth it.
-const SecretMask = "••••••••" //nolint:gosec // a display mask, not a credential
+const SecretMask = shared.SecretMask
 
-// The server_config keys whose value is a credential, declared one by one
-// where each one is defined (RegisterSecretKey). Only these are sealed at
-// write, swept at boot, masked on the way out and opened at the point of
-// use. A key that is not declared is never encrypted, whatever its name: a
-// rule on the name sealed every "*_key" setting, including values their
-// readers read back as they are, and the next setting named that way by
-// accident would have stopped working without an error.
-var (
-	secretKeysMu sync.RWMutex
-	secretKeys   = map[string]struct{}{}
-)
+// The registry of declared secrets lives in the domain (shared), so the
+// store refuses an ordinary read of one; these are its app-layer names.
 
 // RegisterSecretKey declares key as holding a credential and returns it, so
 // a definition reads `KeyX = appconfig.RegisterSecretKey("x.y")`. Called at
-// package initialization, before anything reads the store.
-func RegisterSecretKey(key string) string {
-	secretKeysMu.Lock()
-	defer secretKeysMu.Unlock()
-	secretKeys[key] = struct{}{}
-	return key
-}
+// package initialization, before anything reads the store. Only declared
+// keys are sealed, swept, masked and opened, never a key because of its name.
+func RegisterSecretKey(key string) string { return shared.RegisterSecretKey(key) }
 
 // SecretKeys lists the declared secret keys, sorted.
-func SecretKeys() []string {
-	secretKeysMu.RLock()
-	defer secretKeysMu.RUnlock()
-	out := make([]string, 0, len(secretKeys))
-	for k := range secretKeys {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
+func SecretKeys() []string { return shared.SecretKeys() }
 
-// IsSecretKey reports whether key is a declared secret (RegisterSecretKey):
-// its value is a credential that must never be read back out of the server.
-func IsSecretKey(key string) bool {
-	secretKeysMu.RLock()
-	defer secretKeysMu.RUnlock()
-	_, ok := secretKeys[key]
-	return ok
-}
+// IsSecretKey reports whether key is a declared secret (RegisterSecretKey).
+func IsSecretKey(key string) bool { return shared.IsSecretKey(key) }
 
 // MaskSecretValue returns what an admin API may report for key.
 //
@@ -113,18 +86,40 @@ func SecretSealer(box shared.SecretBox) func(key, value string) (string, error) 
 	}
 }
 
-// OpenSecret returns the clear value of a stored config entry, at the point of
-// use. ok is false for a secret the server cannot decrypt: treat it as unset.
-// A nil box (tests, tools) returns the value as stored.
-func OpenSecret(box shared.SecretBox, key, value string) (string, bool) {
-	if box == nil || !IsSecretKey(key) {
+// OpenSecret is the one way to read a declared secret: it asks the store for
+// the sealed value (an ordinary read refuses it, shared.ErrSecretRead) and
+// opens it at the point of use. ok is false for a secret the server cannot
+// decrypt: treat it as unset. err is shared.ErrNotFound when none is stored,
+// or the store's error. A nil box (tests, tools) returns the value as stored.
+func OpenSecret(ctx context.Context, store shared.ServerConfigSecretReader, box shared.SecretBox, key string) (plain string, ok bool, err error) {
+	if !IsSecretKey(key) {
+		return "", false, fmt.Errorf("%s is not a declared secret: read it as a setting", key)
+	}
+	if store == nil {
+		return "", false, errors.New("no config store")
+	}
+	e, err := store.GetSealedSecret(ctx, key)
+	if err != nil {
+		return "", false, err
+	}
+	plain, ok = openSealed(box, key, e.Value)
+	return plain, ok, nil
+}
+
+// openSealed opens a sealed value read for key.
+func openSealed(box shared.SecretBox, key, value string) (string, bool) {
+	if box == nil {
 		return value, true
 	}
 	return box.Open(secretbox.ServerConfigAAD(key), value)
 }
 
-// SecretNeedsReentry reports a stored secret the server cannot decrypt.
-func SecretNeedsReentry(box shared.SecretBox, key, value string) bool {
-	_, ok := OpenSecret(box, key, value)
-	return !ok
+// SecretNeedsReentry reports a declared secret that is stored but cannot be
+// decrypted: the administrator has to type it again.
+func SecretNeedsReentry(ctx context.Context, store shared.ServerConfigSecretReader, box shared.SecretBox, key string) bool {
+	if !IsSecretKey(key) {
+		return false
+	}
+	_, ok, err := OpenSecret(ctx, store, box, key)
+	return err == nil && !ok
 }
