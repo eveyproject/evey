@@ -722,3 +722,51 @@ describe("HLSPlayer: audio track verdict", () => {
     expect(lastHlsInstance).toBe(hls);
   });
 });
+
+// Autoplay to the next episode rebuilds the player (the page keys it by
+// episode). A browser leaves fullscreen as soon as the fullscreen element
+// leaves the page, and cannot be asked again without a gesture: the
+// fullscreen element has to be the page root, which outlives the player.
+describe("HLSPlayer fullscreen across an episode change", () => {
+  // The element requestFullscreen was called on (vitest keeps each `this`).
+  let requestFullscreen = vi.fn(() => Promise.resolve());
+  const fullscreenEl = () => (requestFullscreen.mock.contexts.at(-1) as Element | undefined) ?? null;
+  beforeEach(() => {
+    requestFullscreen = vi.fn(() => Promise.resolve());
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { configurable: true, writable: true, value: requestFullscreen });
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: fullscreenEl });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(document, "fullscreenElement");
+  });
+
+  function page(episode: string) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return (
+      <QueryClientProvider client={qc}>
+        <div data-player-fullscreen-root data-testid="page-root">
+          <HLSPlayer
+            key={episode}
+            streamInfo={DEFAULT_STREAM_INFO as never}
+            sessionId="session-1"
+            mediaId={episode}
+            streamToken="test-token"
+            onStreamTokenRefresh={() => Promise.resolve("new-token")}
+            startPositionMs={0}
+          />
+        </div>
+      </QueryClientProvider>
+    );
+  }
+
+  // The controls are a stub here; their fullscreen button has its own test.
+  it("the F key puts the page root in fullscreen, which stays in the page when the next episode starts", () => {
+    const view = render(page("ep-1"));
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "f" })); });
+    const root = screen.getByTestId("page-root");
+    expect(fullscreenEl()).toBe(root);
+    view.rerender(page("ep-2"));
+    expect(screen.getByTestId("page-root")).toBe(root);
+    expect(fullscreenEl()?.isConnected).toBe(true);
+  });
+});
