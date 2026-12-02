@@ -7,6 +7,10 @@ import { splitCodecs, trackRendition } from "@evey/client";
 import { dashUrlFor, devDashEnabled, retireDevDash, startDevDash } from "./devDash";
 import { isShedCode, playingFromHlsLevel, type PlayingVariant, type ShedReason } from "@evey/client";
 
+// Fatal media errors recovered before the error is shown, and the playback
+// that has to pass after a recovery before the budget is whole again.
+const MAX_MEDIA_RECOVERIES = 2;
+const MEDIA_RECOVERY_PLAYED_SEC = 10;
 
 export type { ShedReason };
 
@@ -529,6 +533,12 @@ export function useTranscodePlayback({
 
     let retries = 0;
     let consecutive404 = 0;
+    // Fatal media errors are recovered twice (the second time with the audio
+    // codec swapped, as hls.js advises), then shown. The budget is not given
+    // back by a loaded fragment, since a recovery loads one itself, but by
+    // playback moving on: a decode error later in the film is a new incident.
+    let mediaRecoveries = 0;
+    let mediaRecoveryAt = 0;
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (data.details === "bufferStalledError") onBufferStallRef?.current?.();
       // Beacon every MEDIA error (fatal or not - the non-fatal ones are the
@@ -671,6 +681,14 @@ export function useTranscodePlayback({
         const delay = Math.min(2000 * Math.pow(1.5, retries - 1), 15000);
         setTimeout(() => { if (hls === hlsRef.current) hls.startLoad(); }, delay);
       } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        // No recovery changes a decoder that cannot play the codec it got.
+        if (data.details === "manifestIncompatibleCodecsError" || mediaRecoveries >= MAX_MEDIA_RECOVERIES) {
+          setFatalError(true, `hls:${data.details}`);
+          return;
+        }
+        mediaRecoveries++;
+        mediaRecoveryAt = transcodeOffsetRef.current + (video.currentTime || 0);
+        if (mediaRecoveries > 1) hls.swapAudioCodec();
         hls.recoverMediaError();
       } else {
         setFatalError(true, `hls:${data.details}`);
@@ -685,7 +703,10 @@ export function useTranscodePlayback({
       }
     });
 
-    function onTimeUpdate() { positionRef.current = transcodeOffsetRef.current + video!.currentTime; }
+    function onTimeUpdate() {
+      positionRef.current = transcodeOffsetRef.current + video!.currentTime;
+      if (mediaRecoveries > 0 && positionRef.current - mediaRecoveryAt >= MEDIA_RECOVERY_PLAYED_SEC) mediaRecoveries = 0;
+    }
     function handleEnded() { onEndedRef.current?.(); }
     // A PAUSED player is not buffering. The browser fires `waiting` on pause too
     // (and on a seek while paused), and no `playing` follows to clear it - so the
