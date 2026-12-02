@@ -1,5 +1,5 @@
 ---
-source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
+source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -177,13 +177,13 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 
 | 字段 | 内容 |
 |---|---|
-| `request_id` | 请求的 id，供 `UpdateRequestStatus` 使用。 |
+| `request_id` | 这次移交的标识，`<request id>.<n>`，供 `UpdateRequestStatus` 使用。管理员重新发送请求时，新的移交取下一个 `n`，针对之前那次移交的报告会被拒绝。 |
 | `media_type` | `movie` 或 `series`。 |
 | `provider_ids` | `tmdb`、`tvdb` 和 `imdb` 中已知的 id。 |
 | `title` | 请求者选择的标题。 |
 | `year` | 未知时不出现。 |
 | `seasons` | 电视剧已知的季号（`[1, 2, 3]`）；否则不出现。 |
-| `requested_by` | 请求者的用户名。 |
+| `requested_by` | 指向请求者的不透明引用，`usr-` 加 32 个十六进制字符：同一用户发给此插件的每个请求都相同，每个插件都不同，因此两个插件无法比对各自的引用。用户名和用户 id 都不会离开服务器。 |
 
 以 `handled: true` 加上 `request_fulfill`（一个 `RequestFulfillResult`）作答：
 
@@ -207,9 +207,11 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 |---|---|---|
 | 该 `request_id` 从未交给此插件、属于其他插件，或请求已被删除 | `PERMISSION_DENIED` | `not_entrusted` |
 | 该插件已不再是被指定的插件 | `PERMISSION_DENIED` | `not_designated` |
+| 该 `request_id` 指向管理员通过重新发送请求而取代的一次移交 | `FAILED_PRECONDITION` | `superseded` |
 | 请求已结束：您已报告过 `imported` 或 `failed`，它已不再处于批准状态（被拒绝、被推迟、已到达），或其移交已被取消 | `FAILED_PRECONDITION` | `closed` |
 
 `imported` 和 `failed` 是最终状态：之后不再接受任何报告。
+管理员可以重新发送您报告为失败的请求：这时您会收到一个新的 `request.fulfill`，带有新的 `request_id`。
 审计日志会立即写下某个插件的第一次拒绝，并把随后一分钟内的拒绝计入同一条记录：循环尝试 id 的插件会被发现，而不会刷爆日志。
 请求始终由服务器掌控：用户看到的状态、他们收到的通知，以及*已可用*，后者只在资料库扫描发现该标题时才会设置。
 `imported` 表示您的工具已把文件放好；请求会在下一次扫描时变为已可用。

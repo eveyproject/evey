@@ -1,5 +1,5 @@
 ---
-source_sha: ba905c0e616cdba63e7fef5384b46f7c6f6ca2c2a38d8fae729fddad01a049e5
+source_sha: b4c987438433931498b4221db38e11db42037a4ec23d599bad94fb45d9f1fbf0
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -344,7 +344,9 @@ Das Plugin erhält jede Film- oder Serienanfrage, die Sie genehmigen, und nur
 diese: Eine ausstehende, abgelehnte oder verschobene Anfrage erreicht es
 nie, und ein installiertes, aber nicht gewähltes Plugin erhält nichts. Es
 erhält Titel, Jahr, Typ, IDs (TMDB, TVDB, IMDb) und Staffeln der Anfrage und
-den Benutzernamen des Anfragenden; sonst nichts über Ihre Benutzer, ihre
+eine opake Referenz auf den Anfragenden, gleich für alle Anfragen
+einer Person an dieses Plugin und anders für jedes andere Plugin; nicht den
+Namen und sonst nichts über Ihre Benutzer, ihre
 anderen Anfragen oder Ihre Notizen. Es erreicht das Tool über den Server,
 den Sie ihm unter **Server in deinem Netzwerk** freigeben
 ([oben](#give-a-plugin-access-to-a-server-of-your-network)), nur mit den

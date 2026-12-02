@@ -228,13 +228,13 @@ nor the administrator's note. `payload_json` holds these fields and no other:
 
 | Field | Content |
 |---|---|
-| `request_id` | The request's id, for `UpdateRequestStatus`. |
+| `request_id` | This hand-over of the request, `<request id>.<n>`, for `UpdateRequestStatus`. When the administrator sends the request again, the new hand-over gets the next `n`, and reports on the earlier one are refused. |
 | `media_type` | `movie` or `series`. |
 | `provider_ids` | The ids known among `tmdb`, `tvdb` and `imdb`. |
 | `title` | The title the requester picked. |
 | `year` | Absent when unknown. |
 | `seasons` | For a series, its season numbers when known (`[1, 2, 3]`); absent otherwise. |
-| `requested_by` | The requester's user name. |
+| `requested_by` | An opaque reference to the requester, `usr-` and 32 hexadecimal characters: the same for every request of one user to this plugin, different for each plugin, so two plugins cannot match theirs. Neither the user's name nor their id leaves the server. |
 
 Answer `handled: true` with `request_fulfill`, a `RequestFulfillResult`:
 
@@ -265,9 +265,12 @@ writing the refusal and its reason to the audit log:
 |---|---|---|
 | The `request_id` was never handed to this plugin, is another plugin's, or the request was deleted | `PERMISSION_DENIED` | `not_entrusted` |
 | The plugin is no longer the designated one | `PERMISSION_DENIED` | `not_designated` |
+| The `request_id` names a hand-over the administrator replaced by sending the request again | `FAILED_PRECONDITION` | `superseded` |
 | The request is over: you already reported `imported` or `failed`, it is no longer approved (rejected, deferred, arrived), or its hand-over was cancelled | `FAILED_PRECONDITION` | `closed` |
 
-`imported` and `failed` are final: no report follows them. The audit log
+`imported` and `failed` are final: no report follows them. The
+administrator may send again a request you reported failed: you then
+receive a new `request.fulfill` with a new `request_id`. The audit log
 writes the first refusal of a plugin at once and counts the ones of the
 following minute in one entry, so a plugin trying ids in a loop is seen
 without flooding it. The server owns the

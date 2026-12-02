@@ -1,5 +1,5 @@
 ---
-source_sha: 27d28c05e4237a5c1e8b80d5cdf35e39c5ea0214d4d6a045007c2fafaaf5d07d
+source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
 reviewed: true
 ---
 # Usuarios, perfiles y control parental { #users-profiles-and-parental-control }
@@ -211,8 +211,10 @@ motivo) y lo que informa desde entonces. Cuando el plugin no respondió, o el
 servidor se detuvo mientras esperaba, la solicitud muestra **Incierta**:
 quizá llegó a la herramienta, y Evey no la reenvía por sí solo, lo que
 podría añadir el título dos veces. Tú decides: **Reenviar**, o **Marcar como
-recibida** cuando veas el título en la herramienta. **Rechazada** y **No
-enviada** ofrecen también **Reenviar**.
+recibida** cuando veas el título en la herramienta. **Rechazada**, **No
+enviada** y una solicitud que el plugin informa como **Error** en su
+herramienta ofrecen también **Reenviar**: el plugin la recibe como una nueva
+entrega, y lo que siga informando sobre la anterior se rechaza.
 
 Quien pidió ve el avance en su propia solicitud: **En cola**, **Buscando**,
 **Descargando** con un porcentaje, **Importado, disponible en el próximo

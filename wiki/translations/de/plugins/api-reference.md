@@ -1,5 +1,5 @@
 ---
-source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
+source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -241,13 +241,13 @@ Administrators. `payload_json` enthält diese Felder und keine anderen:
 
 | Feld | Inhalt |
 |---|---|
-| `request_id` | Die ID der Anfrage, für `UpdateRequestStatus`. |
+| `request_id` | Diese Übergabe der Anfrage, `<request id>.<n>`, für `UpdateRequestStatus`. Sendet der Administrator die Anfrage erneut, erhält die neue Übergabe das nächste `n`, und Meldungen zur früheren werden abgelehnt. |
 | `media_type` | `movie` oder `series`. |
 | `provider_ids` | Die bekannten IDs unter `tmdb`, `tvdb` und `imdb`. |
 | `title` | Der Titel, den der Anfragende gewählt hat. |
 | `year` | Fehlt, wenn unbekannt. |
 | `seasons` | Bei einer Serie die Nummern ihrer Staffeln, wenn bekannt (`[1, 2, 3]`); sonst fehlt das Feld. |
-| `requested_by` | Der Benutzername des Anfragenden. |
+| `requested_by` | Eine opake Referenz auf den Anfragenden, `usr-` und 32 Hexadezimalzeichen: gleich für alle Anfragen eines Benutzers an dieses Plugin, für jedes Plugin anders, damit zwei Plugins ihre Referenzen nicht abgleichen können. Weder der Name des Benutzers noch seine ID verlassen den Server. |
 
 Antworten Sie `handled: true` mit `request_fulfill`, einem `RequestFulfillResult`:
 
@@ -282,9 +282,13 @@ Audit-Log festhält:
 |---|---|---|
 | Die `request_id` wurde diesem Plugin nie übergeben, gehört einem anderen Plugin, oder die Anfrage wurde gelöscht | `PERMISSION_DENIED` | `not_entrusted` |
 | Das Plugin ist nicht mehr das bestimmte | `PERMISSION_DENIED` | `not_designated` |
+| Die `request_id` nennt eine Übergabe, die der Administrator durch erneutes Senden der Anfrage ersetzt hat | `FAILED_PRECONDITION` | `superseded` |
 | Die Anfrage ist abgeschlossen: Sie haben bereits `imported` oder `failed` gemeldet, sie ist nicht mehr genehmigt (abgelehnt, verschoben, angekommen), oder ihre Übergabe wurde abgebrochen | `FAILED_PRECONDITION` | `closed` |
 
-`imported` und `failed` sind endgültig: Danach folgt keine Meldung mehr. Das
+`imported` und `failed` sind endgültig: Danach folgt keine Meldung mehr.
+Der Administrator kann eine Anfrage, die Sie als fehlgeschlagen gemeldet
+haben, erneut senden: Sie erhalten dann ein neues `request.fulfill` mit einer
+neuen `request_id`. Das
 Audit-Log schreibt die erste Ablehnung eines Plugins sofort und zählt die
 der folgenden Minute in einem einzigen Eintrag: Ein Plugin, das IDs in einer
 Schleife durchprobiert, fällt auf, ohne das Log zu fluten. Der Server bleibt

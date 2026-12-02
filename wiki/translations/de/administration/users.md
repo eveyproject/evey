@@ -1,5 +1,5 @@
 ---
-source_sha: 27d28c05e4237a5c1e8b80d5cdf35e39c5ea0214d4d6a045007c2fafaaf5d07d
+source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
 reviewed: true
 ---
 # Benutzer, Profile und Kindersicherung { #users-profiles-and-parental-control }
@@ -219,8 +219,10 @@ wurde der Server während des Wartens gestoppt, zeigt die Anfrage
 **Ungewiss**: Sie ist vielleicht im Tool angekommen, und Evey sendet sie
 nicht von selbst erneut, was den Titel doppelt hinzufügen könnte. Sie
 entscheiden: **Erneut senden** oder **Als empfangen markieren**, wenn Sie
-den Titel im Tool sehen. **Abgelehnt** und **Nicht gesendet** bieten
-ebenfalls **Erneut senden** an.
+den Titel im Tool sehen. **Abgelehnt**, **Nicht gesendet** und eine
+Anfrage, die das Plugin in seinem Tool als **Fehlgeschlagen** meldet, bieten
+ebenfalls **Erneut senden** an: Das Plugin erhält sie als neue Übergabe, und
+was es noch zur früheren meldet, wird abgelehnt.
 
 Die Person, die angefragt hat, sieht den Fortschritt bei ihrer eigenen
 Anfrage: **In der Warteschlange**, **Wird gesucht**, **Wird

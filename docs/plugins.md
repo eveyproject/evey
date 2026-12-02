@@ -312,9 +312,10 @@ at a time.
 The plugin is handed each movie or series request you approve, and only
 those: a request still pending, rejected or postponed never reaches it, and
 a plugin installed but not chosen receives nothing. It receives the
-request's title, year, type, ids (TMDB, TVDB, IMDb), seasons and the
-requester's user name; nothing else of your users, of their other requests
-or of your notes. It reaches the tool through the server you grant it in
+request's title, year, type, ids (TMDB, TVDB, IMDb) and seasons, and an
+opaque reference to the requester, the same for all of one person's
+requests to this plugin and different for any other plugin; not their name,
+nothing else of your users, of their other requests or of your notes. It reaches the tool through the server you grant it in
 **Servers on your network**
 ([above](#give-a-plugin-access-to-a-server-of-your-network)), only with the
 calls its manifest lists, and reports on the requests it was handed alone,

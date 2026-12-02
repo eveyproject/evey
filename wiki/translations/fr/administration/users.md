@@ -1,5 +1,5 @@
 ---
-source_sha: 27d28c05e4237a5c1e8b80d5cdf35e39c5ea0214d4d6a045007c2fafaaf5d07d
+source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
 reviewed: true
 ---
 # Utilisateurs, profils et contrôle parental { #users-profiles-and-parental-control }
@@ -220,7 +220,10 @@ serveur s'est arrêté pendant l'attente, la demande affiche **Incertaine** :
 elle est peut-être arrivée dans l'outil, et Evey ne la renvoie pas de
 lui-même, ce qui pourrait ajouter le titre deux fois. Vous décidez :
 **Renvoyer**, ou **Marquer comme reçue** quand vous voyez le titre dans
-l'outil. **Refusée** et **Non envoyée** proposent aussi **Renvoyer**.
+l'outil. **Refusée**, **Non envoyée**, et une demande que le plugin signale en
+**Échec** dans son outil proposent aussi **Renvoyer** : le plugin la reçoit
+comme une demande confiée à nouveau, et ce qu'il signale encore sur la
+précédente est refusé.
 
 La personne qui a demandé voit l'avancement sur sa propre demande : **En
 file d'attente**, **Recherche en cours**, **Téléchargement** avec un

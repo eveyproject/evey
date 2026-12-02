@@ -1,5 +1,5 @@
 ---
-source_sha: ba905c0e616cdba63e7fef5384b46f7c6f6ca2c2a38d8fae729fddad01a049e5
+source_sha: b4c987438433931498b4221db38e11db42037a4ec23d599bad94fb45d9f1fbf0
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -338,8 +338,9 @@ Le plugin reçoit chaque demande de film ou de série que vous validez, et
 seulement celles-là : une demande en attente, refusée ou reportée ne
 l'atteint jamais, et un plugin installé mais non choisi ne reçoit rien. Il
 reçoit le titre de la demande, son année, son type, ses identifiants (TMDB,
-TVDB, IMDb), ses saisons et le nom d'utilisateur du demandeur ; rien d'autre
-de vos utilisateurs, de leurs autres demandes ni de vos notes. Il atteint
+TVDB, IMDb), ses saisons, et une référence opaque au demandeur, la même pour toutes les
+demandes d'une même personne à ce plugin et différente pour tout autre
+plugin ; ni son nom ni rien d'autre de vos utilisateurs, de leurs autres demandes ni de vos notes. Il atteint
 l'outil par le serveur que vous lui accordez dans **Serveurs de votre
 réseau** ([plus haut](#give-a-plugin-access-to-a-server-of-your-network)),
 seulement avec les appels que liste son manifeste, et ne rend compte que des

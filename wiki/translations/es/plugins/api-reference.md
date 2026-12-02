@@ -1,5 +1,5 @@
 ---
-source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
+source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -239,13 +239,13 @@ administrador. `payload_json` contiene estos campos y ningún otro:
 
 | Campo | Contenido |
 |---|---|
-| `request_id` | El id de la solicitud, para `UpdateRequestStatus`. |
+| `request_id` | Esta entrega de la solicitud, `<request id>.<n>`, para `UpdateRequestStatus`. Cuando el administrador reenvía la solicitud, la nueva entrega toma el `n` siguiente y los informes sobre la anterior se rechazan. |
 | `media_type` | `movie` o `series`. |
 | `provider_ids` | Los ids conocidos entre `tmdb`, `tvdb` e `imdb`. |
 | `title` | El título que eligió quien pidió. |
 | `year` | Ausente cuando se desconoce. |
 | `seasons` | En una serie, los números de sus temporadas cuando se conocen (`[1, 2, 3]`); ausente en otro caso. |
-| `requested_by` | El nombre de usuario de quien pidió. |
+| `requested_by` | Una referencia opaca a quien pidió, `usr-` y 32 caracteres hexadecimales: la misma para todas las solicitudes de un usuario a este plugin, distinta para cada plugin, para que dos plugins no puedan cruzar las suyas. Ni el nombre del usuario ni su id salen del servidor. |
 
 Responde `handled: true` con `request_fulfill`, un `RequestFulfillResult`:
 
@@ -279,9 +279,12 @@ auditoría:
 |---|---|---|
 | El `request_id` nunca se entregó a este plugin, es de otro plugin, o la solicitud se borró | `PERMISSION_DENIED` | `not_entrusted` |
 | El plugin ya no es el designado | `PERMISSION_DENIED` | `not_designated` |
+| El `request_id` nombra una entrega que el administrador sustituyó al reenviar la solicitud | `FAILED_PRECONDITION` | `superseded` |
 | La solicitud terminó: ya informaste `imported` o `failed`, ya no está aprobada (rechazada, pospuesta, llegada), o su entrega se canceló | `FAILED_PRECONDITION` | `closed` |
 
 `imported` y `failed` son definitivos: no los sigue ningún informe. El
+administrador puede reenviar una solicitud que informaste como fallida:
+entonces recibes un nuevo `request.fulfill` con un nuevo `request_id`. El
 registro de auditoría anota al momento el primer rechazo de un plugin y
 cuenta los del minuto siguiente en una sola entrada: un plugin que prueba
 ids en bucle se ve sin inundar el registro. El servidor sigue siendo el

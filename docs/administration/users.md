@@ -193,7 +193,9 @@ reports since. When the plugin did not answer, or the server stopped while
 waiting, the request shows **Uncertain**: it may have reached the tool, and
 Evey does not send it again by itself, which could add the title twice. You
 decide: **Send again**, or **Mark as received** when you see the title in
-the tool. **Refused** and **Not sent** offer **Send again** too.
+the tool. **Refused**, **Not sent**, and a request the plugin reports
+**Failed** in its tool offer **Send again** too: the plugin receives it as a
+new hand-over, and what it still reports on the earlier one is refused.
 
 The person who asked sees the progress on their own request: **Queued**,
 **Searching**, **Downloading** with a percent, **Imported, arriving at the

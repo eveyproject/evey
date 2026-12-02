@@ -1,5 +1,5 @@
 ---
-source_sha: 71e37bae6024a13944ff0cf8384f1d5ae8822e515c338b45c7bfe3b51cbcb242
+source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -240,13 +240,13 @@ l'administrateur. `payload_json` contient ces champs et aucun autre :
 
 | Champ | Contenu |
 |---|---|
-| `request_id` | L'identifiant de la demande, pour `UpdateRequestStatus`. |
+| `request_id` | Cette transmission de la demande, `<request id>.<n>`, pour `UpdateRequestStatus`. Quand l'administrateur renvoie la demande, la nouvelle transmission prend le `n` suivant, et les comptes rendus sur l'ancienne sont refusés. |
 | `media_type` | `movie` ou `series`. |
 | `provider_ids` | Les identifiants connus parmi `tmdb`, `tvdb` et `imdb`. |
 | `title` | Le titre choisi par le demandeur. |
 | `year` | Absent quand elle est inconnue. |
 | `seasons` | Pour une série, les numéros de ses saisons quand ils sont connus (`[1, 2, 3]`) ; absent sinon. |
-| `requested_by` | Le nom d'utilisateur du demandeur. |
+| `requested_by` | Une référence opaque au demandeur, `usr-` suivi de 32 caractères hexadécimaux : la même pour toutes les demandes d'un même utilisateur à ce plugin, différente pour chaque plugin, pour que deux plugins ne puissent pas rapprocher les leurs. Ni le nom de l'utilisateur ni son identifiant ne quittent le serveur. |
 
 Répondez `handled: true` avec `request_fulfill`, un `RequestFulfillResult` :
 
@@ -280,9 +280,12 @@ d'audit :
 |---|---|---|
 | Le `request_id` n'a jamais été confié à ce plugin, appartient à un autre plugin, ou la demande a été supprimée | `PERMISSION_DENIED` | `not_entrusted` |
 | Le plugin n'est plus le plugin désigné | `PERMISSION_DENIED` | `not_designated` |
+| Le `request_id` désigne une transmission que l'administrateur a remplacée en renvoyant la demande | `FAILED_PRECONDITION` | `superseded` |
 | La demande est terminée : vous avez déjà signalé `imported` ou `failed`, elle n'est plus validée (refusée, reportée, arrivée), ou sa transmission a été annulée | `FAILED_PRECONDITION` | `closed` |
 
-`imported` et `failed` sont définitifs : aucun compte rendu ne les suit. Le
+`imported` et `failed` sont définitifs : aucun compte rendu ne les suit.
+L'administrateur peut renvoyer une demande que vous avez signalée en échec :
+vous recevez alors un nouveau `request.fulfill` avec un nouveau `request_id`. Le
 journal d'audit inscrit tout de suite le premier refus d'un plugin et compte
 ceux de la minute suivante dans une seule entrée : un plugin qui essaie des
 identifiants en boucle se voit sans noyer le journal. Le serveur reste
