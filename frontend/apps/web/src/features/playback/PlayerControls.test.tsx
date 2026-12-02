@@ -267,3 +267,33 @@ describe("PlayerControls while another device holds the picture", () => {
     vi.useRealTimers();
   });
 });
+
+// The button puts the page root in fullscreen, not the player's own box: the
+// player is rebuilt for the next episode, and the browser would leave
+// fullscreen with it.
+describe("PlayerControls fullscreen button", () => {
+  it("puts the page root in fullscreen when the page has one, the player box otherwise", () => {
+    // vitest keeps the element each call was made on.
+    const requestFullscreen = vi.fn(() => Promise.resolve());
+    Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { configurable: true, writable: true, value: requestFullscreen });
+    for (const withRoot of [true, false]) {
+      const outer = document.createElement("div");
+      if (withRoot) outer.setAttribute("data-player-fullscreen-root", "");
+      const box = document.createElement("div");
+      box.setAttribute("data-player-container", "");
+      const videoRef = createVideoRef();
+      box.appendChild(videoRef.current);
+      outer.appendChild(box);
+      document.body.appendChild(outer);
+      const view = render(
+        <PlayerProvider videoRef={videoRef} audioStreams={[]} subtitleStreams={[]} currentAudioIndex={0} currentQuality={0} currentSubtitleTrackIndex={null}>
+          <PlayerControls {...defaultCallbacks} />
+        </PlayerProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
+      expect(requestFullscreen.mock.contexts.at(-1)).toBe(withRoot ? outer : box);
+      view.unmount();
+      outer.remove();
+    }
+  });
+});

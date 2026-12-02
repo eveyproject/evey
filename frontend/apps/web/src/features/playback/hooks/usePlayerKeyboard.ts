@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { SubtitleStream } from "../SubtitleSelector";
 import { SPEED_OPTIONS } from "../constants";
+import { toggleFullscreenFrom } from "../fullscreenTarget";
 
 interface UsePlayerKeyboardArgs {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -168,9 +169,7 @@ export function usePlayerKeyboard({
           break;
         case "f": {
           const container = video.parentElement;
-          if (!container) break;
-          if (!document.fullscreenElement) void container.requestFullscreen();
-          else void document.exitFullscreen();
+          if (container) toggleFullscreenFrom(container);
           break;
         }
         case "c": {

@@ -22,6 +22,7 @@ import { registerRenderStats, playbackSnapshot } from "./playbackSnapshot";
 import { NextEpisodeOverlay } from "./NextEpisodeOverlay";
 import { SkipIntroButton } from "./SkipIntroButton";
 import { KeyboardShortcutsOverlay } from "./KeyboardShortcutsOverlay";
+import { fullscreenTarget, toggleFullscreenFrom } from "./fullscreenTarget";
 import { GestureFeedback, AdminMessageBanner, BufferingIndicator, FatalErrorOverlay, ShedOverlay } from "./PlayerOverlays";
 import type { Chapter } from "@/hooks/useChapters";
 import { usePlaybackSettings } from "@/hooks/usePlaybackSettings";
@@ -1168,9 +1169,7 @@ export function HLSPlayer({
 
   const toggleFullscreen = useCallback(() => {
     const el = containerRef.current;
-    if (!el) return;
-    if (!document.fullscreenElement) void el.requestFullscreen();
-    else void document.exitFullscreen();
+    if (el) toggleFullscreenFrom(el);
   }, []);
 
   const handleSingleTap = useCallback(() => {
@@ -1280,7 +1279,7 @@ export function HLSPlayer({
       const container = containerRef.current;
       if (!container) return;
       if (e.matches && !document.fullscreenElement) {
-        void container.requestFullscreen().catch((err) => console.warn("requestFullscreen failed", err));
+        void fullscreenTarget(container).requestFullscreen().catch((err) => console.warn("requestFullscreen failed", err));
       }
     };
     mql.addEventListener("change", handler);

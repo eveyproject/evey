@@ -15,6 +15,7 @@ import type { ServedVariant } from "@evey/client";
 import { usePlayerContext, usePlayerTimeRef } from "./PlayerContext";
 import { LiveProgressBar, LiveTimeLabel, LiveChaptersPanel, useActiveChapterIndex } from "./PlayerLiveControls";
 import { useDocumentPiP } from "./hooks/useDocumentPiP";
+import { toggleFullscreenFrom } from "./fullscreenTarget";
 import { episodeLabel, type V1PlayedState, type V1ServedLeg, type V1StreamInfo } from "@evey/api";
 import { ICON } from "@/constants/iconSizes";
 
@@ -419,12 +420,7 @@ function PlayerControlsInner({
     const video = videoRef.current;
     if (!video) return;
     const container = video.closest("[data-player-container]") as HTMLElement | null;
-    if (!container) return;
-    if (!document.fullscreenElement) {
-      void container.requestFullscreen();
-    } else {
-      void document.exitFullscreen();
-    }
+    if (container) toggleFullscreenFrom(container);
   }
 
   // Click on the bare video surface: single = play/pause, double = fullscreen,

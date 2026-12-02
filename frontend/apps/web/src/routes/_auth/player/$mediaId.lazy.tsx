@@ -337,6 +337,7 @@ function PlayerPageInner({ mediaId }: { mediaId: string }) {
 
   return (
     <div
+      data-player-fullscreen-root
       className="fixed inset-0 bg-black z-overlay flex flex-col"
     >
       <div className="flex-1 relative flex items-center justify-center">
