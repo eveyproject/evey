@@ -241,10 +241,28 @@ jobs:
 
   # Resolves once what every leg and the merge job must agree on (platforms, timestamp, tags, labels),
   # so the amd64 and arm64 halves of one manifest do not differ.
+  # Release tags only: the tagged commit's CHANGELOG.md has the release's section
+  # (scripts/changelog-guard.py). Nothing is built or published without it.
+  changelog:
+    name: Changelog
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-tags: true
+      - name: release section present
+        run: |
+          python3 scripts/changelog-guard.py --selftest
+          python3 scripts/changelog-guard.py "$GITHUB_REF_NAME"
+
   docker-plan:
     name: Docker - plan
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [changelog]
+    if: ${{ !cancelled() && needs.changelog.result != 'failure' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     outputs:
       platforms: ${{ steps.platforms.outputs.value }}
       matrix: ${{ steps.platforms.outputs.matrix }}
@@ -360,7 +378,8 @@ jobs:
   client-updates-build:
     name: App bundles - build
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: [changelog]
+    if: ${{ !cancelled() && needs.changelog.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
     permissions:
       contents: read
     steps:
@@ -863,11 +882,12 @@ jobs:
     name: CI passed
     runs-on: ubuntu-latest  # GitHub-hosted
     # runs-on: self-hosted  # re-enable to switch back to the self-hosted workers
-    needs: [backend, plugin-runtimes, frontend, docker-plan, client-updates-build, client-updates-sign, docker-build, docker, docker-sign]
+    needs: [changelog, backend, plugin-runtimes, frontend, docker-plan, client-updates-build, client-updates-sign, docker-build, docker, docker-sign]
     if: always()
     steps:
       - name: verify required jobs
         env:
+          CHANGELOG: ${{ needs.changelog.result }}
           BACKEND: ${{ needs.backend.result }}
           PLUGIN_RUNTIMES: ${{ needs.plugin-runtimes.result }}
           FRONTEND: ${{ needs.frontend.result }}
@@ -880,7 +900,7 @@ jobs:
         run: |
           set -e
           fail=0
-          for kv in "backend=$BACKEND" "plugin-runtimes=$PLUGIN_RUNTIMES" "frontend=$FRONTEND" "docker-plan=$DOCKER_PLAN" "client-updates-build=$CLIENT_UPDATES_BUILD" "client-updates-sign=$CLIENT_UPDATES_SIGN" "docker-build=$DOCKER_BUILD" "docker=$DOCKER" "docker-sign=$DOCKER_SIGN"; do
+          for kv in "changelog=$CHANGELOG" "backend=$BACKEND" "plugin-runtimes=$PLUGIN_RUNTIMES" "frontend=$FRONTEND" "docker-plan=$DOCKER_PLAN" "client-updates-build=$CLIENT_UPDATES_BUILD" "client-updates-sign=$CLIENT_UPDATES_SIGN" "docker-build=$DOCKER_BUILD" "docker=$DOCKER" "docker-sign=$DOCKER_SIGN"; do
             name="${kv%%=*}"
             result="${kv#*=}"
             if [[ "$result" != "success" && "$result" != "skipped" ]]; then

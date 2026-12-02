@@ -117,6 +117,7 @@ scripts/*
 !scripts/hygiene-guard.py
 !scripts/hygiene-denylist.sha256
 !scripts/secrets-scan.sh
+!scripts/changelog-guard.py
 !scripts/gate-receipt.py
 !scripts/gate-go-pkgs.py
 !scripts/verify-commit.sh

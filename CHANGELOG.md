@@ -7,7 +7,50 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-02
+
+Server image `eveyproject/evey:0.1.18` (also `0.1` and `latest`).
+
+### Upgrade notes
+- Migrations 000204 to 000211, applied at boot.
+- The secrets the server keeps in its database are encrypted at the first
+  boot of this version, under a master key created in `keys/secrets.key` of
+  the data folder. That file is not in the database nor in its backups: copy
+  it along with them, or the secrets have to be typed again after a restore.
+  See `docs/backups.md`.
+- Plugin API: six fields are deprecated (see Changed). Plugins that use them
+  keep working unchanged.
+
 ### Added
+- Automations (Admin → Automations): an Evey event, a finished scan or an
+  approved media request for instance, sends a request to one of the
+  administrator's tools, on the internet or on the local network. The form
+  picks the event and optional filters (media type, library, user), and the
+  action: an HTTP request written by hand with variables, or a signed Evey
+  webhook. **Simulate** shows the request as it would leave without sending
+  it, **Test** sends a synthetic event once, and **History** lists each send.
+  Sends go through a durable queue that never repeats one the tool may have
+  received: such a send is shown **Uncertain** for the administrator to
+  decide. Plugins are refused the same addresses. See
+  `docs/administration/automations.md`.
+- Media requests: an approved request can be handed to a plugin the
+  administrator designates (Media Requests, Plugin tab), which passes it on
+  to a tool such as Radarr or Sonarr and reports its progress (queued,
+  searching, downloading, imported, failed) with the new HostService call
+  `UpdateRequestStatus`. A hand-over that may have reached the plugin is
+  never repeated on its own: the administrator sends it again or marks it
+  received. The requester sees the progress on web, mobile and TV. The
+  plugin learns an opaque reference to the requester, never a name or a user
+  id. An example plugin lives in `examples/plugins/request-fulfiller-example`.
+- Playback quality per session: `GET /api/v1/admin/qoe/sessions` and
+  `GET /api/v1/admin/qoe/sessions/{id}`, for an administrator or an API key
+  with the new `qoe:read` scope, give each play session with what the server
+  decided and served and how it went (time to first frame, stalls, rung
+  changes, failure), from startup, stall and failure marks sent by the web,
+  phone and TV players. See `docs/operations/monitoring.md`.
+- The streaming routes a playback client uses are a documented public API,
+  held to the code by a contract test, with a walkthrough for writing a
+  client in `docs/api/playback-client.md`.
 - Media trash: three admin endpoints work on a list of up to 200 entries in
   one call. `POST /api/v1/admin/media/trash/preview` describes media items
   before a move (title, file, size, quality, and whether each can go to the
@@ -41,10 +84,9 @@ line - earlier history lives in git.
   creates the requests already approved in the administrator's name, so the
   automations on `media.request.approved` forward them. A film already
   requested, already held, unknown, or that could not be looked up, is left
-  out with its reason, and the
-  confirmation warns when no automation would forward the requests. Films
-  only: a series is refused. The admin endpoints are
-  `POST /api/v1/admin/media-requests/missing/preview` and
+  out with its reason, and the confirmation warns when no automation would
+  forward the requests. Films only: a series is refused. The admin endpoints
+  are `POST /api/v1/admin/media-requests/missing/preview` and
   `POST /api/v1/admin/media-requests/missing`.
 - Plugins: each missing film of `evey.media.gaps()` carries `requestStatus`
   (`none`, `pending` or `approved`).
@@ -66,37 +108,40 @@ line - earlier history lives in git.
   servers of the administrator's network granted to it, a Jellyfin and a
   Plex for instance, through the new HostService call `FetchLan`. Each
   server is a source of the plugin with its own label (unique per plugin),
-  server kind, address and key, and `FetchLan.source_id` says which one; an
-  empty `source_id` works only for a plugin with exactly one source. Its
-  manifest names no host: the administrator adds each server on the
-  plugin's page, types its address,
-  confirms the address it resolves to and, over HTTPS, the fingerprint of its
-  certificate's public key, which is then pinned, and gives the API key and
-  how it is sent (a header or a query parameter). The plugin sends a path and
-  never sees the address nor the key; a 3xx is returned, never followed, and
-  a name that starts resolving elsewhere is refused until the administrator
-  confirms it. Revoking a source also forgets its import mapping and its
-  last report; an update that adds or removes a permission revokes every
-  source (migration 000205).
+  server kind, address, base path and key, and `FetchLan.source_id` says
+  which one; an empty `source_id` works only for a plugin with exactly one
+  source. Its manifest names no host but declares the calls it makes in
+  `lan_routes` (`POST /api/v3/movie`), shown to the administrator; anything
+  else is refused before it leaves, and an added route waits for an
+  administrator. The administrator adds each server on the plugin's page,
+  types its address, confirms the address it resolves to and, over HTTPS,
+  the fingerprint of its certificate's public key, which is then pinned, and
+  gives the API key and how it is sent (a header or a query parameter). The
+  plugin sends a path and never sees the address nor the key; a 3xx is
+  returned, never followed, and a name that starts resolving elsewhere is
+  refused until the administrator confirms it. Revoking a source also
+  forgets its import mapping and its last report; an update that adds or
+  removes a permission revokes every source (migration 000205).
 - Plugins: watch history import. A plugin with the new `history.import`
   permission lists the users of another media server and hands their watch
   state to the server through the new HostService call
   `ImportWatchHistory`; the administrator maps each source user to an Evey
   user and profile on the plugin's own admin page, server by server, runs a
-  simulation that
-  writes nothing and shows, per user, the items marked watched, the resume
-  positions (and how many Evey positions a more recent one replaces), the
-  media not found and the skipped users, may leave a user out, then applies
-  exactly what was shown. A preview expires after an hour, or as soon as a
-  watch state it covers changes in Evey. Media are found by their file
-  first (its path within the library, or its name and size), then by their
-  ids, then by title and year; Evey's own identification is never changed. Running it again changes nothing already imported, and
-  an import never unmarks an item. Everything of the import is per source:
-  the `history.users` and `history.export` payloads carry `source_id` and
-  `server_kind`, and `ImportWatchHistory` takes the records of the running
-  simulation's source only; one simulation runs per plugin at a time, while
-  the previews of two sources may wait side by side. The Switcher plugin,
-  published on its own, imports from Jellyfin and Plex servers.
+  simulation that writes nothing and shows, per user, the items marked
+  watched, the resume positions (and how many Evey positions a more recent
+  one replaces), the media not found and the skipped users, may leave a user
+  out, then applies exactly what was shown. A preview expires after an hour,
+  or as soon as a watch state it covers changes in Evey. Media are found by
+  their file first (its path within the library, or its name and size), then
+  by their ids, then by title and year, then by the name read from the file
+  or folder; Evey's own identification is never changed. Running it again
+  changes nothing already imported, and an import never unmarks an item.
+  Everything of the import is per source: the `history.users` and
+  `history.export` payloads carry `source_id` and `server_kind`, and
+  `ImportWatchHistory` takes the records of the running simulation's source
+  only; one simulation runs per plugin at a time, while the previews of two
+  sources may wait side by side. The Switcher plugin, published on its own,
+  imports from Jellyfin and Plex servers.
 - Plugins: the history import lists each source user with its picture
   (PNG, JPEG, GIF or WebP, 32 KiB at most, checked by the server) and its
   audio and subtitle language settings, normalized to the codes Evey stores,
@@ -116,27 +161,39 @@ line - earlier history lives in git.
   `ImportWatchHistory.playlists`. The preview counts a newer last watched
   date on its own and raises play counts only for titles already watched in
   Evey.
+- Plugins: a manifest's `min_evey_version` is read before the rest: on an
+  older server the install, an update, the update check and the start of an
+  installed plugin are refused with "needs Evey X or later" instead of a
+  parse error.
+- Trailers: a trailer may carry a direct https link, which the web plays
+  itself or opens in a new tab.
 - Security: the secrets the server stores in its database (metadata provider
   keys, SMTP password, SSO client secret, push private key, secret fields of
   plugin configurations, the key of a plugin's network destination, webhook
   secrets and headers) are encrypted with AES-256-GCM under a master key
   created on first boot in `keys/secrets.key` of the data folder, outside the
-  database and its backups, and out of reach of the plugins. Existing values
-  are encrypted at the next boot. A missing or unreadable master key never
-  stops the server: the secrets it cannot decrypt are listed on the admin
-  dashboard as to be typed again (`EVEY_SECRETS_KEY_FILE`).
-- Missing episodes and saga films: the server learns from TMDB what each
-  series and saga contains (one call per series for up to 20 seasons, one per
-  saga, at most one every half second, renewed weekly) and stores it
-  (migration 000201). `GET /api/v1/public/catalog-gaps` and the plugin bridge
-  `evey.media.gaps()` (permission `media.gaps`, administrators only) list the
-  aired episodes and released films a library lacks; a series TMDB does not
-  know is read from the holes in its own numbering. Plugins never call TMDB.
-- Plugins: the catalog gaps and the public media items carry the TMDB and IMDb
-  ids, and the bridge's `evey.openExternal(url)` opens their public pages
-  (https TMDB and IMDb only, on a click, web only) in a new tab.
+  database and its backups, and out of reach of the plugins. Only the keys
+  declared as secrets are encrypted, never a setting because of its name,
+  and an ordinary read of one is refused. Existing values are encrypted at
+  the next boot. A missing or unreadable master key never stops the server:
+  the secrets it cannot decrypt are listed on the admin dashboard as to be
+  typed again (`EVEY_SECRETS_KEY_FILE`).
 
 ### Changed
+- Remux: a file whose audio tracks cannot all be repackaged as they are (an
+  AAC beside a TrueHD) keeps every language in its playlist. Each track is
+  served on its own: MKVGo repackages those the player decodes as they are,
+  FFmpeg converts the others only once one is selected, and switching
+  language no longer restarts the video. Before, such a file was served with
+  the selected track alone. MKVGo also repackages Opus for a player that
+  accepts it in a stream.
+- A profile's audio and subtitle languages live in one place every player
+  reads (migration 000206).
+- Background analysis yields to an encode, and to a viewer only while a
+  disk is saturated, instead of to every viewer whatever the load.
+- The automation form names each trigger in the administrator's language,
+  shows a starter body, lines its fields up and opens in a wider window; a
+  text variable written as a JSON value brings its own quotes.
 - Plugins: `evey.media.trash` takes up to 200 ids a call and
   `evey.media.restore` up to 200 paths, up from 50. The trash confirmation
   heads its list with the number of files and their total size, and the
@@ -181,39 +238,75 @@ line - earlier history lives in git.
 - Plugins: installing, updating, uninstalling, enabling and disabling a
   plugin, and saving its configuration, are written to the audit log; a
   configuration change records the keys changed, never their values.
-- Remux: a file whose audio tracks cannot all be repackaged as they are (an
-  AAC beside a TrueHD) keeps every language in its playlist. Each track is
-  served on its own: MKVGo repackages those the player decodes as they are,
-  FFmpeg converts the others only once one is selected, and switching
-  language no longer restarts the video. Before, such a file was served with
-  the selected track alone. MKVGo also repackages Opus for a player that
-  accepts it in a stream.
-- Demo: the demo's own plugins update on their own: the hourly check takes a
-  held release when it is signed by the project key, since no visitor can
-  approve one.
-- Media trash: a move that has to copy the file to another disk runs in the
-  background. The request answers at once with `pending`, one copy runs at a
-  time, and the administrators get a notification when it is done or why the
-  file stayed (`media_trashed`, `media_trash_failed`). The audit entry no
-  longer depends on the page staying open.
+- Plugins: uploading a plugin version already installed, or an older one,
+  answers 409 with a stable error code.
 
 ### Fixed
+- Web player: a fatal media error is recovered twice, then shown, instead of
+  looping; a codec the browser cannot decode fails at once.
+- Web player: fullscreen holds when the next episode starts.
+- Players: a plugin list or module that fails to load is no longer written
+  over the video, and a failed plugin list is asked for again until it
+  answers.
+- Intro detection: the time budget of an episode no longer runs while
+  playback holds the decode suspended, and a run it cut short no longer
+  marks the episode as having no intro.
+- A paused direct-play viewer no longer holds background work off: a viewer
+  counts as playing while its bytes keep leaving, not while its request
+  stays open.
+- A relaunch refused for capacity takes back the encoder its own profile's
+  previous player left on the same title.
+- Phone and TV apps: the first playback after a cold start declares what
+  the audio output takes, without waiting for the decoder check.
+- Trailers: YouTube and Vimeo trailers are no longer blocked by the content
+  security policy.
+- Metadata: a new series is searched once, its own enrichment joining the
+  run its seasons and episodes share.
+- Subtitles: a PGS track read from a stale subtitle index falls back to
+  reading the file, as VobSub and DVB already did, and a picture subtitle
+  sidecar is read at the server's pace while a stream is served.
+- Two updates of one item crossing each other no longer mix their trailer
+  lists.
+- A server-side timeout on a live request is logged and answered as a
+  fault, not as the client going away.
+- Plugins: a name without a dot is taken for a container only when Docker's
+  own DNS names it on the server's network, and that address alone is
+  dialed.
+- Plugins: a plugin poster is fetched resized, as WebP and without cookies,
+  so an artwork redirected to the provider's CDN reaches the plugin.
 - Plugins: a plugin's admin page fills the window and scrolls itself. It
   used to stop at the height of a home widget and scroll inside the page
   that was already scrolling.
 - Plugins: `Fetch` accepted a URL carrying credentials (`user:pass@host`),
   on the first request and on a redirect; it is refused now, and so is a
   call from a plugin the administrator disabled.
+- Plugins: a field a plugin update makes secret is encrypted by the update
+  itself.
+
+## [0.1.17] - 2026-11-27
+
+Server image `eveyproject/evey:0.1.17` (also `0.1` and `latest`).
+
+### Upgrade notes
+- No migration.
+- The compose file publishes its ports on IPv4 only (`0.0.0.0:9091:9091`).
+  An existing install keeps working as it is; change its `ports` line to
+  close the gap described under Fixed. See "Docker and IPv6" in the remote
+  access guide to keep IPv6.
+
+### Added
+- Plugins: the catalog gaps and the public media items carry the TMDB and IMDb
+  ids, and the bridge's `evey.openExternal(url)` opens their public pages
+  (https TMDB and IMDb only, on a click, web only) in a new tab.
+
+### Fixed
 - Remote access: behind Docker, a client reaching the published port over IPv6
   arrived with the bridge gateway's address, which sits in the default local
   networks, so it passed as local: remote access turned off and the remote
   bitrate cap did not hold for it. The compose now publishes its ports on IPv4
-  only (`0.0.0.0:9091:9091`), and the server logs a warning and the admin's
-  remote access page shows one when requests come from its own gateway. Such
-  requests are still let through, since the host itself arrives the same way:
-  an existing install keeps working as it is, and changing its `ports` line
-  closes the gap. See "Docker and IPv6" in the remote access guide to keep
-  IPv6.
+  only, and the server logs a warning and the admin's remote access page
+  shows one when requests come from its own gateway. Such requests are still
+  let through, since the host itself arrives the same way.
 - Playback: an audio track copied after a seek started on the keyframe before
   the target, so the sound ran a second or two behind the picture, and that
   offset stayed in the cache. The copy now starts on its target and the copies
@@ -232,6 +325,34 @@ line - earlier history lives in git.
   through the packager. It now runs only where a first segment has to be made,
   for what the device plays, and on the rung the player opens on. The
   television app sends it too.
+
+## [0.1.16] - 2026-11-26
+
+Server image `eveyproject/evey:0.1.16` (also `0.1` and `latest`).
+
+### Upgrade notes
+- Migrations 000201 and 000202, applied at boot.
+
+### Added
+- Missing episodes and saga films: the server learns from TMDB what each
+  series and saga contains (one call per series for up to 20 seasons, one per
+  saga, at most one every half second, renewed weekly) and stores it
+  (migration 000201). `GET /api/v1/public/catalog-gaps` and the plugin bridge
+  `evey.media.gaps()` (permission `media.gaps`, administrators only) list the
+  aired episodes and released films a library lacks; a series TMDB does not
+  know is read from the holes in its own numbering. Plugins never call TMDB.
+
+### Changed
+- Demo: the demo's own plugins update on their own: the hourly check takes a
+  held release when it is signed by the project key, since no visitor can
+  approve one.
+- Media trash: a move that has to copy the file to another disk runs in the
+  background. The request answers at once with `pending`, one copy runs at a
+  time, and the administrators get a notification when it is done or why the
+  file stayed (`media_trashed`, `media_trash_failed`, also offered in the
+  webhook form). The audit entry no longer depends on the page staying open.
+
+### Fixed
 - Server: a request sent without a body that took more than 30 seconds (a
   move to the trash copying a large film across disks) cut its own
   connection's context, and behind a reverse proxy that connection went back
@@ -242,11 +363,15 @@ line - earlier history lives in git.
   minutes was ended by the stale sweep, and it never came back to the admin's
   now-playing list once the ticks went through again, though its progress
   kept being saved. The player's next progress tick now reopens it; a session
-  stopped by its player or by an administrator stays ended.
-- Media trash: on pooled disks (mergerfs, unRAID) moving a file to the trash
-  failed with an internal error, the trash folder having been created on
-  another disk than the file. The file now crosses the way `mv` does: copied,
-  checked, then removed, the original untouched until the copy is whole.
+  stopped by its player or by an administrator stays ended (migration
+  000202).
+
+## [0.1.15] - 2026-11-25
+
+Server image `eveyproject/evey:0.1.15` (also `0.1` and `latest`).
+
+### Upgrade notes
+- Migration 000200, applied at boot.
 
 ### Added
 - Every title card shows its resolution and HDR badges: the home rows
@@ -256,6 +381,29 @@ line - earlier history lives in git.
   HLG) stands out in amber. Themes can restyle them.
 - Continue Watching (web and mobile): the menu of an episode (right click,
   long press) marks its whole series watched.
+
+### Changed
+- A home collection card (web) is as wide as the other cards.
+- The web card's watched button sits above the rating instead of over it.
+
+### Fixed
+- A title marked watched by hand stayed on the home's library rows. What a
+  profile has watched is now decided once, on the server, for every list
+  and card: a series counts once every episode is watched, and an old title
+  no longer comes back after a long series is marked.
+- Media trash: on pooled disks (mergerfs, unRAID) moving a file to the trash
+  failed with an internal error, the trash folder having been created on
+  another disk than the file. The file now crosses the way `mv` does: copied,
+  checked, then removed, the original untouched until the copy is whole.
+
+## [0.1.14] - 2026-11-25
+
+Server image `eveyproject/evey:0.1.14` (also `0.1` and `latest`).
+
+### Upgrade notes
+- Migrations 000198 and 000199, applied at boot.
+
+### Added
 - Plugins: a `media.files` permission adds each media item's file path and
   size to what `evey.media.list` and `evey.media.get` return. The plugin
   token carries it only when the person looking is an administrator.
@@ -284,20 +432,176 @@ line - earlier history lives in git.
   queue, which reorders by dragging.
 
 ### Changed
-- A home collection card (web) is as wide as the other cards.
-- The web card's watched button sits above the rating instead of over it.
+- The player panel and the admin pages show what was served and what is
+  decoded, as witnessed on the bytes and by the player, and name the same
+  stream (migration 000199).
+- The plugin pages of the admin menu sit between users and integrations,
+  under Plugins, and only when one is installed.
 - The web profile menu no longer lists "Manage profiles", which opened the
   same page as Settings, and its entries no longer wrap.
 
 ### Fixed
-- A title marked watched by hand stayed on the home's library rows. What a
-  profile has watched is now decided once, on the server, for every list
-  and card: a series counts once every episode is watched, and an old title
-  no longer comes back after a long series is marked.
+- An uploaded poster or backdrop is stored under the type every reader
+  looks up, and a refusal says why (migration 000198).
+- A plugin update installs over a plugin whose folder is gone instead of
+  failing to move it aside.
+- Mobile: Wi-Fi hardware is declared optional, so the Play Store offers the
+  app to devices without it.
 - An open music playlist showed only the tracks the page had already
   loaded; it now shows all of them.
 - Listening history weighs on a mix genre by genre: plays of a track tagged
   "Alternative/Rock" now also favour a track tagged "Rock".
+
+## [0.1.13] - 2026-11-24
+
+Server image `eveyproject/evey:0.1.13` (also `0.1` and `latest`).
+
+### Fixed
+- A play session's method follows the tracks the server serves, and no
+  transcode is named without a measured encode; its audio codec names the
+  track served, not the file's first audio track.
+- Web: the phone menu button sits inside the top bar, and the open drawer
+  is no longer cut by it.
+
+## [0.1.12] - 2026-11-24
+
+Server image `eveyproject/evey:0.1.12` (also `0.1` and `latest`).
+
+### Added
+- The web player declares the pixel formats its browser decodes smoothly,
+  and a VP9 4:2:2 or 4:4:4 source is copied to it instead of encoded.
+- Demo: the login forms come filled with the public demo account.
+
+### Fixed
+- A session whose tracks both copy is recorded and shown as a remux, not a
+  transcode.
+- A film opened while another plays reads its own seek index and is remuxed
+  instead of transcoded.
+- A device socket the server refuses right after it opens backs off instead
+  of retrying every second.
+- Demo: every demo film plays as a remux on every client, and every visitor
+  of the shared demo account gets their own streaming budget instead of one
+  for the whole audience.
+
+## [0.1.11] - 2026-11-22
+
+Server image `eveyproject/evey:0.1.11` (also `0.1` and `latest`).
+
+### Changed
+- `/healthz` no longer names an app build, so the apps stop sending viewers
+  to a store that does not have it yet.
+- The TV app takes a server bundle at its next launch and no longer offers
+  to reload in place.
+
+### Fixed
+- The first playback after a cold start waits for the AC3 decoder check
+  instead of declaring the baseline and transcoding the audio; a launch
+  probe that never answers delays one negotiation only.
+- The copy master no longer advertises the low transcoded rung by default,
+  which an Android player started on.
+- An audio request far past what its paced session produced gets its own
+  session at that position instead of waiting on the slow one.
+- A seek no longer logs a false "not ready" warning for segments already
+  published.
+- A file the prober found no streams in is no longer owed a container check
+  on every scan.
+- TV: a shows library opens on its series and a movies library on its
+  movies, as on web and mobile; a library grid shows its loading and its
+  load error, and a shows library shuffles among its episodes.
+- Plugins: the admin card of a plugin that is still starting follows it
+  until it runs, and its own config panel appears without a reload.
+
+## [0.1.10] - 2026-11-22
+
+Server image `eveyproject/evey:0.1.10` (also `0.1` and `latest`). The app
+changes below ship with the phone build 0.1.4 and the TV build 0.2.13.
+
+### Upgrade notes
+- Migration 000197, applied at boot.
+
+### Added
+- A damaged container is measured at scan and kept on the file with the
+  refusals devices report, and such a file is remuxed instead of handed over
+  whole. A file the phone or TV demuxer refuses is asked again as a remux of
+  the same tracks instead of ending on the error screen.
+- Plugins: a plugin can draw its own config panel in its admin card and save
+  its server config through `evey.config.save`.
+- Demo: the demo installs its plugins from their repository's signed
+  release.
+
+### Changed
+- Plugins: any runtime added to the image starts a plugin (`java -jar`,
+  `dotnet`), with no closed list of languages.
+- The watch history lists only titles that were played, and the web page
+  loads older entries as it scrolls.
+
+### Fixed
+- A B-frame video served by MKVGo carries signed composition offsets and no
+  edit list, so Chrome and a DASH player present the picture on time.
+- A 4:2:2 or 4:4:4 source is no longer taken for 4:2:0, and a VP9 Profile 0
+  with no probed level or transfer can be copied.
+- Subtitles: browser, phone and TV playback build and read the subtitle
+  index the packager uses.
+- Saving an item leaves its text fields alone unless they need stripping, so
+  two writers sharing a file or catalog no longer race.
+- Plugins: the strict sandbox mode starts plugins again, and a plugin
+  installed, enabled, removed or updated from the admin panel shows on the
+  same tab's home without a reload.
+- A screen restored from the stored cache is fetched again behind, so a
+  reload shows a plugin or a title added since.
+- Demo: the server serves by default the audio track a browser plays without
+  an encode, among those of the picked language.
+- TV: the sign-in and server address fields move to the top of the screen
+  while they are edited, clear of the keyboard, and the interface fills the
+  screen again.
+- Android: the release builds no longer call the edge-to-edge APIs
+  deprecated by Android 15.
+
+## [0.1.9] - 2026-11-19
+
+Server image `eveyproject/evey:0.1.9` (also `0.1` and `latest`).
+
+### Upgrade notes
+- No migration.
+- Intro detection fingerprints move out of the database to
+  `/data/fingerprints`, out of the database and its backups. Going back to an
+  older version recomputes them; a backup made before the update brings them
+  back.
+
+### Added
+- Subtitles: VobSub and DVB tracks, and `.sup` and `.idx`/`.sub` picture
+  sidecars beside a video, are decoded for the players to draw instead of
+  being burnt into the picture. A bitmap subtitle the server cannot decode is
+  still burnt.
+- The `nodejs` and `full` images provide the gRPC client Node.js plugins
+  look for under `NODE_PATH`.
+
+### Changed
+- A plugin install keeps the static analysis its preview or automatic update
+  check already did on the same archive instead of reading every file twice.
+
+### Fixed
+- The profile's subtitle style wins over the device's, and a pending style
+  change survives leaving the screen.
+- An audio layout that was not measured is held to the profile's channel
+  cap, so its variants match the master.
+- Web: a lapsed stream token no longer drops the pinned rung, and a
+  bandwidth step switches after the buffer instead of flushing it.
+- A position still waiting to be written no longer comes back after mark as
+  unwatched or clear history.
+- A trickplay colour probe that did not complete is read again instead of
+  painting an HDR title as SDR for the life of the file.
+- An account older than the username rule still signs in and can be edited
+  under the name it has.
+- A profile's preferences are bounded in count, key length and value size.
+- Plugins: a release that needs a newer server waits for it, told once to
+  the administrators, instead of failing and being downloaded again at every
+  check; a link is downloaded whatever the case of its scheme; a theme is
+  always analysed as installed.
+- A new series is enriched once for all its seasons and episodes.
+- One playback event the database refuses no longer loses the batch it
+  travelled in.
+- Published images are signed again.
 
 ## [0.1.8] - 2026-11-15
 
