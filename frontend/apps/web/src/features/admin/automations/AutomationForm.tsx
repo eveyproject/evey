@@ -50,9 +50,11 @@ export function AutomationForm({ existing, onSaved }: Props) {
 
   const probeMut = useAutomationServiceProbeAutomationTarget({
     mutation: {
-      onSuccess: (res) => {
+      // The answer is about the address that was sent, not the one on screen
+      // when it arrives: an address typed meanwhile stays unchecked.
+      onSuccess: (res, vars) => {
         setProbe(res);
-        setProbedOrigin(urlOrigin(d.url));
+        setProbedOrigin(urlOrigin(vars.data.url ?? ""));
       },
       onError: (err: Error) => {
         setProbe(undefined);
