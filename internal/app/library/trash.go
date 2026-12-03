@@ -137,9 +137,18 @@ func (s *CommandService) TrashMediaItemWith(ctx context.Context, id string, tc T
 	}
 }
 
-// finishTrash removes the item once its file is in the trash.
+// finishTrash removes the item once its file is in the trash. A row already
+// gone is the outcome asked for: a scan passing between the move and here saw
+// the file missing and pruned it (its prune already told the search index and
+// the listeners).
 func (s *CommandService) finishTrash(ctx context.Context, id, from, dest string) error {
-	if err := s.DeleteMediaItem(ctx, id); err != nil {
+	err := s.DeleteMediaItem(ctx, id)
+	if errors.Is(err, shared.ErrNotFound) {
+		slog.InfoContext(ctx, "library: media file moved to the trash, its item was already pruned by a scan",
+			slog.String("mediaItemID", id), slog.String("from", from), slog.String("to", dest))
+		return nil
+	}
+	if err != nil {
 		// The file is in the trash and the row still points at its old place:
 		// the next scan sees it missing and offers to remove it. Say so.
 		slog.ErrorContext(ctx, "library: file moved to the trash but the item could not be removed",

@@ -17,6 +17,7 @@ import (
 	"github.com/gravity-zero/mkvgo/matroska"
 	extmkv "github.com/gravity-zero/mkvgo/mkv"
 	"github.com/gravity-zero/mkvgo/mkv/reader"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // mkvgoFixture returns a file of mkvgo's own test data, read from the module
@@ -512,4 +513,42 @@ func TestExtractExternalBitmapBlob_ReadsAreRoutedThroughThePacer(t *testing.T) {
 	if asked.Load() == 0 {
 		t.Fatal("the sidecar was read without asking the pacer whether a stream is playing")
 	}
+}
+
+// The player decides a bitmap track is drawable from the PROBED container,
+// which ffprobe reads from the bytes. A Matroska file named .avi, .mp4 or .ts
+// is therefore offered as a drawable track, and the server has to serve it
+// rather than refuse it on the name. The symmetric case stays refused: a file
+// that is not Matroska is not served whatever it is called.
+func TestServeBitmapSubtitle_MatroskaContentWithOtherExt(t *testing.T) {
+	src, err := os.ReadFile(mkvgoFixture(t, "vobsub.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"film.avi", "film.mp4", "film.ts", "film.mkv"} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(p, src, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/media/m/subtitle/0", nil)
+			serveBitmapSubtitle(w, r, trace.SpanFromContext(r.Context()), newSubtitleCache(t.TempDir()), p, 0, "m")
+			if w.Code != http.StatusOK {
+				t.Fatalf("Matroska named %s: status %d, want 200: %s", name, w.Code, w.Body.String())
+			}
+		})
+	}
+	t.Run("not matroska", func(t *testing.T) {
+		p := filepath.Join(t.TempDir(), "film.avi")
+		if err := os.WriteFile(p, []byte("RIFF\x00\x00\x00\x00AVI LIST"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/media/m/subtitle/0", nil)
+		serveBitmapSubtitle(w, r, trace.SpanFromContext(r.Context()), newSubtitleCache(t.TempDir()), p, 0, "m")
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("an AVI must stay refused, got %d", w.Code)
+		}
+	})
 }

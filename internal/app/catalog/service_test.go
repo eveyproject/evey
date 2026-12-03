@@ -27,6 +27,18 @@ type fakeRepo struct {
 	toCheck    []library.SeriesRef
 	sagasDue   []library.CollectionRef
 	stored     map[string]int
+	postponed  map[string]time.Time
+}
+
+func (f *fakeRepo) PostponeSeries(_ context.Context, id string, at time.Time) error {
+	if f.postponed == nil {
+		f.postponed = map[string]time.Time{}
+	}
+	f.postponed[id] = at
+	return nil
+}
+func (f *fakeRepo) PostponeCollection(_ context.Context, id string, at time.Time) error {
+	return f.PostponeSeries(context.Background(), id, at)
 }
 
 func (f *fakeRepo) SeriesToCheck(context.Context, time.Time, int) ([]library.SeriesRef, error) {
@@ -209,7 +221,8 @@ func TestGaps_SagaPosterItem(t *testing.T) {
 }
 
 // The refresher asks only what is due, stores each answer, and a failure
-// stores nothing (asked again next pass).
+// stores nothing but postpones the entry a day, so it leaves the head of the
+// queue to the entries never checked.
 func TestRefreshOnce_StoresWhatIsDue(t *testing.T) {
 	repo := &fakeRepo{
 		toCheck:  []library.SeriesRef{{ItemID: "a", TmdbID: "1"}, {ItemID: "b", TmdbID: "2"}},
@@ -220,6 +233,8 @@ func TestRefreshOnce_StoresWhatIsDue(t *testing.T) {
 	newSvc(repo, src).RefreshOnce(context.Background())
 	assert.Equal(t, []string{"tv:1", "tv:2", "collection"}, src.calls)
 	assert.Equal(t, map[string]int{"a": 1, "c1": 1}, repo.stored)
+	assert.Equal(t, map[string]time.Time{"b": today.Add(-6 * 24 * time.Hour)}, repo.postponed,
+		"only the failed series is postponed, due again one day later")
 }
 
 // Without a source (no TMDB key) the refresher does nothing.

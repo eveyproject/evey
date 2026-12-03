@@ -90,6 +90,28 @@ func (f *fakeConfigStore) GetByID(_ context.Context, id string) (*plugindomain.P
 // this fake stored the whole record instead, a test would pass while the real
 // UPDATE replayed permissions and enabled from the caller's stale snapshot -
 // which is the bug the narrow write exists to prevent.
+// SetConfigValue merges one key into the record held NOW, like the single
+// jsonb_set statement it stands in for.
+func (f *fakeConfigStore) SetConfigValue(_ context.Context, id, key string, value any, maxKeys int) error {
+	f.updateCalls++
+	if f.updateErr != nil {
+		return f.updateErr
+	}
+	p, ok := f.plugins[id]
+	if !ok {
+		return shared.ErrNotFound
+	}
+	if _, exists := p.Config[key]; !exists && len(p.Config) >= maxKeys {
+		return plugindomain.ErrConfigFull
+	}
+	cp := clonePlugin(p)
+	cp.Config = make(map[string]any, len(p.Config)+1)
+	maps.Copy(cp.Config, p.Config)
+	cp.Config[key] = value
+	f.plugins[id] = cp
+	return nil
+}
+
 func (f *fakeConfigStore) UpdateConfig(_ context.Context, id string, config map[string]any) error {
 	f.updateCalls++
 	if f.updateErr != nil {
@@ -605,6 +627,28 @@ func TestHostSetConfig_CannotReplayTheRowItRead(t *testing.T) {
 	assert.False(t, got.Enabled, "a disabled plugin must not re-enable itself")
 	assert.Equal(t, plugindomain.PluginStatus("error"), got.Status, "a plugin must not erase its own crash status")
 	assert.Equal(t, "crashed", got.ErrorMessage)
+}
+
+// The other half of the same window: an admin saving the plugin's form between
+// the plugin's read and its write. Writing back the whole config snapshot the
+// plugin read erased what the admin had just saved (a secret retyped, a key
+// removed came back). Only the plugin's own key may change.
+func TestHostSetConfig_KeepsTheAdminsConcurrentSave(t *testing.T) {
+	store := &fakeConfigStore{plugins: map[string]*plugindomain.Plugin{
+		"plg-1": {ID: "plg-1", Config: map[string]any{"key1": "val1", "old": "x"}},
+	}}
+	h := NewHostServer(&fakeMediaQuerier{items: map[string]*library.MediaItem{}}, store, &fakeEventBus{}, &fakePluginLogger{}, nil)
+	store.afterGet = func() {
+		cp := clonePlugin(store.plugins["plg-1"])
+		cp.Config = map[string]any{"key1": "admin", "token": "t"}
+		store.plugins["plg-1"] = cp
+	}
+
+	_, err := h.SetConfig(ctxWithPluginID("plg-1"), &pluginv1.SetConfigRequest{Key: "newkey", Value: "newval"})
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string]any{"key1": "admin", "token": "t", "newkey": "newval"}, store.plugins["plg-1"].Config,
+		"the admin's save survives and only the plugin's key is added")
 }
 
 // Nothing else bounds this store: MaxRecvMsgSize caps one call, not the config

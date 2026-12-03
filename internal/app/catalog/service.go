@@ -26,6 +26,10 @@ const (
 	pace = 500 * time.Millisecond
 	// passEvery is how often the refresher looks for stale answers.
 	passEvery = 6 * time.Hour
+	// retryFailedAfter is when an entry the source failed on is asked again:
+	// it goes behind the entries never checked instead of staying ahead of
+	// them, so a batch full of dead ids cannot starve the rest.
+	retryFailedAfter = 24 * time.Hour
 )
 
 // Service refreshes the stored catalog and works out the gaps.
@@ -70,9 +74,10 @@ func (s *Service) Run(ctx context.Context) {
 
 // RefreshOnce asks the source about the series and sagas whose stored answer
 // is missing or older than a week, one call every half second. A failure is
-// logged and retried at the next pass.
+// logged and asked again a day later.
 func (s *Service) RefreshOnce(ctx context.Context) {
 	older := s.now().Add(-refreshAfter)
+	retryAt := s.now().Add(retryFailedAfter - refreshAfter)
 	series, err := s.repo.SeriesToCheck(ctx, older, batch)
 	if err != nil {
 		slog.WarnContext(ctx, "catalog: list series to check", slog.Any("err", err))
@@ -81,6 +86,9 @@ func (s *Service) RefreshOnce(ctx context.Context) {
 		eps, ferr := s.source.SeriesEpisodes(ctx, sr.TmdbID)
 		if ferr != nil {
 			slog.WarnContext(ctx, "catalog: series episodes", slog.String("series", sr.ItemID), slog.Any("err", ferr))
+			if perr := s.repo.PostponeSeries(ctx, sr.ItemID, retryAt); perr != nil {
+				slog.WarnContext(ctx, "catalog: postpone series", slog.String("series", sr.ItemID), slog.Any("err", perr))
+			}
 		} else if serr := s.repo.ReplaceSeriesEpisodes(ctx, sr.ItemID, eps, s.now()); serr != nil {
 			slog.WarnContext(ctx, "catalog: store series episodes", slog.String("series", sr.ItemID), slog.Any("err", serr))
 		}
@@ -96,6 +104,9 @@ func (s *Service) RefreshOnce(ctx context.Context) {
 		parts, ferr := s.source.CollectionParts(ctx, c.TmdbID)
 		if ferr != nil {
 			slog.WarnContext(ctx, "catalog: saga parts", slog.String("collection", c.ID), slog.Any("err", ferr))
+			if perr := s.repo.PostponeCollection(ctx, c.ID, retryAt); perr != nil {
+				slog.WarnContext(ctx, "catalog: postpone saga", slog.String("collection", c.ID), slog.Any("err", perr))
+			}
 		} else if serr := s.repo.ReplaceCollectionParts(ctx, c.ID, parts, s.now()); serr != nil {
 			slog.WarnContext(ctx, "catalog: store saga parts", slog.String("collection", c.ID), slog.Any("err", serr))
 		}

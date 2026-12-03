@@ -594,7 +594,7 @@ func TestVariables_AProviderIDThatIsNoNumberIsLeftOut(t *testing.T) {
 	if _, ok := v["tmdb_id"]; ok {
 		t.Fatalf("tmdb_id %q kept", v["tmdb_id"].Text)
 	}
-	if _, err := automation.RenderBody(`{"tmdbId":{{tmdb_id}}}`, v, true); !errors.Is(err, automation.ErrBodyNotJSON) {
+	if _, err := automation.RenderBody(`{"tmdbId":{{tmdb_id}}}`, v, true, false); !errors.Is(err, automation.ErrBodyNotJSON) {
 		t.Fatalf("body with a missing id sent: %v", err)
 	}
 }
@@ -681,5 +681,29 @@ func TestPreview_RendersTheRequestWithoutSendingOrShowingTheKey(t *testing.T) {
 	defer h.mu.Unlock()
 	if len(h.dialed) != 0 {
 		t.Errorf("a preview connected to %v", h.dialed)
+	}
+}
+
+// A requester chooses the title, so a title that is a dot segment must not
+// climb out of the path the administrator wrote: the filled path is refused,
+// while a title that merely contains dots goes through.
+func TestBuild_ADotSegmentTitleIsRefused(t *testing.T) {
+	for _, title := range []string{"..", "."} {
+		path := automation.RenderPath("/api/{{title}}/movie", automation.Vars{"title": {Text: title}})
+		if checkPath(path) == nil {
+			t.Errorf("title %q gave the accepted path %q", title, path)
+		}
+	}
+	for _, title := range []string{"a..b", "...", "Mr. Robot"} {
+		path := automation.RenderPath("/api/{{title}}/movie", automation.Vars{"title": {Text: title}})
+		if checkPath(path) != nil {
+			t.Errorf("title %q refused (%q)", title, path)
+		}
+	}
+	if checkPath("/api/../admin") == nil || checkPath("/api/./x?a=..") == nil {
+		t.Error("a template with a dot segment is accepted")
+	}
+	if checkPath("/api/x?a=..") != nil {
+		t.Error("dots in the query are not a path segment")
 	}
 }

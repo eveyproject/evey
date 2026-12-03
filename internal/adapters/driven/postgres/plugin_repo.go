@@ -327,6 +327,50 @@ func (r *PluginRepository) Update(ctx context.Context, p *plugin.Plugin) error {
 // blind 22-column Update, so a plugin looping on it restored a permission an
 // admin had just revoked (external_fetch bit immediately: the broker re-reads
 // it from the DB on every call).
+// SetConfigValue sets one key with jsonb_set in a single UPDATE, so a
+// concurrent write of another key (the admin's form) is kept; the key bound is
+// checked in the same statement.
+func (r *PluginRepository) SetConfigValue(ctx context.Context, id, key string, value any, maxKeys int) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.plugin.SetConfigValue")
+	defer span.End()
+	span.SetAttributes(attribute.String("plugin.id", id))
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+
+	valueJSON, err := json.Marshal(value)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return err
+	}
+	q := txFromCtx(ctx, r.db)
+	res, err := q.ExecContext(ctx,
+		`UPDATE plugins SET config = jsonb_set(config, ARRAY[$2::text], $3::jsonb, true), updated_at = $4
+		 WHERE id = $1 AND (config ? $2 OR (SELECT count(*) FROM jsonb_object_keys(config)) < $5)`,
+		id, key, valueJSON, time.Now().UTC(), maxKeys,
+	)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		return nil
+	}
+	var exists bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM plugins WHERE id = $1)`, id).Scan(&exists); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return err
+	}
+	if !exists {
+		span.RecordError(shared.ErrNotFound)
+		span.SetStatus(codes.Error, shared.ErrNotFound.Error())
+		return shared.ErrNotFound
+	}
+	return plugin.ErrConfigFull
+}
+
 func (r *PluginRepository) UpdateConfig(ctx context.Context, id string, config map[string]any) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.plugin.UpdateConfig")
 	defer span.End()

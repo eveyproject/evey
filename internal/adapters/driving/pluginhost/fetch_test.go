@@ -63,6 +63,15 @@ func (f *fakePluginStore) GetByID(_ context.Context, id string) (*plugindomain.P
 	}
 	return f.plugin, nil
 }
+func (f *fakePluginStore) SetConfigValue(_ context.Context, _, key string, value any, _ int) error {
+	if f.plugin != nil {
+		if f.plugin.Config == nil {
+			f.plugin.Config = map[string]any{}
+		}
+		f.plugin.Config[key] = value
+	}
+	return nil
+}
 func (f *fakePluginStore) UpdateConfig(_ context.Context, _ string, config map[string]any) error {
 	if f.plugin != nil {
 		f.plugin.Config = config

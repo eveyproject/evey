@@ -92,6 +92,32 @@ func (r *CatalogRepo) ReplaceSeriesEpisodes(ctx context.Context, seriesID string
 	return tx.Commit()
 }
 
+func (r *CatalogRepo) PostponeSeries(ctx context.Context, seriesID string, checkedAt time.Time) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.catalog.PostponeSeries")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`INSERT INTO series_catalog_checks (series_item_id, checked_at) VALUES ($1, $2)
+		 ON CONFLICT (series_item_id) DO UPDATE SET checked_at = EXCLUDED.checked_at`, seriesID, checkedAt); err != nil {
+		return fmt.Errorf("CatalogRepo.PostponeSeries: %w", err)
+	}
+	return nil
+}
+
+func (r *CatalogRepo) PostponeCollection(ctx context.Context, collectionID string, checkedAt time.Time) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.catalog.PostponeCollection")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`INSERT INTO collection_catalog_checks (collection_id, checked_at) VALUES ($1, $2)
+		 ON CONFLICT (collection_id) DO UPDATE SET checked_at = EXCLUDED.checked_at`, collectionID, checkedAt); err != nil {
+		return fmt.Errorf("CatalogRepo.PostponeCollection: %w", err)
+	}
+	return nil
+}
+
 func (r *CatalogRepo) CollectionsToCheck(ctx context.Context, olderThan time.Time, limit int) ([]library.CollectionRef, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.catalog.CollectionsToCheck")
 	defer span.End()

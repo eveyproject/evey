@@ -150,9 +150,13 @@ func renderJSON(tmpl string, vars Vars) string {
 // where a value is expected is the whole value (text gets its quotes, a
 // number stays bare, a raw value is inserted as it is), and a variable
 // inside a string is text escaped for it, so a title carrying a quote cannot
-// close the string it sits in. The body must parse once filled in. Another
-// body gets the values as they are.
-func RenderBody(tmpl string, vars Vars, isJSON bool) (string, error) {
+// close the string it sits in. The body must parse once filled in. In a form
+// body (isForm) a value is escaped as one field's value, so a title carrying
+// "&" or "=" cannot add a field. Another body gets the values as they are.
+func RenderBody(tmpl string, vars Vars, isJSON, isForm bool) (string, error) {
+	if isForm {
+		return render(tmpl, vars, func(v Value) string { return url.QueryEscape(v.Text) }), nil
+	}
 	if !isJSON {
 		return render(tmpl, vars, func(v Value) string { return v.Text }), nil
 	}
