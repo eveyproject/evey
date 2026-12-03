@@ -25,12 +25,16 @@ import {
   type TrashOptions,
 } from "@evey/client";
 import { BRIDGE_SCRIPT } from "../plugins/bridgeScript";
+import { budgetScript, frameBudgetFor } from "../plugins/frameBudget";
+import { createBudgetReporter } from "../plugins/budgetReporter";
 
 // The protocol rules live in @evey/client; re-exported so the tests and the
 // callers that grew up here keep their import.
 export { isAllowedNavPath };
 
 interface PluginIframeProps {
+  /** The plugin's version, named in its budget reports. */
+  version?: string;
   pluginId: string;
   // Slot name from the manifest ("home.section"): decides the height the host
   // recommends in the init payload.
@@ -204,7 +208,7 @@ function refused<F extends (...args: never[]) => Promise<unknown>>(handler: F | 
   return handler ?? ((() => Promise.reject(new Error(`method not permitted: ${method}`))) as unknown as F);
 }
 
-export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNavigate, surface = "web", suggestedHeight: hostSuggested, pixelScale = 1, onConfigSaved, onTrashRequest, onRestoreRequest, onTrashedRequest, onPurgeRequest, onMediaRequest, onMergeRequest, onTrashedPosterRequest, catalogPosters = false, fillViewport = false }: PluginIframeProps) {
+export function PluginIframe({ pluginId, version, slot, src, externalFetch, context, onNavigate, surface = "web", suggestedHeight: hostSuggested, pixelScale = 1, onConfigSaved, onTrashRequest, onRestoreRequest, onTrashedRequest, onPurgeRequest, onMediaRequest, onMergeRequest, onTrashedPosterRequest, catalogPosters = false, fillViewport = false }: PluginIframeProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [suggestedHeight] = useState(() => hostSuggested ?? suggestedSlotHeight(slot, window.innerWidth));
   const [height, setHeight] = useState(suggestedHeight ?? 100);
@@ -282,6 +286,11 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
   // The toast cap and the RPC endpoint (scoped token, endpoint allowlist)
   // are the shared host rules; only the transport is this surface's.
   const limitedToast = useMemo(() => createToastLimiter(toast), []);
+  const budget = useMemo(() => frameBudgetFor(surface), [surface]);
+  const onBudget = useMemo(
+    () => createBudgetReporter({ pluginId, version, slot, surface, budget }),
+    [pluginId, version, slot, surface, budget],
+  );
   const onConfigSavedRef = useRef(onConfigSaved);
   useEffect(() => { onConfigSavedRef.current = onConfigSaved; }, [onConfigSaved]);
   const onTrashRef = useRef(onTrashRequest);
@@ -344,7 +353,7 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
         const bundle = bundleRef.current;
         if (bundle == null || !isValidPluginId(pluginId)) return;
         const base = `${window.location.origin}/api/v1/plugins/${pluginId}/assets/`;
-        iframe.contentWindow?.postMessage(frameLoadMessage([BRIDGE_SCRIPT, bundle], frameCss(), base), "*");
+        iframe.contentWindow?.postMessage(frameLoadMessage([BRIDGE_SCRIPT, budgetScript(budget), bundle], frameCss(), base), "*");
         return;
       }
 
@@ -384,6 +393,9 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
         case "resize":
           setHeight(clampSlotHeight(msg.height, MIN_SLOT_HEIGHT));
           break;
+        case "budget":
+          onBudget(msg);
+          break;
         case "rpc": {
           const id = msg.id;
           rpc.call(msg.method, msg.args)
@@ -397,7 +409,7 @@ export function PluginIframe({ pluginId, slot, src, externalFetch, context, onNa
         }
       }
     },
-    [pluginConfig, i18n.language, onNavigate, rpc, limitedToast, suggestedHeight, surface, pluginId],
+    [pluginConfig, i18n.language, onNavigate, rpc, limitedToast, suggestedHeight, surface, pluginId, onBudget, budget],
   );
 
   useEffect(() => {

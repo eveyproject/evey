@@ -196,6 +196,7 @@ function PluginConfigPanel({ pluginId }: { pluginId: string }) {
       <DemoReadOnly>
         <PluginIframe
           pluginId={ownPanel.pluginId}
+          version={ownPanel.version}
           slot="admin.plugin.config"
           src={ownPanel.entryPath}
           externalFetch={ownPanel.externalFetch}

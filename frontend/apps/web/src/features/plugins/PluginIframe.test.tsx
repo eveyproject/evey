@@ -110,15 +110,17 @@ describe("PluginIframe", () => {
     expect(iframe.getAttribute("src")).toBe("/plugin-frame.html");
   });
 
-  it("posts the bridge then the bundle when the frame page is ready, never a token", async () => {
+  it("posts the bridge, the frame budget, then the bundle when the frame page is ready, never a token", async () => {
     const iframe = await mountIframe();
     const post = vi.spyOn(iframe.contentWindow!, "postMessage");
     dispatchPluginMessage(iframe, { type: "evey-frame-shell" });
     expect(post).toHaveBeenCalledTimes(1);
     const msg = post.mock.calls[0][0] as { type: string; scripts: string[]; base: string; css: string };
     expect(msg.type).toBe("evey-frame-load");
-    expect(msg.scripts).toHaveLength(2);
-    expect(msg.scripts[1]).toBe(PLUGIN_BUNDLE);
+    expect(msg.scripts).toHaveLength(3);
+    // The budget measure goes in before the bundle, so it sees every frame the plugin asks for.
+    expect(msg.scripts[1]).toContain("__eveyFramesHeld");
+    expect(msg.scripts[2]).toBe(PLUGIN_BUNDLE);
     expect(msg.base).toMatch(/^https?:\/\/[^/]+\/api\/v1\/plugins\/plg-test1\/assets\/$/);
     expect(msg.css).toContain(":root");
     expect(JSON.stringify(msg)).not.toContain("USER-ACCESS-TOKEN");

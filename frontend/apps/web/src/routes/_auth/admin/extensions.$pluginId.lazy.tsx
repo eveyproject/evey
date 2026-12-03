@@ -94,6 +94,7 @@ function PluginExtensionPage() {
               {core && <p className="text-xs text-[var(--text-muted)] mb-2">{t("admin.plugins.pageProvidedBy")}</p>}
               <PluginIframe
                 pluginId={entry.pluginId}
+                version={entry.version}
                 slot="admin.nav"
                 fillViewport
                 src={entry.entryPath}
