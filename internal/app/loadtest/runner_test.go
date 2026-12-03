@@ -599,11 +599,6 @@ func waitWhileRunning(t *testing.T, r *Runner, what string, cond func() bool) {
 	})
 }
 
-// uncapped is the MaxDuration of a run the test itself ends, by a cancel or
-// by the verdict it provokes: the wall is not part of what is asserted, and
-// must never be what stops the run on a slow machine.
-const uncapped = 10 * time.Minute
-
 func newRunner(httpClient *http.Client, media MediaLister, activeStreams func() int, logger *slog.Logger) *Runner {
 	r := New(httpClient, media, activeStreams, logger)
 	r.counters = &modelledMachine{cores: 8, memLimit: 16 << 30, viewers: func() int { return 0 }}
@@ -697,7 +692,7 @@ func TestRunner_SLOBreachStopsAtPriorTier(t *testing.T) {
 	}
 }
 
-// THE 2026-07-16 RESIDUAL. Between measured tiers the run may REBUILD its
+// THE RESIDUAL. Between measured tiers the run may REBUILD its
 // audience: every viewer restarts at once and their first fetches all land
 // together - a herd no real audience produces. A household's 21st viewer joins
 // 20 ESTABLISHED ones; it does not start alongside them. Judging the startup
@@ -1478,7 +1473,7 @@ func TestRunner_ShrinkWithoutRebuildReapsIdleMediaOnly(t *testing.T) {
 // encoder sessions. On the real server an admitted transcode outlives its
 // viewer by minutes, so after a broken tier the admission pools are still
 // full when the smaller tier spawns - and every tier down to 1 is refused in
-// turn (measured live 2026-08-30: a box calibrated for 25 streams reported
+// turn (measured live: a box calibrated for 25 streams reported
 // "holds 1"). The runner reaps its own leftovers when it rebuilds the
 // audience, so each tier is admitted on its own load.
 func TestRunner_BisectionReapsLeftoverSessionsBetweenTiers(t *testing.T) {

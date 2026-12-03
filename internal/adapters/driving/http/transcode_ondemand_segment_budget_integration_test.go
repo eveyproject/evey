@@ -93,9 +93,9 @@ func TestOnDemandSegmentBudgetIntegration(t *testing.T) {
 				if !ok {
 					continue
 				}
-				d, err := strconv.ParseFloat(strings.TrimSuffix(v, ","), 64)
-				if err != nil {
-					t.Fatalf("EXTINF %q: %v", ln, err)
+				d, perr := strconv.ParseFloat(strings.TrimSuffix(v, ","), 64)
+				if perr != nil {
+					t.Fatalf("EXTINF %q: %v", ln, perr)
 				}
 				if d < tc.seconds-0.1 || d > tc.seconds+0.1 {
 					t.Errorf("a segment of %.3f s, want %.0f s", d, tc.seconds)
@@ -107,9 +107,9 @@ func TestOnDemandSegmentBudgetIntegration(t *testing.T) {
 
 			// A segment URL of the playlist this file had before the byte budget.
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				p, err := h.buildPlanWith(r, "m1", item(tc.bps), streams, nil)
-				if err != nil {
-					http.Error(w, err.Error(), http.StatusNotFound)
+				p, berr := h.buildPlanWith(r, "m1", item(tc.bps), streams, nil)
+				if berr != nil {
+					http.Error(w, berr.Error(), http.StatusNotFound)
 					return
 				}
 				name := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/"), onDemandPrefix)
