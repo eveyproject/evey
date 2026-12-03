@@ -167,8 +167,10 @@ const ownLeftoverMinIdle = 6 * time.Second
 // only when the host would refuse this stream: a viewer relaunching an episode
 // must not be refused by the player they just left. Another profile's stream is
 // never touched, and RemoveHash spares a hash fetched within reclaimMinIdle.
+// On the shared demo account the same profile is every visitor, so nothing
+// there is "this viewer's own": the refusal stands.
 func (h *hlsVODServe) reclaimOwnLeftovers(r *http.Request, mediaID string) bool {
-	if h.streamHashes == nil || h.reclaimHash == nil {
+	if h.streamHashes == nil || h.reclaimHash == nil || h.sharedAccount {
 		return false
 	}
 	claims := HTTPClaimsFromContext(r.Context())

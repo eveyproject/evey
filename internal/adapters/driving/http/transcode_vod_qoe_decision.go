@@ -44,6 +44,12 @@ func (h *hlsVODServe) recordQoEDecision(r *http.Request, mediaID string, streams
 			d.Video = "transcode"
 			d.Cause = apptranscoding.TranscodeCause(rp.Decision, streams)
 		}
+		// The ladder re-encodes an audio the decision called "copy" when it
+		// cannot pass it through (several rungs, normalization, a codec the
+		// client cannot declare): the fingerprint says what the bytes are.
+		if d.Audio == "copy" && !rp.FP.AudioCopy {
+			d.Audio = "transcode"
+		}
 	}
 	codec := ""
 	for _, s := range streams {

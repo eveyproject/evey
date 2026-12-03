@@ -49,9 +49,60 @@ type witnessEntry struct {
 	missedUntil time.Time // no live session until then
 }
 
+// witness serializes the observations of one playback, never those of two:
+// every media response waits for its witness before its first byte, so a
+// write held up in the database must only hold the playback it writes. mu
+// guards the two maps and is never held across a query; an entry's fields
+// belong to whoever holds its key's lock.
 type witness struct {
 	mu      sync.Mutex
 	entries map[witnessKey]*witnessEntry
+	keys    map[witnessKey]*witnessKeyLock
+}
+
+type witnessKeyLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+// lock takes the lock of one (profile, media) and returns its release.
+func (w *witness) lock(k witnessKey) func() {
+	w.mu.Lock()
+	if w.keys == nil {
+		w.keys = make(map[witnessKey]*witnessKeyLock)
+	}
+	kl := w.keys[k]
+	if kl == nil {
+		kl = &witnessKeyLock{}
+		w.keys[k] = kl
+	}
+	kl.refs++
+	w.mu.Unlock()
+	kl.mu.Lock()
+	return func() {
+		kl.mu.Unlock()
+		w.mu.Lock()
+		if kl.refs--; kl.refs == 0 {
+			delete(w.keys, k)
+		}
+		w.mu.Unlock()
+	}
+}
+
+func (w *witness) get(k witnessKey) (*witnessEntry, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	e, ok := w.entries[k]
+	return e, ok
+}
+
+func (w *witness) set(k witnessKey, e *witnessEntry) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.entries == nil {
+		w.entries = make(map[witnessKey]*witnessEntry)
+	}
+	w.entries[k] = e
 }
 
 func (w *witness) forget(profileID, mediaID string) {
@@ -61,15 +112,12 @@ func (w *witness) forget(profileID, mediaID string) {
 }
 
 // entry returns the live entry of (profile, media), loading the session on a
-// first sight. nil when no live session matches. Called with w.mu held; the
-// lookup runs under it, which serializes the first sight of a session with
-// its concurrent legs (the video and audio segments of one playback).
+// first sight. nil when no live session matches. Called with k's lock held:
+// the lookup runs under it, which serializes the first sight of a session
+// with its concurrent legs (the video and audio segments of one playback).
 func (s *CommandService) witnessEntry(ctx context.Context, k witnessKey, now time.Time) (*witnessEntry, error) {
 	w := &s.witness
-	if w.entries == nil {
-		w.entries = make(map[witnessKey]*witnessEntry)
-	}
-	if e, ok := w.entries[k]; ok {
+	if e, ok := w.get(k); ok {
 		if e.sessionID != "" {
 			return e, nil
 		}
@@ -82,11 +130,11 @@ func (s *CommandService) witnessEntry(ctx context.Context, k witnessKey, now tim
 		return nil, err
 	}
 	if sess == nil {
-		w.entries[k] = &witnessEntry{missedUntil: now.Add(witnessMissTTL)}
+		w.set(k, &witnessEntry{missedUntil: now.Add(witnessMissTTL)})
 		return nil, nil
 	}
 	e := &witnessEntry{sessionID: sess.ID, served: sess.Served, played: sess.Played}
-	w.entries[k] = e
+	w.set(k, e)
 	return e, nil
 }
 
@@ -113,9 +161,8 @@ func (s *CommandService) recordServed(ctx context.Context, profileID, mediaID st
 		l.At = now
 	}
 	w := &s.witness
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	k := witnessKey{profileID, mediaID}
+	defer w.lock(k)()
 	e, err := s.witnessEntry(ctx, k, now)
 	if err != nil || e == nil {
 		return err
@@ -152,7 +199,7 @@ func (s *CommandService) recordServed(ctx context.Context, profileID, mediaID st
 	}
 	if !ok {
 		// The session ended under us: look again at the next bytes.
-		delete(w.entries, k)
+		w.forget(profileID, mediaID)
 		return nil
 	}
 	e.served, e.servedAt = next, now
@@ -169,9 +216,8 @@ func (s *CommandService) RecordPlayed(ctx context.Context, profileID, mediaID st
 		p.At = now
 	}
 	w := &s.witness
-	w.mu.Lock()
-	defer w.mu.Unlock()
 	k := witnessKey{profileID, mediaID}
+	defer w.lock(k)()
 	e, err := s.witnessEntry(ctx, k, now)
 	if err != nil || e == nil {
 		return err
@@ -186,7 +232,7 @@ func (s *CommandService) RecordPlayed(ctx context.Context, profileID, mediaID st
 		return err
 	}
 	if !ok {
-		delete(w.entries, k)
+		w.forget(profileID, mediaID)
 		return nil
 	}
 	e.played, e.playedAt = &p, now
@@ -209,9 +255,9 @@ func (s *CommandService) Heartbeat(ctx context.Context, sessionID string, positi
 		}
 	}
 	w := &s.witness
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if e, ok := w.entries[witnessKey{profileID, mediaID}]; ok && e.sessionID == session.ID {
+	k := witnessKey{profileID, mediaID}
+	defer w.lock(k)()
+	if e, ok := w.get(k); ok && e.sessionID == session.ID {
 		return e.served, nil
 	}
 	return session.Served, nil

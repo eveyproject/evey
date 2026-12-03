@@ -14,7 +14,6 @@ vi.mock("@evey/api", () => ({
     return { mutate: mockRevoke, isPending: false };
   },
   getShareServiceListShareLinksQueryKey: () => ["/api/v1/admin/share-links"],
-  useLibraryServiceGetMediaItem: (id: string) => ({ data: id === "m1" ? { title: "Caminandes" } : undefined }),
   apiErrorMessage: (_e: unknown, _t: unknown, fallback: string) => fallback,
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -42,7 +41,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockList.mockReturnValue({
     data: { items: [
-      { id: "s1", mediaItemId: "m1", expiresAt: "2099-01-01T00:00:00Z", viewCount: 2, maxViews: 5 },
+      { id: "s1", mediaItemId: "m1", mediaTitle: "Caminandes", expiresAt: new Date(Date.now() + 86_400_000).toISOString(), viewCount: 2, maxViews: 5 },
       { id: "s2", mediaItemId: "m2", expiresAt: "2000-01-01T00:00:00Z", viewCount: 0 },
     ] },
     isLoading: false, isError: false,
@@ -50,9 +49,13 @@ beforeEach(() => {
 });
 
 describe("admin share links (web)", () => {
+  // The title comes with the list: the page asks for no item one by one (the
+  // item hook is not mocked, calling it would throw), and a link whose title
+  // the server left out shows its item id.
   it("lists every link with its title, views and an expired mark", async () => {
     await page();
     expect(screen.getByText("Caminandes")).toBeTruthy();
+    expect(screen.getByText("m2")).toBeTruthy();
     expect(screen.getByText("2 / 5")).toBeTruthy();
     expect(screen.getByText("0 / unlimited")).toBeTruthy();
     expect(screen.getAllByText("expired")).toHaveLength(1);

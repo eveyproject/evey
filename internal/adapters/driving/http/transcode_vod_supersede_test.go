@@ -189,3 +189,22 @@ func TestHLSVOD_RelaunchRefusedByAnotherProfile_KeepsTheirStream(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.Empty(t, reclaimed, "another profile's stream is never reclaimed")
 }
+
+// On the public demo every visitor signs in as the same profile, so "this
+// profile's previous player" is just as well another visitor's paused one: a
+// visitor refused for capacity must not kill it to take its slot.
+func TestHLSVOD_RelaunchOnSharedAccount_KeepsTheOtherVisitorsStream(t *testing.T) {
+	item, streams := supersede4KItem(t)
+	h, _ := buildVODHandler(t, &testFakeStreamsGetter{item: item, streams: streams}, allowAll(), testFakeParentalChecker{})
+	h.sharedAccount = true
+
+	require.Equal(t, http.StatusOK, doVODRequestAsProfile(h, "p1", "tok-visitor-a", "m1", "master.m3u8", "audioTrack=0").Code)
+
+	var reclaimed []string
+	h.reclaimHash = func(hash, _ string) int { reclaimed = append(reclaimed, hash); return 1 }
+	h.videoAdmission = func(string, apptranscoding.DecisionFingerprint, int) bool { return false }
+
+	w := doVODRequestAsProfile(h, "p1", "tok-visitor-b", "m1", "master.m3u8", "audioTrack=1")
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Empty(t, reclaimed, "on the shared demo account the same profile is another visitor")
+}

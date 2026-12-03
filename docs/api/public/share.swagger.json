@@ -248,6 +248,10 @@
         },
         "url": {
           "type": "string"
+        },
+        "mediaTitle": {
+          "type": "string",
+          "description": "Title of the shared item in the viewer's language, empty when the item is\ngone or the viewer may no longer see its library."
         }
       }
     },

@@ -234,6 +234,55 @@ func TestShareHandler_ListShareLinks_WithMaxViews(t *testing.T) {
 	assert.Equal(t, int32(10), *resp.Items[0].MaxViews)
 }
 
+// The list carries each shared item's title, so the admin page does not ask for
+// every item one by one; a link to an item that is gone answers with no title.
+func TestShareHandler_ListShareLinks_CarriesTitles(t *testing.T) {
+	t.Parallel()
+	env := newShareTestEnv()
+	ctx := ctxWithClaims("user-1", "profile-1", false)
+
+	env.shareRepo.Seed(&shared.ShareLink{
+		ID: "link-1", Token: "tok-1", MediaItemID: "media-1",
+		CreatedBy: "user-1", ExpiresAt: time.Now().Add(24 * time.Hour),
+	})
+	env.shareRepo.Seed(&shared.ShareLink{
+		ID: "link-2", Token: "tok-2", MediaItemID: "media-gone",
+		CreatedBy: "user-1", ExpiresAt: time.Now().Add(24 * time.Hour),
+	})
+
+	resp, err := env.handler.ListShareLinks(ctx, &eveyv1.ListShareLinksRequest{})
+
+	require.NoError(t, err)
+	titles := map[string]string{}
+	for _, it := range resp.Items {
+		titles[it.Id] = it.MediaTitle
+	}
+	assert.Equal(t, map[string]string{"link-1": "Test Movie", "link-2": ""}, titles)
+}
+
+// A user who lost access to the item's library still sees their link, not the
+// title behind it. An admin sees the title whatever their own grants.
+func TestShareHandler_ListShareLinks_TitleNeedsLibraryAccess(t *testing.T) {
+	t.Parallel()
+	env := newShareTestEnv()
+	env.libAccessRepo.Grant(context.Background(), "user-1", "lib-2")
+	env.libAccessRepo.Grant(context.Background(), "admin-1", "lib-2")
+	env.shareRepo.Seed(&shared.ShareLink{
+		ID: "link-1", Token: "tok-1", MediaItemID: "media-1",
+		CreatedBy: "user-1", ExpiresAt: time.Now().Add(24 * time.Hour),
+	})
+
+	resp, err := env.handler.ListShareLinks(ctxWithClaims("user-1", "profile-1", false), &eveyv1.ListShareLinksRequest{})
+	require.NoError(t, err)
+	require.Len(t, resp.Items, 1)
+	assert.Empty(t, resp.Items[0].MediaTitle)
+
+	resp, err = env.handler.ListShareLinks(ctxWithClaims("admin-1", "profile-1", true), &eveyv1.ListShareLinksRequest{})
+	require.NoError(t, err)
+	require.Len(t, resp.Items, 1)
+	assert.Equal(t, "Test Movie", resp.Items[0].MediaTitle)
+}
+
 func TestShareHandler_ListShareLinks_RepoError(t *testing.T) {
 	t.Parallel()
 	env := newShareTestEnv()
