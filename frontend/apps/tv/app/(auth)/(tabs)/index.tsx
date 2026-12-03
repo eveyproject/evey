@@ -109,6 +109,14 @@ export function selectHomeFocusTarget(rowHasItems: boolean[]): number | null {
   return idx === -1 ? null : idx;
 }
 
+// Where the home stands while the focus sits on its first row: as high as
+// it goes (0) while that row still fits whole on screen, else just low enough
+// for the row's bottom, posters included, to show. Unknown sizes keep 0.
+export function homeTopOffset(row: { y: number; height: number } | undefined, viewportHeight: number): number {
+  if (!row || viewportHeight <= 0) return 0;
+  return Math.max(0, Math.ceil(row.y + row.height + FIRST_ROW_BOTTOM_ROOM - viewportHeight));
+}
+
 function MediaCardImpl({
   item,
   index,
@@ -358,6 +366,9 @@ const ROW_END_AHEAD = 3;
 const HOME_EAGER_ROWS = 2;
 // Sections rendered with the reveal; the rest follow a frame later.
 const HOME_FIRST_SECTIONS = 3;
+// Room kept under the focused first row when the page scrolls to show it
+// whole: the focused card grows a little past its box.
+const FIRST_ROW_BOTTOM_ROOM = 24;
 // A feed row's size when the admin set none (and its request size, at least).
 const HOME_ROW_DEFAULT_SIZE = 20;
 
@@ -787,47 +798,57 @@ export default function HomeScreen() {
 
   // The first row claims the focus at mount so the D-pad has somewhere to go,
   // and Android scrolls a newly focused child into view - which pushed the
-  // Customize row and the top of the widget off the screen, clipped mid-glyph
-  // (owner, 2026-09-20). Snap back to the top once that settles: focus stays
-  // where it is, and the page opens on its first pixel like any TV home.
+  // Customize row and the top of the widget off the screen, clipped mid-glyph.
+  // Snap back once that settles: focus stays where it is, and the page opens
+  // as high as it can while the focused row stays whole on screen. That is
+  // its first pixel with one widget above the row; with two, the page scrolls
+  // just enough for the row's posters to show entirely.
   // Android scrolls on requestChildFocus, and the row claims focus some frames
   // after mount - a single snap races it and loses. Same remedy the plugin
   // bridge uses for its own late measurements: nudge a few times across the
   // window where the focus settles, then stop.
   const scrollRef = useRef<ScrollView>(null);
+  const viewportHeight = useRef(0);
+  const sectionFrames = useRef<Record<number, { y: number; height: number }>>({});
+  const focusTargetRef = useRef(focusTarget);
+  focusTargetRef.current = focusTarget;
+  const topOffset = useCallback(() => {
+    const frame = focusTargetRef.current === null ? undefined : sectionFrames.current[focusTargetRef.current];
+    return homeTopOffset(frame, viewportHeight.current);
+  }, []);
+  const scrollToTop = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: topOffset(), animated: false });
+  }, [topOffset]);
   useEffect(() => {
-    const ids = [0, 150, 400].map((d) =>
-      setTimeout(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), d),
-    );
+    const ids = [0, 150, 400].map((d) => setTimeout(scrollToTop, d));
     return () => ids.forEach(clearTimeout);
-  }, [focusTarget]);
+  }, [focusTarget, scrollToTop]);
   // The first row is the top of the page: while the focus sits on it (or on
-  // Customize), the page shows its first pixel, whatever Android did to bring
-  // the focused card into view or however the plugin slot above it grew. The
+  // Customize), the page shows that top, whatever Android did to bring the
+  // focused card into view or however the plugin slots above it grew. The
   // snap is driven by FOCUS and by content growth, never by the scroll event
   // itself: undoing scrolls as they happened raced the focus leaving the row,
-  // and a DOWN press landed on a second row the page had just hidden again
-  // (owner, 2026-09-20).
+  // and a DOWN press landed on a second row the page had just hidden again.
   const onFirstRow = useRef(true);
   const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const snapTop = useCallback(() => {
     onFirstRow.current = true;
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    scrollToTop();
     // Android scrolls the focused child into view on the layout pass that
     // follows the focus; one more snap after it, unless the focus moved on.
     if (snapTimer.current) clearTimeout(snapTimer.current);
     snapTimer.current = setTimeout(() => {
       snapTimer.current = null;
-      if (onFirstRow.current) scrollRef.current?.scrollTo({ y: 0, animated: false });
+      if (onFirstRow.current) scrollToTop();
     }, 150);
-  }, []);
+  }, [scrollToTop]);
   useEffect(() => () => { if (snapTimer.current) clearTimeout(snapTimer.current); }, []);
   const leaveTop = useCallback(() => {
     onFirstRow.current = false;
   }, []);
   const holdTopOnGrowth = useCallback(() => {
-    if (onFirstRow.current) scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, []);
+    if (onFirstRow.current) scrollToTop();
+  }, [scrollToTop]);
 
   // "Nothing loaded, nothing errored, nothing has an item" used to render as
   // a near-blank screen with just the Customize row - indistinguishable from
@@ -1037,6 +1058,10 @@ export default function HomeScreen() {
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
       contentContainerStyle={{ paddingTop: 4, paddingBottom: 16 }}
       onContentSizeChange={holdTopOnGrowth}
+      onLayout={(e) => {
+        viewportHeight.current = e.nativeEvent.layout.height;
+        holdTopOnGrowth();
+      }}
     >
       {/* Plugin sections the feed config does not place yet render first, the
           same as mobile: a home.section plugin is a hero widget, and pushing
@@ -1046,7 +1071,23 @@ export default function HomeScreen() {
       <PluginSlot name="home.section" excludeRegistered={placedPlugins} />
       {sections.map((section, i) => {
         const libraryIndex = section.kind === "library" ? renderCursor++ : -1;
-        return i < HOME_FIRST_SECTIONS || restRendered ? renderSection(section, i, libraryIndex) : null;
+        if (!(i < HOME_FIRST_SECTIONS || restRendered)) return null;
+        // Each section in a plain box, so the page knows where the focused
+        // row ends (the same box for every kind: a row never remounts when
+        // the focus target moves).
+        return (
+          <View
+            key={section.key}
+            collapsable={false}
+            onLayout={(e) => {
+              const { y, height } = e.nativeEvent.layout;
+              sectionFrames.current[i] = { y, height };
+              if (i === focusTargetRef.current) holdTopOnGrowth();
+            }}
+          >
+            {renderSection(section, i, libraryIndex)}
+          </View>
+        );
       })}
 
       {/* Nothing loaded anywhere and nothing errored either: a fresh install

@@ -110,6 +110,11 @@ describe("parseHostMessage", () => {
     expect(parseHostMessage({ type: "navigate" })).toBeNull();
     expect(parseHostMessage({ type: "resize", height: -1 })).toBeNull();
     expect(parseHostMessage({ type: "resize", height: 0 })).toEqual({ type: "resize", height: 0 });
+    expect(parseHostMessage({ type: "interactive", value: true, count: 2 })).toEqual({ type: "interactive", value: true, count: 2 });
+    expect(parseHostMessage({ type: "interactive", value: "yes", count: 1 })).toBeNull();
+    expect(parseHostMessage({ type: "interactive", value: true })).toBeNull();
+    expect(parseHostMessage({ type: "remote-key", key: "ArrowUp", handled: false })).toEqual({ type: "remote-key", key: "ArrowUp", handled: false });
+    expect(parseHostMessage({ type: "remote-key", key: "ArrowUp" })).toBeNull();
     expect(parseHostMessage({ type: "rpc", id: 3, method: "prefs.get", args: { key: "k" } })).toEqual({ type: "rpc", id: 3, method: "prefs.get", args: { key: "k" } });
     expect(parseHostMessage({ type: "rpc", id: 3 })).toEqual({ type: "rpc", id: 3, method: "", args: {} });
     expect(parseHostMessage("not json{")).toBeNull();

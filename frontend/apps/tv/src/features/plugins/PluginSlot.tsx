@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet, useTVEventHandler, useWindowDimensions } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { View, Text, Pressable, StyleSheet, findNodeHandle, useTVEventHandler, useWindowDimensions } from "react-native";
+import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { resolveSlotEntries, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
+import { isAllowedNavPath, resolveSlotEntries, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
 import { PluginWebView } from "@evey/client/native/PluginWebView";
 import { diskBundleCache } from "@evey/client/native/pluginBundleCache";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -12,8 +12,8 @@ import { useRemoteActivity } from "../../hooks/useRemoteActivity";
 import { FONT_SIZE } from "@evey/theme";
 
 // The host (WebView, bridge, RPC, protocol rules) is @evey/client's; what is
-// this app's is below: the television's slot budget, its focus rule, and
-// the fact that plugin navigation is not wired on this surface yet.
+// this app's is below: the television's slot budget, its focus rule, and the
+// one place a plugin may send the viewer here: a title's page.
 export { usePluginSlotEntries };
 export type { SlotEntry } from "@evey/client";
 
@@ -47,7 +47,10 @@ interface PluginSlotProps {
 /**
  * TV parity with web's PluginSlot (ADR 0021, phase 1). Each matching plugin
  * gets its own WebView running the plugin's frontend bundle in isolation.
- * Slots are display-only here: a WebView does not take part in D-pad focus.
+ * A WebView never holds the D-pad's focus here (plugins/withWidgetFocusGuard.js
+ * clears it on every key), so a widget with controls is driven from outside:
+ * the box around it takes the focus and hands the remote's keys to the page.
+ * A display-only widget stays out of the D-pad's way.
  */
 export function PluginSlot({ name, context, pluginId, excludeRegistered }: PluginSlotProps) {
   const { data, isError } = usePluginList();
@@ -68,11 +71,35 @@ export function PluginSlot({ name, context, pluginId, excludeRegistered }: Plugi
   );
 }
 
+type Direction = "left" | "right" | "up" | "down";
+const ARROW: Record<Direction, string> = { left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" };
+const KEY_ACTION_DOWN = 0;
+const KEY_ACTION_UP = 1;
+// How long the box waits for the release of the key that brought the focus in.
+const ENTRY_WAIT_MS = 400;
+
+/**
+ * The arrows the widget's box keeps for its page instead of letting the focus
+ * leave. One control: none, the arrows move on as from any card, OK presses
+ * it. Several: every arrow goes to the page, until the page leaves one unused
+ * - that direction is then let go, and the next press in it leaves the widget.
+ */
+export function trappedDirections(controls: number, released: ReadonlySet<Direction>): Direction[] {
+  if (controls < 2) return [];
+  return (["left", "right", "up", "down"] as Direction[]).filter((d) => !released.has(d));
+}
+
+// A plugin's evey.navigate() on the television: a title's page, the one
+// screen of the shared navigation surface this app has under the same path.
+// Anything else is dropped rather than guessed.
+export function tvPluginNavTarget(path: string): string | null {
+  if (!isAllowedNavPath(path)) return null;
+  const m = /^\/media\/([A-Za-z0-9_-]+)$/.exec(path);
+  return m ? `/media/${m[1]}` : null;
+}
+
 // One mounted plugin. The hooks the host needs (panel, theme, server) run
 // here, not in PluginSlot: a slot with no plugin must cost the screen nothing.
-// TV routes are simpler than web/mobile's nav surface; only home is wired to
-// plugin slots today, so plugin-triggered navigation isn't supported yet -
-// dropped (no onNavigate) rather than guessing an unsafe destination.
 function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEntry; context?: Record<string, unknown> }) {
   const theme = useTheme();
   const serverUrl = useServerUrl();
@@ -101,14 +128,76 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
   const boxHeight = useRef(0);
   const [onScreen, setOnScreen] = useState(true);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The remote driving the page: the box holds the focus, the page plays the keys.
+  const [controls, setControls] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [released, setReleased] = useState<ReadonlySet<Direction>>(() => new Set());
+  const [selfTag, setSelfTag] = useState<number | undefined>(undefined);
+  const pressable = useRef<View>(null);
+  const remoteKey = useRef<((key: string) => void) | null>(null);
+  const trapped = trappedDirections(controls, released);
+  const trappedRef = useRef(trapped);
+  trappedRef.current = trapped;
+  const [remoteOn, setRemoteOn] = useState(false);
+  const entering = useRef(false);
+  const entryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastArrow = useRef<Direction | undefined>(undefined);
+  const arrive = useCallback((dir: Direction | undefined) => {
+    entering.current = false;
+    if (entryTimer.current) clearTimeout(entryTimer.current);
+    entryTimer.current = null;
+    lastArrow.current = dir;
+    setRemoteOn(true);
+  }, []);
+  useEffect(
+    () => () => {
+      if (entryTimer.current) clearTimeout(entryTimer.current);
+    },
+    [],
+  );
+  const downSeen = useRef<Direction | undefined>(undefined);
+  const remoteOnRef = useRef(false);
+  remoteOnRef.current = remoteOn;
   useTVEventHandler(
-    useCallback(() => {
+    useCallback((evt: { eventType?: string; eventKeyAction?: number | string }) => {
+      const dir = evt.eventType as Direction;
+      const action = Number(evt.eventKeyAction);
+      // The press that brought the focus here reaches this handler on its
+      // release only, after the box took the focus: it tells where the remote
+      // came in by, and it is not a key for the page.
+      if (entering.current && dir in ARROW) {
+        if (action === KEY_ACTION_DOWN) return;
+        arrive(dir);
+        return;
+      }
+      // A key that keeps the focus where it is reaches here on its release
+      // only (measured on Android TV); one press is one key for the page.
+      if (remoteOnRef.current && dir in ARROW && trappedRef.current.includes(dir)) {
+        if (Number.isNaN(action) || action === KEY_ACTION_DOWN) {
+          downSeen.current = dir;
+          remoteKey.current?.(ARROW[dir]);
+        } else if (action === KEY_ACTION_UP) {
+          if (downSeen.current !== dir) remoteKey.current?.(ARROW[dir]);
+          downSeen.current = undefined;
+        }
+      }
       if (settleTimer.current) clearTimeout(settleTimer.current);
       settleTimer.current = setTimeout(() => {
         box.current?.measureInWindow((_x, y, _w, h) => setOnScreen(y + h > 0 && y < windowHeight));
       }, SCROLL_SETTLE_MS);
-    }, [windowHeight]),
+    }, [windowHeight, arrive]),
   );
+  const onRemoteKeyResult = useCallback((key: string, handled: boolean) => {
+    const dir = (Object.keys(ARROW) as Direction[]).find((d) => ARROW[d] === key);
+    if (!dir) return;
+    setReleased((prev) => {
+      if (handled) return prev.size === 0 ? prev : new Set();
+      if (prev.has(dir)) return prev;
+      const next = new Set(prev);
+      next.add(dir);
+      return next;
+    });
+  }, []);
   useEffect(
     () => () => {
       if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -137,7 +226,33 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
         if (shown) boxHeight.current = e.nativeEvent.layout.height;
       }}
     >
-      <View style={shown ? undefined : { display: "none" }}>
+      <Pressable
+        ref={pressable as never}
+        style={shown ? undefined : { display: "none" }}
+        focusable={shown && controls > 0}
+        accessibilityRole={controls > 0 ? "button" : undefined}
+        onLayout={() => setSelfTag(findNodeHandle(pressable.current) ?? undefined)}
+        onFocus={() => {
+          setReleased(new Set());
+          setFocused(true);
+          // Wait for the entering key's release; without one (the focus put
+          // here by the app), the page takes the remote after a moment anyway.
+          entering.current = true;
+          if (entryTimer.current) clearTimeout(entryTimer.current);
+          entryTimer.current = setTimeout(() => arrive(undefined), ENTRY_WAIT_MS);
+        }}
+        onBlur={() => {
+          entering.current = false;
+          if (entryTimer.current) clearTimeout(entryTimer.current);
+          setFocused(false);
+          setRemoteOn(false);
+        }}
+        onPress={() => remoteKey.current?.("Enter")}
+        nextFocusLeft={trapped.includes("left") ? selfTag : undefined}
+        nextFocusRight={trapped.includes("right") ? selfTag : undefined}
+        nextFocusUp={trapped.includes("up") ? selfTag : undefined}
+        nextFocusDown={trapped.includes("down") ? selfTag : undefined}
+      >
         <PluginWebView
           pluginId={entry.pluginId}
           slot={slot}
@@ -150,10 +265,21 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
           suggestedHeight={suggestedHeight}
           viewportHeight={Math.round(windowHeight)}
           focusable={false}
+          remoteControl
+          remoteFocused={remoteOn && shown}
+          remoteEntry={lastArrow.current}
+          remoteKeyRef={remoteKey}
+          onRemoteControls={setControls}
+          onRemoteKeyResult={onRemoteKeyResult}
           framesHeld={framesHeld}
           bundleCache={diskBundleCache}
+          onNavigate={(path) => {
+            const target = tvPluginNavTarget(path);
+            if (target) router.push(target as never);
+          }}
         />
-      </View>
+        {focused ? <View pointerEvents="none" style={[styles.focusRing, { borderColor: theme.colors.accent }]} /> : null}
+      </Pressable>
     </View>
   );
 }
@@ -171,6 +297,12 @@ function PluginSlotError() {
 }
 
 const styles = StyleSheet.create({
+  // The whole widget holds the remote: a frame says so, the page rings the control.
+  focusRing: {
+    ...StyleSheet.absoluteFillObject,
+    borderWidth: 3,
+    borderRadius: 12,
+  },
   error: {
     paddingVertical: 8,
     paddingHorizontal: 16,

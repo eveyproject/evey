@@ -55,6 +55,24 @@ export interface PluginWebViewProps {
   /** Keep the slot out of the D-pad focus order (TV). */
   focusable?: boolean;
   /**
+   * The remote drives the page from outside (TV): the page counts its
+   * controls, rings the one under the remote, and plays the keys the host
+   * hands it through remoteKeyRef. A WebView never holds the D-pad's focus on
+   * the television (see apps/tv/plugins/withWidgetFocusGuard.js), so the box
+   * around it does and passes the keys on.
+   */
+  remoteControl?: boolean;
+  /** The box around the WebView holds the remote's focus: the page shows its ring. */
+  remoteFocused?: boolean;
+  /** The arrow the remote came in by ("up", "down", "left", "right"): where it lands in the page. */
+  remoteEntry?: string;
+  /** Filled with the function that plays one key ("ArrowLeft", "Enter"...) in the page. */
+  remoteKeyRef?: { current: ((key: string) => void) | null };
+  /** How many controls the remote can reach in the page, on every change. */
+  onRemoteControls?: (count: number) => void;
+  /** Whether the page used a key the host handed it. */
+  onRemoteKeyResult?: (key: string, handled: boolean) => void;
+  /**
    * Holds the plugin's animation frames (requestAnimationFrame) while true;
    * what it last drew stays on screen. The TV sets it while the remote is in
    * use: a frame a WebGL widget drew was one the app's own frame waited for,
@@ -84,6 +102,85 @@ const FRAME_HOLD_SCRIPT = `(function(){
   };
 })();`;
 
+// Installed for remoteControl: the page's side of driving it with the remote
+// while the WebView itself never has the focus. Without that focus the page
+// draws no :focus style, so the host rings the active control itself.
+const REMOTE_SCRIPT = `(function(){
+  var rn = window.ReactNativeWebView;
+  if (!rn || !rn.postMessage) return;
+  var SEL = 'button:not([disabled]),a[href],input:not([type="hidden"]),select,textarea,[tabindex]';
+  var MARK = "data-evey-remote-focus";
+  var on = false;
+  function post(m) { rn.postMessage(JSON.stringify(m)); }
+  // Reachable by the keyboard (a tabindex of -1 is not) and drawn.
+  function controls() {
+    var out = [];
+    var all = document.querySelectorAll(SEL);
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (el.tabIndex < 0 || el.getClientRects().length === 0) continue;
+      if (window.getComputedStyle(el).visibility === "hidden") continue;
+      out.push(el);
+    }
+    return out;
+  }
+  function active() {
+    var a = document.activeElement;
+    return a && a !== document.body && a !== document.documentElement ? a : null;
+  }
+  function mark() {
+    var old = document.querySelectorAll("[" + MARK + "]");
+    for (var i = 0; i < old.length; i++) old[i].removeAttribute(MARK);
+    var a = active();
+    if (on && a) a.setAttribute(MARK, "");
+  }
+  // The control nearest the edge the remote came in by: pressing up from the
+  // row below lands on the bottom one, down from above on the top one.
+  function entry(list, from) {
+    var best = list[0], score = -Infinity;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      var cy = r.top + r.height / 2, cx = r.left + r.width / 2;
+      var v = from === "up" ? cy : from === "down" ? -cy : from === "left" ? cx : from === "right" ? -cx : -i;
+      if (v > score) { score = v; best = list[i]; }
+    }
+    return best;
+  }
+  // Arriving, the remote lands on a control; while it stays, the page moves
+  // the focus as it likes and a control only takes it back once nothing holds it.
+  function settle(arriving, from) {
+    var list = controls();
+    if (on && list.length && (arriving || !active())) entry(list, from).focus({ preventScroll: true });
+    mark();
+  }
+  var last = -1, pending = false;
+  function check() {
+    pending = false;
+    var n = controls().length;
+    if (n !== last) { last = n; post({ type: "interactive", value: n > 0, count: n }); }
+    settle();
+  }
+  function soon() { if (!pending) { pending = true; setTimeout(check, 250); } }
+  window.__eveyRemote = {
+    focus: function (v, from) { on = !!v; settle(on, from); },
+    key: function (k) {
+      if (!on) return;
+      var t = active() || document.body;
+      var e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      t.dispatchEvent(e);
+      var handled = e.defaultPrevented || active() !== (t === document.body ? null : t);
+      if (k === "Enter" && !e.defaultPrevented && t !== document.body && t.click) { t.click(); handled = true; }
+      settle();
+      post({ type: "remote-key", key: k, handled: handled });
+    }
+  };
+  document.addEventListener("focusin", mark);
+  document.addEventListener("DOMContentLoaded", function () {
+    check();
+    new MutationObserver(soon).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "tabindex", "href", "class", "style", "hidden"] });
+  });
+})();`;
+
 /**
  * A plugin's frontend bundle in its own WebView, on the phone and on the
  * television. The postMessage bridge mirrors the web iframe protocol 1:1 so
@@ -105,6 +202,12 @@ export function PluginWebView({
   bundleCache,
   onNavigate,
   focusable,
+  remoteControl = false,
+  remoteFocused = false,
+  remoteEntry,
+  remoteKeyRef,
+  onRemoteControls,
+  onRemoteKeyResult,
   framesHeld = false,
   onConfigSaved,
 }: PluginWebViewProps) {
@@ -269,13 +372,15 @@ export function PluginWebView({
     html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;color:${theme.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;}
   </style>
   <script>${BRIDGE_SCRIPT}</script>
-  <script>${FRAME_HOLD_SCRIPT}</script>
+  <script>${FRAME_HOLD_SCRIPT}</script>${remoteControl ? `
+  <style>[data-evey-remote-focus]{outline:3px solid ${theme.accent} !important;outline-offset:3px !important;}</style>
+  <script>${REMOTE_SCRIPT}</script>` : ""}
 </head>
 <body>
   <script>${inlineScriptSafe(bundleCode)}</script>
 </body>
 </html>`;
-  }, [bundleCode, externalFetch, pluginId, serverUrl, theme.text]);
+  }, [bundleCode, externalFetch, pluginId, serverUrl, theme.text, theme.accent, remoteControl]);
 
   // The page keeps its own state across a reload of the same html, so the
   // hold is sent again whenever either changes.
@@ -283,6 +388,27 @@ export function PluginWebView({
     if (!html) return;
     webviewRef.current?.injectJavaScript(`window.__eveyHoldFrames && window.__eveyHoldFrames(${framesHeld}); true;`);
   }, [framesHeld, html]);
+
+  // The remote's side of the page (remoteControl): whether the box holds the
+  // focus, and the keys it hands on. Sent again with a reloaded html.
+  // The entry is read when the focus arrives, not each time it changes.
+  const remoteEntryRef = useRef(remoteEntry);
+  remoteEntryRef.current = remoteEntry;
+  useEffect(() => {
+    if (!html || !remoteControl) return;
+    webviewRef.current?.injectJavaScript(
+      `window.__eveyRemote && window.__eveyRemote.focus(${remoteFocused}, ${JSON.stringify(remoteEntryRef.current ?? "")}); true;`,
+    );
+  }, [remoteFocused, remoteControl, html]);
+  useEffect(() => {
+    if (!remoteKeyRef) return;
+    remoteKeyRef.current = (key: string) => {
+      webviewRef.current?.injectJavaScript(`window.__eveyRemote && window.__eveyRemote.key(${JSON.stringify(key)}); true;`);
+    };
+    return () => {
+      remoteKeyRef.current = null;
+    };
+  }, [remoteKeyRef]);
 
   // Host -> guest travels as an injected window.postMessage, so the same
   // bridge listener that receives parent messages on web works unchanged.
@@ -320,6 +446,12 @@ export function PluginWebView({
       case "resize":
         setHeight(clampSlotHeight(msg.height, 60));
         return;
+      case "interactive":
+        onRemoteControls?.(msg.count);
+        return;
+      case "remote-key":
+        onRemoteKeyResult?.(msg.key, msg.handled);
+        return;
       case "rpc": {
         const id = msg.id;
         rpc.call(msg.method, msg.args)
@@ -328,7 +460,7 @@ export function PluginWebView({
         return;
       }
     }
-  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post]);
+  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult]);
 
   if (!accessToken) return null;
 
