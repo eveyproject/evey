@@ -9,19 +9,39 @@ export function shouldNudgeOnResume(pausedForMs: number): boolean {
   return pausedForMs >= RESUME_NUDGE_MIN_PAUSE_MS;
 }
 
-// resumeNudger tracks pause/play transitions and seeks in place on a resume
-// that qualifies. Feed it every playingChange; it ignores the rest.
-export function resumeNudger(seekBy: (sec: number) => void, now: () => number = Date.now) {
+export interface ResumeNudger {
+  /** Feed every playingChange. Returns true when it seeked in place. */
+  playing(playing: boolean): boolean;
+  /** Feed every statusChange: true while the player loads (a seek, a stall). */
+  loading(loading: boolean): void;
+}
+
+// resumeNudger seeks in place on a resume that follows a long pause. A pause
+// is time spent neither playing nor loading: a seek or a stall also stops the
+// playback, but the player comes out of it on a fresh frame by itself, and a
+// seek in place there only loads the same segment again. The clock restarts
+// when a load ends, so a pause that follows a seek counts from that seek.
+export function resumeNudger(seekBy: (sec: number) => void, now: () => number = Date.now): ResumeNudger {
+  let isPlaying = true;
+  let isLoading = false;
   let pausedAt: number | null = null;
-  return (playing: boolean): boolean => {
-    if (!playing) {
-      if (pausedAt === null) pausedAt = now();
-      return false;
-    }
-    const since = pausedAt === null ? 0 : now() - pausedAt;
-    pausedAt = null;
-    if (!shouldNudgeOnResume(since)) return false;
-    seekBy(NUDGE_OFFSET_SEC);
-    return true;
+  return {
+    playing(playing) {
+      isPlaying = playing;
+      if (!playing) {
+        if (pausedAt === null && !isLoading) pausedAt = now();
+        return false;
+      }
+      const since = pausedAt === null ? 0 : now() - pausedAt;
+      pausedAt = null;
+      if (!shouldNudgeOnResume(since)) return false;
+      seekBy(NUDGE_OFFSET_SEC);
+      return true;
+    },
+    loading(loading) {
+      isLoading = loading;
+      if (loading) pausedAt = null;
+      else if (!isPlaying) pausedAt = now();
+    },
   };
 }

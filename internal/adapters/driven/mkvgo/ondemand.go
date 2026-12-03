@@ -547,6 +547,14 @@ func (p *OnDemandPackager) buildPlan(ctx context.Context, srcPath string, opts a
 				slog.String("path", srcPath), slog.Any("err", terr))
 		}
 	}
+	// A Dolby Vision track served as its base layer alone, on the caller's
+	// word (it knows the source's streams): nothing is read here to decide
+	// it. Matroska only - mkvgo refuses the conversion on an MP4 source's
+	// plan, which is then packaged as stored and never routed here for its
+	// video.
+	if opts.DolbyVisionBaseLayer && IsEBMLContainer(srcPath) {
+		o.DolbyVision = extmkv.DolbyVisionToBaseLayer
+	}
 	if ix := p.subtitleIndexFor(srcPath); ix != nil {
 		o.SubtitleIndex = ix
 	}
@@ -634,6 +642,9 @@ func onDemandCacheKey(srcPath string, opts apptranscoding.OnDemandOptions) strin
 	audioTrackTag := "-"
 	if opts.KeepAudioTrack != nil {
 		audioTrackTag = fmt.Sprintf("a%d", *opts.KeepAudioTrack)
+	}
+	if opts.DolbyVisionBaseLayer {
+		audioTrackTag += "|bl"
 	}
 	return fmt.Sprintf("%s|%d|%d|%d|%s|%s|%s", srcPath, size, mtime, opts.SegmentMs, opts.URLPrefix, keyTag, audioTrackTag)
 }

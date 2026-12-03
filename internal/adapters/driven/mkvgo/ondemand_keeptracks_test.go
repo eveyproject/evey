@@ -88,3 +88,24 @@ func TestOnDemandCacheKey_KeepAudioTrackDistinguishesPlans(t *testing.T) {
 	assert.NotEqual(t, kFull, k0, "a trimmed plan must not alias the untrimmed one")
 	assert.NotEqual(t, k0, k1, "two different trims must not alias each other")
 }
+
+// A Dolby Vision track served as its base layer is asked for by the caller,
+// from the streams it stored: the packager reads no header to find out.
+func TestOnDemandPackager_Plan_DolbyVisionBaseLayerReadsNoTrackList(t *testing.T) {
+	p := NewOnDemandPackager()
+	defer p.Close()
+	called := false
+	p.trackList = func(context.Context, string) ([]extmkv.Track, error) {
+		called = true
+		return nil, nil
+	}
+	_, _ = p.Plan(context.Background(), "movie.mkv", apptranscoding.OnDemandOptions{DolbyVisionBaseLayer: true})
+	assert.False(t, called, "the conversion is the caller's word, zero extra read")
+}
+
+func TestOnDemandCacheKey_DolbyVisionBaseLayerDistinguishesPlans(t *testing.T) {
+	assert.NotEqual(t,
+		onDemandCacheKey("movie.mkv", apptranscoding.OnDemandOptions{}),
+		onDemandCacheKey("movie.mkv", apptranscoding.OnDemandOptions{DolbyVisionBaseLayer: true}),
+		"a plan of the base layer alone must not alias the plan of the track as stored")
+}

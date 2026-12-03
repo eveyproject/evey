@@ -524,3 +524,37 @@ func TestMapContainer_PixelFormat(t *testing.T) {
 	require.True(t, ok)
 	assert.Nil(t, res.Streams[0].PixelFormat, "an unread pixel format stays unknown")
 }
+
+// A video track's own codec string is stored with the stream: the profile
+// and level beside it do not say an HEVC's tier. The record below is a Main
+// High tier level 5.1 hvcC; the entry name at the head of the string is
+// whatever mkvgo reads, the copy rung writes its own.
+func TestMapContainer_StoresTheTracksCodecString(t *testing.T) {
+	hvcC := []byte{
+		1,             // configurationVersion
+		0x21,          // profile space 0, High tier, profile 1 (Main)
+		0x60, 0, 0, 0, // compatibility flags: profiles 1 and 2
+		0xB0, 0, 0, 0, 0, 0, // constraint bytes
+		153, // level 5.1
+		0xF0, 0, 0xFC, 0xFD, 0xF8, 0xF8, 0, 0, 0x0F, 0,
+	}
+	cicpBT709transfer := uint16(1)
+	video := func(private []byte) extmkv.Track {
+		return extmkv.Track{
+			Type: extmkv.VideoTrack, Codec: "hevc", Profile: "Main", CodecPrivate: private,
+			Width: new(uint32(3840)), Height: new(uint32(2160)),
+			VideoBitDepth: new(uint16(8)), ColorSpace: new(cicpBT709),
+			ColorTransfer: &cicpBT709transfer, FrameRate: new(23.976),
+			IsDefault: true, LanguagePresent: true, Language: "und",
+		}
+	}
+	c := &extmkv.Container{DurationMs: 60_000, Tracks: []extmkv.Track{video(hvcC), video(nil)}}
+	res, ok := mapContainer(c, true)
+	require.True(t, ok)
+	require.Len(t, res.Streams, 2)
+
+	require.NotNil(t, res.Streams[0].CodecString)
+	require.Contains(t, []string{"hvc1.1.6.H153.B0", "hev1.1.6.H153.B0"}, *res.Streams[0].CodecString)
+
+	require.Nil(t, res.Streams[1].CodecString, "a track without its configuration record has no string")
+}

@@ -137,7 +137,7 @@ func TestRunner_DirectPlayClientReadsTheRawFile(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.PathsByType["client:tv"][servedByDirect] == 0 || report.PathsByType["client:web-chrome"][servedByMkvgo] == 0 {
 		t.Fatalf("paths = %v, want tv on the raw file and web-chrome on the master", report.PathsByType)
 	}
@@ -189,7 +189,7 @@ func TestRunner_HistoryMixPlaysAndReportsEachClientsPath(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.Scenario != "clients:tv=20,web-chrome=20" {
 		t.Fatalf("scenario = %q, want the resolved history mix", report.Scenario)
 	}

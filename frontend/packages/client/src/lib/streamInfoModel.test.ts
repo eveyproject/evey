@@ -105,4 +105,20 @@ describe("buildStreamInfoModel", () => {
     expect(formatBitrate(128000)).toBe("128 Kbps");
     expect(formatBitrate("nope")).toBe("-");
   });
+  // A Dolby Vision profile 7 track served as its HDR10 base layer: copied,
+  // so not a reason for a transcode. It is said in the video section, and the
+  // reasons keep only what was really re-encoded (the audio here).
+  it("says a Dolby Vision base layer copy in the video section, not among the transcode reasons", () => {
+    const session = { ...SESSION, transcodeReasons: ["dovi_base_layer_copy", "audio_passthrough_unsupported"] } as unknown as V1StreamInfo;
+    const model = buildStreamInfoModel(session, { witness: {
+      servedVideo: { engine: "mkvgo", copy: true, codec: "hevc" },
+      servedAudio: { engine: "ffmpeg", copy: false, track: 0, codec: "aac", sourceCodec: "truehd" },
+    } });
+    expect(rows(model, "video")["player.streamInfo.dolbyVision"]).toBe("player.streamInfo.doviBaseLayerCopy");
+    expect(model?.sections.find((s) => s.kind === "video")?.decision).toBe("copy");
+    expect(model?.reasons).toEqual(["audio_passthrough_unsupported"]);
+
+    // Another title has no such row.
+    expect(rows(buildStreamInfoModel(SESSION), "video")["player.streamInfo.dolbyVision"]).toBeUndefined();
+  });
 });

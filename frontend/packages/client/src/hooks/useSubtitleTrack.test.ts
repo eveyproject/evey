@@ -8,6 +8,9 @@ import { renderHook, waitFor } from "@testing-library/react";
 
 const requested: string[] = [];
 let routes: Record<string, string> = {};
+// URLs the server refuses for good (410), as a segment of a playlist cut on
+// another grid than the plan's.
+let gone = new Set<string>();
 
 vi.mock("@evey/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@evey/api")>();
@@ -15,6 +18,8 @@ vi.mock("@evey/api", async (importOriginal) => {
     ...actual,
     eveyFetchRaw: vi.fn(async ({ url }: { url: string }) => {
       requested.push(url);
+      // As the real fetcher does with a refusal: it throws, the status on the error.
+      if (gone.has(url)) throw Object.assign(new Error("gone"), { httpStatus: 410 });
       const body = routes[url];
       if (body === undefined) return new Response("not found", { status: 404 });
       return new Response(body, { status: 200 });
@@ -48,6 +53,86 @@ function rendition(base: string, track: number, label: string) {
 beforeEach(() => {
   requested.length = 0;
   routes = {};
+  gone = new Set();
+});
+
+// A rendition of `count` segments of `segSec` seconds under the stamp `v`, one
+// cue per 6 s of film whatever the grid ("cue <n>" opens at 6n + 2 s).
+function gridRendition(base: string, v: string, segSec: number, count: number): string[] {
+  const ts = (x: number) => `00:${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}.000`;
+  const lines = ["#EXTM3U"];
+  const uris: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const uri = `od_sub1_${i}.vtt?v=${v}`;
+    uris.push(base + uri);
+    lines.push(`#EXTINF:${segSec},`, uri);
+    let body = "WEBVTT\n";
+    for (let n = 0; n * 6 + 2 < (i + 1) * segSec; n++) {
+      const s = n * 6 + 2;
+      if (s >= i * segSec) body += `\n${ts(s)} --> ${ts(s + 1)}\ncue ${n}\n`;
+    }
+    routes[base + uri] = body;
+  }
+  routes[`${base}od_sub1.m3u8?v=${v}`] = lines.join("\n");
+  routes[`${base}od_master.m3u8`] = [
+    "#EXTM3U",
+    `#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="t0",X-EVEY-TRACK="0",URI="od_sub1.m3u8?v=${v}"`,
+    "#EXT-X-STREAM-INF:BANDWIDTH=1",
+    `od_playlist.m3u8?v=${v}`,
+  ].join("\n");
+  return uris;
+}
+
+describe("useSubtitleTrack after the file's grid changed", () => {
+  it("reads the rendition again on a 410 and draws the cues, during playback", async () => {
+    const base = "/api/v1/media/grid1/hls/";
+    const old = gridRendition(base, "a", 6, 100);
+    const { result, rerender } = renderHook(({ pos }) => useSubtitleTrack("grid1", 0, pos), { initialProps: { pos: 0 } });
+    await waitFor(() => expect(result.current.cues.some((c) => c.text === "cue 0")).toBe(true));
+
+    // The server now cuts the file in 2 s segments: every URL of the playlist
+    // in hand is refused, the master names another playlist.
+    for (const u of old) gone.add(u);
+    gridRendition(base, "b", 2, 300);
+    requested.length = 0;
+
+    rerender({ pos: 300 });
+    await waitFor(() => expect(result.current.cues.some((c) => c.text === "cue 50")).toBe(true));
+    expect(result.current.cues.some((c) => c.text === "cue 0")).toBe(true); // what was drawn stays
+    expect(requested.filter((u) => u.endsWith("od_master.m3u8"))).toHaveLength(1);
+    expect(requested.filter((u) => u.endsWith("od_sub1.m3u8?v=b"))).toHaveLength(1);
+    expect(requested.filter((u) => gone.has(u))).toHaveLength(1); // one refusal was enough
+    expect(requested.some((u) => u.includes("/subtitle/"))).toBe(false);
+  });
+
+  it("recovers on the next playback of the same film, the app never restarted", async () => {
+    const base = "/api/v1/media/grid2/hls/";
+    const old = gridRendition(base, "a", 6, 100);
+    const first = renderHook(() => useSubtitleTrack("grid2", 0, 0));
+    await waitFor(() => expect(first.result.current.cues.length).toBeGreaterThan(0));
+    first.unmount();
+
+    for (const u of old) gone.add(u);
+    gridRendition(base, "b", 2, 300);
+    requested.length = 0;
+
+    const second = renderHook(() => useSubtitleTrack("grid2", 0, 120));
+    await waitFor(() => expect(second.result.current.cues.some((c) => c.text === "cue 20")).toBe(true));
+    expect(requested.filter((u) => u.endsWith("od_sub1.m3u8?v=b"))).toHaveLength(1);
+  });
+
+  it("does not ask again when the fresh playlist names the same refused segments", async () => {
+    const base = "/api/v1/media/grid3/hls/";
+    const uris = gridRendition(base, "a", 6, 100);
+    for (const u of uris) gone.add(u);
+    const { rerender } = renderHook(({ pos }) => useSubtitleTrack("grid3", 0, pos), { initialProps: { pos: 0 } });
+    await waitFor(() => expect(requested.filter((u) => u.endsWith("od_master.m3u8"))).toHaveLength(2));
+    for (const pos of [10, 20, 30, 40]) {
+      rerender({ pos });
+      await waitFor(() => expect(requested.some((u) => u.includes(`od_sub1_${Math.floor((pos + 70) / 6)}.vtt`))).toBe(true));
+    }
+    expect(requested.filter((u) => u.endsWith("od_master.m3u8"))).toHaveLength(2);
+  });
 });
 
 describe("useSubtitleTrack", () => {

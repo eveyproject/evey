@@ -161,6 +161,8 @@ streamInfo:
   framerate: Bildrate
   profile: Profil
   pixelFormat: Pixelformat
+  dolbyVision: "Dolby Vision"
+  doviBaseLayerCopy: "HDR10-Basisschicht allein ausgeliefert, ohne Neukodierung"
   decision: Entscheidung
   audio: Audio
   channels: Kanäle
@@ -192,6 +194,7 @@ streamInfo:
     audio_decoded_in_browser: "Audio im Browser dekodiert (segmentierter Stream nötig)"
     hdr_tonemapping_needed: HDR nach SDR konvertiert (Tone-Mapping)
     dovi_base_layer: "Dolby-Vision-Basisschicht neu kodiert (HDR bleibt)"
+    dovi_base_layer_copy: "Dolby Vision als HDR10-Basisschicht ausgeliefert (ohne Neukodierung)"
     hdr_copy_unavailable: "Kopie nicht verfügbar, HDR beim Neukodieren erhalten"
     pixel_format_unsupported: "Pixelformat, das der Player nicht dekodiert"
     level_exceeded: "H.264-Level über dem Limit des Geräts"

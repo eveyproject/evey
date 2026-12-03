@@ -208,6 +208,7 @@ func TestRunner_GoesThroughTheProxyWhenThereIsOne(t *testing.T) {
 
 	run := func(public string) *Report {
 		r := New(&http.Client{}, fakeMediaLister{candidates: manyCandidates(2)}, zeroActive, testLogger())
+		r.fetchElapsed = modelledLatency
 		r.counters = &modelledMachine{cores: 8, cpuPctPerViewer: 1, memPerViewer: 1 << 20, memLimit: 16 << 30, diskPerViewer: 1 << 20, viewers: func() int { return 1 }}
 		cfg := Config{
 			BaseURL: srv.URL, PublicBaseURL: public, Token: "tkn", Scenario: ScenarioMkvgo,
@@ -217,7 +218,7 @@ func TestRunner_GoesThroughTheProxyWhenThereIsOne(t *testing.T) {
 		if err := r.Start(context.Background(), cfg); err != nil {
 			t.Fatalf("Start: %v", err)
 		}
-		return waitForReport(t, r, 10*time.Second)
+		return waitForReport(t, r)
 	}
 	direct := run("")
 	if direct.ViaProxy || direct.Endpoint != srv.URL {
@@ -247,6 +248,7 @@ func TestRunner_ReportsEveryHoldWithItsVerdict(t *testing.T) {
 	defer srv.Close()
 
 	r := New(&http.Client{}, fakeMediaLister{candidates: manyCandidates(6)}, zeroActive, testLogger())
+	r.fetchElapsed = modelledLatency
 	machine := &modelledMachine{cores: 4, cpuPctPerViewer: 30, memPerViewer: 1 << 20, memLimit: 16 << 30, diskPerViewer: 1 << 20, viewers: func() int { return r.Status().Viewers }}
 	r.counters = machine
 	cfg := Config{
@@ -257,7 +259,7 @@ func TestRunner_ReportsEveryHoldWithItsVerdict(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopCPUSaturated {
 		t.Fatalf("stop = %s (%s), want the modelled CPU to saturate", report.StopReason, report.StopDetail)
 	}
