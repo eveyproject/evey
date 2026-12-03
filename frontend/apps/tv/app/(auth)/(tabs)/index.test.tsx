@@ -230,7 +230,7 @@ vi.mock("../../../src/hooks/usePopular", () => ({
   useMostPopular: (...args: unknown[]) => popularMock(...args),
 }));
 
-import HomeScreen, { selectHomeFocusTarget, sizedServerPath } from "./index";
+import HomeScreen, { homeTopOffset, selectHomeFocusTarget, sizedServerPath } from "./index";
 
 const HERO_ITEM = {
   id: "mi-hero-1",
@@ -259,6 +259,21 @@ beforeEach(() => {
 
 // The hero is gone (2026-09-19): the home opens on the first row that has
 // something in it, which is also the first thing the eye lands on.
+describe("homeTopOffset (the page while the focus sits on the first row)", () => {
+  it("stays on the first pixel while the row fits whole on screen", () => {
+    expect(homeTopOffset({ y: 330, height: 380 }, 1080)).toBe(0);
+  });
+  it("scrolls just enough for the row's bottom to show under two widgets", () => {
+    // Two 320 px widgets above a 380 px row on a 1080 px panel: the row ends
+    // at 1024 + 24 of room, past the panel, so the page moves by the overflow.
+    expect(homeTopOffset({ y: 644, height: 380 }, 900)).toBe(644 + 380 + 24 - 900);
+  });
+  it("keeps 0 while a size is still unknown", () => {
+    expect(homeTopOffset(undefined, 900)).toBe(0);
+    expect(homeTopOffset({ y: 644, height: 380 }, 0)).toBe(0);
+  });
+});
+
 describe("selectHomeFocusTarget (initial TV remote focus)", () => {
   it("takes the first non-empty row, in on-screen order", () => {
     expect(selectHomeFocusTarget([false, true, true])).toBe(1);
