@@ -406,6 +406,7 @@ var OpenRoutes = map[string]string{
 	"POST /api/v1/media/{id}/cast-next":              "playback",
 	"POST /api/v1/media/{id}/compat-download":        "offline download, transcoded server-side; the product",
 	"POST /api/v1/media/{id}/player-event":           "the visitor's own QoE telemetry",
+	"POST /api/v1/plugins/{id}/client-report":        "the visitor's own plugin telemetry, one log line",
 	"POST /api/v1/media/{id}/prewarm-next":           "playback",
 	"POST /api/v1/media/{id}/reduced-download":       "offline download",
 	"DELETE /api/v1/media/{id}/reduced-download":     "cancels the visitor's own download job",

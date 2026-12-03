@@ -395,6 +395,11 @@ type HTTPServer struct {
 	// accepted one becomes a log line. The client throttles itself too; this
 	// is the belt to that suspender. nil = route not registered.
 	PlayerEventRL *ratelimit.Limiter
+	// PluginReportRL caps the front-end plugin budget report, one line in the
+	// plugin's log per accepted call. nil = route not registered.
+	PluginReportRL *ratelimit.Limiter
+	// PluginLogger receives those lines. nil = route not registered.
+	PluginLogger domainplugin.PluginLogger
 
 	// i18n
 	Translator *i18n.Translator
@@ -936,6 +941,9 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 	}
 	if s.PluginRepo != nil {
 		registerPluginPublicRoutes(mux, s.TokenGen, s.PluginRepo)
+		if s.PluginReportRL != nil && s.PluginLogger != nil {
+			registerPluginClientReportRoute(mux, s.TokenGen, s.PluginRepo, s.PluginLogger, s.PluginReportRL)
+		}
 	}
 	if s.PluginSecurityDashboardSvc != nil {
 		registerPluginSecurityDashboardRoute(mux, s.TokenGen, s.PluginSecurityDashboardSvc)

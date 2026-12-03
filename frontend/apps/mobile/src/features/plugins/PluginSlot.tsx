@@ -65,6 +65,7 @@ function PluginSlotEntry({ slot, entry, context, onConfigSaved }: { slot: string
   return (
     <PluginWebView
       pluginId={entry.pluginId}
+      version={entry.version}
       slot={slot}
       entryPath={entry.entryPath}
       externalFetch={entry.externalFetch}

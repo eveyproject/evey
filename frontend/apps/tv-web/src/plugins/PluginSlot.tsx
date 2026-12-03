@@ -40,6 +40,7 @@ export function PluginSlot({ name, context, pluginId, excludeRegistered }: {
         <PluginErrorBoundary key={m.pluginId}>
           <PluginIframe
             pluginId={m.pluginId}
+            version={m.version}
             slot={name}
             src={m.entryPath}
             externalFetch={m.externalFetch}

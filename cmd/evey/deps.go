@@ -221,6 +221,7 @@ type appDeps struct {
 	liveSMTP               *appconfig.LiveSMTP
 	smtpSender             *email.LiveSMTPSender
 	pluginRunner           *pluginrunner.Runner
+	pluginLogger           domainplugin.PluginLogger
 	pluginResDefaults      appplugin.ResourceDefaults
 	backupSvc              *appbackup.Service
 	backupScheduler        *appbackup.Scheduler

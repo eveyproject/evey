@@ -17,6 +17,8 @@ import {
 } from "../plugins/hostProtocol";
 import { ADMIN_CONFIG_SLOT, createPluginRpc } from "../plugins/pluginRpc";
 import { slotHidesErrors } from "../plugins/slotEntries";
+import { budgetScript, frameBudgetFor } from "../plugins/frameBudget";
+import { createBudgetReporter } from "../plugins/budgetReporter";
 import { clientLogger } from "../log";
 
 const log = clientLogger("plugin");
@@ -36,6 +38,8 @@ export interface PluginWebViewTheme {
 
 export interface PluginWebViewProps {
   pluginId: string;
+  /** The plugin's version, named in its budget reports. */
+  version?: string;
   slot: string;
   entryPath: string;
   externalFetch: string[];
@@ -107,6 +111,7 @@ const FRAME_HOLD_SCRIPT = `(function(){
     on = !!on;
     if (on === held) return;
     held = on;
+    window.__eveyFramesHeld = held;
     if (held) {
       style = document.createElement("style");
       style.textContent = "*,*::before,*::after{animation-play-state:paused !important;}";
@@ -237,6 +242,7 @@ export function PluginWebView({
   onRemoteKeyResult,
   framesHeld = false,
   onConfigSaved,
+  version,
 }: PluginWebViewProps) {
   const { t, i18n } = useTranslation();
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -263,6 +269,11 @@ export function PluginWebView({
   // are the shared host rules; only the transport is this surface's: plain
   // fetch against the server URL, the plugin token as a Bearer header.
   const limitedToast = useMemo(() => createToastLimiter(toast), []);
+  const budget = useMemo(() => frameBudgetFor(surface), [surface]);
+  const onBudget = useMemo(
+    () => createBudgetReporter({ pluginId, version, slot, surface, budget }),
+    [pluginId, version, slot, surface, budget],
+  );
   const onConfigSavedRef = useRef(onConfigSaved);
   useEffect(() => { onConfigSavedRef.current = onConfigSaved; }, [onConfigSaved]);
   const rpc = useMemo(
@@ -399,7 +410,8 @@ export function PluginWebView({
     html,body{margin:0;padding:0;width:100%;height:100%;background:transparent;color:${theme.text};font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:14px;}
   </style>
   <script>${BRIDGE_SCRIPT}</script>
-  <script>${FRAME_HOLD_SCRIPT}</script>${remoteControl ? `
+  <script>${FRAME_HOLD_SCRIPT}</script>
+  <script>${budgetScript(budget)}</script>${remoteControl ? `
   <style>[data-evey-remote-focus]{outline:3px solid ${theme.accent} !important;outline-offset:3px !important;}</style>
   <script>${REMOTE_SCRIPT}</script>` : ""}
 </head>
@@ -407,7 +419,7 @@ export function PluginWebView({
   <script>${inlineScriptSafe(bundleCode)}</script>
 </body>
 </html>`;
-  }, [bundleCode, externalFetch, pluginId, serverUrl, theme.text, theme.accent, remoteControl]);
+  }, [bundleCode, externalFetch, pluginId, serverUrl, theme.text, theme.accent, remoteControl, budget]);
 
   // The page keeps its own state across a reload of the same html, so the
   // hold is sent again whenever either changes.
@@ -479,6 +491,9 @@ export function PluginWebView({
       case "remote-key":
         onRemoteKeyResult?.(msg.key, msg.handled);
         return;
+      case "budget":
+        onBudget(msg);
+        return;
       case "rpc": {
         const id = msg.id;
         rpc.call(msg.method, msg.args)
@@ -487,7 +502,7 @@ export function PluginWebView({
         return;
       }
     }
-  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult]);
+  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget]);
 
   if (!accessToken) return null;
 

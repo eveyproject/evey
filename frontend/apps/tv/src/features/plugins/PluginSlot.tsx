@@ -261,6 +261,7 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
       >
         <PluginWebView
           pluginId={entry.pluginId}
+          version={entry.version}
           slot={slot}
           entryPath={entry.entryPath}
           externalFetch={entry.externalFetch}

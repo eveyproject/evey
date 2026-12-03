@@ -1,0 +1,122 @@
+package httpapi
+
+// plugin_client_report_handler.go - the front-end plugin budget report.
+//
+// A host page (web, phone, television) throttles or freezes a plugin that
+// overruns its frame or script budget. That happens in the client, so the
+// server would never know. The host posts one report per state change and it
+// lands in the plugin's own log file, where the admin plugin card shows it.
+//
+// Telemetry door: authenticated, rate-limited at the route, body capped,
+// every field validated against a closed set or a numeric range.
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	domainplugin "github.com/eveyproject/evey/internal/domain/plugin"
+	domainuser "github.com/eveyproject/evey/internal/domain/user"
+	"github.com/eveyproject/evey/internal/pkg/ratelimit"
+)
+
+const pluginClientReportMaxBody = 2 << 10
+
+var (
+	pluginReportSlotRe    = regexp.MustCompile(`^[a-z0-9._-]{1,64}$`)
+	pluginReportVersionRe = regexp.MustCompile(`^[0-9A-Za-z.+-]{0,32}$`)
+	pluginReportSurfaces  = map[string]bool{"tv": true, "mobile": true, "web": true}
+	pluginReportStates    = map[string]bool{"throttled": true, "frozen": true, "ok": true}
+	pluginReportActions   = map[string]bool{"steps": true, "raf": true, "freeze": true, "none": true}
+)
+
+type pluginClientReport struct {
+	Kind            string   `json:"kind"`
+	Surface         string   `json:"surface"`
+	Slot            string   `json:"slot"`
+	Version         string   `json:"version"`
+	State           string   `json:"state"`
+	FPS             *float64 `json:"fps"`
+	BudgetFPS       *float64 `json:"budgetFps"`
+	ScriptPct       *float64 `json:"scriptPct"`
+	BudgetScriptPct *float64 `json:"budgetScriptPct"`
+	Action          string   `json:"action"`
+	WindowSec       *float64 `json:"windowSec"`
+}
+
+func inRange(v *float64, lo, hi float64) bool {
+	return v != nil && *v >= lo && *v <= hi
+}
+
+// valid reports whether every field is present and inside its closed set or range.
+func (b *pluginClientReport) valid() bool {
+	return b.Kind == "budget" &&
+		pluginReportSurfaces[b.Surface] &&
+		pluginReportSlotRe.MatchString(b.Slot) &&
+		pluginReportVersionRe.MatchString(b.Version) &&
+		pluginReportStates[b.State] &&
+		pluginReportActions[b.Action] &&
+		inRange(b.FPS, 0, 240) && inRange(b.BudgetFPS, 0, 240) &&
+		inRange(b.ScriptPct, 0, 100) && inRange(b.BudgetScriptPct, 0, 100) &&
+		inRange(b.WindowSec, 1, 600)
+}
+
+func fmtReportNum(v *float64) string { return strconv.FormatFloat(*v, 'f', -1, 64) }
+
+// registerPluginClientReportRoute mounts
+//
+//	POST /api/v1/plugins/{id}/client-report
+func registerPluginClientReportRoute(mux *http.ServeMux, tokenGen domainuser.TokenGenerator, repo domainplugin.PluginRepository, plog domainplugin.PluginLogger, limiter *ratelimit.Limiter) {
+	authMw := httpAuthMiddleware(tokenGen)
+	mux.HandleFunc("POST /api/v1/plugins/{id}/client-report", authMw(ratelimit.MiddlewareFunc(limiter, func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		var body pluginClientReport
+		r.Body = http.MaxBytesReader(w, r.Body, pluginClientReportMaxBody)
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, `{"message":"unparseable plugin report"}`, http.StatusBadRequest)
+			return
+		}
+		if !body.valid() {
+			http.Error(w, `{"message":"invalid plugin report"}`, http.StatusBadRequest)
+			return
+		}
+		pluginID := r.PathValue("id")
+		if _, err := repo.GetByID(ctx, pluginID); err != nil {
+			http.Error(w, `{"message":"plugin not found"}`, http.StatusNotFound)
+			return
+		}
+		var userID string
+		if claims := HTTPClaimsFromContext(ctx); claims != nil {
+			userID = claims.UserID
+		}
+
+		level, slogLevel := "WARN", slog.LevelWarn
+		if body.State == "ok" {
+			level, slogLevel = "INFO", slog.LevelInfo
+		}
+		// "[LEVEL] message" is the shape the admin log reader parses.
+		plog.WriteLog(pluginID, fmt.Sprintf(
+			"[%s] client budget: surface=%s slot=%s version=%s state=%s fps=%s budget=%s script=%s%% budgetScript=%s%% action=%s window=%ss user=%s",
+			level, body.Surface, body.Slot, body.Version, body.State,
+			fmtReportNum(body.FPS), fmtReportNum(body.BudgetFPS),
+			fmtReportNum(body.ScriptPct), fmtReportNum(body.BudgetScriptPct),
+			body.Action, fmtReportNum(body.WindowSec), userID))
+		slog.Default().Log(ctx, slogLevel, "plugin client budget",
+			slog.String("plugin_id", pluginID),
+			slog.String("surface", body.Surface),
+			slog.String("slot", body.Slot),
+			slog.String("version", body.Version),
+			slog.String("state", body.State),
+			slog.Float64("fps", *body.FPS),
+			slog.Float64("budget_fps", *body.BudgetFPS),
+			slog.Float64("script_pct", *body.ScriptPct),
+			slog.Float64("budget_script_pct", *body.BudgetScriptPct),
+			slog.String("action", body.Action),
+			slog.Float64("window_sec", *body.WindowSec),
+			slog.String("user_id", userID))
+		w.WriteHeader(http.StatusNoContent)
+	})))
+}
