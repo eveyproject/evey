@@ -3,6 +3,7 @@ package grpcapi
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
@@ -105,5 +106,18 @@ func TestGetPluginLogsWithoutOffsetServesTheTail(t *testing.T) {
 	if resp.Entries[0].Message != "line 7" || resp.Entries[2].Message != "line 9" {
 		t.Errorf("expected lines 7..9 (the end), got %q..%q",
 			resp.Entries[0].Message, resp.Entries[2].Message)
+	}
+}
+
+// The line the front-end budget report route writes (WriteLog prepends the
+// timestamp) must come out of the admin reader as a WARN entry.
+func TestParsePluginLogLine_ClientBudgetReport(t *testing.T) {
+	line := "2026-01-02T03:04:05Z [WARN] client budget: surface=tv slot=home.top version=1.1.0 state=throttled fps=50 budget=6 script=3% budgetScript=10% action=steps window=5s user=user-1"
+	e := parsePluginLogLine(line)
+	if e.Level != "WARN" {
+		t.Fatalf("level = %q, want WARN", e.Level)
+	}
+	if !strings.HasPrefix(e.Message, "client budget: surface=tv slot=home.top") || e.Timestamp == nil {
+		t.Fatalf("unexpected entry: %+v", e)
 	}
 }

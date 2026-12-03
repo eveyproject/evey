@@ -100,6 +100,9 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 	// a genuine error storm's first wave; the refill caps a hostile or looping
 	// client at a rate the log files shrug off.
 	playerEventRL := ratelimit.NewWithBurst(20, 30.0)
+	// Plugin budget reports: each accepted one is a line in the plugin's own
+	// log file. A plugin flapping around its budget reports once per window.
+	pluginReportRL := ratelimit.NewWithBurst(10, 20.0)
 	go func() {
 		<-ctx.Done()
 		loginRL.Stop()
@@ -356,6 +359,8 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		TrickplayRL:        trickplayRL,
 		SubtitleProviderRL: subtitleProviderRL,
 		PlayerEventRL:      playerEventRL,
+		PluginReportRL:     pluginReportRL,
+		PluginLogger:       deps.pluginLogger,
 		AdminWriteRL:       adminWriteRL,
 		PasswordResetRL:    passwordResetRL,
 		OIDCLoginRL:        oidcLoginRL,

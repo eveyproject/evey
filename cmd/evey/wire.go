@@ -1394,6 +1394,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		liveSMTP:          liveSMTP,
 		smtpSender:        smtpSender,
 		pluginRunner:      infra.pluginRunner,
+		pluginLogger:      infra.pluginLogger,
 		pluginResDefaults: pluginResDefaults,
 		backupSvc:         backupSvc,
 		backupScheduler:   backupScheduler,
