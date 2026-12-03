@@ -162,7 +162,12 @@ func (h *shareHandler) shareLinkTitles(ctx context.Context, isAdmin bool, links 
 			lib := string(it.LibraryID)
 			ok, seenLib := access[lib]
 			if !seenLib {
-				ok, _ = h.checkLibraryAccess(ctx, lib)
+				var aerr error
+				ok, aerr = h.checkLibraryAccess(ctx, lib)
+				if aerr != nil {
+					slog.WarnContext(ctx, "list share links: library access", slog.String("library_id", lib), slog.Any("err", aerr))
+					ok = false
+				}
 				access[lib] = ok
 			}
 			if !ok {
