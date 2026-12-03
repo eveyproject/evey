@@ -573,8 +573,8 @@ func (f *fakePlugins) GetByName(_ context.Context, name string) (*plugin.Plugin,
 	}
 	return nil, shared.ErrNotFound
 }
-func (f *fakePlugins) List(context.Context) ([]*plugin.Plugin, error) { return nil, nil }
-func (f *fakePlugins) Update(context.Context, *plugin.Plugin) error   { return nil }
+func (f *fakePlugins) List(context.Context) ([]*plugin.Plugin, error)                 { return nil, nil }
+func (f *fakePlugins) Update(context.Context, *plugin.Plugin) error                   { return nil }
 func (f *fakePlugins) SetConfigValue(context.Context, string, string, any, int) error { return nil }
 func (f *fakePlugins) UpdateConfig(context.Context, string, map[string]any) error {
 	return nil
