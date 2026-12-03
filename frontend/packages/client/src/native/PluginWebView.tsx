@@ -73,10 +73,11 @@ export interface PluginWebViewProps {
   /** Whether the page used a key the host handed it. */
   onRemoteKeyResult?: (key: string, handled: boolean) => void;
   /**
-   * Holds the plugin's animation frames (requestAnimationFrame) while true;
-   * what it last drew stays on screen. The TV sets it while the remote is in
-   * use: a frame a WebGL widget drew was one the app's own frame waited for,
-   * and on a modest set that froze the D-pad until Android killed the app.
+   * Holds the plugin's animations while true (requestAnimationFrame, CSS
+   * animations, Web Animations); what it last drew stays on screen. The TV
+   * sets it while the remote is in use: every frame a widget draws is one the
+   * app's own frame waits for, and on a modest set that froze the D-pad until
+   * Android killed the app.
    */
   framesHeld?: boolean;
   /** In the admin.plugin.config slot: called once the plugin saved its server config. */
@@ -85,17 +86,43 @@ export interface PluginWebViewProps {
 
 // Installed before the plugin's bundle: requestAnimationFrame callbacks are
 // queued while the host holds frames and handed back, all at once, on release.
+// CSS animations are paused by a style and the page's running Web Animations
+// by pause(); only the ones the hold paused play again. CSS transitions run
+// out on their own, they are short.
 const FRAME_HOLD_SCRIPT = `(function(){
   var raf = window.requestAnimationFrame.bind(window);
   var queued = [];
   var held = false;
+  var style = null;
+  var paused = [];
+  var fromCss = function (a) {
+    return (typeof CSSAnimation !== "undefined" && a instanceof CSSAnimation) ||
+      (typeof CSSTransition !== "undefined" && a instanceof CSSTransition);
+  };
   window.requestAnimationFrame = function (cb) {
     if (held) { queued.push(cb); return 0; }
     return raf(cb);
   };
   window.__eveyHoldFrames = function (on) {
-    held = !!on;
-    if (held) return;
+    on = !!on;
+    if (on === held) return;
+    held = on;
+    if (held) {
+      style = document.createElement("style");
+      style.textContent = "*,*::before,*::after{animation-play-state:paused !important;}";
+      (document.head || document.documentElement).appendChild(style);
+      paused = [];
+      var all = document.getAnimations ? document.getAnimations() : [];
+      for (var j = 0; j < all.length; j++) {
+        if (all[j].playState === "running" && !fromCss(all[j])) { all[j].pause(); paused.push(all[j]); }
+      }
+      return;
+    }
+    if (style && style.parentNode) style.parentNode.removeChild(style);
+    style = null;
+    var p = paused;
+    paused = [];
+    for (var k = 0; k < p.length; k++) { try { p[k].play(); } catch (e) {} }
     var q = queued;
     queued = [];
     for (var i = 0; i < q.length; i++) raf(q[i]);

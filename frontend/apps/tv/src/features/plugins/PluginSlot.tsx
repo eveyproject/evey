@@ -25,8 +25,12 @@ export function suggestedSlotHeight(slot: string, panelHeight: number): number |
   return homeWidgetBudget(panelHeight);
 }
 
-// How long the remote stays untouched before a widget animates again.
-const REMOTE_QUIET_MS = 1200;
+// How long the remote stays untouched before a widget animates again: long
+// enough to span the pause between two presses of someone browsing, or the
+// animation restarts under each press and the next one lands on a busy frame.
+const REMOTE_QUIET_MS = 5000;
+// How long the remote stays untouched before the boot wait below starts.
+const BOOT_QUIET_MS = 1200;
 // How long after a key the page has finished scrolling, before a widget
 // checks whether it is still on screen.
 const SCROLL_SETTLE_MS = 350;
@@ -208,15 +212,17 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
   // a modest set, seconds of frozen main thread right as the home appeared,
   // the moment the viewer starts moving. It waits for the remote to rest.
   const [booted, setBooted] = useState(false);
+  const remoteBusy = useRemoteActivity(BOOT_QUIET_MS);
   useEffect(() => {
-    if (booted || remoteActive) return;
+    if (booted || remoteBusy) return;
     const t = setTimeout(() => setBooted(true), BOOT_IDLE_MS);
     return () => clearTimeout(t);
-  }, [booted, remoteActive]);
+  }, [booted, remoteBusy]);
   const suggestedHeight = suggestedSlotHeight(slot, windowHeight);
   if (!booted) return <View style={{ height: suggestedHeight ?? 0 }} />;
   const shown = screenFocused && onScreen;
-  const framesHeld = remoteActive || !shown;
+  // The widget the remote is in keeps moving: its keys are for it.
+  const framesHeld = (remoteActive && !focused) || !shown;
   return (
     <View
       ref={box}

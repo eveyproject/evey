@@ -222,13 +222,30 @@ describe("PluginSlot (TV)", () => {
         injectJavaScriptMock.mock.calls.map((c) => String(c[0])).filter((js) => js.includes("__eveyHoldFrames"));
       act(() => remote.press("right"));
       expect(holds().at(-1)).toContain("__eveyHoldFrames(true)");
-      // Each key restarts the quiet period.
-      act(() => vi.advanceTimersByTime(1000));
+      // Each key restarts the quiet period, long enough to span a browsing pause.
+      act(() => vi.advanceTimersByTime(4000));
       act(() => remote.press("right"));
-      act(() => vi.advanceTimersByTime(1000));
+      act(() => vi.advanceTimersByTime(4000));
       expect(holds().at(-1)).toContain("__eveyHoldFrames(true)");
-      act(() => vi.advanceTimersByTime(300));
+      act(() => vi.advanceTimersByTime(1100));
       expect(holds().at(-1)).toContain("__eveyHoldFrames(false)");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the widget the remote is in moving while the remote is in use", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await mountPluginWebView();
+      const holds = () =>
+        injectJavaScriptMock.mock.calls.map((c) => String(c[0])).filter((js) => js.includes("__eveyHoldFrames"));
+      act(() => remote.box.onFocus());
+      act(() => remote.press("right"));
+      expect(holds().at(-1)).toContain("__eveyHoldFrames(false)");
+      act(() => remote.box.onBlur());
+      act(() => remote.press("down"));
+      expect(holds().at(-1)).toContain("__eveyHoldFrames(true)");
     } finally {
       vi.useRealTimers();
     }
@@ -424,6 +441,39 @@ describe("PluginSlot (TV)", () => {
     expect(ran).toEqual(["free"]);
     fakeWindow.__eveyHoldFrames(false);
     expect(ran).toEqual(["free", "held"]);
+  });
+
+  it("the page's frame hold pauses CSS animations and the page's Web Animations, and plays only those again on release", async () => {
+    await mountPluginWebView();
+    const html = String((capturedProps.source as { html: string }).html);
+    const script = html.match(/<script>(\(function\(\)\{\s*var raf[\s\S]*?\}\)\(\);)<\/script>/)?.[1];
+    expect(script).toBeTruthy();
+    class FakeCssAnimation {
+      playState = "running";
+      pause = vi.fn();
+      play = vi.fn();
+    }
+    const web = { playState: "running", pause: vi.fn(), play: vi.fn() };
+    const stopped = { playState: "paused", pause: vi.fn(), play: vi.fn() };
+    const css = new FakeCssAnimation();
+    const doc = document.implementation.createHTMLDocument("plugin");
+    (doc as unknown as { getAnimations: () => unknown[] }).getAnimations = () => [web, stopped, css];
+    const fakeWindow: Record<string, any> = { requestAnimationFrame: () => 1 };
+    new Function("window", "document", "CSSAnimation", "CSSTransition", script!)(fakeWindow, doc, FakeCssAnimation, undefined);
+    const pausing = () => Array.from(doc.querySelectorAll("style")).filter((el) => el.textContent?.includes("animation-play-state:paused"));
+    fakeWindow.__eveyHoldFrames(true);
+    expect(pausing()).toHaveLength(1);
+    expect(web.pause).toHaveBeenCalledTimes(1);
+    expect(stopped.pause).not.toHaveBeenCalled();
+    expect(css.pause).not.toHaveBeenCalled();
+    // A second hold changes nothing.
+    fakeWindow.__eveyHoldFrames(true);
+    expect(pausing()).toHaveLength(1);
+    fakeWindow.__eveyHoldFrames(false);
+    expect(pausing()).toHaveLength(0);
+    expect(web.play).toHaveBeenCalledTimes(1);
+    expect(stopped.play).not.toHaveBeenCalled();
+    expect(css.play).not.toHaveBeenCalled();
   });
 
   it("hides the WebView, frames held, while its screen is not shown (the player above it), without unmounting it", async () => {
