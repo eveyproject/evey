@@ -109,7 +109,12 @@ def check_makefile_scripts(tracked: set[str]) -> list[str]:
     script nobody committed - `make` then dies on a fresh clone."""
     if "Makefile" not in tracked:
         return ["Makefile is not committed"]
-    referenced = set(re.findall(r"scripts/[\w./-]+\.(?:sh|py|go)", read_at_head("Makefile")))
+    # The whole path, leading directories included: frontend/scripts/x.sh is
+    # not scripts/x.sh.
+    referenced = {
+        path.removeprefix("./")
+        for path in re.findall(r"[\w./-]*scripts/[\w./-]+\.(?:sh|py|go)", read_at_head("Makefile"))
+    }
     return [
         f"Makefile: calls {path}, which is not committed\n"
         f"    -> add `!{path}` to .gitignore, then commit it"
