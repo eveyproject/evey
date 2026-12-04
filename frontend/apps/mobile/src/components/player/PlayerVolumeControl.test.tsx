@@ -59,8 +59,9 @@ beforeEach(() => {
 describe("PlayerVolumeControl", () => {
   it("shows the level, marks a boost, and maps a drag onto 0-2", () => {
     const { slider, onVolumeChange, onToggleMute } = mount(1.5);
-    expect(screen.getByText("150%").getAttribute("data-color")).toBe("#fa0");
-    expect(slider!.getAttribute("data-now")).toBe("150");
+    // Half way up the boost: twice the level, the figure is the gain applied.
+    expect(screen.getByText("200%").getAttribute("data-color")).toBe("#fa0");
+    expect(slider!.getAttribute("data-now")).toBe("200");
     expect(document.querySelector("[data-bg='#fa0']")?.getAttribute("data-w")).toBe("25%");
     expect(document.querySelector("[data-left='75%']")).toBeTruthy();
     act(() => slider!.__rn.onResponderGrant({ nativeEvent: { locationX: 20, pageX: 120 } }));

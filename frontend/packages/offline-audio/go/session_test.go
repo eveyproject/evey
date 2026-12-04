@@ -142,11 +142,7 @@ func directStereoDecode(t *testing.T, frames [][]byte) []byte {
 		if err := d.DecodeFrame(frame); err != nil {
 			t.Fatal(err)
 		}
-		l, r := d.Samples(0), d.Samples(1)
-		for i := range l {
-			lv, rv := s16le(l[i]), s16le(r[i])
-			out = append(out, byte(lv), byte(lv>>8), byte(rv), byte(rv>>8))
-		}
+		out = appendStereoS16(out, d.Samples(0), d.Samples(1), downmixMakeup(d.Header()))
 	}
 	return out
 }

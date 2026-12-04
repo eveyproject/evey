@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * our own player's audio chain (expo-video patch), with a gain glide and a
  * look-ahead limiter. The LoudnessEnhancer fallback is gone: bound to the
  * global mix or to a stale session it amplified other apps, and stacked with
- * the preamp it doubled the gain. gain is linear: 1.0 = 100%, 2.0 = 200%.
+ * the preamp it doubled the gain. gain is linear: 1.0 = off, 4.0 (+12 dB) at the top of the bar.
  */
 class AudioBoostModule(reactContext: ReactApplicationContext) :
   ReactContextBaseJavaModule(reactContext) {
@@ -27,7 +27,7 @@ class AudioBoostModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun setBoost(gain: Double, promise: Promise) {
     reactApplicationContext.runOnUiQueueThread {
-      expo.modules.video.EveyAudioPreamp.gain = gain.toFloat().coerceIn(1f, 2f)
+      expo.modules.video.EveyAudioPreamp.gain = gain.toFloat().coerceIn(1f, 4f)
       promise.resolve(gain > 1.0)
     }
   }
@@ -35,7 +35,7 @@ class AudioBoostModule(reactContext: ReactApplicationContext) :
   // ---------------------------------------------------------------------------
   // Device media volume. The player's 0-100% band drives THIS, not the player
   // element's own volume: the two multiply, so a device left low made the >100%
-  // boost nearly inaudible (user report, 2026-07-30). See volumePolicy.ts.
+  // boost nearly inaudible (user report). See volumePolicy.ts.
   // ---------------------------------------------------------------------------
 
   private val audio: AudioManager?

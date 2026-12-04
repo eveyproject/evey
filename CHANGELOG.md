@@ -18,6 +18,12 @@ line - earlier history lives in git.
 - TV player: while "Skip intro", "Skip credits" or the next-episode card is
   on screen, left and right move to these buttons instead of seeking, and OK
   on the card no longer pauses the film as well. A long press still seeks.
+- Phone and TV apps: a 5.1 soundtrack played through stereo came out 7.6 dB
+  too quiet, the downmix dividing every channel by their sum. That level is
+  given back, with a limiter for the rare peak. On the phone the volume bar
+  now goes to 400% (+12 dB) instead of 200%, and the figure shown above 100%
+  is the gain applied. Both need the phone build 0.1.5 and the TV build
+  0.2.14.
 - TV in a browser (`/tv`): HEVC and HDR are recognised on browsers that only
   answer a full codec name or report HDR for their video plane, so a file the
   television plays is no longer re-encoded. The pointer hides while the

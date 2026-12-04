@@ -24,7 +24,7 @@ type FrameDecoder struct {
 	rate  int
 	bad   int64
 	// What the player heard, for the telemetry beacon: a decoder that hands
-	// back silence without failing leaves no other trace (2026-09-27).
+	// back silence without failing leaves no other trace.
 	frames    int64
 	silent    int64
 	silentRun int64
@@ -109,7 +109,7 @@ func (d *FrameDecoder) Decode(au []byte) ([]byte, error) {
 			d.rate = hdr.Sync.SampleRate
 		}
 		if d.outCh == 2 {
-			d.out = appendStereoS16(d.out, d.dec.Samples(0)[:n], d.dec.Samples(1)[:n])
+			d.out = appendStereoS16(d.out, d.dec.Samples(0)[:n], d.dec.Samples(1)[:n], downmixMakeup(&hdr))
 		} else {
 			d.appendMultichannel(n)
 		}

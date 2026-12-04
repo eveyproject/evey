@@ -1,4 +1,5 @@
 import { NativeModules, Platform } from "react-native";
+import { MAX_BOOST_GAIN } from "./volumePolicy";
 
 interface AudioBoostNative {
   setBoost(gain: number): Promise<boolean>;
@@ -30,7 +31,7 @@ let generation = 0;
 
 function normalize(gain: number): number {
   if (!Number.isFinite(gain)) return 1;
-  return gain <= 1 ? 1 : Math.min(gain, 2);
+  return gain <= 1 ? 1 : Math.min(gain, MAX_BOOST_GAIN);
 }
 
 function worthApplying(next: number): boolean {
@@ -73,12 +74,12 @@ async function drain(): Promise<boolean> {
 }
 
 /**
- * Amplify above 100%: 1.0 = off, 2.0 = 200%. Returns whether the boost is on -
+ * Amplify above 100%: 1.0 = off, MAX_BOOST_GAIN at the top of the bar. Returns whether the boost is on -
  * false where nothing can amplify (iOS for now).
  *
  * Coalesced: the volume bar and the vertical swipe fire ~60 times a second,
  * and each call used to re-arm a live audio effect (sound broke up on a
- * tablet, 2026-07-30). Skip a change too small to hear, never overlap native
+ * tablet). Skip a change too small to hear, never overlap native
  * calls, always finish on the value asked last.
  */
 export async function setAudioBoost(gain: number): Promise<boolean> {

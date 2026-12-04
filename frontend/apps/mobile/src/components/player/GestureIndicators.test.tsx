@@ -62,7 +62,7 @@ describe("GestureIndicators", () => {
 
   it("volume caps the bar at 100 and marks a boost, brightness reads as a percentage", () => {
     const { rerender, container } = render(<GestureIndicators {...base} volumeIndicator={1.5} />);
-    expect(screen.getByText("150")).toBeTruthy();
+    expect(screen.getByText("200")).toBeTruthy();
     expect(fills(container).some((f) => f.h === "100%" && f.bg === "#fa0")).toBe(true);
 
     rerender(<GestureIndicators {...base} volumeIndicator={0.4} />);
