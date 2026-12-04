@@ -1,5 +1,5 @@
 ---
-source_sha: bc4e8000ca3b6f13e4b5d57a81bf41b5b314d18f1578b3eb3a7b6737c5d1b091
+source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
 reviewed: true
 ---
 # App-Updates von der Instanz { #app-updates-served-by-the-instance }
@@ -43,7 +43,7 @@ Code.
 ## Version der nativen Laufzeit { #native-runtime-version }
 
 Ein Bundle läuft nur auf dem nativen Build, für den es gemacht wurde. Jede App
-deklariert eine `runtimeVersion` in ihrer `app.json` (`mobile-1`, `tv-1`), und
+deklariert eine `runtimeVersion` in ihrer `app.json` (`mobile-2`, `tv-2`), und
 ein Bundle wird unter diesem Namen gespeichert und angefragt.
 
 **Erhöhen Sie `runtimeVersion` in derselben Änderung wie alles Native**: ein
@@ -89,8 +89,14 @@ Was daraus folgt:
 - Wenn der Wächter ein Release verwirft, das bereits angezeigt wurde, liegt
   das davor meist unter der Untergrenze: Die App führt ihren eingebauten Code
   aus, bis die Instanz ein neueres Release veröffentlicht.
-- Ein Build, dessen Untergrenze nicht gelesen werden kann, nimmt gar kein
-  Update an.
+- Ein Build wird durch den Commit datiert, den Gradle festhält
+  (`evey_client_update_floor`, im Android-Manifest referenziert, damit die
+  Ressourcenverkleinerung des Release-Builds ihn behält). Ein Build, der
+  diesen Eintrag verloren hat, wird durch sein eingebautes Manifest datiert,
+  wenige Minuten nach dem Commit. Nichts außer einer Signatur darf dazu
+  führen, dass ein Build jedes Update ablehnt: Ein Store-Build lässt sich
+  nicht durch ein Update reparieren, das er ablehnt.
+  `scripts/check-expo-updates-patch.mjs` stellt beides sicher.
 - Zwei Builds eines Commits sind zwei Releases mit fast demselben Datum. Die
   Apps speichern ein Release pro Datum: Fallen beide Daten zusammen, wird das
   zweite nicht gespeichert, und die App behält, was sie ausführt. Bauen Sie
@@ -169,6 +175,22 @@ Zwei Schlüssel, erzeugt von `frontend/scripts/client-update-certificate.sh`:
 - **Das Signaturzertifikat** (`leaf <dir> [days]`), standardmäßig ein Jahr,
   von der Wurzel ausgestellt. Sein Schlüssel ist das, was ein Release-Build
   hält.
+
+Sein Zertifikat ist öffentlich (jedes signierte Manifest trägt es), und eine
+Kopie liegt als `frontend/client-updates/signing-certificate.pem` im
+Repository. Die CI prüft es bei jedem Lauf: eine Warnung ab 60 Tagen vor dem
+Ablauf, ein Fehlschlag ab 30 (`make client-update-cert-check`). Der
+Signaturjob verlangt außerdem, dass der Schlüssel, den er hält, zu diesem
+Zertifikat gehört.
+
+Erneuern Sie es mit `make client-update-cert-renew` auf dem Rechner, der den
+Root-Schlüssel hält: Das aktuelle Paar wandert nach `retired/`, ein neues wird
+für ein Jahr ausgestellt, die öffentliche Kopie wird aktualisiert, und die
+beiden Secrets der Umgebung `client-update-signing` werden über `gh` ersetzt
+(die Befehle werden ausgegeben, wenn `gh` nicht angemeldet ist). Committen Sie
+die neue öffentliche Kopie. In den Apps ändert sich nichts: Sie kennen nur die
+Root. Der Befehl verweigert, solange das aktuelle Zertifikat noch mehr als 60
+Tage gültig ist (`EVEY_CLIENT_UPDATE_RENEW_FORCE=1` übergeht das).
 
 Erneuern Sie das Signaturzertifikat, bevor es abläuft: Das
 Veröffentlichungswerkzeug lehnt eines mit weniger als 30 verbleibenden Tagen

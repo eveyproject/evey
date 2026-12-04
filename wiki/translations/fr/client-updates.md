@@ -1,5 +1,5 @@
 ---
-source_sha: bc4e8000ca3b6f13e4b5d57a81bf41b5b314d18f1578b3eb3a7b6737c5d1b091
+source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
 reviewed: true
 ---
 # Mises à jour des applications servies par l'instance { #app-updates-served-by-the-instance }
@@ -46,7 +46,7 @@ celle qu'elle exécute, et garde son propre code face à un serveur plus ancien.
 
 Un bundle ne fonctionne que sur la build native pour laquelle il a été fait.
 Chaque application déclare une `runtimeVersion` dans son `app.json`
-(`mobile-1`, `tv-1`), et un bundle est stocké et demandé sous ce nom.
+(`mobile-2`, `tv-2`), et un bundle est stocké et demandé sous ce nom.
 
 **Montez `runtimeVersion` dans le même changement que tout ce qui est
 natif** : un module natif ajouté ou mis à jour, une montée du SDK Expo ou de
@@ -93,8 +93,14 @@ Ce qui en découle :
 - Quand le garde écarte une release qui s'était déjà affichée, celle d'avant
   est en général sous le plancher : l'application exécute son code intégré
   jusqu'à ce que l'instance publie une release plus récente.
-- Une build dont le plancher ne peut pas être lu n'accepte aucune mise à
-  jour.
+- Une build est datée par le commit que Gradle enregistre
+  (`evey_client_update_floor`, référencé depuis le manifeste Android pour que
+  l'optimisation des ressources de la build de release le conserve). Une build
+  qui a perdu cet enregistrement est datée par son manifeste intégré, quelques
+  minutes après le commit. Rien d'autre qu'une signature ne peut amener une
+  build à refuser toutes les mises à jour : une build du store ne peut pas
+  être réparée par une mise à jour qu'elle refuse.
+  `scripts/check-expo-updates-patch.mjs` garantit les deux.
 - Deux builds d'un même commit sont deux releases de date presque identique.
   Les applications stockent une release par date : si les deux dates
   coïncident, la seconde n'est pas stockée et l'application garde ce qu'elle
@@ -169,6 +175,21 @@ Deux clés, créées par `frontend/scripts/client-update-certificate.sh` :
   applications avant qu'une mise à jour puisse de nouveau être servie.
 - **Le certificat de signature** (`leaf <dir> [days]`), un an par défaut, émis
   par la racine. Sa clé est ce que détient une build de release.
+
+Son certificat est public (chaque manifeste signé le transporte), et une copie
+est commitée dans `frontend/client-updates/signing-certificate.pem`. La CI le
+vérifie à chaque exécution : un avertissement à partir de 60 jours avant son
+expiration, un échec à partir de 30 (`make client-update-cert-check`). Le job de
+signature exige aussi que la clé qu'il détient soit celle de ce certificat.
+
+Renouvelez-le avec `make client-update-cert-renew`, sur la machine qui détient
+la clé racine : la paire actuelle part dans `retired/`, une nouvelle est émise
+pour un an, la copie publique est mise à jour, et les deux secrets de
+l'environnement `client-update-signing` sont remplacés via `gh` (les commandes
+sont affichées quand `gh` n'est pas connecté). Commitez la nouvelle copie
+publique. Rien ne change dans les applications : elles ne connaissent que la
+racine. La commande refuse tant qu'il reste plus de 60 jours au certificat
+actuel (`EVEY_CLIENT_UPDATE_RENEW_FORCE=1` passe outre).
 
 Renouvelez le certificat de signature avant son expiration : l'outil de
 publication en refuse un auquel il reste moins de 30 jours, et les appareils

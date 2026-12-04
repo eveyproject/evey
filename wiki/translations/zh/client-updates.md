@@ -1,5 +1,5 @@
 ---
-source_sha: bc4e8000ca3b6f13e4b5d57a81bf41b5b314d18f1578b3eb3a7b6737c5d1b091
+source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
 reviewed: true
 ---
 # 由实例提供的应用更新 { #app-updates-served-by-the-instance }
@@ -18,7 +18,7 @@ reviewed: true
 
 ## 原生运行时版本 { #native-runtime-version }
 
-一个 bundle 只能在它对应的原生构建上运行。每个应用在自己的 `app.json` 中声明一个 `runtimeVersion`（`mobile-1`、`tv-1`），bundle 就以这个名称存放和请求。
+一个 bundle 只能在它对应的原生构建上运行。每个应用在自己的 `app.json` 中声明一个 `runtimeVersion`（`mobile-2`、`tv-2`），bundle 就以这个名称存放和请求。
 
 **凡是原生部分有改动，都要在同一次修改中提高 `runtimeVersion`**：新增或升级原生模块、升级 Expo SDK 或 React Native、配置插件、Android manifest，或绑定进 `offline-audio` 的 Go 代码。手机应用的 Android 工程保存在 git 中，所以这个值同时也在 `frontend/apps/mobile/android/app/src/main/res/values/strings.xml` 里。
 
@@ -38,7 +38,7 @@ reviewed: true
 
 - 面对较旧的服务器，应用运行的 JavaScript 比该服务器自带的更新，就像商店构建一样。服务器 API 必须与更新的客户端保持兼容。
 - 当保护机制丢弃一个已经显示过的版本时，它之前的版本通常低于下限：应用会运行内置代码，直到实例发布更新的版本。
-- 无法读取下限的构建不接受任何更新。
+- 构建的日期由 Gradle 记录的提交决定（`evey_client_update_floor`，在 Android 清单中被引用，这样发布构建的资源压缩才会保留它）。丢失这条记录的构建，以其内置清单的时间为准，即提交后几分钟。除签名之外，任何东西都不得让构建拒绝所有更新：商店构建无法靠一个被它拒绝的更新来修复。`scripts/check-expo-updates-patch.mjs` 同时保证这两点。
 - 同一个 commit 的两次构建是日期几乎相同的两个版本。应用对每个日期只保存一个版本：如果两个日期恰好相同，第二个不会被保存，应用保留正在运行的版本。每个版本只构建一次。
 
 没有任何未签名的内容能左右这些行为：应用忽略 manifest 过滤器、服务器定义的标头、extensions 部分和指令，也不向服务器发送安装标识或上一次崩溃的文本。
@@ -76,6 +76,10 @@ reviewed: true
 
 - **根**（`root <dir>`），只生成一次。它的证书是 `frontend/client-updates/certificate.pem`，编译进每个商店构建；它的密钥用口令加密并离线保存，另有备份。它从不放到构建机器上。丢失它或不得不更换它，就意味着两个应用都要发布新的商店构建，之后才能再次提供更新。
 - **签名证书**（`leaf <dir> [days]`），默认有效期一年，由根签发。它的密钥由发布构建持有。
+
+它的证书是公开的（每份已签名的清单都带着它），仓库中提交了一份副本：`frontend/client-updates/signing-certificate.pem`。CI 每次运行都会检查它：到期前 60 天起发出警告，30 天起失败（`make client-update-cert-check`）。签名作业还要求它持有的密钥就是这张证书的密钥。
+
+请在保存根密钥的机器上用 `make client-update-cert-renew` 续期：当前的密钥对移入 `retired/`，签发一张为期一年的新证书，公开副本随之更新，`client-update-signing` 环境的两个密钥通过 `gh` 替换（`gh` 未登录时会打印出命令）。请提交新的公开副本。应用无需任何改动：它们只认根证书。当前证书剩余超过 60 天时，该命令会拒绝执行（`EVEY_CLIENT_UPDATE_RENEW_FORCE=1` 可强制执行）。
 
 请在签名证书到期前续期：发布工具拒绝剩余不足 30 天的证书，设备会拒绝证书已过期的版本，因此镜像在其证书签发一年后不再交出它的 bundle（设备保留已有的内容）。没有吊销机制：泄露的签名密钥在证书到期前一直有效，而且只对日期早于到期时间的版本有效。更换根是唯一能提前截止的办法。
 
