@@ -52,6 +52,8 @@ interface SkipIntroButtonProps {
   /** Armed with the cancel while the countdown runs, null otherwise, so the
    *  screen can make BACK "keep watching" before it means "leave". */
   cancelCountdownRef?: MutableRefObject<(() => void) | null>;
+  /** Bumped by the player to put the remote back on the skip button. */
+  focusRequest?: number;
 }
 
 export function SkipIntroButton({
@@ -65,6 +67,7 @@ export function SkipIntroButton({
   onNextEpisode,
   autoAdvance = false,
   cancelCountdownRef,
+  focusRequest,
 }: SkipIntroButtonProps) {
   const { t } = useTranslation();
   const theme = useTheme();
@@ -148,6 +151,12 @@ export function SkipIntroButton({
     };
   }, [cancelCountdownRef, counting, watchCredits]);
 
+  const skipRef = useRef<View>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    (skipRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
+  }, [focusRequest]);
+
   // Hook must run before the early return below (rules of hooks). While an
   // auto-skip is pending the button is on its way out, so it must not claim
   // TV focus - otherwise OK would land on a control about to disappear.
@@ -185,6 +194,7 @@ export function SkipIntroButton({
     // the two natively, and only the first one claims the preferred focus.
     <View style={[styles.row, liftForNextEpisode && styles.rowRaised]}>
       <Pressable
+        ref={skipRef}
         hasTVPreferredFocus
         onPress={() => (counting ? watchCredits() : onSkip(resolved.endSec))}
         onFocus={handleSkipFocus}
