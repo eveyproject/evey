@@ -47,6 +47,7 @@ describe("withClientUpdateCheck", () => {
     expect(entries).toEqual([
       { $: { "android:name": chain, "android:value": "true" } },
       { $: { "android:name": "expo.modules.updates.EXPO_SCOPE_KEY", "android:value": "evey" } },
+      { $: { "android:name": "com.evey.CLIENT_UPDATE_FLOOR", "android:value": "@string/evey_client_update_floor" } },
     ]);
   });
 

@@ -82,6 +82,8 @@
     <meta-data android:name="expo.modules.updates.DISABLE_ANTI_BRICKING_MEASURES" android:value="true"/>
     <meta-data android:name="expo.modules.updates.ENABLED" android:value="true"/>
     <meta-data android:name="expo.modules.updates.EXPO_SCOPE_KEY" android:value="evey"/>
+    <!-- Read by name in the expo-updates patch: referenced here, the release build's resource shrinker keeps it. -->
+    <meta-data android:name="com.evey.CLIENT_UPDATE_FLOOR" android:value="@string/evey_client_update_floor"/>
     <meta-data android:name="expo.modules.updates.EXPO_RUNTIME_VERSION" android:value="@string/expo_runtime_version"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>

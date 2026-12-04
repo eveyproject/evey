@@ -46,16 +46,18 @@ index ac27fc3..ecdde34 100644
    }
 diff --git a/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt b/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt
 new file mode 100644
-index 0000000..10ad77f
+index 0000000..83d8979
 --- /dev/null
 +++ b/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,124 @@
 +package expo.modules.updates
 +
 +import android.content.Context
++import android.util.Log
 +import expo.modules.updates.db.entity.UpdateEntity
 +import expo.modules.updates.db.enums.UpdateStatus
 +import expo.modules.updates.manifest.EmbeddedManifestUtils
++import org.json.JSONObject
 +import java.util.Date
 +
 +/**
@@ -68,12 +70,19 @@ index 0000000..10ad77f
 + * it only goes up. The code built into the app is not subject to it.
 + *
 + * Values are the release time in milliseconds, the manifest's signed
-+ * `createdAt`. An app whose floor cannot be read accepts nothing.
++ * `createdAt`.
++ *
++ * Nothing here may leave the app refusing every update for good: a store
++ * build cannot be fixed by an update it refuses. Every input that is not a
++ * signature falls back to a finite, known-past time. Only the signature
++ * checks themselves refuse.
 + */
 +object EveyReleaseFloor {
++  private const val TAG = "EveyReleaseFloor"
 +  private const val PREFS_FILE = "evey.client-updates"
 +  private const val PREFS_KEY = "floor"
 +  private const val BUILT_FROM_RESOURCE = "evey_client_update_floor"
++  private const val EMBEDDED_MANIFEST = "app.manifest"
 +
 +  @Volatile
 +  private var appContext: Context? = null
@@ -82,20 +91,47 @@ index 0000000..10ad77f
 +    appContext = context.applicationContext
 +  }
 +
-+  /** The release time of the commit this app was built from, as recorded by the build. */
-+  fun builtFrom(context: Context): Long? {
++  /**
++   * The release time of the code this app was built from: the commit time
++   * Gradle records, or, in a build that lost that record (a release build's
++   * resource shrinker once dropped it, and every served update was refused),
++   * the time the built-in manifest was generated, a few minutes after the
++   * commit.
++   */
++  fun builtFrom(context: Context): Long? = recordedCommitTime(context) ?: embeddedManifestTime(context)
++
++  private fun recordedCommitTime(context: Context): Long? {
 +    val resource = context.resources.getIdentifier(BUILT_FROM_RESOURCE, "string", context.packageName)
 +    if (resource == 0) {
 +      return null
 +    }
-+    return context.getString(resource).toLongOrNull()
++    return context.getString(resource).toLongOrNull()?.takeIf { it > 0 }
++  }
++
++  private fun embeddedManifestTime(context: Context): Long? {
++    val time = try {
++      context.assets.open(EMBEDDED_MANIFEST).bufferedReader().use { JSONObject(it.readText()).optLong("commitTime", 0L) }
++    } catch (e: Exception) {
++      0L
++    }
++    if (time > 0) {
++      Log.w(TAG, "release floor: $BUILT_FROM_RESOURCE missing, dated by the built-in manifest")
++      return time
++    }
++    return null
 +  }
 +
 +  @Synchronized
 +  fun current(): Long {
-+    val context = appContext ?: return Long.MAX_VALUE
-+    val builtFrom = builtFrom(context) ?: return Long.MAX_VALUE
++    val context = appContext ?: return 0L
 +    val reached = context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE).getLong(PREFS_KEY, 0L)
++    val builtFrom = builtFrom(context)
++    if (builtFrom == null) {
++      // No date at all: the signature still decides, the floor is only what
++      // this device already ran.
++      Log.e(TAG, "release floor: no build date, only the releases this device ran bound it")
++      return reached
++    }
 +    return maxOf(builtFrom, reached)
 +  }
 +
@@ -133,7 +169,8 @@ index 0000000..10ad77f
 +
 +  /**
 +   * The time certificates are checked against. A device clock can be set
-+   * back; the floor is a time this device is known to have passed.
++   * back; the floor is a time this device is known to have passed. Both are
++   * finite: a certificate can only be valid until a real date.
 +   */
 +  fun certificateCheckTime(): Date = Date(maxOf(System.currentTimeMillis(), current()))
 +}
