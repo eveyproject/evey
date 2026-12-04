@@ -2,7 +2,7 @@
   "expo": {
     "name": "Evey TV",
     "slug": "evey-tv",
-    "version": "0.2.13",
+    "version": "0.2.14",
     "scheme": "evey",
     "icon": "./assets/icon.png",
     "splash": {
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.evey.app",
-      "versionCode": 114,
+      "versionCode": 115,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-icon-background.png",
@@ -57,7 +57,7 @@
         }
       ]
     ],
-    "runtimeVersion": "tv-1",
+    "runtimeVersion": "tv-2",
     "updates": {
       "url": "https://updates.invalid/",
       "enabled": true,
