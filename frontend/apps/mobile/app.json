@@ -2,7 +2,7 @@
   "expo": {
     "name": "Evey",
     "slug": "evey",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "scheme": "evey",
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "com.evey.app",
-      "versionCode": 113,
+      "versionCode": 116,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
@@ -67,7 +67,7 @@
       "./plugins/withCastConnectSender",
       "@kesha-antonov/react-native-background-downloader"
     ],
-    "runtimeVersion": "mobile-1",
+    "runtimeVersion": "mobile-2",
     "updates": {
       "url": "https://updates.invalid/",
       "enabled": true,

@@ -13,6 +13,7 @@ import {
   restoreQueryCache,
 } from "@evey/client";
 import { initTvNavigation, useTvKeys } from "./tv/focus";
+import { initPointerHiding } from "./tv/pointer";
 import { useRoute, navigate, replace, goBack, type Route } from "./app/router";
 import { bootSession, authRefresh, activeServerUrl } from "./lib/session";
 import i18n from "./i18n";
@@ -81,6 +82,7 @@ applyThemeVars("default");
 applyUiScale(storedUiScale());
 
 initTvNavigation();
+initPointerHiding();
 keepFullscreen();
 
 const queryClient = new QueryClient({

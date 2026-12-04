@@ -1,5 +1,5 @@
 ---
-source_sha: bc4e8000ca3b6f13e4b5d57a81bf41b5b314d18f1578b3eb3a7b6737c5d1b091
+source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
 reviewed: true
 ---
 # Actualizaciones de las apps servidas por la instancia { #app-updates-served-by-the-instance }
@@ -42,7 +42,7 @@ conserva su propio código frente a un servidor más antiguo.
 ## Versión del runtime nativo { #native-runtime-version }
 
 Un bundle solo funciona en la compilación nativa para la que se hizo. Cada app
-declara una `runtimeVersion` en su `app.json` (`mobile-1`, `tv-1`), y un
+declara una `runtimeVersion` en su `app.json` (`mobile-2`, `tv-2`), y un
 bundle se almacena y se solicita con ese nombre.
 
 **Sube `runtimeVersion` en el mismo cambio que cualquier cosa nativa**: un
@@ -89,7 +89,14 @@ Lo que se deduce de ello:
 - Cuando el guardián descarta una versión que ya se había mostrado, la
   anterior suele estar por debajo del suelo: la app ejecuta su código
   integrado hasta que la instancia publica una versión más reciente.
-- Una compilación cuyo suelo no se puede leer no acepta ninguna actualización.
+- Una compilación se fecha por el commit que Gradle registra
+  (`evey_client_update_floor`, referenciado desde el manifiesto de Android
+  para que la reducción de recursos de la compilación de release lo
+  conserve). Una compilación que ha perdido ese registro se fecha por su
+  manifiesto integrado, unos minutos después del commit. Nada que no sea una
+  firma puede hacer que una compilación rechace todas las actualizaciones:
+  una compilación de la tienda no se puede reparar con una actualización que
+  rechaza. `scripts/check-expo-updates-patch.mjs` garantiza ambas cosas.
 - Dos compilaciones de un mismo commit son dos versiones con casi la misma
   fecha. Las apps almacenan una versión por fecha: si las dos fechas
   coinciden, la segunda no se almacena y la app conserva lo que ejecuta.
@@ -163,6 +170,21 @@ Dos claves, creadas por `frontend/scripts/client-update-certificate.sh`:
   actualización.
 - **El certificado de firma** (`leaf <dir> [days]`), un año por defecto,
   emitido por la raíz. Su clave es la que usa una compilación de publicación.
+
+Su certificado es público (cada manifiesto firmado lo lleva), y hay una copia
+en el repositorio, `frontend/client-updates/signing-certificate.pem`. La CI lo
+comprueba en cada ejecución: un aviso desde 60 días antes de que caduque, un
+fallo desde 30 (`make client-update-cert-check`). El job de firma exige además
+que la clave que tiene sea la de ese certificado.
+
+Renuévalo con `make client-update-cert-renew`, en la máquina que guarda la
+clave raíz: el par actual pasa a `retired/`, se emite uno nuevo para un año,
+se actualiza la copia pública y los dos secretos del entorno
+`client-update-signing` se reemplazan mediante `gh` (los comandos se muestran
+cuando `gh` no tiene sesión iniciada). Haz commit de la nueva copia pública.
+Nada cambia en las apps: solo conocen la raíz. El comando se niega mientras al
+certificado actual le queden más de 60 días
+(`EVEY_CLIENT_UPDATE_RENEW_FORCE=1` lo fuerza).
 
 Renueva el certificado de firma antes de que caduque: la herramienta de
 publicación rechaza uno al que le quedan menos de 30 días, y los dispositivos

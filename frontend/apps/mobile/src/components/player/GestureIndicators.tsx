@@ -2,6 +2,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "../../providers/ThemeProvider";
 import { FONT_SIZE } from "@evey/theme";
 import type { ScrubPreview } from "../../hooks/usePlayerGestures";
+import { boostGainFor } from "../../lib/volumePolicy";
 
 // hh:mm:ss, dropping the hours on anything under an hour so an episode reads
 // as 12:04 rather than 00:12:04.
@@ -91,7 +92,7 @@ export function GestureIndicators({
               volumeIndicator > 1 && { backgroundColor: theme.colors.warning },
             ]} />
           </View>
-          <Text style={[styles.volumeText, volumeIndicator > 1 && { color: theme.colors.warning }]}>{Math.round(volumeIndicator * 100)}</Text>
+          <Text style={[styles.volumeText, volumeIndicator > 1 && { color: theme.colors.warning }]}>{Math.round((volumeIndicator > 1 ? boostGainFor(volumeIndicator) : volumeIndicator) * 100)}</Text>
         </View>
       )}
 

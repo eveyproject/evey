@@ -23,7 +23,7 @@ func referencePCM(t *testing.T, frames [][]byte) []byte {
 		if err := dec.DecodeFrame(f); err != nil {
 			t.Fatal(err)
 		}
-		out = appendStereoS16(out, dec.Samples(0), dec.Samples(1))
+		out = appendStereoS16(out, dec.Samples(0), dec.Samples(1), downmixMakeup(dec.Header()))
 	}
 	return out
 }
@@ -31,7 +31,7 @@ func referencePCM(t *testing.T, frames [][]byte) []byte {
 // handMixedStereo is the Lo/Ro downmix of frames computed here from the
 // native channels and the stream's own mix levels, not by ac3go's downmix:
 // comparing ac3go against itself is how a silent E-AC-3 downmix passed
-// (2026-09-27). Front channels at unity, centre and surrounds at the stated
+// Front channels at unity, centre and surrounds at the stated
 // levels, LFE dropped, each output normalized so its gains sum to one.
 func handMixedStereo(t *testing.T, frames [][]byte) []byte {
 	t.Helper()
@@ -76,6 +76,11 @@ func handMixedStereo(t *testing.T, frames [][]byte) []byte {
 				v := dec.Samples(ch)[i]
 				l += v * g.lo / sumL
 				r += v * g.ro / sumR
+			}
+			// The player gives the division back (downmixMakeup) and keeps the
+			// result under full scale.
+			if sumL > 1 {
+				l, r = softLimit(l*sumL), softLimit(r*sumR)
 			}
 			lv, rv := s16le(l), s16le(r)
 			out = append(out, byte(lv), byte(lv>>8), byte(rv), byte(rv>>8))

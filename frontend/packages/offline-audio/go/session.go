@@ -296,16 +296,22 @@ func (s *Session) appendPCM() {
 		s.sampleRate = h.Sync.SampleRate
 		s.srcChans = h.Channels()
 	}
-	s.pending = appendStereoS16(s.pending, s.dec.Samples(0), s.dec.Samples(1))
+	s.pending = appendStereoS16(s.pending, s.dec.Samples(0), s.dec.Samples(1), downmixMakeup(s.dec.Header()))
 }
 
-// appendStereoS16 appends the two planes to dst interleaved as s16le.
-func appendStereoS16(dst []byte, l, r []float32) []byte {
+// appendStereoS16 appends the two planes to dst interleaved as s16le, at
+// gain: 1 leaves the samples as decoded, above 1 is the downmix makeup, kept
+// under full scale by softLimit.
+func appendStereoS16(dst []byte, l, r []float32, gain float32) []byte {
 	base := len(dst)
 	dst = append(dst, make([]byte, len(l)*4)...)
 	out := dst[base:]
 	for i := range l {
-		lv, rv := s16le(l[i]), s16le(r[i])
+		lf, rf := l[i], r[i]
+		if gain > 1 {
+			lf, rf = softLimit(lf*gain), softLimit(rf*gain)
+		}
+		lv, rv := s16le(lf), s16le(rf)
 		out[i*4] = byte(lv)
 		out[i*4+1] = byte(lv >> 8)
 		out[i*4+2] = byte(rv)

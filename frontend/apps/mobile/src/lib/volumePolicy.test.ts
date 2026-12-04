@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { playerTrim, resolveVolume } from "./volumePolicy";
+import { boostGainFor, MAX_BOOST_GAIN, playerTrim, resolveVolume } from "./volumePolicy";
 
 // The 0-2 bar has to land somewhere real. Before this, 0-1 only scaled the
 // PLAYER's own volume, which multiplies with the device volume: on a tablet
 // left at 20%, dragging to 200% was barely louder than 100% - the boost had
-// almost nothing to amplify (user report, 2026-07-30). Where a device volume
+// almost nothing to amplify (user report). Where a device volume
 // control exists, the bar now IS the device volume, and the >100% zone is the
 // only part that amplifies.
 
@@ -37,11 +37,11 @@ describe("resolveVolume with a device volume control (Android)", () => {
   it("pins the device to max before amplifying above 100%", () => {
     // Amplifying a signal the device is already attenuating is exactly the
     // complaint this policy answers.
-    expect(resolveVolume(1.6, opts)).toEqual({ deviceFraction: 1, playerVolume: 1, boostGain: 1.6 });
+    expect(resolveVolume(1.6, opts)).toEqual({ deviceFraction: 1, playerVolume: 1, boostGain: boostGainFor(1.6) });
   });
 
   it("clamps to the 0-2 range", () => {
-    expect(resolveVolume(3, opts).boostGain).toBe(2);
+    expect(resolveVolume(3, opts).boostGain).toBe(4);
     // Clamped to zero, so it takes the silence rule: Evey goes quiet, the
     // device keeps its level.
     expect(resolveVolume(-1, opts)).toEqual({ deviceFraction: null, playerVolume: 0, boostGain: 1 });
@@ -56,7 +56,7 @@ describe("resolveVolume without a device volume control (iOS, or module missing)
   });
 
   it("still amplifies above 100% where the boost exists", () => {
-    expect(resolveVolume(1.6, opts)).toEqual({ deviceFraction: null, playerVolume: 1, boostGain: 1.6 });
+    expect(resolveVolume(1.6, opts)).toEqual({ deviceFraction: null, playerVolume: 1, boostGain: boostGainFor(1.6) });
   });
 
   it("never asks for a device change it cannot make", () => {
@@ -66,7 +66,7 @@ describe("resolveVolume without a device volume control (iOS, or module missing)
   });
 });
 
-// The 2026-08-31 report: adjusting the volume sounded LUMPY. STREAM_MUSIC has
+// A report: adjusting the volume sounded LUMPY. STREAM_MUSIC has
 // ~15 hardware steps of several dB each and a drag was riding them raw. With
 // the step count known, the device holds the step at or above the level and
 // the player element trims the remainder - the audible product tracks the
@@ -103,7 +103,7 @@ describe("resolveVolume with the hardware step count (smooth split)", () => {
   it("keeps the endpoints special: zero never touches the device, 100%+ pins it to max", () => {
     expect(resolveVolume(0, opts)).toEqual({ deviceFraction: null, playerVolume: 0, boostGain: 1 });
     expect(resolveVolume(1, opts)).toEqual({ deviceFraction: 1, playerVolume: 1, boostGain: 1 });
-    expect(resolveVolume(1.5, opts)).toEqual({ deviceFraction: 1, playerVolume: 1, boostGain: 1.5 });
+    expect(resolveVolume(1.5, opts)).toEqual({ deviceFraction: 1, playerVolume: 1, boostGain: 2 });
   });
 
   it("fades continuously to silence below the first step (the player carries it)", () => {
@@ -139,5 +139,20 @@ describe("playerTrim", () => {
     expect(playerTrim(1.5, 1, opts)).toBe(1);
     expect(playerTrim(0.5, null, opts)).toBe(resolveVolume(0.5, opts).playerVolume);
     expect(playerTrim(0.5, 0.6, { hasDeviceControl: false })).toBe(0.5);
+  });
+});
+
+describe("boostGainFor", () => {
+  it("is off at and under 100%, and reaches the ceiling at the top of the bar", () => {
+    expect(boostGainFor(0.4)).toBe(1);
+    expect(boostGainFor(1)).toBe(1);
+    expect(boostGainFor(2)).toBe(MAX_BOOST_GAIN);
+    expect(boostGainFor(9)).toBe(MAX_BOOST_GAIN);
+  });
+
+  it("adds the same loudness for every step of the bar", () => {
+    const step = boostGainFor(1.25) / boostGainFor(1);
+    expect(boostGainFor(1.5) / boostGainFor(1.25)).toBeCloseTo(step, 6);
+    expect(boostGainFor(2) / boostGainFor(1.75)).toBeCloseTo(step, 6);
   });
 });

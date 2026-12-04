@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState } from "react-native";
 import { useTheme } from "../providers/ThemeProvider";
 import { useLiteMode } from "../lib/liteMode";
@@ -25,6 +25,9 @@ interface FocusableCardProps {
   // sites are unchanged.
   onFocus?: () => void;
   onBlur?: () => void;
+  // Bumped by a caller that must put the remote here after mount, where
+  // hasTVPreferredFocus no longer applies. 0 or unset never asks.
+  focusRequest?: number;
 }
 
 export const FocusableCard = React.memo(function FocusableCard({
@@ -38,8 +41,14 @@ export const FocusableCard = React.memo(function FocusableCard({
   disabled,
   onFocus,
   onBlur,
+  focusRequest,
 }: FocusableCardProps) {
   const [focused, setFocused] = useState(false);
+  const pressableRef = useRef<View>(null);
+  useEffect(() => {
+    if (!focusRequest) return;
+    (pressableRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
+  }, [focusRequest]);
   const theme = useTheme();
   // The light mode keeps the accent border and drops the zoom: scaling a card
   // re-rasterises it, poster included, on every focus move.
@@ -50,6 +59,7 @@ export const FocusableCard = React.memo(function FocusableCard({
 
   return (
     <Pressable
+      ref={pressableRef}
       onPress={onPress}
       onFocus={handleFocus}
       onBlur={handleBlur}

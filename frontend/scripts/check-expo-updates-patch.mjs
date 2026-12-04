@@ -90,7 +90,10 @@ function checkPatch(packageDir, label) {
   } catch {
     floor = "";
   }
-  expect(floor.includes(`"${FLOOR_RESOURCE}"`) && floor.includes("return Long.MAX_VALUE"), `${label}: EveyReleaseFloor is missing or no longer fails closed`);
+  expect(floor.includes(`"${FLOOR_RESOURCE}"`) && floor.includes('"app.manifest"'), `${label}: EveyReleaseFloor is missing or no longer falls back to the built-in manifest's date`);
+  // A floor that cannot be read must never mean "refuse everything": a store
+  // build cannot be repaired by an update it refuses.
+  expect(!floor.includes("Long.MAX_VALUE"), `${label}: EveyReleaseFloor must not fall back to Long.MAX_VALUE, it refuses every update for good`);
   expect(floor.includes("EmbeddedManifestUtils.isBuiltIn(update)") && floor.includes("!isLeftBehind(update)"), `${label}: the code built into the app is no longer told apart from a served release (EveyReleaseFloor.kt)`);
   expect(read("EnabledUpdatesController.kt").includes("EveyReleaseFloor.init(context)"), `${label}: the release floor is never initialised (EnabledUpdatesController.kt)`);
   expect(
@@ -192,8 +195,12 @@ for (const app of APPS) {
   // otherwise: a server serving nothing would then put the app back on its
   // built-in code.
   expect(metaData(manifest, "EXPO_SCOPE_KEY") === "evey", `${app}: AndroidManifest EXPO_SCOPE_KEY must be "evey"`);
-  // Without it the app accepts no update at all.
+  // Without it the floor falls back to the built-in manifest's date.
   expect(readText(path.join(appDir, "android/app/build.gradle")).includes(`resValue "string", "${FLOOR_RESOURCE}"`), `${app}: android/app/build.gradle does not record the release floor (${FLOOR_RESOURCE})`);
+  // Read by name, the resource is invisible to the release build's shrinker
+  // unless the manifest references it: dropped, it once left a store build
+  // refusing every update.
+  expect(manifest.includes(`android:value="@string/${FLOOR_RESOURCE}"`), `${app}: AndroidManifest must reference @string/${FLOOR_RESOURCE}, or a release build's resource shrinker drops it`);
   for (const name of FORBIDDEN_MANIFEST) expect(!manifest.includes(`expo.modules.updates.${name}`), `${app}: AndroidManifest must not set ${name}`);
   const strings = readText(path.join(appDir, "android/app/src/main/res/values/strings.xml"));
   const runtime = /<string name="expo_runtime_version">([^<]*)<\/string>/.exec(strings)?.[1];

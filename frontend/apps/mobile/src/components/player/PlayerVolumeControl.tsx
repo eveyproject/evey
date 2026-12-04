@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useTheme } from "../../providers/ThemeProvider";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 import { useBarGesture } from "../../hooks/useBarGesture";
+import { boostGainFor } from "../../lib/volumePolicy";
 
 interface PlayerVolumeControlProps {
   /** Continuous level 0-2: 0-1 tracks native volume, 1-2 is the amplification. */
@@ -28,7 +29,8 @@ export function PlayerVolumeControl({ volume, muted, onToggleMute, onVolumeChang
 
   const level = muted ? 0 : Math.min(volume, maxLevel);
   const boosted = level > 1;
-  const pct = Math.round(level * 100);
+  // Above 100% the figure is the gain really applied, not the bar position.
+  const pct = Math.round((level > 1 ? boostGainFor(level) : level) * 100);
   const fillPct = (level / maxLevel) * 100; // with the boost, 100% lands in the middle
   const unitPct = 100 / maxLevel;
 
@@ -55,7 +57,7 @@ export function PlayerVolumeControl({ volume, muted, onToggleMute, onVolumeChang
         accessible={true}
         accessibilityRole="adjustable"
         accessibilityLabel={t("player.controls.volume")}
-        accessibilityValue={{ min: 0, max: maxLevel * 100, now: pct, text: `${pct}%` }}
+        accessibilityValue={{ min: 0, max: Math.round(boostGainFor(maxLevel) * 100), now: pct, text: `${pct}%` }}
         onAccessibilityAction={(ev) => {
           if (ev.nativeEvent.actionName === "increment") onVolumeChange(Math.min(maxLevel, level + 0.1));
           else onVolumeChange(Math.max(0, level - 0.1));

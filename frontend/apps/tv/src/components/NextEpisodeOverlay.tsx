@@ -1,3 +1,4 @@
+import { useCallback, useEffect } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { episodeLabel as sharedEpisodeLabel, type V1MediaItem } from "@evey/api";
@@ -14,11 +15,24 @@ interface NextEpisodeOverlayProps {
   nextEpisode: V1MediaItem | null | undefined;
   onPlayNow: () => void;
   onCancel: () => void;
+  /** Reports whether one of the card's two buttons holds the remote. */
+  onFocusChange?: (focused: boolean) => void;
+  /** Bumped by the player to put the remote back on "Play now". */
+  focusRequest?: number;
 }
 
-export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = false, nextEpisode, onPlayNow, onCancel }: NextEpisodeOverlayProps) {
+export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = false, nextEpisode, onPlayNow, onCancel, onFocusChange, focusRequest }: NextEpisodeOverlayProps) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const show = visible && !!nextEpisode;
+  // The card can vanish under the remote (played, cancelled, timed out)
+  // without its buttons blurring first.
+  useEffect(() => {
+    if (!show) onFocusChange?.(false);
+    return () => onFocusChange?.(false);
+  }, [show, onFocusChange]);
+  const focusIn = useCallback(() => onFocusChange?.(true), [onFocusChange]);
+  const focusOut = useCallback(() => onFocusChange?.(false), [onFocusChange]);
 
   if (!visible || !nextEpisode) return null;
 
@@ -49,6 +63,9 @@ export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = 
       <View style={styles.actions}>
         <FocusableCard
           hasTVPreferredFocus={true}
+          focusRequest={focusRequest}
+          onFocus={focusIn}
+          onBlur={focusOut}
           onPress={onPlayNow}
           accessibilityLabel={t("player.nextEpisodeOverlay.playNow", "Play now")}
           style={[styles.button, { backgroundColor: theme.colors.accent }]}
@@ -56,6 +73,8 @@ export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = 
           <Text style={[styles.playText, { color: theme.colors.onAccent }]}>{t("player.nextEpisodeOverlay.playNow", "Play now")}</Text>
         </FocusableCard>
         <FocusableCard
+          onFocus={focusIn}
+          onBlur={focusOut}
           onPress={onCancel}
           accessibilityLabel={t("common.cancel", "Cancel")}
           style={[styles.button, { backgroundColor: theme.colors.bg }]}

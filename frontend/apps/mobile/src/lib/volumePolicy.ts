@@ -2,10 +2,10 @@
 //
 // The bar used to drive `player.volume` for its 0-100% half, which MULTIPLIES
 // with the device volume. On a tablet left at 20% that made the >100% boost
-// nearly pointless (user report, 2026-07-30), so the 0-100% half drives the
+// nearly pointless (user report), so the 0-100% half drives the
 // DEVICE media volume where a control exists.
 //
-// Second report (2026-08-31): adjusting the volume sounded LUMPY. STREAM_MUSIC
+// Second report: adjusting the volume sounded LUMPY. STREAM_MUSIC
 // has ~15 hardware steps of 2-6 dB each, and a drag was riding them raw - every
 // index change mid-gesture was an audible lurch. The device cannot fade any
 // finer than its steps, but the player element can: with the step count known,
@@ -40,9 +40,20 @@ export interface VolumePolicyOptions {
   deviceSteps?: number;
 }
 
+// The top of the bar: +12 dB. A film folded to stereo sits near -28 LUFS,
+// 14 dB under music mastered for it, and +6 dB did not bridge that. The
+// preamp's limiter keeps whatever this asks for under full scale.
+export const MAX_BOOST_GAIN = 4;
+
+// The upper half of the bar, 1..2, onto 1..MAX_BOOST_GAIN, even in decibels:
+// each step of the bar adds the same loudness.
+export function boostGainFor(level: number): number {
+  return level > 1 ? Math.pow(MAX_BOOST_GAIN, Math.min(level, 2) - 1) : 1;
+}
+
 export function resolveVolume(level: number, opts: VolumePolicyOptions): VolumeTargets {
   const v = Number.isFinite(level) ? Math.max(0, Math.min(2, level)) : 1;
-  const boostGain = v > 1 ? v : 1;
+  const boostGain = boostGainFor(v);
 
   if (!opts.hasDeviceControl) {
     // Historical path: the player element carries the whole 0-100% range.
