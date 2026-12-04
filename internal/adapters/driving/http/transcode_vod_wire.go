@@ -135,8 +135,11 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 		admissionForgetRefused: forgetRefusedOf(s.VideoAdmissionShaper),
 		// Per-stream hash bookkeeping: pure in-memory, no dependency, so it is
 		// always on. reclaimHash is attached below, once both producers exist.
-		streamHashes:         apptranscoding.NewStreamHashRegistry(0, 0),
-		ownLeftoverMinIdle:   ownLeftoverMinIdle,
+		streamHashes:       apptranscoding.NewStreamHashRegistry(0, 0),
+		ownLeftoverMinIdle: ownLeftoverMinIdle,
+		// The demo's visitors share one profile: the encrypted-segment gate and
+		// the relaunch reclaim must not take them for one viewer.
+		sharedAccount:        s.Cfg != nil && s.Cfg.Server.Demo,
 		mediaLookup:          mediaLookup,
 		classLookup:          classLookup,
 		prefsLookup:          prefsLookup,
@@ -333,7 +336,6 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 			h.hlsAESSecret = s.HLSAESSecret
 			h.encryptedSegments = newClientSegmentGate(maxEncryptedSegmentsPerClient)
 			h.loadTestActive = s.LoadTestActive
-			h.sharedAccount = s.Cfg.Server.Demo
 			slog.Default().Info("hls vod: on-demand AES-128 encryption enabled (HLS only: no DASH manifest, no gapless playback across episodes)")
 
 			// Optional AES-128 key rotation (forward secrecy). Only meaningful

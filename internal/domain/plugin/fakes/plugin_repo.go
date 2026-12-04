@@ -133,6 +133,28 @@ func (r *FakePluginRepository) SetUpdateState(_ context.Context, id string, stat
 // for. Making the fake take the whole struct here would hide the very bug the
 // narrow write exists to prevent: a test would pass while the real UPDATE
 // replayed permissions and enabled.
+// SetConfigValue writes one key into the config the fake holds NOW, like the
+// single-statement jsonb_set it stands in for.
+func (r *FakePluginRepository) SetConfigValue(_ context.Context, id, key string, value any, maxKeys int) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.items[id]
+	if !ok {
+		return ErrNotFound
+	}
+	if _, exists := p.Config[key]; !exists && len(p.Config) >= maxKeys {
+		return plugin.ErrConfigFull
+	}
+	cp := make(map[string]any, len(p.Config)+1)
+	maps.Copy(cp, p.Config)
+	cp[key] = value
+	p.Config = cp
+	return nil
+}
+
 func (r *FakePluginRepository) UpdateConfig(_ context.Context, id string, config map[string]any) error {
 	if r.Err != nil {
 		return r.Err

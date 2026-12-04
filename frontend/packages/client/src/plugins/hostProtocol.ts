@@ -1,3 +1,5 @@
+import { parseBudgetReport, type BudgetReport } from "./frameBudget";
+
 // The host side of the plugin protocol, shared by the three hosts: the web's
 // sandboxed iframe, the phone's WebView and the television's WebView. What
 // differs between them (how the document is mounted, how a message travels)
@@ -154,7 +156,10 @@ export type HostMessage =
   | { type: "external"; url: string }
   | { type: "toast"; level: unknown; message: string }
   | { type: "resize"; height: number }
-  | { type: "rpc"; id: unknown; method: string; args: Record<string, unknown> };
+  | { type: "rpc"; id: unknown; method: string; args: Record<string, unknown> }
+  | { type: "interactive"; value: boolean; count: number }
+  | { type: "remote-key"; key: string; handled: boolean }
+  | ({ type: "budget" } & BudgetReport);
 
 /**
  * Reads one message off the wire. The iframe posts objects, a WebView posts
@@ -190,6 +195,16 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
         method: typeof m.method === "string" ? m.method : "",
         args: (m.args as Record<string, unknown>) ?? {},
       };
+    case "interactive":
+      return typeof m.value === "boolean" && typeof m.count === "number" && m.count >= 0
+        ? { type: "interactive", value: m.value, count: m.count }
+        : null;
+    case "remote-key":
+      return typeof m.key === "string" && typeof m.handled === "boolean" ? { type: "remote-key", key: m.key, handled: m.handled } : null;
+    case "budget": {
+      const report = parseBudgetReport(m);
+      return report ? { type: "budget", ...report } : null;
+    }
     default:
       return null;
   }

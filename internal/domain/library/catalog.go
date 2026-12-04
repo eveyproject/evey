@@ -67,6 +67,11 @@ type CatalogRepo interface {
 	// before olderThan, oldest first, at most limit.
 	CollectionsToCheck(ctx context.Context, olderThan time.Time, limit int) ([]CollectionRef, error)
 	ReplaceCollectionParts(ctx context.Context, collectionID string, parts []CollectionPart, checkedAt time.Time) error
+	// PostponeSeries and PostponeCollection set when the entry counts as
+	// checked without touching what is stored for it: a source that fails on
+	// one entry must not keep it at the head of the queue, ahead of the others.
+	PostponeSeries(ctx context.Context, seriesID string, checkedAt time.Time) error
+	PostponeCollection(ctx context.Context, collectionID string, checkedAt time.Time) error
 
 	// ListSeries lists every series (with or without a TMDB id), restricted
 	// to libraryIDs when not empty.

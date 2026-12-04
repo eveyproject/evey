@@ -451,8 +451,10 @@ func (s *Service) build(ctx context.Context, a *automation.Automation, f *eventF
 		}
 		contentType = "application/json"
 	} else if a.BodyTemplate != "" {
-		isJSON := contentType == "" || strings.Contains(strings.ToLower(contentType), "json")
-		rendered, rerr := automation.RenderBody(a.BodyTemplate, vars, isJSON)
+		ct := strings.ToLower(contentType)
+		isJSON := contentType == "" || strings.Contains(ct, "json")
+		isForm := strings.Contains(ct, "application/x-www-form-urlencoded")
+		rendered, rerr := automation.RenderBody(a.BodyTemplate, vars, isJSON, isForm)
 		if rerr != nil {
 			return nil, permanent(rerr.Error())
 		}

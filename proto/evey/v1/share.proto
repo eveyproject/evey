@@ -43,6 +43,9 @@ message ShareLinkProto {
   optional int32 max_views = 6;
   int32 view_count = 7;
   string url = 8;
+  // Title of the shared item in the viewer's language, empty when the item is
+  // gone or the viewer may no longer see its library.
+  string media_title = 9;
 }
 
 message CreateShareLinkRequest {

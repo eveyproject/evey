@@ -11,6 +11,7 @@ export interface PluginFrontModule {
 export interface PluginInfo {
   id: string;
   name?: string;
+  version?: string;
   // enabled is absent from the public /api/v1/plugins response (only
   // enabled+running plugins are returned), so treat it as optional.
   // When present (legacy admin response), the filter below still applies.
@@ -36,6 +37,8 @@ export interface SlotEntry {
   pluginId: string;
   /** Display name (manifest name), falling back to the id. */
   name: string;
+  /** The manifest version, when the server sends it. */
+  version?: string;
   /** Asset path relative to the plugin's web_root, ready for the host's src. */
   entryPath: string;
   externalFetch: string[];
@@ -162,7 +165,7 @@ export function resolveSlotEntries(plugins: PluginInfo[] | undefined, slot: stri
     const externalFetch = p.externalFetch ?? p.external_fetch ?? [];
     for (const mod of p.frontend ?? []) {
       if (mod.slot !== slot) continue;
-      entries.push({ pluginId: p.id, name: p.name || p.id, entryPath: entryPathFor(mod.src, webRoot), externalFetch, hostPermissions: p.hostPermissions ?? [] });
+      entries.push({ pluginId: p.id, name: p.name || p.id, version: p.version, entryPath: entryPathFor(mod.src, webRoot), externalFetch, hostPermissions: p.hostPermissions ?? [] });
     }
   }
   return entries;

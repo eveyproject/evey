@@ -84,6 +84,23 @@ async function fetchText(url: string): Promise<string | null> {
   }
 }
 
+// gone: the server refused the URL for good (410). A segment answers so when
+// its playlist was cut on another grid than the plan's (the file replaced, or
+// packaged otherwise since): the playlist is to be read again. The fetcher
+// throws on a refusal, with the status on the error.
+async function fetchSegment(url: string): Promise<{ vtt: string | null; gone: boolean }> {
+  try {
+    const res = await eveyFetchRaw({ url, method: "GET" });
+    return { vtt: res.ok ? await res.text() : null, gone: res.status === 410 };
+  } catch (err) {
+    return { vtt: null, gone: (err as { httpStatus?: number } | null)?.httpStatus === 410 };
+  }
+}
+
+function sameSegments(a: SubtitleSegment[], b: SubtitleSegment[]): boolean {
+  return a.length === b.length && a.every((s, i) => s.uri === b[i].uri);
+}
+
 function hlsBase(mediaId: string): string {
   return `/api/v1/media/${encodeURIComponent(mediaId)}/hls/`;
 }
@@ -117,7 +134,9 @@ export function useSubtitleTrack(mediaId: string | undefined, subtitleIndex: num
   const [preparing, setPreparing] = useState(false);
   // Tagged with the track they belong to: a window effect still running for
   // the previous track must not pour its cues into the new one.
-  const [rendition, setRendition] = useState<{ key: string; segments: SubtitleSegment[] } | null>(null);
+  // refused: the server refuses these very segments and a fresh playlist names
+  // the same ones, so asking again would loop.
+  const [rendition, setRendition] = useState<{ key: string; segments: SubtitleSegment[]; refused?: boolean } | null>(null);
   const segmented = positionSec !== undefined;
   const trackKey = mediaId && subtitleIndex !== null ? `${mediaId}:${subtitleIndex}` : null;
 
@@ -191,7 +210,7 @@ export function useSubtitleTrack(mediaId: string | undefined, subtitleIndex: num
   // The window follows the playhead in steps, not on every time update.
   const windowStep = segmented ? Math.floor((positionSec ?? 0) / WINDOW_STEP_SEC) : 0;
   useEffect(() => {
-    if (!mediaId || !rendition || rendition.key !== trackKey) return;
+    if (!mediaId || subtitleIndex === null || !rendition || rendition.key !== trackKey) return;
     const { segments } = rendition;
     const at = windowStep * WINDOW_STEP_SEC;
     let cancelled = false;
@@ -202,7 +221,17 @@ export function useSubtitleTrack(mediaId: string | undefined, subtitleIndex: num
         const cacheKey = `${rendition.key}:${segments[i].uri}`;
         let segCues = segmentCueCache.get(cacheKey);
         if (!segCues) {
-          const vtt = await fetchText(hlsBase(mediaId) + segments[i].uri);
+          const { vtt, gone } = await fetchSegment(hlsBase(mediaId) + segments[i].uri);
+          if (gone && !rendition.refused) {
+            // The playlist in hand is of another grid: drop it and read the
+            // track's rendition again. The cues already drawn sit on the
+            // film's timeline, whatever the grid, and stay.
+            if (renditionCache.get(rendition.key) === segments) renditionCache.delete(rendition.key);
+            const fresh = await resolveSegments(mediaId, subtitleIndex);
+            if (cancelled) return;
+            if (fresh) setRendition({ key: rendition.key, segments: fresh, refused: sameSegments(fresh, segments) });
+            return; // a master that did not answer: the next window step asks again
+          }
           if (vtt === null) continue; // the next window step retries it
           segCues = parseVttCues(vtt);
           segmentCueCache.set(cacheKey, segCues);
@@ -213,7 +242,7 @@ export function useSubtitleTrack(mediaId: string | undefined, subtitleIndex: num
       }
     })();
     return () => { cancelled = true; };
-  }, [mediaId, rendition, trackKey, windowStep]);
+  }, [mediaId, subtitleIndex, rendition, trackKey, windowStep]);
 
   return { cues, pgs, preparing };
 }

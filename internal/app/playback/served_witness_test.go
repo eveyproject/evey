@@ -242,3 +242,61 @@ func TestStartStream_AReusedRowStartsWithNothingServed(t *testing.T) {
 	require.NotNil(t, got.Served.Audio)
 	assert.Equal(t, 2, got.Served.Audio.Track, "the new start's bytes reach the reused row")
 }
+
+// blockingSessions holds the served write of one session until released: a
+// slow database, for one playback only.
+type blockingSessions struct {
+	*playbackfakes.FakePlaySessionRepository
+	slowID  string
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingSessions) SetServed(ctx context.Context, id string, s playback.Served) (bool, error) {
+	if id == b.slowID {
+		close(b.entered)
+		<-b.release
+	}
+	return b.FakePlaySessionRepository.SetServed(ctx, id, s)
+}
+
+// Every media response waits for its witness before its first byte: a write
+// stuck in the database for one playback must not hold the segments of every
+// other playback behind it.
+func TestRecordServed_ASlowWriteDoesNotHoldOtherPlaybacks(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	sessions := &blockingSessions{
+		FakePlaySessionRepository: playbackfakes.NewFakePlaySessionRepository(),
+		slowID:                    "s-slow",
+		entered:                   make(chan struct{}),
+		release:                   make(chan struct{}),
+	}
+	svc := appplayback.NewCommandService(playbackfakes.NewFakeWatchProgressRepository(), sessions, sessions,
+		userfakes.NewFakeUserRepository(), userfakes.NewFakeProfileRepository(), sharedfakes.NewFakeEventBus())
+	require.NoError(t, sessions.Create(ctx, activeSession("s-slow", "prof-1", "media-1", "")))
+	require.NoError(t, sessions.Create(ctx, activeSession("s-other", "prof-2", "media-2", "")))
+	leg := playback.ServedLeg{Engine: playback.EngineMkvgo, Copy: true, Track: -1, Codec: "h264", Height: 1080}
+
+	slowDone := make(chan error, 1)
+	go func() { slowDone <- svc.RecordServed(ctx, "prof-1", "media-1", playback.LegVideo, leg) }()
+	<-sessions.entered
+
+	otherDone := make(chan error, 1)
+	go func() { otherDone <- svc.RecordServed(ctx, "prof-2", "media-2", playback.LegVideo, leg) }()
+	select {
+	case err := <-otherDone:
+		require.NoError(t, err)
+	case <-time.After(2 * time.Second):
+		close(sessions.release)
+		<-slowDone
+		<-otherDone
+		t.Fatal("another playback's witness waited on the slow write")
+	}
+	close(sessions.release)
+	require.NoError(t, <-slowDone)
+
+	got, err := sessions.GetByID(ctx, "s-other")
+	require.NoError(t, err)
+	require.NotNil(t, got.Served.Video)
+}

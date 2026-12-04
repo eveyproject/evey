@@ -496,7 +496,14 @@ export default function PlayerScreen() {
         }
       });
     });
+    // See lib/resumeNudge.ts: a resume after a long pause seeks in place so
+    // the picture leaves with the sound instead of three seconds behind it.
+    const nudge = resumeNudger((sec) => {
+      qoeMarks.noteSeek();
+      withPlayer((p) => p.seekBy(sec));
+    });
     const statusSub = subscribePlayerStatus(player, (ev) => {
+      nudge.loading(ev.status === "loading");
       withPlayer((p) => {
         setIsPlaying(p.playing);
         setDuration(p.duration);
@@ -580,16 +587,10 @@ export default function PlayerScreen() {
         setNativeError(ev.error?.message ?? "playback error");
       }
     });
-    // See lib/resumeNudge.ts: a resume after a long pause seeks in place so
-    // the picture leaves with the sound instead of three seconds behind it.
-    const nudge = resumeNudger((sec) => {
-      qoeMarks.noteSeek();
-      withPlayer((p) => p.seekBy(sec));
-    });
     const playSub = player.addListener("playingChange", () => {
       withPlayer((p) => {
         setIsPlaying(p.playing);
-        nudge(p.playing);
+        nudge.playing(p.playing);
       });
     });
     return () => {

@@ -37,8 +37,10 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -309,15 +311,18 @@ func serveBitmapSubtitle(w http.ResponseWriter, r *http.Request, span trace.Span
 		return
 	}
 
-	ext := strings.ToLower(filepath.Ext(filePath))
-	if !isMkvgoSubtitleFastPath(ext) || isMkvgoMP4Ext(ext) {
-		// No PGS transport exists in MP4, and .avi never reaches mkvgo. There
-		// is no fallback to fall back to: ffmpeg would only hand back the
-		// undecoded stream.
+	// The container is read from the bytes, not the name: the player offers a
+	// bitmap track as drawable from the probed container, which ffprobe also
+	// reads from the bytes, so a Matroska file named .avi or .mp4 is asked for
+	// here and must be served. No PGS transport exists in MP4 and an AVI never
+	// reaches mkvgo; there is no fallback for them, ffmpeg would only hand back
+	// the undecoded stream.
+	if !isEBMLFile(filePath) {
 		span.SetStatus(otelcodes.Error, "bitmap subtitle outside matroska")
-		writeSubtitleFailed(w, r, "", fmt.Sprintf("bitmap subtitles are only served from Matroska (got %q)", ext))
+		writeSubtitleFailed(w, r, "", fmt.Sprintf("bitmap subtitles are only served from Matroska (got %q)", strings.ToLower(filepath.Ext(filePath))))
 		return
 	}
+	const ext = ".mkv"
 	// Resolving the track is a head-only read of the container, milliseconds;
 	// doing it before the flight is what lets the estimate below count the
 	// track's indexed blocks.
@@ -426,4 +431,19 @@ func writePGSBlob(w http.ResponseWriter, r *http.Request, data []byte) {
 	if _, err := w.Write(data); err != nil {
 		slog.WarnContext(r.Context(), "subtitle: pgs response write failed", slog.Any("err", err))
 	}
+}
+
+// isEBMLFile reports whether the file at path starts with the EBML header ID
+// that opens every Matroska and WebM file.
+func isEBMLFile(path string) bool {
+	f, err := os.Open(path) //nolint:gosec // a library file the caller resolved
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var magic [4]byte
+	if _, err := io.ReadFull(f, magic[:]); err != nil {
+		return false
+	}
+	return magic == [4]byte{0x1A, 0x45, 0xDF, 0xA3}
 }

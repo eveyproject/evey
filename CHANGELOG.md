@@ -7,6 +7,61 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-04
+
+Server image `eveyproject/evey:0.1.19` (also `0.1` and `latest`).
+
+### Upgrade notes
+- Migration 000212, applied at boot. A one-time re-probe of the video
+  streams follows, to read the HEVC tier of each file.
+
+### Added
+- Front plugins are held to a budget for as long as they are shown: 6 frames
+  per second and 10% of the time on TV, 15 frames per second and 25% on
+  phones and browsers. A plugin over its budget is slowed down, or frozen
+  for 10 s when it takes too much time, and handed back once it stays under.
+  Each change is written to the plugin's own log in the admin plugin card,
+  through the new `POST /api/v1/plugins/{id}/client-report`.
+- TV home widgets with controls take the remote focus, ring the active
+  control and receive the remote's keys. `evey.navigate("/media/<id>")`
+  opens a title's page on TV.
+- Share links carry the shared title (`media_title`), read in one batch.
+
+### Changed
+- Dolby Vision profile 7 over an HDR10 base layer is served as that base
+  layer, copied instead of re-encoded, when the packager can run it. The
+  stream panel shows it in its video section.
+- Copied video segments follow a byte budget: a heavy file gets shorter
+  segments, down to 2 s, a light one keeps 6 s.
+- On TV, the first home row shows in full under the widgets, and the
+  remote's frame hold also pauses the widgets' CSS and Web Animations.
+
+### Fixed
+- HEVC copies announce the tier the file really uses instead of always the
+  main tier.
+- The resume nudge counts only time spent paused, so a slow seek no longer
+  loops on a seek in place.
+- Bitmap subtitles (PGS, VobSub, DVB) of a Matroska file renamed with
+  another extension are served; the file is recognised by its content.
+- Automations: a filled-in path refuses `.` and `..` segments, and a
+  form-encoded body encodes each value, so a media title can no longer add
+  a field or climb a directory.
+- A plugin's config write no longer erases an administrator's save landing
+  at the same moment.
+- Trash: an item a concurrent scan already removed counts as moved, without
+  a false "Could not move" notification.
+- Catalog: a series or collection its source fails on is retried a day
+  later instead of blocking the rest of the queue.
+- Demo: a visitor refused for capacity no longer stops another visitor's
+  encoder.
+- Playback quality: on the ffmpeg path, a session reports its audio as
+  transcoded when it is not copied.
+- Cast: warming up the next episode follows the same plan as the other
+  warm-ups.
+- A slow database no longer delays the first segment of every viewer.
+- Frontend build tooling raised past published advisories (cross-spawn, ws,
+  minimatch, glob, terser, node-forge).
+
 ## [0.1.18] - 2026-12-02
 
 Server image `eveyproject/evey:0.1.18` (also `0.1` and `latest`).

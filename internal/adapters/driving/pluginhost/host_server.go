@@ -52,10 +52,10 @@ type MediaStreamQuerier interface {
 
 type PluginConfigStore interface {
 	GetByID(ctx context.Context, id string) (*plugindomain.Plugin, error)
-	// UpdateConfig, not Update: the writer on this surface is the PLUGIN, so it
-	// must never be able to write back a whole row it read earlier. See the
-	// domain port's doc.
-	UpdateConfig(ctx context.Context, id string, config map[string]any) error
+	// SetConfigValue, neither Update nor UpdateConfig: the writer on this
+	// surface is the PLUGIN, so it must never be able to write back a whole
+	// row, or a whole config, it read earlier. See the domain port's doc.
+	SetConfigValue(ctx context.Context, id, key string, value any, maxKeys int) error
 }
 
 // HostServer holds the shared dependencies for HostService RPCs and a
@@ -685,12 +685,15 @@ func (h *HostServer) SetConfig(ctx context.Context, req *pluginv1.SetConfigReque
 		}
 		return nil, status.Errorf(codes.Internal, "save config: %v", err)
 	}
-	p.Config[req.Key] = value
-	// UpdateConfig, NOT Update: writing back the snapshot read above would replay
-	// permissions, external_fetch, enabled and status as they were at GetByID
-	// time, so a plugin looping here would eventually land across an admin's
-	// revocation and restore it - from the one RPC needing no permission.
-	if err := h.plugins.UpdateConfig(ctx, pluginID, p.Config); err != nil {
+	// One key in one statement, NOT Update nor UpdateConfig: writing back the
+	// snapshot read above would replay what it held at GetByID time - the
+	// permissions, external_fetch, enabled and status an admin just revoked
+	// (Update), or the config an admin just saved (UpdateConfig) - from the
+	// one RPC needing no permission. The key bound is checked in the same write.
+	if err := h.plugins.SetConfigValue(ctx, pluginID, req.Key, value, maxConfigKeys); err != nil {
+		if errors.Is(err, plugindomain.ErrConfigFull) {
+			return nil, status.Errorf(codes.ResourceExhausted, "config is limited to %d keys", maxConfigKeys)
+		}
 		return nil, status.Errorf(codes.Internal, "save config: %v", err)
 	}
 	return &pluginv1.SetConfigResponse{}, nil

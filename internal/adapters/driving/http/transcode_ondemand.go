@@ -9,10 +9,12 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,10 +53,15 @@ const (
 	// reference. serveHTTP routes `od_*` to the plan; Resource() gets the
 	// canonical (unprefixed) name back.
 	onDemandPrefix = "od_"
-	// onDemandSegmentMs is the target segment duration for the on-demand plan.
-	// Must be stable: master and sub-requests build the same plan (cached on
-	// srcPath+segMs), so a drift here would desync the playlist from segments.
+	// onDemandSegmentMs is the longest target segment duration of an on-demand
+	// plan, and the one every light file gets. A heavy file gets a shorter one,
+	// see copySegmentMs.
 	onDemandSegmentMs = int64(6000)
+	// onDemandSegmentMinMs is the shortest target segment duration.
+	onDemandSegmentMinMs = int64(2000)
+	// onDemandSegmentBudgetBytes is what a segment aims to weigh at the file's
+	// bitrate. A target, not a ceiling: the cut waits for a keyframe.
+	onDemandSegmentBudgetBytes = int64(16_000_000)
 	// maxRotationKeys bounds the AES-128 key pool for a single presentation, so a
 	// pathological rotate-every-1 setting can't derive keys without limit. Past
 	// the cap mkvgo cycles keys (still per-period, just reused at the tail).
@@ -214,9 +221,11 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 // planHEVCCodec is the codec string an HEVC copy variant announces: the one
 // the plan read in the sample entry it serves, when it names one. The stored
 // profile and level do not say the tier, so the string derived from them
-// (derived, the answer otherwise) writes a High tier stream as Main tier.
+// (derived, the answer otherwise) writes a High tier stream as Main tier;
+// and a Dolby Vision track the plan serves as its base layer has no derived
+// string at all (no other path copies it), only the plan's.
 func planHEVCCodec(plan apptranscoding.OnDemandPlan, derived string) string {
-	if !isHEVCCodecString(derived) {
+	if derived != "" && !isHEVCCodecString(derived) {
 		return derived
 	}
 	c, ok := plan.(apptranscoding.OnDemandCodecs)
@@ -660,7 +669,7 @@ func (h *hlsVODServe) serveOnDemandResource(w http.ResponseWriter, r *http.Reque
 		}
 		keep = planKeep(rp, streams)
 	}
-	plan, err := h.buildPlanWith(r, mediaID, item, keep)
+	plan, err := h.buildPlanWith(r, mediaID, item, streams, keep)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "on-demand plan build")
@@ -834,7 +843,7 @@ func (h *hlsVODServe) servePlanResourceData(w http.ResponseWriter, r *http.Reque
 		if track, idx, ok := planSubtitleSegment(name); ok {
 			data, contentType, streamed, err = fetchPlanResource(r.Context(), plan, name, r.Method == http.MethodHead)
 			if err != nil {
-				h.serveEmptySubtitleWindow(w, r, mediaID, name, track, idx, err)
+				h.serveEmptySubtitleWindow(w, r, mediaID, plan, name, track, idx, err)
 				return
 			}
 		}
@@ -994,24 +1003,60 @@ func subtitleReadFailed(ctx context.Context, err error) bool {
 		strings.Contains(err.Error(), "read subtitle sample")
 }
 
+// subtitleWindowStartMs is where a subtitle segment opens on the film's
+// timeline: the durations its rendition playlist lists before it, added up
+// (segment names count from 1). Segments follow the plan's own cut, which no
+// fixed duration describes. False when the playlist does not say.
+func subtitleWindowStartMs(ctx context.Context, plan apptranscoding.OnDemandPlan, track, idx int) (int64, bool) {
+	if plan == nil || idx < 1 {
+		return 0, false
+	}
+	playlist, _, err := plan.Resource(ctx, fmt.Sprintf("sub%d.m3u8", track))
+	if err != nil {
+		return 0, false
+	}
+	var startSec float64
+	n := 0
+	for ln := range strings.SplitSeq(string(playlist), "\n") {
+		v, ok := strings.CutPrefix(strings.TrimSpace(ln), "#EXTINF:")
+		if !ok {
+			continue
+		}
+		if n == idx-1 {
+			return int64(math.Round(startSec * 1000)), true
+		}
+		d, perr := strconv.ParseFloat(strings.TrimSuffix(v, ","), 64)
+		if perr != nil {
+			return 0, false
+		}
+		startSec += d
+		n++
+	}
+	return 0, false
+}
+
 // serveEmptySubtitleWindow answers a subtitle segment that could not be read
 // twice with an empty WebVTT window, and names the title, the track and the
 // window in the log.
-func (h *hlsVODServe) serveEmptySubtitleWindow(w http.ResponseWriter, r *http.Request, mediaID, name string, track, idx int, err error) {
+func (h *hlsVODServe) serveEmptySubtitleWindow(w http.ResponseWriter, r *http.Request, mediaID string, plan apptranscoding.OnDemandPlan, name string, track, idx int, err error) {
 	title := ""
 	if h.libSvc != nil {
 		if item, gerr := h.libSvc.GetMediaItem(r.Context(), mediaID); gerr == nil && item != nil {
 			title = item.Title
 		}
 	}
-	slog.WarnContext(r.Context(), "hls-vod: subtitle segment unreadable after a retry, served without cues",
+	attrs := []any{
 		slog.String("media_id", mediaID),
 		slog.String("title", title),
 		slog.String("resource", name),
 		slog.Int("track", track),
 		slog.Int("segment", idx),
-		slog.Int64("window_start_ms_approx", int64(max(idx-1, 0))*onDemandSegmentMs), // names count from 1,
-		slog.Any("err", err))
+	}
+	if startMs, ok := subtitleWindowStartMs(r.Context(), plan, track, idx); ok {
+		attrs = append(attrs, slog.Int64("window_start_ms", startMs))
+	}
+	slog.WarnContext(r.Context(), "hls-vod: subtitle segment unreadable after a retry, served without cues",
+		append(attrs, slog.Any("err", err))...)
 	setCORSHeaders(w, r, "")
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -1052,7 +1097,7 @@ func (h *hlsVODServe) buildPlan(r *http.Request, mediaID string, item *domainlib
 		slog.WarnContext(r.Context(), "hls vod: on-demand track trim: no streams in hand, serving every track",
 			slog.String("media_id", mediaID))
 	}
-	return h.buildPlanWith(r, mediaID, item, planKeep(rp, streams))
+	return h.buildPlanWith(r, mediaID, item, streams, planKeep(rp, streams))
 }
 
 // planKeep is the audio track a plan packages alone, nil for every track.
@@ -1078,19 +1123,64 @@ func viewerLeft(r *http.Request, err error) bool {
 		(errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded))
 }
 
+// copySegmentMs is the target segment duration of a file's on-demand plan: the
+// time the file takes to fill the byte budget at its own bitrate, held between
+// onDemandSegmentMinMs and onDemandSegmentMs. A light file keeps the longest
+// target, so its plan is the one it always had; a heavy one gets segments a
+// player can fetch and buffer after a seek without waiting on tens of MB.
+//
+// The packager cuts at the first keyframe at or past the target, so the target
+// is moved half a keyframe interval earlier for the cut to land on the nearest
+// keyframe instead of the next one.
+//
+// It reads only stored facts of the file, so the master and every sub-request
+// resolve the same value and build the same plan.
+func copySegmentMs(item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream) int64 {
+	if item == nil || item.File == nil {
+		return onDemandSegmentMs
+	}
+	bps := item.File.BitrateBps()
+	if bps <= 0 {
+		return onDemandSegmentMs
+	}
+	target := onDemandSegmentBudgetBytes*8*1000/bps - medianKeyframeGapMs(streams)/2
+	return min(max(target, onDemandSegmentMinMs), onDemandSegmentMs)
+}
+
+// medianKeyframeGapMs is the usual distance between two keyframes of the video
+// stream, 0 when the stored streams do not say.
+func medianKeyframeGapMs(streams []*domainlibrary.MediaStream) int64 {
+	for _, st := range streams {
+		if st == nil || st.StreamType != domainlibrary.StreamTypeVideo || len(st.Keyframes) < 3 {
+			continue
+		}
+		gaps := make([]int64, 0, len(st.Keyframes)-1)
+		for i := 1; i < len(st.Keyframes); i++ {
+			gaps = append(gaps, st.Keyframes[i]-st.Keyframes[i-1])
+		}
+		slices.Sort(gaps)
+		return gaps[len(gaps)/2]
+	}
+	return 0
+}
+
 // buildPlanWith builds the packager plan that keeps the audio track keep
 // alone (nil: every track).
-func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, keep *int) (apptranscoding.OnDemandPlan, error) {
+func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, keep *int) (apptranscoding.OnDemandPlan, error) {
+	segMs := copySegmentMs(item, streams)
 	opts := apptranscoding.OnDemandOptions{
-		SegmentMs: onDemandSegmentMs,
+		SegmentMs: segMs,
 		URLPrefix: onDemandPrefix,
+		// A fact of the source, read off its stored streams: the master and
+		// every sub-resource build the same plan, whoever asks.
+		DolbyVisionBaseLayer: apptranscoding.SourceDoViBaseLayerServable(streams),
 	}
 	if h.onDemandEncrypt && len(h.hlsAESSecret) > 0 {
 		if h.hlsKeyRotateSegments > 0 {
 			// Forward secrecy: one derived key per rotation period, advertised as
 			// key?i=<n> and served back by serveHLSKey. Sized to the duration so
 			// the pool covers the whole video without cycling (bounded).
-			n := h.rotationKeyCount(item)
+			n := h.rotationKeyCount(item, segMs)
 			keys := make([]apptranscoding.OnDemandAESKey, n)
 			for i := range keys {
 				keys[i] = apptranscoding.OnDemandAESKey{
@@ -1113,15 +1203,15 @@ func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domai
 // cycling (true forward secrecy: one key per rotation period), derived from the
 // media duration. Bounded by maxRotationKeys; an unknown duration falls back to
 // the minimum valid rotation (2 keys).
-func (h *hlsVODServe) rotationKeyCount(item *domainlibrary.MediaItem) int {
+func (h *hlsVODServe) rotationKeyCount(item *domainlibrary.MediaItem, segMs int64) int {
 	if item.File == nil {
 		return 2
 	}
 	durMs := item.File.Duration.Milliseconds()
-	if durMs <= 0 || onDemandSegmentMs <= 0 {
+	if durMs <= 0 || segMs <= 0 {
 		return 2
 	}
-	nSeg := (durMs + onDemandSegmentMs - 1) / onDemandSegmentMs
+	nSeg := (durMs + segMs - 1) / segMs
 	rot := int64(h.hlsKeyRotateSegments)
 	periods := (nSeg + rot - 1) / rot
 	// +1 margin for keyframe-alignment slack in the real cut.

@@ -161,6 +161,8 @@ streamInfo:
   framerate: Tasa de fotogramas
   profile: Perfil
   pixelFormat: Formato de píxel
+  dolbyVision: "Dolby Vision"
+  doviBaseLayerCopy: "Capa base HDR10 servida sola, sin recodificar"
   decision: Decisión
   audio: Audio
   channels: Canales
@@ -192,6 +194,7 @@ streamInfo:
     audio_decoded_in_browser: "Audio decodificado en el navegador (requiere el flujo segmentado)"
     hdr_tonemapping_needed: HDR convertido a SDR (tone-mapping)
     dovi_base_layer: "Capa base Dolby Vision recodificada (HDR conservado)"
+    dovi_base_layer_copy: "Dolby Vision servido por su capa base HDR10 (sin recodificar)"
     hdr_copy_unavailable: "Copia no disponible, HDR conservado en la recodificación"
     pixel_format_unsupported: "Formato de píxel que el reproductor no descodifica"
     level_exceeded: "Nivel H.264 por encima del límite del dispositivo"

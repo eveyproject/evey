@@ -254,6 +254,32 @@ func TestPluginRepo_UpdateConfig_TouchesOnlyConfig(t *testing.T) {
 	require.ErrorIs(t, repo.UpdateConfig(ctx, "plg-ghost", map[string]any{}), shared.ErrNotFound)
 }
 
+// SetConfigValue writes one key and keeps every other key as the row holds it,
+// so a plugin's write never erases the admin's save that landed after the
+// plugin read its config; the key bound holds in the same statement.
+func TestPluginRepo_SetConfigValue_KeepsOtherKeys(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	repo := postgres.NewPluginRepository(db)
+	ctx := context.Background()
+	p := newTestPlugin("plg-one")
+	require.NoError(t, repo.Create(ctx, p))
+
+	require.NoError(t, repo.UpdateConfig(ctx, "plg-one", map[string]any{"api_key": "admin", "n": 2.0}))
+	require.NoError(t, repo.SetConfigValue(ctx, "plg-one", "cursor", "c1", 3))
+	got, err := repo.GetByID(ctx, "plg-one")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"api_key": "admin", "n": 2.0, "cursor": "c1"}, got.Config)
+
+	require.NoError(t, repo.SetConfigValue(ctx, "plg-one", "cursor", "c2", 3), "an existing key is rewritten at the bound")
+	require.ErrorIs(t, repo.SetConfigValue(ctx, "plg-one", "more", "x", 3), plugin.ErrConfigFull)
+	got, err = repo.GetByID(ctx, "plg-one")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"api_key": "admin", "n": 2.0, "cursor": "c2"}, got.Config)
+
+	require.ErrorIs(t, repo.SetConfigValue(ctx, "plg-ghost", "k", "v", 3), shared.ErrNotFound)
+}
+
 // The security dashboard reads the analysis report, the cosign verdict and
 // the egress allowlist back from their JSON columns; a plugin installed
 // without any of them (nil pointers, no hosts) must read back the same way

@@ -99,6 +99,7 @@ func TestRunner_CPUSaturationStopsTheRunAndNamesTheBottleneck(t *testing.T) {
 	// admitted-viewer count (not off elapsed time) locks the CPU curve to the
 	// ramp, whatever the scheduler does under -race.
 	r := New(&http.Client{}, fakeMediaLister{candidates: manyCandidates(8)}, zeroActive, testLogger())
+	r.fetchElapsed = modelledLatency
 	// The load must follow the LIVE audience, which rises AND falls as the
 	// bisection sheds viewers - a cumulative request counter would keep the fake
 	// machine pinned at its peak forever.
@@ -117,7 +118,7 @@ func TestRunner_CPUSaturationStopsTheRunAndNamesTheBottleneck(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopCPUSaturated {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopCPUSaturated, report.StopDetail)
 	}
@@ -156,6 +157,7 @@ func TestRunner_MemorySaturationIsItsOwnVerdict(t *testing.T) {
 	// Idle floor is 256 MiB; each viewer adds 256 MiB against a 1 GiB limit, so
 	// the 3rd viewer crosses 90%. The CPU stays cold throughout.
 	r := New(&http.Client{}, fakeMediaLister{candidates: manyCandidates(8)}, zeroActive, testLogger())
+	r.fetchElapsed = modelledLatency
 	machine := &modelledMachine{
 		cores: 16, cpuPctPerViewer: 1,
 		memPerViewer: 256 << 20, memLimit: 1 << 30,
@@ -170,7 +172,7 @@ func TestRunner_MemorySaturationIsItsOwnVerdict(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMemorySaturated {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopMemorySaturated, report.StopDetail)
 	}
@@ -187,6 +189,7 @@ func TestRunner_IdleMachineReachesMaxViewersAndStillReportsResources(t *testing.
 	defer srv.Close()
 
 	r := New(&http.Client{}, fakeMediaLister{candidates: manyCandidates(4)}, zeroActive, testLogger())
+	r.fetchElapsed = modelledLatency
 	machine := &modelledMachine{
 		cores: 8, cpuPctPerViewer: 2,
 		memPerViewer: 32 << 20, memLimit: 16 << 30,
@@ -202,7 +205,7 @@ func TestRunner_IdleMachineReachesMaxViewersAndStillReportsResources(t *testing.
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopMaxViewers, report.StopDetail)
 	}

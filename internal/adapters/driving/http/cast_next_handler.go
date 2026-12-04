@@ -5,7 +5,7 @@ package httpapi
 // A Chromecast has no user input and no JWT: once the sender's phone goes to
 // sleep, the receiver's only identity is its cast stream token. Without this
 // endpoint the TV plays its episode to the end and stops - the viewer must
-// wake the phone to continue (real complaint, 2026-08-07). The receiver calls
+// wake the phone to continue. The receiver calls
 // this near the end of playback; the response names the next episode and
 // carries a fresh cast token for it, so the receiver can swap media on its
 // own. The current token IS the authorization: it only ever unlocks the
@@ -149,9 +149,13 @@ func (h *hlsVODServe) serveCastNext(w http.ResponseWriter, r *http.Request) {
 	warm.URL.RawQuery = q.Encode()
 	warm = h.stampServingGates(warm)
 	if streams, wErr := h.libSvc.GetMediaStreams(r.Context(), string(next.ID)); wErr == nil {
-		if fp, fErr := h.buildFingerprint(warm, string(next.ID), next, streams); fErr == nil {
-			if producer := h.producerForRequest(r.Context(), warm, streams, next); producer != nil {
-				if eErr := producer.EnsureSegmentRange(r.Context(), fp, 0, 0); eErr != nil {
+		// Same rules as prewarm-next: nothing to warm when the packager cuts
+		// the next file itself, and the rung warmed is the one it opens on.
+		if rp, pErr := h.probePlan(warm, string(next.ID), next, streams); pErr == nil {
+			if reason := h.prewarmNotNeeded(warm, next, streams, rp); reason != "" {
+				slog.InfoContext(r.Context(), "cast-next: prewarm skipped, "+reason, slog.String("next_id", string(next.ID)))
+			} else if producer := h.producerForRequest(r.Context(), warm, streams, next); producer != nil {
+				if eErr := producer.EnsureSegmentRange(r.Context(), rp.FP, prewarmStartVariant(warm, rp.Profiles), 0); eErr != nil {
 					slog.InfoContext(r.Context(), "cast-next: prewarm skipped", slog.String("next_id", string(next.ID)), slog.Any("err", eErr))
 				}
 			}

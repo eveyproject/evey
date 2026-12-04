@@ -262,3 +262,28 @@ func TestCastNext_ResumePosition(t *testing.T) {
 		})
 	}
 }
+
+// The receiver's next episode goes through the same rule as prewarm-next: when
+// the packager cuts it straight off the file, an ffmpeg warm-up fills a cache
+// its playback never opens.
+func TestCastNext_PackagerServesTheNextEpisode_WarmsNothing(t *testing.T) {
+	const caps = "videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4"
+	cur := newEpisode("ep-a", "lib-a")
+	next := newEpisode("ep-b", "lib-a")
+	next.File.Size = 1 << 20
+	streams := copyEligibleAV()
+	libSvc := &prewarmStreamsGetter{items: map[string]*domainlibrary.MediaItem{"ep-a": cur, "ep-b": next}, streams: streams, next: next}
+	h, _ := newCastNextHandler(t, libSvc, allowAll(), testFakeParentalChecker{})
+	h.copyProducer = newCopyTestHandler(t).copyProducer
+	h.onDemand = &fakeOnDemandPackager{plan: &fakeOnDemandPlan{}}
+	producer := &countingProducer{}
+	h.selector = apptranscoding.NewProducerSelector(producer, producer)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/media/ep-a/cast-next?"+caps, nil)
+	req.SetPathValue("id", "ep-a")
+	req = req.WithContext(context.WithValue(req.Context(), streamTokenCtxKey, castToken("ep-a")))
+	w := httptest.NewRecorder()
+	h.serveCastNext(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.Zero(t, producer.ensured)
+}

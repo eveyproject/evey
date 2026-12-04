@@ -395,7 +395,9 @@ const ParserVersion = 2
 //	   with no SPS (avc3, a fragmented MP4) gets its profile and level from
 //	   the SPS its samples carry, an MPEG-2 track gets its profile and level,
 //	   and every video stream read by mkvgo stores its pixel format.
-const StreamProbeVersion = 7
+//	8: mkvgo 0.73.0 - every video stream read by mkvgo stores the RFC 6381
+//	   string of its sample entry (an HEVC copy announces its real tier).
+const StreamProbeVersion = 8
 
 // LevelProbeVersion is the current revision of the video level backfill's
 // probe. media_streams.level_probe_version records the revision at which a
@@ -521,6 +523,12 @@ type MediaStream struct {
 	// stream predates the probe that captures it. Display only - the copy and
 	// HDR decisions read BitDepth/ColorTransfer, never this.
 	PixelFormat *string
+	// CodecString is the RFC 6381 string of a video track as its sample entry
+	// describes it (tier and constraint bytes included), nil when the prober
+	// did not read the track's configuration record. Its entry name (hvc1 or
+	// hev1) is the prober's: whoever announces the string writes the name of
+	// the entry it packages.
+	CodecString *string
 	ColorSpace  *string
 	// ColorTransfer is the ffprobe color_transfer (smpte2084 = PQ, arib-std-b67
 	// = HLG, bt709 = SDR…), nil when the probe didn't report it. The only field

@@ -66,11 +66,19 @@ func ParseTarget(raw string) (Target, error) {
 	return t, nil
 }
 
-// checkPath refuses a path that could name another server: a "//" prefix,
-// a control character or a backslash.
+// checkPath refuses a path that could name another server or leave the one
+// it names: a "//" prefix, a control character, a backslash, or a "." or ".."
+// segment (a requester's title filled in as one would climb out of the path
+// the administrator wrote).
 func checkPath(p string) error {
 	if p == "" || p[0] != '/' || strings.HasPrefix(p, "//") || len(p) > maxPathBytes {
 		return ErrInvalidURL
+	}
+	path, _, _ := strings.Cut(p, "?")
+	for seg := range strings.SplitSeq(path, "/") {
+		if seg == "." || seg == ".." {
+			return ErrInvalidURL
+		}
 	}
 	for _, r := range p {
 		if r <= 0x20 || r == 0x7f || r == '\\' || r == '#' {

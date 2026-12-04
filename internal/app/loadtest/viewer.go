@@ -461,7 +461,7 @@ func (r *Runner) fetch(ctx context.Context, rawURL, token string, keepBody bool,
 	} else {
 		n, readErr = io.Copy(io.Discard, resp.Body)
 	}
-	elapsedMs = int(time.Since(start).Milliseconds())
+	elapsedMs = int(r.fetchElapsed(start, resp.Header).Milliseconds())
 	// Every byte read here is a byte the server had to produce and push, so
 	// this is where served throughput is tallied - playlists included, exactly
 	// like a real player's traffic.

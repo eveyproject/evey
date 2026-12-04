@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -141,4 +142,35 @@ func TestTrashMediaItem_AcrossDisks_SecondAskIsTheSameMove(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, n)
+}
+
+// A scan passing between the move and the item's removal sees the file gone
+// and prunes the row first. The move succeeded and the item is gone, which is
+// what was asked: not a failure, and the symmetric case (a removal that fails
+// for another reason) still is one.
+func TestTrashMediaItem_RowPrunedByAScanMeanwhileIsASuccess(t *testing.T) {
+	root := t.TempDir()
+	svc, items, _, _ := newTrashSvc(t, root)
+	prev := rename
+	rename = func(from, to string) error {
+		if err := prev(from, to); err != nil {
+			return err
+		}
+		return items.Delete(context.Background(), "m1")
+	}
+	t.Cleanup(func() { rename = prev })
+
+	res, err := svc.TrashMediaItem(context.Background(), "m1")
+	require.NoError(t, err, "the row a scan pruned is the outcome asked for")
+	assert.Equal(t, filepath.Join(root, TrashDirName, "films", "Dune.mkv"), res.TrashedPath)
+}
+
+func TestTrashMediaItem_ARemovalThatFailsIsStillAFailure(t *testing.T) {
+	root := t.TempDir()
+	svc, items, _, _ := newTrashSvc(t, root)
+	items.ErrDelete = errors.New("database down")
+
+	res, err := svc.TrashMediaItem(context.Background(), "m1")
+	require.Error(t, err)
+	assert.NotEmpty(t, res.TrashedPath, "the answer still says where the file is")
 }

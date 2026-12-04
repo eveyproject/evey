@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	extmkv "github.com/gravity-zero/mkvgo/mkv"
+	extmp4 "github.com/gravity-zero/mkvgo/mp4"
 
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -120,6 +121,11 @@ func mapContainer(c *extmkv.Container, ebml bool) (*library.ProbeResult, bool) {
 			if t.Level != nil && *t.Level > 0 {
 				lvl := int(*t.Level)
 				ms.Level = &lvl
+			}
+			// The track's own codec string, for the copy rung: the stored
+			// profile and level do not say an HEVC's tier.
+			if cs, known := extmp4.CodecString(t, ""); known {
+				ms.CodecString = &cs
 			}
 			// SAR only when anamorphic (mkvgo reports "1:1" for square pixels).
 			if sar := t.SampleAspectRatio(); sar != "" && sar != "1:1" {

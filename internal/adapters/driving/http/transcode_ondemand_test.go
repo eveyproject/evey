@@ -1827,3 +1827,55 @@ func TestBuildHybridMaster_MP3StaysOnFFmpeg(t *testing.T) {
 	assert.Contains(t, mediaLine(t, master, "VF"), `URI="audio_0.m3u8?`)
 	assert.Contains(t, master, "mp4a.6B")
 }
+
+// A Dolby Vision profile 7 track over an HDR10 base layer, as stored: HEVC
+// Main 10, PQ, keyframes indexed.
+func hevcDoViProfile7AV() []*domainlibrary.MediaStream {
+	streams := hevcHDRAV()
+	p7, bl6, dv := 7, 6, "dolby_vision"
+	streams[0].DoViProfile, streams[0].DoViBLCompat, streams[0].HDRType = &p7, &bl6, &dv
+	return streams
+}
+
+// No other path copies a Dolby Vision profile 7 track, so nothing derives a
+// codec string for it: the hybrid master announces the one the plan read in
+// the base layer it serves, as plain HDR10.
+func TestBuildHybridMaster_DoViBaseLayerAnnouncesThePlansHDR10(t *testing.T) {
+	h := newCopyTestHandler(t)
+	h.manifestGen = apptranscoding.NewManifestGenerator()
+	h.audioRenditionEnabled = true
+
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 60_000_000}}
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1", nil)
+	req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
+	streams := hevcDoViProfile7AV()
+
+	master, _, err := h.buildHybridMaster(req, "m1", item, streams, planFor(t, h, req, item, streams), &fakeOnDemandPlan{videoCodec: "hvc1.2.4.H153.B0"})
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.H153.B0,`)
+	assert.Contains(t, master, "VIDEO-RANGE=PQ")
+	assert.NotContains(t, master, "SUPPLEMENTAL-CODECS", "nothing of Dolby Vision is announced")
+	assert.NotContains(t, master, "dvh")
+}
+
+// The packager is told to serve the base layer from the streams the handler
+// already holds - for the master and for every sub-resource alike.
+func TestBuildPlanWith_AsksForTheDoViBaseLayerFromTheStoredStreams(t *testing.T) {
+	h := newCopyTestHandler(t)
+	pkg := &fakeOnDemandPackager{plan: &fakeOnDemandPlan{}}
+	h.onDemand = pkg
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur}}
+
+	_, err = h.buildPlanWith(onDemandReq(), "m1", item, hevcDoViProfile7AV(), nil)
+	require.NoError(t, err)
+	assert.True(t, pkg.lastOpts.DolbyVisionBaseLayer)
+
+	_, err = h.buildPlanWith(onDemandReq(), "m1", item, hevcHDRAV(), nil)
+	require.NoError(t, err)
+	assert.False(t, pkg.lastOpts.DolbyVisionBaseLayer, "a plain HDR10 track is packaged as stored")
+}

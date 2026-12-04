@@ -14,7 +14,7 @@ func TestRenderBody_JSONEscapesTextAndKeepsRaw(t *testing.T) {
 		"tmdb_id": {Text: "603"},
 		"seasons": {Text: "[1,2]", Raw: true},
 	}
-	out, err := automation.RenderBody(`{"title":"{{title}}","tmdbId":{{ tmdb_id }},"seasons":{{seasons}}}`, vars, true)
+	out, err := automation.RenderBody(`{"title":"{{title}}","tmdbId":{{ tmdb_id }},"seasons":{{seasons}}}`, vars, true, false)
 	if err != nil {
 		t.Fatalf("RenderBody: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestRenderBody_JSONEscapesTextAndKeepsRaw(t *testing.T) {
 
 func TestRenderBody_ATitleCannotBreakOutOfItsString(t *testing.T) {
 	vars := automation.Vars{"title": {Text: `x","admin":true,"y":"`}}
-	out, err := automation.RenderBody(`{"title":"{{title}}"}`, vars, true)
+	out, err := automation.RenderBody(`{"title":"{{title}}"}`, vars, true, false)
 	if err != nil {
 		t.Fatalf("RenderBody: %v", err)
 	}
@@ -57,7 +57,7 @@ func TestRenderBody_AVariableOutsideAStringIsAWholeValue(t *testing.T) {
 		"seasons": {Text: "[1,2]", Raw: true},
 	}
 	out, err := automation.RenderBody(
-		`{"title": {{title}}, "label": "Request \"{{title}}\" ({{year}})", "year": {{year}}, "tmdbId": {{tmdb_id}}, "list": [{{title}}, {{seasons}}]}`, vars, true)
+		`{"title": {{title}}, "label": "Request \"{{title}}\" ({{year}})", "year": {{year}}, "tmdbId": {{tmdb_id}}, "list": [{{title}}, {{seasons}}]}`, vars, true, false)
 	if err != nil {
 		t.Fatalf("RenderBody: %v", err)
 	}
@@ -79,21 +79,21 @@ func TestRenderBody_AVariableOutsideAStringIsAWholeValue(t *testing.T) {
 }
 
 func TestRenderBody_InvalidJSONOnceFilledIsRefused(t *testing.T) {
-	_, err := automation.RenderBody(`{"tvdbId": {{tvdb_id}}}`, automation.Vars{}, true)
+	_, err := automation.RenderBody(`{"tvdbId": {{tvdb_id}}}`, automation.Vars{}, true, false)
 	if !errors.Is(err, automation.ErrBodyNotJSON) {
 		t.Fatalf("err = %v, want ErrBodyNotJSON", err)
 	}
 }
 
 func TestRenderBody_MissingRawIsNull(t *testing.T) {
-	out, err := automation.RenderBody(`{"s":{{seasons}}}`, automation.Vars{"seasons": {Raw: true}}, true)
+	out, err := automation.RenderBody(`{"s":{{seasons}}}`, automation.Vars{"seasons": {Raw: true}}, true, false)
 	if err != nil || out != `{"s":null}` {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
 }
 
 func TestRenderBody_TextModeIsVerbatim(t *testing.T) {
-	out, err := automation.RenderBody("title={{title}}", automation.Vars{"title": {Text: `a"b`}}, false)
+	out, err := automation.RenderBody("title={{title}}", automation.Vars{"title": {Text: `a"b`}}, false, false)
 	if err != nil || out != `title=a"b` {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
@@ -114,5 +114,14 @@ func TestCheckTemplate(t *testing.T) {
 	}
 	if err := automation.CheckTemplate(`{{secret}}`); !errors.Is(err, automation.ErrUnknownVariable) {
 		t.Fatalf("err = %v, want ErrUnknownVariable", err)
+	}
+}
+
+// In a form body a value is one field's value: a title carrying "&" or "="
+// cannot add a field of its own.
+func TestRenderBody_FormValuesCannotAddAField(t *testing.T) {
+	out, err := automation.RenderBody("title={{title}}&monitored=true", automation.Vars{"title": {Text: "x&monitored=false"}}, false, true)
+	if err != nil || out != "title=x%26monitored%3Dfalse&monitored=true" {
+		t.Fatalf("out=%q err=%v", out, err)
 	}
 }

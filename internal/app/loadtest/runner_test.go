@@ -488,6 +488,8 @@ func (s *serverState) serveSegment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if sleep > 0 {
+		// The delay is real too: a client timeout still has to fire on it.
+		w.Header().Set(headerModelLatency, strconv.Itoa(int(sleep.Milliseconds())))
 		time.Sleep(sleep)
 	}
 	if s.servedBy(mediaID, "segment", segIdx) {
@@ -504,28 +506,116 @@ func (s *serverState) serveSegment(w http.ResponseWriter, r *http.Request) {
 
 // --- helpers ----------------------------------------------------------------
 
-func waitForReport(t *testing.T, r *Runner, timeout time.Duration) *Report {
+// waitFor blocks until cond holds. It has no budget of its own: how long a
+// loaded machine takes is not what these tests assert. What it waits for
+// either happens or the code is stuck, and a stuck wait fails when the test
+// binary's own deadline nears, naming the state that never came.
+func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		st := r.Status()
-		if !st.Running && st.LastReport != nil {
-			return st.LastReport
+	limit, bounded := t.Deadline()
+	for !cond() {
+		if bounded && time.Until(limit) < 15*time.Second {
+			t.Fatalf("never happened: %s", what)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	t.Fatalf("loadtest did not finish within %v", timeout)
-	return nil
 }
 
-// newRunner is New reading a modelled machine at rest instead of the host's
-// own cgroup. A run that reads the host ends on cpu_saturated whenever the
-// machine running the tests is busy, whatever the test set out to prove; the
-// tests about resources wire their own machine over this one.
+// waitDuringRun is waitFor for a state a live run passes through: a run that
+// ends without reaching it fails at once, with the reason it stopped.
+func waitDuringRun(t *testing.T, r *Runner, what string, cond func() bool) {
+	t.Helper()
+	waitFor(t, what, func() bool {
+		if cond() {
+			return true
+		}
+		if st := r.Status(); !st.Running && st.LastReport != nil {
+			t.Fatalf("the run ended (%s, %q) before: %s", st.LastReport.StopReason, st.LastReport.StopDetail, what)
+		}
+		return false
+	})
+}
+
+// waitForReport blocks until the run has finished and returns its report. A
+// run always ends on its own (its verdict, a cancel, or its MaxDuration wall).
+func waitForReport(t *testing.T, r *Runner) *Report {
+	t.Helper()
+	var report *Report
+	waitFor(t, "the run to finish and publish its report", func() bool {
+		st := r.Status()
+		if !st.Running && st.LastReport != nil {
+			report = st.LastReport
+			return true
+		}
+		return false
+	})
+	return report
+}
+
+// segmentFetches counts the media segments the fake server has been asked for
+// so far (keep, when set, picks which).
+func (s *serverState) segmentFetches(keep func(path string) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, f := range s.fetches {
+		if strings.Contains(f.path, "-seg") && (keep == nil || keep(f.path)) {
+			n++
+		}
+	}
+	return n
+}
+
+// seekJumps counts the segment fetches so far that did not follow the one
+// before them: the seeks of a seek-mode viewer.
+func (s *serverState) seekJumps() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, prev := 0, -1
+	for _, f := range s.fetches {
+		idx, ok := segIndexFromPath(f.path)
+		if !ok {
+			continue
+		}
+		if prev >= 0 && idx != (prev+1)%s.segCount {
+			n++
+		}
+		prev = idx
+	}
+	return n
+}
+
+// waitWhileRunning returns once cond holds or the run has finished, whichever
+// comes first: for a test that lets a run stream until it has seen enough,
+// then judges what was fetched.
+func waitWhileRunning(t *testing.T, r *Runner, what string, cond func() bool) {
+	t.Helper()
+	waitFor(t, what, func() bool {
+		if cond() {
+			return true
+		}
+		st := r.Status()
+		return !st.Running && st.LastReport != nil
+	})
+}
+
 func newRunner(httpClient *http.Client, media MediaLister, activeStreams func() int, logger *slog.Logger) *Runner {
 	r := New(httpClient, media, activeStreams, logger)
 	r.counters = &modelledMachine{cores: 8, memLimit: 16 << 30, viewers: func() int { return 0 }}
+	r.fetchElapsed = modelledLatency
 	return r
+}
+
+// headerModelLatency carries, on each answer of the fake server, how long
+// the modelled server took to produce it. The runner under test reads its
+// fetch latencies there (modelledLatency) instead of on the wall clock: a
+// segment the test declares 200 ms late is 200 ms late on any machine, and
+// one it declares on time stays on time under a loaded test run.
+const headerModelLatency = "X-Test-Model-Latency-Ms"
+
+func modelledLatency(_ time.Time, h http.Header) time.Duration {
+	ms, _ := strconv.Atoi(h.Get(headerModelLatency))
+	return time.Duration(ms) * time.Millisecond
 }
 
 // --- tests --------------------------------------------------------------
@@ -550,7 +640,7 @@ func TestRunner_AdmissionFullStopsRampAtSustainedTier(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopAdmissionFull {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopAdmissionFull, report.StopDetail)
 	}
@@ -583,7 +673,7 @@ func TestRunner_SLOBreachStopsAtPriorTier(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopSLOBreach {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopSLOBreach, report.StopDetail)
 	}
@@ -602,7 +692,7 @@ func TestRunner_SLOBreachStopsAtPriorTier(t *testing.T) {
 	}
 }
 
-// THE 2026-07-16 RESIDUAL. Between measured tiers the run may REBUILD its
+// THE RESIDUAL. Between measured tiers the run may REBUILD its
 // audience: every viewer restarts at once and their first fetches all land
 // together - a herd no real audience produces. A household's 21st viewer joins
 // 20 ESTABLISHED ones; it does not start alongside them. Judging the startup
@@ -708,7 +798,7 @@ func TestRunner_ColdCacheKeepsEvictingTheLibrary(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 10*time.Second)
+	report := waitForReport(t, r)
 
 	if !report.ColdCache {
 		t.Fatalf("the report must say the run measured a cold cache: the two numbers are not comparable")
@@ -744,7 +834,7 @@ func TestRunner_WarmCacheRunNeverEvicts(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.ColdCache {
 		t.Fatalf("report claims cold cache on a default run")
 	}
@@ -770,7 +860,7 @@ func TestRunner_ShortLibraryDoesNotStopTheRamp(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s, want %s (detail=%q): 2 titles must still carry 5 viewers", report.StopReason, StopMaxViewers, report.StopDetail)
 	}
@@ -838,7 +928,7 @@ func TestRunner_TranscodeScenarioForksBeyondLibrary(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 3*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopMaxViewers, report.StopDetail)
 	}
@@ -883,16 +973,10 @@ func TestRunner_CancelStopsAndReportsPartial(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
-	for r.Status().Viewers < 2 {
-		if time.Now().After(deadline) {
-			t.Fatalf("ramp never reached 2 viewers")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	waitDuringRun(t, r, "the ramp to reach 2 viewers", func() bool { return r.Status().Viewers >= 2 })
 	r.Cancel()
 
-	report := waitForReport(t, r, 3*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopCancelled {
 		t.Fatalf("stop reason = %s, want %s", report.StopReason, StopCancelled)
 	}
@@ -921,7 +1005,7 @@ func TestRunner_TokenExpiredStopsImmediately(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 2*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopTokenExpired {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopTokenExpired, report.StopDetail)
 	}
@@ -977,9 +1061,10 @@ func TestRunner_PacesSegmentFetchesInRealTime(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	time.Sleep(600 * time.Millisecond)
+	// The burst, then enough paced fetches to average their gap over.
+	waitWhileRunning(t, r, "the viewer to fetch its burst and 6 paced segments", func() bool { return st.segmentFetches(nil) >= burstSegments+7 })
 	r.Cancel()
-	waitForReport(t, r, 2*time.Second)
+	waitForReport(t, r)
 
 	st.mu.Lock()
 	var segTimes []time.Time
@@ -1042,7 +1127,7 @@ func TestRunner_SLOBudgetIsPerViewerType(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopSLOBreach {
 		t.Fatalf("stop reason = %s, want %s (detail=%q): the transcode path stalled against its own budget", report.StopReason, StopSLOBreach, report.StopDetail)
 	}
@@ -1087,7 +1172,7 @@ func TestRunner_MkvgoSkipsIneligibleCandidateAndKeepsClimbing(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s, want %s (detail=%q): a short library must not end the run", report.StopReason, StopMaxViewers, report.StopDetail)
 	}
@@ -1117,7 +1202,7 @@ func TestRunner_ReusedTitleStartsAtADistinctPosition(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.SustainedViewers != 3 {
 		t.Fatalf("sustained viewers = %d, want 3 (one title, three start positions)", report.SustainedViewers)
 	}
@@ -1160,11 +1245,13 @@ func TestRunner_MkvgoFirstSegmentWithoutHeaderCountsAsFailure(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	// Long enough for the tier to leave its warm-up (samples taken while it
-	// settles are discarded) and stream a few real segments.
-	time.Sleep(1500 * time.Millisecond)
+	// Until the tier has left its warm-up (samples taken while it settles are
+	// discarded) and streamed a few real segments. Fetches are paced one
+	// segment length apart, so the count alone says the warm-up is behind:
+	// 16 fetches after the burst span at least four times its 200 ms.
+	waitWhileRunning(t, r, "the viewer to stream 16 paced segments", func() bool { return st.segmentFetches(nil) >= burstSegments+16 })
 	r.Cancel()
-	report := waitForReport(t, r, 2*time.Second)
+	report := waitForReport(t, r)
 
 	if report.TTFFMsP50 != 0 || report.TTFFMsP95 != 0 {
 		t.Fatalf("TTFF = (%d,%d), want (0,0): the first segment lacked the mkvgo header and must not count as a TTFF sample", report.TTFFMsP50, report.TTFFMsP95)
@@ -1190,7 +1277,7 @@ func TestRunner_LogsFinalReport(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	waitForReport(t, r, 3*time.Second)
+	waitForReport(t, r)
 
 	var found map[string]any
 	dec := json.NewDecoder(bytes.NewReader(buf.Bytes()))
@@ -1249,7 +1336,7 @@ func TestRunner_BalancedMixAlternatesTypes(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 4*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopMaxViewers, report.StopDetail)
 	}
@@ -1283,7 +1370,7 @@ func TestRunner_LightMixIsMostlyMkvgo(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 4*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopMaxViewers, report.StopDetail)
 	}
@@ -1318,7 +1405,7 @@ func TestRunner_HeavyMixAdmissionFullOnTranscodePool(t *testing.T) {
 
 	// heavy pattern is [mkvgo, transcode, transcode, transcode, transcode]:
 	// rank1=mkvgo, rank2+rank3=the 2 encoder slots, rank4 would need a 3rd.
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopAdmissionFull {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopAdmissionFull, report.StopDetail)
 	}
@@ -1368,7 +1455,7 @@ func TestRunner_ShrinkWithoutRebuildReapsIdleMediaOnly(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopSLOBreach {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopSLOBreach, report.StopDetail)
 	}
@@ -1386,7 +1473,7 @@ func TestRunner_ShrinkWithoutRebuildReapsIdleMediaOnly(t *testing.T) {
 // encoder sessions. On the real server an admitted transcode outlives its
 // viewer by minutes, so after a broken tier the admission pools are still
 // full when the smaller tier spawns - and every tier down to 1 is refused in
-// turn (measured live 2026-08-30: a box calibrated for 25 streams reported
+// turn (measured live: a box calibrated for 25 streams reported
 // "holds 1"). The runner reaps its own leftovers when it rebuilds the
 // audience, so each tier is admitted on its own load.
 func TestRunner_BisectionReapsLeftoverSessionsBetweenTiers(t *testing.T) {
@@ -1405,7 +1492,7 @@ func TestRunner_BisectionReapsLeftoverSessionsBetweenTiers(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopAdmissionFull {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopAdmissionFull, report.StopDetail)
 	}
@@ -1476,7 +1563,7 @@ func TestRunner_PinnedScenario_OneTranscodeThenMkvgo(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 3*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopMaxViewers {
 		t.Fatalf("stop reason = %s (detail=%q)", report.StopReason, report.StopDetail)
 	}
@@ -1554,7 +1641,7 @@ func TestRunner_FlashDoesNotStopOnAdmissionRefusalsAndCountsSurvivors(t *testing
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	elapsed := time.Since(start)
 
 	if report.StopReason != StopCompleted {
@@ -1590,7 +1677,7 @@ func TestRunner_FlashLaunchesAllViewersInSameWindow(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopCompleted {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopCompleted, report.StopDetail)
 	}
@@ -1650,7 +1737,7 @@ func TestRunner_FlashPlusMkvgoStillRequiresTheHeader(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 3*time.Second)
+	report := waitForReport(t, r)
 	if report.SkippedCandidates != 1 {
 		t.Fatalf("skipped candidates = %d, want 1 (m0 must be skipped for lacking the mkvgo header)", report.SkippedCandidates)
 	}
@@ -1679,7 +1766,9 @@ func TestRunner_SeekModeJumpsNonSequentiallyAndRecordsTTFF(t *testing.T) {
 	wg.Add(1)
 	go r.runViewer(ctx, cfg, 1, viewerTypeNatural, assignment{media: MediaCandidate{ID: "m0"}}, false, events, &wg)
 
-	time.Sleep(2200 * time.Millisecond)
+	// Three seeks seen by the server: the first two have each delivered the
+	// segment their TTFF sample is taken on.
+	waitFor(t, "the viewer to seek three times", func() bool { return st.seekJumps() >= 3 })
 	cancel()
 	wg.Wait()
 	close(events)
@@ -1690,8 +1779,8 @@ func TestRunner_SeekModeJumpsNonSequentiallyAndRecordsTTFF(t *testing.T) {
 			ttffCount++
 		}
 	}
-	// 1 TTFF sample from the initial burst + at least 2 from seeks in ~2s
-	// (a jump every 10x50ms=500ms).
+	// 1 TTFF sample from the initial burst + at least 2 from the seeks waited
+	// for above.
 	if ttffCount < 3 {
 		t.Fatalf("ttff samples = %d, want >= 3 (1 initial + >= 2 seeks)", ttffCount)
 	}
@@ -1732,7 +1821,7 @@ func TestRunner_SeekModeIsDeterministicAcrossRuns(t *testing.T) {
 		wg.Add(1)
 		go r.runViewer(ctx, cfg, 3, viewerTypeNatural, assignment{media: MediaCandidate{ID: "m0"}}, false, events, &wg)
 
-		time.Sleep(1500 * time.Millisecond)
+		waitFor(t, "the viewer to seek three times", func() bool { return st.seekJumps() >= 3 })
 		cancel()
 		wg.Wait()
 		close(events)
@@ -1787,7 +1876,7 @@ func TestRunner_SeekModeVerdictsUnchanged(t *testing.T) {
 	// Seek mode keeps the normal climb's verdicts: the server refusing the 4th
 	// stream still settles the answer at 3, exactly like ScenarioNatural with no
 	// mode - scrubbing the timeline changes the load, not the arithmetic.
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopAdmissionFull {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopAdmissionFull, report.StopDetail)
 	}
@@ -1812,7 +1901,7 @@ func TestRunner_EnduranceHoldsPlateauThenCompletes(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 3*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopCompleted {
 		t.Fatalf("stop reason = %s, want %s (detail=%q)", report.StopReason, StopCompleted, report.StopDetail)
 	}
@@ -1854,16 +1943,10 @@ func TestRunner_EnduranceSLOBreachDuringHoldStillStops(t *testing.T) {
 	// ramp-up. The plateau is when the run says it is holding: a fixed sleep
 	// would land inside the answer's own measurement window, where a break is
 	// retried once before it counts, and test something else.
-	deadline := time.Now().Add(3 * time.Second)
-	for r.Status().Phase != "holding" {
-		if time.Now().After(deadline) {
-			t.Fatalf("the run never reached its endurance plateau (phase %q)", r.Status().Phase)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitDuringRun(t, r, "the run to reach its endurance plateau", func() bool { return r.Status().Phase == "holding" })
 	breaching.Store(true)
 
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopSLOBreach {
 		t.Fatalf("stop reason = %s, want %s (detail=%q): endurance must keep SLO verdicts active during the hold", report.StopReason, StopSLOBreach, report.StopDetail)
 	}
@@ -1906,7 +1989,7 @@ func TestRunner_SlowStartupIsACapacityVerdict(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 120*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason != StopStartupTooSlow {
 		t.Fatalf("stop reason = %s, want %s (detail=%q): a newcomer waiting seconds for its first frame is a full server", report.StopReason, StopStartupTooSlow, report.StopDetail)
 	}
@@ -1942,7 +2025,7 @@ func TestRunner_AnyServiceUnavailableIsACapacityAnswer(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 20*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason == StopError {
 		t.Fatalf("a 503 was reported as an error (%q): the server refusing IS the measurement", report.StopDetail)
 	}
@@ -1977,7 +2060,7 @@ func TestRunner_ServerThatStopsAnsweringIsSaturatedNotBroken(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 
-	report := waitForReport(t, r, 30*time.Second)
+	report := waitForReport(t, r)
 	if report.StopReason == StopError {
 		t.Fatalf("a server that stopped answering was reported as an error (%q): that IS saturation", report.StopDetail)
 	}
@@ -2024,9 +2107,12 @@ func TestRunner_ViewerPullsItsAudioRenditionToo(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	time.Sleep(1500 * time.Millisecond)
+	waitWhileRunning(t, r, "the viewer to pull 6 segments of each rendition", func() bool {
+		isAudio := func(p string) bool { return strings.Contains(p, "a1-seg") }
+		return st.segmentFetches(isAudio) >= 6 && st.segmentFetches(func(p string) bool { return !isAudio(p) }) >= 6
+	})
 	r.Cancel()
-	waitForReport(t, r, 5*time.Second)
+	waitForReport(t, r)
 
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -2085,7 +2171,7 @@ func TestRunner_FlashReapsRefusedViewersMidWindow(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	report := waitForReport(t, r, 5*time.Second)
+	report := waitForReport(t, r)
 	if report.SustainedViewers != 3 {
 		t.Fatalf("sustained viewers = %d, want 3: the reap must not touch the verdict", report.SustainedViewers)
 	}
@@ -2142,7 +2228,7 @@ func TestRunner_HoldsThePlaybackSignalForTheWholeRun(t *testing.T) {
 	if err := r.Start(context.Background(), cfg); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	waitForReport(t, r, 10*time.Second)
+	waitForReport(t, r)
 	if held.Load() != 1 || released.Load() != 1 {
 		t.Fatalf("signal raised %d time(s), released %d: want exactly once each", held.Load(), released.Load())
 	}

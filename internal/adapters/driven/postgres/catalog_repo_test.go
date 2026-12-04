@@ -68,6 +68,15 @@ func TestCatalogRepo_RoundTrip(t *testing.T) {
 	require.NotNil(t, exp["got"][0].AirDate)
 	assert.Nil(t, exp["got"][1].AirDate)
 
+	// Postponing moves the check date only: the stored episodes stay.
+	require.NoError(t, repo.PostponeSeries(ctx, "got", time.Now().Add(-48*time.Hour)))
+	due, err = repo.SeriesToCheck(ctx, time.Now().Add(-24*time.Hour), 10)
+	require.NoError(t, err)
+	require.Len(t, due, 1, "postponed to two days ago: due again")
+	exp, err = repo.ExpectedEpisodes(ctx, []string{"got"})
+	require.NoError(t, err)
+	require.Len(t, exp["got"], 2, "a postponement keeps what was stored")
+
 	owned, err := repo.OwnedEpisodes(ctx, []string{"got", "local"})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []library.OwnedEpisode{{SeriesID: "got", Season: 1, Episode: 1}, {SeriesID: "got", Season: 1, Episode: 3}}, owned["got"])
