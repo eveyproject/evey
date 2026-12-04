@@ -18,6 +18,19 @@ describe("canPlayHevc", () => {
     expect(canPlayHevc()).toBe(true);
   });
 
+  // Chromium (television browsers included) rejects a bare "hvc1" and only
+  // answers a qualified codec string.
+  it("returns true when only the qualified HEVC strings are supported", async () => {
+    vi.spyOn(HTMLVideoElement.prototype, "canPlayType").mockImplementation((type) =>
+      type.includes("hvc1.") ? "probably" : "",
+    );
+    const isTypeSupported = vi.fn((type: string) => type.includes("hvc1."));
+    vi.stubGlobal("MediaSource", { isTypeSupported });
+    const { canPlayHevc } = await import("./codec");
+    expect(canPlayHevc()).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it("returns false when canPlayType returns maybe", async () => {
     vi.spyOn(HTMLVideoElement.prototype, "canPlayType").mockReturnValue("maybe");
     const { canPlayHevc } = await import("./codec");
@@ -124,6 +137,25 @@ describe("canDisplayHdr", () => {
     const { canDisplayHdr, getBrowserCapabilities } = await import("./codec");
     expect(canDisplayHdr).toBe(true);
     expect(getBrowserCapabilities().hdr).toBe(true);
+  });
+
+  it("is true when only the video plane is HDR (a television)", async () => {
+    window.matchMedia = vi.fn((q: string) => ({ matches: q === "(video-dynamic-range: high)" })) as unknown as typeof window.matchMedia;
+    const { canDisplayHdr } = await import("./codec");
+    expect(canDisplayHdr).toBe(true);
+  });
+
+  it("describes the raw answers for the diagnostic beacon", async () => {
+    window.matchMedia = vi.fn((q: string) => ({ matches: q === "(video-dynamic-range: high)" })) as unknown as typeof window.matchMedia;
+    vi.spyOn(HTMLVideoElement.prototype, "canPlayType").mockImplementation((type) =>
+      type.includes("hvc1.2") ? "probably" : "",
+    );
+    const { describeBrowserCaps } = await import("./codec");
+    const d = describeBrowserCaps();
+    expect(d).toContain("hvc1=no");
+    expect(d).toContain("hvc1.2.4.L153.B0=probably");
+    expect(d).toContain("(video-dynamic-range: high)=y");
+    expect(d).toContain("(dynamic-range: high)=n");
   });
 
   it("is false on an SDR display", async () => {

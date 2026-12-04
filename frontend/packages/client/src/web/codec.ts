@@ -9,14 +9,21 @@
 // to the first call (only reached when a playback session starts, via
 // getBrowserCapabilities) keeps it and its console log off non-playback views.
 let hevcSupport: boolean | undefined;
+// The bare forms first (Firefox answers them), then full RFC 6381 strings,
+// Main and Main 10 at level 5.1: Chromium engines, televisions included,
+// reject a bare "hvc1" as ambiguous and only answer a qualified one.
+export const HEVC_PROBE_TYPES = [
+  'video/mp4; codecs="hvc1"',
+  'video/mp4; codecs="hev1"',
+  'video/mp4; codecs="hvc1.1.6.L153.B0"',
+  'video/mp4; codecs="hvc1.2.4.L153.B0"',
+];
 export function canPlayHevc(): boolean {
   if (hevcSupport !== undefined) return hevcSupport;
   const v = document.createElement("video");
   // "maybe" is unreliable (Firefox returns it without actual HEVC support), so
   // require "probably" on the plain element first.
-  const byElement =
-    v.canPlayType('video/mp4; codecs="hvc1"') === "probably" ||
-    v.canPlayType('video/mp4; codecs="hev1"') === "probably";
+  const byElement = HEVC_PROBE_TYPES.some((type) => v.canPlayType(type) === "probably");
   if (!byElement) return (hevcSupport = false);
   // The streaming path is hls.js → Media Source Extensions. Firefox on Windows
   // reports HEVC "probably" on the plain <video> element (via the OS decoder)
@@ -30,9 +37,7 @@ export function canPlayHevc(): boolean {
         (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource)
       : undefined;
   if (!MS || typeof MS.isTypeSupported !== "function") return (hevcSupport = true);
-  return (hevcSupport =
-    MS.isTypeSupported('video/mp4; codecs="hvc1"') ||
-    MS.isTypeSupported('video/mp4; codecs="hev1"'));
+  return (hevcSupport = HEVC_PROBE_TYPES.some((type) => MS.isTypeSupported(type)));
 }
 
 // canDisplayHdr is true only when the display reports an HDR-capable dynamic
@@ -40,15 +45,45 @@ export function canPlayHevc(): boolean {
 // (a perf cost), while a false positive would direct-play raw HDR to an SDR
 // panel and render it washed-out. Dolby Vision is still transcoded server-side
 // regardless (this bool can't tell DoVi-capable from HDR10-only).
+// A television composes its interface in SDR over an HDR video plane, so its
+// browser may only say so through video-dynamic-range.
+export const HDR_MEDIA_QUERIES = ["(dynamic-range: high)", "(video-dynamic-range: high)"];
 export const canDisplayHdr = (() => {
   try {
     return typeof window !== "undefined"
       && typeof window.matchMedia === "function"
-      && window.matchMedia("(dynamic-range: high)").matches;
+      && HDR_MEDIA_QUERIES.some((q) => window.matchMedia(q).matches);
   } catch {
     return false;
   }
 })();
+
+// describeBrowserCaps lists the raw answers behind the declaration, for a
+// diagnostic beacon: a television browser has no console anyone reads.
+export function describeBrowserCaps(): string {
+  const parts: string[] = [];
+  try {
+    const v = document.createElement("video");
+    const MS =
+      typeof window !== "undefined"
+        ? (window.MediaSource ??
+          (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource)
+        : undefined;
+    for (const type of HEVC_PROBE_TYPES) {
+      const codec = /codecs="([^"]+)"/.exec(type)?.[1] ?? type;
+      const mse = MS && typeof MS.isTypeSupported === "function" ? (MS.isTypeSupported(type) ? "y" : "n") : "-";
+      parts.push(`${codec}=${v.canPlayType(type) || "no"}/${mse}`);
+    }
+    for (const q of HDR_MEDIA_QUERIES) {
+      parts.push(`${q}=${typeof window.matchMedia === "function" && window.matchMedia(q).matches ? "y" : "n"}`);
+    }
+    const s = typeof screen !== "undefined" ? screen : undefined;
+    if (s) parts.push(`screen=${s.width}x${s.height}@${typeof devicePixelRatio === "number" ? devicePixelRatio : 1}`);
+  } catch (e) {
+    parts.push(`error=${e instanceof Error ? e.message : String(e)}`);
+  }
+  return parts.join(" ");
+}
 
 // canWasmDecodeAC3 reports whether this browser should decode AC-3/E-AC-3 in
 // WebAssembly (the ac3go decoder) rather than natively. True only when the
@@ -108,7 +143,7 @@ export function getBrowserCapabilities(): BrowserCapabilities {
   if (canPlayHevc()) videoCodecs.push("hevc");
   // VP8 is deliberately NOT declared although every browser decodes it: it
   // has no hardware decoder, and a 1080p VP8 file played raw stuttered on a
-  // loaded desktop (2026-09-29) where the H.264 transcode it replaced did
+  // loaded desktop where the H.264 transcode it replaced did
   // not. VP9/Opus stay: they are hardware-decoded where they are declared.
   if (canPlay('video/webm; codecs="vp9"')) videoCodecs.push("vp9");
   if (canPlay('video/mp4; codecs="av01.0.00M.08"')) videoCodecs.push("av1");
