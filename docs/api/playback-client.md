@@ -191,6 +191,7 @@ browser plays, which is rarely what a native app wants: declare them.
 | `containers` | Containers the player opens as a file. A Matroska file is handed over as is only to a client that declares `mkv`. |
 | `pixelFormats` | Pixel formats the decoders take (`yuv420p`, `yuv420p10`, `hevc:yuv420p10`). |
 | `hdr` | `1` when the display renders HDR10 or HLG; otherwise an HDR source is tone-mapped. |
+| `dv` | `1` when the display also renders Dolby Vision and the device plays a profile 8 stream. Read beside `hdr` only: a two-layer profile 7 track is then served converted to profile 8.1, instead of as its HDR10 base layer. |
 | `maxAudioChannels` | Channels of the audio output (2 for a stereo television). |
 | `maxHeight`, `maxWidth` | Decoder ceiling, or the quality the viewer picked. |
 | `maxH264Level`, `maxH264Height` | Limits of the H.264 decoder when they are lower than the rest. |

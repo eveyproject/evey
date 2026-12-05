@@ -1,5 +1,5 @@
 ---
-source_sha: b13886b3c7cb855952109b4bf5bdeae9ee280eefbef1cd5d102784c95b2a0863
+source_sha: cc6049a270c153b2e8f7a5a159bcd50a7e5bae488b5abc5f913c699e36b841cb
 reviewed: true
 ---
 # HDR 与杜比视界 { #hdr-and-dolby-vision }
@@ -8,7 +8,8 @@ reviewed: true
 
 - **HDR** 是一种比普通画面（称为 **SDR**）高光更亮、色彩更丰富的画面。杜比视界是 HDR 的一种。HDR 需要一块能显示它的屏幕。
 - 在 HDR 屏幕上使用 Android 或 Android TV 应用时（设备还要能解码 HEVC），只要没有别的原因迫使转换，您看到的就是原始的 HDR 画面。
-- 在任何不是 HDR 的屏幕上，服务器都会把画面转换成 SDR。这是有意为之：HDR 画面显示在 SDR 屏幕上，会显得灰暗、发白。SDR 显示器上的网页浏览器得到 SDR；报告自己是 HDR 显示器并能解码 HEVC 的浏览器则保留 HDR10 和 HLG。杜比视界仍然会被转换。
+- 在任何不是 HDR 的屏幕上，服务器都会把画面转换成 SDR。这是有意为之：HDR 画面显示在 SDR 屏幕上，会显得灰暗、发白。SDR 显示器上的网页浏览器得到 SDR；报告自己是 HDR 显示器并能解码 HEVC 的浏览器则保留 HDR10 和 HLG。
+- 杜比视界会通过 Android TV 应用或 Android 手机应用送到声明支持它的屏幕。其他 HDR 屏幕得到的是影片底层携带的 HDR10 画面（如果有的话）。见[杜比视界](#dolby-vision)。
 - 把 HDR 转换成 SDR，是处理器上开销最大的工作。显卡可以分担这项工作：见[硬件加速](../administration/hardware-acceleration.md)。
 
 本页其余部分逐一说明每种情况：保留原始画面、重新编码但保留 HDR，或者转换成 SDR。播放的一般规则见 [Evey 如何选择播放方式](how-playback-is-decided.md)。
@@ -18,7 +19,7 @@ reviewed: true
 | 您的屏幕 | 收到的是什么 |
 | --- | --- |
 | Android TV 或 Android 手机上的 HDR 屏幕，并且有 HEVC 解码器 | 原始的 HDR10 或 HLG 画面，不做任何改动，除非别的原因（码率、分辨率、要内嵌的字幕）迫使重新编码。 |
-| 浏览器 | 在 SDR 显示器上转换成 SDR。当浏览器报告 HDR 显示器（`dynamic-range: high`）并能解码 HEVC 时，保留 HDR10 和 HLG；杜比视界仍然会被转换。 |
+| 浏览器 | 在 SDR 显示器上转换成 SDR。当浏览器报告 HDR 显示器（`dynamic-range: high`）并能解码 HEVC 时，保留 HDR10 和 HLG。杜比视界影片见[杜比视界](#dolby-vision)。 |
 | 投屏接收端 | 取决于接收端对自己屏幕的报告：见[投屏到 Chromecast](casting.md)。 |
 | 任何地方的 SDR 屏幕 | 转换成 SDR。 |
 
@@ -51,26 +52,38 @@ reviewed: true
 
 ## 杜比视界 { #dolby-vision }
 
-播放器的报告只说明它的屏幕能否显示 HDR，不说明它是否支持杜比视界；Evey 也从不根据“支持 HDR”去推断“支持杜比视界”：把杜比视界发给只支持 HDR10 的屏幕，颜色会出错。只有当视频流带有一个不需要任何杜比视界解码就能正确显示的基础层时，才会直接复制：
+播放器会分别报告两件事：屏幕能否显示 HDR，以及能否显示杜比视界。Evey 从不根据前者去推断后者：把杜比视界发给只支持 HDR10 的屏幕，颜色会出错。目前由 Android TV 应用和 Android 手机应用根据屏幕的报告来声明杜比视界；浏览器和投屏接收端只声明 HDR。
 
-| 杜比视界配置 | HDR 播放器 | SDR 播放器 |
-| --- | --- | --- |
-| **8.1**（基础层兼容 HDR10） | 按 HDR10 处理：适用上面的规则，可以保留原始画面。 | 色调映射成 SDR。 |
-| **7**（UHD 蓝光） | HDR10 基础层被重新编码为 10 位 HEVC，并保留 HDR。流信息显示：**Dolby Vision 基础层已重新编码（保留 HDR）**。 | 色调映射成 SDR。 |
-| **5**（没有 HDR10 基础层） | 色调映射成 SDR。 | 色调映射成 SDR。 |
+送出的内容取决于视频轨的配置：
+
+| 杜比视界配置 | 声明支持杜比视界的屏幕 | 其他 HDR 屏幕 | SDR 屏幕 |
+| --- | --- | --- | --- |
+| **8.1**（基础层兼容 HDR10） | 原样保留，并标明为杜比视界。 | 按 HDR10 处理：适用上面的规则，可以保留原始画面。 | 色调映射成 SDR。 |
+| **7**（UHD 蓝光，双层） | 复制为配置 8.1：去掉增强层，保留每帧的杜比视界元数据。流信息显示：**已转换为配置 8.1，未重新编码**。 | 只复制它的 HDR10 基础层。流信息显示：**仅提供 HDR10 基础层，未重新编码**。 | 色调映射成 SDR。 |
+| **5**（没有 HDR10 基础层） | 色调映射成 SDR。 | 色调映射成 SDR。 | 色调映射成 SDR。 |
+
+配置 7 的视频轨要从跳转索引已知的 Matroska 文件中复制。如果是 MP4 文件，或者索引还在建立，就改为重新编码它的基础层：服务器有 10 位 HEVC 编码器时保留 HDR（流信息显示：**Dolby Vision 基础层已重新编码（保留 HDR）**），否则色调映射成 SDR。
+
+影片带有 HDR10+ 元数据时，这些元数据位于基础层，经过上述每一种复制都保持不变。
+
+如果设备无法解码配置 8.1 的视频流，应用会再请求一次该影片，不再声明杜比视界，并播放 HDR10 基础层。
 
 ## 查看实际情况 { #checking-what-happened }
 
 **流信息**会显示对视频的处理，并在原因中列出色调映射或保留了 HDR。所有做色调映射的处理方式都会在那里报告，只有一个例外：如果视频流开始的那一刻显卡正好已满负荷，视频流会在计算出流信息之后才转到处理器上。**管理 → 正在播放**会显示实际使用的后端。
 
 <!-- sources
-decision: internal/app/transcoding/decision.go - evaluateVideo (hdr_tonemapping_needed, dovi_base_layer, doViBaseLayerIsHDR10)
+decision: internal/app/transcoding/decision.go - evaluateVideo (hdr_tonemapping_needed, dovi_profile81_copy, dovi_base_layer_copy, dovi_base_layer, DoViBaseLayerServable, doViBaseLayerIsHDR10)
+profile 7 copy and its fallback: internal/app/transcoding/playback_plan_resolver.go - settleDoViBaseLayer, matroskaSource ; internal/adapters/driven/mkvgo/ondemand.go - buildPlan (DolbyVisionToProfile81, DolbyVisionToBaseLayer) ; internal/adapters/driving/http/transcode_ondemand.go - planDolbyVision, stampOfPlan ; tests: internal/app/transcoding/playback_plan_resolver_dovi_test.go
+dolby vision announced: internal/app/transcoding/manifest_generator.go (CopySupplementalCodecs) ; internal/adapters/driving/http/transcode_ondemand.go - buildHybridMaster
+who declares Dolby Vision: frontend/packages/media-caps/src/displayHdr.ts - displaySupportsDolbyVision ; frontend/packages/client/src/native/displayHdr.ts - probeDisplayDolbyVision ; frontend/apps/tv/src/hooks/usePlaySession.ts, frontend/apps/mobile/src/hooks/usePlaySession.ts (probeDolbyVision) ; frontend/packages/client/src/native/deviceCodecs.ts - getDeviceDolbyVisionSupport ; internal/adapters/driving/http/client_capabilities.go - dvQuerySupported
+retry without Dolby Vision: frontend/packages/client/src/native/playSession.ts - refuseDolbyVision ; frontend/packages/client/src/native/playerErrorDiag.ts - videoDecoderFailure ; frontend/apps/tv/app/(auth)/player/[id].tsx, frontend/apps/mobile/app/(auth)/player/[id].tsx (native_dolby_vision_refused)
 re-encode with HDR kept, copy unavailable: internal/app/transcoding/playback_plan_resolver.go - Decide (hdr_copy_unavailable) ; internal/app/transcoding/resolver_route.go - naturalRoute, passthroughWanted, hwTonemapWanted
 hdr signalling carried: internal/adapters/driven/ffmpeg/hls_args_hw.go - hwHDRPassthroughArgs (no HDR10+ metadata)
 dovi copy rule: internal/app/transcoding/copy_eligibility.go (dovi_profile, DoViBLCompat)
 who declares an HDR screen: frontend/packages/client/src/native/displayHdr.ts - probeDisplayHdr ; frontend/packages/client/src/native/playSession.ts (supportsHdr) ; frontend/apps/web/src/cast-receiver/receiverLogic.ts (hdr=1) ; frontend/packages/client/src/web/codec.ts - canDisplayHdr (dynamic-range: high)
 tonemapx, software HDR ceiling: internal/adapters/driven/ffmpeg/tonemapx.go ; internal/pkg/hdr/hdr.go ; docs/adr/0017-software-hdr-tonemap-delivery-resolution.md
 tests: internal/app/transcoding/route_golden_test.go ; internal/app/transcoding/route_tonemap_report_test.go
-labels: i18n player.streamInfo.reason.* ; admin.nowPlaying
+labels: i18n player.streamInfo.reason.* ; player.streamInfo.doviProfile81Copy, doviBaseLayerCopy ; admin.nowPlaying
 plain opening: rules below ; tone mapping cost: internal/app/transcoding/calibration_service.go (separate HDR ceiling)
 -->

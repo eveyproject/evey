@@ -1,8 +1,8 @@
 ---
-source_sha: bc8069a4d6855972ef097af453f9d3261ba91216b3c2a660ee99669e2f0e1814
+source_sha: 949637a94314890c65667ac6d43d7cfbebb240e912e62304559100227afcfd85
 reviewed: true
 ---
-# Einen Wiedergabe-Client schreiben
+# Einen Wiedergabe-Client schreiben { #writing-a-playback-client }
 
 Diese Seite ist für alle, die eine App schreiben, die Medien von einem
 Evey-Server abspielt, ohne den Code des Servers zu lesen: eine App für Telefon
@@ -24,12 +24,12 @@ Zwei Gruppen von OpenAPI-Dateien beschreiben die Aufrufe:
 Beide folgen derselben Stabilitätsregel: Eine Route oder ein Parameter wird
 nie an Ort und Stelle entfernt oder umbenannt; beides wird als veraltet markiert
 und mindestens zwei Serverversionen lang behalten
-([ADR-0004](../adr/0004-proto-deprecation-strategy.md),
-[ADR-0032](../adr/0032-streaming-routes-are-public-api.md)). Ein Test im
+([ADR-0004](https://github.com/eveyproject/evey/blob/master/docs/adr/0004-proto-deprecation-strategy.md),
+[ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)). Ein Test im
 Repository schlägt fehl, sobald die von Hand geschriebene Datei nicht mehr zu
 den Routen und Parametern passt, die der Server liest.
 
-## Der Ablauf
+## Der Ablauf { #the-walkthrough }
 
 1. Anmelden, ein Sitzungstoken und ein Erneuerungstoken erhalten.
 2. Das Profil wählen: die Profile des Kontos auflisten, per Erneuerung
@@ -49,7 +49,7 @@ der Gateway-Routen in camelCase (`accessToken`, `mediaItemId`); die Antwort
 von `playback-info` ist in snake_case (`play_method`), wie die Spezifikation
 sagt.
 
-## 1. Anmelden
+## 1. Anmelden { #1-sign-in }
 
 ```http
 POST /api/v1/auth/login
@@ -86,7 +86,7 @@ Ein Sitzungstoken ist ein JWT. Sein Inhalt sagt, für welches Profil es gilt
 (`profile_id`) und wann es abläuft (`exp`); ein Client darf das lesen, muss es
 aber nie.
 
-## 2. Das Profil wählen
+## 2. Das Profil wählen { #2-pick-the-profile }
 
 Die Anmeldung aktiviert das Standardprofil des Kontos. Listen Sie die Profile
 auf, um eine Auswahl anzubieten:
@@ -168,7 +168,7 @@ einen Elternteil es öffnen lassen oder zur Profilauswahl zurückkehren. Eine
 Antwort, die gerade geschrieben wird, wenn die Zeit endet (ein Film, der als
 ein langer Bereich gelesen wird), wird in diesem Moment abgebrochen.
 
-## 3. Das Medium finden
+## 3. Das Medium finden { #3-find-the-media-item }
 
 Die Bibliotheksaufrufe stehen in `library.swagger.json`. Die, die ein Player
 braucht:
@@ -192,7 +192,7 @@ ab 0: Der erste Audiostream ist Audiospur 0, unabhängig von seinem `index` in
 der Datei. Das ist die Nummerierung von `audioTrack`, `subtitleTrack` und
 `/subtitle/{track}` unten.
 
-## 4. Fragen, was geliefert wird
+## 4. Fragen, was geliefert wird { #4-ask-what-will-be-served }
 
 ```http
 GET /api/v1/media/{id}/playback-info?videoCodecs=h264,hevc&audioCodecs=aac,ac3,eac3&containers=mp4,mkv&maxAudioChannels=6&audioTrack=0
@@ -209,6 +209,7 @@ Browser abspielt, was selten zu einer nativen App passt: Geben Sie sie an.
 | `containers` | Container, die der Player als Datei öffnet. Eine Matroska-Datei wird nur einem Client unverändert übergeben, der `mkv` angibt. |
 | `pixelFormats` | Pixelformate, die die Decoder annehmen (`yuv420p`, `yuv420p10`, `hevc:yuv420p10`). |
 | `hdr` | `1`, wenn der Bildschirm HDR10 oder HLG darstellt; sonst wird eine HDR-Quelle auf SDR umgerechnet. |
+| `dv` | `1`, wenn der Bildschirm auch Dolby Vision darstellt und das Gerät einen Stream im Profil 8 abspielt. Wird nur neben `hdr` gelesen: Eine zweischichtige Spur im Profil 7 wird dann in Profil 8.1 umgewandelt ausgeliefert, statt nur als ihre HDR10-Basisschicht. |
 | `maxAudioChannels` | Kanäle des Audioausgangs (2 für einen Stereo-Fernseher). |
 | `maxHeight`, `maxWidth` | Obergrenze des Decoders oder die vom Zuschauer gewählte Qualität. |
 | `maxH264Level`, `maxH264Height` | Grenzen des H.264-Decoders, wenn sie niedriger als der Rest sind. |
@@ -249,7 +250,7 @@ denselben Parametern liefert der Master, was diese Antwort beschreibt. Wie der
 Server dazu kommt, erklärt
 [Wie die Wiedergabe entschieden wird](../playback/how-playback-is-decided.md).
 
-## 5. Ein Stream-Token ausstellen
+## 5. Ein Stream-Token ausstellen { #5-mint-a-stream-token }
 
 Ein Player lädt die Medien-URLs selbst, oft ohne Möglichkeit, einen Header
 hinzuzufügen. Geben Sie ihm ein Stream-Token statt des Sitzungstokens:
@@ -275,7 +276,7 @@ Das Stream-Token funktioniert auf drei Arten: `?token=` in der URL,
 `Authorization: Bearer <Stream-Token>` oder das Cookie `evey_hls`, das der
 Server auf die HLS-Antworten dieses Mediums setzt.
 
-## 6. Den Stream öffnen
+## 6. Den Stream öffnen { #6-open-the-stream }
 
 **Direkte Wiedergabe:**
 
@@ -341,7 +342,7 @@ spielt den HLS-Stream ab, in den der Server den Untertitel zeichnet.
 | `GET /api/v1/media/{id}/trickplay` | Vorschaubilder der Zeitleiste: ein WebVTT-Index, dessen Einträge auf Kacheln von Sprite-Bildern zeigen (`...#xywh=x,y,w,h`), URLs fertig zum Laden. Leer, solange es keine gibt. |
 | `GET /api/v1/media/{id}/artwork/{artType}` | `poster`, `backdrop`, `logo`, `thumb`, `still`. Öffentlich, ohne Token. `?w=` fordert eine Breite an (WebP, wenn der Accept-Header es nennt). |
 
-## 7. Die Sitzung öffnen, den Fortschritt melden
+## 7. Die Sitzung öffnen, den Fortschritt melden { #7-open-the-session-report-progress }
 
 Die Wiedergabesitzung ist das, was der Server als „schaut gerade“ zählt: Sie
 hält die Fortsetzungsposition, den Verlauf, die Stream-Grenzen des Kontos und
@@ -388,7 +389,7 @@ ab, wenn das Konto oder das Profil seine Grenze erreicht hat. Eine Sitzung,
 die nichts mehr meldet, beendet der Server nach einer Weile: Ein abgestürzter
 Player belegt keinen Stream-Platz.
 
-## 8. Beenden
+## 8. Beenden { #8-stop }
 
 Senden Sie die letzte Position als Fortschrittsmeldung, dann beenden Sie die
 Sitzung:
@@ -405,7 +406,7 @@ Content-Type: application/json
 `positionMs` seiner Anfrage wird derzeit nicht gelesen: Die behaltene Position
 ist die zuletzt gemeldete.
 
-## Fehler
+## Fehler { #errors }
 
 | Status | Wann | Was tun |
 | --- | --- | --- |
@@ -426,7 +427,7 @@ mit Fehlern in der gRPC-Statusform,
 `{"code": ..., "message": ..., "details": [...]}`, mit `message` übersetzt in
 die Sprache des Profils.
 
-## Ein vollständiges Beispiel
+## Ein vollständiges Beispiel { #a-complete-example }
 
 Eine Shell-Sitzung mit `curl` und `jq`, von der Anmeldung bis zum Beenden. Sie
 spielt den ersten Film der ersten Bibliothek auf einem Gerät ab, das H.264
@@ -484,7 +485,7 @@ sleep 6
 curl -s "$SERVER/api/v1/playback/$MEDIA/progress" -H "$AUTH" | jq '{positionMs, durationMs}'
 ```
 
-## Was diese API noch nicht abdeckt
+## Was diese API noch nicht abdeckt { #what-this-api-does-not-cover-yet }
 
 Eine Wiedergabe auf einem anderen Gerät zu steuern (den Fernseher vom Telefon
 aus pausieren), läuft derzeit über Routen, die den offiziellen Apps

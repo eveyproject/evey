@@ -1,8 +1,8 @@
 ---
-source_sha: bc8069a4d6855972ef097af453f9d3261ba91216b3c2a660ee99669e2f0e1814
+source_sha: 949637a94314890c65667ac6d43d7cfbebb240e912e62304559100227afcfd85
 reviewed: true
 ---
-# प्लेबैक क्लाइंट लिखना
+# प्लेबैक क्लाइंट लिखना { #writing-a-playback-client }
 
 यह पेज उनके लिए है जो ऐसा ऐप लिख रहे हैं जो सर्वर का कोड पढ़े बिना Evey सर्वर से
 मीडिया चलाता है: फ़ोन या टीवी ऐप, कई सर्वरों से बात करने वाला क्लाइंट, या कोई
@@ -21,12 +21,12 @@ script। यह एक प्लेबैक को उसी क्रम म�
 
 दोनों एक ही स्थिरता नियम मानती हैं: कोई route या parameter अपनी जगह पर कभी हटाया नहीं जाता और न उसका नाम बदला जाता है; उसे पुराना (deprecated) चिह्नित किया जाता है और कम से कम दो
 सर्वर रिलीज़ तक रखा जाता है
-([ADR-0004](../adr/0004-proto-deprecation-strategy.md),
-[ADR-0032](../adr/0032-streaming-routes-are-public-api.md))। जैसे ही हाथ से लिखी
+([ADR-0004](https://github.com/eveyproject/evey/blob/master/docs/adr/0004-proto-deprecation-strategy.md),
+[ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md))। जैसे ही हाथ से लिखी
 फ़ाइल सर्वर के पढ़े जाने वाले route और parameter से मेल नहीं खाती, repository का
 एक test फ़ेल हो जाता है।
 
-## पूरा क्रम
+## पूरा क्रम { #the-walkthrough }
 
 1. साइन-इन करें, सेशन token और refresh token पाएँ।
 2. प्रोफ़ाइल चुनें: खाते की प्रोफ़ाइलें देखें, refresh से बदलें।
@@ -44,7 +44,7 @@ gateway route के अनुरोधों और जवाबों मे�
 (`accessToken`, `mediaItemId`); `playback-info` का जवाब snake_case में है
 (`play_method`), जैसा spec बताती है।
 
-## 1. साइन-इन
+## 1. साइन-इन { #1-sign-in }
 
 ```http
 POST /api/v1/auth/login
@@ -79,7 +79,7 @@ header के बिना वह 7 दिन चलता है। बिन�
 (`profile_id`) और कब ख़त्म होता है (`exp`); क्लाइंट इन्हें पढ़ सकता है, पर इसकी
 ज़रूरत कभी नहीं पड़ती।
 
-## 2. प्रोफ़ाइल चुनना
+## 2. प्रोफ़ाइल चुनना { #2-pick-the-profile }
 
 साइन-इन खाते की डिफ़ॉल्ट प्रोफ़ाइल चालू करता है। चुनाव देने के लिए प्रोफ़ाइलें
 देखें:
@@ -153,7 +153,7 @@ PIN नहीं चाहिए।
 चुनने पर लौट सकता है। समय ख़त्म होने के पल जो जवाब लिखा जा रहा हो (एक लंबी range में
 पढ़ी जा रही फ़िल्म), वह उसी पल कट जाता है।
 
-## 3. मीडिया ढूँढना
+## 3. मीडिया ढूँढना { #3-find-the-media-item }
 
 लाइब्रेरी के कॉल `library.swagger.json` में हैं। player को जिनकी ज़रूरत होती है:
 
@@ -174,7 +174,7 @@ PIN नहीं चाहिए।
 उसका `index` कुछ भी हो। नीचे `audioTrack`, `subtitleTrack` और `/subtitle/{track}`
 की गिनती यही है।
 
-## 4. पूछना कि क्या भेजा जाएगा
+## 4. पूछना कि क्या भेजा जाएगा { #4-ask-what-will-be-served }
 
 ```http
 GET /api/v1/media/{id}/playback-info?videoCodecs=h264,hevc&audioCodecs=aac,ac3,eac3&containers=mp4,mkv&maxAudioChannels=6&audioTrack=0
@@ -191,6 +191,7 @@ parameter डिवाइस के बारे में बताते ह�
 | `containers` | container जिन्हें player फ़ाइल के रूप में खोलता है। Matroska फ़ाइल जैसी है वैसी सिर्फ़ उस क्लाइंट को दी जाती है जो `mkv` बताता है। |
 | `pixelFormats` | pixel format जिन्हें decoder लेते हैं (`yuv420p`, `yuv420p10`, `hevc:yuv420p10`)। |
 | `hdr` | `1` जब स्क्रीन HDR10 या HLG दिखाती है; वरना HDR स्रोत को SDR में बदला जाता है। |
+| `dv` | `1` जब स्क्रीन Dolby Vision भी दिखाती है और डिवाइस प्रोफ़ाइल 8 की स्ट्रीम चलाता है। सिर्फ़ `hdr` के साथ पढ़ा जाता है: दो लेयर वाला प्रोफ़ाइल 7 ट्रैक तब प्रोफ़ाइल 8.1 में बदलकर भेजा जाता है, सिर्फ़ उसकी HDR10 बेस लेयर की जगह। |
 | `maxAudioChannels` | ऑडियो आउटपुट के चैनल (स्टीरियो टीवी के लिए 2)। |
 | `maxHeight`, `maxWidth` | decoder की सीमा, या दर्शक की चुनी क्वालिटी। |
 | `maxH264Level`, `maxH264Height` | H.264 decoder की सीमाएँ, जब वे बाक़ी से कम हों। |
@@ -227,7 +228,7 @@ log के लिए; नए कारण आ सकते हैं। फ़�
 पर master वही देता है जो यह जवाब बताता है। सर्वर वहाँ कैसे पहुँचता है, यह
 [प्लेबैक कैसे तय होता है](../playback/how-playback-is-decided.md) में समझाया गया है।
 
-## 5. स्ट्रीम token बनवाना
+## 5. स्ट्रीम token बनवाना { #5-mint-a-stream-token }
 
 player मीडिया के URL खुद लोड करता है, अक्सर header जोड़ने का तरीक़ा न होने पर। उसे
 सेशन token की जगह स्ट्रीम token दें:
@@ -251,7 +252,7 @@ token दो अनुरोधों के बीच कुछ मिनट �
 `Authorization: Bearer <स्ट्रीम token>`, या `evey_hls` cookie जिसे सर्वर उस मीडिया के
 HLS जवाबों पर लगाता है।
 
-## 6. stream खोलना
+## 6. stream खोलना { #6-open-the-stream }
 
 **सीधा प्लेबैक:**
 
@@ -309,7 +310,7 @@ GET /api/v1/media/{id}/subtitle/{track}?token=<स्ट्रीम token>
 | `GET /api/v1/media/{id}/trickplay` | seek bar के छोटे चित्र: एक WebVTT सूची जिसकी प्रविष्टियाँ sprite चित्रों के टुकड़ों की ओर इशारा करती हैं (`...#xywh=x,y,w,h`), URL लोड करने को तैयार। जब तक कोई न हो, ख़ाली। |
 | `GET /api/v1/media/{id}/artwork/{artType}` | `poster`, `backdrop`, `logo`, `thumb`, `still`। सार्वजनिक, token के बिना। `?w=` चौड़ाई माँगता है (WebP, जब Accept header में उसका नाम हो)। |
 
-## 7. सेशन खोलना, प्रगति बताना
+## 7. सेशन खोलना, प्रगति बताना { #7-open-the-session-report-progress }
 
 प्लेबैक सेशन वह है जिसे सर्वर "देख रहा है" गिनता है: वह आगे चलाने की स्थिति, देखने का
 इतिहास, खाते की stream सीमाएँ और एडमिन का अभी चल रहे प्लेबैक वाला पैनल रखता है।
@@ -351,7 +352,7 @@ Content-Type: application/json
 `errors.playback.max_devices_reached` के साथ मना करता है। जो सेशन रिपोर्ट करना बंद कर
 दे, उसे सर्वर कुछ समय बाद ख़त्म कर देता है: क्रैश हो चुका player stream की जगह नहीं घेरता।
 
-## 8. रोकना
+## 8. रोकना { #8-stop }
 
 आख़िरी स्थिति प्रगति रिपोर्ट के रूप में भेजें, फिर सेशन रोकें:
 
@@ -366,7 +367,7 @@ Content-Type: application/json
 `stop` सेशन ख़त्म करता है; यह कोई स्थिति नहीं सहेजता। इसके अनुरोध का `positionMs`
 field आज पढ़ा नहीं जाता: रखी गई स्थिति आख़िरी बताई गई स्थिति है।
 
-## गड़बड़ियाँ
+## गड़बड़ियाँ { #errors }
 
 | स्थिति | कब | क्या करें |
 | --- | --- | --- |
@@ -386,7 +387,7 @@ status व `X-Evey-Error` पर भरोसा करें। gateway route (
 `{"code": ..., "message": ..., "details": [...]}`, जिसमें `message` प्रोफ़ाइल की भाषा
 में अनुवादित होता है।
 
-## एक पूरा उदाहरण
+## एक पूरा उदाहरण { #a-complete-example }
 
 `curl` और `jq` के साथ एक shell सेशन, साइन-इन से रोकने तक। यह पहली लाइब्रेरी की पहली
 फ़िल्म ऐसे डिवाइस पर चलाता है जो H.264 और AAC decode करता है और MP4 फ़ाइलें खोलता है।
@@ -443,7 +444,7 @@ sleep 6
 curl -s "$SERVER/api/v1/playback/$MEDIA/progress" -H "$AUTH" | jq '{positionMs, durationMs}'
 ```
 
-## यह API अभी क्या नहीं करती
+## यह API अभी क्या नहीं करती { #what-this-api-does-not-cover-yet }
 
 किसी दूसरे डिवाइस पर प्लेबैक चलाना (फ़ोन से टीवी को रोकना) आज उन route से होता है जो
 आधिकारिक ऐप के लिए आरक्षित हैं। तीसरे पक्ष (third-party) का क्लाइंट उसी डिवाइस पर चलाता है जिस पर वह

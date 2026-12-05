@@ -1,8 +1,8 @@
 ---
-source_sha: bc8069a4d6855972ef097af453f9d3261ba91216b3c2a660ee99669e2f0e1814
+source_sha: 949637a94314890c65667ac6d43d7cfbebb240e912e62304559100227afcfd85
 reviewed: true
 ---
-# 编写播放客户端
+# 编写播放客户端 { #writing-a-playback-client }
 
 本页写给不读服务器代码、要编写从 Evey 服务器播放媒体的应用的人：手机或电视应用、同时连接多台服务器的客户端、脚本。它按调用发生的顺序走完一次播放，然后列出客户端必须处理的错误。
 
@@ -11,9 +11,9 @@ reviewed: true
 - [公开 API](public/README.md) 的文件，根据服务器的 gRPC 定义生成：登录、档案、媒体库，以及播放会话（`/api/v1/playback/...`）；
 - [streaming.swagger.json](public/streaming.swagger.json)，手写，描述播放器直接加载的路由：播放决策、文件本身、HLS 和 DASH 清单及其分段、字幕、进度条缩略图、图片、片头片段，以及儿童档案要经过的检查。
 
-两者遵循同一条稳定性规则：路由或参数永远不会被原地删除或改名；它会先被标记为已弃用，并至少保留两个服务器版本（[ADR-0004](../adr/0004-proto-deprecation-strategy.md)，[ADR-0032](../adr/0032-streaming-routes-are-public-api.md)）。一旦手写文件与服务器读取的路由和参数不再一致，仓库中的一个测试就会失败。
+两者遵循同一条稳定性规则：路由或参数永远不会被原地删除或改名；它会先被标记为已弃用，并至少保留两个服务器版本（[ADR-0004](https://github.com/eveyproject/evey/blob/master/docs/adr/0004-proto-deprecation-strategy.md)，[ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)）。一旦手写文件与服务器读取的路由和参数不再一致，仓库中的一个测试就会失败。
 
-## 完整流程
+## 完整流程 { #the-walkthrough }
 
 1. 登录，获得会话令牌和刷新令牌。
 2. 选择档案：列出账户的档案，通过刷新来切换。
@@ -26,7 +26,7 @@ reviewed: true
 
 下面的每个请求都发往服务器的地址，例如 `https://media.example.com`。网关路由的请求和响应中，JSON 字段名用 camelCase（`accessToken`、`mediaItemId`）；`playback-info` 的响应用 snake_case（`play_method`），与规范一致。
 
-## 1. 登录
+## 1. 登录 { #1-sign-in }
 
 ```http
 POST /api/v1/auth/login
@@ -52,7 +52,7 @@ X-Persistent-Session: true
 
 会话令牌是一个 JWT。其内容说明它代表哪个档案（`profile_id`）以及何时过期（`exp`）；客户端可以读取，但从来不必读取。
 
-## 2. 选择档案
+## 2. 选择档案 { #2-pick-the-profile }
 
 登录会启用账户的默认档案。列出档案以供选择：
 
@@ -103,7 +103,7 @@ Content-Type: application/json
 
 档案关闭期间仍有少数调用会响应：刷新（用于切换到其他档案）、退出登录、当前用户（`GET /api/v1/users/me`）和档案列表、头像、`verify-pin`、`GET /api/v1/profiles/{id}/schedule`（时段、`access.open`、`access.nextOpen`），以及带 `{"pin": "..."}` 的 `POST /api/v1/profiles/{id}/schedule/unlock`（账户中任一成人档案的 PIN 都能打开它，直到其时间表的下一个时段开始）。这样客户端可以显示档案何时重新开放、让家长打开它，或回到档案选择。时段结束时正在写出的响应（作为一个长字节范围读取的电影）会在那一刻被切断。
 
-## 3. 找到媒体
+## 3. 找到媒体 { #3-find-the-media-item }
 
 媒体库的调用在 `library.swagger.json` 中。播放器需要的有：
 
@@ -115,7 +115,7 @@ Content-Type: application/json
 
 `GET /api/v1/media/{id}` 返回条目及其 `streams`。提供音轨或字幕轨选择的客户端，**在同一种类内部**按条目列出的顺序从 0 开始编号：第一个音频流就是音轨 0，不论它在文件中的 `index` 是多少。下文 `audioTrack`、`subtitleTrack` 和 `/subtitle/{track}` 都用这种编号。
 
-## 4. 询问会提供什么
+## 4. 询问会提供什么 { #4-ask-what-will-be-served }
 
 ```http
 GET /api/v1/media/{id}/playback-info?videoCodecs=h264,hevc&audioCodecs=aac,ac3,eac3&containers=mp4,mkv&maxAudioChannels=6&audioTrack=0
@@ -131,6 +131,7 @@ Authorization: Bearer <accessToken>
 | `containers` | 播放器能作为文件打开的容器。Matroska 文件只会原样交给声明了 `mkv` 的客户端。 |
 | `pixelFormats` | 解码器接受的像素格式（`yuv420p`、`yuv420p10`、`hevc:yuv420p10`）。 |
 | `hdr` | 屏幕能显示 HDR10 或 HLG 时为 `1`；否则 HDR 源会被转换为 SDR。 |
+| `dv` | 屏幕还能显示杜比视界、且设备能播放配置 8 的视频流时为 `1`。只与 `hdr` 一起读取：这时双层的配置 7 视频轨会转换为配置 8.1 送出，而不是只送出它的 HDR10 基础层。 |
 | `maxAudioChannels` | 音频输出的声道数（立体声电视为 2）。 |
 | `maxHeight`、`maxWidth` | 解码器的上限，或观众选择的画质。 |
 | `maxH264Level`、`maxH264Height` | H.264 解码器的限制，当它们低于其余限制时。 |
@@ -156,7 +157,7 @@ Authorization: Bearer <accessToken>
 
 画面和声音如何处理，见 `video_decision` 和 `audio_decision`：`copy`（轨道按文件中的原样发送，重新封装成分段）或 `transcode`（重新编码；`video_codec`、`audio_codec`、`max_height`、`max_audio_channels` 说明编码成什么）。`play_method: transcode` 也可能伴随两个 `copy` 决策：此时原因涉及文件而不是轨道，例如 `sibling_audio_undecodable`（文件中另一条音轨是设备无法解码的，所以不把整个文件交给它）。`transcode_reasons` 解释这个选择，用于显示或日志；可能会出现新的原因。这个决策就是主清单所做的决策：发送相同的参数，主清单提供的就是这个响应所描述的内容。服务器如何得出决策，见[播放是如何决定的](../playback/how-playback-is-decided.md)。
 
-## 5. 签发流令牌
+## 5. 签发流令牌 { #5-mint-a-stream-token }
 
 播放器自己加载媒体 URL，往往无法添加请求头。给它一个流令牌，而不是会话令牌：
 
@@ -173,7 +174,7 @@ Authorization: Bearer <accessToken>
 
 流令牌有三种用法：URL 中的 `?token=`、`Authorization: Bearer <流令牌>`，或服务器在该媒体的 HLS 响应上设置的 `evey_hls` cookie。
 
-## 6. 打开流
+## 6. 打开流 { #6-open-the-stream }
 
 **直接播放：**
 
@@ -212,7 +213,7 @@ GET /api/v1/media/{id}/subtitle/{track}?token=<流令牌>
 | `GET /api/v1/media/{id}/trickplay` | 进度条缩略图：一个 WebVTT 索引，其条目指向拼图图像中的图块（`...#xywh=x,y,w,h`），URL 可直接加载。没有缩略图时为空。 |
 | `GET /api/v1/media/{id}/artwork/{artType}` | `poster`、`backdrop`、`logo`、`thumb`、`still`。公开，无需令牌。`?w=` 请求指定宽度（Accept 请求头列出 WebP 时返回 WebP）。 |
 
-## 7. 打开会话，上报进度
+## 7. 打开会话，上报进度 { #7-open-the-session-report-progress }
 
 播放会话就是服务器所认定的“正在观看”：它保存续播位置、观看记录、账户的流数限制，以及管理员的正在播放面板。
 
@@ -240,7 +241,7 @@ Content-Type: application/json
 
 当账户或档案达到上限时，`start` 会以 `RESOURCE_EXHAUSTED`（HTTP 429）`errors.playback.max_streams_reached` 或 `errors.playback.max_devices_reached` 拒绝。停止上报的会话会在一段时间后由服务器结束：崩溃的播放器不会一直占着流名额。
 
-## 8. 停止
+## 8. 停止 { #8-stop }
 
 把最后的位置作为一次进度上报发送，然后停止会话：
 
@@ -254,7 +255,7 @@ Content-Type: application/json
 
 `stop` 结束会话；它不保存位置。其请求中的 `positionMs` 字段目前不会被读取：保留的位置是最后一次上报的位置。
 
-## 错误
+## 错误 { #errors }
 
 | 状态 | 何时 | 怎么做 |
 | --- | --- | --- |
@@ -269,7 +270,7 @@ Content-Type: application/json
 
 在播放路由上，错误响应体是以 `Content-Type: text/plain` 发送的 JSON（`{"message": "..."}`）：不论声明的类型是什么都要解析响应体，并以状态码和 `X-Evey-Error` 为准。网关路由（登录、档案、媒体库、播放会话）以 gRPC 状态的形式返回错误，`{"code": ..., "message": ..., "details": [...]}`，其中 `message` 已翻译成档案的语言。
 
-## 完整示例
+## 完整示例 { #a-complete-example }
 
 一个使用 `curl` 和 `jq` 的 shell 会话，从登录到停止。它在一台能解码 H.264 和 AAC、能打开 MP4 文件的设备上，播放第一个媒体库中的第一部电影。
 
@@ -325,7 +326,7 @@ sleep 6
 curl -s "$SERVER/api/v1/playback/$MEDIA/progress" -H "$AUTH" | jq '{positionMs, durationMs}'
 ```
 
-## 本 API 尚未涵盖的内容
+## 本 API 尚未涵盖的内容 { #what-this-api-does-not-cover-yet }
 
 在另一台设备上控制播放（用手机暂停电视）目前通过官方应用专用的路由完成。第三方客户端只在其运行的设备上播放。
 
