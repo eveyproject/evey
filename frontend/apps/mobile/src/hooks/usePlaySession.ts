@@ -9,7 +9,7 @@ import {
   type PlaySessionResult,
 } from "@evey/client/native/playSession";
 import { getServerUrl } from "../lib/server-config";
-import { getDeviceHdrSupport } from "../lib/deviceCodecs";
+import { getDeviceDolbyVisionSupport, getDeviceHdrSupport } from "../lib/deviceCodecs";
 import { probeMaxOutputChannels } from "../lib/outputChannels";
 
 // Shared implementation lives in @evey/client (packages/client/src/native/playSession.ts).
@@ -46,6 +46,7 @@ const PHONE: PlaySessionDevice = {
   getServerUrl,
   probeMaxOutputChannels,
   probeHdr: getDeviceHdrSupport,
+  probeDolbyVision: getDeviceDolbyVisionSupport,
   networkType: detectNetworkType,
 };
 

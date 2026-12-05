@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { displaySupportsHdr } from "./displayHdr";
+import { displaySupportsDolbyVision, displaySupportsHdr } from "./displayHdr";
 
 describe("displaySupportsHdr", () => {
   it("declares HDR for an HDR10 / HLG / HDR10+ panel", () => {
@@ -9,9 +9,8 @@ describe("displaySupportsHdr", () => {
     expect(displaySupportsHdr(["hdr10", "hlg", "dovi"])).toBe(true);
   });
 
-  // The server carries one bool and reads it as "HDR10-capable"; a DoVi source
-  // tone-maps server-side regardless. Declaring from DoVi alone would claim a
-  // capability nothing evidenced.
+  // The server reads the flag as "HDR10-capable". Declaring from DoVi alone
+  // would claim a capability nothing evidenced.
   it("refuses to declare HDR from Dolby Vision alone", () => {
     expect(displaySupportsHdr(["dovi"])).toBe(false);
   });
@@ -30,5 +29,22 @@ describe("displaySupportsHdr", () => {
 
   it("ignores a type it does not know", () => {
     expect(displaySupportsHdr(["hdr-vivid"])).toBe(false);
+  });
+});
+
+describe("displaySupportsDolbyVision", () => {
+  it("declares Dolby Vision for a panel that lists it beside an HDR10 family format", () => {
+    expect(displaySupportsDolbyVision(["dovi", "hdr10", "hlg", "hdr10plus"])).toBe(true);
+    expect(displaySupportsDolbyVision(["HDR10", "DOVI"])).toBe(true);
+  });
+
+  // The stream served is profile 8.1 over an HDR10 base layer: the declaration
+  // rides beside hdr=1, never without it.
+  it("declares nothing from Dolby Vision alone, an HDR10-only panel or no answer", () => {
+    expect(displaySupportsDolbyVision(["dovi"])).toBe(false);
+    expect(displaySupportsDolbyVision(["hdr10", "hlg"])).toBe(false);
+    expect(displaySupportsDolbyVision([])).toBe(false);
+    expect(displaySupportsDolbyVision(null)).toBe(false);
+    expect(displaySupportsDolbyVision(undefined)).toBe(false);
   });
 });

@@ -27,7 +27,7 @@ import { dashUrlFor, devDashEnabled } from "../../../src/lib/devDash";
 import { useAudioCapsBeacon } from "../../../src/hooks/useAudioCapsBeacon";
 import { useDecoderTelemetry } from "../../../src/hooks/useDecoderTelemetry";
 import { playbackReloadRetry, reloadableStatus, reloadAtPlayhead } from "@evey/client/native/playbackReload";
-import { audioDecoderFailureCodec, containerParseFailure, diagnoseNativePlayerError, playMethodName } from "@evey/client/native/playerErrorDiag";
+import { audioDecoderFailureCodec, containerParseFailure, diagnoseNativePlayerError, playMethodName, videoDecoderFailure } from "@evey/client/native/playerErrorDiag";
 import { getDeviceAudioCodecs, refuseAudioCodec } from "../../../src/lib/deviceCodecs";
 import { subscribePlayerStatus } from "@evey/client/native/playerStatus";
 import { useQoEBeacon } from "../../../src/hooks/useQoEBeacon";
@@ -147,7 +147,7 @@ export default function PlayerScreen() {
   useEffect(() => {
     useMusicQueueStore.getState().clear();
   }, [mediaId]);
-  const { streamUrl, sessionId, streamInfo, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, progress, restartPositionMs } =
+  const { streamUrl, sessionId, streamInfo, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, refuseDolbyVision, progress, restartPositionMs } =
     usePlaySession(mediaId, {
       ...(trackPick.audio === undefined ? {} : { audioStreamIndex: trackPick.audio }),
       // The encoder is pre-warmed where the player will start: over, or at
@@ -265,6 +265,8 @@ export default function PlayerScreen() {
   const audioFallbackTriedRef = useRef(false);
   const refuseDirectPlayRef = useRef(refuseDirectPlay);
   refuseDirectPlayRef.current = refuseDirectPlay;
+  const refuseDolbyVisionRef = useRef(refuseDolbyVision);
+  refuseDolbyVisionRef.current = refuseDolbyVision;
   useEffect(() => { audioFallbackTriedRef.current = false; }, [mediaId]);
   const restartWithTracksRef = useRef<(() => void) | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -550,6 +552,22 @@ export default function PlayerScreen() {
         withPlayer((p) => { at = Math.round(p.currentTime || 0); });
         reportPlayerEvent({
           type: "native_audio_codec_refused",
+          details: ev.error?.message ?? "",
+          fatal: false,
+          posSec: at,
+          diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
+        });
+        restartWithTracksRef.current?.();
+        return;
+      }
+      // The player failed on a track served as Dolby Vision profile 8.1: the
+      // same stream again fails the same way, its HDR10 base layer alone does
+      // not go through the Dolby Vision decoder. Once per title.
+      if (ev.status === "error" && videoDecoderFailure(ev.error?.message ?? "") && refuseDolbyVisionRef.current()) {
+        let at = 0;
+        withPlayer((p) => { at = Math.round(p.currentTime || 0); });
+        reportPlayerEvent({
+          type: "native_dolby_vision_refused",
           details: ev.error?.message ?? "",
           fatal: false,
           posSec: at,

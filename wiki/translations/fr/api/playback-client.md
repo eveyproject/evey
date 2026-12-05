@@ -1,8 +1,8 @@
 ---
-source_sha: bc8069a4d6855972ef097af453f9d3261ba91216b3c2a660ee99669e2f0e1814
+source_sha: 949637a94314890c65667ac6d43d7cfbebb240e912e62304559100227afcfd85
 reviewed: true
 ---
-# Écrire un client de lecture
+# Écrire un client de lecture { #writing-a-playback-client }
 
 Cette page s'adresse à qui écrit une application qui lit des médias d'un
 serveur Evey sans lire le code du serveur : une application de téléphone ou de
@@ -24,12 +24,12 @@ Deux ensembles de fichiers OpenAPI décrivent les appels :
 Les deux suivent la même règle de stabilité : une route ou un paramètre n'est
 jamais supprimé ni renommé sur place ; il est marqué obsolète et conservé au
 moins deux versions du serveur
-([ADR-0004](../adr/0004-proto-deprecation-strategy.md),
-[ADR-0032](../adr/0032-streaming-routes-are-public-api.md)). Un test du dépôt
+([ADR-0004](https://github.com/eveyproject/evey/blob/master/docs/adr/0004-proto-deprecation-strategy.md),
+[ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)). Un test du dépôt
 échoue dès que le fichier écrit à la main ne correspond plus aux routes et aux
 paramètres que lit le serveur.
 
-## Le parcours
+## Le parcours { #the-walkthrough }
 
 1. Se connecter, obtenir un jeton de session et un jeton de renouvellement.
 2. Choisir le profil : lister les profils du compte, changer par un
@@ -49,7 +49,7 @@ les requêtes et les réponses des routes de la passerelle (`accessToken`,
 `mediaItemId`) ; la réponse de `playback-info` est en snake_case
 (`play_method`), comme le dit la spécification.
 
-## 1. Se connecter
+## 1. Se connecter { #1-sign-in }
 
 ```http
 POST /api/v1/auth/login
@@ -86,7 +86,7 @@ Un jeton de session est un JWT. Son contenu dit pour quel profil il agit
 (`profile_id`) et quand il expire (`exp`) ; un client peut les lire, il n'en a
 jamais besoin.
 
-## 2. Choisir le profil
+## 2. Choisir le profil { #2-pick-the-profile }
 
 La connexion active le profil par défaut du compte. Listez les profils pour
 proposer un choix :
@@ -167,7 +167,7 @@ rouvre, laisser un parent l'ouvrir, ou revenir au choix du profil. Une réponse
 en cours d'écriture quand la plage se termine (un film lu comme une seule
 longue plage d'octets) est coupée à ce moment.
 
-## 3. Trouver le média
+## 3. Trouver le média { #3-find-the-media-item }
 
 Les appels de bibliothèque sont dans `library.swagger.json`. Ceux dont un
 lecteur a besoin :
@@ -192,7 +192,7 @@ flux audio est la piste audio 0, quel que soit son `index` dans le fichier.
 C'est la numérotation de `audioTrack`, `subtitleTrack` et `/subtitle/{track}`
 ci-dessous.
 
-## 4. Demander ce qui sera servi
+## 4. Demander ce qui sera servi { #4-ask-what-will-be-served }
 
 ```http
 GET /api/v1/media/{id}/playback-info?videoCodecs=h264,hevc&audioCodecs=aac,ac3,eac3&containers=mp4,mkv&maxAudioChannels=6&audioTrack=0
@@ -210,6 +210,7 @@ déclarez-les.
 | `containers` | Conteneurs que le lecteur ouvre comme fichier. Un fichier Matroska n'est remis tel quel qu'à un client qui déclare `mkv`. |
 | `pixelFormats` | Formats de pixels que prennent les décodeurs (`yuv420p`, `yuv420p10`, `hevc:yuv420p10`). |
 | `hdr` | `1` quand l'écran affiche le HDR10 ou le HLG ; sinon une source HDR est convertie en SDR. |
+| `dv` | `1` quand l'écran affiche aussi le Dolby Vision et que l'appareil lit un flux en profil 8. Lu uniquement à côté de `hdr` : une piste en profil 7 à deux couches est alors servie convertie en profil 8.1, au lieu de sa seule couche de base HDR10. |
 | `maxAudioChannels` | Canaux de la sortie audio (2 pour une télévision stéréo). |
 | `maxHeight`, `maxWidth` | Plafond du décodeur, ou la qualité choisie par le spectateur. |
 | `maxH264Level`, `maxH264Height` | Limites du décodeur H.264 quand elles sont plus basses que le reste. |
@@ -250,7 +251,7 @@ master : avec les mêmes paramètres, le master sert ce que décrit cette
 réponse. La façon dont le serveur y arrive est expliquée dans
 [Comment la lecture est décidée](../playback/how-playback-is-decided.md).
 
-## 5. Émettre un jeton de flux
+## 5. Émettre un jeton de flux { #5-mint-a-stream-token }
 
 Un lecteur charge lui-même les URL du média, souvent sans moyen d'ajouter un
 en-tête. Donnez-lui un jeton de flux au lieu du jeton de session :
@@ -276,7 +277,7 @@ Le jeton de flux s'utilise de trois façons : `?token=` dans l'URL,
 `Authorization: Bearer <jeton de flux>`, ou le cookie `evey_hls` que le
 serveur pose sur les réponses HLS de ce média.
 
-## 6. Ouvrir le flux
+## 6. Ouvrir le flux { #6-open-the-stream }
 
 **Lecture directe :**
 
@@ -341,7 +342,7 @@ flux HLS dans lequel le serveur dessine le sous-titre.
 | `GET /api/v1/media/{id}/trickplay` | Les vignettes de la barre de progression : un index WebVTT dont les repères pointent vers des tuiles d'images-planches (`...#xywh=x,y,w,h`), URL prêtes à charger. Vide tant qu'il n'y en a pas. |
 | `GET /api/v1/media/{id}/artwork/{artType}` | `poster`, `backdrop`, `logo`, `thumb`, `still`. Public, sans jeton. `?w=` demande une largeur (WebP quand l'en-tête Accept le cite). |
 
-## 7. Ouvrir la session, signaler la progression
+## 7. Ouvrir la session, signaler la progression { #7-open-the-session-report-progress }
 
 La session de lecture est ce que le serveur compte comme « en train de
 regarder » : elle porte la position de reprise, l'historique, les limites de
@@ -388,7 +389,7 @@ quand le compte ou le profil a atteint sa limite. Une session qui ne signale
 plus rien est terminée par le serveur au bout d'un moment : un lecteur qui a
 planté ne garde pas une place de flux.
 
-## 8. Arrêter
+## 8. Arrêter { #8-stop }
 
 Envoyez la dernière position comme un signalement de progression, puis
 arrêtez la session :
@@ -405,7 +406,7 @@ Content-Type: application/json
 `positionMs` de sa requête n'est pas lu aujourd'hui : la position gardée est la
 dernière signalée.
 
-## Erreurs
+## Erreurs { #errors }
 
 | Statut | Quand | Que faire |
 | --- | --- | --- |
@@ -426,7 +427,7 @@ renvoient leurs erreurs sous la forme d'un statut gRPC,
 `{"code": ..., "message": ..., "details": [...]}`, avec `message` traduit dans
 la langue du profil.
 
-## Un exemple complet
+## Un exemple complet { #a-complete-example }
 
 Une session shell avec `curl` et `jq`, de la connexion à l'arrêt. Elle lit le
 premier film de la première bibliothèque sur un appareil qui décode le H.264
@@ -484,7 +485,7 @@ sleep 6
 curl -s "$SERVER/api/v1/playback/$MEDIA/progress" -H "$AUTH" | jq '{positionMs, durationMs}'
 ```
 
-## Ce que cette API ne couvre pas encore
+## Ce que cette API ne couvre pas encore { #what-this-api-does-not-cover-yet }
 
 Piloter une lecture sur un autre appareil (mettre la télévision en pause
 depuis un téléphone) passe aujourd'hui par des routes réservées aux

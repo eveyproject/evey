@@ -227,11 +227,25 @@ describe("deviceCodecs", () => {
     expect((await load()).getDeviceHdrSupport()).toBe(true);
   });
 
-  // Dolby Vision alone is not an HDR10 declaration: the server carries one bool
-  // and reads it as HDR10-capable, and tone-maps DoVi sources regardless.
+  // Dolby Vision alone is not an HDR10 declaration: the server reads the HDR
+  // flag as HDR10-capable, and Dolby Vision counts beside it only.
   it("stays SDR for a Dolby-Vision-only panel", async () => {
     caps.getDisplayHdrTypes.mockResolvedValue(["dovi"]);
-    expect((await load()).getDeviceHdrSupport()).toBe(false);
+    const m = await load();
+    expect(m.getDeviceHdrSupport()).toBe(false);
+    expect(m.getDeviceDolbyVisionSupport()).toBe(false);
+  });
+
+  it("remembers Dolby Vision for a panel that lists it beside HDR10, and not for an HDR10-only one", async () => {
+    caps.getDisplayHdrTypes.mockResolvedValue(["dovi", "hdr10", "hlg"]);
+    let m = await load();
+    expect(m.getDeviceHdrSupport()).toBe(true);
+    expect(m.getDeviceDolbyVisionSupport()).toBe(true);
+
+    caps.getDisplayHdrTypes.mockResolvedValue(["hdr10plus"]);
+    m = await load();
+    expect(m.getDeviceHdrSupport()).toBe(true);
+    expect(m.getDeviceDolbyVisionSupport()).toBe(false);
   });
 
   it("a native module that throws leaves the floor and SDR in place; a level probe failure stays level-blind", async () => {

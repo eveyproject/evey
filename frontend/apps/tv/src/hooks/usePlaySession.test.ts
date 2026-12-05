@@ -33,6 +33,7 @@ vi.mock("@evey/media-caps", async () => {
     getMaxH264Level: () => getMaxH264LevelMock(),
     getDisplayHdrTypes: () => getDisplayHdrTypesMock(),
     displaySupportsHdr: real.displaySupportsHdr,
+    displaySupportsDolbyVision: real.displaySupportsDolbyVision,
     declarableAudioCodecs: real.declarableAudioCodecs,
     // No ac3go in these cases: the module answers nothing.
     getPlayerAudioDecoders: async () => [],
@@ -138,6 +139,21 @@ describe("maxAudioChannels reaches the stream URL", () => {
 
     getDisplayHdrTypesMock.mockResolvedValue(null);
     expect(new URL(await negotiatedUrl()).searchParams.has("hdr")).toBe(false);
+  });
+
+  // Dolby Vision rides beside HDR, on the same two declarations: the master
+  // then serves a dual-layer track converted to profile 8.1.
+  it("declares dv=1 beside hdr=1 for a Dolby Vision panel, and nothing for an HDR10-only one", async () => {
+    getAudioProbeMock.mockResolvedValue(null);
+    getDisplayHdrTypesMock.mockResolvedValue(["dovi", "hdr10", "hlg", "hdr10plus"]);
+    const url = new URL(await negotiatedUrl());
+    expect(url.searchParams.get("hdr")).toBe("1");
+    expect(url.searchParams.get("dv")).toBe("1");
+    expect(getStreamInfoMock).toHaveBeenLastCalledWith("m1", expect.objectContaining({ supportsHdr: true, supportsDolbyVision: true }));
+
+    getDisplayHdrTypesMock.mockResolvedValue(["hdr10", "hlg"]);
+    expect(new URL(await negotiatedUrl()).searchParams.has("dv")).toBe(false);
+    expect(getStreamInfoMock).toHaveBeenLastCalledWith("m1", expect.not.objectContaining({ supportsDolbyVision: true }));
   });
 });
 
@@ -655,6 +671,37 @@ describe("refuseDirectPlay", () => {
 
     // A second refusal is a real failure, not one more retry.
     expect(result.current.refuseDirectPlay()).toBe(false);
+  });
+
+  // The same once-per-title retry for a profile 8.1 stream the player failed
+  // on: the next negotiation declares no Dolby Vision and gets the base layer.
+  it("refuseDolbyVision drops the declaration once, out of a profile 8.1 stream only", async () => {
+    const { renderHook, waitFor, act } = await import("@testing-library/react");
+    const { usePlaySession } = await import("./usePlaySession");
+    getDisplayHdrTypesMock.mockResolvedValue(["dovi", "hdr10"]);
+    getStreamInfoMock.mockImplementation(async (_id: string, params: { supportsDolbyVision?: boolean }) => ({
+      playMethod: "PLAY_METHOD_DIRECT_STREAM",
+      videoDecision: "copy",
+      transcodeReasons: [params.supportsDolbyVision ? "dovi_profile81_copy" : "dovi_base_layer_copy"],
+    }));
+    eveyFetchMock.mockImplementation(async (req: { url: string }) =>
+      req.url.includes("stream-token") ? { token: "t1", mediaId: "m1" } : null,
+    );
+    const { result } = renderHook(() => usePlaySession("m1"));
+    await waitFor(() => expect(result.current.streamUrl).not.toBeNull());
+    expect(new URL(result.current.streamUrl as string).searchParams.get("dv")).toBe("1");
+
+    let refused = false;
+    act(() => {
+      refused = result.current.refuseDolbyVision();
+    });
+    expect(refused).toBe(true);
+    act(() => result.current.restartWithTracks());
+    await waitFor(() => expect(new URL(result.current.streamUrl as string).searchParams.has("dv")).toBe(false));
+    expect(new URL(result.current.streamUrl as string).searchParams.get("hdr")).toBe("1");
+
+    // The base layer failing too is a real failure, not one more retry.
+    expect(result.current.refuseDolbyVision()).toBe(false);
   });
 
   it("does nothing out of a stream the server already remuxes", async () => {

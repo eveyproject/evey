@@ -116,7 +116,7 @@ func (h *hlsVODServe) servePackagerMaster(w http.ResponseWriter, r *http.Request
 			slog.String("media_id", mediaID), slog.Any("err", err))
 		return false, fallbackHybridMasterFailed
 	}
-	master = stampPlanSourceURIs(master, planStamp(plan.SourceID(), planKeep(rp, streams)))
+	master = stampPlanSourceURIs(master, stampOfPlan(plan, planKeep(rp, streams)))
 	setCORSHeaders(w, r, "")
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -197,6 +197,11 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 		}
 	}
 	in.CopyVideoCodec = planHEVCCodec(plan, in.CopyVideoCodec)
+	// Named to a client that declared Dolby Vision only: every other one is
+	// handed the stream as the HDR10 its base layer is.
+	if sc, ok := plan.(apptranscoding.OnDemandSupplementalCodecs); ok && in.DolbyVisionCapable {
+		in.CopySupplementalCodecs = sc.VideoSupplementalCodecs()
+	}
 	dims := sourceDimsOf(streams)
 	// Estimate the copy rung's peak bitrate for BANDWIDTH. Advisory only
 	// (single variant, no ABR switching), so a rough value is fine.
@@ -501,7 +506,7 @@ func (h *hlsVODServe) serveWasmAudioMaster(w http.ResponseWriter, r *http.Reques
 		return false, fallbackWasmMasterFailed
 	}
 	if planErr == nil {
-		master = stampPlanSourceURIs(master, planStamp(plan.SourceID(), planKeep(rp, streams)))
+		master = stampPlanSourceURIs(master, stampOfPlan(plan, planKeep(rp, streams)))
 	}
 	setCORSHeaders(w, r, "")
 	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
@@ -702,7 +707,7 @@ func stampPackagerResource(r *http.Request, mediaID string, plan apptranscoding.
 	st.stampVideo(mediaID, domainplayback.EngineMkvgo, true, "", "")
 	st.stampAudio(mediaID, domainplayback.EngineMkvgo, true, -1, "", true)
 	st.audioOrdinal = func(fileTrackID int) (int, bool) { return audioOrdinalOfSourceTrack(streams, fileTrackID) }
-	key := "mkvgo:" + planStamp(plan.SourceID(), keep) + ":" + initName
+	key := "mkvgo:" + stampOfPlan(plan, keep) + ":" + initName
 	if isInit {
 		st.stampInit(key)
 		return
@@ -788,7 +793,7 @@ func (h *hlsVODServe) servePlanResourceData(w http.ResponseWriter, r *http.Reque
 	// A HEAD or a matching revalidation is answered from the plan's Stat,
 	// without opening the resource; a URL naming a replaced source goes on to
 	// its 410 below.
-	if want := r.URL.Query().Get(planSourceParam); want == "" || want == planStamp(plan.SourceID(), keep) || want == plan.SourceID() {
+	if want := r.URL.Query().Get(planSourceParam); want == "" || want == stampOfPlan(plan, keep) || want == plan.SourceID() {
 		if answerPlanResourceByStat(w, r, plan, name, "mkvgo") {
 			return
 		}
@@ -819,7 +824,7 @@ func (h *hlsVODServe) servePlanResourceData(w http.ResponseWriter, r *http.Reque
 	// temporary, to be refused in a later release.
 	want := r.URL.Query().Get(planSourceParam)
 	for replayed := false; ; replayed = true {
-		if want != "" && want != planStamp(plan.SourceID(), keep) && want != plan.SourceID() {
+		if want != "" && want != stampOfPlan(plan, keep) && want != plan.SourceID() {
 			servePlanSourceGone(w, r, mediaID, name, span)
 			return
 		}
@@ -918,7 +923,7 @@ func (h *hlsVODServe) servePlanResourceData(w http.ResponseWriter, r *http.Reque
 		//
 		// The query token, when the request carried one: a cookie-less Chromecast
 		// has nothing else to authenticate sub-resources with.
-		suffix := planManifestSuffix(r, planStamp(plan.SourceID(), keep))
+		suffix := planManifestSuffix(r, stampOfPlan(plan, keep))
 		if strings.HasSuffix(name, ".mpd") {
 			data = []byte(rebakeDASHManifestURIs(string(data), suffix))
 		} else {
@@ -1169,11 +1174,9 @@ func medianKeyframeGapMs(streams []*domainlibrary.MediaStream) int64 {
 func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, keep *int) (apptranscoding.OnDemandPlan, error) {
 	segMs := copySegmentMs(item, streams)
 	opts := apptranscoding.OnDemandOptions{
-		SegmentMs: segMs,
-		URLPrefix: onDemandPrefix,
-		// A fact of the source, read off its stored streams: the master and
-		// every sub-resource build the same plan, whoever asks.
-		DolbyVisionBaseLayer: apptranscoding.SourceDoViBaseLayerServable(streams),
+		SegmentMs:   segMs,
+		URLPrefix:   onDemandPrefix,
+		DolbyVision: planDolbyVision(r, streams),
 	}
 	if h.onDemandEncrypt && len(h.hlsAESSecret) > 0 {
 		if h.hlsKeyRotateSegments > 0 {
@@ -1299,6 +1302,43 @@ func planStamp(sourceID string, keep *int) string {
 	return sourceID + "." + strconv.Itoa(*keep)
 }
 
+// planProfile81Mark ends the stamp of a plan that serves a Dolby Vision track
+// converted to profile 8.1 ("<id>.a.p8").
+const planProfile81Mark = ".p8"
+
+// stampOfPlan is planStamp for a built plan, marked when the plan serves its
+// video as Dolby Vision profile 8.1: the base layer alone is another plan of
+// the same file, and a sub-resource has to rebuild the one its master served.
+func stampOfPlan(plan apptranscoding.OnDemandPlan, keep *int) string {
+	s := planStamp(plan.SourceID(), keep)
+	if dv, ok := plan.(apptranscoding.OnDemandDolbyVisionPlan); ok && s != "" && dv.DolbyVisionProfile81() {
+		s += planProfile81Mark
+	}
+	return s
+}
+
+// planDolbyVision is what the packager makes of the source's Dolby Vision
+// track for this request. A fact of the source first (a profile 7 track over
+// an HDR10 base layer, read off its stored streams), then of who asks: a
+// stamped sub-resource rebuilds what its master served, a master converts to
+// profile 8.1 for a client that declared Dolby Vision and serves the base
+// layer alone to every other.
+func planDolbyVision(r *http.Request, streams []*domainlibrary.MediaStream) apptranscoding.OnDemandDolbyVision {
+	if !apptranscoding.SourceDoViBaseLayerServable(streams) {
+		return apptranscoding.OnDemandDolbyVisionKeep
+	}
+	if _, tracks, stamped := strings.Cut(r.URL.Query().Get(planSourceParam), "."); stamped {
+		if strings.HasSuffix(tracks, planProfile81Mark) {
+			return apptranscoding.OnDemandDolbyVisionProfile81
+		}
+		return apptranscoding.OnDemandDolbyVisionBaseLayer
+	}
+	if hdrQuerySupported(r) && dvQuerySupported(r) {
+		return apptranscoding.OnDemandDolbyVisionProfile81
+	}
+	return apptranscoding.OnDemandDolbyVisionBaseLayer
+}
+
 // stampedKeep reads the packaged audio track off the request's stamp; ok is
 // false for a URI stamped with the SourceID alone (before the stamp named
 // the tracks) or not stamped at all.
@@ -1307,6 +1347,7 @@ func stampedKeep(r *http.Request) (keep *int, ok bool) {
 	if !found {
 		return nil, false
 	}
+	tracks = strings.TrimSuffix(tracks, planProfile81Mark)
 	if tracks == "a" {
 		return nil, true
 	}
@@ -1385,7 +1426,7 @@ func (h *hlsVODServe) serveHybridMPD(w http.ResponseWriter, r *http.Request, med
 	}
 	// The renditions' fallback bitrate, as the hybrid master declares it.
 	in.Profiles = []domaintranscoding.HLSProfile{{Name: "od-copy", AudioBitrate: domaintranscoding.AudioRenditionBaseKbps, Copy: true}}
-	mpd, err := h.manifestGen.HybridMPD(in, rebakeDASHManifestURIs(string(video), planManifestSuffix(r, planStamp(plan.SourceID(), planKeep(rp, streams)))))
+	mpd, err := h.manifestGen.HybridMPD(in, rebakeDASHManifestURIs(string(video), planManifestSuffix(r, stampOfPlan(plan, planKeep(rp, streams)))))
 	if err != nil {
 		notOffered("compose", err)
 		return

@@ -163,6 +163,7 @@ streamInfo:
   pixelFormat: Formato de píxel
   dolbyVision: "Dolby Vision"
   doviBaseLayerCopy: "Capa base HDR10 servida sola, sin recodificar"
+  doviProfile81Copy: "Convertido al perfil 8.1, sin recodificar"
   decision: Decisión
   audio: Audio
   channels: Canales
@@ -195,6 +196,7 @@ streamInfo:
     hdr_tonemapping_needed: HDR convertido a SDR (tone-mapping)
     dovi_base_layer: "Capa base Dolby Vision recodificada (HDR conservado)"
     dovi_base_layer_copy: "Dolby Vision servido por su capa base HDR10 (sin recodificar)"
+    dovi_profile81_copy: "Dolby Vision perfil 7 convertido al perfil 8.1 (sin recodificar)"
     hdr_copy_unavailable: "Copia no disponible, HDR conservado en la recodificación"
     pixel_format_unsupported: "Formato de píxel que el reproductor no descodifica"
     level_exceeded: "Nivel H.264 por encima del límite del dispositivo"

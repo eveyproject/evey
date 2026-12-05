@@ -119,12 +119,39 @@ type OnDemandOptions struct {
 	// 0-based ordinal among the audio streams, ffmpeg's 0:a:N); video and every
 	// subtitle stay. nil packages every audio track. Keyed separately in the cache.
 	KeepAudioTrack *int
-	// DolbyVisionBaseLayer packages a Dolby Vision track as its base layer
-	// alone: the enhancement layer and the RPU are dropped, the samples that
-	// remain are the HDR10 picture, with no Dolby Vision signalling left. The
-	// caller sets it from what it knows of the source
-	// (SourceDoViBaseLayerServable): the packager reads nothing to decide it.
-	DolbyVisionBaseLayer bool
+	// DolbyVision converts a dual-layer Dolby Vision track. The caller sets
+	// it from what it knows of the source (SourceDoViBaseLayerServable) and
+	// of the client: the packager reads nothing to decide it.
+	DolbyVision OnDemandDolbyVision
+}
+
+// OnDemandDolbyVision is what the packager makes of a Dolby Vision profile 7
+// track. The zero value packages the track as stored.
+type OnDemandDolbyVision int
+
+const (
+	OnDemandDolbyVisionKeep OnDemandDolbyVision = iota
+	// OnDemandDolbyVisionBaseLayer drops the enhancement layer and the RPU:
+	// the samples that remain are the HDR10 picture, with no Dolby Vision
+	// signalling left.
+	OnDemandDolbyVisionBaseLayer
+	// OnDemandDolbyVisionProfile81 drops the enhancement layer and rewrites
+	// each RPU: a single-layer profile 8.1 stream over the HDR10 base layer.
+	OnDemandDolbyVisionProfile81
+)
+
+// OnDemandSupplementalCodecs is a plan that names what its video track
+// carries on top of the codec of OnDemandCodecs, as the SUPPLEMENTAL-CODECS
+// attribute of its master writes it ("dvh1.08.06/db1p"). "" when nothing does.
+type OnDemandSupplementalCodecs interface {
+	VideoSupplementalCodecs() string
+}
+
+// OnDemandDolbyVisionPlan is a plan that says whether it serves its video
+// converted to Dolby Vision profile 8.1 (OnDemandDolbyVisionProfile81 asked
+// for and applied). A track stored as profile 8.1 is not a conversion.
+type OnDemandDolbyVisionPlan interface {
+	DolbyVisionProfile81() bool
 }
 
 // OnDemandAESKey is one rotation key: its 16 bytes plus the URI the EXT-X-KEY

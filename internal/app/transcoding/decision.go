@@ -446,22 +446,28 @@ func evaluateVideo(d *transcoding.PlaybackDecision, s StreamSpec, client transco
 
 	if s.HDRType != nil && *s.HDRType != "" {
 		// Direct-play HDR only when the client signalled HDR support, and never
-		// for Dolby Vision: a single SupportsHDR bool can't tell a DoVi-capable
-		// panel from an HDR10-only one, and direct-playing a DoVi stream to an
-		// HDR10-only display renders wrong.
+		// for Dolby Vision: direct-playing a DoVi stream to an HDR10-only
+		// display renders wrong, and a dual-layer one plays on almost nothing.
 		hdrType := strings.ToLower(*s.HDRType)
 		isDolbyVision := strings.Contains(hdrType, "dolby") || strings.Contains(hdrType, "dovi")
 		switch {
+		case isDolbyVision && client.SupportsHDR && client.SupportsDolbyVision && DoViBaseLayerServable(s.Codec, s.DoViProfile, s.DoViBLCompat):
+			// Profile 7 for a Dolby Vision client: the packager drops the
+			// enhancement layer and rewrites each RPU, which leaves a profile
+			// 8.1 stream over the same HDR10 base layer. Same copy verdict as
+			// the base layer alone, same reason to keep the raw file off
+			// direct play.
+			addReasonOnce(d, reasonDoViProfile81Copy)
 		case isDolbyVision && client.SupportsHDR && DoViBaseLayerServable(s.Codec, s.DoViProfile, s.DoViBLCompat):
 			// Profile 7 over an HDR10 base layer: the packager drops the
 			// enhancement layer and the RPU and serves the base layer's own
 			// samples. The reason keeps the raw file off direct play (it still
 			// carries both layers); the video keeps its copy verdict.
-			addReasonOnce(d, "dovi_base_layer_copy")
+			addReasonOnce(d, reasonDoViBaseLayerCopy)
 		case isDolbyVision && client.SupportsHDR && doViBaseLayerIsHDR10(s.DoViProfile):
 			// Profile 7 (UHD Blu-ray): the base layer is plain HDR10. Re-encode it
 			// as HEVC Main10 with the HDR kept instead of tone-mapping to SDR.
-			addReasonOnce(d, "dovi_base_layer")
+			addReasonOnce(d, reasonDoViBaseLayer)
 			d.VideoDecision = "transcode"
 		case !client.SupportsHDR || isDolbyVision:
 			d.TranscodeReasons = append(d.TranscodeReasons, "hdr_tonemapping_needed")

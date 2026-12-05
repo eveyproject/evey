@@ -7,7 +7,7 @@ import {
 } from "@evey/client/native/playSession";
 import { getServerUrl } from "../lib/server-config";
 import { probeMaxOutputChannels } from "../lib/outputChannels";
-import { probeDisplayHdr } from "../lib/displayHdr";
+import { probeDisplayDolbyVision, probeDisplayHdr } from "../lib/displayHdr";
 import { logger } from "../lib/log";
 
 // Shared implementation lives in @evey/client (packages/client/src/native/playSession.ts).
@@ -30,6 +30,7 @@ const TELEVISION: PlaySessionDevice = {
   probeMaxOutputChannels,
   // HDR capability of the PANEL, not of the decoder - see lib/displayHdr.
   probeHdr: probeDisplayHdr,
+  probeDolbyVision: probeDisplayDolbyVision,
   screenHeight: panelHeight,
   warn: (...args) => log.warn(...args),
 };
