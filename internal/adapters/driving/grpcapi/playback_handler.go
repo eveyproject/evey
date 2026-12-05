@@ -162,6 +162,7 @@ func clientProfileFromRequest(req *eveyv1.GetStreamInfoRequest, userAgent string
 	}
 	if req.SupportsHdr {
 		client.SupportsHDR = true
+		client.SupportsDolbyVision = req.SupportsDolbyVision
 	}
 	// Same level ceiling the HLS master reads from ?maxH264Level=: the
 	// stream-info verdict and the manifest must judge the same decoder.

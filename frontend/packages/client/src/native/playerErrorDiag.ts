@@ -96,6 +96,16 @@ export function audioDecoderFailureCodec(message: string): string | null {
 }
 
 /**
+ * Whether the error comes from the video renderer or names a Dolby Vision
+ * decoder: the picture's decoder could not open or decode the track. A source
+ * error, a timeout or an audio failure is not one.
+ */
+export function videoDecoderFailure(message: string): boolean {
+  const diag = diagnoseNativePlayerError(message, "");
+  return diag.renderer === "video" || /dolby-vision/i.test(diag.decoder ?? "");
+}
+
+/**
  * Whether the player's own demuxer refused the media file: ExoPlayer's
  * ParserException on media data ("Invalid integer size: 30
  * {contentIsMalformed=true, dataType=1}"). A few stray bytes a resyncing

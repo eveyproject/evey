@@ -26,6 +26,7 @@ func bakeClientInputs(r *http.Request, in *apptranscoding.ManifestInput) {
 	in.FMP4AudioPassthrough = splitCSVQuery(r, "fmp4AudioPassthrough")
 	in.PixelFormats = domaintranscoding.NormalizePixelFormats(splitCSVQuery(r, "pixelFormats"))
 	in.HDRCapable = hdrQuerySupported(r)
+	in.DolbyVisionCapable = in.HDRCapable && dvQuerySupported(r)
 	in.MaxAudioChannels = maxAudioChannelsQuery(r)
 	in.ScreenHeight = parseIntQuery(r, "screenHeight", 0)
 	in.MaxHeight = parseIntQuery(r, "maxHeight", 0)

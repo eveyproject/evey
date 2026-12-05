@@ -33,6 +33,12 @@ func hdrQuerySupported(r *http.Request) bool {
 	return v == "1" || v == "true"
 }
 
+// dvQuerySupported reports whether the client declared a Dolby Vision display
+// and a player for a profile 8 stream (?dv=1). It counts beside hdr=1 only.
+func dvQuerySupported(r *http.Request) bool {
+	return r.URL.Query().Get("dv") == "1"
+}
+
 func parseClientCapabilities(r *http.Request, hdrSupported bool) domaintranscoding.ClientProfile {
 	client := domaintranscoding.DefaultWebProfile
 	if v := r.URL.Query().Get("videoCodecs"); v != "" {
@@ -97,6 +103,7 @@ func parseClientCapabilities(r *http.Request, hdrSupported bool) domaintranscodi
 	}
 	if hdrSupported {
 		client.SupportsHDR = true
+		client.SupportsDolbyVision = dvQuerySupported(r)
 	}
 	return client
 }

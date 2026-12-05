@@ -170,6 +170,7 @@ const sessionState = {
 const restartWithTracksMock = vi.fn(() => {
   sessionState.streamUrl = "http://srv.test/stream.m3u8?restarted=1";
 });
+const refuseDolbyVisionMock = vi.fn(() => false);
 vi.mock("../../../src/hooks/usePlaySession", () => ({
   usePlaySession: () => ({
     streamUrl: sessionState.streamUrl,
@@ -180,6 +181,7 @@ vi.mock("../../../src/hooks/usePlaySession", () => ({
     isAuthError: sessionState.isAuthError,
     stopSession: stopSessionMock,
     restartWithTracks: restartWithTracksMock,
+    refuseDolbyVision: refuseDolbyVisionMock,
     capabilityQuery: "videoCodecs=h264",
     progress: sessionState.progress,
   }),
@@ -715,6 +717,21 @@ describe("audio decoder failure (TV)", () => {
     });
     expect(refuseAudioCodecMock).not.toHaveBeenCalled();
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
+  });
+
+  // The same failure on a track served as Dolby Vision profile 8.1 is asked
+  // again once, without the declaration: the base layer plays where the
+  // Dolby Vision decoder did not.
+  it("restarts a profile 8.1 stream the video decoder failed on, instead of the error screen", () => {
+    refuseDolbyVisionMock.mockClear().mockReturnValueOnce(true);
+    restartWithTracksMock.mockClear();
+    render(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE.replace("MediaCodecAudioRenderer", "MediaCodecVideoRenderer") } });
+    });
+    expect(refuseDolbyVisionMock).toHaveBeenCalledTimes(1);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
   });
 });
 

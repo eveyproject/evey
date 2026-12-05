@@ -46,7 +46,15 @@ type fakeOnDemandPlan struct {
 	// audioCodecs is the RFC 6381 string of each audio track the plan
 	// packages, by the file's track number.
 	audioCodecs map[int]string
+	// supplemental is the SUPPLEMENTAL-CODECS value of the plan's master
+	// ("" = it serves no Dolby Vision).
+	supplemental string
+	// profile81 marks a plan built with the profile 8.1 conversion.
+	profile81 bool
 }
+
+func (p *fakeOnDemandPlan) VideoSupplementalCodecs() string { return p.supplemental }
+func (p *fakeOnDemandPlan) DolbyVisionProfile81() bool      { return p.profile81 }
 
 func (p *fakeOnDemandPlan) Resource(_ context.Context, name string) ([]byte, string, error) {
 	if p.refuse {
@@ -1873,9 +1881,87 @@ func TestBuildPlanWith_AsksForTheDoViBaseLayerFromTheStoredStreams(t *testing.T)
 
 	_, err = h.buildPlanWith(onDemandReq(), "m1", item, hevcDoViProfile7AV(), nil)
 	require.NoError(t, err)
-	assert.True(t, pkg.lastOpts.DolbyVisionBaseLayer)
+	assert.Equal(t, apptranscoding.OnDemandDolbyVisionBaseLayer, pkg.lastOpts.DolbyVision)
 
 	_, err = h.buildPlanWith(onDemandReq(), "m1", item, hevcHDRAV(), nil)
 	require.NoError(t, err)
-	assert.False(t, pkg.lastOpts.DolbyVisionBaseLayer, "a plain HDR10 track is packaged as stored")
+	assert.Equal(t, apptranscoding.OnDemandDolbyVisionKeep, pkg.lastOpts.DolbyVision, "a plain HDR10 track is packaged as stored")
+}
+
+// Which conversion a profile 7 track gets is the master's to choose from the
+// client's declaration, and a sub-resource's to repeat from its stamp: the
+// declaration is not asked again under a stamped URL.
+func TestPlanDolbyVision_MasterDecidesSubResourceRepeats(t *testing.T) {
+	p7, hdr10 := hevcDoViProfile7AV(), hevcHDRAV()
+	for _, tc := range []struct {
+		name, query string
+		streams     []*domainlibrary.MediaStream
+		want        apptranscoding.OnDemandDolbyVision
+	}{
+		{"master, HDR client", "hdr=1", p7, apptranscoding.OnDemandDolbyVisionBaseLayer},
+		{"master, Dolby Vision client", "hdr=1&dv=1", p7, apptranscoding.OnDemandDolbyVisionProfile81},
+		{"master, Dolby Vision declared without HDR", "dv=1", p7, apptranscoding.OnDemandDolbyVisionBaseLayer},
+		{"sub-resource of a profile 8.1 plan, declaration lost", "src=abc.a.p8", p7, apptranscoding.OnDemandDolbyVisionProfile81},
+		{"sub-resource of a base layer plan, declaration present", "src=abc.2&hdr=1&dv=1", p7, apptranscoding.OnDemandDolbyVisionBaseLayer},
+		{"a plain HDR10 source is never converted", "hdr=1&dv=1&src=abc.a.p8", hdr10, apptranscoding.OnDemandDolbyVisionKeep},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "/x?"+tc.query, nil)
+		assert.Equal(t, tc.want, planDolbyVision(r, tc.streams), tc.name)
+	}
+}
+
+// A plan that serves profile 8.1 marks its stamp, and the mark does not hide
+// the audio track the stamp names.
+func TestStampOfPlan_MarksAProfile81Plan(t *testing.T) {
+	two := 2
+	plain := &fakeOnDemandPlan{sourceID: "abc"}
+	stored := &fakeOnDemandPlan{sourceID: "abc", supplemental: "dvh1.08.06/db1p"}
+	p81 := &fakeOnDemandPlan{sourceID: "abc", supplemental: "dvh1.08.06/db1p", profile81: true}
+	assert.Equal(t, "abc.a", stampOfPlan(plain, nil))
+	assert.Equal(t, "abc.a", stampOfPlan(stored, nil), "a track stored as profile 8.1 is no conversion")
+	assert.Equal(t, "abc.a.p8", stampOfPlan(p81, nil))
+	assert.Equal(t, "abc.2.p8", stampOfPlan(p81, &two))
+	assert.Empty(t, stampOfPlan(&fakeOnDemandPlan{profile81: true}, nil), "an unstamped plan stamps nothing")
+
+	keep, ok := stampedKeep(httptest.NewRequest(http.MethodGet, "/x?src=abc.2.p8", nil))
+	require.True(t, ok)
+	require.NotNil(t, keep)
+	assert.Equal(t, 2, *keep)
+	keep, ok = stampedKeep(httptest.NewRequest(http.MethodGet, "/x?src=abc.a.p8", nil))
+	require.True(t, ok)
+	assert.Nil(t, keep)
+}
+
+// A profile 8.1 plan is announced as the HDR10 stream it still is, with the
+// Dolby Vision it carries beside it, and every child URI keeps the
+// declaration that chose it.
+func TestBuildHybridMaster_DoViProfile81AnnouncesItBesideHDR10(t *testing.T) {
+	h := newCopyTestHandler(t)
+	h.manifestGen = apptranscoding.NewManifestGenerator()
+	h.audioRenditionEnabled = true
+
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 60_000_000}}
+	req := httptest.NewRequest(http.MethodGet,
+		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1&dv=1", nil)
+	req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
+	streams := hevcDoViProfile7AV()
+
+	plan := &fakeOnDemandPlan{videoCodec: "hvc1.2.4.H153.B0", supplemental: "dvh1.08.06/db1p", profile81: true}
+	master, _, err := h.buildHybridMaster(req, "m1", item, streams, planFor(t, h, req, item, streams), plan)
+	require.NoError(t, err)
+	assert.Contains(t, master, `CODECS="hvc1.2.4.H153.B0,`)
+	assert.Contains(t, master, "VIDEO-RANGE=PQ")
+	assert.Contains(t, master, `SUPPLEMENTAL-CODECS="dvh1.08.06/db1p"`)
+	assert.Contains(t, master, "dv=1")
+
+	// The same plan under a master asked without the declaration names nothing
+	// of it: what the stream carries is said to the client that asked for it.
+	plainReq := httptest.NewRequest(http.MethodGet,
+		"/api/v1/media/m1/hls/master.m3u8?videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1", nil)
+	plainReq = plainReq.WithContext(req.Context())
+	master, _, err = h.buildHybridMaster(plainReq, "m1", item, streams, planFor(t, h, plainReq, item, streams), plan)
+	require.NoError(t, err)
+	assert.NotContains(t, master, "SUPPLEMENTAL-CODECS")
 }

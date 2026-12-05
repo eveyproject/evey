@@ -193,6 +193,13 @@ type ManifestInput struct {
 	// WITHOUT it and produce tonemapped SDR h264 segments inside a variant the
 	// master advertised as hvc1/PQ copy - codec mismatch, broken playback.
 	HDRCapable bool
+	// DolbyVisionCapable mirrors `dv=1` the same way: it picks the profile
+	// 8.1 conversion of a Dolby Vision profile 7 track over its base layer.
+	DolbyVisionCapable bool
+	// CopySupplementalCodecs is the SUPPLEMENTAL-CODECS value of the copy
+	// rung ("dvh1.08.06/db1p"): what the stream carries on top of
+	// CopyVideoCodec, for a player that reads it. Empty writes nothing.
+	CopySupplementalCodecs string
 	// ScreenHeight (?screenHeight), MaxHeight (?maxHeight), MaxH264Level
 	// (?maxH264Level) and MaxH264Height (?maxH264Height) shape the ladder like
 	// the codec lists do, so they ride every baked URL for the same reason.
@@ -596,6 +603,9 @@ func (g *ManifestGenerator) Master(in ManifestInput) (string, error) {
 			}
 			if in.CopyVideoRange != "" {
 				videoRangeAttr = ",VIDEO-RANGE=" + in.CopyVideoRange
+			}
+			if in.CopySupplementalCodecs != "" {
+				videoRangeAttr += fmt.Sprintf(",SUPPLEMENTAL-CODECS=%q", in.CopySupplementalCodecs)
 			}
 		}
 		fmt.Fprintf(&b,
@@ -1032,6 +1042,9 @@ func querySuffix(in ManifestInput) string {
 		// Decision input like the codec lists: dropping it flips the segment
 		// decision from copy to tonemap-transcode mid-presentation (see field doc).
 		q.Set("hdr", "1")
+	}
+	if in.DolbyVisionCapable {
+		q.Set("dv", "1")
 	}
 	if in.ScreenHeight > 0 {
 		q.Set("screenHeight", fmt.Sprintf("%d", in.ScreenHeight))

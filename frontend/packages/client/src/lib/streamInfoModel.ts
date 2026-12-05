@@ -110,8 +110,20 @@ function engineLabel(l?: ServedView): string | null {
 // it is a fact of the picture served, not a cause of any re-encode. The panel
 // says it in the video section and leaves it out of the reasons.
 const DOVI_BASE_LAYER_COPY = "dovi_base_layer_copy";
+// The same track converted to profile 8.1 for a Dolby Vision display: the
+// same kind of fact, said the same way.
+const DOVI_PROFILE81_COPY = "dovi_profile81_copy";
+const DOVI_COPY_REASONS: readonly string[] = [DOVI_BASE_LAYER_COPY, DOVI_PROFILE81_COPY];
+
+/** Whether the verdict serves a Dolby Vision track converted to profile 8.1. */
+export function servesDolbyVisionProfile81(streamInfo: V1StreamInfo | null | undefined): boolean {
+  return Boolean(streamInfo?.transcodeReasons?.includes(DOVI_PROFILE81_COPY));
+}
 
 function doviBaseLayerRow(streamInfo: V1StreamInfo): StreamInfoRow | null {
+  if (servesDolbyVisionProfile81(streamInfo)) {
+    return { labelKey: "player.streamInfo.dolbyVision", label: "Dolby Vision", valueKey: "player.streamInfo.doviProfile81Copy" };
+  }
   if (!streamInfo.transcodeReasons?.includes(DOVI_BASE_LAYER_COPY)) return null;
   return { labelKey: "player.streamInfo.dolbyVision", label: "Dolby Vision", valueKey: "player.streamInfo.doviBaseLayerCopy" };
 }
@@ -242,7 +254,7 @@ export function buildStreamInfoModel(streamInfo: V1StreamInfo | null | undefined
     // A reason the wasm decoder made moot (the codec this browser cannot
     // decode natively, it decodes in wasm) is dropped while it decodes.
     reasons: remuxed
-      ? visibleTranscodeReasons(streamInfo.transcodeReasons, played?.decoder === "wasm").filter((r) => r !== DOVI_BASE_LAYER_COPY)
+      ? visibleTranscodeReasons(streamInfo.transcodeReasons, played?.decoder === "wasm").filter((r) => !DOVI_COPY_REASONS.includes(r))
       : [],
   };
 }

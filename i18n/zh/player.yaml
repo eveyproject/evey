@@ -163,6 +163,7 @@ streamInfo:
   pixelFormat: 像素格式
   dolbyVision: "Dolby Vision"
   doviBaseLayerCopy: "仅提供 HDR10 基础层，未重新编码"
+  doviProfile81Copy: "已转换为配置 8.1，未重新编码"
   decision: 决策
   audio: 音频
   channels: 声道
@@ -195,6 +196,7 @@ streamInfo:
     hdr_tonemapping_needed: HDR 已转换为 SDR（色调映射）
     dovi_base_layer: "Dolby Vision 基础层已重新编码（保留 HDR）"
     dovi_base_layer_copy: "Dolby Vision 以其 HDR10 基础层提供（无需重新编码）"
+    dovi_profile81_copy: "Dolby Vision 配置 7 已转换为配置 8.1（无需重新编码）"
     hdr_copy_unavailable: "无法直接复制，重新编码时保留 HDR"
     pixel_format_unsupported: "播放器无法解码的像素格式"
     level_exceeded: "H.264 级别超出设备限制"

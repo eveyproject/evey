@@ -3,7 +3,7 @@ import type { DisplayMode } from "./displayMode";
 
 export { formatAudioProbe, MAX_DETAIL_LEN } from "./audioProbe";
 export { declarableAudioCodecs, sinkAcceptsCodec } from "./audioDeclaration";
-export { displaySupportsHdr } from "./displayHdr";
+export { displaySupportsDolbyVision, displaySupportsHdr } from "./displayHdr";
 export { pickDisplayMode } from "./displayMode";
 export type { DisplayMode } from "./displayMode";
 export type { DisplayHdrType } from "./displayHdr";

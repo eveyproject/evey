@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"regexp"
 	"sync"
 	"time"
 
@@ -547,13 +548,17 @@ func (p *OnDemandPackager) buildPlan(ctx context.Context, srcPath string, opts a
 				slog.String("path", srcPath), slog.Any("err", terr))
 		}
 	}
-	// A Dolby Vision track served as its base layer alone, on the caller's
-	// word (it knows the source's streams): nothing is read here to decide
-	// it. Matroska only - mkvgo refuses the conversion on an MP4 source's
-	// plan, which is then packaged as stored and never routed here for its
-	// video.
-	if opts.DolbyVisionBaseLayer && IsEBMLContainer(srcPath) {
-		o.DolbyVision = extmkv.DolbyVisionToBaseLayer
+	// A Dolby Vision track converted on the caller's word (it knows the
+	// source's streams and the client): nothing is read here to decide it.
+	// Matroska only - mkvgo refuses the conversion on an MP4 source's plan,
+	// which is then packaged as stored and never routed here for its video.
+	if IsEBMLContainer(srcPath) {
+		switch opts.DolbyVision {
+		case apptranscoding.OnDemandDolbyVisionBaseLayer:
+			o.DolbyVision = extmkv.DolbyVisionToBaseLayer
+		case apptranscoding.OnDemandDolbyVisionProfile81:
+			o.DolbyVision = extmkv.DolbyVisionToProfile81
+		}
 	}
 	if ix := p.subtitleIndexFor(srcPath); ix != nil {
 		o.SubtitleIndex = ix
@@ -643,8 +648,11 @@ func onDemandCacheKey(srcPath string, opts apptranscoding.OnDemandOptions) strin
 	if opts.KeepAudioTrack != nil {
 		audioTrackTag = fmt.Sprintf("a%d", *opts.KeepAudioTrack)
 	}
-	if opts.DolbyVisionBaseLayer {
+	switch opts.DolbyVision {
+	case apptranscoding.OnDemandDolbyVisionBaseLayer:
 		audioTrackTag += "|bl"
+	case apptranscoding.OnDemandDolbyVisionProfile81:
+		audioTrackTag += "|p8"
 	}
 	return fmt.Sprintf("%s|%d|%d|%d|%s|%s|%s", srcPath, size, mtime, opts.SegmentMs, opts.URLPrefix, keyTag, audioTrackTag)
 }
@@ -773,6 +781,25 @@ func sourceChangedErr(err error) error {
 		return fmt.Errorf("%w: %w", apptranscoding.ErrNoResource, err)
 	}
 	return err
+}
+
+// supplementalCodecsRe reads the SUPPLEMENTAL-CODECS attribute of a master.
+var supplementalCodecsRe = regexp.MustCompile(`SUPPLEMENTAL-CODECS="([^"]+)"`)
+
+// VideoSupplementalCodecs is the SUPPLEMENTAL-CODECS value of the plan's own
+// master (apptranscoding.OnDemandSupplementalCodecs): mkvgo writes it for a
+// track it serves as Dolby Vision profile 8.1, stored so or converted.
+func (p *ondemandPlan) VideoSupplementalCodecs() string {
+	if m := supplementalCodecsRe.FindSubmatch(p.plan.MasterPlaylist()); m != nil {
+		return string(m[1])
+	}
+	return ""
+}
+
+// DolbyVisionProfile81 reports a plan built with the profile 8.1 conversion
+// whose master names the result (apptranscoding.OnDemandDolbyVisionPlan).
+func (p *ondemandPlan) DolbyVisionProfile81() bool {
+	return p.opts.DolbyVision == apptranscoding.OnDemandDolbyVisionProfile81 && p.VideoSupplementalCodecs() != ""
 }
 
 // VideoCodec is the video track's RFC 6381 string as the plan's master writes

@@ -1,4 +1,5 @@
 import { streamSelectionParams } from "../lib/streamSelectionParams";
+import { servesDolbyVisionProfile81 } from "../lib/streamInfoModel";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Platform } from "react-native";
 import {
@@ -110,6 +111,8 @@ export interface StreamUrlOptions {
   maxHeight?: number;
   screenHeight?: number;
   supportsHdr?: boolean;
+  /** Counts beside supportsHdr only, like ?dv=1 beside ?hdr=1. */
+  supportsDolbyVision?: boolean;
   networkType?: "wifi" | "cellular";
   /** The device's data saver line ceiling (kbps), see @evey/store dataSaver. */
   maxBitrateKbps?: number;
@@ -132,6 +135,9 @@ function appendCodecParams(params: URLSearchParams, opts: StreamUrlOptions): voi
   // hdr=1 keeps the video COPY rung for HDR10/HLG sources on an HDR panel
   // instead of tonemapping to SDR. Omitted when false.
   if (opts.supportsHdr) params.set("hdr", "1");
+  // dv=1 turns a dual-layer Dolby Vision track into a profile 8.1 one instead
+  // of its HDR10 base layer alone. Read beside hdr=1 only.
+  if (opts.supportsHdr && opts.supportsDolbyVision) params.set("dv", "1");
   // Channel ceiling of the OUTPUT, not of the decoder - see outputChannels.
   // Omitted when the device cannot answer: an unknown output must not
   // silently lose surround.
@@ -271,6 +277,8 @@ export interface PlaySessionDevice {
   // mid-session (headphones, dock, amplifier, HDMI re-plugged).
   probeMaxOutputChannels: () => Promise<number | undefined>;
   probeHdr: () => Promise<boolean> | boolean;
+  // Whether the display renders Dolby Vision; omit to never declare it.
+  probeDolbyVision?: () => Promise<boolean> | boolean;
   // Pixel height used to trim the transcode ladder; omit to leave it whole.
   screenHeight?: () => number | undefined;
   // For the profile's cellular bitrate cap; omit where there is no cellular.
@@ -305,6 +313,13 @@ export interface PlaySessionResult {
    * it), false when the stream was not a direct play or this already happened.
    */
   refuseDirectPlay: () => boolean;
+  /**
+   * The player failed on a stream served as Dolby Vision profile 8.1. True
+   * when the next stream of this title will not declare Dolby Vision (the
+   * caller restarts it and gets the HDR10 base layer), false when the stream
+   * was not one or this already happened.
+   */
+  refuseDolbyVision: () => boolean;
   /**
    * The audio track the player switched to in place (absolute stream index).
    * The verdict is asked again for it, as the web does, so the panel describes
@@ -368,6 +383,9 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
   // The device's demuxer refused this title's file: every later stream of it
   // declares no Matroska, so the server remuxes instead of handing it over.
   const directPlayRefusedRef = useRef(false);
+  // The player failed on this title's profile 8.1 stream: every later stream
+  // of it declares no Dolby Vision, so the server serves the base layer.
+  const dolbyVisionRefusedRef = useRef(false);
   const prevMediaIdRef = useRef(mediaId);
   if (prevMediaIdRef.current !== mediaId) {
     prevMediaIdRef.current = mediaId;
@@ -377,6 +395,7 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
     firstStartRef.current = true;
     initialRef.current = initial;
     directPlayRefusedRef.current = false;
+    dolbyVisionRefusedRef.current = false;
   }
   const stoppedRef = useRef(false);
   const tokenRef = useRef<string | null>(null);
@@ -412,12 +431,14 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
         // The device probes run BEFORE the negotiation: GetStreamInfo has to
         // describe the same client the master URL will declare. They are local
         // native calls, the wait is not a network one.
-        const [maxAudioChannels, supportsHdr, networkType] = await Promise.all([
+        const [maxAudioChannels, supportsHdr, networkType, displayDolbyVision] = await Promise.all([
           dev.probeMaxOutputChannels(),
           dev.probeHdr(),
           dev.networkType?.(),
+          dev.probeDolbyVision?.(),
           refreshAudioSink(),
         ]);
+        const supportsDolbyVision = Boolean(supportsHdr && displayDolbyVision && !dolbyVisionRefusedRef.current);
         // Read once the launch probe has answered (refreshAudioSink waits for
         // it): the decoders' limits ride along with the explicit ceiling, the
         // same declaration buildStreamUrl puts on the master URL.
@@ -434,6 +455,7 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
           // panel describes the bytes the segments will actually hold.
           fmp4AudioPassthrough: getFmp4AudioPassthrough(),
           supportsHdr,
+          ...(supportsDolbyVision ? { supportsDolbyVision } : {}),
           maxH264Level: getDeviceMaxH264Level(),
           maxHeight: verdictMaxHeight,
           ...(verdictMaxWidth ? { maxWidth: verdictMaxWidth } : {}),
@@ -492,6 +514,7 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
           maxHeight: explicitMaxHeight,
           screenHeight: dev.screenHeight?.(),
           supportsHdr,
+          supportsDolbyVision,
           networkType,
           maxBitrateKbps: saver?.maxBitrateKbps,
           containers,
@@ -613,6 +636,13 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
     return true;
   }, []);
 
+  const refuseDolbyVision = useCallback(() => {
+    const live = liveVerdictRef.current;
+    if (dolbyVisionRefusedRef.current || !live || !servesDolbyVisionProfile81(live.info)) return false;
+    dolbyVisionRefusedRef.current = true;
+    return true;
+  }, []);
+
   const selectAudioStream = useCallback(
     async (audioStreamIndex: number): Promise<AudioSwitchOutcome> => {
       const pick = ++audioPickRef.current;
@@ -648,5 +678,5 @@ export function usePlaySession(mediaId: string, device: PlaySessionDevice, initi
     return () => stopSession();
   }, [stopSession]);
 
-  return { streamUrl, streamToken, sessionId, streamInfo, serverUrl, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, selectAudioStream, progress, restartPositionMs };
+  return { streamUrl, streamToken, sessionId, streamInfo, serverUrl, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, refuseDolbyVision, selectAudioStream, progress, restartPositionMs };
 }
