@@ -15,6 +15,10 @@ Server image `eveyproject/evey:0.1.20` (also `0.1` and `latest`).
 - No migration. A backup is now refused at creation when its dump goes over
   the limit a restore accepts (8 GiB by default): raise
   `EVEY_BACKUP_MAX_DUMP_GB` on a larger database.
+- The phone build 0.1.5 and the TV build 0.2.14 are not announced to the
+  apps yet: the server keeps advertising 0.1.4 and 0.2.13 until the stores
+  have published them, so no one is sent to a store page that does not
+  offer the build.
 
 ### Added
 - Dolby Vision profile 7 is served converted to profile 8.1, without

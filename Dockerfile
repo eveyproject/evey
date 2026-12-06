@@ -133,8 +133,9 @@ RUN set -eu; \
       want="$(sed -n 's/.*"runtimeVersion": *"\([^"]*\)".*/\1/p' "frontend/apps/${app}/app.json")"; \
       [ "${runtime}" = "${want}" ] || { echo "ERROR: ${d} is for runtime '${runtime}', apps/${app} declares '${want}'" >&2; exit 1; }; \
     done
-# The TV and mobile app builds released with this server (read from their
-# app.json), which /healthz advertises so an app can tell it is behind. An
+# The TV and mobile app builds the stores serve for this server (read from their
+# app.json, or store-release.json while a store has not published), which
+# /healthz advertises so an app can tell it is behind. An
 # image must carry them: a missing stamp fails here instead of silently
 # advertising nothing.
 RUN set -eu; \

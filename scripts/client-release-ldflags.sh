@@ -9,6 +9,11 @@
 # app.json disagrees with the versionCode Gradle actually builds - the server
 # then advertises no release, never a guess. POSIX sh + sed on purpose: runs
 # on the host (Makefile) and in the Go builder.
+#
+# A store takes days to publish a build. While it does, store-release.json
+# beside an app.json names the build the store serves, and that one is
+# advertised instead: a viewer is never sent to a store page that does not
+# offer the build yet. Remove the file once the store has published.
 tv="${1:-frontend/apps/tv/app.json}"
 mobile="${2:-frontend/apps/mobile/app.json}"
 gradle="${3:-frontend/apps/mobile/android/app/build.gradle}"
@@ -35,6 +40,20 @@ if [ -r "$gradle" ]; then
     exit 0
   fi
 fi
+
+# The build a store serves cannot be newer than the one this commit builds.
+published() {
+  f="$(dirname "$1")/store-release.json"
+  [ -e "$f" ] || return 0
+  built_c=$3
+  read_app_json "$f" || { echo "client-release-ldflags: $f is unreadable or incomplete" >&2; exit 0; }
+  if [ "$c" -gt "$built_c" ]; then
+    echo "client-release-ldflags: $f versionCode $c is newer than $1 versionCode $built_c" >&2
+    exit 0
+  fi
+}
+v=$tv_v; c=$tv_c; published "$tv" "$tv_v" "$tv_c"; tv_v=$v; tv_c=$c
+v=$mobile_v; c=$mobile_c; published "$mobile" "$mobile_v" "$mobile_c"; mobile_v=$v; mobile_c=$c
 
 printf -- '-X main.tvVersion=%s -X main.tvVersionCode=%s -X main.mobileVersion=%s -X main.mobileVersionCode=%s\n' \
   "$tv_v" "$tv_c" "$mobile_v" "$mobile_c"
