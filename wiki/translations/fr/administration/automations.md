@@ -160,6 +160,13 @@ abandonné, et l'abandon est écrit dans l'historique. Un envoi qui attend encor
 un jour après son événement (le serveur était éteint) est abandonné de la même
 façon.
 
+Un envoi est conservé à partir du moment où il est dans la file. Entre
+l'événement et la file, il n'existe qu'en mémoire : un arrêt normal met encore
+en file les événements qu'il détient, un serveur tué ou coupé à cet instant les
+perd, et un événement qui arrive alors que le serveur est trop chargé pour le
+prendre en compte est perdu aussi. Rien n'est écrit dans l'historique pour
+ceux-là.
+
 ## Suivi d'une demande de média { #follow-up-of-a-media-request }
 
 Quand une automatisation `media.request.approved` envoie une requête, la page

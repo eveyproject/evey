@@ -162,6 +162,13 @@ hinaus wird verworfen, und das Verwerfen wird im Verlauf vermerkt. Eine
 Sendung, die einen Tag nach ihrem Ereignis noch wartet (der Server war aus),
 wird auf dieselbe Weise verworfen.
 
+Eine Sendung ist gesichert, sobald sie in der Warteschlange steht. Zwischen dem
+Ereignis und der Warteschlange existiert sie nur im Arbeitsspeicher: Ein
+normales Anhalten reiht die Ereignisse, die es noch hält, trotzdem ein; ein
+Server, der in diesem Augenblick abgeschossen oder vom Strom getrennt wird,
+verliert sie, ebenso ein Ereignis, das eintrifft, während der Server zu
+ausgelastet ist, um es anzunehmen. Für diese steht nichts im Verlauf.
+
 ## Nachverfolgung einer Medienanfrage { #follow-up-of-a-media-request }
 
 Wenn eine `media.request.approved`-Automatisierung eine Anfrage sendet, zeigt

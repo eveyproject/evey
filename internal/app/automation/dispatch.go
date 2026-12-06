@@ -136,12 +136,23 @@ func filterMatches(flt automation.Filter, f *eventFacts) bool {
 	return true
 }
 
+// stopDispatchTimeout bounds the dispatch of an event delivered while the bus
+// stops.
+const stopDispatchTimeout = 10 * time.Second
+
 func (s *Service) handleEvent(ctx context.Context, ev shared.Event) {
+	// The bus cancels its context before it hands out the events it still
+	// holds when it stops. Those are matched and written to the durable queue
+	// all the same, off that cancellation: a clean stop loses no send, the
+	// next start delivers it.
+	if ctx.Err() != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), stopDispatchTimeout)
+		defer cancel()
+	}
 	all, err := s.repo.List(ctx)
 	if err != nil {
-		if !errors.Is(err, context.Canceled) {
-			s.log.Error("automation: list failed", "err", err)
-		}
+		s.log.Error("automation: list failed, the event triggers nothing", "event", ev.EventName(), "err", err)
 		return
 	}
 	var f *eventFacts

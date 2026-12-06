@@ -158,6 +158,12 @@ descarta, y el descarte queda escrito en el historial. Un envío que sigue
 esperando un día después de su evento (el servidor estaba apagado) se descarta
 de la misma forma.
 
+Un envío se conserva desde el momento en que está en la cola. Entre el evento y
+la cola solo existe en memoria: una parada normal sigue poniendo en cola los
+eventos que retiene, un servidor matado o cortado en ese instante los pierde, y
+también se pierde un evento que llega cuando el servidor está demasiado ocupado
+para atenderlo. De esos no queda nada escrito en el historial.
+
 ## Seguimiento de una solicitud de medio { #follow-up-of-a-media-request }
 
 Cuando una automatización `media.request.approved` envía una petición, la
