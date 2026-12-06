@@ -7,7 +7,35 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-06
+
+Server image `eveyproject/evey:0.1.20` (also `0.1` and `latest`).
+
+### Upgrade notes
+- No migration. A backup is now refused at creation when its dump goes over
+  the limit a restore accepts (8 GiB by default): raise
+  `EVEY_BACKUP_MAX_DUMP_GB` on a larger database.
+
+### Added
+- Dolby Vision profile 7 is served converted to profile 8.1, without
+  re-encoding, to a screen that declares Dolby Vision. The Android TV and
+  phone apps declare it from what the display reports; when the decoder
+  refuses the stream, the app asks once for the HDR10 base layer instead.
+  Every other HDR screen keeps the base layer, as before.
+- An admin reads where a title lives on disk: the folder of a series or a
+  season with the file of each episode, and the whole path of a file, in
+  the page and in the metadata editor, on the web and the phone app.
+- The certificate app updates are signed with is checked on every CI run: a
+  warning 60 days before it expires, a failure at 30.
+  `make client-update-cert-renew` issues the next one on the machine that
+  holds the root key and replaces the CI secrets.
+- `EVEY_BACKUP_MAX_DUMP_GB` sets the largest database dump a backup may
+  hold, for creation and for restore alike.
+
 ### Fixed
+- Safari and the Apple players read a copied stream again: every segment
+  packaged without re-encoding was refused, its `mdat` header written in
+  the 64-bit form (mkvgo v0.74.0, then v0.75.0).
 - App updates served by an instance were refused by every store build: the
   release build dropped the record of the commit the app was made from, and
   the app then checked certificates against a date no certificate reaches.
@@ -28,12 +56,20 @@ line - earlier history lives in git.
   answer a full codec name or report HDR for their video plane, so a file the
   television plays is no longer re-encoded. The pointer hides while the
   remote drives.
-
-### Added
-- The certificate app updates are signed with is checked on every CI run: a
-  warning 60 days before it expires, a failure at 30.
-  `make client-update-cert-renew` issues the next one on the machine that
-  holds the root key and replaces the CI secrets.
+- Web: opening `/login` on the demo, or with a session already stored, goes
+  to the home page, and a fresh instance goes to the setup page; the
+  redirect was swallowed and the login form shown instead.
+- Two screens playing the same title on one profile no longer mix their
+  playback reports in the admin stream panel: what was served and what was
+  played is written on the session of the screen it came from. Two screens
+  behind one address stay unattributed.
+- Backups: a restore into a PostgreSQL 16 server no longer fails on a
+  setting only PostgreSQL 17 knows, from the admin page and from
+  `admin restore-backup`. The archive's manifest lists the tables the dump
+  really holds, with or without telemetry. A file over the limit is answered
+  with its size and the setting to raise instead of "invalid backup".
+- Automations: an event received while the server is stopping is still
+  written to the durable queue.
 
 ## [0.1.19] - 2026-12-04
 
