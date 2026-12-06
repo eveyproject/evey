@@ -596,6 +596,38 @@ func TestLibraryHandler_GetMediaItem_AdminBypassesAccess(t *testing.T) {
 	assert.Equal(t, "Secret", resp.Title)
 }
 
+// A series and a season own no file: an admin reads the folder their episodes
+// share, a viewer reads nothing of the host's layout.
+func TestLibraryHandler_GetMediaItem_FolderPathAdminOnly(t *testing.T) {
+	h, _, mediaQuery, _, libraryAccess, _, _ := newTestLibraryHandler()
+
+	mediaQuery.Seed(&library.MediaItem{ID: "show", LibraryID: "lib-1", Title: "Show", Type: library.Series})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s1", LibraryID: "lib-1", ParentID: "show", Title: "Season 1", Type: library.Season})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s2", LibraryID: "lib-1", ParentID: "show", Title: "Season 2", Type: library.Season})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s1e1", LibraryID: "lib-1", ParentID: "show-s1", Title: "E1", Type: library.Episode,
+		File: &library.MediaFile{Path: "/tv/Show (2020)/Season 1/e1.mkv"}})
+	mediaQuery.Seed(&library.MediaItem{ID: "show-s2e1", LibraryID: "lib-1", ParentID: "show-s2", Title: "E1", Type: library.Episode,
+		File: &library.MediaFile{Path: "/tv/Show (2020)/Season 2/e1.mkv"}})
+
+	series, err := h.GetMediaItem(adminCtx(), &eveyv1.GetMediaItemRequest{Id: "show"})
+	require.NoError(t, err)
+	assert.Equal(t, "/tv/Show (2020)", series.FolderPath)
+	assert.Empty(t, series.FilePath)
+
+	season, err := h.GetMediaItem(adminCtx(), &eveyv1.GetMediaItemRequest{Id: "show-s1"})
+	require.NoError(t, err)
+	assert.Equal(t, "/tv/Show (2020)/Season 1", season.FolderPath)
+
+	episode, err := h.GetMediaItem(adminCtx(), &eveyv1.GetMediaItemRequest{Id: "show-s1e1"})
+	require.NoError(t, err)
+	assert.Empty(t, episode.FolderPath, "an episode states its own file")
+
+	libraryAccess.Grant(context.Background(), "user-2", "lib-1")
+	viewer, err := h.GetMediaItem(userCtx("user-2", "profile-2"), &eveyv1.GetMediaItemRequest{Id: "show"})
+	require.NoError(t, err)
+	assert.Empty(t, viewer.FolderPath)
+}
+
 func TestLibraryHandler_ListGenres_IDOR_Denied(t *testing.T) {
 	h, _, mediaQuery, _, libraryAccess, _, _ := newTestLibraryHandler()
 

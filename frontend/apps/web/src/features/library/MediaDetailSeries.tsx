@@ -204,7 +204,7 @@ function EpisodeRow({ ep, percent, watched }: { ep: V1MediaItem; percent: number
 // mid-season. The players already ask for 500 for the same query; this brings
 // the detail page in line. Seasons-of-a-series queries keep the default - no
 // series has 50 seasons.
-const SEASON_EPISODES_PAGE_SIZE = 500;
+export const SEASON_EPISODES_PAGE_SIZE = 500;
 
 // Seasons, not episodes. Well beyond any real series, and stated rather than
 // left to the handler default: an omitted page size reads the same whether it

@@ -537,6 +537,13 @@ func TestMediaItemQueryRepoAdapter_SeriesFilesByIDs(t *testing.T) {
 		"sf-c": {Folder: "/tv/Flat", Seasons: 1, Episodes: 1, Size: 500},
 	}, got)
 
+	// A season answers for its own episodes: the folder is the season's.
+	got, err = queryRepo.SeriesFilesByIDs(ctx, []shared.MediaItemID{"sf-a-s1"})
+	require.NoError(t, err)
+	assert.Equal(t, map[shared.MediaItemID]library.SeriesFiles{
+		"sf-a-s1": {Folder: "/tv/Show/Season 1", Seasons: 1, Episodes: 2, Size: 300},
+	}, got)
+
 	got, err = queryRepo.SeriesFilesByIDs(ctx, nil)
 	require.NoError(t, err)
 	assert.Empty(t, got)
