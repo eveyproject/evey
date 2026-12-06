@@ -1,5 +1,5 @@
 ---
-source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
+source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
 reviewed: true
 ---
 # Automatizaciones { #automations }
@@ -157,6 +157,12 @@ La cola admite como mucho 10.000 envíos; un evento por encima de eso se
 descarta, y el descarte queda escrito en el historial. Un envío que sigue
 esperando un día después de su evento (el servidor estaba apagado) se descarta
 de la misma forma.
+
+Un envío se conserva desde el momento en que está en la cola. Entre el evento y
+la cola solo existe en memoria: una parada normal sigue poniendo en cola los
+eventos que retiene, un servidor matado o cortado en ese instante los pierde, y
+también se pierde un evento que llega cuando el servidor está demasiado ocupado
+para atenderlo. De esos no queda nada escrito en el historial.
 
 ## Seguimiento de una solicitud de medio { #follow-up-of-a-media-request }
 

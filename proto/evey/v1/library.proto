@@ -233,6 +233,10 @@ message MediaItem {
   // that returns a MediaItem. Clients read the watched mark and the progress
   // here, never from a list of their own.
   MediaUserData user_data = 36;
+  // The deepest folder that holds every episode file of a series or a season,
+  // set on the single-item read for an admin only (same rule as file_path).
+  // file_path stays empty there: a series or a season owns no file.
+  string folder_path = 37;
 }
 
 // played is the server's one rule (media_watched): a film or an episode by

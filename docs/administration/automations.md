@@ -140,6 +140,12 @@ queue holds at most 10,000 sends; an event beyond that is dropped and the drop
 is written in the history. A send still waiting a day after its event (the
 server was off) is dropped the same way.
 
+A send is kept from the moment it is in the queue. Between the event and the
+queue it exists in memory only: a normal stop still queues the events it
+holds, a server killed or cut off at that instant loses them, and so does an
+event that arrives while the server is too busy to take it in. Nothing is
+written in the history for those.
+
 ## Follow-up of a media request
 
 When a `media.request.approved` automation sends a request, the request page

@@ -32,59 +32,17 @@ var ErrInvalidBackup = errors.New("backup rejected: invalid or tampered archive"
 // every table, so anything overlapping it reads or writes a half-loaded base.
 var ErrOperationInProgress = errors.New("backup or restore already in progress")
 
-// maxRestoreDumpBytes bounds the decompressed dump.sql during restore - a
-// gzip-bomb guard (G110). Package-level var so tests can lower it without
-// materialising a multi-GiB fixture.
-var maxRestoreDumpBytes int64 = 8 << 30 // 8 GiB
+// ErrDumpTooLarge is returned when the database dump is above the size this
+// server restores. A backup refuses to be created past it and a restore refuses
+// the archive: the two sides share the limit, so an archive that was created
+// is one that restores.
+var ErrDumpTooLarge = errors.New("database dump above the size a restore accepts")
 
-var BackupTables = []string{
-	"users",
-	"profiles",
-	"libraries",
-	// Media catalogue (films/series + metadata). Technically re-scannable from
-	// disk, but included so a restore is complete AND watch_progress (keyed by
-	// media_item_id) keeps valid references instead of dangling until a rescan
-	// regenerates the rows - matching how music_tracks/photos are already backed
-	// up. Restore order is irrelevant: pg_dump runs with --disable-triggers.
-	"people",
-	"media_items",
-	"media_files",
-	"media_catalog",
-	"media_classifications",
-	"media_streams",
-	"chapters",
-	"media_segments",
-	"media_trailers",
-	"media_people",
-	"media_item_translations",
-	"person_translations",
-	"roles",
-	"user_roles",
-	"watch_progress",
-	"play_sessions",
-	"collections",
-	"collection_items",
-	"plugins",
-	"server_config",
-	"scheduled_tasks",
-	"notifications",
-	"notification_settings",
-	"feed_admin_config",
-	"feed_profile_config",
-	"webhook_configs",
-	"webhook_deliveries",
-	"favorites",
-	"playlists",
-	"playlist_items",
-	"scan_schedules",
-	"library_access",
-	"audit_log",
-	"login_history",
-	"music_tracks",
-	"photos",
-	"push_subscriptions",
-	"api_keys",
-}
+// DefaultMaxDumpBytes bounds the decompressed dump.sql: on restore a gzip-bomb
+// guard (G110), on backup the promise that the archive restores here. The dump
+// is row data only, never the media files, so a large catalogue stays far
+// below it.
+const DefaultMaxDumpBytes int64 = 8 << 30 // 8 GiB
 
 type Service struct {
 	store            backup.BackupStore
@@ -92,6 +50,7 @@ type Service struct {
 	version          string
 	events           shared.EventBus
 	includeTelemetry func() bool
+	maxDumpBytes     int64
 	// opMu: backups share it (RLock), a restore owns it (Lock).
 	opMu sync.RWMutex
 }
@@ -106,17 +65,30 @@ func WithIncludeTelemetry(f func() bool) Option {
 	return func(s *Service) { s.includeTelemetry = f }
 }
 
+// WithMaxDumpBytes sets the largest dump a backup produces and a restore
+// accepts (DefaultMaxDumpBytes when n is not positive).
+func WithMaxDumpBytes(n int64) Option {
+	return func(s *Service) {
+		if n > 0 {
+			s.maxDumpBytes = n
+		}
+	}
+}
+
 func WithEventBus(bus shared.EventBus) Option {
 	return func(s *Service) { s.events = bus }
 }
 
 func NewService(store backup.BackupStore, dumper backup.DatabaseDumper, version string, opts ...Option) *Service {
-	s := &Service{store: store, dumper: dumper, version: version}
+	s := &Service{store: store, dumper: dumper, version: version, maxDumpBytes: DefaultMaxDumpBytes}
 	for _, opt := range opts {
 		opt(s)
 	}
 	return s
 }
+
+// MaxDumpBytes is the largest dump this service backs up and restores.
+func (s *Service) MaxDumpBytes() int64 { return s.maxDumpBytes }
 
 // CreateBackup dumps, stores and announces a backup: backup.created on
 // success, backup.failed otherwise, whoever asked for it (admin or schedule).
@@ -160,6 +132,12 @@ func (s *Service) dumpToStore(ctx context.Context, schemaVersion string, opts ..
 	if s.includeTelemetry != nil {
 		includeTelemetry = s.includeTelemetry()
 	}
+	// The manifest names the tables this dump carries, read from the same
+	// catalogue the dump is taken from.
+	tables, err := s.dumper.Tables(ctx, includeTelemetry)
+	if err != nil {
+		return nil, fmt.Errorf("Service.CreateBackup: list tables: %w", err)
+	}
 	data, err := s.dumper.DumpAll(ctx, includeTelemetry)
 	if err != nil {
 		return nil, fmt.Errorf("Service.CreateBackup: %w", err)
@@ -177,8 +155,13 @@ func (s *Service) dumpToStore(ctx context.Context, schemaVersion string, opts ..
 	defer tmp.Close()
 
 	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(tmp, h), data); err != nil {
+	written, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(data, s.maxDumpBytes+1))
+	if err != nil {
 		return nil, fmt.Errorf("stream dump to temp: %w", err)
+	}
+	if written > s.maxDumpBytes {
+		// Stored, this archive would be refused the day it is needed.
+		return nil, fmt.Errorf("Service.CreateBackup: dump exceeds %d bytes: %w", s.maxDumpBytes, ErrDumpTooLarge)
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("Service.CreateBackup: %w", err)
@@ -188,7 +171,7 @@ func (s *Service) dumpToStore(ctx context.Context, schemaVersion string, opts ..
 		backup.WithBackupSHA256(hex.EncodeToString(h.Sum(nil))),
 		backup.WithBackupSchemaVersion(schemaVersion),
 	}, opts...)
-	m, err := backup.NewBackupManifest(id.New("bk-"), s.version, BackupTables, opts...)
+	m, err := backup.NewBackupManifest(id.New("bk-"), s.version, tables, opts...)
 	if err != nil {
 		return nil, fmt.Errorf("Service.CreateBackup: %w", err)
 	}
@@ -229,10 +212,11 @@ func (s *Service) RestoreBackup(ctx context.Context, data io.Reader) error {
 		return fmt.Errorf("restore: check current schema version: %w", err)
 	}
 
-	archive, extractErr := extractTarGz(data)
+	archive, extractErr := extractTarGz(data, s.maxDumpBytes)
 	if extractErr != nil {
-		// extractTarGz already wraps bad-input errors with ErrInvalidBackup;
-		// IO errors (temp-file creation) are plain and propagate as-is.
+		// extractTarGz already wraps bad-input errors with ErrInvalidBackup and
+		// a dump above the limit with ErrDumpTooLarge; IO errors (temp-file
+		// creation) are plain and propagate as-is.
 		return fmt.Errorf("restore: %w", extractErr)
 	}
 	defer os.Remove(archive.dumpPath) //nolint:errcheck
@@ -360,7 +344,7 @@ type backupArchive struct {
 	dumpSHA256   string
 }
 
-func extractTarGz(r io.Reader) (*backupArchive, error) {
+func extractTarGz(r io.Reader, maxDumpBytes int64) (*backupArchive, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return nil, fmt.Errorf("not a valid gzip archive: %w", ErrInvalidBackup)
@@ -400,20 +384,20 @@ func extractTarGz(r io.Reader) (*backupArchive, error) {
 				return nil, fmt.Errorf("create temp file for dump: %w", tmpErr)
 			}
 			h := sha256.New()
-			// Bound the decompressed dump to guard against a gzip bomb (G110): the
-			// dump is row data only (metadata, never the media files themselves),
-			// so even a large catalogue stays far below this. A tiny upload that
-			// expands past it is corrupt or hostile - refuse rather than fill disk.
-			written, cpErr := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(tr, maxRestoreDumpBytes+1))
+			// Bound the decompressed dump to guard against a gzip bomb (G110):
+			// an upload that expands past the limit is refused rather than
+			// left to fill the disk. A backup of this server never does, the
+			// same limit holds when it is created.
+			written, cpErr := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(tr, maxDumpBytes+1))
 			if cpErr != nil {
 				tmp.Close()
 				os.Remove(tmp.Name()) //nolint:errcheck
 				return nil, fmt.Errorf("read tar entry %s: %w", hdr.Name, ErrInvalidBackup)
 			}
-			if written > maxRestoreDumpBytes {
+			if written > maxDumpBytes {
 				tmp.Close()
 				os.Remove(tmp.Name()) //nolint:errcheck
-				return nil, fmt.Errorf("dump.sql too large (> 8 GiB), refusing: %w", ErrInvalidBackup)
+				return nil, fmt.Errorf("dump.sql exceeds %d bytes: %w", maxDumpBytes, ErrDumpTooLarge)
 			}
 			// The integrity SHA is computed from the stream, but the restore reads
 			// it back from this file. A dropped Close error could leave the file

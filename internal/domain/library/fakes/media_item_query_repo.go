@@ -506,7 +506,7 @@ func (r *FakeMediaItemQueryRepo) DescendantIDs(_ context.Context, id shared.Medi
 }
 
 // SeriesFilesByIDs mirrors the postgres walk: episodes with a file, at any
-// depth under each series.
+// depth under each series or season.
 func (r *FakeMediaItemQueryRepo) SeriesFilesByIDs(_ context.Context, seriesIDs []shared.MediaItemID) (map[shared.MediaItemID]library.SeriesFiles, error) {
 	if r.Err != nil {
 		return nil, r.Err
@@ -516,7 +516,7 @@ func (r *FakeMediaItemQueryRepo) SeriesFilesByIDs(_ context.Context, seriesIDs [
 	out := make(map[shared.MediaItemID]library.SeriesFiles, len(seriesIDs))
 	for _, seriesID := range seriesIDs {
 		root, ok := r.items[string(seriesID)]
-		if !ok || root.Type != library.Series {
+		if !ok || (root.Type != library.Series && root.Type != library.Season) {
 			continue
 		}
 		visited := map[string]bool{string(seriesID): true}

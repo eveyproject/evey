@@ -1,4 +1,4 @@
-import { displaySupportsHdr, getDisplayHdrTypes } from "@evey/media-caps";
+import { displaySupportsDolbyVision, displaySupportsHdr, getDisplayHdrTypes } from "@evey/media-caps";
 
 // Twin of apps/mobile/src/lib/displayHdr.ts - keep the SEMANTICS in sync when
 // touching either side, like deviceCodecs.ts and outputChannels.ts already are.
@@ -23,4 +23,13 @@ import { displaySupportsHdr, getDisplayHdrTypes } from "@evey/media-caps";
  */
 export async function probeDisplayHdr(): Promise<boolean> {
   return displaySupportsHdr(await getDisplayHdrTypes());
+}
+
+/**
+ * Whether to declare `?dv=1` for the display currently attached, beside
+ * `?hdr=1`. Probed at every negotiation like probeDisplayHdr, and false in the
+ * same cases.
+ */
+export async function probeDisplayDolbyVision(): Promise<boolean> {
+  return displaySupportsDolbyVision(await getDisplayHdrTypes());
 }

@@ -59,6 +59,16 @@ func TestClientProfileFromRequest_DeclaredCapabilitiesReplaceTheDefault(t *testi
 	assert.True(t, got.SupportsHDR)
 }
 
+// Dolby Vision is read beside HDR, as ?dv=1 is beside ?hdr=1 on the master:
+// declared alone it claims nothing.
+func TestClientProfileFromRequest_DolbyVisionCountsBesideHDROnly(t *testing.T) {
+	both := clientProfileFromRequest(&eveyv1.GetStreamInfoRequest{SupportsHdr: true, SupportsDolbyVision: true}, "")
+	assert.True(t, both.SupportsHDR)
+	assert.True(t, both.SupportsDolbyVision)
+	assert.False(t, clientProfileFromRequest(&eveyv1.GetStreamInfoRequest{SupportsDolbyVision: true}, "").SupportsDolbyVision)
+	assert.False(t, clientProfileFromRequest(&eveyv1.GetStreamInfoRequest{SupportsHdr: true}, "").SupportsDolbyVision)
+}
+
 // The H.264 level ceiling is "> 0 means set": an older client that sends the
 // proto default keeps the level-blind decision, a declared ceiling is copied
 // as-is (the decision compares it to the stream's level_idc).

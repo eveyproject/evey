@@ -634,6 +634,31 @@ describe("usePlaySession: network type on the master", () => {
     return new URL(result.current.streamUrl as string);
   }
 
+  // The phone's memoised display answers ride the same two declarations as
+  // the television's: dv=1 beside hdr=1, never alone.
+  it("declares dv=1 beside hdr=1 when the display renders both, and nothing of it without HDR", async () => {
+    const { renderHook, waitFor } = await import("@testing-library/react");
+    const { usePlaySession } = await import("@evey/client/native/playSession");
+    const device = (hdr: boolean) => ({
+      id: "d", name: "d",
+      getServerUrl: async () => "http://localhost:8080",
+      probeMaxOutputChannels: async () => undefined,
+      probeHdr: () => hdr,
+      probeDolbyVision: () => true,
+    });
+    const both = renderHook(() => usePlaySession("m1", device(true)));
+    await waitFor(() => expect(both.result.current.streamUrl).not.toBeNull());
+    const url = new URL(both.result.current.streamUrl as string);
+    expect(url.searchParams.get("hdr")).toBe("1");
+    expect(url.searchParams.get("dv")).toBe("1");
+    expect(getStreamInfoMock).toHaveBeenLastCalledWith("m1", expect.objectContaining({ supportsHdr: true, supportsDolbyVision: true }));
+
+    const alone = renderHook(() => usePlaySession("m2", device(false)));
+    await waitFor(() => expect(alone.result.current.streamUrl).not.toBeNull());
+    expect(new URL(alone.result.current.streamUrl as string).searchParams.has("dv")).toBe(false);
+    expect(getStreamInfoMock).toHaveBeenLastCalledWith("m2", expect.not.objectContaining({ supportsDolbyVision: true }));
+  });
+
   it("carries networkType=cellular on mobile data", async () => {
     expect((await masterUrl("cellular")).searchParams.get("networkType")).toBe("cellular");
   });

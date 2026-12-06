@@ -188,6 +188,9 @@ type BackupConfig struct {
 	Dir           string
 	IntervalHours int // 0 = disabled
 	RetentionDays int // 0 = keep forever
+	// MaxDumpGB is the largest database dump, in GiB, a backup produces and a
+	// restore accepts.
+	MaxDumpGB int
 	// IncludeTelemetry opts routine backups into dumping the high-volume
 	// telemetry tables. Off by default: they are regenerable and bloat every
 	// backup, so a lean snapshot excludes their data (the rows are still cleared
@@ -1057,6 +1060,7 @@ func Load() (*Config, error) {
 			Dir:           envStr("EVEY_BACKUP_DIR", "/data/backups"),
 			IntervalHours: envInt("EVEY_BACKUP_INTERVAL_HOURS", 0),
 			RetentionDays: envInt("EVEY_BACKUP_RETENTION_DAYS", 30),
+			MaxDumpGB:     envInt("EVEY_BACKUP_MAX_DUMP_GB", 8),
 		},
 		Log: LogConfig{
 			Level:               envStr("EVEY_LOG_LEVEL", "info"),

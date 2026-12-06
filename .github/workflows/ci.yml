@@ -216,6 +216,12 @@ jobs:
         working-directory: frontend
         run: pnpm --filter @evey/api run generate
 
+      # Warns 60 days before the app-update signing certificate expires, fails at 30 (releases are refused then).
+      - name: app-update signing certificate
+        run: |
+          node --test frontend/scripts/client-update-cert-status.test.mjs
+          node frontend/scripts/client-update-cert-status.mjs
+
       - name: typecheck
         working-directory: frontend
         run: pnpm run typecheck
@@ -466,6 +472,8 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/client-update-signing"
           printf '%s\n' "${SIGNING_KEY}" > "${RUNNER_TEMP}/client-update-signing/key.pem"
           printf '%s\n' "${SIGNING_CERT}" > "${RUNNER_TEMP}/client-update-signing/certificate.pem"
+          # The key's certificate must be the committed one: a renewal half done fails here, not on the devices.
+          node frontend/scripts/client-update-cert-status.mjs --against "${RUNNER_TEMP}/client-update-signing/certificate.pem"
 
       # Refuses a bundle that is not this commit's, for this commit's runtimes, dated by this commit.
       - name: check and sign the bundles

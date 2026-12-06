@@ -80,21 +80,8 @@ func makeManifest(dump []byte) *backupmodel.BackupManifest {
 		ID:         "bk-test",
 		CreatedAt:  time.Now().UTC(),
 		Version:    "1.0.0",
-		Tables:     BackupTables,
+		Tables:     []string{"users"},
 		DumpSHA256: hex.EncodeToString(hash[:]),
-	}
-}
-
-func TestBackupTables_ContainsRequiredTables(t *testing.T) {
-	required := []string{"api_keys", "push_subscriptions"}
-	tableSet := make(map[string]bool, len(BackupTables))
-	for _, tbl := range BackupTables {
-		tableSet[tbl] = true
-	}
-	for _, want := range required {
-		if !tableSet[want] {
-			t.Errorf("BackupTables missing required table %q", want)
-		}
 	}
 }
 
@@ -407,12 +394,8 @@ func TestRestoreBackup_MissingManifest(t *testing.T) {
 }
 
 func TestRestoreBackup_OversizedDumpRejected(t *testing.T) {
-	svc, _, _ := setup()
-
-	// Lower the gzip-bomb guard so we can trip it without a multi-GiB fixture.
-	orig := maxRestoreDumpBytes
-	maxRestoreDumpBytes = 16
-	defer func() { maxRestoreDumpBytes = orig }()
+	// A low limit trips the guard without a multi-GiB fixture.
+	svc := NewService(fakes.NewFakeBackupStore(), fakes.NewFakeDatabaseDumper(), "0.1.0", WithMaxDumpBytes(16))
 
 	manifest := &backupmodel.BackupManifest{ID: "bk-x", Version: "1.0.0"}
 	manifestBytes, _ := json.Marshal(manifest)
@@ -428,11 +411,60 @@ func TestRestoreBackup_OversizedDumpRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for oversized dump.sql")
 	}
-	if !strings.Contains(err.Error(), "too large") {
-		t.Fatalf("expected oversized dump error, got: %v", err)
+	if !errors.Is(err, ErrDumpTooLarge) {
+		t.Fatalf("oversized dump.sql must satisfy errors.Is(err, ErrDumpTooLarge), got: %v", err)
 	}
-	if !errors.Is(err, ErrInvalidBackup) {
-		t.Fatalf("oversized dump.sql must satisfy errors.Is(err, ErrInvalidBackup), got: %v", err)
+	if errors.Is(err, ErrInvalidBackup) {
+		t.Fatalf("an archive that is only too large is not a tampered one, got: %v", err)
+	}
+}
+
+// The limit is one for both sides: a dump at the limit is backed up and
+// restores, a dump one byte above is refused when the backup is created, so no
+// archive is stored that the same server would refuse to restore.
+func TestCreateBackup_TheLimitHoldsOnBothSidesOfTheBoundary(t *testing.T) {
+	const limit = 64
+	ctx := context.Background()
+
+	store := fakes.NewFakeBackupStore()
+	dumper := fakes.NewFakeDatabaseDumper()
+	dumper.DumpData = bytes.Repeat([]byte("A"), limit)
+	svc := NewService(store, dumper, "0.1.0", WithMaxDumpBytes(limit))
+	m, err := svc.CreateBackup(ctx)
+	if err != nil {
+		t.Fatalf("a dump at the limit must be backed up: %v", err)
+	}
+	if err := svc.RestoreBackup(ctx, bytes.NewReader(buildTarGz(t, m, dumper.DumpData, nil))); err != nil {
+		t.Fatalf("a backup this service created must restore: %v", err)
+	}
+	if !bytes.Equal(dumper.Restored, dumper.DumpData) {
+		t.Fatal("the restored dump is not the one that was backed up")
+	}
+
+	store = fakes.NewFakeBackupStore()
+	dumper = fakes.NewFakeDatabaseDumper()
+	dumper.DumpData = bytes.Repeat([]byte("A"), limit+1)
+	svc = NewService(store, dumper, "0.1.0", WithMaxDumpBytes(limit))
+	if _, err := svc.CreateBackup(ctx); !errors.Is(err, ErrDumpTooLarge) {
+		t.Fatalf("a dump above the limit must be refused with ErrDumpTooLarge, got: %v", err)
+	}
+	if list, _ := store.List(ctx); len(list) != 0 {
+		t.Fatalf("an archive that cannot be restored must not be stored, got %d", len(list))
+	}
+}
+
+// The manifest lists the tables the dump carries, as the dumper names them.
+func TestCreateBackup_TheManifestListsTheTablesOfTheDump(t *testing.T) {
+	store := fakes.NewFakeBackupStore()
+	dumper := fakes.NewFakeDatabaseDumper()
+	dumper.DumpedTables = []string{"automations", "share_links", "users"}
+	svc := NewService(store, dumper, "0.1.0")
+	m, err := svc.CreateBackup(context.Background())
+	if err != nil {
+		t.Fatalf("CreateBackup: %v", err)
+	}
+	if got := strings.Join(m.Tables, ","); got != "automations,share_links,users" {
+		t.Fatalf("manifest tables = %q", got)
 	}
 }
 
@@ -520,7 +552,7 @@ func buildTarGzWithSchema(t *testing.T, schemaVersion string, dump []byte) []byt
 		CreatedAt:     time.Now().UTC(),
 		Version:       "1.0.0",
 		SchemaVersion: schemaVersion,
-		Tables:        BackupTables,
+		Tables:        []string{"users"},
 		DumpSHA256:    hex.EncodeToString(hash[:]),
 	}
 	return buildTarGz(t, m, dump, nil)
@@ -606,6 +638,9 @@ type closeTrackingDumper struct {
 func (d closeTrackingDumper) DumpAll(_ context.Context, _ bool) (io.ReadCloser, error) {
 	return &trackedRC{Reader: strings.NewReader(d.data), closed: d.closed}, nil
 }
+func (d closeTrackingDumper) Tables(_ context.Context, _ bool) ([]string, error) {
+	return []string{"users"}, nil
+}
 func (d closeTrackingDumper) RestoreTables(_ context.Context, _ io.Reader) error { return nil }
 func (d closeTrackingDumper) CurrentSchemaVersion(_ context.Context) (string, error) {
 	return "", nil
@@ -655,8 +690,8 @@ func TestCreateBackup_MetadataFields(t *testing.T) {
 	if m.DumpSHA256 == "" {
 		t.Error("expected DumpSHA256 to be set")
 	}
-	if len(m.Tables) != len(BackupTables) {
-		t.Errorf("expected %d tables, got %d", len(BackupTables), len(m.Tables))
+	if len(m.Tables) == 0 {
+		t.Error("expected the manifest to list the tables of the dump")
 	}
 }
 

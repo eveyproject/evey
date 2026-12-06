@@ -7,6 +7,70 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-06
+
+Server image `eveyproject/evey:0.1.20` (also `0.1` and `latest`).
+
+### Upgrade notes
+- No migration. A backup is now refused at creation when its dump goes over
+  the limit a restore accepts (8 GiB by default): raise
+  `EVEY_BACKUP_MAX_DUMP_GB` on a larger database.
+
+### Added
+- Dolby Vision profile 7 is served converted to profile 8.1, without
+  re-encoding, to a screen that declares Dolby Vision. The Android TV and
+  phone apps declare it from what the display reports; when the decoder
+  refuses the stream, the app asks once for the HDR10 base layer instead.
+  Every other HDR screen keeps the base layer, as before.
+- An admin reads where a title lives on disk: the folder of a series or a
+  season with the file of each episode, and the whole path of a file, in
+  the page and in the metadata editor, on the web and the phone app.
+- The certificate app updates are signed with is checked on every CI run: a
+  warning 60 days before it expires, a failure at 30.
+  `make client-update-cert-renew` issues the next one on the machine that
+  holds the root key and replaces the CI secrets.
+- `EVEY_BACKUP_MAX_DUMP_GB` sets the largest database dump a backup may
+  hold, for creation and for restore alike.
+
+### Fixed
+- Safari and the Apple players read a copied stream again: every segment
+  packaged without re-encoding was refused, its `mdat` header written in
+  the 64-bit form (mkvgo v0.74.0, then v0.75.0).
+- App updates served by an instance were refused by every store build: the
+  release build dropped the record of the commit the app was made from, and
+  the app then checked certificates against a date no certificate reaches.
+  The record is now kept, a build without it dates itself by its built-in
+  code, and nothing short of a bad signature refuses an update for good. The
+  fix needs the phone build 0.1.5 and the TV build 0.2.14 (runtimes
+  `mobile-2` and `tv-2`); earlier store builds keep the code they have.
+- TV player: while "Skip intro", "Skip credits" or the next-episode card is
+  on screen, left and right move to these buttons instead of seeking, and OK
+  on the card no longer pauses the film as well. A long press still seeks.
+- Phone and TV apps: a 5.1 soundtrack played through stereo came out 7.6 dB
+  too quiet, the downmix dividing every channel by their sum. That level is
+  given back, with a limiter for the rare peak. On the phone the volume bar
+  now goes to 400% (+12 dB) instead of 200%, and the figure shown above 100%
+  is the gain applied. Both need the phone build 0.1.5 and the TV build
+  0.2.14.
+- TV in a browser (`/tv`): HEVC and HDR are recognised on browsers that only
+  answer a full codec name or report HDR for their video plane, so a file the
+  television plays is no longer re-encoded. The pointer hides while the
+  remote drives.
+- Web: opening `/login` on the demo, or with a session already stored, goes
+  to the home page, and a fresh instance goes to the setup page; the
+  redirect was swallowed and the login form shown instead.
+- Two screens playing the same title on one profile no longer mix their
+  playback reports in the admin stream panel: what was served and what was
+  played is written on the session of the screen it came from. Two screens
+  behind one address stay unattributed.
+- Backups: a restore into a PostgreSQL 16 server no longer fails on a
+  setting only PostgreSQL 17 knows, from the admin page and from
+  `admin restore-backup`. The archive's manifest lists the tables the dump
+  really holds, with or without telemetry. A file over the limit is answered
+  with its size and the setting to raise instead of "invalid backup".
+- Automations: an event received while the server is stopping is still
+  written to the durable queue.
+
 ## [0.1.19] - 2026-12-04
 
 Server image `eveyproject/evey:0.1.19` (also `0.1` and `latest`).

@@ -10,6 +10,7 @@ const { withAndroidManifest, withAppBuildGradle } = require("expo/config-plugins
 //   the app accepts;
 // - updates are verified through the certificate sent with them, against the
 //   root the app carries;
+// - the release floor survives the release build's resource shrinker;
 // - stored updates are one set, whichever server address they came from
 //   (expo-updates otherwise keeps one set per address).
 // Expo's own config has no key for the last two settings.
@@ -32,7 +33,11 @@ android.defaultConfig.resValue "string", "evey_client_update_floor", "\${clientU
 `;
 const CHAIN = "expo.modules.updates.CODE_SIGNING_INCLUDE_MANIFEST_RESPONSE_CERTIFICATE_CHAIN";
 const SCOPE = "expo.modules.updates.EXPO_SCOPE_KEY";
-const META = { [CHAIN]: "true", [SCOPE]: "evey" };
+// The release floor is read by name (getIdentifier), which a release build's
+// resource shrinker cannot see: referenced here it is kept, as the runtime
+// version is.
+const FLOOR = "com.evey.CLIENT_UPDATE_FLOOR";
+const META = { [CHAIN]: "true", [SCOPE]: "evey", [FLOOR]: "@string/evey_client_update_floor" };
 
 function withClientUpdateCheck(config) {
   const withGradle = withAppBuildGradle(config, (cfg) => {

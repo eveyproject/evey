@@ -321,7 +321,7 @@ func (pr *PlanResolver) Decide(ctx context.Context, req PlaybackRequest) transco
 	servedAsRawCopy := d.VideoDecision == "copy" && pr.CopyProducer != nil && snap.CopyVideoCodec != ""
 	// The packager carries a copy the ffmpeg rung cannot (the base layer of a
 	// Dolby Vision profile 7 track), and it goes out as raw HDR too.
-	if !servedAsRawCopy && slices.Contains(d.TranscodeReasons, reasonDoViBaseLayerCopy) {
+	if !servedAsRawCopy && doViPackagerCopyReason(d.TranscodeReasons) >= 0 {
 		servedAsRawCopy = true
 	}
 	if !servedAsRawCopy &&
@@ -406,15 +406,32 @@ func snapshot(req PlaybackRequest) SourceSnapshot {
 	return SnapshotOf(req)
 }
 
-// The two verdicts of a Dolby Vision profile 7 track on an HDR client: its
-// base layer copied by the packager, or re-encoded.
+// The verdicts of a Dolby Vision profile 7 track on an HDR client: copied by
+// the packager as profile 8.1 (a Dolby Vision client) or as its base layer
+// alone, or its base layer re-encoded.
 const (
+	reasonDoViProfile81Copy = "dovi_profile81_copy"
 	reasonDoViBaseLayerCopy = "dovi_base_layer_copy"
 	reasonDoViBaseLayer     = "dovi_base_layer"
 )
 
-// settleDoViBaseLayer keeps the base layer copy of a Dolby Vision track only
-// where something executes it. The packager alone separates the base layer
+// doViPackagerCopyReason is the index of the reason that hands a Dolby Vision
+// track to the packager's copy, -1 when the decision carries none.
+func doViPackagerCopyReason(reasons []string) int {
+	if i := slices.Index(reasons, reasonDoViProfile81Copy); i >= 0 {
+		return i
+	}
+	return slices.Index(reasons, reasonDoViBaseLayerCopy)
+}
+
+// DoViProfile81Copy reports a decision that serves a Dolby Vision profile 7
+// track converted to profile 8.1.
+func DoViProfile81Copy(d transcoding.PlaybackDecision) bool {
+	return slices.Contains(d.TranscodeReasons, reasonDoViProfile81Copy)
+}
+
+// settleDoViBaseLayer keeps the packager's copy of a Dolby Vision track (as
+// profile 8.1 or as its base layer) only where something executes it. The packager alone separates the base layer
 // from the rest, and only from a Matroska source (it refuses the conversion
 // on an MP4 one): with the packager off, an MP4 file, a track it cannot
 // index, or a video pinned to a re-encode (the ffmpeg path taking over a
@@ -422,7 +439,7 @@ const (
 // base layer it replaced. The HDR handling of a re-encode applies from
 // there: kept where the encoder carries it, tone-mapped otherwise.
 func (pr *PlanResolver) settleDoViBaseLayer(d *transcoding.PlaybackDecision, req PlaybackRequest) {
-	i := slices.Index(d.TranscodeReasons, reasonDoViBaseLayerCopy)
+	i := doViPackagerCopyReason(d.TranscodeReasons)
 	if i < 0 {
 		return
 	}

@@ -170,6 +170,7 @@ const sessionState = {
 const restartWithTracksMock = vi.fn(() => {
   sessionState.streamUrl = "http://srv.test/stream.m3u8?restarted=1";
 });
+const refuseDolbyVisionMock = vi.fn(() => false);
 vi.mock("../../../src/hooks/usePlaySession", () => ({
   usePlaySession: () => ({
     streamUrl: sessionState.streamUrl,
@@ -180,6 +181,7 @@ vi.mock("../../../src/hooks/usePlaySession", () => ({
     isAuthError: sessionState.isAuthError,
     stopSession: stopSessionMock,
     restartWithTracks: restartWithTracksMock,
+    refuseDolbyVision: refuseDolbyVisionMock,
     capabilityQuery: "videoCodecs=h264",
     progress: sessionState.progress,
   }),
@@ -317,16 +319,28 @@ vi.mock("../../../src/components/VolumePicker", () => ({ VolumePicker: () => nul
 vi.mock("../../../src/components/StreamInfoPanel", () => ({ StreamInfoPanel: () => null }));
 // Captures the screen's onSkip wiring so the skip-clamp (M2) test below can
 // drive it directly, without needing the (segment-gated) button UI itself.
-let lastSkipIntroProps: { onSkip: (toSec: number) => void } | null = null;
+type SkipProps = {
+  onSkip: (toSec: number) => void;
+  onVisibleChange?: (v: boolean) => void;
+  onFocusChange?: (f: boolean) => void;
+  focusRequest?: number;
+};
+let lastSkipIntroProps: SkipProps | null = null;
+let lastNextCardProps: { onFocusChange?: (f: boolean) => void; focusRequest?: number } | null = null;
 // Counts how often the screen re-renders: every child is re-rendered with it.
 let overlayRenders = 0;
 vi.mock("../../../src/components/SkipIntroButton", () => ({
-  SkipIntroButton: (p: { onSkip: (toSec: number) => void }) => {
+  SkipIntroButton: (p: SkipProps) => {
     lastSkipIntroProps = p;
     return null;
   },
 }));
-vi.mock("../../../src/components/NextEpisodeOverlay", () => ({ NextEpisodeOverlay: () => null }));
+vi.mock("../../../src/components/NextEpisodeOverlay", () => ({
+  NextEpisodeOverlay: (p: { onFocusChange?: (f: boolean) => void; focusRequest?: number }) => {
+    lastNextCardProps = p;
+    return null;
+  },
+}));
 vi.mock("../../../src/components/SyncplaySessionBadge", () => ({ SyncplaySessionBadge: () => null }));
 // TrickplaySeekPreview captures its own props so the remote-seek tests below
 // can assert the screen wires the live preview position through to it,
@@ -704,6 +718,21 @@ describe("audio decoder failure (TV)", () => {
     expect(refuseAudioCodecMock).not.toHaveBeenCalled();
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
+
+  // The same failure on a track served as Dolby Vision profile 8.1 is asked
+  // again once, without the declaration: the base layer plays where the
+  // Dolby Vision decoder did not.
+  it("restarts a profile 8.1 stream the video decoder failed on, instead of the error screen", () => {
+    refuseDolbyVisionMock.mockClear().mockReturnValueOnce(true);
+    restartWithTracksMock.mockClear();
+    render(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE.replace("MediaCodecAudioRenderer", "MediaCodecVideoRenderer") } });
+    });
+    expect(refuseDolbyVisionMock).toHaveBeenCalledTimes(1);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
+  });
 });
 
 // Near the end of an episode the next one is made ready: the television tells
@@ -820,7 +849,7 @@ describe("player exit contract (TV)", () => {
   });
 
   // While the credits countdown runs, BACK is the viewer refusing the next
-  // episode, not leaving the player (prod 2026-10-15).
+  // episode, not leaving the player.
   it("cancels a running credits countdown on back instead of exiting", () => {
     canGoBackMock.mockReturnValue(true);
     render(<PlayerScreen />);
@@ -882,7 +911,7 @@ describe("manual previous/next episode (TV)", () => {
 describe("remote seek (TV)", () => {
   // Presses accumulate and ONE seek commits them: four taps of +30s is a
   // single two-minute jump, not four restarts of the stream (owner,
-  // 2026-09-19 - "I want to seek by more than 30 seconds").
+  // "I want to seek by more than 30 seconds").
   it("adds up the presses and commits one seek when they stop", () => {
     vi.useFakeTimers();
     render(<PlayerScreen />);
@@ -952,7 +981,7 @@ describe("remote seek (TV)", () => {
 
   // Android (react-native-tvos) delivers a tap as ONE "right" event with key
   // action 1, and a held key as "longRight" with action 0 then action 1 on
-  // release (measured on the box, 2026-09-20). A tap is one skip; a hold
+  // release (measured on the box). A tap is one skip; a hold
   // scrubs for as long as it lasts and commits once.
   it("treats a key release as one skip, and a stray key down as nothing", () => {
     vi.useFakeTimers();
@@ -1005,7 +1034,7 @@ describe("remote seek (TV)", () => {
 
 // A film starts, the album stops: the music player is mounted for the whole
 // signed-in app and kept playing under the video until the viewer closed it
-// by hand (owner, 2026-09-22).
+// by hand (owner).
 describe("music and video (TV)", () => {
   it("clears the music queue when the player opens", () => {
     useMusicQueueStore.getState().setQueue([{ id: "t1", title: "T", artist: "A", album: "B", duration: 100 }], 0);
@@ -1090,7 +1119,7 @@ describe("action bar discoverability (TV)", () => {
   };
 
   // The options are an icon on the timeline now, not a text hint floating in
-  // the middle of the screen (owner, 2026-09-19).
+  // the middle of the screen (owner).
   it("shows the settings control with the timeline", () => {
     render(<PlayerScreen />);
     expect(screen.getByLabelText("More")).toBeTruthy();
@@ -1140,7 +1169,7 @@ describe("action bar discoverability (TV)", () => {
   });
 
   // One step at a time: a panel opened FROM the settings menu returns to that
-  // menu, and only the menu returns to the film (owner, 2026-09-19).
+  // menu, and only the menu returns to the film (owner).
   it("walks back up one menu level at a time", () => {
     withTwoAudioTracks();
     render(<PlayerScreen />);
@@ -1196,7 +1225,7 @@ describe("action bar discoverability (TV)", () => {
     vi.useRealTimers();
   });
 
-  // The timeline is a control of its own in the row (owner, 2026-09-22): DOWN
+  // The timeline is a control of its own in the row (owner): DOWN
   // from the play button reaches it, and while it holds the focus left/right
   // move the playhead instead of walking the buttons, OK lands the jump at
   // once, and leaving it hands the row back to the buttons.
@@ -1242,9 +1271,10 @@ describe("action bar discoverability (TV)", () => {
   });
 });
 
-// B4: the 30s "up next" card only informs - it must not go deaf on the D-pad
-// the way the other overlays (pickers/menus) legitimately do. Only the real
-// end-of-episode countdown (nextEp.ended) claims that same exclusivity.
+// The 30s "up next" card takes left/right (they bring the remote to it, a
+// seek is a long press) but does not go deaf on the D-pad the way the
+// pickers/menus legitimately do. Only the real end-of-episode countdown
+// (nextEp.ended) claims that full exclusivity.
 describe("next-episode card does not steal the D-pad early (TV)", () => {
   const cardState = (overrides: { ended: boolean; cancel?: () => void }) => ({
     visible: true,
@@ -1257,14 +1287,74 @@ describe("next-episode card does not steal the D-pad early (TV)", () => {
     cancel: overrides.cancel ?? vi.fn(),
   });
 
-  it("still seeks while the 30s card is showing but the countdown hasn't started", () => {
+  it("hands left/right to the 30s card instead of seeking", () => {
     vi.useFakeTimers();
     nextEpisodeStateMock.mockReturnValue(cardState({ ended: false }));
     render(<PlayerScreen />);
+    // The card claims the remote on its own after 100 ms; the press asks again.
+    act(() => { vi.advanceTimersByTime(200); });
+    const before = lastNextCardProps?.focusRequest ?? 0;
     act(() => { capturedTVHandler?.({ eventType: "right" }); });
     act(() => { vi.advanceTimersByTime(700); });
-    expect(playerMock.currentTime).toBe(30);
+    expect(playerMock.currentTime).toBe(0);
+    expect(lastNextCardProps?.focusRequest).toBe(before + 1);
     vi.useRealTimers();
+  });
+
+  it("gives the remote back to the card once nothing else holds it", () => {
+    vi.useFakeTimers();
+    nextEpisodeStateMock.mockReturnValue(cardState({ ended: false }));
+    render(<PlayerScreen />);
+    const before = lastNextCardProps?.focusRequest ?? 0;
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(lastNextCardProps?.focusRequest).toBe(before + 1);
+    vi.useRealTimers();
+  });
+
+  it("still seeks on a long press while the 30s card is showing", () => {
+    vi.useFakeTimers();
+    nextEpisodeStateMock.mockReturnValue(cardState({ ended: false }));
+    render(<PlayerScreen />);
+    act(() => { capturedTVHandler?.({ eventType: "longRight" }); });
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(playerMock.currentTime).toBe(120);
+    vi.useRealTimers();
+  });
+
+  it("leaves left/right to the native focus engine once the card holds the remote", () => {
+    vi.useFakeTimers();
+    nextEpisodeStateMock.mockReturnValue(cardState({ ended: false }));
+    render(<PlayerScreen />);
+    act(() => { lastNextCardProps?.onFocusChange?.(true); });
+    const before = lastNextCardProps?.focusRequest ?? 0;
+    act(() => { capturedTVHandler?.({ eventType: "right" }); });
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(playerMock.currentTime).toBe(0);
+    expect(lastNextCardProps?.focusRequest).toBe(before);
+    vi.useRealTimers();
+  });
+
+  it("hands left/right to a visible skip button instead of seeking", () => {
+    vi.useFakeTimers();
+    render(<PlayerScreen />);
+    act(() => { lastSkipIntroProps?.onVisibleChange?.(true); });
+    act(() => { vi.advanceTimersByTime(200); });
+    const before = lastSkipIntroProps?.focusRequest ?? 0;
+    act(() => { capturedTVHandler?.({ eventType: "right" }); });
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(playerMock.currentTime).toBe(0);
+    expect(lastSkipIntroProps?.focusRequest).toBe(before + 1);
+    vi.useRealTimers();
+  });
+
+  it("does not also toggle play/pause when OK lands on the focused card", () => {
+    nextEpisodeStateMock.mockReturnValue(cardState({ ended: false }));
+    playerMock.playing = true;
+    render(<PlayerScreen />);
+    act(() => { lastNextCardProps?.onFocusChange?.(true); });
+    pauseMock.mockClear();
+    act(() => { capturedTVHandler?.({ eventType: "select" }); });
+    expect(pauseMock).not.toHaveBeenCalled();
   });
 
   it("blocks the D-pad once the real end-of-episode countdown is running", () => {
@@ -1290,7 +1380,7 @@ describe("next-episode card does not steal the D-pad early (TV)", () => {
 
   // The last episode of a season: the video ended, there is no next episode,
   // so the card renders nothing - and nothing may own the D-pad. The owner's
-  // television froze on the credits with every key swallowed (2026-09-20).
+  // television froze on the credits with every key swallowed.
   it("leaves the player on back when the episode ended and there is nothing to play next", () => {
     nextEpisodeStateMock.mockReturnValue({
       visible: false, ended: true, countdown: 0, nextEpisode: null, previousEpisode: null,
@@ -1338,7 +1428,7 @@ describe("the end of the stream (TV)", () => {
   // While the stream URL is still negotiated there is no native player, so no
   // listener exists for an empty player's "end" to reach (on Android, expo-video
   // reports a sourceless player as ended at once: mobile beta.80 left every film
-  // before its first byte on it, 2026-10-16).
+  // before its first byte on it).
   it("installs no player listener before the stream URL is known", () => {
     nextEpisodeStateMock.mockReturnValue(endState(null));
     sessionState.streamUrl = null;
@@ -1530,7 +1620,7 @@ describe("focus-holding player surface (TV)", () => {
 describe("sticky action bar (TV)", () => {
   // The row gets a longer grace than a passing wake - but it is a grace, not
   // a lease: a remote put down ends up giving the picture back (owner,
-  // 2026-09-19, "the controls never leave the screen").
+  // "the controls never leave the screen").
   it("holds the controls longer while the row has focus, then hides them anyway", () => {
     vi.useFakeTimers();
     try {
@@ -1698,7 +1788,7 @@ describe("the subtitle no longer leaks into the stream (TV)", () => {
   });
 });
 
-// 2026-10-01, a Chromecast HD: too slow for ac3go, the picture crawled and the
+// a Chromecast HD: too slow for ac3go, the picture crawled and the
 // app stopped. The watchdog hands over; the screen restarts the same tracks,
 // where the viewer is, now negotiated with the audio transcoded.
 describe("ac3go too slow (TV)", () => {

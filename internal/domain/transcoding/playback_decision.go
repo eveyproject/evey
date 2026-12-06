@@ -21,14 +21,17 @@ func DeclaredWidthInRange(n int) bool {
 }
 
 type ClientProfile struct {
-	VideoCodecs      []string // e.g. ["h264", "vp9", "av1"]
-	AudioCodecs      []string // e.g. ["aac", "mp3", "opus", "flac"]
-	Containers       []string // e.g. ["mp4", "webm", "mkv"]
-	MaxWidth         int
-	MaxHeight        int
-	MaxBitrate       int64 // kbps, 0 = unlimited
-	SupportsHDR      bool
-	MaxAudioChannels int // 0 = unlimited
+	VideoCodecs []string // e.g. ["h264", "vp9", "av1"]
+	AudioCodecs []string // e.g. ["aac", "mp3", "opus", "flac"]
+	Containers  []string // e.g. ["mp4", "webm", "mkv"]
+	MaxWidth    int
+	MaxHeight   int
+	MaxBitrate  int64 // kbps, 0 = unlimited
+	SupportsHDR bool
+	// SupportsDolbyVision: the display renders Dolby Vision and the device
+	// plays a profile 8 stream. Read beside SupportsHDR, never alone.
+	SupportsDolbyVision bool
+	MaxAudioChannels    int // 0 = unlimited
 	// MaxH264Level is the highest H.264 level_idc the device decodes (41 = 4.1,
 	// a first-generation Chromecast). 0 = no limit.
 	MaxH264Level int

@@ -1,5 +1,5 @@
 ---
-source_sha: b13886b3c7cb855952109b4bf5bdeae9ee280eefbef1cd5d102784c95b2a0863
+source_sha: cc6049a270c153b2e8f7a5a159bcd50a7e5bae488b5abc5f913c699e36b841cb
 reviewed: true
 ---
 # HDR und Dolby Vision { #hdr-and-dolby-vision }
@@ -15,8 +15,11 @@ reviewed: true
 - Auf jedem Bildschirm ohne HDR wandelt der Server das Bild in SDR um. Das ist
   Absicht: HDR auf einem SDR-Bildschirm sieht grau und ausgewaschen aus. Ein
   Webbrowser an einer SDR-Anzeige bekommt SDR; einer, der eine HDR-Anzeige
-  meldet und HEVC dekodiert, behält HDR10 und HLG. Dolby Vision wird weiterhin
-  umgewandelt.
+  meldet und HEVC dekodiert, behält HDR10 und HLG.
+- Dolby Vision erreicht einen Bildschirm, der es meldet, über die
+  Android-TV-App oder die Android-App für das Handy. Jeder andere HDR-Bildschirm bekommt das HDR10-Bild, das der
+  Titel darunter trägt, sofern er eines trägt. Siehe
+  [Dolby Vision](#dolby-vision).
 - HDR in SDR umzuwandeln ist die aufwendigste Arbeit, die der Prozessor leisten
   kann. Eine Grafikkarte hilft: siehe
   [Hardware-Beschleunigung](../administration/hardware-acceleration.md).
@@ -31,7 +34,7 @@ Regeln der Wiedergabe stehen unter
 | Ihr Bildschirm | Was ankommt |
 | --- | --- |
 | Ein HDR-Bildschirm mit Android TV oder einem Android-Handy, mit einem HEVC-Decoder | Das HDR10- oder HLG-Original, unverändert, außer etwas anderes (Bitrate, Auflösung, ein eingebrannter Untertitel) erzwingt eine Neukodierung. |
-| Ein Browser | Eine Umwandlung in SDR an einer SDR-Anzeige. Meldet der Browser eine HDR-Anzeige (`dynamic-range: high`) und dekodiert HEVC, bleiben HDR10 und HLG erhalten; Dolby Vision wird weiterhin umgewandelt. |
+| Ein Browser | Eine Umwandlung in SDR an einer SDR-Anzeige. Meldet der Browser eine HDR-Anzeige (`dynamic-range: high`) und dekodiert HEVC, bleiben HDR10 und HLG erhalten. Für einen Dolby-Vision-Titel siehe [Dolby Vision](#dolby-vision). |
 | Ein Cast-Empfänger | Was der Empfänger über seinen eigenen Bildschirm gemeldet hat: siehe [Streamen auf Chromecast](casting.md). |
 | Ein SDR-Bildschirm, egal wo | Eine Umwandlung in SDR. |
 
@@ -91,17 +94,34 @@ ffmpeg-Build ihn mitbringt, sonst mit einer portablen Kette von Filtern.
 
 ## Dolby Vision { #dolby-vision }
 
-Die Meldung eines Players sagt, ob sein Bildschirm HDR anzeigt, nicht, ob er
-Dolby Vision unterstützt. Evey schließt nie von HDR auf Dolby Vision: Dolby
-Vision an einen Bildschirm zu senden, der nur HDR10 beherrscht, ergibt falsche
-Farben. Der Stream wird nur kopiert, wenn er eine Basisschicht trägt, die ohne
-jede Dekodierung von Dolby Vision richtig angezeigt wird:
+Ein Player sagt zwei getrennte Dinge über seinen Bildschirm: ob er HDR
+anzeigt und ob er Dolby Vision anzeigt. Evey schließt nie vom ersten auf das
+zweite: Dolby Vision an einen Bildschirm zu senden, der nur HDR10 beherrscht,
+ergibt falsche Farben. Heute melden die Android-TV-App und die Android-App
+für das Handy Dolby Vision, nach dem, was der Bildschirm angibt; ein Browser
+und ein Cast-Empfänger melden nur HDR.
 
-| Dolby-Vision-Profil | HDR-Player | SDR-Player |
-| --- | --- | --- |
-| **8.1** (Basisschicht, die mit HDR10 kompatibel ist) | Wie HDR10 behandelt: Die Regeln oben gelten, das Original kann erhalten bleiben. | Per Tone-Mapping auf SDR umgerechnet. |
-| **7** (UHD Blu-ray) | Die HDR10-Basisschicht wird als HEVC 10 Bit neu kodiert, das HDR bleibt erhalten. Stream-Info: **Dolby-Vision-Basisschicht neu kodiert (HDR bleibt)**. | Per Tone-Mapping auf SDR umgerechnet. |
-| **5** (keine HDR10-Basisschicht) | Per Tone-Mapping auf SDR umgerechnet. | Per Tone-Mapping auf SDR umgerechnet. |
+Was ausgeliefert wird, hängt vom Profil der Spur ab:
+
+| Dolby-Vision-Profil | Bildschirm, der Dolby Vision meldet | Anderer HDR-Bildschirm | SDR-Bildschirm |
+| --- | --- | --- | --- |
+| **8.1** (Basisschicht, die mit HDR10 kompatibel ist) | Bleibt, wie es ist, und wird als Dolby Vision angekündigt. | Wie HDR10 behandelt: Die Regeln oben gelten, das Original kann erhalten bleiben. | Per Tone-Mapping auf SDR umgerechnet. |
+| **7** (UHD Blu-ray, zwei Schichten) | Als Profil 8.1 kopiert: Die Erweiterungsschicht entfällt, die Dolby-Vision-Metadaten jedes Bildes bleiben erhalten. Stream-Info: **In Profil 8.1 umgewandelt, ohne Neukodierung**. | Seine HDR10-Basisschicht wird allein kopiert. Stream-Info: **HDR10-Basisschicht allein ausgeliefert, ohne Neukodierung**. | Per Tone-Mapping auf SDR umgerechnet. |
+| **5** (keine HDR10-Basisschicht) | Per Tone-Mapping auf SDR umgerechnet. | Per Tone-Mapping auf SDR umgerechnet. | Per Tone-Mapping auf SDR umgerechnet. |
+
+Eine Spur im Profil 7 wird aus einer Matroska-Datei kopiert, deren Seek-Index
+bekannt ist. Aus einer MP4-Datei, oder solange der Index noch aufgebaut wird,
+wird stattdessen ihre Basisschicht neu kodiert: als HEVC 10 Bit mit erhaltenem
+HDR, wenn der Server einen solchen Encoder hat (Stream-Info:
+**Dolby-Vision-Basisschicht neu kodiert (HDR bleibt)**), sonst per
+Tone-Mapping auf SDR umgerechnet.
+
+HDR10+-Metadaten, wenn der Titel sie trägt, liegen in der Basisschicht und
+gehen unverändert durch jede dieser Kopien.
+
+Kann das Gerät den Stream im Profil 8.1 nicht dekodieren, fragt die App den
+Titel einmal erneut an, ohne Dolby Vision zu melden, und spielt die
+HDR10-Basisschicht.
 
 ## Prüfen, was passiert ist { #checking-what-happened }
 
@@ -113,13 +133,17 @@ berechnet wurde. **Verwaltung → Aktuelle Wiedergabe** zeigt, womit
 tatsächlich kodiert wird.
 
 <!-- sources
-decision: internal/app/transcoding/decision.go - evaluateVideo (hdr_tonemapping_needed, dovi_base_layer, doViBaseLayerIsHDR10)
+decision: internal/app/transcoding/decision.go - evaluateVideo (hdr_tonemapping_needed, dovi_profile81_copy, dovi_base_layer_copy, dovi_base_layer, DoViBaseLayerServable, doViBaseLayerIsHDR10)
+profile 7 copy and its fallback: internal/app/transcoding/playback_plan_resolver.go - settleDoViBaseLayer, matroskaSource ; internal/adapters/driven/mkvgo/ondemand.go - buildPlan (DolbyVisionToProfile81, DolbyVisionToBaseLayer) ; internal/adapters/driving/http/transcode_ondemand.go - planDolbyVision, stampOfPlan ; tests: internal/app/transcoding/playback_plan_resolver_dovi_test.go
+dolby vision announced: internal/app/transcoding/manifest_generator.go (CopySupplementalCodecs) ; internal/adapters/driving/http/transcode_ondemand.go - buildHybridMaster
+who declares Dolby Vision: frontend/packages/media-caps/src/displayHdr.ts - displaySupportsDolbyVision ; frontend/packages/client/src/native/displayHdr.ts - probeDisplayDolbyVision ; frontend/apps/tv/src/hooks/usePlaySession.ts, frontend/apps/mobile/src/hooks/usePlaySession.ts (probeDolbyVision) ; frontend/packages/client/src/native/deviceCodecs.ts - getDeviceDolbyVisionSupport ; internal/adapters/driving/http/client_capabilities.go - dvQuerySupported
+retry without Dolby Vision: frontend/packages/client/src/native/playSession.ts - refuseDolbyVision ; frontend/packages/client/src/native/playerErrorDiag.ts - videoDecoderFailure ; frontend/apps/tv/app/(auth)/player/[id].tsx, frontend/apps/mobile/app/(auth)/player/[id].tsx (native_dolby_vision_refused)
 re-encode with HDR kept, copy unavailable: internal/app/transcoding/playback_plan_resolver.go - Decide (hdr_copy_unavailable) ; internal/app/transcoding/resolver_route.go - naturalRoute, passthroughWanted, hwTonemapWanted
 hdr signalling carried: internal/adapters/driven/ffmpeg/hls_args_hw.go - hwHDRPassthroughArgs (no HDR10+ metadata)
 dovi copy rule: internal/app/transcoding/copy_eligibility.go (dovi_profile, DoViBLCompat)
 who declares an HDR screen: frontend/packages/client/src/native/displayHdr.ts - probeDisplayHdr ; frontend/packages/client/src/native/playSession.ts (supportsHdr) ; frontend/apps/web/src/cast-receiver/receiverLogic.ts (hdr=1) ; frontend/packages/client/src/web/codec.ts - canDisplayHdr (dynamic-range: high)
 tonemapx, software HDR ceiling: internal/adapters/driven/ffmpeg/tonemapx.go ; internal/pkg/hdr/hdr.go ; docs/adr/0017-software-hdr-tonemap-delivery-resolution.md
 tests: internal/app/transcoding/route_golden_test.go ; internal/app/transcoding/route_tonemap_report_test.go
-labels: i18n player.streamInfo.reason.* ; admin.nowPlaying
+labels: i18n player.streamInfo.reason.* ; player.streamInfo.doviProfile81Copy, doviBaseLayerCopy ; admin.nowPlaying
 plain opening: rules below ; tone mapping cost: internal/app/transcoding/calibration_service.go (separate HDR ceiling)
 -->

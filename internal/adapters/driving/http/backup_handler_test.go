@@ -108,7 +108,7 @@ func buildValidArchive(t *testing.T) []byte {
 		ID:         "bk-test",
 		CreatedAt:  time.Now().UTC(),
 		Version:    "1.0.0",
-		Tables:     appbackup.BackupTables,
+		Tables:     []string{"users"},
 		DumpSHA256: hex.EncodeToString(hash[:]),
 	}
 	manifestBytes, err := json.Marshal(m)
@@ -285,7 +285,7 @@ func TestDeleteBackup_Success_204(t *testing.T) {
 	m := &backupmodel.BackupManifest{
 		ID:      "bk-del-test",
 		Version: "1.0.0",
-		Tables:  appbackup.BackupTables,
+		Tables:  []string{"users"},
 	}
 	if err := store.Create(t.Context(), m, bytes.NewReader([]byte("dump"))); err != nil {
 		t.Fatalf("seed backup: %v", err)

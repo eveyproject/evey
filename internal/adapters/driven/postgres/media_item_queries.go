@@ -614,8 +614,8 @@ func (r *MediaItemRepository) SeriesAggregate(ctx context.Context, seriesID shar
 	return agg, nil
 }
 
-// SeriesFilesByIDs walks the parent_id tree under every given series in one
-// recursive CTE and sums up the episode files it finds, per series. Episodes
+// SeriesFilesByIDs walks the parent_id tree under every given series or season
+// in one recursive CTE and sums up the episode files it finds, per root. Episodes
 // count at any depth, so one hung directly under its series is included and
 // its series stands in for the season. Paths are compared bytewise ("C"): the
 // common prefix of the smallest and largest is then common to all of them.
@@ -634,7 +634,7 @@ func (r *MediaItemRepository) SeriesFilesByIDs(ctx context.Context, seriesIDs []
 	}
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx, `
 		WITH RECURSIVE descendants AS (
-		  SELECT id AS root, id, parent_id, type FROM media_items WHERE id = ANY($1) AND type = 'series'
+		  SELECT id AS root, id, parent_id, type FROM media_items WHERE id = ANY($1) AND type IN ('series', 'season')
 		  UNION ALL
 		  SELECT d.root, m.id, m.parent_id, m.type FROM media_items m
 		  INNER JOIN descendants d ON m.parent_id = d.id

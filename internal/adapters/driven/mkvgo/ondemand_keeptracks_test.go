@@ -99,13 +99,20 @@ func TestOnDemandPackager_Plan_DolbyVisionBaseLayerReadsNoTrackList(t *testing.T
 		called = true
 		return nil, nil
 	}
-	_, _ = p.Plan(context.Background(), "movie.mkv", apptranscoding.OnDemandOptions{DolbyVisionBaseLayer: true})
+	_, _ = p.Plan(context.Background(), "movie.mkv", apptranscoding.OnDemandOptions{DolbyVision: apptranscoding.OnDemandDolbyVisionBaseLayer})
 	assert.False(t, called, "the conversion is the caller's word, zero extra read")
 }
 
-func TestOnDemandCacheKey_DolbyVisionBaseLayerDistinguishesPlans(t *testing.T) {
-	assert.NotEqual(t,
-		onDemandCacheKey("movie.mkv", apptranscoding.OnDemandOptions{}),
-		onDemandCacheKey("movie.mkv", apptranscoding.OnDemandOptions{DolbyVisionBaseLayer: true}),
-		"a plan of the base layer alone must not alias the plan of the track as stored")
+// The track as stored, its base layer alone and its profile 8.1 conversion
+// are three plans of one file: none may answer for another.
+func TestOnDemandCacheKey_DolbyVisionDistinguishesPlans(t *testing.T) {
+	keys := map[string]bool{}
+	for _, dv := range []apptranscoding.OnDemandDolbyVision{
+		apptranscoding.OnDemandDolbyVisionKeep,
+		apptranscoding.OnDemandDolbyVisionBaseLayer,
+		apptranscoding.OnDemandDolbyVisionProfile81,
+	} {
+		keys[onDemandCacheKey("movie.mkv", apptranscoding.OnDemandOptions{DolbyVision: dv})] = true
+	}
+	assert.Len(t, keys, 3)
 }

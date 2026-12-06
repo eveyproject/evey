@@ -14,6 +14,15 @@ vi.mock("./StreamList", () => ({
 // MediaTechSummary issues a GetStreamInfo RPC (the playback-difficulty badge is
 // decided server-side, per device). Stub it here so this file keeps testing the
 // disclosure alone; the summary has its own test.
+const mockListMediaItems = vi.fn().mockReturnValue({ data: { items: [] } });
+vi.mock("@evey/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@evey/api")>()),
+  useLibraryServiceListMediaItems: (...args: unknown[]) => mockListMediaItems(...args),
+}));
+
+// The series sections are not under test; only their page size is read here.
+vi.mock("./MediaDetailSeries", () => ({ SEASON_EPISODES_PAGE_SIZE: 500 }));
+
 vi.mock("./MediaTechSummary", () => ({
   MediaTechSummary: () => <div data-testid="media-tech-summary" />,
 }));
@@ -108,5 +117,53 @@ describe("MediaDetailFileInfo", () => {
     await user.click(screen.getByText("File Info"));
     expect(screen.getByText("/a.mp4")).toBeInTheDocument();
     expect(screen.queryByTestId("stream-list")).not.toBeInTheDocument();
+  });
+
+  // A long path used to be cut at its end, which is the file name: the one
+  // part an admin reads to know what to search for.
+  it("shows the whole file path, wrapped rather than cut", async () => {
+    const user = userEvent.setup();
+    const path = "/media/series/Some Series (2019)/Season 03/Some.Series.S03E10.MULTI.1080p.WEB.x264-GROUP.mkv";
+    render(<MediaDetailFileInfo item={makeItem({ filePath: path })} />);
+    await user.click(screen.getByText("File Info"));
+    const line = screen.getByText(path);
+    expect(line.className).toContain("break-all");
+    expect(line.className).not.toContain("truncate");
+  });
+
+  it("tells an admin the folder a series' episodes share", async () => {
+    const user = userEvent.setup();
+    render(
+      <MediaDetailFileInfo
+        item={{ id: "series-1", filePath: "", fileSize: "0", containerFormat: "", durationMs: "0", bitrate: "0", streams: [], folderPath: "/media/series/Some Series (2019)" } as unknown as V1MediaItem}
+      />,
+    );
+    // No file of its own: the per-file summary and its request stay out.
+    expect(screen.queryByTestId("media-tech-summary")).not.toBeInTheDocument();
+    await user.click(screen.getByText("File Info"));
+    expect(screen.getByText("Folder")).toBeInTheDocument();
+    expect(screen.getByText("/media/series/Some Series (2019)")).toBeInTheDocument();
+  });
+
+  it("lists on a season the file each episode was given, relative to the folder", async () => {
+    const user = userEvent.setup();
+    // Out of order on purpose: the list follows the episode numbers.
+    mockListMediaItems.mockReturnValue({
+      data: {
+        items: [
+          { id: "e2", indexNumber: 2, hasIndexNumber: true, filePath: "/media/series/Some Series/S01/Some.Series.S01E02.mkv" },
+          { id: "e1", indexNumber: 1, hasIndexNumber: true, filePath: "/media/series/Some Series/S01/Some.Series.S01E01.mkv" },
+        ],
+      },
+    });
+    render(
+      <MediaDetailFileInfo
+        item={{ id: "season-1", type: "MEDIA_ITEM_TYPE_SEASON", filePath: "", fileSize: "0", streams: [], folderPath: "/media/series/Some Series/S01" } as unknown as V1MediaItem}
+      />,
+    );
+    await user.click(screen.getByText("File Info"));
+    expect(mockListMediaItems).toHaveBeenCalledWith({ parentId: "season-1", "pagination.pageSize": 500 });
+    const lines = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(lines).toEqual(["E01Some.Series.S01E01.mkv", "E02Some.Series.S01E02.mkv"]);
   });
 });

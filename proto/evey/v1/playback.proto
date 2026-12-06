@@ -187,9 +187,8 @@ message GetStreamInfoRequest {
   // supports_hdr signals the client display can render HDR (HDR10/HLG) natively.
   // The web player sets it from the (dynamic-range: high) media query. When
   // false (the default), an HDR source is transcoded/tonemapped to SDR; when
-  // true, an HDR10/HLG source can direct-play / remux. Dolby Vision always
-  // transcodes regardless (a single bool can't distinguish a DoVi-capable
-  // panel from an HDR10-only one).
+  // true, an HDR10/HLG source can direct-play / remux. What a Dolby Vision
+  // source becomes also reads supports_dolby_vision.
   bool supports_hdr = 12;
   // wasm_audio: the client decodes AC-3/E-AC-3 itself (ac3go), same capability
   // as ?wasmAudio=1 on the master. Needs its own field - such a client must not
@@ -237,6 +236,11 @@ message GetStreamInfoRequest {
   // picture. When set they win over the older fields.
   optional int32 selected_audio_stream_index = 19;
   optional int32 selected_subtitle_stream_index = 20;
+  // supports_dolby_vision: the display renders Dolby Vision and the device
+  // plays a profile 8 stream. Same meaning as ?dv=1 on the HLS master, and
+  // like it read beside supports_hdr only: a dual-layer profile 7 track is
+  // then served converted to profile 8.1 instead of as its HDR10 base layer.
+  bool supports_dolby_vision = 21;
 }
 
 message StartStreamRequest {

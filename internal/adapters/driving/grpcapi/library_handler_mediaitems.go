@@ -86,6 +86,15 @@ func (h *libraryHandler) GetMediaItem(ctx context.Context, req *eveyv1.GetMediaI
 	}
 	pb := mediaItemToProto(item, ctxIsAdmin(ctx))
 	fillAncestorTitles(ctx, h.overlaidItemsFetch, []*eveyv1.MediaItem{pb})
+	// A series or a season owns no file: an admin gets the folder its episodes
+	// share instead, the one thing that tells two entries of a show apart.
+	if ctxIsAdmin(ctx) && (item.Type == library.Series || item.Type == library.Season) {
+		if files, fErr := h.query.GetSeriesFiles(ctx, []string{req.Id}); fErr != nil {
+			slog.WarnContext(ctx, "media detail: load series folder failed", slog.String("media_item_id", req.Id), slog.Any("err", fErr))
+		} else {
+			pb.FolderPath = files[req.Id].Folder
+		}
+	}
 	// Artwork/cast/streams are best-effort enrichments: a failure on one must
 	// not fail the whole detail response. But the errors were being swallowed
 	// silently, which hides real problems (e.g. streams empty in the DB or a

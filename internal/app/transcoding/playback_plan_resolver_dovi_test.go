@@ -50,6 +50,43 @@ func TestDecide_DoViProfile7_PackagerCopiesTheBaseLayer(t *testing.T) {
 	assert.Equal(t, EngineMkvgo, pr.resolveDelivery(context.Background(), req, d, ResolvedRoute{}).Video)
 }
 
+// A client that declared Dolby Vision beside HDR gets the same copy converted
+// to profile 8.1; the declaration alone, without HDR, changes nothing.
+func TestDecide_DoViProfile7_DolbyVisionClientGetsProfile81(t *testing.T) {
+	pr := hwResolver(vaapiCapable())
+	pr.OnDemandPackager = true
+	req := doviRequest("matroska", "/f.mkv", true)
+	req.Client.SupportsDolbyVision = true
+
+	d := pr.Decide(context.Background(), req)
+	assert.Equal(t, "copy", d.VideoDecision)
+	assert.Contains(t, d.TranscodeReasons, "dovi_profile81_copy")
+	assert.NotContains(t, d.TranscodeReasons, "dovi_base_layer_copy")
+	assert.NotContains(t, d.TranscodeReasons, "hdr_tonemapping_needed")
+	assert.True(t, DoViProfile81Copy(d))
+	assert.Equal(t, EngineMkvgo, pr.resolveDelivery(context.Background(), req, d, ResolvedRoute{}).Video)
+
+	sdr := doviRequest("matroska", "/f.mkv", false)
+	sdr.Client.SupportsDolbyVision = true
+	d = pr.Decide(context.Background(), sdr)
+	assert.Equal(t, "transcode", d.VideoDecision)
+	assert.Contains(t, d.TranscodeReasons, "hdr_tonemapping_needed")
+	assert.False(t, DoViProfile81Copy(d))
+}
+
+// The profile 8.1 copy falls back like the base layer copy does: where the
+// packager does not execute it, the base layer is re-encoded.
+func TestDecide_DoViProfile7_Profile81WithoutThePackagerIsAReEncode(t *testing.T) {
+	pr := hwResolver(vaapiCapable())
+	req := doviRequest("matroska", "/f.mkv", true)
+	req.Client.SupportsDolbyVision = true
+
+	d := pr.Decide(context.Background(), req)
+	assert.Equal(t, "transcode", d.VideoDecision)
+	assert.NotContains(t, d.TranscodeReasons, "dovi_profile81_copy")
+	assert.Contains(t, d.TranscodeReasons, "dovi_base_layer")
+}
+
 // The base layer copy stands only where something executes it. Everywhere
 // else the track is re-encoded, and a re-encode of a PQ picture is never
 // handed out as it is: tone-mapped here (no Main 10 encoder), HDR kept where

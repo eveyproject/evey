@@ -1,6 +1,6 @@
 import { NativeModules, Platform } from "react-native";
 import type { VideoCapsReport } from "./videoCapsReport";
-import { checkPlaybackDecoder, declarableAudioCodecs, displaySupportsHdr, getAudioProbe, getDisplayHdrTypes, getMaxH264Level, getPlayerAudioDecoders, getVideoDecoderLimits, type AudioProbe, type DecoderCheck, type VideoDecoderLimits } from "@evey/media-caps";
+import { checkPlaybackDecoder, declarableAudioCodecs, displaySupportsDolbyVision, displaySupportsHdr, getAudioProbe, getDisplayHdrTypes, getMaxH264Level, getPlayerAudioDecoders, getVideoDecoderLimits, type AudioProbe, type DecoderCheck, type VideoDecoderLimits } from "@evey/media-caps";
 import { clientLogger } from "../log";
 import { canonicalAudioCodec } from "../lib/audioCodec";
 
@@ -205,6 +205,17 @@ export function getDeviceHdrSupport(): boolean {
   return hdrSupported;
 }
 
+let dolbyVisionSupported = false;
+
+/**
+ * Whether the display also rendered Dolby Vision at startup, read beside
+ * getDeviceHdrSupport and memoised like it (displaySupportsDolbyVision in
+ * @evey/media-caps holds the rule). False until the probe lands.
+ */
+export function getDeviceDolbyVisionSupport(): boolean {
+  return dolbyVisionSupported;
+}
+
 let maxH264Level: number | undefined;
 
 /**
@@ -280,6 +291,7 @@ async function probe(): Promise<void> {
     const shared = await getDisplayHdrTypes();
     if (shared) {
       hdrSupported = displaySupportsHdr(shared);
+      dolbyVisionSupported = displaySupportsDolbyVision(shared);
       return;
     }
   } catch {
@@ -287,7 +299,9 @@ async function probe(): Promise<void> {
   }
   if (!native?.getHdrTypes) return;
   try {
-    hdrSupported = displaySupportsHdr(await native.getHdrTypes());
+    const types = await native.getHdrTypes();
+    hdrSupported = displaySupportsHdr(types);
+    dolbyVisionSupported = displaySupportsDolbyVision(types);
   } catch {
     /* stay SDR */
   }

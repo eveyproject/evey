@@ -1,5 +1,5 @@
 ---
-source_sha: b13886b3c7cb855952109b4bf5bdeae9ee280eefbef1cd5d102784c95b2a0863
+source_sha: cc6049a270c153b2e8f7a5a159bcd50a7e5bae488b5abc5f913c699e36b841cb
 reviewed: true
 ---
 # HDR et Dolby Vision { #hdr-and-dolby-vision }
@@ -15,8 +15,10 @@ reviewed: true
 - Sur tout écran qui n'est pas HDR, le serveur convertit l'image en SDR.
   C'est voulu : du HDR affiché sur un écran SDR paraît gris et délavé. Un
   navigateur web sur un affichage SDR reçoit du SDR ; un navigateur qui
-  signale un affichage HDR et décode le HEVC garde le HDR10 et le HLG. Dolby
-  Vision est toujours converti.
+  signale un affichage HDR et décode le HEVC garde le HDR10 et le HLG.
+- Le Dolby Vision arrive sur un écran qui le déclare, par l'application
+  Android TV ou Android pour téléphone. Tout autre écran HDR reçoit l'image HDR10 que le titre porte en
+  dessous, quand il en porte une. Voir [Dolby Vision](#dolby-vision).
 - Convertir du HDR en SDR est le travail le plus lourd que puisse faire le
   processeur. Une carte graphique aide : voir
   [Accélération matérielle](../administration/hardware-acceleration.md).
@@ -31,7 +33,7 @@ de lecture sont dans
 | Votre écran | Ce qui arrive |
 | --- | --- |
 | Un écran HDR sur Android TV ou sur un téléphone Android, avec un décodeur HEVC | L'original HDR10 ou HLG, intact, sauf si autre chose (débit, résolution, sous-titre incrusté) impose un réencodage. |
-| Un navigateur | Une conversion en SDR sur un affichage SDR. Quand le navigateur signale un affichage HDR (`dynamic-range: high`) et décode le HEVC, le HDR10 et le HLG sont conservés ; Dolby Vision est toujours converti. |
+| Un navigateur | Une conversion en SDR sur un affichage SDR. Quand le navigateur signale un affichage HDR (`dynamic-range: high`) et décode le HEVC, le HDR10 et le HLG sont conservés. Pour un titre Dolby Vision, voir [Dolby Vision](#dolby-vision). |
 | Un récepteur de diffusion | Ce que le récepteur a déclaré sur son propre écran : voir [Diffusion](casting.md). |
 | Un écran SDR, où que ce soit | Une conversion en SDR. |
 
@@ -89,17 +91,34 @@ avec une chaîne de filtres portable sinon.
 
 ## Dolby Vision { #dolby-vision }
 
-La déclaration d'un lecteur dit si son écran affiche le HDR, pas s'il prend en
-charge le Dolby Vision, et Evey ne déduit jamais la prise en charge du Dolby
-Vision de celle du HDR : envoyer du Dolby Vision à un écran qui ne gère que le
-HDR10 donne de fausses couleurs. Le flux n'est copié que s'il porte une couche
-de base qui s'affiche correctement sans aucun décodage Dolby Vision :
+Un lecteur dit deux choses distinctes sur son écran : s'il affiche le HDR, et
+s'il affiche le Dolby Vision. Evey ne déduit jamais la seconde de la première :
+envoyer du Dolby Vision à un écran qui ne gère que le HDR10 donne de fausses
+couleurs. Aujourd'hui, les applications Android TV et Android pour téléphone
+déclarent le Dolby Vision, d'après ce que l'écran annonce ; un navigateur et
+un récepteur Cast déclarent le HDR seul.
 
-| Profil Dolby Vision | Lecteur HDR | Lecteur SDR |
-| --- | --- | --- |
-| **8.1** (couche de base compatible HDR10) | Traité comme du HDR10 : les règles ci-dessus s'appliquent, l'original peut être conservé. | Converti en SDR. |
-| **7** (Blu-ray UHD) | La couche de base HDR10 est réencodée en HEVC 10 bits avec HDR conservé. Infos du flux : **Couche de base Dolby Vision réencodée (HDR conservé)**. | Converti en SDR. |
-| **5** (sans couche de base HDR10) | Converti en SDR. | Converti en SDR. |
+Ce qui est servi dépend du profil de la piste :
+
+| Profil Dolby Vision | Écran qui déclare le Dolby Vision | Autre écran HDR | Écran SDR |
+| --- | --- | --- | --- |
+| **8.1** (couche de base compatible HDR10) | Conservé tel quel, et annoncé comme Dolby Vision. | Traité comme du HDR10 : les règles ci-dessus s'appliquent, l'original peut être conservé. | Converti en SDR. |
+| **7** (Blu-ray UHD, deux couches) | Copié en profil 8.1 : la couche d'amélioration est retirée, les métadonnées Dolby Vision de chaque image sont conservées. Infos du flux : **Converti en profil 8.1, sans réencodage**. | Sa couche de base HDR10 est copiée seule. Infos du flux : **Couche de base HDR10 servie seule, sans réencodage**. | Converti en SDR. |
+| **5** (sans couche de base HDR10) | Converti en SDR. | Converti en SDR. | Converti en SDR. |
+
+Une piste en profil 7 est copiée depuis un fichier Matroska dont l'index de
+lecture est connu. Depuis un fichier MP4, ou tant que l'index est en cours de
+construction, sa couche de base est réencodée à la place : en HEVC 10 bits
+avec HDR conservé quand le serveur dispose d'un tel encodeur (Infos du flux :
+**Couche de base Dolby Vision réencodée (HDR conservé)**), convertie en SDR
+sinon.
+
+Les métadonnées HDR10+, quand le titre en porte, se trouvent dans la couche de
+base et traversent chacune de ces copies sans être touchées.
+
+Si l'appareil échoue à décoder le flux en profil 8.1, l'application redemande
+le titre une fois, sans déclarer le Dolby Vision, et lit la couche de base
+HDR10.
 
 ## Vérifier ce qui s'est passé { #checking-what-happened }
 

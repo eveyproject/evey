@@ -248,6 +248,8 @@ detail:
   artworkUpdated: 封面已更新
   artworkFailed: 更新封面失败
   fileName: 文件名
+  filePath: 文件
+  folderPath: 文件夹
   uploadPoster: 上传海报
   uploadBackdrop: 上传背景图
   poster: 海报

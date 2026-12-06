@@ -73,6 +73,12 @@ button, input {
   color: var(--text-muted, #90a4bd);
 }
 
+/* The pointer stays hidden while the remote drives (tv/pointer.ts). */
+html.tv-pointer-hidden,
+html.tv-pointer-hidden * {
+  cursor: none !important;
+}
+
 /* Focus is the cursor of a television: one ring, thick, on every focusable. */
 .focusable {
   outline: 0.24rem solid transparent;

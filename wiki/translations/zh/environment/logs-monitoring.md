@@ -1,5 +1,5 @@
 ---
-source_sha: db8fc3535937c91ca8bbccb3b627d7937ea9ffe9c2082fe5d629d8023b7b6469
+source_sha: fb2c2379fb2d5d980fc1d4faeb75d94e1452bffaa53f8384db768bdbe1b8cc96
 reviewed: true
 ---
 # 备份、日志和监控 { #backups-logs-and-monitoring }
@@ -14,6 +14,7 @@ reviewed: true
 | `EVEY_BACKUP_DIR` | `/data/backups` | 数据库备份写入的位置。 | 无 |
 | `EVEY_BACKUP_INTERVAL_HOURS` | `0`（关闭） | 每 N 小时备份一次，与面板里的计划相互独立；通常使用面板里的计划。 | 数据库备份 → **计划任务**（cron 表达式），实时生效 |
 | `EVEY_BACKUP_RETENTION_DAYS` | `30` | 设置了上面的间隔时，超过这个天数的备份会被删除，删除发生在启动时和每次按间隔备份之后。面板里的计划有它自己的**保留天数**。 | 数据库备份 → 计划任务 → **保留天数**，实时生效 |
+| `EVEY_BACKUP_MAX_DUMP_GB` | `8` | 一次备份生成、一次恢复接受的数据库转储的最大大小，单位为 GiB。超过时备份会被拒绝而不是保存：这台服务器创建的归档，就是它能恢复的归档。 | 无 |
 
 ## 日志 { #log }
 

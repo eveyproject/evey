@@ -10,6 +10,7 @@ import * as notificationLabel from "./notificationLabel";
 import * as format from "./format";
 import * as seekIndexHelpers from "./seekIndexHelpers";
 import * as displayTitle from "./displayTitle";
+import * as episodeFiles from "./episodeFiles";
 import * as episodeLabel from "./episodeLabel";
 import * as apiErrorMessage from "./apiErrorMessage";
 import * as personDepartment from "./personDepartment";
@@ -82,6 +83,7 @@ const SHARED_MODULES = {
   format,
   seekIndexHelpers,
   displayTitle,
+  episodeFiles,
   episodeLabel,
   apiErrorMessage,
   personDepartment,

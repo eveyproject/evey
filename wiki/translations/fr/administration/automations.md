@@ -1,5 +1,5 @@
 ---
-source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
+source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
 reviewed: true
 ---
 # Automatisations { #automations }
@@ -159,6 +159,13 @@ terminent. La file contient au plus 10 000 envois ; un événement au-delà est
 abandonné, et l'abandon est écrit dans l'historique. Un envoi qui attend encore
 un jour après son événement (le serveur était éteint) est abandonné de la même
 façon.
+
+Un envoi est conservé à partir du moment où il est dans la file. Entre
+l'événement et la file, il n'existe qu'en mémoire : un arrêt normal met encore
+en file les événements qu'il détient, un serveur tué ou coupé à cet instant les
+perd, et un événement qui arrive alors que le serveur est trop chargé pour le
+prendre en compte est perdu aussi. Rien n'est écrit dans l'historique pour
+ceux-là.
 
 ## Suivi d'une demande de média { #follow-up-of-a-media-request }
 

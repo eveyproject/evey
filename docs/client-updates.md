@@ -36,7 +36,7 @@ and keeps its own code in front of an older server.
 ## Native runtime version
 
 A bundle only runs on the native build it was made for. Each app declares a
-`runtimeVersion` in its `app.json` (`mobile-1`, `tv-1`), and a bundle is stored
+`runtimeVersion` in its `app.json` (`mobile-2`, `tv-2`), and a bundle is stored
 and requested under that name.
 
 **Bump `runtimeVersion` in the same change as anything native**: a new or
@@ -76,7 +76,12 @@ What follows from it:
 - When the guard drops a release that had already rendered, the one before it
   is usually below the floor: the app runs its built-in code until the instance
   publishes a newer release.
-- A build whose floor cannot be read accepts no update at all.
+- A build is dated by the commit Gradle records (`evey_client_update_floor`,
+  referenced from the Android manifest so the release build's resource
+  shrinker keeps it). A build that lost that record is dated by its built-in
+  manifest, a few minutes after the commit. Nothing that is not a signature
+  may make a build refuse every update: a store build cannot be repaired by
+  an update it refuses. `scripts/check-expo-updates-patch.mjs` holds both.
 - Two builds of one commit are two releases with nearly the same date. The
   apps store one release per date: should both dates collide, the second is
   not stored and the app keeps what it runs. Build once per release.
@@ -142,6 +147,21 @@ Two keys, made by `frontend/scripts/client-update-certificate.sh`:
   a new store build of both apps before any update can be served again.
 - **The signing certificate** (`leaf <dir> [days]`), one year by default,
   issued by the root. Its key is what a release build holds.
+
+Its certificate is public (every signed manifest carries it), and a copy is
+committed as `frontend/client-updates/signing-certificate.pem`. CI checks it
+on every run: a warning from 60 days before it expires, a failure from 30
+(`make client-update-cert-check`). The signing job also requires the key it
+holds to be that certificate's.
+
+Renew it with `make client-update-cert-renew`, on the machine that holds the
+root key: the current pair moves to `retired/`, a new one is issued for a
+year, the public copy is updated, and the two secrets of the
+`client-update-signing` environment are replaced through `gh` (the commands
+are printed when `gh` is not logged in). Commit the new public copy. Nothing
+changes in the apps: they only know the root. It refuses while the current
+certificate has more than 60 days left (`EVEY_CLIENT_UPDATE_RENEW_FORCE=1`
+overrides).
 
 Renew the signing certificate before it expires: the publication tool refuses
 one with less than 30 days left, and devices refuse a release once its

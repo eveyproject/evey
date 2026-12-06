@@ -8,8 +8,10 @@ import (
 )
 
 type FakeDatabaseDumper struct {
-	mu               sync.Mutex
-	DumpData         []byte
+	mu       sync.Mutex
+	DumpData []byte
+	// DumpedTables is what Tables answers.
+	DumpedTables     []string
 	Restored         []byte
 	Err              error
 	SchemaVersion    string
@@ -24,7 +26,7 @@ type FakeDatabaseDumper struct {
 }
 
 func NewFakeDatabaseDumper() *FakeDatabaseDumper {
-	return &FakeDatabaseDumper{DumpData: []byte("-- fake dump\n")}
+	return &FakeDatabaseDumper{DumpData: []byte("-- fake dump\n"), DumpedTables: []string{"media_items", "users"}}
 }
 
 func (d *FakeDatabaseDumper) DumpAll(_ context.Context, includeTelemetry bool) (io.ReadCloser, error) {
@@ -38,6 +40,15 @@ func (d *FakeDatabaseDumper) DumpAll(_ context.Context, includeTelemetry bool) (
 		return nil, d.Err
 	}
 	return io.NopCloser(bytes.NewReader(d.DumpData)), nil
+}
+
+func (d *FakeDatabaseDumper) Tables(_ context.Context, _ bool) ([]string, error) {
+	if d.Err != nil {
+		return nil, d.Err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]string(nil), d.DumpedTables...), nil
 }
 
 func (d *FakeDatabaseDumper) RestoreTables(_ context.Context, data io.Reader) error {

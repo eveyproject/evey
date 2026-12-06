@@ -269,6 +269,19 @@ export function MetadataEditSheet({ visible, onClose, item, onSaved }: MetadataE
     <>
     <BottomSheet visible={visible} onClose={onClose} title={t("media.detail.editMetadata")}>
       <View style={{ gap: theme.spacing.md, paddingBottom: theme.spacing.lg }}>
+        {/* What is on disk, whole: when a match is wrong it is the one piece of
+            evidence the wrong title has not overwritten. A series or a season
+            states the folder its episodes share. */}
+        {item.filePath || item.folderPath ? (
+          <View style={s.field} testID="media-edit-path">
+            <Text style={[s.label, { color: theme.colors.textMuted }]}>
+              {item.filePath ? t("media.detail.filePath", "File") : t("media.detail.folderPath", "Folder")}
+            </Text>
+            <Text selectable style={{ color: theme.colors.text, fontSize: FONT_SIZE.xs, fontFamily: "monospace" }}>
+              {item.filePath || item.folderPath}
+            </Text>
+          </View>
+        ) : null}
         {METADATA_FIELD_MAP.map(({ formKey, overrideKey }) => renderField(formKey, overrideKey))}
 
         <View style={s.field}>

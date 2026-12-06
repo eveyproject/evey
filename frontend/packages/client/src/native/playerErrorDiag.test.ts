@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { audioDecoderFailureCodec, diagnoseNativePlayerError, playMethodName, containerParseFailure } from "./playerErrorDiag";
+import { audioDecoderFailureCodec, diagnoseNativePlayerError, playMethodName, containerParseFailure, videoDecoderFailure } from "./playerErrorDiag";
 
 // The message expo-video builds from an ExoPlayer PlaybackException: its own
 // message (renderer, format, format_supported) then its first cause's.
@@ -109,5 +109,18 @@ describe("containerParseFailure", () => {
     expect(containerParseFailure("Source error Input does not start with the #EXTM3U header. {contentIsMalformed=true, dataType=4}")).toBe(false);
     expect(containerParseFailure("Source error Response code: 410")).toBe(false);
     expect(containerParseFailure("")).toBe(false);
+  });
+});
+
+describe("videoDecoderFailure", () => {
+  it("is true for a video renderer error and for a Dolby Vision decoder named alone", () => {
+    expect(videoDecoderFailure(VIDEO)).toBe(true);
+    expect(videoDecoderFailure("A playback exception has occurred: Decoder failed: c2.amlogic.dolby-vision.dvhe.decoder")).toBe(true);
+  });
+
+  it("is false for an audio failure, a source error and an empty message", () => {
+    expect(videoDecoderFailure(DTS_FAILURE)).toBe(false);
+    expect(videoDecoderFailure("A playback exception has occurred: Source error ERROR_CODE_IO_BAD_HTTP_STATUS Response code: 410")).toBe(false);
+    expect(videoDecoderFailure("")).toBe(false);
   });
 });

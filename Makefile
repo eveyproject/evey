@@ -1006,6 +1006,18 @@ wiki-drafts:
 # before the image build of a release; EVEY_CLIENT_UPDATE_KEY_FILE is the path
 # of the project signing key (never in the repo, never the key itself). Without
 # it the bundles are left unsigned and the server serves none.
+# The certificate the bundles are signed with: days left (CI warns from 60,
+# fails from 30), and its renewal on the machine that holds the root key
+# (EVEY_CLIENT_UPDATE_SIGNING_DIR, ~/.config/evey/client-update-signing by
+# default). The renewal replaces the CI secrets through gh; commit
+# frontend/client-updates/signing-certificate.pem afterwards.
+.PHONY: client-update-cert-check client-update-cert-renew
+client-update-cert-check:
+	node frontend/scripts/client-update-cert-status.mjs
+
+client-update-cert-renew:
+	frontend/scripts/client-update-cert-renew.sh "$${EVEY_CLIENT_UPDATE_SIGNING_DIR:-$$HOME/.config/evey/client-update-signing}"
+
 .PHONY: client-updates
 client-updates:
 	cd frontend && node scripts/build-client-update.mjs --app mobile --out ../client-updates

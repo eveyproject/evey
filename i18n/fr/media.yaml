@@ -248,6 +248,8 @@ detail:
   artworkUpdated: Artwork mis à jour
   artworkFailed: "Échec de la mise à jour de l'artwork"
   fileName: Nom du fichier
+  filePath: Fichier
+  folderPath: Dossier
   uploadPoster: Ajouter une affiche
   uploadBackdrop: Ajouter un fond
   poster: Affiche

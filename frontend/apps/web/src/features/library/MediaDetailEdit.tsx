@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { IdentifyMetadataModal } from "./IdentifyMetadataModal";
+import { SourcePath } from "./MediaDetailFileInfo";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
 
 interface EditForm {
@@ -221,6 +222,9 @@ export function MetadataEditPanel({
   // Empty when the path yields nothing usable, which is why every use of it
   // falls back rather than showing a blank.
   const fileNiceName = niceNameFromPath(item.filePath);
+  // A series or a season owns no file: the folder its episodes share stands in.
+  const folderName = (item.folderPath ?? "").split(/[/\\]/).pop() ?? "";
+  const isSeries = item.type === "MEDIA_ITEM_TYPE_SERIES";
 
   const origTmdbId = item.providerIds?.tmdb ?? "";
   const initialForm: EditForm = {
@@ -445,6 +449,13 @@ export function MetadataEditPanel({
           title={item.filePath ?? ""}
         />
       )}
+      {/* The path itself, whole: the cleaned name above drops the release tags
+          and the folders, which are often what names the title to search for. */}
+      {item.filePath ? (
+        <SourcePath label={t("media.detail.filePath", "File")} path={item.filePath} />
+      ) : item.folderPath ? (
+        <SourcePath label={t("media.detail.folderPath", "Folder")} path={item.folderPath} />
+      ) : null}
       {FIELD_MAP.map(renderField)}
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1">
@@ -497,7 +508,7 @@ export function MetadataEditPanel({
           open={identifyOpen}
           onClose={() => setIdentifyOpen(false)}
           mediaItemId={item.id}
-          initialQuery={fileNiceName || (item.title ?? "").trim()}
+          initialQuery={fileNiceName || (isSeries ? folderName : "") || (item.title ?? "").trim()}
           mediaType={mediaType}
           onApplied={() => onSave()}
         />

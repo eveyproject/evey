@@ -27,7 +27,7 @@ import { dashUrlFor, devDashEnabled } from "../../../src/lib/devDash";
 import { useAudioCapsBeacon } from "../../../src/hooks/useAudioCapsBeacon";
 import { useDecoderTelemetry } from "../../../src/hooks/useDecoderTelemetry";
 import { playbackReloadRetry, reloadableStatus, reloadAtPlayhead } from "@evey/client/native/playbackReload";
-import { audioDecoderFailureCodec, containerParseFailure, diagnoseNativePlayerError, playMethodName } from "@evey/client/native/playerErrorDiag";
+import { audioDecoderFailureCodec, containerParseFailure, diagnoseNativePlayerError, playMethodName, videoDecoderFailure } from "@evey/client/native/playerErrorDiag";
 import { getDeviceAudioCodecs, refuseAudioCodec } from "../../../src/lib/deviceCodecs";
 import { subscribePlayerStatus } from "@evey/client/native/playerStatus";
 import { useQoEBeacon } from "../../../src/hooks/useQoEBeacon";
@@ -89,7 +89,7 @@ const CONTROLS_FOCUSED_TIMEOUT = 8000;
 const BUFFERING_OVERLAY_DELAY_MS = 1200;
 
 // Android KeyEvent actions as react-native-tvos forwards them. Measured on
-// the box (2026-09-20): a tap delivers ONE event, "right" with action 1; a
+// the box: a tap delivers ONE event, "right" with action 1; a
 // held key delivers "longRight" with action 0 once the platform's long-press
 // delay has passed, then "longRight" with action 1 on release.
 const KEY_ACTION_DOWN = 0;
@@ -119,7 +119,7 @@ export default function PlayerScreen() {
 
   // Two hops up so the top bar can name the SHOW, not just the episode: an
   // episode hangs off its season, and no payload carries the series title (see
-  // the backlog note of 2026-08-03). Only fetched while an episode is playing,
+  // the backlog note). Only fetched while an episode is playing,
   // and only once per playback - a bounded cost the rows could not afford.
   const isEpisodePlaying = media?.type === "MEDIA_ITEM_TYPE_EPISODE";
   const { data: season } = useLibraryServiceGetMediaItem(media?.parentId ?? "", {
@@ -147,7 +147,7 @@ export default function PlayerScreen() {
   useEffect(() => {
     useMusicQueueStore.getState().clear();
   }, [mediaId]);
-  const { streamUrl, sessionId, streamInfo, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, progress, restartPositionMs } =
+  const { streamUrl, sessionId, streamInfo, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, refuseDolbyVision, progress, restartPositionMs } =
     usePlaySession(mediaId, {
       ...(trackPick.audio === undefined ? {} : { audioStreamIndex: trackPick.audio }),
       // The encoder is pre-warmed where the player will start: over, or at
@@ -201,7 +201,7 @@ export default function PlayerScreen() {
   }), []);
   // The timeline is a control of its own in the row: while it holds the
   // focus, left/right move the playhead instead of walking the buttons, and
-  // OK lands the jump (owner, 2026-09-22: "the timer bar must be selectable
+  // OK lands the jump (owner: "the timer bar must be selectable
   // and navigable").
   const [timelineFocused, setTimelineFocused] = useState(false);
   // Native tags of the five controls, resolved once they are on screen: the
@@ -222,8 +222,13 @@ export default function PlayerScreen() {
   // Whether the Skip button itself holds TV focus - distinct from skipVisible,
   // see the remote handler's "select" guard below (B5).
   const [skipFocused, setSkipFocused] = useState(false);
+  // Same for the "up next" card's two buttons.
+  const [nextCardFocused, setNextCardFocused] = useState(false);
+  // Bumped to hand the remote to the skip button or to the card.
+  const [skipFocusRequest, setSkipFocusRequest] = useState(0);
+  const [nextCardFocusRequest, setNextCardFocusRequest] = useState(0);
   // Armed by SkipIntroButton while the credits countdown runs: BACK then
-  // keeps watching instead of leaving the player (prod 2026-10-15).
+  // keeps watching instead of leaving the player.
   const cancelCountdownRef = useRef<(() => void) | null>(null);
   const [selectedQuality, setSelectedQuality] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -260,6 +265,8 @@ export default function PlayerScreen() {
   const audioFallbackTriedRef = useRef(false);
   const refuseDirectPlayRef = useRef(refuseDirectPlay);
   refuseDirectPlayRef.current = refuseDirectPlay;
+  const refuseDolbyVisionRef = useRef(refuseDolbyVision);
+  refuseDolbyVisionRef.current = refuseDolbyVision;
   useEffect(() => { audioFallbackTriedRef.current = false; }, [mediaId]);
   const restartWithTracksRef = useRef<(() => void) | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -553,6 +560,22 @@ export default function PlayerScreen() {
         restartWithTracksRef.current?.();
         return;
       }
+      // The player failed on a track served as Dolby Vision profile 8.1: the
+      // same stream again fails the same way, its HDR10 base layer alone does
+      // not go through the Dolby Vision decoder. Once per title.
+      if (ev.status === "error" && videoDecoderFailure(ev.error?.message ?? "") && refuseDolbyVisionRef.current()) {
+        let at = 0;
+        withPlayer((p) => { at = Math.round(p.currentTime || 0); });
+        reportPlayerEvent({
+          type: "native_dolby_vision_refused",
+          details: ev.error?.message ?? "",
+          fatal: false,
+          posSec: at,
+          diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
+        });
+        restartWithTracksRef.current?.();
+        return;
+      }
       // The player's own demuxer refused the file it was handed whole: the
       // same file again fails the same way, the server's remux of its tracks
       // does not. Once per title, and only out of a direct play.
@@ -665,7 +688,7 @@ export default function PlayerScreen() {
   // Controls go away when the room goes quiet - ALWAYS. They used to stay put
   // for as long as the row held the focus, which since BACK became the only
   // way out meant they never left at all: a mask and three buttons parked over
-  // the film (owner, 2026-09-19). Every key press restarts this timer, so
+  // the film (owner). Every key press restarts this timer, so
   // walking the row keeps them up; a viewer who puts the remote down gets the
   // picture back. The row simply gets longer than a passing wake.
   const barFocusedRef = useRef(false);
@@ -1084,12 +1107,13 @@ export default function PlayerScreen() {
     }
   }, [nextEp.ended, sleepTimer.state?.kind, withPlayer, cancelSleepTimer, cancelNextEp]);
 
-  // The 30s "up next" card only informs - the D-pad still seeks and pauses
-  // right through it (item B4). Only the real end-of-episode countdown
+  // The 30s "up next" card takes left/right and OK (see the remote handler)
+  // but leaves play/pause to the film, and BACK dismisses it. Only the real
+  // end-of-episode countdown
   // (nextEp.ended) claims the same exclusive ownership as the other overlays
   // below, the instant before the auto-advance actually fires.
   // Every panel the settings menu opens. They are its children: BACK out of
-  // one returns to the menu, never to the film (owner, 2026-09-19).
+  // one returns to the menu, never to the film (owner).
   const anySubPanelOpen =
     showQualityPicker || showAudioPicker || showSubtitlePicker || showSubtitleStyle ||
     showChaptersPicker || showSleepTimerPicker || showVolumePicker || showStreamInfoPanel;
@@ -1114,8 +1138,10 @@ export default function PlayerScreen() {
   // SCREEN. `ended` alone is not enough: on the last episode of a season
   // there is no next episode, the card renders nothing, and gating on
   // `ended` left every key - BACK included - swallowed by an overlay nobody
-  // could see. The owner's television froze on the credits (2026-09-20).
+  // could see. The owner's television froze on the credits.
   const endedOverlayOpen = nextEp.ended && nextEp.visible;
+  // The "up next" card renders only with an episode to offer.
+  const nextCardShown = nextEp.visible && !!nextEp.nextEpisode;
   const anyOverlayOpen =
     showQualityPicker || showTrackMenu || showAudioPicker || showSubtitlePicker ||
     showChaptersPicker || showSleepTimerPicker || showVolumePicker || showStreamInfoPanel ||
@@ -1178,6 +1204,7 @@ export default function PlayerScreen() {
     // for no reason (the double-fire this guards against needs the button's
     // own onPress to be the one about to fire).
     if (skipFocused && type === "select") return;
+    if (nextCardFocused && type === "select") return;
     if (syncplayBadgeFocused && type === "select") return;
     // The top bar's room button holds the focus: BACK and DOWN step off it
     // (back onto the picture, down into the bottom row), anything else just
@@ -1219,8 +1246,8 @@ export default function PlayerScreen() {
     if (barFocused) {
       // BACK leaves the row - and only BACK. "up" used to leave it too, which
       // meant walking from the settings icon back up to the play button
-      // folded the whole overlay away mid-gesture (measured on the box,
-      // 2026-09-19): the row stopped being focusable under the viewer's
+      // folded the whole overlay away mid-gesture (measured on the box):
+      // the row stopped being focusable under the viewer's
       // thumb. Inside the row the native focus engine owns every direction.
       if (type === "menu" || type === "back") {
         setBarFocused(false);
@@ -1239,6 +1266,24 @@ export default function PlayerScreen() {
       return;
     }
 
+    // A skip button or the "up next" card is on screen: left and right are
+    // theirs, not the playhead's. On one of them, the native focus engine
+    // walks between them; anywhere else, the press brings the remote back
+    // to them. Seeking stays on the long press: a left/right that seeked
+    // left "next episode" out of reach.
+    if (skipVisible || nextCardShown) {
+      const onAction = skipFocused || nextCardFocused;
+      if (type === "left" || type === "right") {
+        if (!onAction) {
+          if (skipVisible) setSkipFocusRequest((n) => n + 1);
+          else setNextCardFocusRequest((n) => n + 1);
+        }
+        return;
+      }
+      // The skip row sits above the card: up and down step between the two.
+      if ((type === "down" && skipFocused && nextCardShown) || (type === "up" && nextCardFocused && skipVisible)) return;
+    }
+
     if (type === "select" || type === "playPause") {
       togglePlayPause();
     } else if (type === "left" || type === "right" || type === "longLeft" || type === "longRight") {
@@ -1249,7 +1294,7 @@ export default function PlayerScreen() {
       // speed, long-up/long-down for episodes) was invisible: the owner could
       // not work out how to drive the player at all. They live in the bar now.
       // One press, hidden controls or not: a first DOWN that only woke them
-      // left the owner on a bar they could see and not reach (2026-10-24).
+      // left the owner on a bar they could see and not reach.
       if (!showControls) resetHideTimer();
       setBarFocused(true);
     } else if (type === "up") {
@@ -1329,7 +1374,7 @@ export default function PlayerScreen() {
   // BACK belongs to whatever is on top. A submenu is an RN Modal, so Android
   // hands it onRequestClose - and then delivers the SAME press to the screen
   // behind, which popped the player and dumped the viewer back on the media
-  // page (owner, 2026-09-19). Claiming it here consumes it: the top layer
+  // page (owner). Claiming it here consumes it: the top layer
   // closes and the film keeps playing.
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -1400,19 +1445,35 @@ export default function PlayerScreen() {
   // focus once the Skip button (or a PIN prompt) disappeared, leaving the
   // remote dead until some OTHER overlay happened to toggle anyOverlayOpen.
   useEffect(() => {
-    if (barFocused || anyOverlayOpen || skipVisible || entryGated || showNextEpPinModal || showPrevEpPinModal) return;
+    // The "up next" card too: reclaiming here took the remote off "Play now"
+    // 100 ms after the card claimed it.
+    if (barFocused || anyOverlayOpen || skipVisible || nextCardShown || entryGated || showNextEpPinModal || showPrevEpPinModal) return;
     const t = setTimeout(
       () => (surfaceRef.current as unknown as { requestTVFocus?: () => void })?.requestTVFocus?.(),
       100,
     );
     return () => clearTimeout(t);
-  }, [barFocused, anyOverlayOpen, skipVisible, entryGated, showNextEpPinModal, showPrevEpPinModal]);
+  }, [barFocused, anyOverlayOpen, skipVisible, nextCardShown, entryGated, showNextEpPinModal, showPrevEpPinModal]);
+
+  // The mirror image while a skip button or the "up next" card is showing:
+  // the remote goes back to them, or it stays parked on whatever bar button
+  // the viewer left, and the next left/right walks the hidden bar.
+  const actionFocused = skipFocused || nextCardFocused;
+  useEffect(() => {
+    if (!(skipVisible || nextCardShown) || actionFocused) return;
+    if (barFocused || anyOverlayOpen || syncplayBadgeFocused || entryGated || showNextEpPinModal || showPrevEpPinModal) return;
+    const t = setTimeout(() => {
+      if (skipVisible) setSkipFocusRequest((n) => n + 1);
+      else setNextCardFocusRequest((n) => n + 1);
+    }, 100);
+    return () => clearTimeout(t);
+  }, [skipVisible, nextCardShown, actionFocused, barFocused, anyOverlayOpen, syncplayBadgeFocused, entryGated, showNextEpPinModal, showPrevEpPinModal]);
 
   // Called from useProgressReporter's CLEANUP, which runs while the screen is
   // being popped and the native player may already be released. Reading it raw
   // threw ERR_USING_RELEASED_SHARED_OBJECT from an effect cleanup, and React
   // reported that against this component - the exit turned into an error
-  // screen (device, 2026-08-03). Its neighbour below already learned this.
+  // screen (device). Its neighbour below already learned this.
   const getPositionMs = useCallback(() => {
     return (withPlayer((p) => p.currentTime) ?? 0) * 1000;
   }, [withPlayer]);
@@ -1618,7 +1679,7 @@ export default function PlayerScreen() {
         // The Skip button also asks for preferred focus while visible (item
         // B5) - both requesting it on the same mount is the focus fight that
         // let the surface silently steal OK away from the button.
-        hasTVPreferredFocus={!barFocused && !anyOverlayOpen && !skipVisible}
+        hasTVPreferredFocus={!barFocused && !anyOverlayOpen && !skipVisible && !nextCardShown}
         onFocus={() => setSurfaceFocused(true)}
         onBlur={() => setSurfaceFocused(false)}
         onPress={() => {
@@ -1644,7 +1705,7 @@ export default function PlayerScreen() {
         onClose={() => setShowTrackMenu(false)}
         // Audio and subtitles live in here now: the control bar that used to
         // carry their own buttons is gone, replaced by the settings icon on
-        // the timeline (owner, 2026-09-19).
+        // the timeline (owner).
         hasAudioOptions={audioStreams.length > 1}
         onOpenAudio={() => {
           setShowTrackMenu(false);
@@ -1764,6 +1825,7 @@ export default function PlayerScreen() {
         onNextEpisode={nextEp.nextEpisode ? nextEp.playNow : undefined}
         autoAdvance={autoplayNext}
         cancelCountdownRef={cancelCountdownRef}
+        focusRequest={skipFocusRequest}
       />
 
       <NextEpisodeOverlay
@@ -1774,6 +1836,8 @@ export default function PlayerScreen() {
         nextEpisode={nextEp.nextEpisode}
         onPlayNow={nextEp.playNow}
         onCancel={nextEp.cancel}
+        onFocusChange={setNextCardFocused}
+        focusRequest={nextCardFocusRequest}
       />
 
       {entryGateProfileId ? (
@@ -1872,7 +1936,7 @@ const styles = StyleSheet.create({
   },
   // No veil over the middle of the frame. A flat 40% black across the whole
   // picture is what made the controls feel like a mask sitting on the film
-  // (owner, 2026-09-19); the title and the timeline carry their own fades
+  // (owner); the title and the timeline carry their own fades
   // (PlayerScrim) instead, and the image between them stays the image.
   overlay: {
     ...StyleSheet.absoluteFillObject,

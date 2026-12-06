@@ -311,13 +311,47 @@ func (o *AudioSegmentOrchestrator) EnsureAudioSegment(ctx context.Context, fp Au
 	}
 
 	// Ensure an ffmpeg session is running that will actually reach this segment.
-	if err := o.ensureSession(ctx, fp, audioHash, segIdx); err != nil {
+	start := time.Now()
+	spawned, err := o.ensureSession(ctx, fp, audioHash, segIdx)
+	if err != nil {
 		return err
 	}
 
 	// Wait for the segment to materialise, propagating ctx cancellation.
 	const audioSegmentTimeout = 60 * time.Second
-	return o.cache.Wait(ctx, key, true, audioSegmentTimeout)
+	err = o.cache.Wait(ctx, key, true, audioSegmentTimeout)
+	o.logSegmentWait(fp, segIdx, spawned, time.Since(start), err)
+	return err
+}
+
+// slowAudioSegmentWait is the wait on a running session past which the player
+// has likely stalled on its audio.
+const slowAudioSegmentWait = time.Second
+
+// logSegmentWait records how long a player waited for the first segment of a
+// session started for it (a start, a seek or a track switch), and any wait
+// that failed or ran long on a running session. A segment already on disk, or
+// one a running session delivers in time, logs nothing.
+func (o *AudioSegmentOrchestrator) logSegmentWait(fp AudioFingerprint, segIdx int, spawned bool, waited time.Duration, err error) {
+	if !spawned && err == nil && waited < slowAudioSegmentWait {
+		return
+	}
+	session := "live"
+	if spawned {
+		session = "spawned"
+	}
+	attrs := []any{
+		slog.String("media_id", fp.MediaID),
+		slog.Int("track", fp.SourceTrackIdx),
+		slog.Int("seg", segIdx),
+		slog.String("codec", fp.AudioCodec),
+		slog.String("session", session),
+		slog.Int64("wait_ms", waited.Milliseconds()),
+	}
+	if err != nil {
+		attrs = append(attrs, slog.Any("err", err))
+	}
+	o.logger.Info("audio_orchestrator: segment waited for", attrs...)
 }
 
 // audioInitTimeout bounds the wait for the init. ffmpeg publishes it as soon as
@@ -365,25 +399,26 @@ func (o *AudioSegmentOrchestrator) PreWarmAudio(fp AudioFingerprint, segIdx int)
 		return
 	}
 	go func() {
-		if err := o.ensureSession(o.shutdownCtx, fp, fp.Hash(), segIdx); err != nil {
+		if _, err := o.ensureSession(o.shutdownCtx, fp, fp.Hash(), segIdx); err != nil {
 			o.logger.Debug("audio_orchestrator: prewarm failed (non-fatal)",
 				slog.String("media_id", fp.MediaID), slog.Any("err", err))
 		}
 	}()
 }
 
-// ensureSession guarantees a live ffmpeg session that will reach segIdx. A
+// ensureSession guarantees a live ffmpeg session that will reach segIdx, and
+// reports whether it had to start one. A
 // session started at or just before segIdx (within audioSessionLookahead) is
 // ridden as-is; anything else - notably a seek far ahead of the live frontier -
 // spawns its own ffmpeg AT that position. Concurrent callers serialise on mu and
 // find the session already populated when they proceed.
-func (o *AudioSegmentOrchestrator) ensureSession(ctx context.Context, fp AudioFingerprint, audioHash string, segIdx int) error {
+func (o *AudioSegmentOrchestrator) ensureSession(ctx context.Context, fp AudioFingerprint, audioHash string, segIdx int) (spawned bool, err error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
 	o.touchLocked(audioHash, segIdx)
 	if o.coveringSessionLocked(audioHash, segIdx) {
-		return nil
+		return false, nil
 	}
 
 	// Past the proven end of the source audio stream, a real spawn is doomed:
@@ -397,14 +432,14 @@ func (o *AudioSegmentOrchestrator) ensureSession(ctx context.Context, fp AudioFi
 		} else if segIdx >= mark.seg {
 			silenceDur := fp.SourceDurationSec - fp.Grid.SegmentStartSeconds(segIdx)
 			if fp.AudioCodec == "copy" || silenceDur <= 0 {
-				return fmt.Errorf("audio session: seg %d >= proven stream end %d: %w",
+				return false, fmt.Errorf("audio session: seg %d >= proven stream end %d: %w",
 					segIdx, mark.seg, ErrAudioPastEndOfStream)
 			}
-			return o.spawnSessionLocked(fp, audioHash, segIdx, silenceDur)
+			return true, o.spawnSessionLocked(fp, audioHash, segIdx, silenceDur)
 		}
 	}
 
-	return o.spawnSessionLocked(fp, audioHash, segIdx, 0)
+	return true, o.spawnSessionLocked(fp, audioHash, segIdx, 0)
 }
 
 // ensureSessionForInit guarantees SOME live session for this rendition, without

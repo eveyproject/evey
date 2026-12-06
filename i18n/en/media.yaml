@@ -248,6 +248,8 @@ detail:
   artworkUpdated: Artwork updated
   artworkFailed: Failed to update artwork
   fileName: File name
+  filePath: File
+  folderPath: Folder
   uploadPoster: Upload a poster
   uploadBackdrop: Upload a backdrop
   poster: Poster

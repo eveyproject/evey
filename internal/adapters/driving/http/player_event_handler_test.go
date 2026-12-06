@@ -488,7 +488,7 @@ func TestPlayerEvent_PlayedReachesTheSession(t *testing.T) {
 		p              domainplayback.Played
 	}
 	var got []rec
-	recorder := func(_ context.Context, profileID, mediaID string, p domainplayback.Played) {
+	recorder := func(_ context.Context, profileID, mediaID, _ string, p domainplayback.Played) {
 		got = append(got, rec{profileID, mediaID, p})
 	}
 	post := func(body string, castToken bool) int {
