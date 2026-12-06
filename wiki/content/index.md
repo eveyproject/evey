@@ -174,7 +174,8 @@ machine only supports the basic sandbox), with no direct network access, and is
 stopped when it goes over its memory, process or disk limit. How tightly its
 files are locked down depends on the machine, and the **Security Dashboard**
 shows the mode in use. A plugin's widget shows on the web, on Android and on
-the TV; on the TV you can see it but not use it.
+the TV; on the TV home, a widget with controls takes the remote and can open a
+title's page.
 [Plugins](plugins.md) ·
 [Official plugins](plugins.md#official-plugins) ·
 [Security model and plugin sandbox](SECURITY.md#sandbox-modes)

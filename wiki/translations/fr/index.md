@@ -186,8 +186,9 @@ machine ne permet que le bac à sable basique), sans accès
 direct au réseau. Il est arrêté s'il dépasse sa limite de mémoire, de
 processus ou de disque. Le niveau de restriction d'accès à ses fichiers
 dépend de la machine, et le **Tableau de bord sécurité** montre le mode utilisé. Le
-widget d'un plugin s'affiche sur le web, sur Android et sur la TV. Sur la
-TV, vous pouvez le voir mais pas vous en servir.
+widget d'un plugin s'affiche sur le web, sur Android et sur la TV. Sur
+l'accueil de la TV, un widget qui a des commandes se pilote à la télécommande
+et peut ouvrir la fiche d'un titre.
 [Plugins](plugins.md) ·
 [Plugins officiels](plugins.md#official-plugins) ·
 [Modèle de sécurité et sandbox des plugins](SECURITY.md#sandbox-modes)
