@@ -1169,10 +1169,24 @@ func medianKeyframeGapMs(streams []*domainlibrary.MediaStream) int64 {
 	return 0
 }
 
+// segmentMs is copySegmentMs for the item and streams a request resolved. It
+// is read from the media lookup when these are the very ones the lookup
+// holds: the value depends on stored facts only, and working it out sorts
+// every keyframe gap of the file.
+func (h *hlsVODServe) segmentMs(mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream) int64 {
+	if h.mediaLookup != nil && len(streams) > 0 {
+		c, ok := h.mediaLookup.Get(mediaID)
+		if ok && c.segmentMs > 0 && c.item == item && len(c.streams) == len(streams) && &c.streams[0] == &streams[0] {
+			return c.segmentMs
+		}
+	}
+	return copySegmentMs(item, streams)
+}
+
 // buildPlanWith builds the packager plan that keeps the audio track keep
 // alone (nil: every track).
 func (h *hlsVODServe) buildPlanWith(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, keep *int) (apptranscoding.OnDemandPlan, error) {
-	segMs := copySegmentMs(item, streams)
+	segMs := h.segmentMs(mediaID, item, streams)
 	opts := apptranscoding.OnDemandOptions{
 		SegmentMs:   segMs,
 		URLPrefix:   onDemandPrefix,

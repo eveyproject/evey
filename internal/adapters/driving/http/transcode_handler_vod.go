@@ -380,6 +380,9 @@ func (h *hlsVODServe) profilePrefsFor(ctx context.Context, profileID string) app
 type cachedMediaLookup struct {
 	item    *domainlibrary.MediaItem
 	streams []*domainlibrary.MediaStream
+	// segmentMs is copySegmentMs(item, streams), worked out once with the
+	// lookup instead of on every playlist and segment request.
+	segmentMs int64
 }
 
 const (
@@ -576,7 +579,7 @@ func (h *hlsVODServe) commonAuth(w http.ResponseWriter, r *http.Request, mediaID
 			return nil, nil, false
 		}
 		if h.mediaLookup != nil {
-			h.mediaLookup.Set(mediaID, cachedMediaLookup{item: item, streams: streams}, mediaLookupTTL)
+			h.mediaLookup.Set(mediaID, cachedMediaLookup{item: item, streams: streams, segmentMs: copySegmentMs(item, streams)}, mediaLookupTTL)
 		}
 	}
 	return item, streams, true
