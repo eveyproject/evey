@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { createRootRouteWithContext, Outlet, redirect, useRouterState } from "@tanstack/react-router";
+import { createRootRouteWithContext, Outlet, redirect, isRedirect, useRouterState } from "@tanstack/react-router";
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { adminSystemServiceGetSetupStatus, activityServiceRecordPageView } from "@evey/api";
 import { useAuthStore, useLocaleStore } from "@evey/store";
@@ -52,7 +52,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       if (location.pathname === "/setup") return;
       if (info.setupComplete === false) throw redirect({ to: "/setup" });
     } catch (err) {
-      if (err && typeof err === "object" && "to" in err) throw err;
+      if (isRedirect(err)) throw err;
       console.warn("setup status fetch failed", err);
     }
   },
