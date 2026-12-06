@@ -157,9 +157,9 @@ func registerBackupRoutes(mux *http.ServeMux, svc *appbackup.Service, tokenGen d
 		file, _, err := r.FormFile("backup")
 		if err != nil {
 			span.RecordError(err)
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
+			if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {
 				span.SetStatus(otelcodes.Error, "backup upload too large")
+				slog.WarnContext(ctx, "restore backup refused: upload above the limit", slog.Int64("limit_bytes", tooLarge.Limit))
 				writeBackupTooLarge(w, "the backup archive is larger than the %s this server accepts; raise EVEY_BACKUP_MAX_DUMP_GB", svc.MaxDumpBytes())
 				return
 			}
