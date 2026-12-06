@@ -248,6 +248,8 @@ detail:
   artworkUpdated: Artwork aktualisiert
   artworkFailed: Artwork konnte nicht aktualisiert werden
   fileName: Dateiname
+  filePath: Datei
+  folderPath: Ordner
   uploadPoster: Poster hochladen
   uploadBackdrop: Hintergrund hochladen
   poster: Poster

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View, Text, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
-import { formatBytes, formatChannelLayout, formatDurationMs, languageDisplayName, type V1MediaItem, type V1MediaStream } from "@evey/api";
+import { episodeFileRows, formatBytes, formatChannelLayout, formatDurationMs, languageDisplayName, type V1MediaItem, type V1MediaStream } from "@evey/api";
 import { resolutionLabel } from "@evey/client";
 import { useTheme } from "../../providers/ThemeProvider";
 
@@ -17,14 +17,24 @@ function hdrLabel(s?: V1MediaStream): string | null {
   return null;
 }
 
-export function FileInfoSection({ item }: { item: V1MediaItem }) {
+/**
+ * episodes: on a season, its episodes in display order. Each one's file is then
+ * listed under the folder, named relative to it.
+ */
+export function FileInfoSection({ item, episodes }: { item: V1MediaItem; episodes?: V1MediaItem[] }) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   const [open, setOpen] = useState(false);
 
-  if (!item.filePath && !item.fileSize && !item.containerFormat && !(item.streams && item.streams.length > 0)) {
+  // A series or a season owns no file (the API sends its zero values as the
+  // string "0"), but an admin is told the folder its episodes share.
+  const hasFile =
+    !!item.filePath || Number(item.fileSize ?? 0) > 0 || !!item.containerFormat || (item.streams?.length ?? 0) > 0;
+  if (!hasFile && !item.folderPath) {
     return null;
   }
+  const sourcePath = item.filePath || item.folderPath;
+  const episodeFiles = episodeFileRows(episodes ?? [], item.folderPath);
 
   const videoStream = item.streams?.find((s) => s.type === "MEDIA_STREAM_TYPE_VIDEO");
   const audioStreams = item.streams?.filter((s) => s.type === "MEDIA_STREAM_TYPE_AUDIO") ?? [];
@@ -61,15 +71,27 @@ export function FileInfoSection({ item }: { item: V1MediaItem }) {
       </Pressable>
       {open && (
         <View style={{ gap: 8 }}>
-          {item.filePath ? (
-            <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace" }} numberOfLines={2}>
-              {item.filePath}
+          {sourcePath ? (
+            <Text selectable style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace" }}>
+              {item.filePath ? t("media.detail.filePath", "File") : t("media.detail.folderPath", "Folder")} {sourcePath}
             </Text>
           ) : null}
+          {episodeFiles.length > 0 ? (
+            <View style={{ gap: 4 }} testID="season-episode-files">
+              {episodeFiles.map((row) => (
+                <View key={row.id} style={{ flexDirection: "row", gap: 8 }}>
+                  <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "600", width: 28 }}>{row.code}</Text>
+                  <Text selectable style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace", flex: 1 }}>
+                    {row.name}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {item.fileSize ? <InfoBadge label={formatBytes(item.fileSize)} /> : null}
+            {Number(item.fileSize ?? 0) > 0 ? <InfoBadge label={formatBytes(item.fileSize)} /> : null}
             {item.containerFormat ? <InfoBadge label={item.containerFormat.toUpperCase()} /> : null}
-            {item.bitrate ? <InfoBadge label={`${Math.round(parseInt(item.bitrate) / 1000)} kbps`} /> : null}
+            {Number(item.bitrate ?? 0) > 0 ? <InfoBadge label={`${Math.round(parseInt(item.bitrate!) / 1000)} kbps`} /> : null}
             {(() => { const r = formatDurationMs(item.durationMs); return r ? <InfoBadge label={r} /> : null; })()}
           </View>
           {item.streams && item.streams.length > 0 ? (

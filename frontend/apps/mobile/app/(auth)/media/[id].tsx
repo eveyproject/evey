@@ -1353,7 +1353,7 @@ export default function MediaDetailScreen() {
             immediately after the hero (which carries the synopsis and the
             crew), before the seasons. Buried under cast and similar titles it
             was effectively unreachable on a phone. */}
-        <FileInfoSection item={media} />
+        <FileInfoSection item={media} episodes={isSeason ? episodes : undefined} />
 
         {/* Season picker for series */}
         {isSeries && seasons.length > 0 ? (

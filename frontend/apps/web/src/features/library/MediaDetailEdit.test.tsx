@@ -163,6 +163,23 @@ describe("MetadataEditPanel", () => {
     expect(screen.queryByTestId("media-edit-filename")).not.toBeInTheDocument();
   });
 
+  // The cleaned name drops the release tags and the folders: the path itself
+  // is shown whole under it.
+  it("shows the whole path of the file under the cleaned name", () => {
+    const path = "/media/films/Rocket.2.2019.MULTI.1080p.BluRay.x264-GROUP/Rocket 2 - 1080P.mkv";
+    render(<MetadataEditPanel {...defaultProps} item={{ ...baseItem, filePath: path }} />, { wrapper: Wrapper });
+
+    expect(screen.getByTestId("media-source-path")).toHaveTextContent(path);
+  });
+
+  it("shows the folder a series' episodes share, since a series has no file", () => {
+    const item = { ...baseItem, type: "MEDIA_ITEM_TYPE_SERIES", filePath: "", folderPath: "/media/series/Some Series (2019)" } as V1MediaItem;
+    render(<MetadataEditPanel {...defaultProps} item={item} />, { wrapper: Wrapper });
+
+    expect(screen.queryByTestId("media-edit-filename")).not.toBeInTheDocument();
+    expect(screen.getByTestId("media-source-path")).toHaveTextContent("Folder /media/series/Some Series (2019)");
+  });
+
   // ── Custom artwork upload ───────────────────────────────────────────────────
 
   // The picker used to render nothing when there was fewer than two images to

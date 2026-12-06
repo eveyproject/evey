@@ -39,9 +39,9 @@ type MediaItemQueryRepo interface {
 	// GetCastForItems fetches cast for multiple media items in one query (batch to avoid N+1).
 	GetCastForItems(ctx context.Context, mediaItemIDs []shared.MediaItemID) (map[shared.MediaItemID][]CastMember, error)
 	SeriesAggregate(ctx context.Context, seriesID shared.MediaItemID) (SeriesAggregate, error)
-	// SeriesFilesByIDs sums up the episode files of each given series in one
-	// query, keyed by series id. An id that is not a series, or a series with
-	// no episode file, is absent from the map.
+	// SeriesFilesByIDs sums up the episode files under each given series or
+	// season in one query, keyed by the given id. Any other id, or one with no
+	// episode file under it, is absent from the map.
 	SeriesFilesByIDs(ctx context.Context, seriesIDs []shared.MediaItemID) (map[shared.MediaItemID]SeriesFiles, error)
 	// DescendantIDs lists every item under id in the parent_id tree (a
 	// series' seasons and episodes, a season's episodes), id itself excluded.
