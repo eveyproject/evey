@@ -121,6 +121,48 @@ func serverPortableLine(line string) string {
 	return line
 }
 
+// WritePortableDump copies a plain pg_dump to dst as a server of any supported
+// version takes it: the settings that open the dump go through
+// serverPortableLine, everything from the first other statement on is copied
+// byte for byte.
+func WritePortableDump(dst io.Writer, src io.Reader) error {
+	br := bufio.NewReader(src)
+	for {
+		line, err := br.ReadString('\n')
+		if line != "" {
+			body := strings.TrimRight(line, "\r\n")
+			preamble := dumpPreambleLine(body)
+			if preamble {
+				line = serverPortableLine(body) + line[len(body):]
+			}
+			if _, werr := io.WriteString(dst, line); werr != nil {
+				return werr
+			}
+			if !preamble {
+				break
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	_, err := io.Copy(dst, br)
+	return err
+}
+
+// dumpPreambleLine reports whether a line belongs to what pg_dump writes
+// before its first object: blank lines, comments, the \restrict meta-command
+// and session settings.
+func dumpPreambleLine(line string) bool {
+	t := strings.TrimSpace(line)
+	return t == "" || strings.HasPrefix(t, "--") || strings.HasPrefix(t, `\restrict `) ||
+		strings.HasPrefix(t, "SET ") ||
+		strings.HasPrefix(t, "SELECT pg_catalog.set_config(")
+}
+
 type DatabaseDumper struct {
 	host     string
 	port     int
