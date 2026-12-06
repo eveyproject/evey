@@ -101,6 +101,26 @@ func allowedDumpLine(line string) bool {
 	}
 }
 
+// reDumpTransactionTimeout is the setting pg_dump writes from PostgreSQL 17
+// on, where the server gained it. An older server refuses the statement, and
+// the restore with it: the bundled client is newer than the server of the
+// stock compose file.
+var reDumpTransactionTimeout = regexp.MustCompile(`(?i)^SET\s+transaction_timeout\s*(?:=|TO)\s*0;$`)
+
+// transactionTimeoutIfKnown lifts the transaction timeout on a server that
+// has one and does nothing on a server that has not.
+const transactionTimeoutIfKnown = `SELECT pg_catalog.set_config('transaction_timeout', '0', false) FROM pg_catalog.pg_settings WHERE name = 'transaction_timeout';`
+
+// serverPortableLine is the line of a validated dump as psql receives it: the
+// same, but for a statement only a newer server than the one restored into
+// understands.
+func serverPortableLine(line string) string {
+	if reDumpTransactionTimeout.MatchString(strings.TrimSpace(line)) {
+		return transactionTimeoutIfKnown
+	}
+	return line
+}
+
 type DatabaseDumper struct {
 	host     string
 	port     int
@@ -425,6 +445,7 @@ func validateBackup(data io.Reader, out *psqlRestore) error {
 		if reDumpCopyStdin.MatchString(strings.TrimSpace(trimmed)) {
 			inCopyData = true
 		}
+		line = serverPortableLine(line)
 
 		if !headerFound {
 			pending.WriteString(line)
