@@ -31,7 +31,8 @@ var (
 
 // The TV and mobile app builds released with this server, stamped from
 // frontend/apps/{tv,mobile}/app.json (expo.version, expo.android.versionCode)
-// by scripts/client-release-ldflags.sh:
+// by scripts/client-release-ldflags.sh, or from the store-release.json beside
+// it while a store has not published that build yet:
 //
 //	-ldflags "-X main.tvVersion=0.1.11 -X main.tvVersionCode=56 -X main.mobileVersion=0.0.1-beta.79 -X main.mobileVersionCode=85"
 var (
