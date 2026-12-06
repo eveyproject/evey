@@ -21,7 +21,7 @@ const (
 	// witnessRefresh rewrites an unchanged observation, so a session still
 	// being fed reads as fed.
 	witnessRefresh = 30 * time.Second
-	// witnessMissTTL is how long a (profile, media) with no live session is
+	// witnessMissTTL is how long a viewer with no session to attribute to is
 	// remembered as such: bytes requested without a session (a prewarm, a
 	// player that has not called StartStream yet) do not cost a query each.
 	witnessMissTTL = 5 * time.Second
@@ -36,27 +36,52 @@ const (
 
 type witnessKey struct{ profileID, mediaID string }
 
+// Viewer is who an observation comes from, as far as its reporter can tell: a
+// media response and a player event name a profile and a title, never a
+// session. ClientIP is the address the request came from, "" when unknown.
+type Viewer struct {
+	ProfileID string
+	MediaID   string
+	ClientIP  string
+}
+
+func (v Viewer) key() witnessKey { return witnessKey{v.ProfileID, v.MediaID} }
+
+// witnessRoute is one viewer's way to its session, remembered so a segment
+// does not cost a query.
+type witnessRoute struct {
+	witnessKey
+	clientIP string
+}
+
+type witnessLookup struct {
+	sessionID   string
+	missedUntil time.Time // no session to attribute to until then
+}
+
 type witnessEntry struct {
+	key       witnessKey
 	sessionID string
 	served    playback.Served
 	servedAt  time.Time // last write of served
 	// ownVideoAt / ownAudioAt: start of the last response that carried the leg
 	// under the player's own token.
-	ownVideoAt  time.Time
-	ownAudioAt  time.Time
-	played      *playback.Played
-	playedAt    time.Time // last write of played
-	missedUntil time.Time // no live session until then
+	ownVideoAt time.Time
+	ownAudioAt time.Time
+	played     *playback.Played
+	playedAt   time.Time // last write of played
 }
 
-// witness serializes the observations of one playback, never those of two:
-// every media response waits for its witness before its first byte, so a
+// witness serializes the observations of one (profile, media), never those of
+// two: every media response waits for its witness before its first byte, so a
 // write held up in the database must only hold the playback it writes. mu
-// guards the two maps and is never held across a query; an entry's fields
-// belong to whoever holds its key's lock.
+// guards the maps and is never held across a query; an entry's fields belong
+// to whoever holds its key's lock. Entries are per session: two screens of one
+// profile on one title each keep their own.
 type witness struct {
 	mu      sync.Mutex
-	entries map[witnessKey]*witnessEntry
+	entries map[string]*witnessEntry // by session ID
+	routes  map[witnessRoute]witnessLookup
 	keys    map[witnessKey]*witnessKeyLock
 }
 
@@ -89,71 +114,159 @@ func (w *witness) lock(k witnessKey) func() {
 	}
 }
 
-func (w *witness) get(k witnessKey) (*witnessEntry, bool) {
+func (w *witness) route(r witnessRoute) (witnessLookup, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	e, ok := w.entries[k]
-	return e, ok
+	l, ok := w.routes[r]
+	return l, ok
 }
 
-func (w *witness) set(k witnessKey, e *witnessEntry) {
+func (w *witness) setRoute(r witnessRoute, l witnessLookup) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.entries == nil {
-		w.entries = make(map[witnessKey]*witnessEntry)
+	if w.routes == nil {
+		w.routes = make(map[witnessRoute]witnessLookup)
 	}
-	w.entries[k] = e
+	w.routes[r] = l
 }
 
-func (w *witness) forget(profileID, mediaID string) {
+func (w *witness) entry(sessionID string) *witnessEntry {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	delete(w.entries, witnessKey{profileID, mediaID})
+	return w.entries[sessionID]
 }
 
-// entry returns the live entry of (profile, media), loading the session on a
-// first sight. nil when no live session matches. Called with k's lock held:
-// the lookup runs under it, which serializes the first sight of a session
-// with its concurrent legs (the video and audio segments of one playback).
-func (s *CommandService) witnessEntry(ctx context.Context, k witnessKey, now time.Time) (*witnessEntry, error) {
-	w := &s.witness
-	if e, ok := w.get(k); ok {
-		if e.sessionID != "" {
-			return e, nil
+// entryOf returns the entry of a live session, seeded from its row on a first
+// sight.
+func (w *witness) entryOf(sess *playback.PlaySession) *witnessEntry {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if e, ok := w.entries[sess.ID]; ok {
+		return e
+	}
+	if w.entries == nil {
+		w.entries = make(map[string]*witnessEntry)
+	}
+	e := &witnessEntry{
+		key:       witnessKey{string(sess.ProfileID), string(sess.MediaItemID)},
+		sessionID: sess.ID, served: sess.Served, played: sess.Played,
+	}
+	w.entries[sess.ID] = e
+	return e
+}
+
+// forget drops what is remembered of a (profile, media): a session started on
+// it, and which viewer feeds which session has to be looked at again.
+func (w *witness) forget(profileID, mediaID string) {
+	k := witnessKey{profileID, mediaID}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for r := range w.routes {
+		if r.witnessKey == k {
+			delete(w.routes, r)
 		}
-		if now.Before(e.missedUntil) {
+	}
+	for id, e := range w.entries {
+		if e.key == k {
+			delete(w.entries, id)
+		}
+	}
+}
+
+// drop forgets one session that ended, and the ways that led to it.
+func (w *witness) drop(sessionID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.entries, sessionID)
+	for r, l := range w.routes {
+		if l.sessionID == sessionID {
+			delete(w.routes, r)
+		}
+	}
+}
+
+// witnessEntry returns the entry of the session a viewer's observation belongs
+// to, nil when none can be named. Called with the viewer's key locked: the
+// lookup runs under it, which serializes the first sight of a session with
+// its concurrent legs (the video and audio segments of one playback).
+func (s *CommandService) witnessEntry(ctx context.Context, v Viewer, now time.Time) (*witnessEntry, error) {
+	w := &s.witness
+	r := witnessRoute{v.key(), v.ClientIP}
+	if l, ok := w.route(r); ok {
+		if l.sessionID != "" {
+			if e := w.entry(l.sessionID); e != nil {
+				return e, nil
+			}
+		} else if now.Before(l.missedUntil) {
 			return nil, nil
 		}
 	}
-	sess, err := s.activeSessionFor(ctx, k.profileID, k.mediaID)
+	sess, err := s.sessionOf(ctx, v)
 	if err != nil {
 		return nil, err
 	}
 	if sess == nil {
-		w.set(k, &witnessEntry{missedUntil: now.Add(witnessMissTTL)})
+		w.setRoute(r, witnessLookup{missedUntil: now.Add(witnessMissTTL)})
 		return nil, nil
 	}
-	e := &witnessEntry{sessionID: sess.ID, served: sess.Served, played: sess.Played}
-	w.set(k, e)
-	return e, nil
+	w.setRoute(r, witnessLookup{sessionID: sess.ID})
+	return w.entryOf(sess), nil
+}
+
+// sessionOf is the live session a viewer's observation belongs to. One live
+// session of the (profile, media): that one. Several, two screens of one
+// profile on one title: the one started from the viewer's address when
+// exactly one was, otherwise none - an observation that cannot be attributed
+// is left out rather than written on another screen's row.
+func (s *CommandService) sessionOf(ctx context.Context, v Viewer) (*playback.PlaySession, error) {
+	sessions, err := s.sessionQueries.GetActiveByProfile(ctx, v.ProfileID)
+	if err != nil {
+		return nil, err
+	}
+	var only, fromAddr *playback.PlaySession
+	matches, atAddr := 0, 0
+	for _, sess := range sessions {
+		if sess == nil || string(sess.MediaItemID) != v.MediaID {
+			continue
+		}
+		matches++
+		only = sess
+		if v.ClientIP != "" && sess.ClientIP == v.ClientIP {
+			atAddr++
+			fromAddr = sess
+		}
+	}
+	switch {
+	case matches == 1:
+		return only, nil
+	case atAddr == 1:
+		return fromAddr, nil
+	}
+	return nil, nil
 }
 
 // RecordServed is the server's witness: a response carried bytes of one leg
 // of the (profile, media) playback, described by l. Only a change of what is
 // served (or the refresh) reaches the row.
 func (s *CommandService) RecordServed(ctx context.Context, profileID, mediaID string, leg playback.Leg, l playback.ServedLeg) error {
-	return s.recordServed(ctx, profileID, mediaID, leg, l, false)
+	return s.recordServed(ctx, Viewer{ProfileID: profileID, MediaID: mediaID}, leg, l, false)
 }
 
 // RecordServedCast is RecordServed for a response fetched under a cast token.
 // It yields to the player's own bytes of the same leg while those are fresh
 // (castYield).
 func (s *CommandService) RecordServedCast(ctx context.Context, profileID, mediaID string, leg playback.Leg, l playback.ServedLeg) error {
-	return s.recordServed(ctx, profileID, mediaID, leg, l, true)
+	return s.recordServed(ctx, Viewer{ProfileID: profileID, MediaID: mediaID}, leg, l, true)
 }
 
-func (s *CommandService) recordServed(ctx context.Context, profileID, mediaID string, leg playback.Leg, l playback.ServedLeg, viaCast bool) error {
-	if profileID == "" || mediaID == "" {
+// RecordServedTo is RecordServed (RecordServedCast when viaCast) for a viewer
+// whose address is known, which tells two screens of one profile apart.
+func (s *CommandService) RecordServedTo(ctx context.Context, v Viewer, leg playback.Leg, l playback.ServedLeg, viaCast bool) error {
+	return s.recordServed(ctx, v, leg, l, viaCast)
+}
+
+func (s *CommandService) recordServed(ctx context.Context, v Viewer, leg playback.Leg, l playback.ServedLeg, viaCast bool) error {
+	if v.ProfileID == "" || v.MediaID == "" {
 		return nil
 	}
 	now := time.Now()
@@ -161,9 +274,8 @@ func (s *CommandService) recordServed(ctx context.Context, profileID, mediaID st
 		l.At = now
 	}
 	w := &s.witness
-	k := witnessKey{profileID, mediaID}
-	defer w.lock(k)()
-	e, err := s.witnessEntry(ctx, k, now)
+	defer w.lock(v.key())()
+	e, err := s.witnessEntry(ctx, v, now)
 	if err != nil || e == nil {
 		return err
 	}
@@ -199,7 +311,7 @@ func (s *CommandService) recordServed(ctx context.Context, profileID, mediaID st
 	}
 	if !ok {
 		// The session ended under us: look again at the next bytes.
-		w.forget(profileID, mediaID)
+		w.drop(e.sessionID)
 		return nil
 	}
 	e.served, e.servedAt = next, now
@@ -208,19 +320,28 @@ func (s *CommandService) recordServed(ctx context.Context, profileID, mediaID st
 
 // RecordPlayed is the player's witness: what it reports it decodes.
 func (s *CommandService) RecordPlayed(ctx context.Context, profileID, mediaID string, p playback.Played) error {
-	if profileID == "" || mediaID == "" {
+	return s.RecordPlayedBy(ctx, Viewer{ProfileID: profileID, MediaID: mediaID}, p)
+}
+
+// RecordPlayedBy is RecordPlayed for a viewer whose address is known.
+func (s *CommandService) RecordPlayedBy(ctx context.Context, v Viewer, p playback.Played) error {
+	if v.ProfileID == "" || v.MediaID == "" {
 		return nil
 	}
 	now := time.Now()
-	if p.At.IsZero() {
-		p.At = now
-	}
-	w := &s.witness
-	k := witnessKey{profileID, mediaID}
-	defer w.lock(k)()
-	e, err := s.witnessEntry(ctx, k, now)
+	defer s.witness.lock(v.key())()
+	e, err := s.witnessEntry(ctx, v, now)
 	if err != nil || e == nil {
 		return err
+	}
+	return s.writePlayed(ctx, e, p, now)
+}
+
+// writePlayed writes a played report on its session's row when it changed (or
+// on the refresh). Called with the entry's key locked.
+func (s *CommandService) writePlayed(ctx context.Context, e *witnessEntry, p playback.Played, now time.Time) error {
+	if p.At.IsZero() {
+		p.At = now
 	}
 	if e.played != nil && e.played.SameState(p) && now.Sub(e.playedAt) < witnessRefresh {
 		return nil
@@ -232,7 +353,7 @@ func (s *CommandService) RecordPlayed(ctx context.Context, profileID, mediaID st
 		return err
 	}
 	if !ok {
-		w.forget(profileID, mediaID)
+		s.witness.drop(e.sessionID)
 		return nil
 	}
 	e.played, e.playedAt = &p, now
@@ -242,22 +363,21 @@ func (s *CommandService) RecordPlayed(ctx context.Context, profileID, mediaID st
 // Heartbeat is a player's progress tick carrying its witness: the tick is
 // recorded (ReportProgressBySession), the played report too when the player
 // sent one, and the answer is what the session is served - so the player's
-// own panel reads the same served path the admin pages do.
+// own panel reads the same served path the admin pages do. The tick names its
+// session, so the report is written on that session and no other.
 func (s *CommandService) Heartbeat(ctx context.Context, sessionID string, positionMs int64, isPaused bool, castDeviceName string, played *playback.Played) (playback.Served, error) {
 	session, err := s.reportProgress(ctx, sessionID, positionMs, isPaused, castDeviceName)
 	if err != nil {
 		return playback.Served{}, err
 	}
-	profileID, mediaID := string(session.ProfileID), string(session.MediaItemID)
+	w := &s.witness
+	defer w.lock(witnessKey{string(session.ProfileID), string(session.MediaItemID)})()
 	if played != nil {
-		if err := s.RecordPlayed(ctx, profileID, mediaID, *played); err != nil {
+		if err := s.writePlayed(ctx, w.entryOf(session), *played, time.Now()); err != nil {
 			return playback.Served{}, err
 		}
 	}
-	w := &s.witness
-	k := witnessKey{profileID, mediaID}
-	defer w.lock(k)()
-	if e, ok := w.get(k); ok && e.sessionID == session.ID {
+	if e := w.entry(session.ID); e != nil {
 		return e.served, nil
 	}
 	return session.Served, nil

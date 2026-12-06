@@ -36,6 +36,7 @@ import (
 	"github.com/eveyproject/evey/internal/pkg/cmcd"
 	eveymetrics "github.com/eveyproject/evey/internal/pkg/metrics"
 	"github.com/eveyproject/evey/internal/pkg/network"
+	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 )
 
 const (
@@ -209,7 +210,7 @@ type playerEventDeps struct {
 
 // PlayedRecorder records what a player reports it decodes onto the (profile,
 // media) session (CommandService.RecordPlayed). Fire-and-forget by contract.
-type PlayedRecorder func(ctx context.Context, profileID, mediaItemID string, p domainplayback.Played)
+type PlayedRecorder func(ctx context.Context, profileID, mediaItemID, clientIP string, p domainplayback.Played)
 
 // CastCommandConsumer hands the receiver the pending admin remote command of
 // its session ("pause", "play", "stop", "message:<text>"), or "" when none.
@@ -629,7 +630,7 @@ func recordPlayed(r *http.Request, deps *playerEventDeps, mediaID, details strin
 	if profileID == "" {
 		return true
 	}
-	deps.played(r.Context(), profileID, mediaID, p)
+	deps.played(r.Context(), profileID, mediaID, ratelimit.ClientIP(r), p)
 	return true
 }
 

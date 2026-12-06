@@ -14,6 +14,7 @@ import (
 
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 	domainplayback "github.com/eveyproject/evey/internal/domain/playback"
+	"github.com/eveyproject/evey/internal/pkg/ratelimit"
 )
 
 // The server's witness of a playback (domain/playback/served.go). Every route
@@ -30,7 +31,7 @@ import (
 
 // ServedRecorder receives what a response carried (CommandService.RecordServed,
 // RecordServedCast when viaCast). viaCast: the request rode a cast token.
-type ServedRecorder func(ctx context.Context, profileID, mediaID string, leg domainplayback.Leg, l domainplayback.ServedLeg, viaCast bool) error
+type ServedRecorder func(ctx context.Context, profileID, mediaID, clientIP string, leg domainplayback.Leg, l domainplayback.ServedLeg, viaCast bool) error
 
 // stampLeg is a leg a handler declares it wrote.
 type stampLeg struct {
@@ -378,6 +379,9 @@ func (sw *servedWitness) observe(r *http.Request, st *deliveryStamp, captured []
 	if now.IsZero() {
 		now = time.Now()
 	}
+	// The address tells two screens of one profile on one title apart: the
+	// same resolution a session's own address went through when it started.
+	clientIP := ratelimit.ClientIP(r)
 	viaCast := false
 	if tok, ok := StreamTokenFromContext(r.Context()); ok && tok != nil {
 		viaCast = tok.Cast
@@ -420,7 +424,7 @@ func (sw *servedWitness) observe(r *http.Request, st *deliveryStamp, captured []
 		if l.Copy && l.SourceCodec == l.Codec {
 			l.SourceCodec = ""
 		}
-		if err := sw.record(ctx, claims.ProfileID, st.mediaID, leg, l, viaCast); err != nil {
+		if err := sw.record(ctx, claims.ProfileID, st.mediaID, clientIP, leg, l, viaCast); err != nil {
 			slog.WarnContext(ctx, "served witness: record failed",
 				slog.String("media_id", st.mediaID), slog.String("leg", string(leg)), slog.Any("err", err))
 		}
