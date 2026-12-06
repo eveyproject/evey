@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Users, ChevronDown } from "lucide-react";
 import { EveyWordmark } from "@/components/ui/EveyLogo";
-import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, isRedirect, useNavigate, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useUserServiceLogin, useAdminSystemServiceGetSetupStatus, adminSystemServiceGetSetupStatus, userServiceLogin, eveyFetch, normalizeRoomCode, ROOM_CODE_LENGTH } from "@evey/api";
 import { demoAutoLoginAllowed, DEMO_USERNAME, DEMO_PASSWORD } from "@/lib/demoAutoLogin";
@@ -35,7 +35,7 @@ export const Route = createFileRoute("/login")({
         const payload = JSON.parse(atob(tokenParts[1].replace(/-/g, "+").replace(/_/g, "/")));
         if (payload.exp * 1000 > Date.now()) throw redirect({ to: "/home" });
       } catch (e) {
-        if (e && typeof e === "object" && "to" in e) throw e; // re-throw redirect
+        if (isRedirect(e)) throw e;
         // expired or malformed token - stay on login
       }
     }
@@ -65,7 +65,7 @@ export const Route = createFileRoute("/login")({
         throw redirect({ to: "/home" });
       }
     } catch (e) {
-      if (e && typeof e === "object" && "to" in e) throw e; // re-throw redirect
+      if (isRedirect(e)) throw e;
       // the form is the fallback: the server said no, or is not the demo
     }
   },

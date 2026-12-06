@@ -24,6 +24,9 @@ type DatabaseDumper interface {
 	// error before streaming) would wedge that goroutine and leave the pg_dump
 	// child unreaped. Close unblocks it.
 	DumpAll(ctx context.Context, includeTelemetry bool) (io.ReadCloser, error)
+	// Tables names the tables whose rows DumpAll carries for the same
+	// includeTelemetry: what a backup's manifest lists.
+	Tables(ctx context.Context, includeTelemetry bool) ([]string, error)
 	RestoreTables(ctx context.Context, data io.Reader) error
 	// CurrentSchemaVersion reads the current schema version from schema_migrations.
 	// Returns an error if the schema is in a dirty state (failed migration).

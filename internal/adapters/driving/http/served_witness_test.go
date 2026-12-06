@@ -29,6 +29,7 @@ func witnessInit(t *testing.T, name string) []byte {
 
 type recordedLeg struct {
 	profile, media string
+	clientIP       string
 	leg            domainplayback.Leg
 	l              domainplayback.ServedLeg
 	viaCast        bool
@@ -39,10 +40,10 @@ type legRecorder struct {
 	legs []recordedLeg
 }
 
-func (r *legRecorder) record(_ context.Context, profileID, mediaID string, leg domainplayback.Leg, l domainplayback.ServedLeg, viaCast bool) error {
+func (r *legRecorder) record(_ context.Context, profileID, mediaID, clientIP string, leg domainplayback.Leg, l domainplayback.ServedLeg, viaCast bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.legs = append(r.legs, recordedLeg{profileID, mediaID, leg, l, viaCast})
+	r.legs = append(r.legs, recordedLeg{profileID, mediaID, clientIP, leg, l, viaCast})
 	return nil
 }
 
@@ -111,6 +112,22 @@ func TestServedWitness_ACastTokenResponseIsMarked(t *testing.T) {
 		require.Len(t, rec.legs, 1)
 		assert.Equal(t, cast, rec.legs[0].viaCast)
 	}
+}
+
+// The bytes are recorded with the address that fetched them: two screens of
+// one profile on one title are told apart by it.
+func TestServedWitness_ARecordCarriesTheAddressOfItsRequest(t *testing.T) {
+	rec := &legRecorder{}
+	sw := &servedWitness{record: rec.record}
+	h := sw.wrap(func(w http.ResponseWriter, r *http.Request) {
+		deliveryStampOf(r).stampAudio("m1", domainplayback.EngineFFmpeg, true, 0, "", false)
+		_, _ = w.Write([]byte("moof+mdat"))
+	})
+	req := witnessRequest(http.MethodGet)
+	req.RemoteAddr = "192.0.2.20:51234"
+	h(httptest.NewRecorder(), req)
+	require.Len(t, rec.legs, 1)
+	assert.Equal(t, "192.0.2.20", rec.legs[0].clientIP)
 }
 
 // A segment is described by the init it decodes with: read once when the

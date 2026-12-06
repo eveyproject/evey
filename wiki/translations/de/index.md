@@ -1,5 +1,5 @@
 ---
-source_sha: 07924b10bf7a7ec7bda9b0eeeeb9e20b66dbbe8a3ce442e7d43187be3de7e9fa
+source_sha: 2a06ce8db546f50dfbb8590a7c8568e964c897f473f94fa1a95b79c79c0c0068
 reviewed: true
 hide:
 - navigation
@@ -187,8 +187,9 @@ Netzwerkzugang. Es wird gestoppt, wenn es seine Grenze für Arbeitsspeicher,
 Prozesse oder Speicherplatz überschreitet. Wie streng sein Dateizugriff
 eingeschränkt ist, hängt vom Rechner ab, und das **Sicherheits-Dashboard**
 zeigt den verwendeten Modus. Das Widget eines Plugins erscheint im Web, auf
-Android und auf dem Fernseher. Auf dem Fernseher können Sie es sehen, aber
-nicht bedienen.
+Android und auf dem Fernseher. Auf der Startseite des Fernsehers lässt sich
+ein Widget mit Bedienelementen mit der Fernbedienung steuern und kann die
+Seite eines Titels öffnen.
 [Plugins](plugins.md) ·
 [Offizielle Plugins](plugins.md#official-plugins) ·
 [Sicherheitsmodell und Plugin-Sandbox](SECURITY.md#sandbox-modes)

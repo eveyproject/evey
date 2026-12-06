@@ -1,5 +1,5 @@
 ---
-source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
+source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
 reviewed: true
 ---
 # Automatisierungen { #automations }
@@ -161,6 +161,13 @@ sind. Die Warteschlange fasst höchstens 10.000 Sendungen; ein Ereignis darüber
 hinaus wird verworfen, und das Verwerfen wird im Verlauf vermerkt. Eine
 Sendung, die einen Tag nach ihrem Ereignis noch wartet (der Server war aus),
 wird auf dieselbe Weise verworfen.
+
+Eine Sendung ist gesichert, sobald sie in der Warteschlange steht. Zwischen dem
+Ereignis und der Warteschlange existiert sie nur im Arbeitsspeicher: Ein
+normales Anhalten reiht die Ereignisse, die es noch hält, trotzdem ein; ein
+Server, der in diesem Augenblick abgeschossen oder vom Strom getrennt wird,
+verliert sie, ebenso ein Ereignis, das eintrifft, während der Server zu
+ausgelastet ist, um es anzunehmen. Für diese steht nichts im Verlauf.
 
 ## Nachverfolgung einer Medienanfrage { #follow-up-of-a-media-request }
 

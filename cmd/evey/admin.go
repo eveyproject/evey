@@ -179,7 +179,7 @@ func endAllSessions() error {
 }
 
 // adminRestoreBackup feeds a pg_dump.gz file (as produced by the
-// pre-migration backup) through gunzip + psql. The DB must exist and
+// pre-migration backup) to psql. The DB must exist and
 // be reachable using the configured EVEY_DB_* env vars. Existing data
 // in the target DB will be overwritten by the dump's CREATE/INSERT
 // statements - call with care.
@@ -208,11 +208,6 @@ func adminRestoreBackup(args []string) error {
 	if err != nil {
 		return fmt.Errorf("psql not in PATH: %w", err)
 	}
-	gunzip, err := exec.LookPath("gunzip")
-	if err != nil {
-		return fmt.Errorf("gunzip not in PATH: %w", err)
-	}
-
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -222,7 +217,17 @@ func adminRestoreBackup(args []string) error {
 	fmt.Printf("This will OVERWRITE existing rows. Press Ctrl+C within 5s to abort.\n")
 	time.Sleep(5 * time.Second)
 
-	gzCmd := exec.Command(gunzip, "-c", path)
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open dump: %w", err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("not valid gzip (corrupt?): %w", err)
+	}
+	defer gz.Close() //nolint:errcheck // read-only decompression reader; a close error is irrelevant
+
 	psqlCmd := exec.Command(psql,
 		"--host", cfg.DB.Host,
 		"--port", fmt.Sprintf("%d", cfg.DB.Port),
@@ -236,31 +241,24 @@ func adminRestoreBackup(args []string) error {
 	psqlCmd.Stdout = os.Stdout
 	psqlCmd.Stderr = os.Stderr
 
-	pipe, err := gzCmd.StdoutPipe()
+	stdin, err := psqlCmd.StdinPipe()
 	if err != nil {
-		return fmt.Errorf("stdout pipe: %w", err)
-	}
-	psqlCmd.Stdin = pipe
-
-	if err := gzCmd.Start(); err != nil {
-		return fmt.Errorf("start gunzip: %w", err)
+		return fmt.Errorf("stdin pipe: %w", err)
 	}
 	if err := psqlCmd.Start(); err != nil {
-		_ = gzCmd.Process.Kill()
 		return fmt.Errorf("start psql: %w", err)
 	}
-	// Wait on psql first. If it aborts (ON_ERROR_STOP) it stops reading, so
-	// gunzip must be killed or it blocks forever writing to a dead pipe - the
-	// 11-minute hang seen on 2026-10-08. On success psql has drained stdin, so
-	// gunzip has already exited and the kill is a no-op.
-	psqlErr := psqlCmd.Wait()
-	_ = gzCmd.Process.Kill()
-	gzErr := gzCmd.Wait()
-	if psqlErr != nil {
+	// The dump goes through WritePortableDump: the bundled pg_dump is newer than
+	// the server of the stock compose file and opens with a setting that server
+	// refuses. When psql aborts (ON_ERROR_STOP) it stops reading and the copy
+	// ends on a broken pipe; psql's own exit is then the error worth reporting.
+	copyErr := postgres.WritePortableDump(stdin, gz)
+	_ = stdin.Close()
+	if psqlErr := psqlCmd.Wait(); psqlErr != nil {
 		return fmt.Errorf("psql exit: %w", psqlErr)
 	}
-	if gzErr != nil {
-		return fmt.Errorf("gunzip exit: %w", gzErr)
+	if copyErr != nil {
+		return fmt.Errorf("feed dump to psql: %w", copyErr)
 	}
 	fmt.Fprintf(os.Stderr, "[admin] restored backup %s\n", path)
 	return nil

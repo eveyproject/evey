@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/shared"
+	pkgcache "github.com/eveyproject/evey/internal/pkg/cache"
 )
 
 // keyframesEvery is a video stream with a keyframe every gapMs over durMs.
@@ -90,4 +92,42 @@ func TestRotationKeyCount_FollowsTheSegmentDuration(t *testing.T) {
 	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Duration: durMs(600_000)}}
 	assert.Equal(t, 11, h.rotationKeyCount(item, 6000))
 	assert.Equal(t, 31, h.rotationKeyCount(item, 2000))
+}
+
+// The target is worked out once with the media lookup: a request that
+// resolved the item and streams the lookup holds reads it from there, any
+// other item or streams are worked out on their own.
+func TestSegmentMs_IsReadFromTheMediaLookupThatHoldsTheSameStreams(t *testing.T) {
+	item := fileAt(60_000_000)
+	streams := keyframesEvery(2000, 7_200_000)
+	want := copySegmentMs(item, streams)
+
+	lookup, stop := pkgcache.New[cachedMediaLookup](time.Minute)
+	defer stop()
+	h := &hlsVODServe{mediaLookup: lookup}
+	assert.Equal(t, want, h.segmentMs("m1", item, streams), "nothing cached yet")
+
+	// A value no computation gives, to see where the answer comes from.
+	const marked = int64(1234)
+	h.mediaLookup.Set("m1", cachedMediaLookup{item: item, streams: streams, segmentMs: marked}, mediaLookupTTL)
+	assert.Equal(t, marked, h.segmentMs("m1", item, streams))
+
+	other := keyframesEvery(2000, 7_200_000)
+	assert.Equal(t, want, h.segmentMs("m1", item, other), "streams the lookup does not hold")
+	assert.Equal(t, want, h.segmentMs("m1", fileAt(60_000_000), streams), "an item the lookup does not hold")
+	assert.Equal(t, want, h.segmentMs("m2", item, streams), "another title")
+	assert.Equal(t, want, (&hlsVODServe{}).segmentMs("m1", item, streams), "no lookup at all")
+}
+
+// A long title asks for its segment target without allocating once the lookup
+// holds it.
+func TestSegmentMs_ACachedTargetAllocatesNothing(t *testing.T) {
+	item := fileAt(60_000_000)
+	streams := keyframesEvery(1000, 7_200_000)
+	lookup, stop := pkgcache.New[cachedMediaLookup](time.Minute)
+	defer stop()
+	h := &hlsVODServe{mediaLookup: lookup}
+	h.mediaLookup.Set("m1", cachedMediaLookup{item: item, streams: streams, segmentMs: copySegmentMs(item, streams)}, mediaLookupTTL)
+	allocs := testing.AllocsPerRun(100, func() { _ = h.segmentMs("m1", item, streams) })
+	assert.Zero(t, allocs)
 }

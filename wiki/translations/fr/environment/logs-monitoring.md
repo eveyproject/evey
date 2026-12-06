@@ -1,5 +1,5 @@
 ---
-source_sha: db8fc3535937c91ca8bbccb3b627d7937ea9ffe9c2082fe5d629d8023b7b6469
+source_sha: fb2c2379fb2d5d980fc1d4faeb75d94e1452bffaa53f8384db768bdbe1b8cc96
 reviewed: true
 ---
 # Sauvegardes, logs et supervision { #backups-logs-and-monitoring }
@@ -17,6 +17,7 @@ supervision externe. Le quotidien est décrit dans
 | `EVEY_BACKUP_DIR` | `/data/backups` | L'emplacement des sauvegardes de la base. | aucun |
 | `EVEY_BACKUP_INTERVAL_HOURS` | `0` (désactivé) | Une sauvegarde toutes les N heures, indépendante de la planification du panneau, qui est la méthode habituelle. | Sauvegarde BDD et restauration → **Planification** (expression cron), immédiat |
 | `EVEY_BACKUP_RETENTION_DAYS` | `30` | Les sauvegardes plus anciennes sont supprimées quand l'intervalle ci-dessus est défini, au démarrage puis après chacune de ses exécutions. La planification du panneau a sa propre **Rétention**. | Sauvegarde BDD et restauration → Planification → **Rétention**, immédiat |
+| `EVEY_BACKUP_MAX_DUMP_GB` | `8` | La taille maximale, en Gio, du dump de la base qu'une sauvegarde produit et qu'une restauration accepte. Au-delà, la sauvegarde est refusée au lieu d'être stockée : une archive créée par ce serveur est une archive qu'il sait restaurer. | aucun |
 
 ## Log { #log }
 

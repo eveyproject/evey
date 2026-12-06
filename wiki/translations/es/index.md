@@ -1,5 +1,5 @@
 ---
-source_sha: 07924b10bf7a7ec7bda9b0eeeeb9e20b66dbbe8a3ce442e7d43187be3de7e9fa
+source_sha: 2a06ce8db546f50dfbb8590a7c8568e964c897f473f94fa1a95b79c79c0c0068
 reviewed: true
 hide:
 - navigation
@@ -182,7 +182,8 @@ solo admite el sandbox básico), sin acceso directo a
 la red. Se detiene si supera su límite de memoria, de procesos o de disco.
 El nivel de restricción del acceso a sus archivos depende de la máquina, y el **Panel de
 seguridad** muestra el modo que se usa. El widget de un plugin aparece en la
-web, en Android y en el televisor. En el televisor puedes verlo, pero no usarlo.
+web, en Android y en el televisor. En el inicio del televisor, un widget con
+controles se maneja con el mando y puede abrir la ficha de un título.
 [Plugins](plugins.md) ·
 [Plugins oficiales](plugins.md#official-plugins) ·
 [Modelo de seguridad y sandbox de plugins](SECURITY.md#sandbox-modes)

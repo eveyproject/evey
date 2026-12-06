@@ -12,6 +12,7 @@ side is in [Backups and updates](../backups.md) and
 | `EVEY_BACKUP_DIR` | `/data/backups` | Where database backups are written. | none |
 | `EVEY_BACKUP_INTERVAL_HOURS` | `0` (off) | A backup every N hours, independent of the panel schedule, which is the usual way. | Database Backup → **Schedule** (cron expression), live |
 | `EVEY_BACKUP_RETENTION_DAYS` | `30` | Backups older than this are deleted when the interval above is set, at startup and after each of its runs. The panel schedule has its own **Retention**. | Database Backup → Schedule → **Retention**, live |
+| `EVEY_BACKUP_MAX_DUMP_GB` | `8` | The largest database dump, in GiB, a backup produces and a restore accepts. Past it a backup is refused instead of stored, so an archive this server created is one it restores. | none |
 
 ## Log
 

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,6 +99,68 @@ func allowedDumpLine(line string) bool {
 	default:
 		return false
 	}
+}
+
+// reDumpTransactionTimeout is the setting pg_dump writes from PostgreSQL 17
+// on, where the server gained it. An older server refuses the statement, and
+// the restore with it: the bundled client is newer than the server of the
+// stock compose file.
+var reDumpTransactionTimeout = regexp.MustCompile(`(?i)^SET\s+transaction_timeout\s*(?:=|TO)\s*0;$`)
+
+// transactionTimeoutIfKnown lifts the transaction timeout on a server that
+// has one and does nothing on a server that has not.
+const transactionTimeoutIfKnown = `SELECT pg_catalog.set_config('transaction_timeout', '0', false) FROM pg_catalog.pg_settings WHERE name = 'transaction_timeout';`
+
+// serverPortableLine is the line of a validated dump as psql receives it: the
+// same, but for a statement only a newer server than the one restored into
+// understands.
+func serverPortableLine(line string) string {
+	if reDumpTransactionTimeout.MatchString(strings.TrimSpace(line)) {
+		return transactionTimeoutIfKnown
+	}
+	return line
+}
+
+// WritePortableDump copies a plain pg_dump to dst as a server of any supported
+// version takes it: the settings that open the dump go through
+// serverPortableLine, everything from the first other statement on is copied
+// byte for byte.
+func WritePortableDump(dst io.Writer, src io.Reader) error {
+	br := bufio.NewReader(src)
+	for {
+		line, err := br.ReadString('\n')
+		if line != "" {
+			body := strings.TrimRight(line, "\r\n")
+			preamble := dumpPreambleLine(body)
+			if preamble {
+				line = serverPortableLine(body) + line[len(body):]
+			}
+			if _, werr := io.WriteString(dst, line); werr != nil {
+				return werr
+			}
+			if !preamble {
+				break
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	_, err := io.Copy(dst, br)
+	return err
+}
+
+// dumpPreambleLine reports whether a line belongs to what pg_dump writes
+// before its first object: blank lines, comments, the \restrict meta-command
+// and session settings.
+func dumpPreambleLine(line string) bool {
+	t := strings.TrimSpace(line)
+	return t == "" || strings.HasPrefix(t, "--") || strings.HasPrefix(t, `\restrict `) ||
+		strings.HasPrefix(t, "SET ") ||
+		strings.HasPrefix(t, "SELECT pg_catalog.set_config(")
 }
 
 type DatabaseDumper struct {
@@ -218,6 +281,19 @@ func (d *DatabaseDumper) DumpAll(ctx context.Context, includeTelemetry bool) (io
 	}()
 
 	return pr, nil
+}
+
+// Tables names the tables whose rows a dump carries: every table of the dump,
+// less the telemetry ones when their data is left out.
+func (d *DatabaseDumper) Tables(ctx context.Context, includeTelemetry bool) ([]string, error) {
+	tables, err := d.allTables(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Tables: %w", err)
+	}
+	if includeTelemetry {
+		return tables, nil
+	}
+	return slices.DeleteFunc(tables, func(t string) bool { return slices.Contains(telemetryTables, t) }), nil
 }
 
 // allTables lists every base table in the public schema except schema_migrations
@@ -411,6 +487,7 @@ func validateBackup(data io.Reader, out *psqlRestore) error {
 		if reDumpCopyStdin.MatchString(strings.TrimSpace(trimmed)) {
 			inCopyData = true
 		}
+		line = serverPortableLine(line)
 
 		if !headerFound {
 			pending.WriteString(line)
