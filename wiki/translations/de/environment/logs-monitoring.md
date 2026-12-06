@@ -17,6 +17,7 @@ Aufbewahrungsdauer des Verlaufs und den Endpunkten für eine externe
 | `EVEY_BACKUP_DIR` | `/data/backups` | Wohin die Datenbanksicherungen geschrieben werden. | keine |
 | `EVEY_BACKUP_INTERVAL_HOURS` | `0` (aus) | Eine Sicherung alle N Stunden, unabhängig vom Zeitplan im Verwaltungsbereich, der der übliche Weg ist. | Sicherung & Wiederherstellung → **Zeitplan** (Cron-Ausdruck), sofort |
 | `EVEY_BACKUP_RETENTION_DAYS` | `30` | Sicherungen, die älter sind, werden gelöscht, wenn das Intervall darüber gesetzt ist: beim Start und nach jedem seiner Läufe. Der Zeitplan im Verwaltungsbereich hat seine eigene **Aufbewahrung**. | Sicherung & Wiederherstellung → Zeitplan → **Aufbewahrung**, sofort |
+| `EVEY_BACKUP_MAX_DUMP_GB` | `8` | Die maximale Größe des Datenbank-Dumps in GiB, die eine Sicherung erzeugt und eine Wiederherstellung annimmt. Darüber wird die Sicherung abgelehnt statt gespeichert: Ein Archiv, das dieser Server erstellt hat, kann er auch wiederherstellen. | keine |
 
 ## Protokoll { #log }
 

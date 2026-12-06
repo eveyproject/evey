@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -218,6 +219,19 @@ func (d *DatabaseDumper) DumpAll(ctx context.Context, includeTelemetry bool) (io
 	}()
 
 	return pr, nil
+}
+
+// Tables names the tables whose rows a dump carries: every table of the dump,
+// less the telemetry ones when their data is left out.
+func (d *DatabaseDumper) Tables(ctx context.Context, includeTelemetry bool) ([]string, error) {
+	tables, err := d.allTables(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Tables: %w", err)
+	}
+	if includeTelemetry {
+		return tables, nil
+	}
+	return slices.DeleteFunc(tables, func(t string) bool { return slices.Contains(telemetryTables, t) }), nil
 }
 
 // allTables lists every base table in the public schema except schema_migrations

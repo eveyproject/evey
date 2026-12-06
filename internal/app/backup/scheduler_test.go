@@ -139,7 +139,7 @@ func TestExtractTarGz_CorruptedTarEntry(t *testing.T) {
 	gw.Write([]byte("this is not valid tar data"))
 	gw.Close()
 
-	_, err := extractTarGz(&buf)
+	_, err := extractTarGz(&buf, DefaultMaxDumpBytes)
 	if err == nil {
 		t.Fatal("expected error for corrupted tar")
 	}
@@ -160,7 +160,7 @@ func TestExtractTarGz_UnknownFilesIgnored(t *testing.T) {
 	tw.Close()
 	gw.Close()
 
-	a, err := extractTarGz(&buf)
+	a, err := extractTarGz(&buf, DefaultMaxDumpBytes)
 	if err != nil {
 		t.Fatalf("extractTarGz: %v", err)
 	}
@@ -227,7 +227,7 @@ func TestExtractTarGz_TruncatedEntry(t *testing.T) {
 	tw.Close()
 	gw.Close()
 
-	_, err := extractTarGz(&buf)
+	_, err := extractTarGz(&buf, DefaultMaxDumpBytes)
 	if err == nil {
 		t.Fatal("expected error for truncated tar entry")
 	}

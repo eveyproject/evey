@@ -61,6 +61,11 @@ func registerBackupRoutes(mux *http.ServeMux, svc *appbackup.Service, tokenGen d
 				http.Error(w, `{"message":"a backup or restore is already running"}`, http.StatusConflict)
 				return
 			}
+			if errors.Is(err, appbackup.ErrDumpTooLarge) {
+				slog.WarnContext(ctx, "create backup refused: dump above the restore limit", slog.Any("err", err))
+				writeBackupTooLarge(w, "the database dump is larger than the %s this server restores, so no backup was created; raise EVEY_BACKUP_MAX_DUMP_GB", svc.MaxDumpBytes())
+				return
+			}
 			internalError(ctx, w, "create backup failed", err)
 			return
 		}
@@ -142,13 +147,22 @@ func registerBackupRoutes(mux *http.ServeMux, svc *appbackup.Service, tokenGen d
 			http.Error(w, `{"message":"too many requests"}`, http.StatusTooManyRequests)
 			return
 		}
-		// A 2 GB restore on a slow link legitimately takes minutes - opt out of the
+		// A large restore on a slow link legitimately takes minutes - opt out of the
 		// body read deadline so BodyReadTimeoutMiddleware does not cut it off.
 		ClearBodyReadDeadline(w)
-		r.Body = http.MaxBytesReader(w, r.Body, 2<<30) // 2GB max
+		// The archive is the dump compressed: never larger than the dump this
+		// server accepts, so an archive it created always fits.
+		maxUpload := svc.MaxDumpBytes() + backupUploadOverhead
+		r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 		file, _, err := r.FormFile("backup")
 		if err != nil {
 			span.RecordError(err)
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				span.SetStatus(otelcodes.Error, "backup upload too large")
+				writeBackupTooLarge(w, "the backup archive is larger than the %s this server accepts; raise EVEY_BACKUP_MAX_DUMP_GB", svc.MaxDumpBytes())
+				return
+			}
 			span.SetStatus(otelcodes.Error, "backup file required")
 			http.Error(w, `{"message":"backup file required"}`, http.StatusBadRequest)
 			return
@@ -160,6 +174,9 @@ func registerBackupRoutes(mux *http.ServeMux, svc *appbackup.Service, tokenGen d
 			if errors.Is(err, appbackup.ErrInvalidBackup) {
 				slog.WarnContext(ctx, "restore backup rejected: invalid or tampered archive", slog.Any("err", err))
 				http.Error(w, `{"message":"backup rejected: invalid or tampered archive"}`, http.StatusUnprocessableEntity)
+			} else if errors.Is(err, appbackup.ErrDumpTooLarge) {
+				slog.WarnContext(ctx, "restore backup refused: dump above the restore limit", slog.Any("err", err))
+				writeBackupTooLarge(w, "the dump in this backup is larger than the %s this server restores; raise EVEY_BACKUP_MAX_DUMP_GB", svc.MaxDumpBytes())
 			} else if errors.Is(err, appbackup.ErrOperationInProgress) {
 				http.Error(w, `{"message":"a backup or restore is already running"}`, http.StatusConflict)
 			} else {
@@ -214,4 +231,29 @@ func backupDownloadAuth(admin func(http.HandlerFunc) http.HandlerFunc, next http
 		}
 		viaAdmin(w, r)
 	}
+}
+
+// backupUploadOverhead is the room a restore upload gets above the dump limit
+// for its multipart framing and the manifest.
+const backupUploadOverhead = 64 << 20
+
+// writeBackupTooLarge answers 413 with a message that names the limit, format
+// taking it as its one %s.
+func writeBackupTooLarge(w http.ResponseWriter, format string, limit int64) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusRequestEntityTooLarge)
+	msg := fmt.Sprintf(format, humanBackupSize(limit))
+	if err := json.NewEncoder(w).Encode(map[string]string{"message": msg}); err != nil {
+		slog.Warn("json encode failed", slog.Any("err", err))
+	}
+}
+
+func humanBackupSize(n int64) string {
+	if n >= 1<<30 && n%(1<<30) == 0 {
+		return fmt.Sprintf("%d GiB", n>>30)
+	}
+	if n >= 1<<20 {
+		return fmt.Sprintf("%d MiB", n>>20)
+	}
+	return fmt.Sprintf("%d bytes", n)
 }

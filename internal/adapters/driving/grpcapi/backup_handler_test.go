@@ -151,7 +151,7 @@ func validBackupArchive(t *testing.T) []byte {
 	sum := sha256.Sum256(dump)
 	manifest, err := json.Marshal(&domainbackup.BackupManifest{
 		ID: "bk-test", CreatedAt: time.Now().UTC(), Version: "1.0.0",
-		Tables: appbackup.BackupTables, DumpSHA256: hex.EncodeToString(sum[:]),
+		Tables: []string{"users"}, DumpSHA256: hex.EncodeToString(sum[:]),
 	})
 	if err != nil {
 		t.Fatal(err)

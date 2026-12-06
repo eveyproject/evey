@@ -17,6 +17,7 @@ en [Copias de seguridad y actualizaciones](../backups.md) y en
 | `EVEY_BACKUP_DIR` | `/data/backups` | Dónde se escriben las copias de seguridad de la base de datos. | ninguno |
 | `EVEY_BACKUP_INTERVAL_HOURS` | `0` (desactivado) | Una copia cada N horas, independiente de la programación del panel, que es la forma habitual. | Copia de seguridad y restauración → **Programación** (expresión cron), inmediato |
 | `EVEY_BACKUP_RETENTION_DAYS` | `30` | Las copias más antiguas se borran cuando el intervalo anterior está definido, al arrancar y después de cada ejecución. La programación del panel tiene su propia **Retención**. | Copia de seguridad y restauración → Programación → **Retención**, inmediato |
+| `EVEY_BACKUP_MAX_DUMP_GB` | `8` | El tamaño máximo, en GiB, del volcado de la base de datos que una copia produce y que una restauración acepta. Por encima, la copia se rechaza en lugar de guardarse: un archivo creado por este servidor es uno que puede restaurar. | ninguno |
 
 ## Registro { #log }
 
