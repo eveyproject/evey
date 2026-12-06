@@ -1,5 +1,5 @@
 ---
-source_sha: db8fc3535937c91ca8bbccb3b627d7937ea9ffe9c2082fe5d629d8023b7b6469
+source_sha: fb2c2379fb2d5d980fc1d4faeb75d94e1452bffaa53f8384db768bdbe1b8cc96
 reviewed: true
 ---
 # 备份、日志和监控 { #backups-logs-and-monitoring }

@@ -1,5 +1,5 @@
 ---
-source_sha: 6a7630597f48627213a749393c0398ead7c7ed892acff298fb1293f8c128eb06
+source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
 reviewed: true
 ---
 # Automatisierungen { #automations }
