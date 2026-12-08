@@ -42,8 +42,23 @@ func (r *FakeMediaItemCommandRepo) Create(_ context.Context, item *library.Media
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.yieldFingerprint(item)
 	r.items[string(item.ID)] = cloneMediaItem(item)
 	return nil
+}
+
+// yieldFingerprint takes the written item's fingerprint away from whichever
+// other row holds it, as the table's unique index and the upsert do: a test
+// of two files sharing a size and an mtime must see only one of them keep it.
+func (r *FakeMediaItemCommandRepo) yieldFingerprint(item *library.MediaItem) {
+	if item.File == nil || item.File.Fingerprint == "" {
+		return
+	}
+	for id, other := range r.items {
+		if id != string(item.ID) && other.File != nil && other.File.Fingerprint == item.File.Fingerprint {
+			other.File.Fingerprint = ""
+		}
+	}
 }
 
 func (r *FakeMediaItemCommandRepo) Update(_ context.Context, item *library.MediaItem) error {
@@ -55,6 +70,7 @@ func (r *FakeMediaItemCommandRepo) Update(_ context.Context, item *library.Media
 	if _, ok := r.items[string(item.ID)]; !ok {
 		return ErrNotFound
 	}
+	r.yieldFingerprint(item)
 	r.items[string(item.ID)] = cloneMediaItem(item)
 	r.UpdatedIDs = append(r.UpdatedIDs, string(item.ID))
 	return nil
