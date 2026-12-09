@@ -162,8 +162,9 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 		// failed - twelve times in one day on prod, for ever.
 		//
 		// The row being written was just scanned, so it is the fresher claim on
-		// the value. Whoever else holds it gives up the HINT, not the row: their
-		// file is simply re-probed at the next scan.
+		// the value. Whoever else holds it gives up the HINT, not the row: the
+		// scan reads a row without one by its size and mtime, and gives it the
+		// value back once no other row holds it.
 		if fingerprint != nil {
 			fp := arg(*fingerprint, "text")
 			ctes = append(ctes, `fc AS (UPDATE media_files SET file_fingerprint = NULL
