@@ -7,6 +7,15 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Fixed
+- Two files of one series with the same size and the same modification time
+  no longer trade their fingerprint at every scan: neither is read as a
+  replaced file, so its detected segments and its sprites stay, and no "new
+  episode" notification is sent again.
+- Intro detection walks a season one pass at a time. Triggers that land
+  during a pass fold into a single further pass, so an episode is no longer
+  decoded again and again past its attempt cap.
+
 ## [0.1.20] - 2026-12-06
 
 Server image `eveyproject/evey:0.1.20` (also `0.1` and `latest`).
