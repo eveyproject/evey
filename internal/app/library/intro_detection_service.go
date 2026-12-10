@@ -108,6 +108,11 @@ type IntroDetectionService struct {
 	backfillMu       sync.Mutex
 	backfillInFlight map[string]struct{}
 
+	// seasonPasses holds the seasons with a detection pass in flight; the value
+	// says whether a trigger arrived meanwhile and the pass must run once more.
+	seasonMu     sync.Mutex
+	seasonPasses map[string]bool
+
 	// backfillBootDelay and backfillIdle pace the resumable sweep (0 = the
 	// defaults). Tests shrink them; production keeps the defaults.
 	backfillBootDelay time.Duration
@@ -905,7 +910,46 @@ func (s *IntroDetectionService) backfillMovies(ctx context.Context, libraryID st
 // Skips episodes whose existing intro is locked by an operator (manual
 // override) since `upsertSegmentRespectingManual` would no-op anyway and we
 // don't want to waste the audio extraction.
+//
+// One pass per season at a time. A pass lists its episodes and reads their
+// attempt counts, then waits for a detection slot; passes stacked on the same
+// season would each decode the same episodes from a list and a count read
+// before the wait, past the attempt cap. A trigger that lands while a pass is
+// in flight is folded into ONE further pass, run when the current one ends, so
+// what the trigger announced (new sprites, a new sibling) is still seen.
 func (s *IntroDetectionService) detectSeason(ctx context.Context, parentID string) {
+	s.seasonMu.Lock()
+	if _, running := s.seasonPasses[parentID]; running {
+		s.seasonPasses[parentID] = true
+		s.seasonMu.Unlock()
+		return
+	}
+	if s.seasonPasses == nil {
+		s.seasonPasses = make(map[string]bool)
+	}
+	s.seasonPasses[parentID] = false
+	s.seasonMu.Unlock()
+	// Released on a panic too: the callers recover, and a season left marked
+	// in flight would never be detected again.
+	defer func() {
+		s.seasonMu.Lock()
+		delete(s.seasonPasses, parentID)
+		s.seasonMu.Unlock()
+	}()
+	for {
+		s.detectSeasonPass(ctx, parentID)
+		s.seasonMu.Lock()
+		again := s.seasonPasses[parentID]
+		s.seasonPasses[parentID] = false
+		s.seasonMu.Unlock()
+		if !again || ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// detectSeasonPass is one walk of the season. Only detectSeason calls it.
+func (s *IntroDetectionService) detectSeasonPass(ctx context.Context, parentID string) {
 	ctx, span := tracing.StartSpan(ctx, "app.library.intro.detectSeason")
 	defer span.End()
 	// The season cluster forks before any per-episode BeginCtx: untagged, they

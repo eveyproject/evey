@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchSubtitleTrack, findActivePGSCue, isPGSBlob, parsePGSBlob, type PGSTrack } from "@evey/api";
+import { SUBTITLE_PREPARING_NOTICE_MS, useBriefFlag } from "@evey/client";
 
 /**
  * Drawing a BITMAP subtitle over the video instead of having the server burn it in.
@@ -73,10 +74,11 @@ export function PGSSubtitleOverlay({ mediaId, trackIndex, streamToken, videoRef,
   const [track, setTrack] = useState<PGSTrack | null>(null);
   const [urls, setUrls] = useState<string[]>([]);
   const [active, setActive] = useState(-1);
-  // The server is still producing the track (202 + Retry-After). Shown as a
-  // line where the subtitle would be, because the alternative - a menu entry
-  // that draws nothing for minutes - reads as broken.
+  // The server is still producing the track (202 + Retry-After). Said for a
+  // few seconds where the subtitle would be, so the selection does not read as
+  // broken, then left out of the picture while the extraction goes on.
   const [preparing, setPreparing] = useState(false);
+  const preparingNotice = useBriefFlag(preparing && !track, SUBTITLE_PREPARING_NOTICE_MS);
   const hintRef = useRef(0);
 
   useEffect(() => {
@@ -153,7 +155,7 @@ export function PGSSubtitleOverlay({ mediaId, trackIndex, streamToken, videoRef,
     };
   }, [videoRef, track, offsetMs]);
 
-  if (preparing && !track) {
+  if (preparingNotice) {
     return (
       <div className="pointer-events-none absolute inset-x-0 bottom-[8%] flex justify-center">
         <span className="rounded bg-black/70 px-3 py-1 text-sm text-white/90" data-testid="subtitle-preparing">

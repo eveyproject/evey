@@ -1,5 +1,5 @@
 ---
-source_sha: e679166aebb377eab1f02f6459bcb9daf6480843df9d2b438037f5909294a541
+source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
 reviewed: true
 ---
 # Dépannage { #troubleshooting }
@@ -164,13 +164,15 @@ lu tel quel : voir
   (AC-3/E-AC-3) : un reverse proxy qui impose sa propre Content-Security-Policy
   peut bloquer le décodeur utilisé par le lecteur web. Voir
   [Audio](../playback/audio.md#dolby-digital-in-a-browser).
-- Son désynchronisé sur un titre : **Administration → Santé des médias** détecte un
-  audio qui démarre après l'image et des pistes en désaccord entre elles.
+- Son désynchronisé sur un titre : **Administration → Santé des médias** détecte
+  des pistes audio en désaccord entre elles et un son décalé par rapport à
+  l'image. **Synchro audio**, dans le lecteur, le décale pour le titre en cours.
 - Les sous-titres ne s'affichent pas : [Sous-titres](../playback/subtitles.md)
   indique quels formats les lecteurs affichent eux-mêmes et lesquels le serveur doit
   incruster dans l'image.
-- **Sous-titres en préparation…** reste affiché plusieurs minutes : le fichier
-  n'a pas d'index pour cette piste et le serveur le lit en entier, une fois.
+- Les sous-titres mettent plusieurs minutes à apparaître après **Sous-titres
+  en préparation…** : le fichier n'a pas d'index pour cette piste et le
+  serveur le lit en entier, une fois.
   Voir [La première fois qu'un sous-titre s'affiche](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 - Des titres transcodés refusent de démarrer ou se bloquent alors que les
   titres déjà lus fonctionnent, ou les administrateurs reçoivent **Cache des

@@ -1,5 +1,5 @@
 ---
-source_sha: 62df894506621ac2b76e3b103c93c675fdf1c4c85203b1ce7599afdc157bbca8
+source_sha: 2d677b2de1c1a6140bd283bfe1cbb4a7dbbdb3ea064e613504edca0070eee1c7
 reviewed: true
 ---
 # Santé des médias { #media-health }
@@ -58,9 +58,6 @@ fichier se lit correctement, il n'y a rien à faire.
 - **Recherche imprécise** : l'index reconstruit a encore un trou, le plus souvent
   le générique de fin. Un déplacement dans ce trou aboutit à sa limite ; partout
   ailleurs, la recherche est exacte.
-- **Audio à +N s** : une piste audio commence après l'image. C'est ainsi qu'un
-  doublage est calé sur un montage, et tous les lecteurs le respectent. Evey ne le
-  réécrit jamais.
 - **Pistes audio décalées de N s** : les pistes audio du fichier ne concordent
   pas entre elles, donc l'une d'elles est mal placée. Aucune mesure ne peut dire
   laquelle.
@@ -75,6 +72,12 @@ fichier se lit correctement, il n'y a rien à faire.
   fichier. Il se lit sans problème.
 - **Illisible** : l'analyse n'a pas pu lire le fichier (absent, illisible, ou un
   conteneur refusé par l'analyseur). Vérifiez le montage ou la source.
+
+Une ligne peut aussi indiquer **Audio à +N s** : une piste audio commence
+après l'image. C'est ainsi qu'un doublage est calé sur un montage, tous les
+lecteurs le respectent, la lecture d'Evey comprise. À lui seul, c'est un fait
+sur le fichier, pas un constat : le fichier reste **Sain**, et Evey ne le
+réécrit jamais.
 
 ## Vérifier la synchro à l'œil { #checking-the-sync-by-eye }
 

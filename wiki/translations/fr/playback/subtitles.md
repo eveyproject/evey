@@ -1,5 +1,5 @@
 ---
-source_sha: 540422a69de01f201188138d7f4761d922c6cde8ccec0e1fb520623a6378ab51
+source_sha: 3e387358299a0186e308b2444142abab229d1461e8e4d90ad222fa16e4c4416c
 reviewed: true
 ---
 # Sous-titres { #subtitles }
@@ -71,8 +71,8 @@ cela prend quelques secondes. Sans cet index, il lit tout le fichier :
 plusieurs minutes pour un gros film (quelques minutes pour un très gros fichier, davantage quand le même serveur diffuse en parallèle).
 
 Pendant ce temps, le lecteur affiche **Sous-titres en préparation…** à
-l'endroit des sous-titres, revérifie de lui-même et les affiche dès qu'ils sont
-prêts ; la vidéo continue. Choisir une autre piste n'arrête pas le travail : le
+l'endroit des sous-titres pendant quelques secondes, puis revérifie de lui-même
+et les affiche dès qu'ils sont prêts ; la vidéo continue. Choisir une autre piste n'arrête pas le travail : le
 serveur le termine pour la fois suivante.
 
 Une piste que le serveur ne parvient pas à extraire reste vide. L'échec est

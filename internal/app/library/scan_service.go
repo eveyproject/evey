@@ -1184,14 +1184,26 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 	if existing.File == nil {
 		existing.File = &library.MediaFile{}
 	}
-	unchanged := existing.File.Size == f.Size && (f.Fingerprint == "" || existing.File.Fingerprint == f.Fingerprint)
+	// A row can have lost its fingerprint to another file of the same size
+	// and mtime (a copy that keeps the mtime): the unique index leaves it to
+	// one row. That row's own file did not change, and reading it as replaced
+	// took the fingerprint back - the two rows then traded it at every pass,
+	// each one re-probed and announced as new in turn. Size and mtime agreeing
+	// with what is stored is the same evidence the fingerprint carries.
+	lostFingerprint := existing.File.Fingerprint == "" && !existing.File.ModTime.IsZero() &&
+		scanindex.SameMtime(existing.File.ModTime, f.ModTime)
+	unchanged := existing.File.Size == f.Size && (f.Fingerprint == "" || existing.File.Fingerprint == f.Fingerprint || lostFingerprint)
 	if unchanged {
+		fingerprintFreed := lostFingerprint && s.fingerprintIsFree(ctx, existing, f.Fingerprint)
+		if fingerprintFreed {
+			existing.File.Fingerprint = f.Fingerprint
+		}
 		// Backfill ModTime when it was never persisted (older rows created
 		// before the scanner started setting File.ModTime). Without this,
 		// SameMtime would keep returning false each scan for those rows
 		// and we'd pointlessly re-enter updateMediaFile every tick.
 		mtimeStale := !scanindex.SameMtime(existing.File.ModTime, f.ModTime)
-		if existing.File.Path != f.Path || existing.ParentID != parentID || mtimeStale {
+		if existing.File.Path != f.Path || existing.ParentID != parentID || mtimeStale || fingerprintFreed {
 			existing.File.Path = f.Path
 			existing.ParentID = parentID
 			existing.File.ModTime = f.ModTime
@@ -1289,6 +1301,22 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 			OccurredAt:  time.Now(),
 		})
 	}
+}
+
+// fingerprintIsFree reports whether no other row holds the fingerprint, so
+// that a row which lost its own to a file of the same size and mtime takes it
+// back once that file is gone. While the other file stands, writing it would
+// take it from that row and start the trade the caller avoids. A failed
+// lookup leaves the row as it is, the next pass asks again.
+func (s *ScanService) fingerprintIsFree(ctx context.Context, existing *library.MediaItem, fingerprint string) bool {
+	if fingerprint == "" {
+		return false
+	}
+	holder, err := s.mediaItems.GetByFileFingerprint(ctx, fingerprint)
+	if errors.Is(err, shared.ErrNotFound) {
+		return true
+	}
+	return err == nil && holder != nil && holder.ID == existing.ID
 }
 
 // ProbeAndStoreStreams probes filePath and replaces the item's media_streams.

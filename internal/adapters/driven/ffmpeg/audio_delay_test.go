@@ -1,14 +1,12 @@
 package ffmpeg_test
 
-// Source audio start-delay cancellation: some repacks carry an audio track
-// whose first timestamp sits ~1s after the video's (a mux defect, not a
-// creative delay). The HLS pipeline preserves source PTS (-copyts and
-// friends), so the defect is reproduced verbatim and the viewer hears a
-// constant A/V offset. The fix feeds the audio from a SECOND ffmpeg input
-// shifted by -itsoffset -<delay>, leaving the video input (and its seek
+// User audio resync: the session feeds the audio from a SECOND ffmpeg input
+// shifted by -itsoffset <offset>, leaving the video input (and its seek
 // bookkeeping) untouched. Only TRANSCODED audio is eligible: copied audio
 // packets cannot be trimmed at the seek edge, and a second input there was
 // measured to corrupt the make_zero zero-point of copy-on-seek sessions.
+// A source track's own start delay is never touched: it is a timestamp like
+// any other, kept by the pipeline (audio_start_delay_kept_integration_test.go).
 
 import (
 	"strings"
@@ -39,23 +37,23 @@ func delayOpts(videoDecision string, profiles int) transcoding.HLSProcessOpts {
 		AudioTrackIndex:    0,
 		SubtitleTrackIndex: -1,
 		UseFMP4:            true,
-		AudioStartDelaySec: 0.9,
+		AudioUserOffsetSec: -0.9,
 	}
 }
 
-func TestAudioDelayCancel_MultiVariant_SecondInput(t *testing.T) {
+func TestAudioResync_MultiVariant_SecondInput(t *testing.T) {
 	opts := delayOpts("", 3)
 	args := ffmpeg.BuildFFmpegArgs(opts)
 	joined := strings.Join(args, " ")
 
-	assert.Equal(t, 2, countArg(args, "-i"), "delay cancel must add exactly one extra input")
-	assert.Contains(t, joined, "-itsoffset -0.900 -i /f.mkv", "second input must be shifted back by the probed delay")
+	assert.Equal(t, 2, countArg(args, "-i"), "a resync adds exactly one extra input")
+	assert.Contains(t, joined, "-itsoffset -0.900 -i /f.mkv", "the second input carries the resync")
 	assert.Contains(t, joined, "-map 1:a:0", "audio must be mapped from the shifted second input")
 	assert.NotContains(t, joined, "-map 0:a:", "no audio may come from the unshifted first input")
 	assert.Contains(t, joined, "[0:v]", "video filter graph must keep reading input 0")
 }
 
-func TestAudioDelayCancel_MultiVariant_SeekReplicatesSS(t *testing.T) {
+func TestAudioResync_MultiVariant_SeekReplicatesSS(t *testing.T) {
 	opts := delayOpts("", 3)
 	opts.StartSec = 15
 	joined := strings.Join(ffmpeg.BuildFFmpegArgs(opts), " ")
@@ -67,7 +65,7 @@ func TestAudioDelayCancel_MultiVariant_SeekReplicatesSS(t *testing.T) {
 	assert.Contains(t, joined, "-ss 15.000 -i /f.mkv -ss 15.000 -itsoffset -0.900 -i /f.mkv")
 }
 
-func TestAudioDelayCancel_SingleTranscode(t *testing.T) {
+func TestAudioResync_SingleTranscode(t *testing.T) {
 	cold := delayOpts("transcode", 1)
 	coldArgs := ffmpeg.BuildFFmpegArgs(cold)
 	coldJoined := strings.Join(coldArgs, " ")
@@ -82,7 +80,7 @@ func TestAudioDelayCancel_SingleTranscode(t *testing.T) {
 	assert.Contains(t, seekJoined, "-ss 33.000 -itsoffset -0.900 -i /f.mkv", "seek must be replicated on the audio input")
 }
 
-func TestAudioDelayCancel_CopyVideo_TranscodedAudio(t *testing.T) {
+func TestAudioResync_CopyVideo_TranscodedAudio(t *testing.T) {
 	cold := delayOpts("copy", 1)
 	coldArgs := ffmpeg.BuildFFmpegArgs(cold)
 	coldJoined := strings.Join(coldArgs, " ")
@@ -103,11 +101,11 @@ func TestAudioDelayCancel_CopyVideo_TranscodedAudio(t *testing.T) {
 	assert.Equal(t, 1, countArg(seekArgs, "-noaccurate_seek"), "accurate-seek trim must stay active on the audio input")
 }
 
-// Copied audio cannot be delay-cancelled: packets are not trimmable at the
-// seek edge, and the early shifted packets were measured to hijack the
-// make_zero zero-point (video landed +0.87s off plan → timeline tripwire).
-// The session must stay byte-identical to the no-delay one.
-func TestAudioDelayCancel_CopiedAudio_Unchanged(t *testing.T) {
+// Copied audio takes no resync: packets are not trimmable at the seek edge,
+// and early shifted packets were measured to hijack the make_zero zero-point
+// (video landed +0.87s off plan, timeline tripwire). The session must stay
+// byte-identical to the one without a resync.
+func TestAudioResync_CopiedAudio_Unchanged(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		mut  func(*transcoding.HLSProcessOpts)
@@ -124,30 +122,29 @@ func TestAudioDelayCancel_CopiedAudio_Unchanged(t *testing.T) {
 			with.AudioDecision = "copy"
 			tc.mut(&with)
 			without := with
-			without.AudioStartDelaySec = 0
+			without.AudioUserOffsetSec = 0
 
 			assert.Equal(t, ffmpeg.BuildFFmpegArgs(without), ffmpeg.BuildFFmpegArgs(with))
 		})
 	}
 }
 
-func TestAudioDelayCancel_BelowThreshold_Unchanged(t *testing.T) {
-	with := delayOpts("", 3)
-	with.AudioStartDelaySec = 0.08 // below the 0.1s floor: AAC priming territory
-	without := with
-	without.AudioStartDelaySec = 0
-
-	assert.Equal(t, ffmpeg.BuildFFmpegArgs(without), ffmpeg.BuildFFmpegArgs(with))
+// A resync has no floor: the user clicked a step on purpose.
+func TestAudioResync_SmallStepHonored(t *testing.T) {
+	opts := delayOpts("", 3)
+	opts.AudioUserOffsetSec = 0.05
+	joined := strings.Join(ffmpeg.BuildFFmpegArgs(opts), " ")
+	assert.Contains(t, joined, "-itsoffset 0.050 -i /f.mkv")
 }
 
-func TestAudioDelayCancel_NoAudio_Unchanged(t *testing.T) {
+func TestAudioResync_NoAudio_Unchanged(t *testing.T) {
 	with := delayOpts("", 3)
 	with.AudioTrackIndex = -1
 	args := ffmpeg.BuildFFmpegArgs(with)
 	assert.Equal(t, 1, countArg(args, "-i"))
 }
 
-func TestAudioDelayCancel_MirrorsInputPacing(t *testing.T) {
+func TestAudioResync_MirrorsInputPacing(t *testing.T) {
 	opts := delayOpts("copy", 1)
 	opts.ReadRate = 1.5
 	joined := strings.Join(ffmpeg.BuildFFmpegArgs(opts), " ")
@@ -156,7 +153,7 @@ func TestAudioDelayCancel_MirrorsInputPacing(t *testing.T) {
 	assert.Contains(t, joined, "-readrate 1.5 -readrate_initial_burst 30 -itsoffset -0.900 -i /f.mkv")
 }
 
-func TestAudioDelayCancel_HWBuilders(t *testing.T) {
+func TestAudioResync_HWBuilders(t *testing.T) {
 	single := delayOpts("transcode", 1)
 	single.HWAccel = transcoding.NVENC
 	single.VideoCodec = "h264"
@@ -182,7 +179,7 @@ func TestAudioDelayCancel_HWBuilders(t *testing.T) {
 
 // The second input rides on a non-zero AudioTrackIndex too (delayed track 2
 // stays track 2 of the second input: the whole file is re-opened).
-func TestAudioDelayCancel_NonZeroAudioTrack(t *testing.T) {
+func TestAudioResync_NonZeroAudioTrack(t *testing.T) {
 	opts := delayOpts("", 3)
 	opts.AudioTrackIndex = 2
 	joined := strings.Join(ffmpeg.BuildFFmpegArgs(opts), " ")
@@ -190,46 +187,23 @@ func TestAudioDelayCancel_NonZeroAudioTrack(t *testing.T) {
 	assert.NotContains(t, joined, "-map 0:a:")
 }
 
-// User audio resync composes with the source-delay cancel into ONE net input
-// shift: -itsoffset -(sourceDelay - userOffset). Positive user offsets (audio
-// later) flip the sign; an offset that exactly cancels the source delay drops
-// the second input entirely.
-func TestAudioDelayCancel_UserOffsetComposition(t *testing.T) {
-	userOnly := delayOpts("", 3)
-	userOnly.AudioStartDelaySec = 0
-	userOnly.AudioUserOffsetSec = 0.3
-	joined := strings.Join(ffmpeg.BuildFFmpegArgs(userOnly), " ")
-	assert.Contains(t, joined, "-itsoffset 0.300 -i /f.mkv",
-		"a bare user resync (+300ms) delays the audio input by +0.3s")
+// The sign: positive = audio LATER (-itsoffset +offset), negative = EARLIER,
+// and no resync means a single input.
+func TestAudioResync_Sign(t *testing.T) {
+	later := delayOpts("", 3)
+	later.AudioUserOffsetSec = 0.3
+	joined := strings.Join(ffmpeg.BuildFFmpegArgs(later), " ")
+	assert.Contains(t, joined, "-itsoffset 0.300 -i /f.mkv", "+300ms delays the audio input by +0.3s")
 	assert.Contains(t, joined, "-map 1:a:0")
 
-	combined := delayOpts("", 3)
-	combined.AudioStartDelaySec = 0.9
-	combined.AudioUserOffsetSec = 0.3
-	joined = strings.Join(ffmpeg.BuildFFmpegArgs(combined), " ")
-	assert.Contains(t, joined, "-itsoffset -0.600 -i /f.mkv",
-		"cancel 0.9s + user +0.3s = net -0.6s input shift")
-
-	cancelled := delayOpts("", 3)
-	cancelled.AudioStartDelaySec = 0.3
-	cancelled.AudioUserOffsetSec = 0.3
-	args := ffmpeg.BuildFFmpegArgs(cancelled)
-	assert.Equal(t, 1, countArg(args, "-i"), "a net-zero shift needs no second input")
-
 	earlier := delayOpts("", 3)
-	earlier.AudioStartDelaySec = 0
 	earlier.AudioUserOffsetSec = -0.1
 	joined = strings.Join(ffmpeg.BuildFFmpegArgs(earlier), " ")
-	assert.Contains(t, joined, "-itsoffset -0.100",
-		"user asks audio EARLIER by 100ms: net = 0 - (-0.1) = +0.1 → -itsoffset -0.100")
+	assert.Contains(t, joined, "-itsoffset -0.100 -i /f.mkv", "-100ms moves the audio input 0.1s earlier")
 
-	// A source delay under the floor is noise the session leaves alone; a
-	// resync on top of it must not drag that noise in, or the user's first
-	// 100 ms step is worth 40 ms.
-	underFloor := delayOpts("", 3)
-	underFloor.AudioStartDelaySec = 0.06
-	underFloor.AudioUserOffsetSec = 0.1
-	joined = strings.Join(ffmpeg.BuildFFmpegArgs(underFloor), " ")
-	assert.Contains(t, joined, "-itsoffset 0.100 -i /f.mkv",
-		"a resync over an under-floor delay is the resync alone")
+	none := delayOpts("", 3)
+	none.AudioUserOffsetSec = 0
+	args := ffmpeg.BuildFFmpegArgs(none)
+	assert.Equal(t, 1, countArg(args, "-i"), "no resync, no second input")
+	assert.NotContains(t, strings.Join(args, " "), "-itsoffset")
 }

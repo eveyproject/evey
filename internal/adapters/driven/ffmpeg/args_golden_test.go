@@ -110,8 +110,7 @@ func goldenSessions() map[string]transcoding.HLSProcessOpts {
 		"sw-single-av1":      goldenOpts(func(o *transcoding.HLSProcessOpts) { o.VideoCodec = "av1" }),
 		"sw-single-audio-51": goldenOpts(func(o *transcoding.HLSProcessOpts) { o.MaxAudioChannels = 6; o.AudioNormalize = true }),
 		"sw-single-audio-delay": goldenOpts(func(o *transcoding.HLSProcessOpts) {
-			o.AudioStartDelaySec = 0.35
-			o.AudioUserOffsetSec = -0.2
+			o.AudioUserOffsetSec = 0.15
 			o.StartSec = 12
 			o.ReadRate = 1.5
 		}),

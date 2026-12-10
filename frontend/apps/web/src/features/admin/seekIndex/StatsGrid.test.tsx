@@ -13,7 +13,7 @@ vi.mock("@/components/ui/Button", () => ({
 
 const zeroBreakdown = {
   missing: 0, damaged: 0, wrongContainer: 0, resyncRequired: 0,
-  truncated: 0, seekCoarse: 0, tracksDisagree: 0, delayedAudio: 0, audioShort: 0, trailingJunk: 0,
+  truncated: 0, seekCoarse: 0, tracksDisagree: 0, audioShort: 0, trailingJunk: 0,
 };
 
 function mount(over: Record<string, unknown> = {}) {

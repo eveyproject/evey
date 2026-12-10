@@ -1,5 +1,5 @@
 ---
-source_sha: e679166aebb377eab1f02f6459bcb9daf6480843df9d2b438037f5909294a541
+source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
 reviewed: true
 ---
 # Fehlerbehebung { #troubleshooting }
@@ -162,12 +162,14 @@ dass er unverändert läuft: siehe
   vielleicht den Decoder, den der Web-Player benutzt. Siehe
   [Audio](../playback/audio.md#dolby-digital-in-a-browser).
 - Ton nicht synchron bei einem Titel: **Verwaltung → Medienzustand** erkennt
-  Ton, der nach dem Bild beginnt, und Spuren, die nicht zueinander passen.
+  Tonspuren, die nicht zueinander passen, und Ton, der neben dem Bild liegt.
+  **Audio-Synchronisation** im Player verschiebt ihn für den laufenden Titel.
 - Untertitel erscheinen nicht: [Untertitel](../playback/subtitles.md) sagt,
   welche Formate die Player selbst darstellen und welche der Server ins Bild
   einbrennen muss.
-- **Untertitel werden vorbereitet…** bleibt minutenlang stehen: Die Datei hat
-  für diese Spur keinen Index, und der Server liest sie einmal ganz durch.
+- Untertitel erscheinen erst Minuten nach **Untertitel werden vorbereitet…**:
+  Die Datei hat für diese Spur keinen Index, und der Server liest sie einmal
+  ganz durch.
   Siehe
   [Wenn ein Untertitel zum ersten Mal angezeigt wird](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 - Transkodierte Titel starten nicht oder bleiben hängen, während schon

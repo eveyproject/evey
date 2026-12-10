@@ -61,8 +61,8 @@ whole file: several minutes for a large film (a few minutes for a very
 large file, longer while the same server is streaming).
 
 Meanwhile the player shows **Subtitles are being prepared…** where the
-subtitles appear, checks back on its own and shows them as soon as they are
-ready; the video keeps playing. Choosing another track does not stop the work:
+subtitles appear for a few seconds, then checks back on its own and shows
+them as soon as they are ready; the video keeps playing. Choosing another track does not stop the work:
 the server finishes it for the next time.
 
 A track the server cannot extract stays empty. The failure is remembered, so

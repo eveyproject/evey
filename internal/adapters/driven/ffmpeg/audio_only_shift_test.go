@@ -18,29 +18,24 @@ func itsoffsetOf(args []string) (string, bool) {
 	return args[i+1], i < slices.Index(args, "-i")
 }
 
-// A rendition is the only audio such a playback has: the user's resync and a
-// source start delay are applied to it by the muxed ladder's rule, one shift.
+// A rendition is the only audio such a playback has: the user's resync is
+// applied to it by the muxed ladder's rule, exactly and with no floor. The
+// source track's own start delay is not an input of the builder at all.
 func TestAudioOnlyArgs_ShiftTheInputLikeTheMuxedLadder(t *testing.T) {
 	t.Parallel()
 	base := transcoding.AudioProcessOpts{FilePath: "/f.mkv", OutputDir: "/o", AudioCodec: "aac", AudioBitrate: 192, MaxAudioChannels: 2}
 	cases := map[string]struct {
-		user, delay float64
-		want        string
+		user float64
+		want string
 	}{
-		"nothing":                          {0, 0, ""},
-		"a delay under the floor stays":    {0, 0.05, ""},
-		"a mux-defect delay is cancelled":  {0, 0.896, "-0.896"},
-		"the user's resync, audio later":   {0.5, 0, "0.500"},
-		"the user's resync, audio earlier": {-0.3, 0, "-0.300"},
-		"both compose":                     {0.5, 0.896, "-0.396"},
-		// A delay under the floor is left alone on its own; a resync over
-		// it must not drag it in, or the first step is not worth its label.
-		"a resync over an under-floor delay": {0.1, 0.06, "0.100"},
-		"the same, audio earlier":            {-0.1, 0.06, "-0.100"},
+		"nothing":                          {0, ""},
+		"the user's resync, audio later":   {0.5, "0.500"},
+		"the user's resync, audio earlier": {-0.3, "-0.300"},
+		"a small step":                     {0.05, "0.050"},
 	}
 	for name, c := range cases {
 		o := base
-		o.AudioUserOffsetSec, o.AudioStartDelaySec = c.user, c.delay
+		o.AudioUserOffsetSec = c.user
 		got, before := itsoffsetOf(BuildFFmpegAudioOnlyArgs(o))
 		if got != c.want || !before {
 			t.Errorf("%s: -itsoffset %q (before -i: %t), want %q", name, got, before, c.want)

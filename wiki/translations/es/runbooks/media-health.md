@@ -1,5 +1,5 @@
 ---
-source_sha: 62df894506621ac2b76e3b103c93c675fdf1c4c85203b1ce7599afdc157bbca8
+source_sha: 2d677b2de1c1a6140bd283bfe1cbb4a7dbbdb3ea064e613504edca0070eee1c7
 reviewed: true
 ---
 # Salud de medios { #media-health }
@@ -58,9 +58,6 @@ archivo se reproduce correctamente, no hay nada que hacer.
 - **Búsqueda imprecisa**: el índice reconstruido todavía tiene un hueco, casi
   siempre en los créditos finales. Un salto dentro del hueco cae en su borde;
   en el resto del archivo, los saltos son exactos.
-- **Audio a +N s**: una pista de audio empieza después de la imagen. Así se
-  ajusta un doblaje a un montaje, y todos los reproductores lo respetan. Evey
-  nunca lo reescribe.
 - **Pistas de audio a N s de diferencia**: las pistas de audio del propio
   archivo no coinciden entre sí, así que una de ellas está mal colocada.
   Ninguna medida puede decir cuál.
@@ -76,6 +73,12 @@ archivo se reproduce correctamente, no hay nada que hacer.
 - **Ilegible**: el escaneo no ha podido leer el archivo (falta, no se puede
   leer, o es un contenedor que el analizador ha rechazado). Revisa el punto
   de montaje o la fuente.
+
+Una fila también puede indicar **Audio a +N s**: una pista de audio empieza
+después de la imagen. Así se ajusta un doblaje a un montaje, todos los
+reproductores lo respetan, también la reproducción de Evey. Por sí solo es un
+dato del archivo, no un hallazgo: el archivo sigue **Sano**, y Evey nunca lo
+reescribe.
 
 ## Comprobar la sincronía a ojo { #checking-the-sync-by-eye }
 

@@ -2011,7 +2011,7 @@
         "audioDelaySec": {
           "type": "number",
           "format": "double",
-          "description": "Audio starts this far after the video (seconds, max across audio tracks).\nAbove ~0.1s = repack mux defect playing as a constant A/V desync on\ncopied audio (transcoded audio auto-cancels it at playback). 0 = aligned."
+          "description": "Audio starts this far after the video (seconds, max across audio tracks),\nas the container declares it: how a dub is lined up with a cut, played as\ndeclared. A fact, not a defect on its own. 0 = aligned."
         },
         "truncated": {
           "type": "boolean",

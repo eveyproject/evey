@@ -106,8 +106,9 @@ and [Fix a wrong or missing title](../administration/libraries.md#fix-a-wrong-or
 
 No. The first time anyone picks some subtitles, the server extracts them from
 the file; the video keeps playing and they appear on their own once ready.
-It happens once per track. If the message stays for several minutes, the file
-has no index for that track and the server is reading it through, once.
+It happens once per track. The message shows for a few seconds only; if the
+subtitles then take several minutes to appear, the file has no index for that
+track and the server is reading it through, once.
 
 More: [The first time a subtitle is shown](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 

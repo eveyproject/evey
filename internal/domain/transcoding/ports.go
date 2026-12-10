@@ -118,12 +118,9 @@ type AudioProcessOpts struct {
 	// Output bytes are unchanged. 0 = no pacing.
 	ReadRate float64
 
-	// AudioUserOffsetSec is the user's audio resync (s, positive = audio later)
-	// and AudioStartDelaySec how far the source track starts after the video:
-	// the same pair as HLSProcessOpts, combined into one input shift the same
-	// way (a re-encode only).
+	// AudioUserOffsetSec is the user's audio resync (s, positive = audio later),
+	// applied like HLSProcessOpts' as an input shift (a re-encode only).
 	AudioUserOffsetSec float64
-	AudioStartDelaySec float64
 
 	// SilenceDurationSec > 0 makes the session a bounded silence generator
 	// (`-f lavfi -i anullsrc`, FilePath ignored), numbered like a real session:
@@ -290,15 +287,10 @@ type HLSProcessOpts struct {
 	// drivers, and a rung's failure should not take the others down.
 	PerVariantHW bool
 
-	// AudioUserOffsetSec is the user's audio resync (s, positive = audio later);
-	// combined with AudioStartDelaySec into one net input shift (transcoded audio only).
+	// AudioUserOffsetSec is the user's audio resync (s, positive = audio later),
+	// applied as an input shift (transcoded audio only). The source track's own
+	// start delay is kept, like any other timestamp.
 	AudioUserOffsetSec float64
-
-	// AudioStartDelaySec is how far the selected audio track starts after the
-	// video (a mux defect on some repacks, ~1 s). Above the builder's floor and
-	// on transcoded audio, the builders cancel it with a second `-itsoffset`
-	// input. Set by HLSTranscoder.Start so BuildFFmpegArgs stays pure.
-	AudioStartDelaySec float64
 }
 
 // Validate rejects opts that can never produce a usable ffmpeg invocation

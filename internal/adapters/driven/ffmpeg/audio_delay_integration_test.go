@@ -1,12 +1,12 @@
 package ffmpeg
 
-// Audio start-delay cancellation INTEGRATION test: BuildFFmpegArgs against the
-// real bundled ffmpeg, on a source whose audio track starts 0.9s after the
-// video (the repack mux defect measured in prod: a dubbed title, constant
-// A/V desync). Args-level unit tests prove the -itsoffset second input is
-// EMITTED; only decoding the served segments proves the audio CONTENT lands on
-// the scene the video shows - the seek/trim/zero-point interactions live
-// entirely inside the ffmpeg binary.
+// User audio resync INTEGRATION test: BuildFFmpegArgs against the real
+// bundled ffmpeg, on a source whose audio track starts 0.9s after the video.
+// The builders keep that start (it is how a dub is aligned), so the control
+// run must hear it; a -900 ms resync then brings the content back onto the
+// scene. Args-level unit tests prove the -itsoffset second input is EMITTED;
+// only decoding the served segments proves the audio CONTENT lands where it
+// should - the seek/trim/zero-point interactions live inside the ffmpeg binary.
 //
 // OPT-IN like the other transcode itests: run via `make transcode-itest` or
 //
@@ -26,8 +26,8 @@ import (
 )
 
 // genDelayedAudioSource writes clean.mkv (video and audio aligned at 0) and
-// delayed.mkv (same content, audio track labels shifted +delaySec - the mux
-// defect). Pink noise audio: aperiodic, so content correlation has one sharp
+// delayed.mkv (same content, audio track labels shifted +delaySec, as a dub
+// aligned to another cut carries them). Pink noise audio: aperiodic, so content correlation has one sharp
 // peak. Keyframes every 6s, B-frames on (arms the CLI's DTS seek heuristic).
 func genDelayedAudioSource(t *testing.T, ctx context.Context, dir string, delaySec float64) (clean, delayed string) {
 	t.Helper()
@@ -72,10 +72,10 @@ func TestAudioDelayIntegration(t *testing.T) {
 	const delay = 0.9
 	clean, delayed := genDelayedAudioSource(t, ctx, dir, delay)
 
-	// The probe must measure the injected defect from the real container.
-	probed, err := probeAudioStartDelaySec(ctx, "ffprobe", delayed, 0)
+	// The Media Health probe must measure the injected start from the real container.
+	probed, err := NewProber("ffprobe").ProbeMaxAudioStartDelaySec(ctx, delayed)
 	if err != nil {
-		t.Fatalf("probeAudioStartDelaySec: %v", err)
+		t.Fatalf("ProbeMaxAudioStartDelaySec: %v", err)
 	}
 	if math.Abs(probed-delay) > 0.05 {
 		t.Fatalf("probed delay %.3fs, injected %.3fs", probed, delay)
@@ -89,7 +89,7 @@ func TestAudioDelayIntegration(t *testing.T) {
 			AudioTrackIndex:    0,
 			SubtitleTrackIndex: -1,
 			UseFMP4:            true,
-			AudioStartDelaySec: probed,
+			AudioUserOffsetSec: -probed,
 			Profiles: []transcoding.HLSProfile{
 				{Name: "180p-itest", Width: 320, Height: 180, VideoBitrate: 800, AudioBitrate: 128},
 			},
@@ -141,20 +141,20 @@ func TestAudioDelayIntegration(t *testing.T) {
 		return correlateAudio(t, ctx, outDir, filepath.Join(outDir, "stream_0_init.mp4"), seg, clean, wantSec)
 	}
 
-	// COLD sessions: the defect is a LABEL-level gap (content scene 0 carries
-	// label 0.9, the player aligns by label → audio lags 0.9s). Two detectors:
-	// firstPktDelta sees the label gap at the stream head; the content
-	// correlation anchors on a mid-stream segment (t≈6), where an un-cancelled
-	// delay shows as content belonging ~0.9s BEFORE the scene shown.
+	// COLD sessions: the track's start is a LABEL-level gap (content scene 0
+	// carries label 0.9, the player aligns by label, audio lags 0.9s). Two
+	// detectors: firstPktDelta sees the label gap at the stream head; the
+	// content correlation anchors on a mid-stream segment (t~6), where a kept
+	// start shows as content belonging ~0.9s BEFORE the scene shown.
 
-	// Sensitivity control: WITHOUT the cancel both detectors must show ~0.9.
-	// Proves a regression cannot pass vacuously.
-	t.Run("control_no_cancel_shows_defect", func(t *testing.T) {
+	// Control: WITHOUT a resync both detectors must show ~0.9 - the builders
+	// keep the track's start, and a regression cannot pass vacuously.
+	t.Run("control_no_resync_keeps_the_start", func(t *testing.T) {
 		opts := baseOpts()
-		opts.AudioStartDelaySec = 0
+		opts.AudioUserOffsetSec = 0
 		outDir, segs := run(t, opts)
 		if d := firstPktDelta(t, outDir); d < 0.6 {
-			t.Errorf("control run should start audio ~0.9s after video, measured %+.3fs - the defect fixture is broken", d)
+			t.Errorf("control run should start audio ~0.9s after video, measured %+.3fs - the start was not kept or the fixture is broken", d)
 		}
 		if off := correlate(t, outDir, segs[2], 6); off > -0.6 {
 			t.Errorf("control run should show ~-0.9s content offset at t=6, measured %+.3fs", off)
@@ -217,29 +217,26 @@ func TestAudioDelayIntegration(t *testing.T) {
 	})
 
 	// User resync: +300ms means the audio plays 300ms LATER than true sync,
-	// so the content at any label belongs 300ms EARLIER in the source. Both a
-	// bare offset (clean source) and an offset composed with the source-delay
-	// cancel must land the same net result.
+	// so the content at any label belongs 300ms EARLIER in the source. On a
+	// late track the resync adds to the kept start.
 	t.Run("user_offset_composition", func(t *testing.T) {
 		bare := baseOpts()
 		bare.FilePath = clean // a healthy source: the offset is the ONLY shift
-		bare.AudioStartDelaySec = 0
 		bare.AudioUserOffsetSec = 0.3
 		outDir, segs := run(t, bare)
 		if off := correlate(t, outDir, segs[2], 6); math.Abs(off-(-0.3)) > 0.25 {
 			t.Errorf("bare +300ms resync: content offset %+.3fs, want ~-0.300", off)
 		}
 
-		composed := baseOpts() // AudioStartDelaySec = probed 0.9
-		composed.AudioUserOffsetSec = 0.3
+		composed := baseOpts()
+		composed.AudioUserOffsetSec = 0.3 - probed
 		outDir, segs = run(t, composed)
 		if off := correlate(t, outDir, segs[2], 6); math.Abs(off-(-0.3)) > 0.25 {
-			t.Errorf("cancel 0.9 + user +0.3: content offset %+.3fs, want ~-0.300", off)
+			t.Errorf("start 0.9 + resync -0.6: content offset %+.3fs, want ~-0.300", off)
 		}
 
 		negative := baseOpts()
 		negative.FilePath = clean
-		negative.AudioStartDelaySec = 0
 		negative.AudioUserOffsetSec = -0.3
 		outDir, segs = run(t, negative)
 		if off := correlate(t, outDir, segs[2], 6); math.Abs(off-0.3) > 0.25 {
@@ -279,7 +276,7 @@ func TestAudioDelayIntegration(t *testing.T) {
 			t.Errorf("video track starts at %dms post-make_zero, want ~0 (zero-point hijacked by early audio?)", videoStartMs)
 		}
 
-		// Content: the delay-cancelled audio starts at the seek TARGET (the
+		// Content: the resynced audio starts at the seek TARGET (the
 		// accurate-seek trim point), scene-aligned with the video.
 		if off := correlate(t, outDir, seg, opts.SeekTargetSec); math.Abs(off) > 0.25 {
 			t.Errorf("audio content offset %+.3fs from the seek target, want ~0", off)

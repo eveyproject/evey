@@ -1,5 +1,5 @@
 ---
-source_sha: 86d73602259fc01a31ea67027a45a760df02e2c94c6d15b7dcdd926a80846d62
+source_sha: 47d678bcb208ac5dc6d1298075661e58c55c770eb33af87aebe7099525f0bdf5
 reviewed: true
 ---
 # Audio { #audio }
@@ -103,10 +103,11 @@ redémarre le flux à la position courante. Une piste copiée ne peut pas être
 décalée : le serveur la réencode, et les Infos du flux affichent
 **Resynchronisation audio demandée**.
 
-Quand le décalage vient du fichier lui-même (une piste audio qui démarre
-après l'image, ou des pistes en désaccord entre elles), **Administration → Santé des
-médias** le signale mais ne le réécrit jamais de lui-même : une piste qui
-démarre en retard est le plus souvent un doublage calé volontairement.
-**Vérifier la synchro**, sur la ligne du fichier, permet d'en juger à l'œil et
+Une piste audio qui démarre après l'image est jouée là où le fichier la
+place, comme dans tous les lecteurs : ce décalage est la façon dont un
+doublage est calé sur un montage. Quand le décalage du fichier est faux (des
+pistes en désaccord entre elles, un son décalé par rapport à l'image),
+**Administration → Santé des médias** le signale mais ne le réécrit jamais de
+lui-même. **Vérifier la synchro**, sur la ligne du fichier, permet d'en juger à l'œil et
 d'appliquer un décalage, que son historique peut annuler. Voir
 [Santé des médias](../runbooks/media-health.md#checking-the-sync-by-eye).

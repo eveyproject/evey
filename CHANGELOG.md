@@ -7,6 +7,26 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Fixed
+- Two files of one series with the same size and the same modification time
+  no longer trade their fingerprint at every scan: neither is read as a
+  replaced file, so its detected segments and its sprites stay, and no "new
+  episode" notification is sent again.
+- Intro detection walks a season one pass at a time. Triggers that land
+  during a pass fold into a single further pass, so an episode is no longer
+  decoded again and again past its attempt cap.
+- An audio track that starts after the picture, the way a dub is lined up
+  with a cut, now plays where the file puts it, as in every other player.
+  Evey used to cancel that offset when it remuxed or transcoded the stream,
+  which played such a dub early by the whole offset. **Audio sync** in the
+  player still shifts the sound by hand.
+- **Admin → Media Health** no longer lists a file only because an audio track
+  starts after the picture: on its own that offset is how the file is meant
+  to play, and the file counts as healthy. Tracks that disagree with each
+  other are still reported.
+- "Subtitles being prepared…" shows for a few seconds, not for the whole
+  extraction.
+
 ## [0.1.20] - 2026-12-06
 
 Server image `eveyproject/evey:0.1.20` (also `0.1` and `latest`).
