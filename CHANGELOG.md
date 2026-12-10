@@ -7,6 +7,14 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-12-10
+
+Server image `eveyproject/evey:0.1.21` (also `0.1` and `latest`).
+
+### Upgrade notes
+- No migration. Transcoded audio is cut again on its next play, so a segment
+  cached with the old audio timing is never served.
+
 ### Fixed
 - Two files of one series with the same size and the same modification time
   no longer trade their fingerprint at every scan: neither is read as a
