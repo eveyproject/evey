@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 import { fetchSubtitleTrack } from "@evey/api";
+import { SUBTITLE_PREPARING_NOTICE_MS, useBriefFlag } from "@evey/client";
 import type { SubtitleStyle } from "@/hooks/usePlaybackPrefs";
 
 interface UseSubtitleManagerArgs {
@@ -138,9 +139,11 @@ export function useSubtitleManager({
 }: UseSubtitleManagerArgs) {
   const externalSubUrlRef = useRef<string | null>(null);
   // The server is still producing the selected track (202 + Retry-After, a
-  // read of the whole film when no block index exists). The player shows it
-  // where the cues would be; the <track> gets the bytes when they exist.
+  // read of the whole film when no block index exists). The player says so
+  // where the cues would be for a few seconds only; the <track> gets the
+  // bytes when they exist.
   const [subtitlePreparing, setSubtitlePreparing] = useState(false);
+  const subtitlePreparingNotice = useBriefFlag(subtitlePreparing, SUBTITLE_PREPARING_NOTICE_MS);
   // Blob URL of a track fetched by hand after a 202; revoked on the next run.
   const preparedBlobRef = useRef<string | null>(null);
   // Source timings of the cues currently loaded - lets every offset change
@@ -357,5 +360,5 @@ export function useSubtitleManager({
     };
   }, []);
 
-  return { subtitlePreparing };
+  return { subtitlePreparing: subtitlePreparingNotice };
 }

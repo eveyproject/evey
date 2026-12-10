@@ -1,5 +1,5 @@
 ---
-source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
+source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
 reviewed: true
 ---
 # Fehlerbehebung { #troubleshooting }
@@ -167,8 +167,9 @@ dass er unverändert läuft: siehe
 - Untertitel erscheinen nicht: [Untertitel](../playback/subtitles.md) sagt,
   welche Formate die Player selbst darstellen und welche der Server ins Bild
   einbrennen muss.
-- **Untertitel werden vorbereitet…** bleibt minutenlang stehen: Die Datei hat
-  für diese Spur keinen Index, und der Server liest sie einmal ganz durch.
+- Untertitel erscheinen erst Minuten nach **Untertitel werden vorbereitet…**:
+  Die Datei hat für diese Spur keinen Index, und der Server liest sie einmal
+  ganz durch.
   Siehe
   [Wenn ein Untertitel zum ersten Mal angezeigt wird](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 - Transkodierte Titel starten nicht oder bleiben hängen, während schon

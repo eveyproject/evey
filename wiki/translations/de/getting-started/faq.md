@@ -1,15 +1,15 @@
 ---
-source_sha: 970d79357da787e635d08003e577bd5a9a2aa1600f1dd6722628b4291f0dea6f
+source_sha: 8bab81178d281455dc4fbf128a33960db67f1ae8734bd0d905d2a74205234173
 reviewed: true
 ---
 
-# Häufige Fragen
+# Häufige Fragen { #common-questions }
 
 Kurze Antworten auf die Fragen, die der Person gestellt werden, die Evey zu
 Hause betreibt. Jede sagt zuerst, was zu tun ist, und verweist dann auf die
 Seite, die erklärt, warum, für den Tag, an dem Sie es verstehen wollen.
 
-## Warum dauert es, bis der Film startet?
+## Warum dauert es, bis der Film startet? { #why-does-the-film-take-a-while-to-start }
 
 Meist, weil der Server ihn anpasst. Ihr Fernseher oder Ihr Telefon kann die
 Datei nicht genau so abspielen, wie sie gespeichert ist, also wandelt der
@@ -25,7 +25,7 @@ Medienzustand** prüfen.
 Mehr: [Wie die Wiedergabe entschieden wird](../playback/how-playback-is-decided.md#reading-stream-info)
 und, für die Person, die den Server betreibt, [Medienzustand](../runbooks/media-health.md).
 
-## Warum ist das Bild auf meinem Telefon unterwegs weniger scharf?
+## Warum ist das Bild auf meinem Telefon unterwegs weniger scharf? { #why-is-the-picture-less-sharp-on-my-phone-when-i-am-away }
 
 Weil für Zuschauer außerhalb des Hauses eine Obergrenze gilt. Die Person, die
 Evey betreibt, kann unter **Verwaltung → Transkodierung** zwei Grenzen setzen:
@@ -40,7 +40,7 @@ Qualität. **Stream-Info** zeigt, welche Grenze gegriffen hat.
 Mehr: [Was kodiert wird](../playback/transcoding.md#what-is-encoded) und
 [Was ein Administrator pro Konto einschränken kann](../administration/users.md#what-an-administrator-can-restrict-per-account).
 
-## Warum ist der Ton in der falschen Sprache?
+## Warum ist der Ton in der falschen Sprache? { #why-is-the-sound-in-the-wrong-language }
 
 Eine Spur, die Sie von Hand im Einstellungsmenü des Players wählen, gewinnt
 für diesen Titel immer. Sonst nehmen die Player die Sprache aus
@@ -51,7 +51,7 @@ einmal ein, und jeder Titel folgt ihr. Für Untertitel gilt dasselbe mit
 
 Mehr: [Welche Spur gespielt wird](../playback/audio.md#which-track-plays).
 
-## Läuft es auf meinem Fernseher?
+## Läuft es auf meinem Fernseher? { #does-it-work-on-my-television }
 
 Ja, auf eine von drei Arten:
 
@@ -67,7 +67,7 @@ Ja, auf eine von drei Arten:
 Mehr: [Apps verbinden](apps.md#quick-connect-signing-in-a-tv-without-typing-a-password)
 und [Streamen](../playback/casting.md).
 
-## Kann ich im Zug schauen, ohne Verbindung?
+## Kann ich im Zug schauen, ohne Verbindung? { #can-i-watch-in-the-train-without-a-connection }
 
 Mit der Android-App ja. Bei einem Film oder einer Folge kann die App eine
 Kopie auf dem Telefon behalten (**Downloads**), die 30 Tage lang abspielbar
@@ -78,7 +78,7 @@ Altersgrenze nicht öffnen, auch wenn ein anderes Profil ihn angelegt hat.
 
 Mehr: [Was jede App hinzufügt](apps.md#what-each-app-adds).
 
-## Kann ich einen Film mit einem Freund schauen, der woanders wohnt?
+## Kann ich einen Film mit einem Freund schauen, der woanders wohnt? { #can-i-watch-a-film-with-a-friend-who-lives-elsewhere }
 
 Ja. Starten Sie den Film im Web-Player oder in der Android-App und drücken Sie
 **Zusammen schauen**: Sie erhalten einen Code aus sechs Zeichen. Ihr Freund
@@ -88,7 +88,7 @@ Bildschirm, in der Fassung, die zum eigenen Gerät passt.
 
 Mehr: [Zusammen schauen](../playback/watching-together.md).
 
-## Wie gebe ich einem Freund Zugang, ohne den ganzen Katalog zu öffnen?
+## Wie gebe ich einem Freund Zugang, ohne den ganzen Katalog zu öffnen? { #how-do-i-give-a-friend-access-without-opening-the-whole-catalogue }
 
 Erstellen Sie unter **Verwaltung → Benutzer** einen Einladungslink und
 beschränken Sie ihn auf die Bibliotheken, die diese Person sehen darf: Die
@@ -101,7 +101,7 @@ jeden, der den Link hat, die Datei 48 Stunden lang ohne Konto herunterladen.
 Mehr: [Ein Konto anlegen](../administration/users.md#create-an-account) und
 [Öffentliche Download-Links](../administration/users.md#public-download-links).
 
-## Warum hat ein Film kein Poster, oder das falsche?
+## Warum hat ein Film kein Poster, oder das falsche? { #why-does-a-film-have-no-poster-or-the-wrong-one }
 
 Weil der Dateiname nicht auf den richtigen Titel zeigte. Bei einem Film zählt
 das Jahr am meisten (`The Mirror (1999)`), bei einer Folge die Staffel- und
@@ -114,17 +114,18 @@ erzwingt es.
 Mehr: [Dateien so benennen, dass sie erkannt werden](../administration/libraries.md#name-files-so-they-are-recognised)
 und [Einen falschen oder fehlenden Titel korrigieren](../administration/libraries.md#fix-a-wrong-or-missing-title).
 
-## Die Untertitel sagen, sie werden vorbereitet. Stimmt etwas nicht?
+## Die Untertitel sagen, sie werden vorbereitet. Stimmt etwas nicht? { #the-subtitles-say-they-are-being-prepared-is-something-wrong }
 
 Nein. Wenn jemand Untertitel zum ersten Mal auswählt, zieht der Server sie aus
 der Datei; das Video läuft weiter, und sie erscheinen von selbst, sobald sie
-fertig sind. Das passiert einmal pro Spur. Bleibt die Meldung mehrere Minuten
-stehen, hat die Datei keinen Index für diese Spur, und der Server liest sie
-einmal ganz durch.
+fertig sind. Das passiert einmal pro Spur. Die Meldung erscheint nur einige
+Sekunden; dauert es danach mehrere Minuten, bis die Untertitel erscheinen, hat
+die Datei keinen Index für diese Spur, und der Server liest sie einmal ganz
+durch.
 
 Mehr: [Wenn ein Untertitel zum ersten Mal gezeigt wird](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 
-## Alles ist für alle gleichzeitig langsam. Warum?
+## Alles ist für alle gleichzeitig langsam. Warum? { #everything-is-slow-for-everyone-at-the-same-time-why }
 
 Der Server wandelt eine begrenzte Zahl von Videos gleichzeitig um, eine Zahl,
 die er auf seiner eigenen Hardware gemessen hat. Wird der Platz knapp, senkt
@@ -137,7 +138,7 @@ Auslastung unter **Verwaltung → Systemzustand**.
 
 Mehr: [Die Kapazität teilen](../playback/transcoding.md#sharing-the-capacity).
 
-## Verlassen meine Filme oder mein Verlauf das Haus?
+## Verlassen meine Filme oder mein Verlauf das Haus? { #do-my-films-or-my-viewing-history-leave-the-house }
 
 Nein. Die Apps sprechen mit Ihrem Evey-Server und mit nichts, was das Projekt
 betreibt. Was Sie durchstöbern, abspielen und anfragen, bleibt auf diesem
@@ -148,7 +149,7 @@ selbst öffnen.
 
 Mehr: [Datenschutzerklärung](../privacy.md).
 
-## Wie aktualisiere ich, ohne etwas kaputt zu machen?
+## Wie aktualisiere ich, ohne etwas kaputt zu machen? { #how-do-i-update-without-breaking-anything }
 
 Für die Person, die den Server betreibt, im Ordner mit der Compose-Datei:
 
@@ -163,7 +164,7 @@ nie von selbst.
 
 Mehr: [Evey aktualisieren](../backups.md#updating-evey).
 
-## Ich habe mein Passwort vergessen
+## Ich habe mein Passwort vergessen { #i-forgot-my-password }
 
 Zeigt die Anmeldeseite **Passwort vergessen?**, nutzen Sie es: Ein Link zum
 Zurücksetzen wird Ihnen per E-Mail geschickt. Dieser Link ist nur da, wenn die

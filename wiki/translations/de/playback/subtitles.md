@@ -1,5 +1,5 @@
 ---
-source_sha: 540422a69de01f201188138d7f4761d922c6cde8ccec0e1fb520623a6378ab51
+source_sha: 3e387358299a0186e308b2444142abab229d1461e8e4d90ad222fa16e4c4416c
 reviewed: true
 ---
 # Untertitel { #subtitles }
@@ -69,9 +69,9 @@ Text- oder Bildspur ab, liest der Server nur die Blöcke des Untertitels, und da
 Sekunden. Ohne diesen Index liest er die ganze Datei: einige Minuten bei
 einem großen Film (einige Minuten bei einer sehr großen Datei, länger, wenn derselbe Server gleichzeitig streamt).
 
-Währenddessen zeigt der Player **Untertitel werden vorbereitet…** dort, wo
-die Untertitel erscheinen, prüft von selbst erneut und zeigt sie an, sobald
-sie bereit sind; das Video läuft weiter. Eine andere Spur zu wählen, stoppt
+Währenddessen zeigt der Player einige Sekunden lang **Untertitel werden
+vorbereitet…** dort, wo die Untertitel erscheinen, prüft dann von selbst
+erneut und zeigt sie an, sobald sie bereit sind; das Video läuft weiter. Eine andere Spur zu wählen, stoppt
 die Arbeit nicht: Der Server schließt sie für das nächste Mal ab.
 
 Eine Spur, die der Server nicht extrahieren kann, bleibt leer. Der Fehler
