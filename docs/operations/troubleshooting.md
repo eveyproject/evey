@@ -149,8 +149,8 @@ A title that is converted when you expected it to play as it is: see
 - Subtitles do not appear: [Subtitles](../playback/subtitles.md) says which
   formats the players draw and which ones the server has to burn into the
   picture.
-- **Subtitles are being prepared…** stays for minutes: the file has no index
-  for that track and the server reads it through, once. See
+- Subtitles take minutes to appear after **Subtitles are being prepared…**:
+  the file has no index for that track and the server reads it through, once. See
   [The first time a subtitle is shown](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 - Transcoded titles refuse to start or stall while titles already played
   keep working, or administrators receive **Subtitle cache full**: the disk

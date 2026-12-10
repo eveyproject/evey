@@ -1,5 +1,5 @@
 ---
-source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
+source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
 reviewed: true
 ---
 # 故障排除 { #troubleshooting }
@@ -97,7 +97,7 @@ docker exec evey-server evey admin doctor
 - 只有在浏览器里没有声音，而且音轨是杜比数字（AC-3/E-AC-3）：自己设置 Content-Security-Policy 的反向代理，可能会拦截网页播放器所用的解码器。见[音频](../playback/audio.md#dolby-digital-in-a-browser)。
 - 某个影片声音和画面不同步：**管理 → 媒体健康**能检测出彼此不一致的音轨，以及偏离画面的声音。播放器里的**音频同步**可以为当前影片移动声音。
 - 字幕不显示：[字幕](../playback/subtitles.md)一页说明了哪些格式由播放器绘制，哪些需要服务器内嵌到画面里。
-- **字幕准备中…**持续好几分钟：文件里没有这条字幕轨的索引，服务器要把它从头到尾读一遍，只读一次。见[字幕第一次显示时](../playback/subtitles.md#the-first-time-a-subtitle-is-shown)。
+- 显示**字幕准备中…**之后，字幕过了好几分钟才出现：文件里没有这条字幕轨的索引，服务器要把它从头到尾读一遍，只读一次。见[字幕第一次显示时](../playback/subtitles.md#the-first-time-a-subtitle-is-shown)。
 - 需要转码的影片无法开始或卡住，而已经播放过的影片仍然正常，或者管理员收到**字幕缓存已满**：磁盘的剩余空间低于预留值。见[转码缓存](../playback/transcoding.md#the-transcoding-cache)。
 
 ## 媒体库和海报 { #library-and-posters }

@@ -7,6 +7,7 @@ import {
   type SubtitleCue,
 } from "@evey/api";
 import { useSubtitleTrack } from "./useSubtitleTrack";
+import { SUBTITLE_PREPARING_NOTICE_MS, useBriefFlag } from "./useBriefFlag";
 import { usePlayheadSelector } from "../lib/playheadStore";
 
 // useSubtitleTrack loads 60s ahead and moves its window in 10s steps, so the
@@ -16,7 +17,8 @@ const FETCH_QUANTUM_SEC = 10;
 
 /** The subtitle to draw right now, platform-agnostic: each player renders it. */
 export interface ActiveSubtitle {
-  /** The track is still being produced (202): a player says so in its place. */
+  /** The track is still being produced (202): a player says so in its place,
+   *  for the first seconds only - the cues then appear by themselves. */
   preparing: boolean;
   /** The active text cue's text, null when none is active. */
   text: string | null;
@@ -80,8 +82,14 @@ export function useSubtitleCue(
         }
       : null;
 
+  const preparingNotice = useBriefFlag(
+    preparing && !externalCues && !pgsTrack && cues.length === 0,
+    SUBTITLE_PREPARING_NOTICE_MS,
+    `${mediaId}:${subtitleIndex ?? ""}`,
+  );
+
   return {
-    preparing: preparing && !externalCues && !pgsTrack && cues.length === 0,
+    preparing: preparingNotice,
     text,
     pgs: pgsOut,
   };

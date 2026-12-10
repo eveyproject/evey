@@ -1,5 +1,5 @@
 ---
-source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
+source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
 reviewed: true
 ---
 # Dépannage { #troubleshooting }
@@ -170,8 +170,9 @@ lu tel quel : voir
 - Les sous-titres ne s'affichent pas : [Sous-titres](../playback/subtitles.md)
   indique quels formats les lecteurs affichent eux-mêmes et lesquels le serveur doit
   incruster dans l'image.
-- **Sous-titres en préparation…** reste affiché plusieurs minutes : le fichier
-  n'a pas d'index pour cette piste et le serveur le lit en entier, une fois.
+- Les sous-titres mettent plusieurs minutes à apparaître après **Sous-titres
+  en préparation…** : le fichier n'a pas d'index pour cette piste et le
+  serveur le lit en entier, une fois.
   Voir [La première fois qu'un sous-titre s'affiche](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 - Des titres transcodés refusent de démarrer ou se bloquent alors que les
   titres déjà lus fonctionnent, ou les administrateurs reçoivent **Cache des

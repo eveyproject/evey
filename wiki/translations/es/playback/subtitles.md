@@ -1,5 +1,5 @@
 ---
-source_sha: 540422a69de01f201188138d7f4761d922c6cde8ccec0e1fb520623a6378ab51
+source_sha: 3e387358299a0186e308b2444142abab229d1461e8e4d90ad222fa16e4c4416c
 reviewed: true
 ---
 # Subtítulos { #subtitles }
@@ -69,8 +69,8 @@ segundos. Sin ese índice, lee el archivo entero: varios minutos para una
 película grande (unos minutos para un archivo muy grande, más si el mismo servidor está emitiendo vídeo a la vez).
 
 Mientras tanto, el reproductor muestra **Preparando subtítulos…** donde
-aparecen los subtítulos, vuelve a comprobar por su cuenta y los muestra en
-cuanto están listos; el vídeo sigue reproduciéndose. Elegir otra pista no
+aparecen los subtítulos durante unos segundos, luego vuelve a comprobar por su
+cuenta y los muestra en cuanto están listos; el vídeo sigue reproduciéndose. Elegir otra pista no
 detiene el trabajo: el servidor lo termina para la próxima vez.
 
 Una pista que el servidor no puede extraer se queda vacía. El fallo se

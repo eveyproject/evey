@@ -1,15 +1,15 @@
 ---
-source_sha: 970d79357da787e635d08003e577bd5a9a2aa1600f1dd6722628b4291f0dea6f
+source_sha: 8bab81178d281455dc4fbf128a33960db67f1ae8734bd0d905d2a74205234173
 reviewed: true
 ---
 
-# Questions fréquentes
+# Questions fréquentes { #common-questions }
 
 Des réponses courtes aux questions que l'on pose à la personne qui fait
 tourner Evey à la maison. Chacune dit quoi faire d'abord, puis renvoie vers
 la page qui explique pourquoi, pour le jour où vous voudrez comprendre.
 
-## Pourquoi le film met-il du temps à démarrer ?
+## Pourquoi le film met-il du temps à démarrer ? { #why-does-the-film-take-a-while-to-start }
 
 Le plus souvent parce que le serveur l'adapte. Votre télé ou votre téléphone
 ne sait pas lire ce fichier exactement tel qu'il est stocké, alors le serveur
@@ -25,7 +25,7 @@ fichier lui-même, et la personne qui fait tourner Evey peut le vérifier dans
 Pour aller plus loin : [Comment Evey choisit le mode de lecture](../playback/how-playback-is-decided.md#reading-stream-info)
 et, pour la personne qui l'administre, [Santé des médias](../runbooks/media-health.md).
 
-## Pourquoi l'image est-elle moins nette sur mon téléphone quand je ne suis pas chez moi ?
+## Pourquoi l'image est-elle moins nette sur mon téléphone quand je ne suis pas chez moi ? { #why-is-the-picture-less-sharp-on-my-phone-when-i-am-away }
 
 Parce qu'un plafond s'applique aux spectateurs hors de la maison. La personne
 qui fait tourner Evey peut fixer deux limites dans **Administration →
@@ -41,7 +41,7 @@ qualité. **Infos du flux** montre quelle limite s'est appliquée.
 Pour aller plus loin : [Ce qui est encodé](../playback/transcoding.md#what-is-encoded) et
 [Ce qu'un administrateur peut restreindre par compte](../administration/users.md#what-an-administrator-can-restrict-per-account).
 
-## Pourquoi le son est-il dans la mauvaise langue ?
+## Pourquoi le son est-il dans la mauvaise langue ? { #why-is-the-sound-in-the-wrong-language }
 
 Une piste que vous choisissez à la main, dans le menu des réglages du lecteur,
 gagne toujours pour ce titre. Sinon, les lecteurs prennent la langue réglée
@@ -52,7 +52,7 @@ là une fois et chaque titre la suivra. Même chose pour les sous-titres, avec
 
 Pour aller plus loin : [Quelle piste est lue](../playback/audio.md#which-track-plays).
 
-## Est-ce que ça marche sur ma télévision ?
+## Est-ce que ça marche sur ma télévision ? { #does-it-work-on-my-television }
 
 Oui, de trois manières :
 
@@ -68,7 +68,7 @@ Oui, de trois manières :
 Pour aller plus loin : [Connecter les applications](apps.md#quick-connect-signing-in-a-tv-without-typing-a-password)
 et [Caster](../playback/casting.md).
 
-## Puis-je regarder dans le train, sans connexion ?
+## Puis-je regarder dans le train, sans connexion ? { #can-i-watch-in-the-train-without-a-connection }
 
 Avec l'application Android, oui. Sur un film ou un épisode, l'application peut
 en garder une copie sur le téléphone (**Téléchargements**), lisible pendant
@@ -79,7 +79,7 @@ au-dessus de sa limite d'âge, même si un autre profil l'a fait.
 
 Pour aller plus loin : [Ce que chaque application ajoute](apps.md#what-each-app-adds).
 
-## Puis-je regarder un film avec un ami qui habite ailleurs ?
+## Puis-je regarder un film avec un ami qui habite ailleurs ? { #can-i-watch-a-film-with-a-friend-who-lives-elsewhere }
 
 Oui. Lancez le film dans le lecteur web ou l'application Android et appuyez
 sur **Regarder ensemble** : vous obtenez un code de six caractères. Votre ami
@@ -89,7 +89,7 @@ propre écran, dans la version qui convient à son propre appareil.
 
 Pour aller plus loin : [Regarder ensemble](../playback/watching-together.md).
 
-## Comment donner accès à un ami sans ouvrir tout le catalogue ?
+## Comment donner accès à un ami sans ouvrir tout le catalogue ? { #how-do-i-give-a-friend-access-without-opening-the-whole-catalogue }
 
 Dans **Administration → Utilisateurs**, créez un lien d'invitation et
 limitez-le aux bibliothèques que cette personne peut voir : les autres
@@ -102,7 +102,7 @@ télécharger le fichier pendant 48 heures, sans compte.
 Pour aller plus loin : [Créer un compte](../administration/users.md#create-an-account) et
 [Liens de téléchargement publics](../administration/users.md#public-download-links).
 
-## Pourquoi un film n'a-t-il pas de jaquette, ou la mauvaise ?
+## Pourquoi un film n'a-t-il pas de jaquette, ou la mauvaise ? { #why-does-a-film-have-no-poster-or-the-wrong-one }
 
 Parce que le nom du fichier ne désignait pas le bon titre. Pour un film,
 l'année compte le plus (`The Mirror (1999)`) ; pour un épisode, le numéro de
@@ -114,17 +114,18 @@ quelques minutes ; **Scanner** sur la ligne de la bibliothèque le déclenche to
 Pour aller plus loin : [Nommer les fichiers pour qu'ils soient reconnus](../administration/libraries.md#name-files-so-they-are-recognised)
 et [Corriger un titre faux ou absent](../administration/libraries.md#fix-a-wrong-or-missing-title).
 
-## Les sous-titres disent qu'ils sont en préparation. Quelque chose ne va pas ?
+## Les sous-titres disent qu'ils sont en préparation. Quelque chose ne va pas ? { #the-subtitles-say-they-are-being-prepared-is-something-wrong }
 
 Non. La première fois que quelqu'un choisit des sous-titres, le serveur les
 extrait du fichier ; la vidéo continue et ils apparaissent d'eux-mêmes une fois
-prêts. Cela n'arrive qu'une fois par piste. Si le message reste plusieurs
-minutes, le fichier n'a pas d'index pour cette piste et le serveur le lit en
+prêts. Cela n'arrive qu'une fois par piste. Le message ne s'affiche que
+quelques secondes ; si les sous-titres mettent ensuite plusieurs minutes à
+apparaître, le fichier n'a pas d'index pour cette piste et le serveur le lit en
 entier, une fois.
 
 Pour aller plus loin : [La première fois qu'un sous-titre est affiché](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 
-## Tout est lent pour tout le monde en même temps. Pourquoi ?
+## Tout est lent pour tout le monde en même temps. Pourquoi ? { #everything-is-slow-for-everyone-at-the-same-time-why }
 
 Le serveur convertit un nombre limité de vidéos à la fois, un nombre qu'il a
 mesuré sur son propre matériel. Quand la place vient à manquer, il baisse
@@ -137,7 +138,7 @@ du système**.
 
 Pour aller plus loin : [Partager la capacité](../playback/transcoding.md#sharing-the-capacity).
 
-## Mes films ou mon historique sortent-ils de la maison ?
+## Mes films ou mon historique sortent-ils de la maison ? { #do-my-films-or-my-viewing-history-leave-the-house }
 
 Non. Les applications parlent à votre serveur Evey et à rien que le projet
 exploite. Ce que vous parcourez, lisez et demandez reste sur ce serveur, et qui
@@ -148,7 +149,7 @@ vous-même.
 
 Pour aller plus loin : [Règles de confidentialité](../privacy.md).
 
-## Comment mettre à jour sans rien casser ?
+## Comment mettre à jour sans rien casser ? { #how-do-i-update-without-breaking-anything }
 
 Pour la personne qui l'administre, dans le dossier qui contient le fichier
 compose :
@@ -164,7 +165,7 @@ existe ; il ne se met jamais à jour tout seul.
 
 Pour aller plus loin : [Mettre à jour Evey](../backups.md#updating-evey).
 
-## J'ai oublié mon mot de passe
+## J'ai oublié mon mot de passe { #i-forgot-my-password }
 
 Si la page de connexion affiche **Mot de passe oublié ?**, utilisez-le : un
 lien de réinitialisation vous est envoyé par e-mail. Ce lien n'est là que si

@@ -1,5 +1,5 @@
 ---
-source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
+source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
 reviewed: true
 ---
 # Solución de problemas { #troubleshooting }
@@ -169,8 +169,9 @@ reprodujera tal cual: ver
 - Los subtítulos no aparecen: [Subtítulos](../playback/subtitles.md) dice
   qué formatos dibujan los reproductores y cuáles tiene que incrustar el
   servidor en la imagen.
-- **Preparando subtítulos…** se queda varios minutos: el archivo no tiene
-  índice para esa pista y el servidor lo lee entero, una vez. Ver
+- Los subtítulos tardan varios minutos en aparecer después de **Preparando
+  subtítulos…**: el archivo no tiene índice para esa pista y el servidor lo
+  lee entero, una vez. Ver
   [La primera vez que se muestra un subtítulo](../playback/subtitles.md#the-first-time-a-subtitle-is-shown).
 - Los títulos transcodificados no arrancan o se detienen mientras los títulos
   ya reproducidos siguen funcionando, o los administradores reciben **Caché
