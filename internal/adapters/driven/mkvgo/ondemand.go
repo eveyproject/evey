@@ -80,11 +80,6 @@ type OnDemandPackager struct {
 	// fields so a test can shorten the one and read the other.
 	slowAfter time.Duration
 	logger    *slog.Logger
-	// audioDelays measures each Matroska audio track's start delay (native
-	// mkvgo, no ffprobe) so Plan can cancel it in presentation without
-	// touching the source. Injectable for tests; production passes
-	// matroska.AudioStartDelays.
-	audioDelays delaysFunc
 	// trackList lists a Matroska source's tracks in container order (ID+type),
 	// the cheapest possible read (header-only, no Cues/Chapters/Tags), so Plan
 	// can resolve KeepAudioTrack's ordinal to a real track ID. Injectable for
@@ -98,8 +93,8 @@ type OnDemandPackager struct {
 	// build slot is dropped instead of built for nobody.
 	flightsMu sync.Mutex
 	flights   map[string]*planFlight
-	// build is the uncached plan construction; a field (like audioDelays /
-	// trackList above) so the stampede tests can count builds without a
+	// build is the uncached plan construction; a field (like trackList
+	// above) so the stampede tests can count builds without a
 	// real source.
 	build func(ctx context.Context, srcPath string, opts apptranscoding.OnDemandOptions) (apptranscoding.OnDemandPlan, error)
 	// ttl is how long a plan outlives its last use (onDemandPlanTTL; a field
@@ -117,9 +112,6 @@ func NewOnDemandPackager() *OnDemandPackager {
 		failures: f, stopFailure: stopF,
 		builds:    make(chan struct{}, onDemandMaxBuilds),
 		slowAfter: onDemandSlowBuild, logger: slog.Default(),
-		audioDelays: func(ctx context.Context, path string) (map[uint64]int64, error) {
-			return extmatroska.AudioStartDelays(ctx, path)
-		},
 		trackList: func(ctx context.Context, path string) ([]extmkv.Track, error) {
 			c, err := reader.OpenMeta(ctx, path)
 			if err != nil {
@@ -521,24 +513,9 @@ func (p *OnDemandPackager) buildPlan(ctx context.Context, srcPath string, opts a
 	// NoIFrames: no client uses the I-frame stream (scrubbing uses trickplay),
 	// and a stray AVPlayer request for it cost a keyframe walk on the NAS.
 	o := planOptions(opts.SegmentMs)
-	// Audio start-delay resync, in presentation only, nothing written: the
-	// same per-track defect the admin retimer repairs on disk (audio_retime.go)
-	// is cancelled here at packaging time for a source the operator hasn't
-	// repaired yet (or can't - a read-only mount). AudioStartDelays is
-	// Matroska-only; best-effort like SynthesizeIndex above - a probe failure
-	// must not refuse the plan, it just serves without the resync.
-	if IsEBMLContainer(srcPath) && p.audioDelays != nil {
-		if delays, derr := p.audioDelays(ctx, srcPath); derr == nil {
-			o.AudioPresentationShift = audioPresentationShift(delays)
-		} else {
-			slog.WarnContext(ctx, "mkvgo on-demand: audio-delay probe failed, serving without resync",
-				slog.String("path", srcPath), slog.Any("err", derr))
-		}
-	}
 	// KeepAudioTrack: a Virtual Edit Layer trim (mp4.Options.KeepTracks) to a
 	// single audio track - video and every subtitle stay. Off by default (nil,
-	// the operator flag gates it), and best-effort like the resync above: a
-	// track-listing failure serves the untrimmed presentation rather than
+	// the operator flag gates it), and best-effort: a track-listing failure serves the untrimmed presentation rather than
 	// refusing the plan.
 	if opts.KeepAudioTrack != nil && IsEBMLContainer(srcPath) && p.trackList != nil {
 		if tracks, terr := p.trackList(ctx, srcPath); terr == nil {
@@ -684,39 +661,6 @@ func keepTracksFor(tracks []extmkv.Track, audioOrdinal int) []uint64 {
 		}
 	}
 	return kept
-}
-
-// delaysFunc measures each audio track's start delay (Matroska track number ->
-// nanoseconds, positive = late). Injectable for tests; production passes
-// matroska.AudioStartDelays. It lived beside the persistent retime adapter
-// until that was removed - the retime that rewrote 98 files on 2026-07-13 -
-// and stayed here because CANCELLING a delay in presentation touches nothing
-// on disk and is a different thing entirely.
-type delaysFunc func(ctx context.Context, path string) (map[uint64]int64, error)
-
-// audioDelayFloorNs is the delay below which a track is considered aligned:
-// codec priming territory (tens of ms), never a defect. Mirrors
-// maintenance.AudioDelayFlagSec.
-const audioDelayFloorNs = 100_000_000
-
-// audioPresentationShift floors AudioStartDelays' raw map to mp4.Options.
-// AudioPresentationShift: only tracks past audioDelayFloorNs are shifted, so
-// codec priming (tens of ms) never moves a healthy file's presentation. The
-// value is passed
-// through UNNEGATED - unlike RetimeTracks' persistent shift, which takes the
-// negated delay, AudioPresentationShift takes AudioStartDelays' sign
-// directly (positive = presented earlier).
-func audioPresentationShift(delays map[uint64]int64) map[uint64]int64 {
-	var shift map[uint64]int64
-	for track, ns := range delays {
-		if ns > audioDelayFloorNs {
-			if shift == nil {
-				shift = make(map[uint64]int64, len(delays))
-			}
-			shift[track] = ns
-		}
-	}
-	return shift
 }
 
 // ondemandPlan wraps *mp4.HLSPlan to satisfy apptranscoding.OnDemandPlan.

@@ -88,17 +88,17 @@ describe("verdictOf", () => {
     // A file nothing could read is a remark before anything else.
     expect(verdictOf({ hasIndex: true, unreadable: true })).toBe("informational");
     expect(verdictOf({ hasIndex: true, damagedBytes: "512" })).toBe("repairable");
-    // An offset alone is a fact about the file, never a repair: rewriting one
-    // erased a deliberate 12s dub alignment in prod.
-    expect(verdictOf({ hasIndex: true, audioDelaySec: 0.9 })).toBe("informational");
+    // An offset alone is how the file is meant to play (a dub aligned to a
+    // cut): not a repair, not even a remark.
+    expect(verdictOf({ hasIndex: true, audioDelaySec: 0.9 })).toBe("healthy");
     // Tracks measured to disagree are worth saying, and still nothing more.
     expect(
       verdictOf({ hasIndex: true, audioDelaySec: 12, audioTracksLagSec: 11.9, audioTracksChecked: true }),
     ).toBe("informational");
-    // Proven coherent: the offset is deliberate, so it stays a plain fact.
+    // Proven coherent: the offset is deliberate, the file is healthy.
     expect(
       verdictOf({ hasIndex: true, audioDelaySec: 12, audioTracksLagSec: 0, audioTracksChecked: true }),
-    ).toBe("informational");
+    ).toBe("healthy");
     expect(verdictOf({ hasIndex: true, wrongContainer: true })).toBe("repairable");
     expect(verdictOf({ hasIndex: false, truncated: true })).toBe("informational");
     expect(verdictOf({ hasIndex: false, seekCoarse: true })).toBe("informational");
@@ -127,9 +127,9 @@ describe("triageOf", () => {
       { hasIndex: true, trailingJunk: true },
       { hasIndex: true },
     ]);
-    // The audio-offset file counts as information now, not as a repair, and
-    // so does the truncated one: there is no third pile any more.
-    expect(t).toEqual({ repairable: 1, informational: 3, acked: 1 });
+    // The audio-offset file is healthy, the truncated one a remark: there
+    // is no third pile any more.
+    expect(t).toEqual({ repairable: 1, informational: 2, acked: 1 });
   });
 });
 

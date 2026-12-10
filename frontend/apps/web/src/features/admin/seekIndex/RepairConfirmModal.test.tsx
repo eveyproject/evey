@@ -26,7 +26,7 @@ function mount(over: Record<string, unknown> = {}) {
     withBackup: 3,
     repairable: 10,
     repairVolumes: [] as unknown[],
-    breakdown: { missing: 6, damaged: 3, damagedBytes: 8192, resyncRequired: 1, delayedAudio: 0, tracksDisagree: 0, wrongContainer: 0 },
+    breakdown: { missing: 6, damaged: 3, damagedBytes: 8192, resyncRequired: 1, tracksDisagree: 0, wrongContainer: 0 },
     resyncDamaged: true,
     setResyncDamaged: vi.fn(),
     keepBackups: true,

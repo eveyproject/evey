@@ -146,24 +146,22 @@ describe("SeekIndexPage", () => {
     mockScan.mockReturnValue(scanned);
     const Page = await getPage();
     render(React.createElement(Page));
-    // The three verdict cards: mi-1 (no index) + mi-4 (delayed audio) are
-    // repairable; mi-7 (truncated) and mi-6 (short audio) are information.
-    // The truncated file is NOT counted as "missing index": a rebuild would
-    // be wasted until the source is re-acquired, so it is a remark instead.
-    // mi-4 (audio offset) is INFORMATION now, not a repair: an offset is how a
-    // dub is aligned and every player honours it.
+    // The verdict cards: mi-1 (no index) is repairable; mi-7 (truncated) and
+    // mi-6 (short audio) are information. The truncated file is NOT counted
+    // as "missing index": a rebuild would be wasted until the source is
+    // re-acquired, so it is a remark instead. mi-4 (audio offset) is healthy:
+    // an offset is how a dub is aligned and every player honours it.
     expect(screen.getByTestId("seek-index-repairable-count")).toHaveTextContent("1");
-    expect(screen.getByTestId("seek-index-informational-count")).toHaveTextContent("3");
+    expect(screen.getByTestId("seek-index-informational-count")).toHaveTextContent("2");
     expect(screen.getByTestId("seek-index-missing-count")).toHaveTextContent("1");
-    expect(screen.getByTestId("seek-index-audio-delay-count")).toHaveTextContent("1");
+    expect(screen.queryByTestId("seek-index-audio-delay-count")).toBeNull();
     expect(screen.getByTestId("seek-index-truncated-count")).toHaveTextContent("1");
     expect(screen.getByTestId("seek-index-scanned-at")).toBeInTheDocument();
-    // mi-3 is healthy (indexed, no backup, aligned audio) → hidden by the
-    // default filter; mi-4's delayed audio, mi-6's short audio and mi-7's
-    // truncation keep them visible.
-    expect(screen.getAllByTestId("seek-index-row")).toHaveLength(5);
+    // mi-3 (aligned audio) and mi-4 (audio offset) are healthy, hidden by the
+    // default filter; mi-6's short audio and mi-7's truncation keep them visible.
+    expect(screen.getAllByTestId("seek-index-row")).toHaveLength(4);
     expect(screen.getByText("Movie A")).toBeInTheDocument();
-    expect(screen.getByText("Movie D")).toBeInTheDocument();
+    expect(screen.queryByText("Movie D")).not.toBeInTheDocument();
     expect(screen.queryByText("Movie C")).not.toBeInTheDocument();
   });
 
@@ -306,6 +304,10 @@ describe("SeekIndexPage", () => {
     mockScan.mockReturnValue(scanned);
     const Page = await getPage();
     render(React.createElement(Page));
+    // Nothing to look at: the file is healthy, out of the attention list...
+    expect(screen.queryByText("Movie D")).not.toBeInTheDocument();
+    // ...and the offset is still stated where the file is listed.
+    fireEvent.click(screen.getByTestId("seek-index-view-all"));
     expect(screen.getByText("Audio at +0.9s")).toBeInTheDocument();
   });
 
@@ -468,9 +470,9 @@ describe("SeekIndexPage", () => {
     mockScan.mockReturnValue(scanned);
     const Page = await getPage();
     render(React.createElement(Page));
-    expect(screen.getByTestId("seek-index-view-attention")).toHaveTextContent("Awaiting (5)");
+    expect(screen.getByTestId("seek-index-view-attention")).toHaveTextContent("Awaiting (4)");
     expect(screen.getByTestId("seek-index-view-repairable")).toHaveTextContent("Repairable (1)");
-    expect(screen.getByTestId("seek-index-view-informational")).toHaveTextContent("Info (3)");
+    expect(screen.getByTestId("seek-index-view-informational")).toHaveTextContent("Info (2)");
     expect(screen.queryByTestId("seek-index-view-manual")).toBeNull();
     expect(screen.getByTestId("seek-index-view-backups")).toHaveTextContent("Backups (1)");
     expect(screen.getByTestId("seek-index-view-all")).toHaveTextContent("All (6)");
@@ -485,16 +487,16 @@ describe("SeekIndexPage", () => {
     const Page = await getPage();
     render(React.createElement(Page));
     const titles = screen.getAllByTestId("seek-index-row").map((r) => within(r).getAllByText(/Movie/)[0].textContent);
-    expect(titles).toEqual(["Movie A", "Movie F", "Movie E", "Movie D", "Movie B"]);
+    expect(titles).toEqual(["Movie A", "Movie F", "Movie E", "Movie B"]);
   });
 
   it("search narrows by title or path and says what the view holds", async () => {
     mockScan.mockReturnValue(scanned);
     const Page = await getPage();
     render(React.createElement(Page));
-    fireEvent.change(screen.getByTestId("seek-index-search"), { target: { value: "d.mkv" } });
+    fireEvent.change(screen.getByTestId("seek-index-search"), { target: { value: "f.mkv" } });
     expect(screen.getAllByTestId("seek-index-row")).toHaveLength(1);
-    expect(screen.getByText("Movie D")).toBeInTheDocument();
+    expect(screen.getByText("Movie F")).toBeInTheDocument();
     expect(screen.getByTestId("seek-index-page-info")).toHaveTextContent("1-1 of 1");
     fireEvent.change(screen.getByTestId("seek-index-search"), { target: { value: "nothing-like-this" } });
     expect(screen.queryAllByTestId("seek-index-row")).toHaveLength(0);
@@ -637,9 +639,8 @@ describe("SeekIndexPage", () => {
     mockScan.mockReturnValue(acked);
     const Page = await getPage();
     render(React.createElement(Page));
-    // Movie D's audio offset and Movie F's truncation are information too,
-    // and neither is acknowledged.
-    expect(screen.getByTestId("seek-index-informational-count")).toHaveTextContent("2");
+    // Movie F's truncation is information too, and is not acknowledged.
+    expect(screen.getByTestId("seek-index-informational-count")).toHaveTextContent("1");
     expect(screen.getByTestId("seek-index-acked-count")).toHaveTextContent("1");
     expect(screen.queryByText("Movie E")).not.toBeInTheDocument();
     // The "Seen" view: the row is back, marked seen, with the way back.

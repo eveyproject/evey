@@ -36,10 +36,10 @@ func TestSeekStatus_Verdict(t *testing.T) {
 		"sparse, never rebuilt":       {appmaintenance.SeekStatus{HasIndex: false, IndexSparse: true}, appmaintenance.VerdictRepairable},
 		"audio short":                 {appmaintenance.SeekStatus{HasIndex: true, AudioShortfallSec: 40}, appmaintenance.VerdictInformational},
 		"trailing junk":               {appmaintenance.SeekStatus{HasIndex: true, TrailingJunk: true}, appmaintenance.VerdictInformational},
-		"audio delayed":               {appmaintenance.SeekStatus{HasIndex: true, AudioDelaySec: 0.5}, appmaintenance.VerdictInformational},
+		"audio delayed":               {appmaintenance.SeekStatus{HasIndex: true, AudioDelaySec: 0.5}, appmaintenance.VerdictHealthy},
 		"junk plus audio delay":       {appmaintenance.SeekStatus{HasIndex: true, TrailingJunk: true, AudioDelaySec: 0.5}, appmaintenance.VerdictInformational},
 		"audio tracks disagree":       {appmaintenance.SeekStatus{HasIndex: true, AudioTracksLagSec: 11.9, AudioTracksChecked: true}, appmaintenance.VerdictInformational},
-		"offset proven coherent":      {appmaintenance.SeekStatus{HasIndex: true, AudioDelaySec: 12, AudioTracksLagSec: 0, AudioTracksChecked: true}, appmaintenance.VerdictInformational},
+		"offset proven coherent":      {appmaintenance.SeekStatus{HasIndex: true, AudioDelaySec: 12, AudioTracksLagSec: 0, AudioTracksChecked: true}, appmaintenance.VerdictHealthy},
 		"retime fingerprint":          {appmaintenance.SeekStatus{HasIndex: true, AudioTrackZeroed: true}, appmaintenance.VerdictInformational},
 		"chunked interleave":          {appmaintenance.SeekStatus{HasIndex: true, InterleaveBackstepSec: 366}, appmaintenance.VerdictRepairable},
 		"sound off the picture":       {appmaintenance.SeekStatus{HasIndex: true, AudioPictureChecked: true, AudioPictureLagSec: 0.9}, appmaintenance.VerdictInformational},
@@ -197,9 +197,15 @@ func TestSeekIndexService_Scan_RollsUpTheTriage(t *testing.T) {
 	// noindex, damaged, wrongct, chunked - the delayed file is NOT here any
 	// more: a start offset is a fact, not something Repair all rewrites.
 	assert.Equal(t, 4, res.Repairable, "exactly what Repair all acts on")
-	// short, junk, delayed, early + truncated: everything Evey cannot fix
-	// here is one and the same answer now - a remark, never an instruction.
-	assert.Equal(t, 5, res.Informational)
+	// short, junk, early + truncated: everything Evey cannot fix here is one
+	// and the same answer - a remark, never an instruction. The delayed file
+	// is healthy: its offset is how it is meant to play.
+	assert.Equal(t, 4, res.Informational)
+	for _, it := range res.Items {
+		if it.Path == paths["delayed"] {
+			assert.Equal(t, appmaintenance.VerdictHealthy, it.Verdict())
+		}
+	}
 	assert.Equal(t, 1, res.AudioPictureOff)
 	for _, it := range res.Items {
 		switch it.Path {
@@ -224,9 +230,8 @@ func TestSeekIndexService_Ack_MovesFilesOutOfTheQueue(t *testing.T) {
 
 	require.NoError(t, svc.AckMedia(ctx, "m-junk", true))
 	res, _, _ := svc.CachedScan("")
-	// short, delayed, early - junk left the pending pile (the offset file is
-	// informational now: a start offset is a fact, never a repair).
-	assert.Equal(t, 4, res.Informational, "junk left the pending pile")
+	// short, early, truncated - junk left the pending pile.
+	assert.Equal(t, 3, res.Informational, "junk left the pending pile")
 	assert.Equal(t, 1, res.Acked)
 	for _, it := range res.Items {
 		if it.Path == paths["junk"] {
@@ -237,18 +242,18 @@ func TestSeekIndexService_Ack_MovesFilesOutOfTheQueue(t *testing.T) {
 	// Withdrawing puts it back.
 	require.NoError(t, svc.AckMedia(ctx, "m-junk", false))
 	res, _, _ = svc.CachedScan("")
-	assert.Equal(t, 5, res.Informational)
+	assert.Equal(t, 4, res.Informational)
 	assert.Zero(t, res.Acked)
 
 	// A whole group at once - and a repairable group is refused.
 	n, err := svc.AckGroup(ctx, "", appmaintenance.VerdictInformational)
 	require.NoError(t, err)
-	assert.Equal(t, 5, n)
+	assert.Equal(t, 4, n)
 	_, err = svc.AckGroup(ctx, "", appmaintenance.VerdictRepairable)
 	require.ErrorIs(t, err, appmaintenance.ErrAckNotApplicable)
 	res, _, _ = svc.CachedScan("")
 	assert.Zero(t, res.Informational)
-	assert.Equal(t, 5, res.Acked)
+	assert.Equal(t, 4, res.Acked)
 }
 
 // The acknowledgement is a judgement on THESE bytes: it survives restarts and
@@ -570,8 +575,8 @@ func TestSeekIndexService_IncoherentAudioTracksAreOnlyEverReported(t *testing.T)
 		Path: broken, HasIndex: true,
 		AudioDelaySec: 12.0, AudioTracksLagSec: 0, AudioTracksChecked: true,
 	}
-	assert.Equal(t, appmaintenance.VerdictInformational, coherent.Verdict(),
-		"a large offset PROVEN coherent is information, nothing more")
+	assert.Equal(t, appmaintenance.VerdictHealthy, coherent.Verdict(),
+		"a large offset PROVEN coherent is how the file is meant to play")
 }
 
 // A repair acts on the bytes on disk, not on a verdict about a file that no

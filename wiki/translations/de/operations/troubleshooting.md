@@ -1,5 +1,5 @@
 ---
-source_sha: e679166aebb377eab1f02f6459bcb9daf6480843df9d2b438037f5909294a541
+source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
 reviewed: true
 ---
 # Fehlerbehebung { #troubleshooting }
@@ -162,7 +162,8 @@ dass er unverändert läuft: siehe
   vielleicht den Decoder, den der Web-Player benutzt. Siehe
   [Audio](../playback/audio.md#dolby-digital-in-a-browser).
 - Ton nicht synchron bei einem Titel: **Verwaltung → Medienzustand** erkennt
-  Ton, der nach dem Bild beginnt, und Spuren, die nicht zueinander passen.
+  Tonspuren, die nicht zueinander passen, und Ton, der neben dem Bild liegt.
+  **Audio-Synchronisation** im Player verschiebt ihn für den laufenden Titel.
 - Untertitel erscheinen nicht: [Untertitel](../playback/subtitles.md) sagt,
   welche Formate die Player selbst darstellen und welche der Server ins Bild
   einbrennen muss.

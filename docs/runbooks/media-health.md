@@ -49,9 +49,6 @@ needs doing.
 - **Coarse seeking**: the rebuilt index still has a hole, most often the final
   credits. A seek into the hole lands at its edge; everywhere else seeking is
   exact.
-- **Audio at +N s**: an audio track starts after the picture. This is how a
-  dub is lined up with a cut, and every player follows it. Evey never rewrites
-  it.
 - **Audio tracks N s apart**: the file's own audio tracks disagree, so one of
   them is in the wrong place. Nothing measured can tell which one.
 - **Sound N s off the picture**: an audio track is away from where the
@@ -65,6 +62,11 @@ needs doing.
   plays fine.
 - **Unreadable**: the scan could not read the file (missing, unreadable, or a
   container the parser refused). Check the mount or the source.
+
+A row can also read **Audio at +N s**: an audio track starts after the
+picture. This is how a dub is lined up with a cut, every player follows it and
+so does Evey's playback. On its own it is a fact about the file, not a
+finding: the file stays **Healthy**, and Evey never rewrites it.
 
 ## Checking the sync by eye
 

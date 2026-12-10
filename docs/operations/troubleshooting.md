@@ -143,8 +143,9 @@ A title that is converted when you expected it to play as it is: see
 - No sound in a browser only, with a Dolby Digital (AC-3/E-AC-3) track: a
   reverse proxy that sets its own Content-Security-Policy may block the
   decoder the web player uses. See [Audio](../playback/audio.md#dolby-digital-in-a-browser).
-- Sound out of sync on one title: **Admin → Media Health** detects audio that
-  starts after the picture and tracks that disagree with each other.
+- Sound out of sync on one title: **Admin → Media Health** detects audio
+  tracks that disagree with each other and sound away from the picture.
+  **Audio sync** in the player shifts it for the current title.
 - Subtitles do not appear: [Subtitles](../playback/subtitles.md) says which
   formats the players draw and which ones the server has to burn into the
   picture.

@@ -139,7 +139,6 @@ export function verdictOf(it: SeekVerdictInput): SeekVerdict {
   }
   if (
     audioTracksDisagree(it) ||
-    audioDelayed(it) ||
     audioTrackZeroed(it) ||
     audioPictureOff(it) ||
     (it.audioShortfallSec ?? 0) > AUDIO_SHORTFALL_FLOOR_SEC ||

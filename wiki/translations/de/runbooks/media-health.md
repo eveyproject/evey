@@ -1,5 +1,5 @@
 ---
-source_sha: 62df894506621ac2b76e3b103c93c675fdf1c4c85203b1ce7599afdc157bbca8
+source_sha: 2d677b2de1c1a6140bd283bfe1cbb4a7dbbdb3ea064e613504edca0070eee1c7
 reviewed: true
 ---
 # Medienzustand { #media-health }
@@ -59,9 +59,6 @@ falsch sein: Läuft die Datei korrekt, ist nichts zu tun.
 - **Grobes Springen**: Der neu aufgebaute Index hat noch eine Lücke, meist im
   Abspann. Ein Sprung in die Lücke endet an ihrem Rand; überall sonst sind
   Sprünge genau.
-- **Ton bei +N s**: Eine Tonspur beginnt nach dem Bild. So wird eine
-  Synchronfassung an eine Schnittfassung angepasst, und jeder Player folgt
-  dem. Evey schreibt das nie um.
 - **Tonspuren N s auseinander**: Die Tonspuren der Datei passen nicht
   zueinander, eine davon sitzt also an der falschen Stelle. Keine Messung kann
   sagen, welche.
@@ -78,6 +75,12 @@ falsch sein: Läuft die Datei korrekt, ist nichts zu tun.
 - **Unlesbar**: Der Scan konnte die Datei nicht lesen (sie fehlt, ist nicht
   lesbar, oder ihr Container wurde vom Parser abgelehnt). Prüfen Sie die
   Einbindung des Laufwerks oder die Quelle.
+
+Eine Zeile kann auch **Ton bei +N s** zeigen: Eine Tonspur beginnt nach dem
+Bild. So wird eine Synchronfassung an eine Schnittfassung angepasst, jeder
+Player folgt dem, auch die Wiedergabe von Evey. Für sich allein ist das eine
+Tatsache über die Datei, kein Befund: Die Datei bleibt **Gesund**, und Evey
+schreibt das nie um.
 
 ## Die Synchronität mit dem Auge prüfen { #checking-the-sync-by-eye }
 

@@ -1,5 +1,5 @@
 ---
-source_sha: e679166aebb377eab1f02f6459bcb9daf6480843df9d2b438037f5909294a541
+source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
 reviewed: true
 ---
 # Solución de problemas { #troubleshooting }
@@ -163,8 +163,9 @@ reprodujera tal cual: ver
   Content-Security-Policy puede bloquear el decodificador que usa el
   reproductor web. Ver [Audio](../playback/audio.md#dolby-digital-in-a-browser).
 - El sonido va desfasado en un título: **Administración → Salud de medios**
-  detecta el audio que empieza después de la imagen y las pistas que no
-  coinciden entre sí.
+  detecta las pistas de audio que no coinciden entre sí y el sonido desplazado
+  respecto a la imagen. **Sincronización de audio**, en el reproductor, lo desplaza
+  para el título en curso.
 - Los subtítulos no aparecen: [Subtítulos](../playback/subtitles.md) dice
   qué formatos dibujan los reproductores y cuáles tiene que incrustar el
   servidor en la imagen.

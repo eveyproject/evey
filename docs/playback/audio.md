@@ -93,11 +93,12 @@ server as a remux or a transcode; in Direct Play the control reads
 stream at the current position. A copied track cannot be shifted, so the
 server re-encodes it and Stream info shows **Audio resync requested**.
 
-When the offset is in the file itself (an audio track that starts after the
-picture, or tracks that disagree with each other), **Admin → Media Health**
-reports it but never rewrites it on its own: an offset that starts late is
-usually a deliberate dub alignment. **Check sync** on the file's row lets you
-judge it by eye and apply a shift, which its history can undo. See
+An audio track that starts after the picture plays where the file puts it,
+as in every player: that offset is how a dub is lined up with a cut. When the
+offset in the file is wrong (tracks that disagree with each other, sound away
+from the picture), **Admin → Media Health** reports it but never rewrites it
+on its own. **Check sync** on the file's row lets you judge it by eye and
+apply a shift, which its history can undo. See
 [Media health](../runbooks/media-health.md#checking-the-sync-by-eye).
 
 <!-- sources

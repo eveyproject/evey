@@ -1,5 +1,5 @@
 ---
-source_sha: 86d73602259fc01a31ea67027a45a760df02e2c94c6d15b7dcdd926a80846d62
+source_sha: 47d678bcb208ac5dc6d1298075661e58c55c770eb33af87aebe7099525f0bdf5
 reviewed: true
 ---
 # Audio { #audio }
@@ -103,10 +103,11 @@ Verschiebung startet den Stream an der aktuellen Stelle neu. Eine kopierte
 Spur lässt sich nicht verschieben. Der Server kodiert sie daher neu, und
 Stream-Info zeigt **Audio-Resynchronisation angefordert**.
 
-Liegt der Versatz in der Datei selbst (eine Tonspur, die nach dem Bild
-beginnt, oder Spuren, die nicht zueinander passen), meldet ihn **Verwaltung →
-Medienzustand**, schreibt ihn aber nie von selbst um: Ein Ton, der später
-beginnt, ist meist eine gewollte Ausrichtung einer Synchronfassung. Mit
+Eine Tonspur, die nach dem Bild beginnt, wird dort abgespielt, wo die Datei
+sie platziert, wie in jedem Player: So wird eine Synchronfassung an eine
+Schnittfassung angepasst. Ist der Versatz in der Datei falsch (Spuren, die
+nicht zueinander passen, Ton neben dem Bild), meldet ihn **Verwaltung →
+Medienzustand**, schreibt ihn aber nie von selbst um. Mit
 **Synchronität prüfen** in der Zeile der Datei beurteilen Sie ihn mit eigenen
 Augen und wenden eine Verschiebung an, die sich über den Verlauf der Datei
 rückgängig machen lässt. Siehe

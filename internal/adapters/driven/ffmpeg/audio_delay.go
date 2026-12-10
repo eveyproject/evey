@@ -1,17 +1,13 @@
 package ffmpeg
 
-// Source audio start-delay probe: how far the selected audio track's first
-// timestamp sits AFTER the video's. Some repacks carry ~1s of it as a mux
-// defect; the HLS pipeline preserves source PTS, so without cancellation the
-// viewer hears a constant A/V offset (see appendAudioDelayInput). The probe
-// runs at session start (HLSTranscoder.Start) - a header-only ffprobe - and
-// caches per file identity so seek-spawned sessions don't re-pay it.
+// Source audio start-delay probe for the library diagnosis (Media Health):
+// how far a file's audio tracks start AFTER its video. Playback never reads
+// it: a track's declared start is kept like any other timestamp.
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -20,75 +16,10 @@ import (
 	"time"
 
 	"github.com/eveyproject/evey/internal/pkg/procfork"
-
-	"github.com/eveyproject/evey/internal/domain/transcoding"
 )
 
 // audioDelayProbeBinary mirrors seekLandingBinary: the bundled ffprobe.
 const audioDelayProbeBinary = "ffprobe"
-
-// audioDelayCache memoizes probed delays keyed by file identity + track. One
-// small entry per (file, track) ever played this process lifetime; a rewritten
-// file (new size/mtime) gets a fresh key and the stale entry just idles.
-var audioDelayCache sync.Map
-
-// audioDelayCacheLen approximates the entry count so the cache stays bounded:
-// past the cap the whole map is dropped (entries re-derive lazily) - simpler
-// and safer than LRU bookkeeping for values this cheap to recompute.
-var audioDelayCacheLen atomic.Int64
-
-const audioDelayCacheCap = 8192
-
-// audioStartDelayFor returns the delay BuildFFmpegArgs should cancel for this
-// session, or 0 (strict no-op) when it does not apply: no audio, copied audio
-// (never delay-cancelled - see audioDelayCancelActive), probe failure (fail
-// soft: the session plays with the source's delay, exactly the pre-fix
-// behaviour), or a delay under the cancel floor.
-func audioStartDelayFor(ctx context.Context, opts transcoding.HLSProcessOpts) float64 {
-	if !hasAudio(opts) || opts.AudioDecision != "transcode" {
-		return 0
-	}
-	return probedAudioStartDelay(ctx, opts.FilePath, opts.AudioTrackIndex)
-}
-
-// probedAudioStartDelay is the start delay of the audioIdx-th audio track
-// (0:a:N), memoized per file identity; 0 on a probe failure or an audio track
-// starting first. The muxed ladder and the audio renditions read the same one.
-func probedAudioStartDelay(ctx context.Context, filePath string, audioIdx int) float64 {
-	fi, err := os.Stat(filePath)
-	if err != nil {
-		return 0
-	}
-	key := fmt.Sprintf("%s|%d|%d|%d", filePath, audioIdx, fi.Size(), fi.ModTime().UnixNano())
-	if v, ok := audioDelayCache.Load(key); ok {
-		return v.(float64)
-	}
-	d, err := probeAudioStartDelaySec(ctx, audioDelayProbeBinary, filePath, audioIdx)
-	if err != nil {
-		// Not cached: a transient failure (context cancel, IO hiccup) must not
-		// pin "no delay" for the file's whole process lifetime.
-		slog.Warn("hls: audio start-delay probe failed, session keeps the source delay",
-			slog.String("media_path", filePath), slog.Any("err", err))
-		return 0
-	}
-	if d < 0 {
-		// Audio STARTING BEFORE video is a different (rarer) defect; shifting it
-		// forward is untested territory - keep the no-op.
-		d = 0
-	}
-	if d > audioDelayCancelMinSec {
-		slog.Info("hls: source audio start delay detected, cancelling it",
-			slog.String("media_path", filePath),
-			slog.Int("audio_track", audioIdx),
-			slog.Float64("delay_sec", d))
-	}
-	if audioDelayCacheLen.Add(1) > audioDelayCacheCap {
-		audioDelayCache.Clear()
-		audioDelayCacheLen.Store(1)
-	}
-	audioDelayCache.Store(key, d)
-	return d
-}
 
 // audioDelayProbeStream is the minimal ffprobe JSON the delay probe reads.
 type audioDelayProbeStream struct {
@@ -99,23 +30,8 @@ type audioDelayProbeStream struct {
 	} `json:"disposition"`
 }
 
-// probeAudioStartDelaySec measures start_time(audio track audioIdx) −
-// start_time(first real video track) via a header-only ffprobe. audioIdx
-// counts audio streams (the 0:a:N space), matching HLSProcessOpts.
-// AudioTrackIndex. Cover-art streams (attached_pic) are skipped like the main
-// prober does. A missing/unparseable start_time on either side yields 0, nil:
-// no evidence of a delay is not an error, it is "nothing to cancel".
-func probeAudioStartDelaySec(ctx context.Context, binary, filePath string, audioIdx int) (float64, error) {
-	out, err := runAudioDelayProbe(ctx, binary, filePath)
-	if err != nil {
-		return 0, err
-	}
-	return parseAudioStartDelay(out, audioIdx)
-}
-
-// ProbeMaxAudioStartDelaySec is the library-diagnosis flavour of the probe:
-// the LARGEST start delay across the file's audio tracks (a file is defective
-// if ANY track is late). Consumed by the admin seek-index scan through the
+// ProbeMaxAudioStartDelaySec is the LARGEST start delay across the file's
+// audio tracks. Consumed by the admin seek-index scan through the
 // maintenance.AudioDelayProber port. 0 when the file has no measurable
 // video+audio start_time pair.
 func (p *Prober) ProbeMaxAudioStartDelaySec(ctx context.Context, filePath string) (float64, error) {
@@ -145,35 +61,6 @@ func runAudioDelayProbe(ctx context.Context, binary, filePath string) ([]byte, e
 		return nil, fmt.Errorf("ffprobe audio-delay: %w", err)
 	}
 	return out, nil
-}
-
-func parseAudioStartDelay(out []byte, audioIdx int) (float64, error) {
-	var probe struct {
-		Streams []audioDelayProbeStream `json:"streams"`
-	}
-	if err := json.Unmarshal(out, &probe); err != nil {
-		return 0, fmt.Errorf("ffprobe audio-delay parse: %w", err)
-	}
-	videoStart, videoOK := 0.0, false
-	audioStart, audioOK := 0.0, false
-	nAudio := 0
-	for _, s := range probe.Streams {
-		switch s.CodecType {
-		case "video":
-			if !videoOK && s.Disposition.AttachedPic == 0 {
-				videoStart, videoOK = parseProbeSeconds(s.StartTime)
-			}
-		case "audio":
-			if nAudio == audioIdx {
-				audioStart, audioOK = parseProbeSeconds(s.StartTime)
-			}
-			nAudio++
-		}
-	}
-	if !videoOK || !audioOK {
-		return 0, nil
-	}
-	return audioStart - videoStart, nil
 }
 
 func parseMaxAudioStartDelay(out []byte) (float64, error) {
@@ -218,16 +105,15 @@ func parseProbeSeconds(s string) (float64, bool) {
 	return v, true
 }
 
-// videoCompositionDelayCache memoises the probe per (path,size,mtime), like the
-// audio start-delay cache above: the value is a property of the file.
+// videoCompositionDelayCache memoises the probe per (path,size,mtime): the
+// value is a property of the file.
 var videoCompositionDelayCache sync.Map
 
 // videoCompositionDelayCacheLen and videoCompositionDelayCacheCap bound
-// videoCompositionDelayCache exactly like audioDelayCacheLen/audioDelayCacheCap
-// bound its sibling above: same failure mode (a server running for weeks
-// against a library whose files get replaced/re-encoded accumulates one entry
-// per stale identity forever), same fix (drop the whole map past the cap and
-// let entries re-derive lazily).
+// videoCompositionDelayCache: a server running for weeks against a library
+// whose files get replaced/re-encoded would otherwise keep one entry per stale
+// identity forever, so past the cap the whole map is dropped and entries
+// re-derive lazily.
 var videoCompositionDelayCacheLen atomic.Int64
 
 const videoCompositionDelayCacheCap = 8192

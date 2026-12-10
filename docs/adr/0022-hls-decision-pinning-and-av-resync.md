@@ -1,6 +1,6 @@
 # ADR 0022 - HLS decision pinning and A/V resync
 
-Status: Accepted (amended: fp seal / 410 refusal, decision moved to the app-layer PlanResolver)
+Status: Accepted (amended: fp seal / 410 refusal, decision moved to the app-layer PlanResolver, source audio start delay kept)
 
 ## Context
 
@@ -66,29 +66,36 @@ rainbow. Two mechanisms close this:
   cannot drift in the first place. The 410 seal remains the backstop for
   cross-stream staleness (a pin that expired and re-derived differently).
 
-**2. Source audio start-delay is cancelled with a second, shifted input.** When the probed source delay exceeds the noise floor (~0.1 s) AND the audio is
-being transcoded, the builder feeds audio from a SECOND ffmpeg input shifted by
-`-itsoffset`, leaving the video input (and its seek bookkeeping) untouched.
+**2. A source audio start delay is kept (amendment).** The pipeline first
+cancelled any track start past ~0.1 s, on the theory that it was a repack mux
+defect. It had no upper bound and no way to tell a defect from a deliberate
+alignment, and the deliberate case is the common one: a dub lined up with
+another cut starts late on purpose, every player honours it, and cancelling it
+played that dub early by the whole offset. The track's declared start is now a
+timestamp like any other, kept by the ffmpeg builders, the audio renditions and
+the on-demand packagers alike. A file whose offset really is wrong is for
+**Admin → Media Health** to report and for the user's resync to correct.
 
-Only TRANSCODED audio is eligible. Copied audio packets cannot be trimmed at the
+The second, `-itsoffset`-shifted ffmpeg input that cancellation introduced
+stays, for the user's resync only, leaving the video input (and its seek
+bookkeeping) untouched. Only TRANSCODED audio is eligible. Copied audio packets cannot be trimmed at the
 seek edge, and a second input there was measured to hijack the `make_zero`
 zero-point of copy-on-seek sessions and land the video off plan, which the
 copy-timeline tripwire caught.
 
-**3. User resync composes into the same net input shift.** - **Subtitles** shift entirely client-side: the player re-anchors each loaded
+**3. User resync is the second input's shift.** - **Subtitles** shift entirely client-side: the player re-anchors each loaded
   cue to `sourceTime + offset` (`useSubtitleManager.applySubtitleOffset`,
   keyed by a `WeakMap` of source times so a zero clamp is exactly reversible).
   Instant, no server round-trip, works for embedded and external tracks.
 - **Audio** needs a re-encode from a shifted input, so `audioOffsetMs` is a
   decision input: it forces audio to transcode, forks the fingerprint, and the
-  builder combines it with the source-delay cancel into ONE net shift:
-  `-itsoffset -(AudioStartDelaySec - AudioUserOffsetSec)`. The value is
+  builder applies it as `-itsoffset <AudioUserOffsetSec>`. The value is
   quantized to the 100 ms UI grid so a crafted sweep of adjacent-millisecond
   offsets cannot fork an unbounded fleet of ffmpeg sessions.
 
 ## Consequences
 
-- `BuildFFmpegArgs` stays PURE (probes happen in `Start`); the second-input
+- `BuildFFmpegArgs` stays PURE; the second-input
   logic lives in `audioDelayCancelActive`/`audioNetShiftSec` and is shared by
   all builders, so `-map 1:a` never appears without its input.
 - The copy-timeline tripwire (`timelineDriftReporter.verify` in `fmp4_rebase.go`,
