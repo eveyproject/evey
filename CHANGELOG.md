@@ -24,6 +24,8 @@ line - earlier history lives in git.
   starts after the picture: on its own that offset is how the file is meant
   to play, and the file counts as healthy. Tracks that disagree with each
   other are still reported.
+- "Subtitles being prepared…" shows for a few seconds, not for the whole
+  extraction.
 
 ## [0.1.20] - 2026-12-06
 
