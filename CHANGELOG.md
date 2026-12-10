@@ -15,6 +15,11 @@ Server image `eveyproject/evey:0.1.21` (also `0.1` and `latest`).
 - No migration. Transcoded audio is cut again on its next play, so a segment
   cached with the old audio timing is never served.
 
+### Security
+- Built with Go 1.27.5 and `golang.org/x/net` v0.64.0, which fix the
+  advisories GO-2026-7037, 7038, 7039, 7049, 7051 and 7052 in `net/http`, HTTP/2,
+  `encoding/json` and `mime/multipart`.
+
 ### Fixed
 - Two files of one series with the same size and the same modification time
   no longer trade their fingerprint at every scan: neither is read as a
