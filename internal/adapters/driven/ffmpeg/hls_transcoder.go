@@ -33,9 +33,6 @@ func (t *HLSTranscoder) Start(ctx context.Context, opts transcoding.HLSProcessOp
 	if err := opts.Validate(); err != nil {
 		return nil, err
 	}
-	// Probe (cached) the source's audio start delay here - once per session,
-	// before any per-variant fan-out - so BuildFFmpegArgs stays pure.
-	opts.AudioStartDelaySec = audioStartDelayFor(ctx, opts)
 	// Per-variant HW: one single-output ffmpeg per ABR rung behind a composite
 	// handle - the multi-encode-in-one-process graph crashes fragile VA drivers
 	// (and the WSL d3d12 shim). The software producer already spawns one rung
@@ -250,54 +247,30 @@ func audioFilterOption(flag string, sourceChannels, maxChannels int, normalize b
 	return []string{flag, chain}
 }
 
-// audioDelayCancelMinSec is the floor below which a probed source audio start
-// delay is ignored. Legitimate small offsets (AAC priming ~21-40ms, muxer
-// interleave jitter) live well under it; the mux-defect class this fix targets
-// measures hundreds of ms. Below the floor the args stay byte-identical.
-const audioDelayCancelMinSec = 0.1
-
-// cancelledAudioDelaySec is the part of a probed source start delay the
-// session cancels: all of it past the floor, none of it under. A delay under
-// the floor is left alone on its own, so it stays out of the composition
-// with a user resync too - or the user's first step would be worth the step
-// minus that noise.
-func cancelledAudioDelaySec(delaySec float64) float64 {
-	if delaySec > audioDelayCancelMinSec {
-		return delaySec
-	}
-	return 0
-}
-
-// audioNetShiftSec is the single net input shift the second audio input
-// applies: the source-defect cancellation (shift audio EARLIER by the probed
-// start delay) minus the user's resync request (positive = audio LATER). The
-// two compose into one -itsoffset value: -net.
+// audioNetShiftSec is the input shift the second audio input applies: the
+// user's resync (positive = audio LATER), as -itsoffset +offset. The source
+// track's own start delay is NOT touched: the container puts the track where
+// it belongs against the picture (a dub aligned to a cut), and every player
+// honours that placement, so the pipeline keeps it like any other timestamp.
 func audioNetShiftSec(opts transcoding.HLSProcessOpts) float64 {
-	return cancelledAudioDelaySec(opts.AudioStartDelaySec) - opts.AudioUserOffsetSec
+	return -opts.AudioUserOffsetSec
 }
 
 // audioDelayCancelActive reports whether this session feeds audio from a
-// second, -itsoffset-shifted input. Only TRANSCODED audio is eligible: copied
-// audio packets cannot be trimmed at the seek edge, and the early shifted
-// packets were measured (jellyfin-ffmpeg 7.1) to hijack the make_zero
-// zero-point of copy-on-seek sessions - the video landed +0.87s off plan and
-// the copy timeline tripwire fired. Two triggers:
-//   - the probed SOURCE start delay exceeds the noise floor (auto-cancel);
-//   - the USER requested a resync (honored exactly, no floor - they clicked
-//     a 100 ms step on purpose), unless it nets out to zero against the
-//     source delay.
+// second, -itsoffset-shifted input: only for a user resync, and only on
+// TRANSCODED audio. Copied audio packets cannot be trimmed at the seek edge,
+// and early shifted packets were measured to hijack the make_zero zero-point
+// of copy-on-seek sessions - the video landed off plan and the copy timeline
+// tripwire fired.
 func audioDelayCancelActive(opts transcoding.HLSProcessOpts) bool {
 	if !hasAudio(opts) || opts.AudioDecision != "transcode" {
 		return false
 	}
-	if opts.AudioUserOffsetSec != 0 {
-		return audioNetShiftSec(opts) != 0
-	}
-	return opts.AudioStartDelaySec > audioDelayCancelMinSec
+	return opts.AudioUserOffsetSec != 0
 }
 
 // audioInput is the ffmpeg input index the audio maps read from: 0 (the main
-// input) normally, 1 (the delay-cancelling second input) when active.
+// input) normally, 1 (the resync's second input) when active.
 func audioInput(opts transcoding.HLSProcessOpts) int {
 	if audioDelayCancelActive(opts) {
 		return 1
@@ -305,14 +278,14 @@ func audioInput(opts transcoding.HLSProcessOpts) int {
 	return 0
 }
 
-// appendAudioDelayInput appends the delay-cancelling audio input right after
-// the caller's main input: `[-ss <ssSec>] [pacing] -itsoffset -<delay> -i FILE`.
+// appendAudioDelayInput appends the resync's audio input right after the
+// caller's main input: `[-ss <ssSec>] [pacing] -itsoffset <offset> -i FILE`.
 // ssSec > 0 replicates the caller's seek verbatim - ffmpeg compares the seek
-// target against POST-itsoffset timestamps, so the replica needs no +delay
+// target against POST-itsoffset timestamps, so the replica needs no
 // adjustment (measured: the accurate-seek trim lands the shifted audio exactly
 // on the scene the video starts on). pacing mirrors input 0's pacing flags; an
 // unpaced audio input next to a paced video input would re-create the very
-// interleave skew the pacing bounds. No-op when the cancel is inactive.
+// interleave skew the pacing bounds. No-op without a resync.
 func appendAudioDelayInput(args []string, opts transcoding.HLSProcessOpts, ssSec float64, pacing func([]string) []string) []string {
 	if !audioDelayCancelActive(opts) {
 		return args

@@ -230,9 +230,6 @@ func (t *HLSTranscoder) StartAudioOnly(ctx context.Context, opts transcoding.Aud
 		opts.OutputDir = priv
 	}
 
-	if opts.SilenceDurationSec <= 0 && resolveAudioEncoder(opts.AudioCodec, opts.AudioEncoder) != "copy" {
-		opts.AudioStartDelaySec = probedAudioStartDelay(ctx, opts.FilePath, opts.SourceTrackIdx)
-	}
 	args := BuildFFmpegAudioOnlyArgs(opts)
 	slog.InfoContext(ctx, "hls: ffmpeg audio-only start",
 		slog.String("media_path", opts.FilePath),
@@ -506,12 +503,11 @@ func primingTrimFilter(sec float64, fromOrigin bool) string {
 const audioOriginFilter = "aresample=async=1:min_hard_comp=0.001:first_pts=0"
 
 // audioOnlyShiftSec is the rendition's input shift, the muxed ladder's rule
-// (audioNetShiftSec): a probed source start delay past the floor is cancelled,
-// a user resync is honored exactly, and the two compose. A copy or a silence
-// tail takes none.
+// (audioNetShiftSec): the user's resync, exactly; the source track's own start
+// delay is kept like any other timestamp. A copy or a silence tail takes none.
 func audioOnlyShiftSec(opts transcoding.AudioProcessOpts) float64 {
 	if opts.SilenceDurationSec > 0 || resolveAudioEncoder(opts.AudioCodec, opts.AudioEncoder) == "copy" {
 		return 0
 	}
-	return opts.AudioUserOffsetSec - cancelledAudioDelaySec(opts.AudioStartDelaySec)
+	return opts.AudioUserOffsetSec
 }

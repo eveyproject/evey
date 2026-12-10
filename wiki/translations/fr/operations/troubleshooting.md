@@ -1,5 +1,5 @@
 ---
-source_sha: e679166aebb377eab1f02f6459bcb9daf6480843df9d2b438037f5909294a541
+source_sha: 105f73a788132d7d550f02b8f0a94096d8d48da94fee7b78e7e3a460636cf423
 reviewed: true
 ---
 # Dépannage { #troubleshooting }
@@ -164,8 +164,9 @@ lu tel quel : voir
   (AC-3/E-AC-3) : un reverse proxy qui impose sa propre Content-Security-Policy
   peut bloquer le décodeur utilisé par le lecteur web. Voir
   [Audio](../playback/audio.md#dolby-digital-in-a-browser).
-- Son désynchronisé sur un titre : **Administration → Santé des médias** détecte un
-  audio qui démarre après l'image et des pistes en désaccord entre elles.
+- Son désynchronisé sur un titre : **Administration → Santé des médias** détecte
+  des pistes audio en désaccord entre elles et un son décalé par rapport à
+  l'image. **Synchro audio**, dans le lecteur, le décale pour le titre en cours.
 - Les sous-titres ne s'affichent pas : [Sous-titres](../playback/subtitles.md)
   indique quels formats les lecteurs affichent eux-mêmes et lesquels le serveur doit
   incruster dans l'image.

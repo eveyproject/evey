@@ -51,11 +51,10 @@ func TestKeepTracksFor_NoVideoTrack(t *testing.T) {
 }
 
 // Plan wires the trim in, best-effort: a track-listing failure must not
-// refuse the plan (same fail-soft contract as SynthesizeIndex/AudioPresentationShift).
+// refuse the plan (same fail-soft contract as SynthesizeIndex).
 func TestOnDemandPackager_Plan_WiresKeepAudioTrack(t *testing.T) {
 	p := NewOnDemandPackager()
 	defer p.Close()
-	p.audioDelays = func(context.Context, string) (map[uint64]int64, error) { return nil, nil }
 	var gotPath string
 	p.trackList = func(_ context.Context, path string) ([]extmkv.Track, error) {
 		gotPath = path

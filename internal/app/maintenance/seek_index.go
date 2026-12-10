@@ -244,8 +244,8 @@ var ErrAudioLost = errors.New("the repair left fewer audible audio tracks than t
 const AudioCoherenceMinConfidence = 0.5
 
 // AudioDelayFlagSec is the floor above which a probed audio start delay is
-// surfaced as a defect. Matches the HLS builders' cancel floor: legitimate
-// codec priming sits at ~20-40ms, the defect class at hundreds of ms.
+// counted and shown as a fact (never a verdict on its own): codec priming
+// sits at ~20-40ms, a deliberate alignment at hundreds of ms or more.
 const AudioDelayFlagSec = 0.1
 
 // RetimeSignature reports the fingerprint a track retime leaves in a file's
@@ -316,9 +316,9 @@ type SeekStatus struct {
 	ModTimeUnix int64
 	// AudioDelaySec is how far after the picture the latest audio track starts,
 	// as the CONTAINER declares it. This is a FACT, not a verdict: a dub is
-	// aligned to a cut exactly this way, and every player honours it. Evey's own
-	// pipeline cancels a spurious one at playback (-itsoffset). Only
-	// AudioTracksLagSec can turn it into a defect. 0 when not probed.
+	// aligned to a cut exactly this way, and every player honours it, Evey's
+	// playback included. Only AudioTracksLagSec can turn it into a defect.
+	// 0 when not probed.
 	AudioDelaySec float64
 	// AudioTracksLagSec is the PROOF: how far two of this file's own audio
 	// tracks disagree once their declared offsets are applied. Two tracks of the
@@ -540,17 +540,14 @@ func (st SeekStatus) Verdict() Verdict {
 	// lossless (same packets per stream): repaired, never waved through.
 	case !st.HasIndex, st.DamagedBytes > 0, st.ResyncRequired, st.WrongContainer, st.BrokenInterleave():
 		return VerdictRepairable
-	// An audio track that starts after the picture is NOT a defect to rewrite.
-	// It is how a dub gets aligned to a cut, every player honours it, and Evey's
-	// own pipeline already cancels a spurious one at playback (-itsoffset, since
-	// 2026-07-08). Rewriting the file to zero it destroyed a DELIBERATE 12.000 s
-	// alignment on a real title (prod 2026-07-13): the dub then
-	// played 12 s early in every player, and no backup existed. Measured
-	// disagreement between the file's own tracks (AudioTracksLagSec) is worth
-	// SAYING, because it is the one case where the offset is probably wrong -
-	// but it is still not something Evey will rewrite behind the operator.
+	// An audio track that starts after the picture is NOT a defect, on its own
+	// not even worth a look: it is how a dub gets aligned to a cut, and every
+	// player honours it, Evey's playback included. Zeroing one in place once
+	// made a deliberately aligned dub play seconds early in every player.
+	// Measured disagreement between the file's own tracks (AudioTracksLagSec)
+	// is worth SAYING, because it is the one case where the offset is probably
+	// wrong - but it is still not something Evey will rewrite behind the operator.
 	case st.AudioTracksLagSec > AudioTrackLagFlagSec,
-		st.AudioDelaySec > AudioDelayFlagSec,
 		st.AudioTrackZeroed,
 		st.AudioPictureOff(),
 		st.AudioShortfallSec > AudioShortfallFlagSec,

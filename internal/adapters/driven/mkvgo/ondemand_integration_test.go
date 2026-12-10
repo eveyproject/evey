@@ -17,9 +17,11 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,26 +250,26 @@ func TestOnDemandPackagerIntegration_ChapterMarkers(t *testing.T) {
 	}
 }
 
-// TestOnDemandPackagerIntegration_AudioResync proves E2 end to end: a source
-// with the classic repack mux defect (audio track starting late relative to
-// the video, muxed via -itsoffset like the real dubbed titles
-// cases) is served with its A/V desync CANCELLED IN PRESENTATION - no ffmpeg,
-// nothing written to the source - because Plan wires the real
-// matroska.AudioStartDelays measurement into mp4.Options.AudioPresentationShift.
-func TestOnDemandPackagerIntegration_AudioResync(t *testing.T) {
+// TestOnDemandPackagerIntegration_AudioStartKept: an audio track that starts
+// after the picture (how a dub is aligned to another cut) is served where the
+// container puts it, like every player plays it. Measured on the served
+// bytes: the first audio and video timestamps of the packaged fragments.
+func TestOnDemandPackagerIntegration_AudioStartKept(t *testing.T) {
 	if os.Getenv("EVEY_TRANSCODE_ITEST") != "1" {
 		t.Skip("integration test: set EVEY_TRANSCODE_ITEST=1 (use `make transcode-itest`)")
 	}
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg not in PATH")
+	for _, bin := range []string{"ffmpeg", "ffprobe"} {
+		if _, err := exec.LookPath(bin); err != nil {
+			t.Skipf("%s not in PATH", bin)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	dir := t.TempDir()
 
 	// clean.mkv: video+audio aligned at 0. delayed.mkv: same content, audio
-	// track re-muxed with a +900ms offset (repack defect), Cues kept so
-	// PlanHLS packages it without a SynthesizeIndex walk in the way.
+	// track re-muxed 900ms late, Cues kept so PlanHLS packages it without a
+	// SynthesizeIndex walk in the way.
 	clean := filepath.Join(dir, "clean.mkv")
 	gen := exec.CommandContext(ctx, "ffmpeg", "-hide_banner", "-v", "error", "-y",
 		"-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24",
@@ -291,55 +293,64 @@ func TestOnDemandPackagerIntegration_AudioResync(t *testing.T) {
 
 	pkg := NewOnDemandPackager()
 	defer pkg.Close()
-	defaultAudioDelays := pkg.audioDelays // the real matroska.AudioStartDelays wiring
 
-	shifted, err := pkg.Plan(ctx, delayed, apptranscoding.OnDemandOptions{SegmentMs: 6000})
-	if err != nil {
-		t.Fatalf("Plan(delayed): %v", err)
+	// firstPTS is the first packet time of init+segment, as a player reads it.
+	firstPTS := func(plan apptranscoding.OnDemandPlan, initName, segName string) float64 {
+		t.Helper()
+		var all []byte
+		for _, name := range []string{initName, segName} {
+			data, _, err := plan.Resource(ctx, name)
+			if err != nil {
+				t.Fatalf("Resource(%s): %v (resources: %v)", name, err, plan.Resources())
+			}
+			all = append(all, data...)
+		}
+		f := filepath.Join(t.TempDir(), "frag.mp4")
+		if err := os.WriteFile(f, all, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "packet=pts_time",
+			"-read_intervals", "%+#1", "-of", "csv=p=0", f).Output()
+		if err != nil {
+			t.Fatalf("ffprobe %s: %v", segName, err)
+		}
+		v, err := strconv.ParseFloat(strings.TrimRight(strings.SplitN(string(out), "\n", 2)[0], ", \r"), 64)
+		if err != nil {
+			t.Fatalf("first pts of %s: %v (%q)", segName, err, out)
+		}
+		return v
 	}
-	shiftedInit, _, err := shifted.Resource(ctx, "init_a1.mp4")
-	if err != nil {
-		t.Fatalf("Resource(init_a1.mp4) shifted: %v", err)
+	// startGap is first audio - first video of the plan's first fragments.
+	startGap := func(src, prefix string) float64 {
+		t.Helper()
+		plan, err := pkg.Plan(ctx, src, apptranscoding.OnDemandOptions{SegmentMs: 6000, URLPrefix: prefix})
+		if err != nil {
+			t.Fatalf("Plan(%s): %v", src, err)
+		}
+		var videoInit, audioSeg string
+		for _, name := range plan.Resources() {
+			switch {
+			case strings.HasPrefix(name, "init") && !strings.Contains(name, "_a"):
+				videoInit = name
+			case strings.HasSuffix(name, ".m4s") && strings.Contains(name, "a1") && (audioSeg == "" || name < audioSeg):
+				audioSeg = name
+			}
+		}
+		if videoInit == "" || audioSeg == "" {
+			t.Fatalf("no video init or audio segment among %v", plan.Resources())
+		}
+		return firstPTS(plan, "init_a1.mp4", audioSeg) - firstPTS(plan, videoInit, "seg00001.m4s")
 	}
 
-	// Control: the same delayed source, but with the audio-delay probe
-	// disabled - the pre-E2 behaviour (desynced copy, no resync).
-	pkg.audioDelays = func(context.Context, string) (map[uint64]int64, error) { return nil, nil }
-	unshifted, err := pkg.Plan(ctx, delayed, apptranscoding.OnDemandOptions{SegmentMs: 6000, URLPrefix: "unshifted_"})
-	if err != nil {
-		t.Fatalf("Plan(delayed, no probe): %v", err)
+	// The aligned twin is the baseline: packaging alone moves both starts a
+	// little (the video's B-frame delay, the audio's encoder priming), the
+	// same on both files. The late track keeps its 900 ms on top of that.
+	base := startGap(clean, "clean_")
+	if math.Abs(base) > 0.15 {
+		t.Errorf("an aligned source: audio starts %+.3fs from the video, want ~0", base)
 	}
-	unshiftedInit, _, err := unshifted.Resource(ctx, "init_a1.mp4")
-	if err != nil {
-		t.Fatalf("Resource(init_a1.mp4) unshifted: %v", err)
-	}
-
-	if bytes.Equal(shiftedInit, unshiftedInit) {
-		t.Error("a real 900ms desync must change the audio init segment's edit list once resync is wired")
-	}
-
-	// Aligned source: the probe measures ~0 and the plan is byte-identical
-	// with or without it wired - no regression on a healthy file.
-	pkg.audioDelays = defaultAudioDelays
-	alignedShifted, err := pkg.Plan(ctx, clean, apptranscoding.OnDemandOptions{SegmentMs: 6000, URLPrefix: "aligned_"})
-	if err != nil {
-		t.Fatalf("Plan(clean): %v", err)
-	}
-	alignedInit, _, err := alignedShifted.Resource(ctx, "init_a1.mp4")
-	if err != nil {
-		t.Fatalf("Resource(init_a1.mp4) aligned: %v", err)
-	}
-	pkg.audioDelays = func(context.Context, string) (map[uint64]int64, error) { return nil, nil }
-	alignedNoProbe, err := pkg.Plan(ctx, clean, apptranscoding.OnDemandOptions{SegmentMs: 6000, URLPrefix: "aligned2_"})
-	if err != nil {
-		t.Fatalf("Plan(clean, no probe): %v", err)
-	}
-	alignedNoProbeInit, _, err := alignedNoProbe.Resource(ctx, "init_a1.mp4")
-	if err != nil {
-		t.Fatalf("Resource(init_a1.mp4) aligned no-probe: %v", err)
-	}
-	if !bytes.Equal(alignedInit, alignedNoProbeInit) {
-		t.Error("an aligned source's audio init must not change when the resync is wired (below the defect floor)")
+	if gap := startGap(delayed, "delayed_") - base; math.Abs(gap-0.9) > 0.05 {
+		t.Errorf("a late track: audio starts %+.3fs after its aligned twin, want ~+0.900 (the container's placement)", gap)
 	}
 }
 

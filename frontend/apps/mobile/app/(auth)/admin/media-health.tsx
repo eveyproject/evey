@@ -274,7 +274,6 @@ export default function AdminSeekIndexScreen() {
     [items.filter((it) => it.seekCoarse && !it.truncated && !it.ackedAtMs).length, "admin.seekIndex.partSeekCoarse"],
     [items.filter((it) => audioTracksDisagree(it) && !it.ackedAtMs).length, "admin.seekIndex.partTracksDisagree"],
     [items.filter((it) => audioPictureOff(it) && !it.ackedAtMs).length, "admin.seekIndex.partAudioPictureOff"],
-    [items.filter((it) => verdictOf(it) === "informational" && (it.audioDelaySec ?? 0) > 0.1 && !it.ackedAtMs).length, "admin.seekIndex.partAudioDelay"],
     [items.filter((it) => verdictOf(it) === "informational" && (it.audioShortfallSec ?? 0) > 0 && !it.ackedAtMs).length, "admin.seekIndex.partAudioShort"],
     [items.filter((it) => verdictOf(it) === "informational" && it.trailingJunk && !it.ackedAtMs).length, "admin.seekIndex.partTrailingJunk"],
     [items.filter((it) => brokenInterleave(it) && !it.ackedAtMs).length, "admin.seekIndex.partBrokenInterleave"],

@@ -408,6 +408,9 @@ func (a AudioFingerprint) hashWithDownmixPolicy(downmixPolicy string) string {
 		// The track now keeps its start against the video (audioOriginFilter)
 		// instead of being rebased onto its first sample: bytes moved again.
 		b.WriteString("origin=file\n")
+		// A track that starts after the picture now keeps that start instead
+		// of having it cancelled: segments cut before play such a track early.
+		b.WriteString("astart=kept\n")
 	} else {
 		// A seeked copy now starts on its target instead of the index point
 		// before it (-copypriorss 0): segments cut before carry up to a GOP of
@@ -524,6 +527,10 @@ func (f DecisionFingerprint) hashWithDownmixPolicy(downmixPolicy string) string 
 	if f.AudioCopy {
 		// Conditional on purpose: see the AudioCopy field comment.
 		b.WriteString("acopy=true\n")
+	} else if f.AudioTrack >= 0 {
+		// Transcoded audio now keeps a track's start after the picture
+		// instead of cancelling it: segments cut before play such a track early.
+		b.WriteString("astart=kept\n")
 	}
 	if g := f.Grid.String(); g != "" {
 		// Conditional: the legacy clock grid hashes as before. "eos1": the

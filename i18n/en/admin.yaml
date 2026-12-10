@@ -2074,7 +2074,6 @@ seekIndex:
   statsInspected: Files inspected
   statsMissing: Missing seek index
   statsBackup: With backup
-  statsAudioDelay: "Delayed audio"
   statsWrongContainer: "Wrong container"
   statsTrailingJunk: "Trailing bytes"
   onlyAttention: "Only show what awaits an action or a look"
@@ -2175,7 +2174,6 @@ seekIndex:
   statsInformational: "Information"
   statsInformationalHint: "A measurement can be wrong - if the file plays fine, it is fine."
   partMissing: "{{count}} missing index"
-  partAudioDelay: "{{count}} with an audio offset"
   partTracksDisagree: "{{count}} whose audio tracks disagree"
   partAudioPictureOff: "{{count}} with sound off the picture"
   partWrongContainer: "{{count}} wrong container"

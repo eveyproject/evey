@@ -1,5 +1,5 @@
 ---
-source_sha: 86d73602259fc01a31ea67027a45a760df02e2c94c6d15b7dcdd926a80846d62
+source_sha: 47d678bcb208ac5dc6d1298075661e58c55c770eb33af87aebe7099525f0bdf5
 reviewed: true
 ---
 # Audio { #audio }
@@ -103,11 +103,12 @@ un desfase vuelve a arrancar el flujo en la posición actual. Una pista
 copiada no se puede desplazar, así que el servidor la vuelve a codificar e
 Información del flujo muestra **Resincronización de audio solicitada**.
 
-Cuando el desfase está en el propio archivo (una pista de audio que empieza
-después de la imagen, o pistas que no coinciden entre sí),
+Una pista de audio que empieza después de la imagen se reproduce donde el
+archivo la coloca, como en todos los reproductores: ese desfase es como se
+ajusta un doblaje a un montaje. Cuando el desfase del archivo es erróneo
+(pistas que no coinciden entre sí, sonido desplazado respecto a la imagen),
 **Administración → Salud de medios** lo señala pero nunca lo reescribe por su
-cuenta: un audio que empieza tarde suele ser un ajuste deliberado del doblaje.
-**Comprobar sincronía**, en la fila del archivo, te deja juzgarlo a ojo y
+cuenta. **Comprobar sincronía**, en la fila del archivo, te deja juzgarlo a ojo y
 aplicar un desplazamiento, que su historial puede deshacer. Consulta
 [Salud de medios](../runbooks/media-health.md#checking-the-sync-by-eye).
 
