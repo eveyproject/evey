@@ -177,7 +177,7 @@ func applyLandlock(cfg config) error {
 	if cfg.restrictNet {
 		handledNet = supportedNetAccess(abi)
 	}
-	attr := unix.LandlockRulesetAttr{Access_fs: handled, Access_net: handledNet, Scoped: scopedAccess(abi)}
+	attr := unix.LandlockRulesetAttr{Handled_access_fs: handled, Handled_access_net: handledNet, Scoped: scopedAccess(abi)}
 	rulesetFD, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET,
 		uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr), 0)
 	if errno != 0 {
