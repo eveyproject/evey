@@ -139,7 +139,9 @@ function isAuthPlaybackError(message: string | undefined): boolean {
 export default function PlayerScreen() {
   // `restart=1` means the viewer chose "from the beginning" on the media page.
 // Resuming is the right default; this is the only way to say otherwise.
-const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; restart?: string; audio?: string; subtitle?: string }>();
+// `room` arrives from the room screen once a code resolved to this title: the
+// server already made the viewer a member, the player opens the live socket.
+const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string; restart?: string; audio?: string; subtitle?: string; room?: string }>();
   // Tracks picked on the media page (absolute stream indices, "off" = no
   // subtitle): they seed the selection below and count as a manual pick.
   const trackPick = parseTrackPick({ audio, subtitle });
@@ -574,6 +576,15 @@ const { id, restart, audio, subtitle } = useLocalSearchParams<{ id: string; rest
     onPause: (posMs) => { if (syncPlayRef.current?.player) { syncPlayRef.current.player.currentTime = posMs / 1000; syncPlayRef.current.player.pause(); } },
     onSeek: (posMs) => { if (syncPlayRef.current?.player) { syncPlayRef.current.player.currentTime = posMs / 1000; } },
   });
+  // Joined once per mount: leaving the room empties its state, and that must
+  // not dial the same room again.
+  const { joinRoom: syncPlayJoinRoom } = syncPlay;
+  const roomJoinedRef = useRef(false);
+  useEffect(() => {
+    if (!room || roomJoinedRef.current) return;
+    roomJoinedRef.current = true;
+    syncPlayJoinRoom(room);
+  }, [room, syncPlayJoinRoom]);
 
   // Whether the local copy can be HEARD here: the download is the raw remux,
   // and a device without e.g. an AC-3 decoder plays it silent. Codecs come

@@ -52,7 +52,7 @@ const join = () => screen.getByRole("button", { name: "Join" }) as HTMLButtonEle
 beforeEach(() => {
   vi.clearAllMocks();
   alerts.messages.length = 0;
-  joinByCode.mockResolvedValue({ mediaId: "m1", mediaType: "video" });
+  joinByCode.mockResolvedValue({ roomId: "r1", mediaId: "m1", mediaType: "video" });
   syncState.roomId = null;
 });
 
@@ -68,8 +68,10 @@ describe("syncplay join screen (mobile)", () => {
     expect(input().value).toBe("011VE2");
     expect(join().disabled).toBe(false);
     fireEvent.click(join());
-    await waitFor(() => expect(replace).toHaveBeenCalledWith("/player/m1"));
-    expect(joinByCode).toHaveBeenCalledWith("011VE2");
+    // The room goes along: the player opens the room's socket, this screen
+    // opens none (its socket would close, and the membership with it).
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/player/m1?room=r1"));
+    expect(joinByCode).toHaveBeenCalledWith("011VE2", { handOffVideo: true });
     expect(alerts.messages).toEqual([]);
   });
 

@@ -144,9 +144,9 @@ vi.mock("@evey/client/native/useSourcedVideoPlayer", () => ({
   },
 }));
 // The title on screen; a next-episode test swaps it under the mounted screen.
-const routeHarness = { id: "media-1" };
+const routeHarness: { id: string; room?: string } = { id: "media-1" };
 vi.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({ id: routeHarness.id }),
+  useLocalSearchParams: () => ({ id: routeHarness.id, room: routeHarness.room }),
   router: { replace: vi.fn(), back: vi.fn(), canGoBack: () => true },
 }));
 
@@ -250,10 +250,11 @@ vi.mock("../hooks/useCastSession", () => ({
     castIsPlaying: false, castVolume: 1, castIsMuted: false, castDeviceName: null, handleCast: vi.fn(),
   }),
 }));
+const syncJoinRoom = vi.hoisted(() => vi.fn());
 vi.mock("../hooks/useSyncPlay", () => ({
   useSyncPlay: () => ({
     state: { connected: false, roomCode: "", isHost: false, members: [], queue: [], trackIndex: 0 },
-    createRoom: vi.fn(), joinByCode: vi.fn(), leaveRoom: vi.fn(),
+    createRoom: vi.fn(), joinByCode: vi.fn(), joinRoom: syncJoinRoom, leaveRoom: vi.fn(),
     sendPlay: vi.fn(), sendPause: vi.fn(), sendSeek: vi.fn(), sendNext: vi.fn(), sendPrev: vi.fn(),
   }),
 }));
@@ -457,6 +458,35 @@ describe("player resume position", () => {
     resumeHarness.progress = { positionMs: "600000", durationMs: "3600000" };
     await act(async () => { render(React.createElement(PlayerScreen)); });
     expect(fakePlayer.currentTime).toBe(600);
+  });
+});
+
+// The room screen resolves a code and hands the room over in the route: the
+// player is what opens the room's socket, once.
+describe("player joining a room", () => {
+  beforeEach(() => {
+    dimsStore.set(PORTRAIT);
+    insetsStore.set(PORTRAIT_INSETS);
+    syncJoinRoom.mockClear();
+  });
+  afterEach(() => {
+    cleanup();
+    routeHarness.room = undefined;
+  });
+
+  it("joins the room named in the route once, and none without one", async () => {
+    routeHarness.room = "room-7";
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => { view = render(React.createElement(PlayerScreen)); });
+    await act(async () => { view?.rerender(React.createElement(PlayerScreen)); });
+    expect(syncJoinRoom).toHaveBeenCalledTimes(1);
+    expect(syncJoinRoom).toHaveBeenCalledWith("room-7");
+    cleanup();
+
+    routeHarness.room = undefined;
+    syncJoinRoom.mockClear();
+    await act(async () => { render(React.createElement(PlayerScreen)); });
+    expect(syncJoinRoom).not.toHaveBeenCalled();
   });
 });
 

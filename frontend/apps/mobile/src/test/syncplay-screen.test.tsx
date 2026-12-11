@@ -143,10 +143,10 @@ describe("SyncPlayScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
     await waitFor(() => expect(joinByCodeMock).toHaveBeenCalledTimes(1));
-    expect(joinByCodeMock).toHaveBeenCalledWith("ABC123");
+    expect(joinByCodeMock).toHaveBeenCalledWith("ABC123", { handOffVideo: true });
   });
 
-  it("navigates to /player/<mediaId> on successful join", async () => {
+  it("navigates to /player/<mediaId> with the room on successful join", async () => {
     joinByCodeMock.mockResolvedValue({ roomId: "room-1", mediaId: "media-42" });
 
     render(<SyncPlayScreen />);
@@ -156,7 +156,7 @@ describe("SyncPlayScreen", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Join" }));
 
-    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/player/media-42"));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/player/media-42?room=room-1"));
   });
 
   it("calls Alert.alert and does not navigate on rejected join", async () => {

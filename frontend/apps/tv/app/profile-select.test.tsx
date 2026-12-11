@@ -13,9 +13,14 @@ const replaceMock = vi.fn();
 // Leaving the screen pops back to the (auth) layout already on the stack
 // (dismissTo), never a fresh copy of it beside the old one.
 const dismissToMock = vi.fn();
+const pushMock = vi.fn();
 const searchParams: { pick?: string } = {};
 vi.mock("expo-router", () => ({
-  router: { replace: (...args: unknown[]) => replaceMock(...args), dismissTo: (...args: unknown[]) => dismissToMock(...args) },
+  router: {
+    replace: (...args: unknown[]) => replaceMock(...args),
+    dismissTo: (...args: unknown[]) => dismissToMock(...args),
+    push: (...args: unknown[]) => pushMock(...args),
+  },
   useLocalSearchParams: () => searchParams,
 }));
 
@@ -360,5 +365,23 @@ describe("ProfileSelect when the viewer asks to switch", () => {
     render(<ProfileSelect />);
     expect(screen.getByText("Bob")).toBeTruthy();
     expect(dismissToMock).not.toHaveBeenCalled();
+  });
+
+  // The avatar is this TV's profile menu: it offers joining a room, from
+  // inside the app (back to the running tabs first, then the room screen).
+  it("offers Join a room when asked, and opens the room screen from the app", async () => {
+    searchParams.pick = "1";
+    listProfilesMock.mockReturnValue(ADULTS);
+    render(<ProfileSelect />);
+    fireEvent.click(screen.getByText("Join a room"));
+    expect(dismissToMock).toHaveBeenCalledWith("/(auth)/(tabs)");
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/(auth)/syncplay"));
+  });
+
+  it("does not offer Join a room on the cold-start picker", () => {
+    listProfilesMock.mockReturnValue({ data: { profiles: [{ id: "prof-a", name: "Alice" }, { id: "kid", name: "Kid", isKids: true }] }, isLoading: false, isError: false });
+    render(<ProfileSelect />);
+    expect(screen.getByText("Alice")).toBeTruthy();
+    expect(screen.queryByText("Join a room")).toBeNull();
   });
 });
