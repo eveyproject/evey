@@ -159,3 +159,27 @@ func TestPluginClientReport_NoAuth401(t *testing.T) {
 		t.Fatalf("nothing must be logged, got %q", plog.lines)
 	}
 }
+
+// A plugin page's engine dying next to the app is the only trace a widget
+// that took the television's memory leaves: it reaches the plugin's log.
+func TestPluginClientReport_RendererGone(t *testing.T) {
+	mux, plog, token := newClientReportMux(t)
+	w := postReport(mux, "weather-1", token, `{"kind":"renderer_gone","surface":"tv","slot":"home.section","version":"1.1.0","didCrash":false}`)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("want 204, got %d: %s", w.Code, w.Body.String())
+	}
+	want := "[WARN] client renderer gone: surface=tv slot=home.section version=1.1.0 cause=killed by the system user=user-1"
+	if len(plog.lines) != 1 || plog.lines[0] != want {
+		t.Fatalf("unexpected log: %q", plog.lines)
+	}
+
+	for name, body := range map[string]string{
+		"no cause":     `{"kind":"renderer_gone","surface":"tv","slot":"home.section","version":"1.1.0"}`,
+		"bad surface":  `{"kind":"renderer_gone","surface":"fridge","slot":"home.section","version":"1.1.0","didCrash":true}`,
+		"unknown kind": `{"kind":"renderer_lost","surface":"tv","slot":"home.section","version":"1.1.0","didCrash":true}`,
+	} {
+		if got := postReport(mux, "weather-1", token, body).Code; got != http.StatusBadRequest {
+			t.Errorf("%s: want 400, got %d", name, got)
+		}
+	}
+}

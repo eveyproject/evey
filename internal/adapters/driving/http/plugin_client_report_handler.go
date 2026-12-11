@@ -45,6 +45,9 @@ type pluginClientReport struct {
 	BudgetScriptPct *float64 `json:"budgetScriptPct"`
 	Action          string   `json:"action"`
 	WindowSec       *float64 `json:"windowSec"`
+	// DidCrash is a renderer_gone report's only field: the page's browser
+	// engine crashed (true) or the system killed it for memory (false).
+	DidCrash *bool `json:"didCrash"`
 }
 
 func inRange(v *float64, lo, hi float64) bool {
@@ -53,6 +56,12 @@ func inRange(v *float64, lo, hi float64) bool {
 
 // valid reports whether every field is present and inside its closed set or range.
 func (b *pluginClientReport) valid() bool {
+	if b.Kind == "renderer_gone" {
+		return pluginReportSurfaces[b.Surface] &&
+			pluginReportSlotRe.MatchString(b.Slot) &&
+			pluginReportVersionRe.MatchString(b.Version) &&
+			b.DidCrash != nil
+	}
 	return b.Kind == "budget" &&
 		pluginReportSurfaces[b.Surface] &&
 		pluginReportSlotRe.MatchString(b.Slot) &&
@@ -93,6 +102,25 @@ func registerPluginClientReportRoute(mux *http.ServeMux, tokenGen domainuser.Tok
 			userID = claims.UserID
 		}
 
+		if body.Kind == "renderer_gone" {
+			// The page's engine died next to the app: on a television, the
+			// trace of a widget that took the memory the video needed.
+			cause := "killed by the system"
+			if *body.DidCrash {
+				cause = "crashed"
+			}
+			plog.WriteLog(pluginID, fmt.Sprintf("[WARN] client renderer gone: surface=%s slot=%s version=%s cause=%s user=%s",
+				body.Surface, body.Slot, body.Version, cause, userID))
+			slog.WarnContext(ctx, "plugin client renderer gone",
+				slog.String("plugin_id", pluginID),
+				slog.String("surface", body.Surface),
+				slog.String("slot", body.Slot),
+				slog.String("version", body.Version),
+				slog.Bool("did_crash", *body.DidCrash),
+				slog.String("user_id", userID))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		level, slogLevel := "WARN", slog.LevelWarn
 		if body.State == "ok" {
 			level, slogLevel = "INFO", slog.LevelInfo

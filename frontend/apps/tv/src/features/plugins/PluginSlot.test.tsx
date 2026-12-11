@@ -58,10 +58,12 @@ const remote = vi.hoisted(() => ({
 const injectJavaScriptMock = vi.fn();
 let capturedOnMessage: ((e: { nativeEvent: { data: string } }) => void) | null = null;
 let capturedProps: Record<string, unknown> = {};
+let webviewMounts = 0;
 vi.mock("react-native-webview", () => ({
   WebView: React.forwardRef((props: any, ref: any) => {
     capturedOnMessage = props.onMessage;
     capturedProps = props;
+    React.useEffect(() => { webviewMounts++; }, []);
     React.useImperativeHandle(ref, () => ({ injectJavaScript: injectJavaScriptMock }));
     return React.createElement("div", { "data-testid": "plugin-webview" });
   }),
@@ -499,6 +501,69 @@ describe("PluginSlot (TV)", () => {
       effect();
     });
     expect((outer.firstElementChild as HTMLElement).style.display).toBe("");
+  });
+
+  it("lets the WebView go once its screen stayed covered for long, and starts it again when the screen is back", async () => {
+    const { container } = renderBooted(<PluginSlot name="home.section" pluginId="plg-test1" />);
+    await waitFor(() => expect(container.querySelector('[data-testid="plugin-webview"]')).not.toBeNull());
+    const effect = focusEffects.at(-1)!;
+    let blur: void | (() => void);
+    act(() => { blur = effect(); });
+    act(() => { (blur as () => void)(); });
+    // A short look elsewhere keeps it.
+    act(() => vi.advanceTimersByTime(45_000));
+    expect(container.querySelector('[data-testid="plugin-webview"]')).not.toBeNull();
+    // A film does not: the engine is let go, the box keeps the page's height.
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(container.querySelector('[data-testid="plugin-webview"]')).toBeNull();
+    expect((container.firstElementChild as HTMLElement).style.height).toBe("100px");
+    // Not started again while still covered.
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(container.querySelector('[data-testid="plugin-webview"]')).toBeNull();
+    // Back on screen: started again once the remote rests.
+    act(() => { focusEffects.at(-1)!(); });
+    act(() => vi.advanceTimersByTime(2500));
+    await waitFor(() => expect(container.querySelector('[data-testid="plugin-webview"]')).not.toBeNull());
+  });
+
+  // The page's engine killed for memory: reported, and replaced by a fresh one
+  // a bounded number of times, never booted while the widget is hidden.
+  it("replaces a WebView whose engine died, reports it, and gives up after the second time", async () => {
+    const { container } = renderBooted(<PluginSlot name="home.section" pluginId="plg-test1" />);
+    await waitFor(() => expect(container.querySelector('[data-testid="plugin-webview"]')).not.toBeNull());
+    const die = () => act(() => {
+      (capturedProps.onRenderProcessGone as (e: unknown) => void)({ nativeEvent: { didCrash: false } });
+    });
+    const mounts = webviewMounts;
+    die();
+    expect(webviewMounts).toBe(mounts + 1);
+    expect(eveyFetchMock).toHaveBeenCalledWith(expect.objectContaining({
+      url: "/api/v1/plugins/plg-test1/client-report",
+      data: expect.objectContaining({ kind: "renderer_gone", surface: "tv", didCrash: false }),
+    }));
+    die();
+    expect(webviewMounts).toBe(mounts + 2);
+    die();
+    expect(webviewMounts).toBe(mounts + 2);
+    expect(container.querySelector('[data-testid="plugin-webview"]')).toBeNull();
+  });
+
+  it("waits for its screen to be shown again before starting a fresh engine", async () => {
+    const { container } = renderBooted(<PluginSlot name="home.section" pluginId="plg-test1" />);
+    await waitFor(() => expect(container.querySelector('[data-testid="plugin-webview"]')).not.toBeNull());
+    const effect = focusEffects.at(-1)!;
+    let blur: void | (() => void);
+    act(() => { blur = effect(); });
+    act(() => { (blur as () => void)(); });
+    const mounts = webviewMounts;
+    act(() => {
+      (capturedProps.onRenderProcessGone as (e: unknown) => void)({ nativeEvent: { didCrash: false } });
+    });
+    expect(container.querySelector('[data-testid="plugin-webview"]')).toBeNull();
+    expect(webviewMounts).toBe(mounts);
+    act(() => { effect(); });
+    act(() => vi.advanceTimersByTime(400));
+    await waitFor(() => expect(webviewMounts).toBe(mounts + 1));
   });
 
   it("keeps the WebView itself out of the D-pad focus order, the box around it takes the focus", async () => {
