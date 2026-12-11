@@ -87,7 +87,8 @@ pushed_is_head=1
 head_sha=$(git rev-parse HEAD)
 while read -r _local_ref local_sha remote_ref _remote_sha; do
     [ -z "$local_sha" ] && continue
-    [ "$local_sha" = "$head_sha" ] || pushed_is_head=0
+    # An annotated tag is its own object: compare the commit it names.
+    [ "$(git rev-parse "$local_sha^{commit}" 2>/dev/null)" = "$head_sha" ] || pushed_is_head=0
     case "$remote_ref" in
         refs/heads/master|refs/tags/*) target=pre-push ;;
     esac
