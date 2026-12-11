@@ -202,6 +202,8 @@ vi.mock("../hooks/usePlaySession", () => ({
     shedReason: null,
     stopSession: vi.fn(),
     restartWithTracks: restartWithTracksMock,
+    refuseDirectPlay: () => false,
+    refuseDolbyVision: () => false,
     progress: resumeHarness.progress,
   }),
 }));
@@ -618,6 +620,17 @@ describe("player audio decoder failure", () => {
     await act(async () => { rerender(React.createElement(PlayerScreen)); });
   }
 
+  // An error no rule reads: the server is asked once more for the title
+  // before the error screen, and no more than once.
+  it("asks the server once more on an unclassified error, then gives up", async () => {
+    await act(async () => { render(React.createElement(PlayerScreen)); });
+    fail("decoder died");
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    fail("decoder died");
+    fail("decoder died");
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+  });
+
   it("asks the server again once, and not twice for the same media", async () => {
     await act(async () => { render(React.createElement(PlayerScreen)); });
     fail(DTS_FAILURE);
@@ -637,13 +650,17 @@ describe("player audio decoder failure", () => {
     expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
   });
 
-  it("does not ask again on the next episode for the codec already taken out", async () => {
+  // The codec stays out; the next episode still gets its one plain
+  // renegotiation before the error screen, and no more.
+  it("does not take the codec out again on the next episode, and asks the server once more only", async () => {
     let view!: ReturnType<typeof render>;
     await act(async () => { view = render(React.createElement(PlayerScreen)); });
     fail(DTS_FAILURE);
     await nextEpisode(view.rerender);
     fail(DTS_FAILURE);
-    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
+    fail(DTS_FAILURE);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
   });
 });
 

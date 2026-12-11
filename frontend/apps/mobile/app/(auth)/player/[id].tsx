@@ -340,6 +340,10 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   // One renegotiation per media after the player failed to decode an audio
   // track: the codec leaves the declaration and the server is asked again.
   const audioFallbackTriedRef = useRef(false);
+  // One renegotiation per media for an error none of the rules below reads:
+  // the server is asked for another way to serve the title (out of a direct
+  // play when that was the route) before the viewer sees an error screen.
+  const lastResortTriedRef = useRef(false);
   const refuseDirectPlayRef = useRef(refuseDirectPlay);
   refuseDirectPlayRef.current = refuseDirectPlay;
   const refuseDolbyVisionRef = useRef(refuseDolbyVision);
@@ -540,6 +544,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
     setExternalSubtitle(null);
     // The audio renegotiation is one per media, not one per screen.
     audioFallbackTriedRef.current = false;
+    lastResortTriedRef.current = false;
     // (A hand-picked track is forgotten by usePlayerTrackSelection.)
   }, [mediaId]);
   // Whether the NEXT player instance should start playing. Changing tracks or
@@ -777,6 +782,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
             fatal: false,
             posSec: Math.round(currentTimeRef.current),
           });
+          lastResortTriedRef.current = true;
           restartWithTracksRef.current?.();
           return;
         }
@@ -794,6 +800,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
             posSec: Math.round(currentTimeRef.current),
             diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
           });
+          lastResortTriedRef.current = true;
           restartWithTracksRef.current?.();
           return;
         }
@@ -808,6 +815,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
             posSec: Math.round(currentTimeRef.current),
             diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
           });
+          lastResortTriedRef.current = true;
           restartWithTracksRef.current?.();
           return;
         }
@@ -822,6 +830,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
             posSec: Math.round(currentTimeRef.current),
             diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
           });
+          lastResortTriedRef.current = true;
           restartWithTracksRef.current?.();
           return;
         }
@@ -842,6 +851,21 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
           reloadAtPlayhead(player, videoSourceRef.current, at).catch(() => {
             if (mountedRef.current) setNativeError(ev.error?.message ?? "playback error");
           });
+          return;
+        }
+        if (!lastResortTriedRef.current && playMethodRef.current !== "offline") {
+          lastResortTriedRef.current = true;
+          const leftDirectPlay = refuseDirectPlayRef.current();
+          reportPlayerEvent({
+            type: "native_player_renegotiated",
+            details: `${leftDirectPlay ? "left_direct_play " : ""}${ev.error?.message ?? ""}`,
+            fatal: false,
+            posSec: Math.round(currentTimeRef.current),
+            diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
+          });
+          // The failure is not the viewer's pause: the new stream plays.
+          resumeAfterRestartRef.current = true;
+          restartWithTracksRef.current?.();
           return;
         }
         // Beacon BEFORE the state flip: this is the only trace the failure
