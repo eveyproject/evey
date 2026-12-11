@@ -167,4 +167,13 @@ describe("LoginPage", () => {
     render(React.createElement(LoginPage), { wrapper: createWrapper() });
     expect(screen.getByTestId("quick-connect")).toBeInTheDocument();
   });
+
+  // A watch-together link opened without a session lands here: the guest
+  // join is open, with the room's code already typed.
+  it("opens the guest join with the code of the link that brought the visitor", async () => {
+    const LoginPage = await getLoginPage();
+    mockUseSearch.mockReturnValue({ oidc_error: undefined, join: "ABC123" } as never);
+    render(React.createElement(LoginPage), { wrapper: createWrapper() });
+    expect(screen.getByLabelText("Code")).toHaveValue("ABC123");
+  });
 });

@@ -20,6 +20,13 @@ import { SettingsSync } from "@/components/SettingsSync";
 // handing the device over an explicit act rather than a default.
 let coldStartHandled = false;
 
+function roomCodeOf(search: unknown): string | undefined {
+  const code = (search as { code?: unknown } | null)?.code;
+  // The router parses an all-digit value as a number.
+  if (typeof code === "number" && Number.isFinite(code)) return String(code);
+  return typeof code === "string" && code ? code : undefined;
+}
+
 export const Route = createFileRoute("/_auth")({
   beforeLoad: async ({ location }) => {
     const { accessToken } = useAuthStore.getState();
@@ -40,7 +47,10 @@ export const Route = createFileRoute("/_auth")({
     // redirecting - otherwise index/login still see a truthy accessToken and
     // bounce the user through extra redirects before a 401 finally logs out.
     useAuthStore.getState().logout();
-    throw redirect({ to: "/login" });
+    // A watch-together link carries the room's code: without it the guest
+    // landed on a bare sign-in form and the room was lost on the way.
+    const join = roomCodeOf(location.search);
+    throw redirect({ to: "/login", search: join ? { join } : {} });
   },
   errorComponent: RouteErrorComponent,
   component: () => (
