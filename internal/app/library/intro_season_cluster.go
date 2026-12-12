@@ -267,8 +267,9 @@ func scoreFamilies(probes [][]uint32, eps []episodeFP, p clusterParams) []season
 }
 
 // keepDistinctFamilies appends the candidates that are not a redundant view of a
-// kept family: most of their carriers place both signatures at one consistent shift,
-// i.e. the same passage, or the next piece of it, seen from another anchor.
+// kept family: most of their carriers place both signatures at one consistent shift
+// AND overlapping or adjacent, i.e. the same passage, or the next piece of it, seen
+// from another anchor. Two passages a constant distance apart stay distinct.
 func keepDistinctFamilies(kept, candidates []seasonCluster) []seasonCluster {
 	for _, c := range candidates {
 		redundant := false
@@ -299,6 +300,11 @@ func sameFamily(a, b seasonCluster) bool {
 		return false
 	}
 	med := medianInt(shifts)
+	// b placed at shift d from a touches it when d lies in [-len(b), len(a)], give or
+	// take the tolerance.
+	if med < -len(b.sig)-attachToleranceFrames || med > len(a.sig)+attachToleranceFrames {
+		return false
+	}
 	consistent := 0
 	for _, s := range shifts {
 		if absInt(s-med) <= attachToleranceFrames {

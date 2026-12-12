@@ -16,3 +16,32 @@ func TestClusterSeasonIntro_MinorityCountsEpisodesWithoutFingerprint(t *testing.
 
 	require.Empty(t, pictureSeason(t, ids, fps, nil), "3 of 8 episodes is a minority, whatever failed to fingerprint")
 }
+
+// Two recurring passages always 500 frames apart in every carrier: a constant shift,
+// yet distinct audio. They stay two families.
+func TestKeepDistinctFamilies_ConstantShiftFarApartStaysDistinct(t *testing.T) {
+	t.Parallel()
+	a := seasonCluster{sig: make([]uint32, 130)}
+	b := seasonCluster{sig: make([]uint32, 130)}
+	for i, off := range []int{40, 300, 120, 700} {
+		id := string(rune('a' + i))
+		a.carriers = append(a.carriers, clusterCarrier{id: id, offsetFrames: off})
+		b.carriers = append(b.carriers, clusterCarrier{id: id, offsetFrames: off + 500})
+	}
+
+	require.Len(t, keepDistinctFamilies([]seasonCluster{a}, []seasonCluster{b}), 2)
+}
+
+// The next piece of one intro, found from another anchor, still merges.
+func TestKeepDistinctFamilies_AdjacentPieceMerges(t *testing.T) {
+	t.Parallel()
+	a := seasonCluster{sig: make([]uint32, 130)}
+	b := seasonCluster{sig: make([]uint32, 120)}
+	for i, off := range []int{40, 300, 120, 700} {
+		id := string(rune('a' + i))
+		a.carriers = append(a.carriers, clusterCarrier{id: id, offsetFrames: off})
+		b.carriers = append(b.carriers, clusterCarrier{id: id, offsetFrames: off + 135})
+	}
+
+	require.Len(t, keepDistinctFamilies([]seasonCluster{a}, []seasonCluster{b}), 1)
+}
