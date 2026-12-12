@@ -69,6 +69,14 @@ beforeEach(() => {
 // server means "prove the PIN" and retries with it, and sign-out clears the
 // persisted refresh token loudly when it cannot.
 describe("ProfileSwitcher", () => {
+  // Web parity: a signed-in viewer joins a room by its code from this menu.
+  it("offers Join a room and opens the room screen", async () => {
+    render(<ProfileSwitcher profiles={profiles} activeProfileId="p-adult" />);
+    fireEvent.click(screen.getByLabelText("User menu"));
+    fireEvent.click(screen.getByLabelText("Join a room"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/(auth)/syncplay"));
+  });
+
   it("switches to another adult profile, remembers it, and clears the cache", async () => {
     render(<ProfileSwitcher profiles={profiles} activeProfileId="p-adult" />);
     await openSwitch();

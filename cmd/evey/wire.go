@@ -1264,6 +1264,13 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	// which evicted by mtime with no pendingRefs guard, was deleted - it would
 	// have evicted a hash mid-write if ever re-wired.)
 
+	// The decoder checks the apps reported outlive a restart: without them the
+	// first title each device opened afterwards was negotiated on the baseline.
+	deviceDecoders := apptranscoding.NewDeviceDecoderMemory().WithRepo(postgres.NewDeviceDecoderRepository(db))
+	if err := deviceDecoders.Load(ctx); err != nil {
+		slog.Warn("device decoder checks not reloaded, the apps' next beacons refill them", slog.Any("err", err))
+	}
+
 	return &appDeps{
 		bus:             bus,
 		presenceTracker: apppresence.NewTracker(),
@@ -1275,7 +1282,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		interleaveRecorder:      r.MediaItem,
 		containerDamageRecorder: r.MediaItem,
 		keyframeOnDemand:        keyframeOnDemand,
-		deviceDecoders:          apptranscoding.NewDeviceDecoderMemory(),
+		deviceDecoders:          deviceDecoders,
 		loadTestRunner:          loadTestRunner,
 		loadTestBaseURL:         loadTestBaseURL,
 		loadTestPublicURL:       loadTestPublicURL,

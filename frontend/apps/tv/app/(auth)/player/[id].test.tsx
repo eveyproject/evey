@@ -171,6 +171,7 @@ const restartWithTracksMock = vi.fn(() => {
   sessionState.streamUrl = "http://srv.test/stream.m3u8?restarted=1";
 });
 const refuseDolbyVisionMock = vi.fn(() => false);
+const refuseDirectPlayMock = vi.fn(() => false);
 vi.mock("../../../src/hooks/usePlaySession", () => ({
   usePlaySession: () => ({
     streamUrl: sessionState.streamUrl,
@@ -182,6 +183,7 @@ vi.mock("../../../src/hooks/usePlaySession", () => ({
     stopSession: stopSessionMock,
     restartWithTracks: restartWithTracksMock,
     refuseDolbyVision: refuseDolbyVisionMock,
+    refuseDirectPlay: refuseDirectPlayMock,
     capabilityQuery: "videoCodecs=h264",
     progress: sessionState.progress,
   }),
@@ -585,21 +587,51 @@ describe("expired session (TV)", () => {
 });
 
 describe("native player errors (TV)", () => {
-  it("shows the error screen when the native player reports a fatal error", () => {
+  // An error no rule reads gets the server asked again once, out of a direct
+  // play when that was the route, before the viewer sees an error screen.
+  it("asks the server again once, out of direct play, before the error screen", () => {
+    restartWithTracksMock.mockClear();
+    refuseDirectPlayMock.mockClear().mockReturnValueOnce(true);
     render(<PlayerScreen />);
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
     });
+    expect(refuseDirectPlayMock).toHaveBeenCalledTimes(1);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
+    });
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
+  });
+
+  it("asks again on the next media, the renegotiation being one per title", () => {
+    restartWithTracksMock.mockClear();
+    const { rerender } = render(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
+    });
+    localSearchParamsMock.mockReturnValue({ id: "ep-2" });
+    getMediaItemMock.mockReturnValue({ data: { id: "ep-2", type: "MEDIA_ITEM_TYPE_EPISODE", title: "Episode 2" } });
+    rerender(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
+    });
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
   });
 
   it("files the QoE fatal mark with the error's short code when the error screen shows", () => {
     qoeMarks.fatal.mockClear();
     render(<PlayerScreen />);
     expect(qoeMarks.fatal).not.toHaveBeenCalled();
-    act(() => {
+    const fail = () => act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: "Source error ERROR_CODE_IO_BAD_HTTP_STATUS https://host/seg" } });
     });
+    fail();
+    expect(qoeMarks.fatal).not.toHaveBeenCalled();
+    fail();
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
     expect(qoeMarks.fatal).toHaveBeenCalledTimes(1);
     expect(qoeMarks.fatal).toHaveBeenCalledWith("ERROR_CODE_IO_BAD_HTTP_STATUS");
@@ -649,14 +681,19 @@ describe("audio decoder failure (TV)", () => {
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
-  it("shows the error at once when the codec was never declared", () => {
+  it("asks the server again once when the codec was never declared, then shows the error", () => {
     refuseAudioCodecMock.mockClear().mockReturnValue(false);
     restartWithTracksMock.mockClear();
     render(<PlayerScreen />);
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
     });
-    expect(restartWithTracksMock).not.toHaveBeenCalled();
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Failed to load stream")).toBeNull();
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
+    });
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
@@ -691,7 +728,7 @@ describe("audio decoder failure (TV)", () => {
     expect(screen.queryByText("Failed to load stream")).toBeNull();
   });
 
-  it("shows the error when the next media fails on the codec already taken out", () => {
+  it("asks once more, then shows the error, when the next media fails on the codec already taken out", () => {
     refuseEachCodecOnce();
     restartWithTracksMock.mockClear();
     const { rerender } = render(<PlayerScreen />);
@@ -704,18 +741,26 @@ describe("audio decoder failure (TV)", () => {
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
     });
-    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE } });
+    });
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
-  it("leaves a video decoder failure to the error screen", () => {
+  it("does not take a video decoder failure for an audio one", () => {
     refuseAudioCodecMock.mockClear().mockReturnValue(true);
     restartWithTracksMock.mockClear();
     render(<PlayerScreen />);
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE.replace("MediaCodecAudioRenderer", "MediaCodecVideoRenderer") } });
     });
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: DTS_FAILURE.replace("MediaCodecAudioRenderer", "MediaCodecVideoRenderer") } });
+    });
     expect(refuseAudioCodecMock).not.toHaveBeenCalled();
+    expect(restartWithTracksMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
   });
 
@@ -804,6 +849,9 @@ describe("retry after a fatal native error (TV)", () => {
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
     });
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
+    });
     expect(screen.getByText("Failed to load stream")).toBeTruthy();
 
     fireEvent.click(screen.getByText("player.retry"));
@@ -816,6 +864,9 @@ describe("retry after a fatal native error (TV)", () => {
   // error on episode 1 stayed glued to episode 2's screen.
   it("resets a stale native error when the media changes", () => {
     const { rerender } = render(<PlayerScreen />);
+    act(() => {
+      playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
+    });
     act(() => {
       playerListeners.get("statusChange")?.({ status: "error", error: { message: "decoder died" } });
     });
