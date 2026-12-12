@@ -3,7 +3,10 @@ package library
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"math/bits"
+	"slices"
+	"sort"
 
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 )
@@ -28,19 +31,28 @@ type episodeFP struct {
 // where they overlap (same seeded experiment), with a longer MinRunFrames so a
 // short "previously on" recap shared across episodes can't pose as the intro.
 type clusterParams struct {
-	MaxFrameBits   int     // per-frame Hamming tolerance (of 32) for a frame to "match"
-	MinRunFrames   int     // shortest accepted shared run (the intro signature length)
-	MinStartFrames int     // ignore signatures that start before this in an anchor (anti network-bumper at 0:00)
-	SimThreshold   float64 // sliding similarity required to count an episode as a carrier
-	KMin           int     // minimum carriers required to accept the season cluster
-	MaxAnchors     int     // bound the anchor pass so it stays sub-O(N^2) on long seasons
+	MaxFrameBits      int     // per-frame Hamming tolerance (of 32) for a frame to "match"
+	MinRunFrames      int     // shortest accepted shared run (the intro signature length)
+	MinStartFrames    int     // ignore signatures that start before this in an anchor (anti network-bumper at 0:00)
+	SimThreshold      float64 // sliding similarity required to count an episode as a carrier
+	KMin              int     // minimum carriers for a signature to form a family
+	MaxAnchors        int     // bound the anchor pass so it stays sub-O(N^2) on long seasons
+	SecondPassAnchors int     // anchors reserved for the episodes the first pass left uncovered
 }
 
-// defaultClusterParams derives the thresholds for a season of n episodes. KMin
-// scales with the season (ceil(n/2), floor 3) so a single recurring false
-// positive in a minority of episodes can't win the cluster.
-func defaultClusterParams(n int) clusterParams {
-	kMin := max((n+1)/2, 3)
+// Family thresholds. None is calibrated yet: they are the smallest values that still
+// mean "recurs across the season" and "most witnesses agree".
+const (
+	familyMinCarriers     = 3
+	attachProbeCarriers   = 5
+	attachToleranceFrames = 16   // ~2s between two carriers' placements of the same window
+	conflictSimMargin     = 0.05 // two families this close in score both stay plausible
+)
+
+// defaultClusterParams returns the thresholds for a season. KMin is a fixed floor
+// rather than a share of the season: an episode that matches nothing must not raise
+// the bar for the others.
+func defaultClusterParams(int) clusterParams {
 	return clusterParams{
 		// 12/32 bits, NOT the 6/32 some detectors use: tested 6/32 on a real
 		// library and it broke cluster formation (a long-running series lost its
@@ -56,10 +68,11 @@ func defaultClusterParams(n int) clusterParams {
 		// 25s floor (used by the per-episode discovery fallback) would miss those
 		// entirely. The MinRunFrames length filter plus picking the longest shared
 		// run are what keep a short recurring promo from posing as the intro.
-		MinStartFrames: 0,
-		SimThreshold:   0.65,
-		KMin:           kMin,
-		MaxAnchors:     5,
+		MinStartFrames:    0,
+		SimThreshold:      0.65,
+		KMin:              familyMinCarriers,
+		MaxAnchors:        5,
+		SecondPassAnchors: 3,
 	}
 }
 
@@ -144,46 +157,299 @@ func scoreProbe(probe []uint32, eps []episodeFP, p clusterParams) []clusterCarri
 	return carriers
 }
 
-// buildSeasonCluster finds the intro signature shared by the most episodes and
-// returns it with each carrier's offset. found is false when no signature
-// reaches KMin carriers (mini-series, no recurring intro, all-unique audio).
-func buildSeasonCluster(eps []episodeFP, p clusterParams) (seasonCluster, bool) {
-	if len(eps) < p.KMin {
-		return seasonCluster{}, false
+// familyMember is an episode served by a family: a carrier of its signature, or an
+// episode attached through the carriers. offsetFrames places the signature in the
+// episode; [start, end) is the initial window.
+type familyMember struct {
+	id           string
+	family       int
+	offsetFrames int
+	start, end   int
+	sim          float64
+	attached     bool
+	concordant   int
+}
+
+// familyDecision explains, per episode, why it is served or not.
+type familyDecision struct {
+	id         string
+	admitted   bool
+	reason     string
+	family     int
+	sim        float64
+	concordant int
+	rival      int // best competing family, -1 when none
+	rivalSim   float64
+}
+
+// seasonFamilies is every distinct intro signature of a season with its members.
+type seasonFamilies struct {
+	families  []seasonCluster
+	members   []familyMember
+	decisions []familyDecision
+}
+
+// buildSeasonFamilies keeps every distinct signature that reaches KMin carriers,
+// then gives each episode at most one family. The first pass ranks like the single
+// winner it replaces, so the families it used to serve keep their carriers.
+func buildSeasonFamilies(eps []episodeFP, p clusterParams) seasonFamilies {
+	var out seasonFamilies
+	if len(eps) >= p.KMin {
+		var probes [][]uint32
+		first := chooseAnchorIndices(len(eps), p.MaxAnchors)
+		out.families = keepDistinctFamilies(nil, scoreFamilies(collectProbes(eps, first, &probes, p), eps, p))
+		used := make(map[int]bool, len(first))
+		for _, i := range first {
+			used[i] = true
+		}
+		covered := make(map[string]bool)
+		for _, f := range out.families {
+			for _, c := range f.carriers {
+				covered[c.id] = true
+			}
+		}
+		var uncovered []int
+		for i, ep := range eps {
+			if !covered[ep.id] && !used[i] {
+				uncovered = append(uncovered, i)
+			}
+		}
+		var second []int
+		for _, k := range chooseAnchorIndices(len(uncovered), p.SecondPassAnchors) {
+			second = append(second, uncovered[k])
+		}
+		out.families = keepDistinctFamilies(out.families, scoreFamilies(collectProbes(eps, second, &probes, p), eps, p))
 	}
-	// 1) Candidate signatures from spread anchors, de-duplicated across anchors.
-	var probes [][]uint32
-	for _, ai := range chooseAnchorIndices(len(eps), p.MaxAnchors) {
+	assignFamilies(eps, &out, p)
+	return out
+}
+
+// collectProbes adds the anchors' candidate signatures that are not near-copies of
+// one already collected, and returns the new ones.
+func collectProbes(eps []episodeFP, anchors []int, seen *[][]uint32, p clusterParams) [][]uint32 {
+	var added [][]uint32
+	for _, ai := range anchors {
 		probe := anchorProbe(eps[ai], eps, p)
 		if probe == nil {
 			continue
 		}
 		dup := false
-		for _, kept := range probes {
+		for _, kept := range *seen {
 			if _, sim := slidingChromaprint(probe, kept); sim >= 0.9 {
 				dup = true
 				break
 			}
 		}
 		if !dup {
-			probes = append(probes, probe)
+			*seen = append(*seen, probe)
+			added = append(added, probe)
 		}
 	}
-	// 2) Score every candidate across ALL episodes; keep the one with the most
-	// carriers (tie-break: the longer signature is the more specific match).
-	best := seasonCluster{}
-	bestCount := 0
+	return added
+}
+
+// scoreFamilies scores each probe across the season and keeps those reaching KMin,
+// most carriers first (tie: the longer, more specific signature).
+func scoreFamilies(probes [][]uint32, eps []episodeFP, p clusterParams) []seasonCluster {
+	var fams []seasonCluster
 	for _, probe := range probes {
-		carriers := scoreProbe(probe, eps, p)
-		if len(carriers) > bestCount || (len(carriers) == bestCount && len(probe) > len(best.sig)) {
-			best = seasonCluster{sig: probe, carriers: carriers}
-			bestCount = len(carriers)
+		if carriers := scoreProbe(probe, eps, p); len(carriers) >= p.KMin {
+			fams = append(fams, seasonCluster{sig: probe, carriers: carriers})
 		}
 	}
-	if len(best.carriers) < p.KMin {
-		return seasonCluster{}, false
+	sort.SliceStable(fams, func(i, j int) bool {
+		if len(fams[i].carriers) != len(fams[j].carriers) {
+			return len(fams[i].carriers) > len(fams[j].carriers)
+		}
+		return len(fams[i].sig) > len(fams[j].sig)
+	})
+	return fams
+}
+
+// keepDistinctFamilies appends the candidates that are not a redundant view of a
+// kept family: most of their carriers place both signatures at one consistent shift,
+// i.e. the same passage, or the next piece of it, seen from another anchor.
+func keepDistinctFamilies(kept, candidates []seasonCluster) []seasonCluster {
+	for _, c := range candidates {
+		redundant := false
+		for _, k := range kept {
+			if sameFamily(k, c) {
+				redundant = true
+				break
+			}
+		}
+		if !redundant {
+			kept = append(kept, c)
+		}
 	}
-	return best, true
+	return kept
+}
+
+func sameFamily(a, b seasonCluster) bool {
+	aByID := carrierIndex(a.carriers)
+	var shifts []int
+	for _, cb := range b.carriers {
+		ca, ok := aByID[cb.id]
+		if !ok {
+			continue
+		}
+		shifts = append(shifts, cb.offsetFrames-ca.offsetFrames)
+	}
+	if len(shifts) == 0 {
+		return false
+	}
+	med := medianInt(shifts)
+	consistent := 0
+	for _, s := range shifts {
+		if absInt(s-med) <= attachToleranceFrames {
+			consistent++
+		}
+	}
+	return 2*consistent > len(b.carriers)
+}
+
+// assignFamilies gives every episode its best family: the highest similarity among
+// the families carrying it, else an attachment through the carriers. Two families
+// placing the episode on different audio with close scores leave it without a hint.
+func assignFamilies(eps []episodeFP, out *seasonFamilies, p clusterParams) {
+	byID := make(map[string][]uint32, len(eps))
+	for _, ep := range eps {
+		byID[ep.id] = ep.fp
+	}
+	idx := make([]map[string]clusterCarrier, len(out.families))
+	for fi, f := range out.families {
+		idx[fi] = carrierIndex(f.carriers)
+	}
+	for _, ep := range eps {
+		var cands []familyMember
+		for fi, f := range out.families {
+			if c, ok := idx[fi][ep.id]; ok {
+				cands = append(cands, familyMember{id: ep.id, family: fi, offsetFrames: c.offsetFrames,
+					start: c.offsetFrames, end: c.offsetFrames + len(f.sig), sim: c.sim})
+			}
+		}
+		reason := "carrier"
+		if len(cands) == 0 {
+			reason = "attached"
+			for fi, f := range out.families {
+				if m, ok := attachToFamily(ep, f, byID, p); ok {
+					m.family = fi
+					cands = append(cands, m)
+				}
+			}
+		}
+		d := familyDecision{id: ep.id, family: -1, rival: -1}
+		if len(cands) == 0 {
+			d.reason = "no_family"
+			if len(out.families) > 0 {
+				d.reason = "no_concordant_carriers"
+			}
+			out.decisions = append(out.decisions, d)
+			continue
+		}
+		best := 0
+		for i := range cands {
+			if cands[i].sim > cands[best].sim {
+				best = i
+			}
+		}
+		b := cands[best]
+		d.family, d.sim, d.concordant = b.family, b.sim, b.concordant
+		for i, c := range cands {
+			if i == best || rangesOverlap(c.start, c.end, b.start, b.end) {
+				continue
+			}
+			if d.rival < 0 || c.sim > d.rivalSim {
+				d.rival, d.rivalSim = c.family, c.sim
+			}
+		}
+		if d.rival >= 0 && b.sim-d.rivalSim <= conflictSimMargin {
+			d.reason = "conflict"
+			out.decisions = append(out.decisions, d)
+			continue
+		}
+		d.admitted, d.reason = true, reason
+		out.decisions = append(out.decisions, d)
+		out.members = append(out.members, b)
+	}
+}
+
+// attachToFamily compares an episode no signature reached with up to
+// attachProbeCarriers carriers spread over the family. It is admitted when a strict
+// majority of them share a run with it that covers their signature and lands at the
+// same placement in the episode. The window is the median of those runs, never their union.
+func attachToFamily(ep episodeFP, f seasonCluster, byID map[string][]uint32, p clusterParams) (familyMember, bool) {
+	var reps []clusterCarrier
+	for _, k := range chooseAnchorIndices(len(f.carriers), attachProbeCarriers) {
+		reps = append(reps, f.carriers[k])
+	}
+	type run struct{ start, end, sigOff int }
+	var runs []run
+	for _, r := range reps {
+		s, e, shift, ok := longestSharedRunShift(ep.fp, byID[r.id], p.MaxFrameBits, p.MinRunFrames, p.MinStartFrames)
+		if !ok || !rangesOverlap(s+shift, e+shift, r.offsetFrames, r.offsetFrames+len(f.sig)) {
+			continue
+		}
+		runs = append(runs, run{start: s, end: e, sigOff: r.offsetFrames - shift})
+	}
+	var group []run
+	for _, a := range runs {
+		var g []run
+		for _, b := range runs {
+			if absInt(a.sigOff-b.sigOff) <= attachToleranceFrames {
+				g = append(g, b)
+			}
+		}
+		if len(g) > len(group) {
+			group = g
+		}
+	}
+	if 2*len(group) <= len(reps) {
+		return familyMember{}, false
+	}
+	starts, ends, offs := make([]int, len(group)), make([]int, len(group)), make([]int, len(group))
+	for i, g := range group {
+		starts[i], ends[i], offs[i] = g.start, g.end, g.sigOff
+	}
+	m := familyMember{id: ep.id, offsetFrames: medianInt(offs), start: medianInt(starts), end: medianInt(ends),
+		attached: true, concordant: len(group)}
+	if len(ep.fp) >= len(f.sig) {
+		_, m.sim = slidingChromaprint(f.sig, ep.fp)
+	}
+	return m, true
+}
+
+// memberWindow is a member's served audio window. A carrier is widened by its
+// neighbours as before; an attached episode keeps the median of its concordant runs,
+// since the extension takes the union of every carrier's proposal.
+func memberWindow(eps []episodeFP, f seasonCluster, m familyMember) (int, int) {
+	if m.attached {
+		return m.start, m.end
+	}
+	return extendCarrierWindow(eps, f, clusterCarrier{id: m.id, offsetFrames: m.offsetFrames})
+}
+
+func carrierIndex(cs []clusterCarrier) map[string]clusterCarrier {
+	m := make(map[string]clusterCarrier, len(cs))
+	for _, c := range cs {
+		m[c.id] = c
+	}
+	return m
+}
+
+func rangesOverlap(s1, e1, s2, e2 int) bool { return s1 < e2 && s2 < e1 }
+
+func medianInt(v []int) int {
+	s := slices.Clone(v)
+	slices.Sort(s)
+	return s[(len(s)-1)/2]
+}
+
+func absInt(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
 }
 
 // Seeded extension: the strict cluster decides whether and where the intro is; a run
@@ -300,53 +566,108 @@ func (s *IntroDetectionService) clusterSeasonIntro(ctx context.Context, parentID
 		}
 		eps = append(eps, episodeFP{id: string(ep.ID), fp: fp})
 	}
-	cluster, ok := buildSeasonCluster(eps, defaultClusterParams(len(eps)))
-	if !ok {
+	p := defaultClusterParams(len(eps))
+	fams := buildSeasonFamilies(eps, p)
+	logFamilyDecisions(ctx, parentID, eps, fams, p)
+	if len(fams.members) == 0 {
 		return nil
-	}
-	sigFrames := len(cluster.sig)
-	out := make(map[string]domainlibrary.MediaSegment, len(cluster.carriers))
-	dropped := 0
-	for _, c := range cluster.carriers {
-		startMs := framesToMs(c.offsetFrames)
-		// Same cap as the pHash pass: a recurring segment sitting deeper than
-		// MaxIntroStartMs is an in-episode element (chapter card, flashback),
-		// not a title sequence. The cluster had no cap before the window grew
-		// past 8 minutes.
-		if cfg.MaxIntroStartMs > 0 && startMs > cfg.MaxIntroStartMs {
-			dropped++
-			continue
-		}
-		s, e := extendCarrierWindow(eps, cluster, c)
-		out[c.id] = domainlibrary.MediaSegment{
-			Type:       "intro",
-			StartMs:    framesToMs(s),
-			EndMs:      framesToMs(e),
-			Source:     "audio_cluster",
-			Confidence: 0.9,
-		}
 	}
 	paths := make(map[string]string, len(candidates))
 	for _, ep := range candidates {
 		paths[string(ep.ID)] = ep.File.Path
 	}
-	order := make([]string, 0, len(cluster.carriers))
-	for _, c := range cluster.carriers {
-		if _, ok := out[c.id]; ok {
-			order = append(order, c.id)
+	out := make(map[string]domainlibrary.MediaSegment, len(fams.members))
+	for fi, fam := range fams.families {
+		s.serveFamily(ctx, cfg, eps, fam, fi, fams.members, paths, out)
+	}
+	return out
+}
+
+// serveFamily turns one family's members into hints. The carriers go through the start
+// cap, the extension and the picture check exactly as the single cluster did; attached
+// episodes go through the cap and the picture check, judged against the carriers on a
+// copy so the carriers' own hints do not move.
+func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig, eps []episodeFP, fam seasonCluster, fi int, members []familyMember, paths map[string]string, out map[string]domainlibrary.MediaSegment) {
+	hint := func(st, en int) domainlibrary.MediaSegment {
+		return domainlibrary.MediaSegment{Type: "intro", StartMs: framesToMs(st), EndMs: framesToMs(en), Source: "audio_cluster", Confidence: 0.9}
+	}
+	carriers := make(map[string]domainlibrary.MediaSegment)
+	attached := make(map[string]domainlibrary.MediaSegment)
+	var carrierOrder, fullOrder []string
+	dropped := 0
+	for _, m := range members {
+		if m.family != fi {
+			continue
+		}
+		// Same cap as the pHash pass: a recurring segment sitting deeper than
+		// MaxIntroStartMs is an in-episode element (chapter card, flashback),
+		// not a title sequence.
+		if cfg.MaxIntroStartMs > 0 && framesToMs(m.start) > cfg.MaxIntroStartMs {
+			dropped++
+			continue
+		}
+		if m.attached {
+			attached[m.id] = hint(memberWindow(eps, fam, m))
+		} else {
+			carriers[m.id] = hint(memberWindow(eps, fam, m))
+			carrierOrder = append(carrierOrder, m.id)
+		}
+		fullOrder = append(fullOrder, m.id)
+	}
+	starts := make([]float64, 0, len(carrierOrder))
+	for _, id := range carrierOrder {
+		starts = append(starts, float64(carriers[id].StartMs)/1000)
+	}
+	ambiguous := ambiguousSignature(float64(framesToMs(len(fam.sig)))/1000, starts)
+	if len(attached) > 0 {
+		all := make(map[string]domainlibrary.MediaSegment, len(carriers)+len(attached))
+		maps.Copy(all, carriers)
+		maps.Copy(all, attached)
+		s.widenHintsByFrames(ctx, fullOrder, paths, all, ambiguous)
+		for id := range attached {
+			if h, ok := all[id]; ok {
+				out[id] = h
+			}
 		}
 	}
-	starts := make([]float64, 0, len(order))
-	for _, id := range order {
-		starts = append(starts, float64(out[id].StartMs)/1000)
+	s.widenHintsByFrames(ctx, carrierOrder, paths, carriers, ambiguous)
+	maps.Copy(out, carriers)
+	slog.InfoContext(ctx, "intro_detection: season family served",
+		slog.Int("family", fi),
+		slog.Int("carriers", len(carrierOrder)),
+		slog.Int("attached", len(attached)),
+		slog.Int("dropped_past_start_cap", dropped),
+		slog.Int("sig_frames", len(fam.sig)))
+}
+
+func logFamilyDecisions(ctx context.Context, parentID string, eps []episodeFP, fams seasonFamilies, p clusterParams) {
+	carriers, attached, conflicts := 0, 0, 0
+	for _, d := range fams.decisions {
+		switch {
+		case d.admitted && d.reason == "attached":
+			attached++
+		case d.admitted:
+			carriers++
+		case d.reason == "conflict":
+			conflicts++
+		}
+		slog.InfoContext(ctx, "intro_detection: season family decision",
+			slog.String("parent_id", parentID),
+			slog.String("media_id", d.id),
+			slog.Bool("admitted", d.admitted),
+			slog.String("reason", d.reason),
+			slog.Int("family", d.family),
+			slog.Float64("sim", d.sim),
+			slog.Int("concordant_carriers", d.concordant),
+			slog.Int("rival_family", d.rival),
+			slog.Float64("rival_sim", d.rivalSim))
 	}
-	ambiguous := ambiguousSignature(float64(framesToMs(sigFrames))/1000, starts)
-	s.widenHintsByFrames(ctx, order, paths, out, ambiguous)
 	slog.InfoContext(ctx, "intro_detection: season cluster",
 		slog.String("parent_id", parentID),
-		slog.Int("episodes", len(eps)),
-		slog.Int("carriers", len(cluster.carriers)),
-		slog.Int("dropped_past_start_cap", dropped),
-		slog.Int("sig_frames", sigFrames))
-	return out
+		slog.Int("fingerprints", len(eps)),
+		slog.Int("floor", p.KMin),
+		slog.Int("families", len(fams.families)),
+		slog.Int("carriers", carriers),
+		slog.Int("attached", attached),
+		slog.Int("conflicts", conflicts))
 }

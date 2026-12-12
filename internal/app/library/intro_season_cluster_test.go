@@ -52,6 +52,15 @@ func embedSignature(rng *rand.Rand, offset int, sig []uint32, totalLen, bitsFlip
 	return fp
 }
 
+// primaryFamily is the first family of the season, the one the single-winner cluster used to return.
+func primaryFamily(eps []episodeFP) (seasonCluster, bool) {
+	f := buildSeasonFamilies(eps, defaultClusterParams(len(eps)))
+	if len(f.families) == 0 {
+		return seasonCluster{}, false
+	}
+	return f.families[0], true
+}
+
 func carriersByID(c []clusterCarrier) map[string]clusterCarrier {
 	m := make(map[string]clusterCarrier, len(c))
 	for _, x := range c {
@@ -85,7 +94,7 @@ func TestBuildSeasonCluster_FindsSharedSignatureAtVariableOffsets(t *testing.T) 
 		{id: "noiseB", fp: noiseFrames(rng, totalLen)},
 	}
 
-	cluster, found := buildSeasonCluster(eps, defaultClusterParams(len(eps)))
+	cluster, found := primaryFamily(eps)
 	if !found {
 		t.Fatal("expected a season cluster to be found")
 	}
@@ -111,8 +120,8 @@ func TestBuildSeasonCluster_FindsSharedSignatureAtVariableOffsets(t *testing.T) 
 	}
 }
 
-// A signature shared by only 2 of 8 episodes is below KMin = ceil(8/2) = 4 and
-// must NOT be accepted as the season intro.
+// A signature shared by only 2 of 8 episodes is below the family floor and must NOT
+// be accepted as the season intro.
 func TestBuildSeasonCluster_BelowKMinRejected(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
 	sig := noiseFrames(rng, 130)
@@ -126,7 +135,7 @@ func TestBuildSeasonCluster_BelowKMinRejected(t *testing.T) {
 		eps = append(eps, episodeFP{id: "noise" + string(rune('A'+i)), fp: noiseFrames(rng, totalLen)})
 	}
 
-	if _, found := buildSeasonCluster(eps, defaultClusterParams(len(eps))); found {
+	if _, found := primaryFamily(eps); found {
 		t.Fatal("expected no cluster: only 2/8 episodes share the signature (< KMin)")
 	}
 }
@@ -147,7 +156,7 @@ func TestBuildSeasonCluster_ShortRecapRejected(t *testing.T) {
 		})
 	}
 
-	if _, found := buildSeasonCluster(eps, defaultClusterParams(len(eps))); found {
+	if _, found := primaryFamily(eps); found {
 		t.Fatal("expected no cluster: the shared run is shorter than MinRunFrames")
 	}
 }
@@ -168,7 +177,7 @@ func TestBuildSeasonCluster_BitErrorTolerance(t *testing.T) {
 		{id: "highBER", fp: embedSignature(rng, 350, sig, totalLen, 20)}, // ~0.375 sim -> NOT carrier
 	}
 
-	cluster, found := buildSeasonCluster(eps, defaultClusterParams(len(eps)))
+	cluster, found := primaryFamily(eps)
 	if !found {
 		t.Fatal("expected a cluster from the low-BER carriers")
 	}
