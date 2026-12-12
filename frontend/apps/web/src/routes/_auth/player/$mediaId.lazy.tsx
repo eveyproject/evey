@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import type { AudioStream, SubtitleStream } from "@/features/playback/HLSPlayer";
 import { useSyncPlay } from "@/features/syncplay/useSyncPlay";
+import { useHostVideoBroadcast, type RemoteMove } from "@/features/syncplay/useHostVideoBroadcast";
 import { SyncPlayBar } from "@/features/syncplay/SyncPlayBar";
 import { PluginSlot } from "@/features/plugins/PluginSlot";
 import { useParentalGate, markUnlocked } from "@/hooks/useParentalGate";
@@ -180,25 +181,42 @@ function PlayerPageInner({ mediaId }: { mediaId: string }) {
   const handleStreamTokenRefresh = useCallback(() => fetchStreamToken(mediaId), [fetchStreamToken, mediaId]);
   const handleCastTokenRequest = useCallback(() => fetchStreamToken(mediaId, { cast: true }), [fetchStreamToken, mediaId]);
 
+  const expectRemoteRef = useRef<(move: RemoteMove) => void>(() => {});
   const [syncState, syncControls] = useSyncPlay({
     onPlay: (positionMs) => {
       const v = videoRef.current;
       if (!v) return;
+      expectRemoteRef.current({ playing: v.paused ? true : undefined, positionMs });
       v.currentTime = positionMs / 1000;
       v.play().catch((err) => console.warn("v.play failed", err));
     },
     onPause: (positionMs) => {
       const v = videoRef.current;
       if (!v) return;
+      expectRemoteRef.current({ playing: v.paused ? undefined : false, positionMs });
       v.currentTime = positionMs / 1000;
       v.pause();
     },
     onSeek: (positionMs) => {
       const v = videoRef.current;
       if (!v) return;
+      expectRemoteRef.current({ positionMs });
       v.currentTime = positionMs / 1000;
     },
   });
+  const roomVideo = usePlayerStore((s) => s.videoElement) as HTMLVideoElement | null;
+  // The room is about the title it was opened on. The next episode plays in
+  // this same screen: its moves are not the room's.
+  const [roomMediaId, setRoomMediaId] = useState<string | null>(null);
+  useEffect(() => {
+    setRoomMediaId((prev) => (syncState.roomId ? (prev ?? mediaId) : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- set once per room, from the title open when it was joined
+  }, [syncState.roomId]);
+  expectRemoteRef.current = useHostVideoBroadcast(
+    roomVideo,
+    !!syncState.roomId && syncState.isHost && roomMediaId === mediaId,
+    syncControls,
+  );
 
   useEffect(() => {
     if (roomParam && !syncState.roomId) {

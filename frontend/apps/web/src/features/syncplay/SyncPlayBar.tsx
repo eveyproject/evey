@@ -30,7 +30,9 @@ export const SyncPlayBar = memo(function SyncPlayBar({ roomId, roomCode, isHost,
     };
   }, []);
 
-  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomId}`;
+  // The code rides along: a friend without an account opening the link is
+  // sent to sign-in, which offers the guest join with it already typed.
+  const shareUrl = `${window.location.origin}${window.location.pathname}?room=${roomId}${roomCode ? `&code=${encodeURIComponent(roomCode)}` : ""}`;
 
   function handleCopy() {
     navigator.clipboard.writeText(shareUrl).then(

@@ -126,6 +126,9 @@ export function ProfileSwitcher({ profiles, activeProfileId, size = 30 }: Props)
     { key: "stats", label: t("common.nav.myStats", "My Stats"), icon: "stats-chart-outline", action: () => go("/(auth)/settings/stats") },
     { key: "history", label: t("common.nav.watchHistory", "Watch History"), icon: "time-outline", action: () => go("/history") },
     { key: "quickconnect", label: t("common.nav.quickConnect", "Quick Connect"), icon: "qr-code-outline", action: () => go("/quick-connect-authorize") },
+    // Web parity: the user menu is where a signed-in viewer joins a room by
+    // its code; the room screen takes the code and hands off to the player.
+    { key: "joinroom", label: t("common.nav.joinRoom", "Join a room"), icon: "people-circle-outline", action: () => go("/(auth)/syncplay") },
   ];
   if (isAdmin) items.push({ key: "admin", label: t("common.nav.admin", "Admin"), icon: "grid-outline", action: () => go("/admin") });
 

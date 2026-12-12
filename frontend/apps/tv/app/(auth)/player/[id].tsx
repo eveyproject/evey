@@ -267,7 +267,13 @@ export default function PlayerScreen() {
   refuseDirectPlayRef.current = refuseDirectPlay;
   const refuseDolbyVisionRef = useRef(refuseDolbyVision);
   refuseDolbyVisionRef.current = refuseDolbyVision;
-  useEffect(() => { audioFallbackTriedRef.current = false; }, [mediaId]);
+  // One renegotiation per media for an error none of the rules below reads:
+  // the viewer is not shown a raw decoder message while the server can still
+  // be asked for another way to serve the title (out of a direct play when
+  // that was the route, a fresh session otherwise). Only a second failure
+  // shows the error screen.
+  const lastResortTriedRef = useRef(false);
+  useEffect(() => { audioFallbackTriedRef.current = false; lastResortTriedRef.current = false; }, [mediaId]);
   const restartWithTracksRef = useRef<(() => void) | null>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Whether the NEXT player instance should start playing. Changing tracks or
@@ -548,6 +554,7 @@ export default function PlayerScreen() {
       const refusedCodec = ev.status === "error" ? audioDecoderFailureCodec(ev.error?.message ?? "") : null;
       if (refusedCodec && !audioFallbackTriedRef.current && refuseAudioCodec(refusedCodec)) {
         audioFallbackTriedRef.current = true;
+        lastResortTriedRef.current = true;
         let at = 0;
         withPlayer((p) => { at = Math.round(p.currentTime || 0); });
         reportPlayerEvent({
@@ -573,6 +580,7 @@ export default function PlayerScreen() {
           posSec: at,
           diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
         });
+        lastResortTriedRef.current = true;
         restartWithTracksRef.current?.();
         return;
       }
@@ -589,6 +597,23 @@ export default function PlayerScreen() {
           posSec: at,
           diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
         });
+        lastResortTriedRef.current = true;
+        restartWithTracksRef.current?.();
+        return;
+      }
+      if (ev.status === "error" && !lastResortTriedRef.current) {
+        lastResortTriedRef.current = true;
+        const leftDirectPlay = refuseDirectPlayRef.current();
+        let at = 0;
+        withPlayer((p) => { at = Math.round(p.currentTime || 0); });
+        reportPlayerEvent({
+          type: "native_player_renegotiated",
+          details: `${leftDirectPlay ? "left_direct_play " : ""}${ev.error?.message ?? ""}`,
+          fatal: false,
+          posSec: at,
+          diag: diagnoseNativePlayerError(ev.error?.message ?? "", playMethodRef.current),
+        });
+        resumeAfterRestartRef.current = true;
         restartWithTracksRef.current?.();
         return;
       }

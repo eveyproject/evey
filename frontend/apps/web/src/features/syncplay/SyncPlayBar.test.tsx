@@ -67,6 +67,17 @@ describe("SyncPlayBar", () => {
     );
   });
 
+  // A friend without an account who opens the link is sent to sign-in; the
+  // code in it is what lets them join as a guest from there.
+  it("puts the room's code in the shared link", async () => {
+    render(
+      <SyncPlayBar roomId="room-abc" roomCode="A3F7K9" isHost={false} members={members} connected onLeave={onLeave} />,
+    );
+    fireEvent.click(screen.getByText("Share link"));
+    await waitFor(() => expect(screen.getByText("Copied!")).toBeInTheDocument());
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining("room=room-abc&code=A3F7K9"));
+  });
+
   it("shows connected indicator via title", () => {
     const { container } = render(
       <SyncPlayBar roomId="room-1" roomCode={null} isHost={false} members={members} connected onLeave={onLeave} />,

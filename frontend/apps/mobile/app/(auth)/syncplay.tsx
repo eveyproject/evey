@@ -82,7 +82,7 @@ export default function SyncPlayScreen() {
     }
     setJoining(true);
     try {
-      const { mediaId, mediaType } = await sync.joinByCode(trimmed);
+      const { roomId, mediaId, mediaType } = await sync.joinByCode(trimmed, { handOffVideo: true });
       if (mediaType === "music") {
         setMusicRoom(true);
         return;
@@ -91,7 +91,7 @@ export default function SyncPlayScreen() {
         Alert.alert(t("media.syncplay.hubTitle", "Listen Together"), t("media.syncplay.joinFailed", "Could not join the room."));
         return;
       }
-      router.replace(`/player/${mediaId}` as never);
+      router.replace(`/player/${mediaId}?room=${encodeURIComponent(roomId)}` as never);
     } catch {
       Alert.alert(t("media.syncplay.hubTitle", "Listen Together"), t("media.syncplay.joinFailed", "Could not join the room."));
     } finally {

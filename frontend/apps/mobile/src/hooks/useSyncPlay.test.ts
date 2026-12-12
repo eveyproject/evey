@@ -302,6 +302,31 @@ describe("useSyncPlay - state transitions", () => {
     expect(result.current.state.roomId).toBe("room-j");
   });
 
+  // A screen that hands a video room to the player must open no socket: the
+  // server drops a member whose last socket closes, and this one would close
+  // with the screen, before the player's own socket joins.
+  it("joinByCode with handOffVideo opens no socket for a video room, and still does for a music room", async () => {
+    const { result } = renderHook(() => useSyncPlay({}));
+
+    mockFetch.mockResolvedValueOnce({ roomId: "room-v", mediaId: "mi-v" });
+    let joinResult: { roomId: string; mediaId: string; mediaType: string } | undefined;
+    await act(async () => {
+      joinResult = await result.current.joinByCode("ABCDE", { handOffVideo: true });
+    });
+    expect(joinResult).toEqual({ roomId: "room-v", mediaId: "mi-v", mediaType: "video" });
+    expect(lastWS).toBeNull();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    mockFetch
+      .mockResolvedValueOnce({ roomId: "room-m", mediaId: "t1", mediaType: "music" })
+      .mockResolvedValueOnce({ queue: ["t1"], trackIndex: 0 });
+    await act(async () => {
+      await result.current.joinByCode("FGHIJ", { handOffVideo: true });
+    });
+    expect(lastWS).not.toBeNull();
+    expect(result.current.state.roomId).toBe("room-m");
+  });
+
   it("leaveRoom resets state to null/empty and calls DELETE endpoint", async () => {
     const { result } = renderHook(() => useSyncPlay({}));
 

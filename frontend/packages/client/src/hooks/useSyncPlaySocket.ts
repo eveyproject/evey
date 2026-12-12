@@ -65,6 +65,10 @@ export interface SyncPlaySocketOptions {
 }
 
 const MAX_RECONNECT_ATTEMPTS = 5;
+// Under the server's silence bound for a pinging socket (90 s), and under the
+// 60 s idle timeout of a default reverse proxy.
+export const SYNCPLAY_PING_INTERVAL_MS = 25_000;
+const PING_MESSAGE = JSON.stringify({ type: "ping" });
 
 function tokenSubject(token: string | null | undefined): string | null {
   const payload = token?.split(".")[1];
@@ -96,7 +100,15 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
   const leftVoluntarilyRef = useRef(false);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectAttemptRef = useRef(0);
+  const pingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const outboxRef = useRef<string[]>([]);
+
+  const stopPing = () => {
+    if (pingTimerRef.current) {
+      clearInterval(pingTimerRef.current);
+      pingTimerRef.current = null;
+    }
+  };
 
   const clearReconnect = () => {
     if (reconnectTimerRef.current) {
@@ -133,9 +145,17 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
       reconnectAttemptRef.current = 0;
       setState((prev) => ({ ...prev, connected: true }));
       for (const queued of outboxRef.current.splice(0)) ws.send(queued);
+      // A paused room says nothing for as long as the pause lasts. The ping
+      // tells the server this socket is alive, and the traffic keeps the
+      // reverse proxy from cutting it as idle.
+      stopPing();
+      pingTimerRef.current = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) ws.send(PING_MESSAGE);
+      }, SYNCPLAY_PING_INTERVAL_MS);
     };
 
     ws.onclose = () => {
+      stopPing();
       // Deliberately leaves playback alone: SyncPlay is a resync layer over a
       // player that plays fine on its own.
       setState((prev) => ({ ...prev, connected: false }));
@@ -230,6 +250,7 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
   const disconnect = useCallback((): string | null => {
     leftVoluntarilyRef.current = true;
     clearReconnect();
+    stopPing();
     wsRef.current?.close();
     wsRef.current = null;
     outboxRef.current = [];
@@ -252,6 +273,7 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
     return () => {
       leftVoluntarilyRef.current = true;
       clearReconnect();
+      stopPing();
       wsRef.current?.close();
       wsRef.current = null;
     };

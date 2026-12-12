@@ -1131,20 +1131,44 @@ func TestHub_DisconnectMember_Success(t *testing.T) {
 
 func TestHub_DisconnectMember_DeletesRoomWhenLastLeaves(t *testing.T) {
 	t.Parallel()
-	h := newTestHub()
+	h := NewHub(fakes.NewFakeRoomRepository(), WithEmptyRoomGrace(150*time.Millisecond))
 	ctx := context.Background()
 
 	room, _ := h.CreateRoom(ctx, "host-1", "media-1", "Room")
 	_, _ = h.ConnectMember(ctx, room.ID, "user-2", "Alice", fakes.NewFakeMessageSender())
 
-	// user-2 is the only connected member; disconnecting must delete the room
-	// rather than leak its row (the WS-close path, not the LeaveRoom button).
+	// user-2 is the only connected member. Its socket closing keeps the room
+	// for the grace (a host back from sharing the code finds it), then the
+	// room is deleted rather than leaking its row.
 	if err := h.DisconnectMember(ctx, room.ID, "user-2"); err != nil {
 		t.Fatalf("DisconnectMember: %v", err)
 	}
-
+	fetched, err := h.GetRoom(ctx, room.ID)
+	if err != nil || fetched == nil {
+		t.Fatalf("room must survive its last socket for the grace, got %v", err)
+	}
+	if fetched.IsMember("user-2") {
+		t.Error("the departed member must be gone from the room at once")
+	}
+	time.Sleep(400 * time.Millisecond)
 	if fetched, err := h.GetRoom(ctx, room.ID); err == nil && fetched != nil {
-		t.Errorf("room should be deleted after its last member disconnected, got %d members", len(fetched.Members))
+		t.Errorf("room should be deleted once the grace ran out with nobody back, got %d members", len(fetched.Members))
+	}
+}
+
+// Zero grace keeps the old contract: the room goes with its last socket.
+func TestHub_DisconnectMember_NoGraceDeletesAtOnce(t *testing.T) {
+	t.Parallel()
+	h := NewHub(fakes.NewFakeRoomRepository(), WithEmptyRoomGrace(0))
+	ctx := context.Background()
+
+	room, _ := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	_, _ = h.ConnectMember(ctx, room.ID, "user-2", "Alice", fakes.NewFakeMessageSender())
+	if err := h.DisconnectMember(ctx, room.ID, "user-2"); err != nil {
+		t.Fatalf("DisconnectMember: %v", err)
+	}
+	if fetched, err := h.GetRoom(ctx, room.ID); err == nil && fetched != nil {
+		t.Errorf("with no grace the room goes with its last socket, got %d members", len(fetched.Members))
 	}
 }
 
@@ -1711,7 +1735,7 @@ func TestHub_DisconnectMember_NewHost_CanSendCommands(t *testing.T) {
 // (c) Host is the sole member → room is cleaned up as before (no regression).
 func TestHub_DisconnectMember_HostAlone_DeletesRoom(t *testing.T) {
 	t.Parallel()
-	h := newTestHub()
+	h := NewHub(fakes.NewFakeRoomRepository(), WithEmptyRoomGrace(150*time.Millisecond))
 	ctx := context.Background()
 
 	room, _ := h.CreateRoom(ctx, "host-1", "media-1", "Room")
@@ -1720,9 +1744,22 @@ func TestHub_DisconnectMember_HostAlone_DeletesRoom(t *testing.T) {
 	if err := h.DisconnectMember(ctx, room.ID, "host-1"); err != nil {
 		t.Fatalf("DisconnectMember: %v", err)
 	}
+	// The host back within the grace finds the same room, and the pending
+	// deletion is off for as long as a socket is live.
+	if _, err := h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatalf("host reconnect within the grace: %v", err)
+	}
+	time.Sleep(400 * time.Millisecond)
+	if _, err := h.GetRoom(ctx, room.ID); err != nil {
+		t.Fatalf("a room with its host back must not be deleted: %v", err)
+	}
 
+	if err := h.DisconnectMember(ctx, room.ID, "host-1"); err != nil {
+		t.Fatalf("DisconnectMember: %v", err)
+	}
+	time.Sleep(400 * time.Millisecond)
 	if _, err := h.GetRoom(ctx, room.ID); err == nil {
-		t.Error("room must be deleted when the last member (host) disconnects")
+		t.Error("room must be deleted once the host stayed away for the whole grace")
 	}
 }
 
@@ -1849,5 +1886,69 @@ func TestHub_ConcurrentMembersOnOneRoom(t *testing.T) {
 
 	if got := connected.Load(); got < workers {
 		t.Fatalf("only %d successful connects across %d workers - the test never exercised concurrent hub access", got, workers)
+	}
+}
+
+// The host left for good and a guest typed the code meanwhile: once the grace
+// has run out the room is not left with controls nobody holds.
+func TestHub_HostAwayForTheGrace_PresentMemberTakesOver(t *testing.T) {
+	t.Parallel()
+	h := NewHub(fakes.NewFakeRoomRepository(), WithEmptyRoomGrace(150*time.Millisecond))
+	ctx := context.Background()
+
+	room, _ := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	_, _ = h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender())
+	if err := h.DisconnectMember(ctx, room.ID, "host-1"); err != nil {
+		t.Fatalf("DisconnectMember: %v", err)
+	}
+	guest := fakes.NewFakeMessageSender()
+	if _, err := h.ConnectMember(ctx, room.ID, "guest-1", "Guest", guest); err != nil {
+		t.Fatalf("guest connect: %v", err)
+	}
+	time.Sleep(400 * time.Millisecond)
+
+	got, err := h.GetRoom(ctx, room.ID)
+	if err != nil {
+		t.Fatalf("a room with a present member must stay: %v", err)
+	}
+	if string(got.HostID) != "guest-1" {
+		t.Errorf("the present member must take over from the away host, host is %q", got.HostID)
+	}
+}
+
+// reconnectingRepo plays a reload's race: the member's new socket connects
+// (AddMember) just before the old socket's disconnect removes the member.
+type reconnectingRepo struct {
+	*fakes.FakeRoomRepository
+	onRemove func()
+}
+
+func (r *reconnectingRepo) RemoveMember(ctx context.Context, roomID, userID string) error {
+	if f := r.onRemove; f != nil {
+		r.onRemove = nil
+		f()
+	}
+	return r.FakeRoomRepository.RemoveMember(ctx, roomID, userID)
+}
+
+// A reload: the new socket of a member registers before the old one's
+// disconnect has finished. The member must stay a member.
+func TestHub_ReconnectDuringDisconnect_StaysMember(t *testing.T) {
+	t.Parallel()
+	repo := &reconnectingRepo{FakeRoomRepository: fakes.NewFakeRoomRepository()}
+	h := NewHub(repo, WithEmptyRoomGrace(time.Hour))
+	ctx := context.Background()
+
+	room, _ := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	_, _ = h.ConnectMember(ctx, room.ID, "user-2", "Alice", fakes.NewFakeMessageSender())
+	repo.onRemove = func() {
+		_, _ = h.ConnectMember(ctx, room.ID, "user-2", "Alice", fakes.NewFakeMessageSender())
+	}
+	if err := h.DisconnectMember(ctx, room.ID, "user-2"); err != nil {
+		t.Fatalf("DisconnectMember: %v", err)
+	}
+	got, err := h.GetRoom(ctx, room.ID)
+	if err != nil || !got.IsMember("user-2") {
+		t.Fatalf("a member back on a new socket must be a member, got %v", err)
 	}
 }

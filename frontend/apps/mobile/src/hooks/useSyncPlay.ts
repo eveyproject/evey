@@ -92,12 +92,20 @@ export function useSyncPlay(opts: UseSyncPlayOptions = {}) {
     return data.id;
   }, [connect, setState]);
 
-  const joinByCode = useCallback(async (code: string): Promise<{ roomId: string; mediaId: string; mediaType: string }> => {
+  // `handOffVideo`: the caller is a screen that sends a video room on to the
+  // player, which opens its own socket. A socket opened here would close as
+  // this screen unmounts, and the server drops a member whose last socket
+  // closes: the player would then be refused as a non-member.
+  const joinByCode = useCallback(async (code: string, joinOpts: { handOffVideo?: boolean } = {}): Promise<{ roomId: string; mediaId: string; mediaType: string }> => {
     const data = await eveyFetch<{ roomId: string; mediaId: string; mediaType?: string }>({
       url: "/api/v1/syncplay/join",
       method: "POST",
       data: { code },
     });
+    const mediaType = data.mediaType ?? "video";
+    if (joinOpts.handOffVideo && mediaType !== "music") {
+      return { roomId: data.roomId, mediaId: data.mediaId, mediaType };
+    }
     let queue: string[] = [];
     let trackIndex = 0;
     try {
@@ -112,7 +120,7 @@ export function useSyncPlay(opts: UseSyncPlayOptions = {}) {
     }
     setState({ roomId: data.roomId, roomCode: null, members: [], connected: false, isHost: false, queue, trackIndex });
     connect(data.roomId);
-    return { roomId: data.roomId, mediaId: data.mediaId, mediaType: data.mediaType ?? "video" };
+    return { roomId: data.roomId, mediaId: data.mediaId, mediaType };
   }, [connect, setState]);
 
   // Connect to a room the caller already resolved (a guest gets roomId from the

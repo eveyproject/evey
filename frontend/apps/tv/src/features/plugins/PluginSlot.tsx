@@ -36,6 +36,11 @@ const BOOT_QUIET_MS = 1200;
 const SCROLL_SETTLE_MS = 350;
 // How long the remote stays untouched before a widget is first started.
 const BOOT_IDLE_MS = 2500;
+// How long the screen may be covered (by the player, as a rule) before its
+// widget's WebView is let go. A look at a title's page and back (even a long
+// read of its synopsis) keeps it; a film does not: its browser engine, its
+// images and its canvas are memory the video needs on a modest set.
+const PARK_AFTER_MS = 60_000;
 
 interface PluginSlotProps {
   /** Slot name declared in the plugin manifest (e.g. "home.section"). */
@@ -214,12 +219,19 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
   const [booted, setBooted] = useState(false);
   const remoteBusy = useRemoteActivity(BOOT_QUIET_MS);
   useEffect(() => {
-    if (booted || remoteBusy) return;
+    if (booted || remoteBusy || !screenFocused) return;
     const t = setTimeout(() => setBooted(true), BOOT_IDLE_MS);
     return () => clearTimeout(t);
-  }, [booted, remoteBusy]);
+  }, [booted, remoteBusy, screenFocused]);
+  // Covered for long, the widget is unmounted, and booted again (once the
+  // remote rests) when its screen is back.
+  useEffect(() => {
+    if (screenFocused || !booted) return;
+    const t = setTimeout(() => setBooted(false), PARK_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [screenFocused, booted]);
   const suggestedHeight = suggestedSlotHeight(slot, windowHeight);
-  if (!booted) return <View style={{ height: suggestedHeight ?? 0 }} />;
+  if (!booted) return <View style={{ height: boxHeight.current || suggestedHeight || 0 }} />;
   const shown = screenFocused && onScreen;
   // The widget the remote is in keeps moving: its keys are for it.
   const framesHeld = (remoteActive && !focused) || !shown;

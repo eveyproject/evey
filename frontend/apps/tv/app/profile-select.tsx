@@ -133,6 +133,11 @@ export default function ProfileSelect() {
     else toast.error(t("auth.profile.switchFailed", "Could not switch profile"));
   }
 
+  const joinRoom = useCallback(() => {
+    leaveToApp();
+    setTimeout(() => router.push("/(auth)/syncplay"), 50);
+  }, []);
+
   // A failed list left `profiles` empty, which fell into the spinner below and
   // stayed there for ever - the exact "frozen app" this screen is least able to
   // afford, since it stands between the viewer and everything else. The
@@ -209,6 +214,21 @@ export default function ProfileSelect() {
           );
         })}
       </View>
+      {/* The header's avatar is this TV's profile menu, so it carries what
+          the web's user menu does: joining a room by its code. The room is
+          joined from inside the app, not over this picker. */}
+      {asked ? (
+        <FocusableCard
+          onPress={joinRoom}
+          accessibilityLabel={t("common.nav.joinRoom", "Join a room")}
+          style={styles.joinRoom}
+          focusedStyle={{ borderColor: theme.colors.accent }}
+        >
+          <Text style={[styles.joinRoomLabel, { color: theme.colors.text }]}>
+            {t("common.nav.joinRoom", "Join a room")}
+          </Text>
+        </FocusableCard>
+      ) : null}
       {pinTarget?.id ? (
         <ParentalPINModal
           visible
@@ -284,6 +304,15 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 10,
     overflow: "hidden",
+  },
+  joinRoom: {
+    marginTop: 48,
+    paddingHorizontal: 32,
+    paddingVertical: 16,
+  },
+  joinRoomLabel: {
+    fontSize: 20,
+    fontWeight: "600",
   },
   activeMarker: {
     fontSize: 14,

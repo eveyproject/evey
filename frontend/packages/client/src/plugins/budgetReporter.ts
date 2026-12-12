@@ -56,3 +56,30 @@ export function createBudgetReporter(opts: BudgetReporterOptions): (report: Budg
     }).catch(() => {});
   };
 }
+
+export interface RendererGoneReport {
+  pluginId: string;
+  version?: string;
+  slot: string;
+  surface: string;
+  /** True when the page's renderer crashed, false when the system killed it (memory). */
+  didCrash: boolean;
+  send?: (pluginId: string, body: Record<string, unknown>) => Promise<unknown>;
+}
+
+/**
+ * A plugin page's browser engine died under it: crashed, or killed by the
+ * system for its memory. On a television that is the trace of a memory-hungry
+ * widget next to the video, and the only one: nothing else on the server sees
+ * it. Logged here and sent to the plugin's log.
+ */
+export function reportRendererGone(r: RendererGoneReport): void {
+  log.warn(`renderer gone: ${r.pluginId}${r.version ? `@${r.version}` : ""} ${r.slot} ${r.surface}: ${r.didCrash ? "crashed" : "killed by the system"}`);
+  (r.send ?? defaultSend)(r.pluginId, {
+    kind: "renderer_gone",
+    surface: r.surface,
+    slot: r.slot,
+    version: r.version ?? "",
+    didCrash: r.didCrash,
+  }).catch(() => {});
+}

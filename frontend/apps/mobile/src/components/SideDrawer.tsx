@@ -68,12 +68,14 @@ export const ADMIN_SECTIONS: { titleKey: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/users", labelKey: "admin.nav.users", icon: "people-outline", activeIcon: "people" },
       { href: "/admin/media-requests", labelKey: "admin.nav.mediaRequests", icon: "file-tray-full-outline", activeIcon: "file-tray-full" },
+      { href: "/admin/share-links", labelKey: "admin.nav.shareLinks", icon: "share-social-outline", activeIcon: "share-social" },
     ],
   },
   {
     titleKey: "admin.nav.integrations",
     items: [
       { href: "/admin/plugins", labelKey: "admin.nav.plugins", icon: "extension-puzzle-outline", activeIcon: "extension-puzzle" },
+      { href: "/admin/automations", labelKey: "admin.nav.automations", icon: "git-branch-outline", activeIcon: "git-branch" },
       { href: "/admin/webhooks", labelKey: "admin.nav.webhooks", icon: "git-network-outline", activeIcon: "git-network" },
       { href: "/admin/api-keys", labelKey: "admin.nav.apiKeys", icon: "key-outline", activeIcon: "key" },
     ],

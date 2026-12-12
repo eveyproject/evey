@@ -55,8 +55,15 @@ func defaultDiscoverParams() discoverParams {
 // in a's timeline are ignored, so a recurring 0:00 bumper never wins the
 // candidate selection (pass 0 to disable the guard).
 func longestSharedRun(a, b []uint32, maxFrameBits, minRunFrames, minStartFrames int) (aStart, aEnd int, found bool) {
+	aStart, aEnd, _, found = longestSharedRunShift(a, b, maxFrameBits, minRunFrames, minStartFrames)
+	return aStart, aEnd, found
+}
+
+// longestSharedRunShift is longestSharedRun that also returns the alignment of the
+// run: b index = a index + shift.
+func longestSharedRunShift(a, b []uint32, maxFrameBits, minRunFrames, minStartFrames int) (aStart, aEnd, shift int, found bool) {
 	if len(a) == 0 || len(b) == 0 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
 	bestLen := 0
 	// offset = index in b that aligns with a[0]. Range covers full overlap.
@@ -77,13 +84,14 @@ func longestSharedRun(a, b []uint32, maxFrameBits, minRunFrames, minStartFrames 
 					bestLen = runLen
 					aStart = runStart
 					aEnd = i + 1
+					shift = off
 				}
 			} else {
 				runLen = 0
 			}
 		}
 	}
-	return aStart, aEnd, bestLen >= minRunFrames
+	return aStart, aEnd, shift, bestLen >= minRunFrames
 }
 
 // discoverRecurringIntro finds an intro shared by `target` and `siblings`.

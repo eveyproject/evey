@@ -18,10 +18,13 @@ import {
 import { ADMIN_CONFIG_SLOT, createPluginRpc } from "../plugins/pluginRpc";
 import { slotHidesErrors } from "../plugins/slotEntries";
 import { budgetScript, frameBudgetFor } from "../plugins/frameBudget";
-import { createBudgetReporter } from "../plugins/budgetReporter";
+import { createBudgetReporter, reportRendererGone } from "../plugins/budgetReporter";
 import { clientLogger } from "../log";
 
 const log = clientLogger("plugin");
+
+/** Fresh WebViews a plugin gets after its engine died, before it is taken off. */
+export const MAX_RENDERER_RESTARTS = 2;
 
 /** A persistent store for downloaded bundles; the phone has one, the TV does not. */
 export interface BundleCache {
@@ -264,6 +267,19 @@ export function PluginWebView({
   const [inViewport, setInViewport] = useState(false);
   const armed = interactionsDone && inViewport;
   const initSent = useRef(false);
+  // The page's browser engine dead under it (crashed, or killed for memory):
+  // that WebView can never draw again, and Android wants it gone. A fresh one
+  // replaces it, a bounded number of times: a widget whose engine keeps dying
+  // is taken off the screen rather than restarted for ever next to the video.
+  const [rendererLives, setRendererLives] = useState(0);
+  // A death while the widget is hidden (the player above it: the very moment
+  // memory is short) waits for the widget to be shown again before a new
+  // engine starts, rather than booting one behind the video.
+  const [rendererDead, setRendererDead] = useState(false);
+  const framesHeldRef = useRef(framesHeld);
+  framesHeldRef.current = framesHeld;
+  const remoteFocusedRef = useRef(remoteFocused);
+  remoteFocusedRef.current = remoteFocused;
 
   // The toast cap and the RPC endpoint (scoped token, endpoint allowlist)
   // are the shared host rules; only the transport is this surface's: plain
@@ -428,6 +444,12 @@ export function PluginWebView({
     webviewRef.current?.injectJavaScript(`window.__eveyHoldFrames && window.__eveyHoldFrames(${framesHeld}); true;`);
   }, [framesHeld, html]);
 
+  useEffect(() => {
+    if (!rendererDead || framesHeld) return;
+    setRendererDead(false);
+    setRendererLives((n) => n + 1);
+  }, [rendererDead, framesHeld]);
+
   // The remote's side of the page (remoteControl): whether the box holds the
   // focus, and the keys it hands on. Sent again with a reloaded html.
   // The entry is read when the focus arrives, not each time it changes.
@@ -462,6 +484,16 @@ export function PluginWebView({
       case "ready":
         if (initSent.current) return;
         initSent.current = true;
+        // A fresh engine (after the last one died) knows nothing of the hold
+        // or of the remote: the page is told again once it is listening.
+        if (rendererLives > 0) {
+          webviewRef.current?.injectJavaScript(`window.__eveyHoldFrames && window.__eveyHoldFrames(${framesHeldRef.current}); true;`);
+          if (remoteControl) {
+            webviewRef.current?.injectJavaScript(
+              `window.__eveyRemote && window.__eveyRemote.focus(${remoteFocusedRef.current}, ${JSON.stringify(remoteEntryRef.current ?? "")}); true;`,
+            );
+          }
+        }
         post(buildInitPayload({
           context,
           config: pluginConfig,
@@ -502,7 +534,17 @@ export function PluginWebView({
         return;
       }
     }
-  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget]);
+  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget, rendererLives, remoteControl]);
+
+  const onRenderProcessGone = (e: { nativeEvent?: { didCrash?: boolean } }) => {
+    reportRendererGone({ pluginId, version, slot, surface, didCrash: !!e.nativeEvent?.didCrash });
+    initSent.current = false;
+    if (rendererLives >= MAX_RENDERER_RESTARTS) {
+      setError(true);
+      return;
+    }
+    setRendererDead(true);
+  };
 
   if (!accessToken) return null;
 
@@ -525,9 +567,14 @@ export function PluginWebView({
     );
   }
 
+  // A dead engine's view is let go at once (Android forbids using it again);
+  // its box keeps the height until a fresh one starts.
+  if (rendererDead) return <View style={{ height, width: "100%" }} onLayout={handleLayout} />;
+
   return (
     <View style={{ height, width: "100%", overflow: "hidden" }} onLayout={handleLayout} focusable={focusable}>
       <WebView
+        key={rendererLives}
         ref={webviewRef}
         originWhitelist={["*"]}
         source={{ html, baseUrl: serverUrl }}
@@ -559,6 +606,7 @@ export function PluginWebView({
         }}
         onError={() => setError(true)}
         onHttpError={() => setError(true)}
+        onRenderProcessGone={onRenderProcessGone}
       />
     </View>
   );

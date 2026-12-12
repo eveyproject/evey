@@ -197,6 +197,8 @@ func (r *fakeSyncPlayRepo) AdvanceTrackIndex(_ context.Context, roomID string, d
 }
 
 func (r *fakeSyncPlayRepo) Delete(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	delete(r.rooms, id)
 	return nil
 }
@@ -839,5 +841,199 @@ func TestSyncPlayWS_RejectsOversizedFrame(t *testing.T) {
 	var after string
 	if err := websocket.Message.Receive(ws.Conn, &after); err == nil {
 		t.Error("server kept serving after an oversized frame; the payload cap is not applied")
+	}
+}
+
+// A host who opens a room and waits - paused, or gone to share the code -
+// sends nothing on the room socket. The room must still be there when the
+// guest types the code: a silent host is not a departed one.
+func TestSyncPlayWS_SilentHostKeepsTheRoom(t *testing.T) {
+	prev := syncplayWSReadDeadline.Load()
+	syncplayWSReadDeadline.Store(int64(300 * time.Millisecond))
+	t.Cleanup(func() { syncplayWSReadDeadline.Store(prev) })
+
+	tokenGen := newTestJWTGen(t)
+	repo := newFakeSyncPlayRepo()
+	// No grace: what keeps the room here is the socket itself staying open.
+	hub := appsyncplay.NewHub(repo, appsyncplay.WithEmptyRoomGrace(0))
+	mediaGetter := newFakeMediaGetter()
+	mediaGetter.items["media-1"] = &domainlibrary.MediaItem{ID: "media-1", LibraryID: "lib-1"}
+	store := appmedia.NewStreamTokenStore(5 * time.Minute)
+	defer store.Stop()
+
+	mux := http.NewServeMux()
+	registerSyncPlayRoutes(mux, hub, tokenGen, mediaGetter, allowAll(), store)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	room := createTestRoom(t, hub, "host-silent", "media-1")
+	hostToken, _ := tokenGen.GenerateAccessToken(domainuser.Claims{UserID: "host-silent", Username: "Host"})
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/syncplay/rooms/" + room.ID + "/ws"
+	host, _, err := dialWS(wsURL, srv.URL, hostToken)
+	if err != nil {
+		t.Fatalf("host dial: %v", err)
+	}
+	defer host.Close()
+
+	// Several times the pinging clients' bound, without a word from the host.
+	time.Sleep(1200 * time.Millisecond)
+
+	join := syncplayJoinByCodeHandler(hub, store, ratelimit.NewFailureGate("test", joinCodeFailureThreshold, joinCodeFailureWindow, joinCodeCooldown))
+	w := httptest.NewRecorder()
+	join(w, httptest.NewRequest(http.MethodPost, "/api/v1/syncplay/join-code", strings.NewReader(`{"code":"`+room.Code+`"}`)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("the code of a room whose host is only silent: expected 200, got %d (%s)", w.Code, w.Body.String())
+	}
+}
+
+// The host's app goes to the background to send the code, and its socket
+// closes. The room outlives it for the grace period: the guest's code still
+// works, and the host coming back finds the same room.
+func TestSyncPlayWS_HostSocketClosedKeepsTheRoomForTheGrace(t *testing.T) {
+	tokenGen := newTestJWTGen(t)
+	repo := newFakeSyncPlayRepo()
+	hub := appsyncplay.NewHub(repo, appsyncplay.WithEmptyRoomGrace(400*time.Millisecond))
+	mediaGetter := newFakeMediaGetter()
+	mediaGetter.items["media-1"] = &domainlibrary.MediaItem{ID: "media-1", LibraryID: "lib-1"}
+	store := appmedia.NewStreamTokenStore(5 * time.Minute)
+	defer store.Stop()
+
+	mux := http.NewServeMux()
+	registerSyncPlayRoutes(mux, hub, tokenGen, mediaGetter, allowAll(), store)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	room := createTestRoom(t, hub, "host-away", "media-1")
+	hostToken, _ := tokenGen.GenerateAccessToken(domainuser.Claims{UserID: "host-away", Username: "Host"})
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/syncplay/rooms/" + room.ID + "/ws"
+	host, _, err := dialWS(wsURL, srv.URL, hostToken)
+	if err != nil {
+		t.Fatalf("host dial: %v", err)
+	}
+	host.Close()
+	time.Sleep(100 * time.Millisecond)
+
+	join := syncplayJoinByCodeHandler(hub, store, ratelimit.NewFailureGate("test", joinCodeFailureThreshold, joinCodeFailureWindow, joinCodeCooldown))
+	post := func() int {
+		w := httptest.NewRecorder()
+		join(w, httptest.NewRequest(http.MethodPost, "/api/v1/syncplay/join-code", strings.NewReader(`{"code":"`+room.Code+`"}`)))
+		return w.Code
+	}
+	if got := post(); got != http.StatusOK {
+		t.Fatalf("within the grace: expected 200, got %d", got)
+	}
+
+	// The host comes back: the pending deletion is off.
+	host2, _, err := dialWS(wsURL, srv.URL, hostToken)
+	if err != nil {
+		t.Fatalf("host redial: %v", err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	if got := post(); got != http.StatusOK {
+		t.Fatalf("host back before the grace ran out: expected 200, got %d", got)
+	}
+
+	// Everyone gone for the whole grace: the room goes.
+	host2.Close()
+	time.Sleep(700 * time.Millisecond)
+	if got := post(); got != http.StatusNotFound {
+		t.Fatalf("after the grace with nobody back: expected 404, got %d", got)
+	}
+}
+
+// A client that pings proves it keeps the socket alive itself: from then on
+// its silence is bounded, so a peer gone without a close does not stay a
+// member for ever. The ping itself reaches no command handler.
+func TestSyncPlayWS_PingingClientIsBoundedAndPingIsNotACommand(t *testing.T) {
+	prev := syncplayWSReadDeadline.Load()
+	syncplayWSReadDeadline.Store(int64(300 * time.Millisecond))
+	t.Cleanup(func() { syncplayWSReadDeadline.Store(prev) })
+
+	tokenGen := newTestJWTGen(t)
+	repo := newFakeSyncPlayRepo()
+	hub := appsyncplay.NewHub(repo, appsyncplay.WithEmptyRoomGrace(time.Hour))
+	mediaGetter := newFakeMediaGetter()
+	mediaGetter.items["media-1"] = &domainlibrary.MediaItem{ID: "media-1", LibraryID: "lib-1"}
+	mux := http.NewServeMux()
+	registerSyncPlayRoutes(mux, hub, tokenGen, mediaGetter, allowAll(), fakeGuestTokens{})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	room := createTestRoom(t, hub, "host-ping", "media-1")
+	hostToken, _ := tokenGen.GenerateAccessToken(domainuser.Claims{UserID: "host-ping", Username: "Host"})
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/syncplay/rooms/" + room.ID + "/ws"
+	host, _, err := dialWS(wsURL, srv.URL, hostToken)
+	if err != nil {
+		t.Fatalf("host dial: %v", err)
+	}
+	defer host.Close()
+	if sendErr := websocket.Message.Send(host.Conn, `{"type":"ping"}`); sendErr != nil {
+		t.Fatalf("send ping: %v", sendErr)
+	}
+
+	// Drain what the server sends until it closes the socket.
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		for {
+			var msg string
+			if recvErr := websocket.Message.Receive(host.Conn, &msg); recvErr != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a pinging client silent past the bound must be disconnected")
+	}
+
+	got, err := repo.Get(context.Background(), room.ID)
+	if err != nil {
+		t.Fatalf("the room must survive its host's socket (grace): %v", err)
+	}
+	if got.State.Playing || !got.State.UpdatedAt.Equal(room.State.UpdatedAt) {
+		t.Errorf("a ping must not touch the room's playback state, got %+v", got.State)
+	}
+}
+
+// A client that never pings (the store builds) is bounded too, much later: a
+// peer gone without a close must not stay a member for ever.
+func TestSyncPlayWS_SilentLegacyClientIsBoundedLater(t *testing.T) {
+	prev := syncplayWSLegacyReadDeadline.Load()
+	syncplayWSLegacyReadDeadline.Store(int64(300 * time.Millisecond))
+	t.Cleanup(func() { syncplayWSLegacyReadDeadline.Store(prev) })
+
+	tokenGen := newTestJWTGen(t)
+	hub := appsyncplay.NewHub(newFakeSyncPlayRepo(), appsyncplay.WithEmptyRoomGrace(time.Hour))
+	mediaGetter := newFakeMediaGetter()
+	mediaGetter.items["media-1"] = &domainlibrary.MediaItem{ID: "media-1", LibraryID: "lib-1"}
+	mux := http.NewServeMux()
+	registerSyncPlayRoutes(mux, hub, tokenGen, mediaGetter, allowAll(), fakeGuestTokens{})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	room := createTestRoom(t, hub, "host-legacy", "media-1")
+	hostToken, _ := tokenGen.GenerateAccessToken(domainuser.Claims{UserID: "host-legacy", Username: "Host"})
+	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/v1/syncplay/rooms/" + room.ID + "/ws"
+	host, _, err := dialWS(wsURL, srv.URL, hostToken)
+	if err != nil {
+		t.Fatalf("host dial: %v", err)
+	}
+	defer host.Close()
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		for {
+			var msg string
+			if recvErr := websocket.Message.Receive(host.Conn, &msg); recvErr != nil {
+				return
+			}
+		}
+	}()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a silent client that never pings must still be disconnected past its bound")
 	}
 }

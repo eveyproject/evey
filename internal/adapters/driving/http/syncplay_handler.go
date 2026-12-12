@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -153,6 +154,42 @@ func syncplayJoinByCodeHandler(hub *appsyncplay.Hub, tokens guestTokenMinter, ga
 			"code":      room.Code,
 		})
 	}
+}
+
+// How long a room socket may stay silent: short for a client that pings
+// ({"type":"ping"}), much longer for one that never does (older app builds),
+// which says nothing for as long as a pause lasts. The bound is what ends a
+// dead peer's membership; a live one just reconnects, the room outlives it.
+// The server's own pings keep the reverse proxy from cutting an idle room.
+// Settable for the tests, which cannot wait out the real values.
+var (
+	syncplayWSReadDeadline       atomic.Int64
+	syncplayWSLegacyReadDeadline atomic.Int64
+	syncplayWSPingInterval       atomic.Int64
+)
+
+func init() {
+	syncplayWSReadDeadline.Store(int64(90 * time.Second))
+	syncplayWSLegacyReadDeadline.Store(int64(5 * time.Minute))
+	syncplayWSPingInterval.Store(int64(25 * time.Second))
+}
+
+// pingCodec writes a WebSocket ping control frame. It goes through the same
+// write lock as the room's messages (Codec.Send), so a ping never interleaves
+// with a broadcast.
+var pingCodec = websocket.Codec{
+	Marshal:   func(any) ([]byte, byte, error) { return nil, websocket.PingFrame, nil },
+	Unmarshal: func([]byte, byte, any) error { return nil },
+}
+
+// SendPing writes one ping frame under the sender's deadline discipline.
+func (s *wsSender) SendPing() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.ws.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	err := pingCodec.Send(s.ws, nil)
+	_ = s.ws.SetWriteDeadline(time.Time{})
+	return err
 }
 
 type wsCtxKey string
@@ -330,7 +367,29 @@ func (s *syncplayHandler) wsUpgradeHandler(w http.ResponseWriter, r *http.Reques
 			}
 		}()
 
-		const readDeadline = 60 * time.Second
+		readDeadline := time.Duration(syncplayWSReadDeadline.Load())
+		legacyDeadline := time.Duration(syncplayWSLegacyReadDeadline.Load())
+		pingEvery := time.Duration(syncplayWSPingInterval.Load())
+		stopPing := make(chan struct{})
+		defer close(stopPing)
+		go func() {
+			ticker := time.NewTicker(pingEvery)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stopPing:
+					return
+				case <-ticker.C:
+					if err := sender.SendPing(); err != nil {
+						// A peer gone without a close: closing here ends the
+						// read below, and with it the membership.
+						_ = ws.Close()
+						return
+					}
+				}
+			}
+		}()
+		clientPings := false
 		// A SyncCommand is a small JSON control message; x/net/websocket
 		// otherwise allows a 32MB frame, so any connected member or guest could
 		// make the server buffer and decode oversized payloads at will. The
@@ -338,7 +397,11 @@ func (s *syncplayHandler) wsUpgradeHandler(w http.ResponseWriter, r *http.Reques
 		ws.MaxPayloadBytes = syncPlayMaxFrameBytes
 		unreadable := 0
 		for {
-			if rdErr := ws.SetReadDeadline(time.Now().Add(readDeadline)); rdErr != nil {
+			deadline := time.Now().Add(legacyDeadline)
+			if clientPings {
+				deadline = time.Now().Add(readDeadline)
+			}
+			if rdErr := ws.SetReadDeadline(deadline); rdErr != nil {
 				break
 			}
 			var raw string
@@ -355,6 +418,10 @@ func (s *syncplayHandler) wsUpgradeHandler(w http.ResponseWriter, r *http.Reques
 				if unreadable == 1 {
 					slog.WarnContext(r.Context(), "syncplay ws: unreadable command (further ones on this connection not logged)", slog.String("room", wsRoomID), slog.Any("err", umErr))
 				}
+				continue
+			}
+			if cmd.Type == "ping" {
+				clientPings = true
 				continue
 			}
 			if _, cmdErr := s.hub.HandleCommand(wsCtx, wsRoomID, userID, username, cmd); cmdErr != nil {

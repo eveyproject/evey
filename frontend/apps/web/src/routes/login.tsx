@@ -19,12 +19,16 @@ type LoginSearch = {
   oidc_error?: string;
   // ?manual=1 shows the form on the demo instead of signing in as `demo`.
   manual?: boolean;
+  // A watch-together link opened without a session: the room's code, so the
+  // guest join is one tap instead of a code nobody gave them.
+  join?: string;
 };
 
 export const Route = createFileRoute("/login")({
   validateSearch: (search: Record<string, unknown>): LoginSearch => ({
     oidc_error: typeof search.oidc_error === "string" ? search.oidc_error : undefined,
     manual: search.manual === true || search.manual === "1" || search.manual === "true" ? true : undefined,
+    join: typeof search.join === "string" && search.join ? normalizeRoomCode(search.join).slice(0, ROOM_CODE_LENGTH) : undefined,
   }),
   beforeLoad: async ({ context, search }) => {
     const { accessToken } = useAuthStore.getState();
@@ -51,7 +55,7 @@ export const Route = createFileRoute("/login")({
     // password everyone knows would only be friction. A visitor who signed
     // out on purpose gets the form for a day (demoAutoLogin.ts), ?manual=1
     // always does.
-    if (search.manual || !demoAutoLoginAllowed()) return;
+    if (search.manual || search.join || !demoAutoLoginAllowed()) return;
     try {
       const info = await context.queryClient.fetchQuery<{ demoMode?: boolean }>({
         queryKey: ["setup-status"],
@@ -87,10 +91,11 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const { setTokens } = useAuthStore();
   const navigate = useNavigate();
-  const [guestCode, setGuestCode] = useState("");
+  const { join: joinCode } = Route.useSearch();
+  const [guestCode, setGuestCode] = useState(joinCode ?? "");
   const [guestJoining, setGuestJoining] = useState(false);
   const [guestError, setGuestError] = useState(false);
-  const [guestOpen, setGuestOpen] = useState(false);
+  const [guestOpen, setGuestOpen] = useState(!!joinCode);
 
   async function handleGuestJoin(e: React.FormEvent) {
     e.preventDefault();

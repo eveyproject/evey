@@ -30,7 +30,7 @@ import {
   urlOrigin,
   type AutomationDraft,
   type InjectMode,
-} from "./automationForm";
+} from "@evey/client";
 
 interface Props {
   existing?: V1Automation;

@@ -45,6 +45,11 @@ type Hub struct {
 	mu              sync.RWMutex
 	conns           map[string]map[string]*connEntry // roomID → userID → entry (latest sender)
 	connCounts      map[string]map[string]int        // roomID → userID → active connection count
+	// emptyGrace is how long a room with no live socket is kept before it is
+	// deleted. A host who leaves the app to send the code, or whose phone
+	// drops the socket in the background, comes back to the same room.
+	emptyGrace  time.Duration
+	emptyTimers map[string]*time.Timer // roomID → pending deletion of the emptied room
 }
 
 type HubOption func(*Hub)
@@ -55,12 +60,24 @@ func WithGuestTokenRevoker(r GuestTokenRevoker) HubOption {
 	return func(h *Hub) { h.guestTokens = r }
 }
 
+// defaultEmptyRoomGrace keeps an emptied room long enough for its host to come
+// back from sharing the code or from a dropped connection.
+const defaultEmptyRoomGrace = 15 * time.Minute
+
+// WithEmptyRoomGrace sets how long a room left with no live socket survives.
+// Zero or less deletes it with its last socket.
+func WithEmptyRoomGrace(d time.Duration) HubOption {
+	return func(h *Hub) { h.emptyGrace = d }
+}
+
 func NewHub(repo syncplay.RoomRepository, opts ...HubOption) *Hub {
 	h := &Hub{
 		repo:            repo,
 		maxRoomsPerHost: defaultMaxRoomsPerHost,
 		conns:           make(map[string]map[string]*connEntry),
 		connCounts:      make(map[string]map[string]int),
+		emptyGrace:      defaultEmptyRoomGrace,
+		emptyTimers:     make(map[string]*time.Timer),
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -318,6 +335,18 @@ func (h *Hub) ConnectMember(ctx context.Context, roomID, userID, username string
 		return nil, err
 	}
 
+	// The host back within the grace: the room is theirs again and nothing is
+	// pending. A guest arriving meanwhile leaves the timer running: if the host
+	// stays away for the whole grace, the room elects among those present.
+	if string(room.HostID) == userID {
+		h.mu.Lock()
+		if t := h.emptyTimers[roomID]; t != nil {
+			t.Stop()
+			delete(h.emptyTimers, roomID)
+		}
+		h.mu.Unlock()
+	}
+
 	stateMsg := liveStateOf(room)
 	if data, mErr := json.Marshal(stateMsg); mErr == nil {
 		if err := sender.SendMessage(data); err != nil {
@@ -354,6 +383,7 @@ func (h *Hub) DisconnectMember(ctx context.Context, roomID, userID string) error
 
 	h.mu.Lock()
 	var activeConns int
+	roomIdle := false
 	if c := h.connCounts[roomID]; c != nil {
 		c[userID]--
 		activeConns = c[userID]
@@ -367,6 +397,7 @@ func (h *Hub) DisconnectMember(ctx context.Context, roomID, userID string) error
 			}
 			if len(c) == 0 {
 				delete(h.connCounts, roomID)
+				roomIdle = true
 			}
 		}
 	}
@@ -385,9 +416,33 @@ func (h *Hub) DisconnectMember(ctx context.Context, roomID, userID string) error
 	}
 	h.broadcast(roomID, userID, leaveMsg)
 
-	// Delete the room when this was the last member - otherwise a watch party
+	// The last live socket gone: the room is kept for the grace period, not
+	// deleted with it. A silent or backgrounded host used to take the room
+	// down with their socket, and the code the guest typed a minute later
+	// answered "room not found". The member leaves now; the room goes once
+	// the grace runs out with nobody back (scheduleEmptyRoomDelete).
+	if roomIdle && h.emptyGrace > 0 {
+		if err := h.repo.RemoveMember(ctx, roomID, userID); err != nil {
+			return fmt.Errorf("disconnect member: %w", err)
+		}
+		// A reload reconnects in between: its ConnectMember added the member
+		// before this removal ran, and must not come out of it a non-member.
+		h.mu.RLock()
+		back := h.connCounts[roomID][userID] > 0
+		h.mu.RUnlock()
+		if back {
+			if err := h.repo.AddMember(ctx, roomID, syncplay.Member{UserID: shared.UserID(userID), JoinedAt: time.Now().UTC()}); err != nil {
+				return fmt.Errorf("re-add reconnected member: %w", err)
+			}
+			return nil
+		}
+		h.scheduleEmptyRoomDelete(roomID)
+		return nil
+	}
+
+	// Otherwise delete the room when this was the last member - a watch party
 	// that ends by everyone closing their tab (the WS-close path, not the
-	// LeaveRoom button) leaks its syncplay_rooms row forever.
+	// LeaveRoom button) must not leak its syncplay_rooms row.
 	// Host election (if needed) is performed atomically inside the repo call.
 	deleted, newHostID, err := h.repo.RemoveMemberAndDeleteIfEmpty(ctx, roomID, userID)
 	if err != nil {
@@ -406,6 +461,73 @@ func (h *Hub) DisconnectMember(ctx context.Context, roomID, userID string) error
 	}
 
 	return nil
+}
+
+// scheduleEmptyRoomDelete settles a room whose last socket closed, once the
+// grace has run out: deleted if nobody is connected, otherwise handed to a
+// present member if the host is still away. The host coming back cancels it
+// (ConnectMember). A restart loses the timer; the janitor's sweep of rooms
+// without members takes the room then.
+func (h *Hub) scheduleEmptyRoomDelete(roomID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if t := h.emptyTimers[roomID]; t != nil {
+		t.Stop()
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(h.emptyGrace, func() {
+		h.mu.Lock()
+		if h.emptyTimers[roomID] != timer {
+			h.mu.Unlock()
+			return
+		}
+		delete(h.emptyTimers, roomID)
+		present := len(h.connCounts[roomID]) > 0
+		h.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if present {
+			h.replaceAwayHost(ctx, roomID)
+			return
+		}
+		if err := h.repo.Delete(ctx, roomID); err != nil {
+			// Already gone (left through LeaveRoom meanwhile) is no failure.
+			if !errors.Is(err, shared.ErrNotFound) {
+				slog.WarnContext(ctx, "syncplay: delete emptied room", slog.String("room_id", roomID), slog.Any("err", err))
+			}
+			return
+		}
+		h.revokeGuestTokens(ctx, roomID)
+	})
+	h.emptyTimers[roomID] = timer
+}
+
+// replaceAwayHost hands the room to a present member when its host has no
+// live socket: the host-only controls would otherwise belong to nobody.
+func (h *Hub) replaceAwayHost(ctx context.Context, roomID string) {
+	room, err := h.repo.Get(ctx, roomID)
+	if err != nil || room == nil {
+		return
+	}
+	host := string(room.HostID)
+	h.mu.RLock()
+	hostLive := h.connCounts[roomID][host] > 0
+	h.mu.RUnlock()
+	if hostLive {
+		return
+	}
+	deleted, newHostID, err := h.repo.RemoveMemberAndDeleteIfEmpty(ctx, roomID, host)
+	if err != nil {
+		slog.WarnContext(ctx, "syncplay: replace away host", slog.String("room_id", roomID), slog.Any("err", err))
+		return
+	}
+	if deleted {
+		h.revokeGuestTokens(ctx, roomID)
+		return
+	}
+	if newHostID != "" {
+		h.broadcast(roomID, "", syncplay.SyncCommand{Type: "host_changed", UserID: newHostID, RoomID: roomID})
+	}
 }
 
 // liveStateOf is the room's position RIGHT NOW, as a "state" message.
