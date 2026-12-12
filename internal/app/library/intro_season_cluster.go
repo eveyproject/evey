@@ -592,9 +592,33 @@ const seasonClusterEpisodeCap = 40
 // carriers. It forks no ffmpeg beyond the cached Chromaprint compute - the
 // per-carrier boundary refinement happens later, in the per-episode pipeline.
 func (s *IntroDetectionService) clusterSeasonIntro(ctx context.Context, parentID string) map[string]domainlibrary.MediaSegment {
+	hints, _ := s.clusterSeasonOutcomes(ctx, parentID)
+	return hints
+}
+
+// seasonOutcome is an episode's final word from the season pass, after the start cap
+// and the picture check: served with the bounds handed on, or why not.
+type seasonOutcome struct {
+	id             string
+	served         bool
+	reason         string
+	family         int
+	startMs, endMs int64
+}
+
+// Final reasons besides the family decisions' own.
+const (
+	outcomeNoFingerprint  = "no_fingerprint"
+	outcomePastStartCap   = "past_start_cap"
+	outcomeNotServedByRun = "not_served"
+)
+
+// clusterSeasonOutcomes is clusterSeasonIntro with one outcome per candidate episode,
+// each also logged.
+func (s *IntroDetectionService) clusterSeasonOutcomes(ctx context.Context, parentID string) (map[string]domainlibrary.MediaSegment, []seasonOutcome) {
 	cfg := loadIntroConfig(ctx, s.configRepo)
 	if !cfg.SeasonClusterEnabled || s.chromaprinter == nil {
-		return nil
+		return nil, nil
 	}
 	episodeType := string(domainlibrary.Episode)
 	var candidates []*domainlibrary.MediaItem
@@ -638,25 +662,68 @@ func (s *IntroDetectionService) clusterSeasonIntro(ctx context.Context, parentID
 	p := defaultClusterParams(len(eps))
 	fams := buildSeasonFamilies(eps, p)
 	logFamilyDecisions(ctx, parentID, eps, fams, p)
-	if len(fams.members) == 0 {
-		return nil
-	}
 	paths := make(map[string]string, len(candidates))
 	for _, ep := range candidates {
 		paths[string(ep.ID)] = ep.File.Path
 	}
 	out := make(map[string]domainlibrary.MediaSegment, len(fams.members))
+	drops := map[string]string{}
 	for fi, fam := range fams.families {
-		s.serveFamily(ctx, cfg, eps, len(candidates), fam, fi, fams.members, paths, out)
+		s.serveFamily(ctx, cfg, eps, len(candidates), fam, fi, fams.members, paths, out, drops)
 	}
-	return out
+	outcomes := seasonOutcomes(candidates, fams, out, drops)
+	for _, o := range outcomes {
+		slog.InfoContext(ctx, "intro_detection: season intro outcome",
+			slog.String("parent_id", parentID),
+			slog.String("media_id", o.id),
+			slog.Bool("served", o.served),
+			slog.String("reason", o.reason),
+			slog.Int("family", o.family),
+			slog.Int64("start_ms", o.startMs),
+			slog.Int64("end_ms", o.endMs))
+	}
+	if len(out) == 0 {
+		return nil, outcomes
+	}
+	return out, outcomes
+}
+
+// seasonOutcomes gives every candidate its final outcome: the family decision for
+// those it did not admit, the serving filters' drop reason, or the served bounds.
+func seasonOutcomes(candidates []*domainlibrary.MediaItem, fams seasonFamilies, out map[string]domainlibrary.MediaSegment, drops map[string]string) []seasonOutcome {
+	decisions := make(map[string]familyDecision, len(fams.decisions))
+	for _, d := range fams.decisions {
+		decisions[d.id] = d
+	}
+	outcomes := make([]seasonOutcome, 0, len(candidates))
+	for _, ep := range candidates {
+		id := string(ep.ID)
+		d, ok := decisions[id]
+		o := seasonOutcome{id: id, family: -1, reason: outcomeNoFingerprint}
+		switch {
+		case !ok:
+		case !d.admitted:
+			o.reason = d.reason
+		default:
+			o.family, o.reason = d.family, d.reason
+			if h, served := out[id]; served {
+				o.served, o.startMs, o.endMs = true, h.StartMs, h.EndMs
+			} else if r, dropped := drops[id]; dropped {
+				o.reason = r
+			} else {
+				o.reason = outcomeNotServedByRun
+			}
+		}
+		outcomes = append(outcomes, o)
+	}
+	return outcomes
 }
 
 // serveFamily turns one family's members into hints. The carriers go through the start
 // cap, the extension and the picture check exactly as the single cluster did; attached
 // episodes go through the cap and the picture check, judged against the carriers on a
 // copy so the carriers' own hints do not move.
-func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig, eps []episodeFP, seasonSize int, fam seasonCluster, fi int, members []familyMember, paths map[string]string, out map[string]domainlibrary.MediaSegment) {
+func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig, eps []episodeFP, seasonSize int, fam seasonCluster, fi int, members []familyMember, paths map[string]string, out map[string]domainlibrary.MediaSegment, drops map[string]string) {
 	hint := func(st, en int) domainlibrary.MediaSegment {
 		return domainlibrary.MediaSegment{Type: "intro", StartMs: framesToMs(st), EndMs: framesToMs(en), Source: "audio_cluster", Confidence: 0.9}
 	}
@@ -672,6 +739,7 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 		// MaxIntroStartMs is an in-episode element (chapter card, flashback),
 		// not a title sequence.
 		if cfg.MaxIntroStartMs > 0 && framesToMs(m.start) > cfg.MaxIntroStartMs {
+			drops[m.id] = outcomePastStartCap
 			dropped++
 			continue
 		}
@@ -696,14 +764,16 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 		all := make(map[string]domainlibrary.MediaSegment, len(carriers)+len(attached))
 		maps.Copy(all, carriers)
 		maps.Copy(all, attached)
-		s.widenHintsByFrames(ctx, fullOrder, paths, all, ambiguous, failClosed)
+		attachedDrops := s.widenHintsByFrames(ctx, fullOrder, paths, all, ambiguous, failClosed)
 		for id := range attached {
 			if h, ok := all[id]; ok {
 				out[id] = h
+			} else if r, dropped := attachedDrops[id]; dropped {
+				drops[id] = r
 			}
 		}
 	}
-	s.widenHintsByFrames(ctx, carrierOrder, paths, carriers, ambiguous, failClosed)
+	maps.Copy(drops, s.widenHintsByFrames(ctx, carrierOrder, paths, carriers, ambiguous, failClosed))
 	maps.Copy(out, carriers)
 	slog.InfoContext(ctx, "intro_detection: season family served",
 		slog.Int("family", fi),

@@ -1,10 +1,14 @@
 package library
 
 import (
+	"context"
 	"math/rand"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
+	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
 // Three of five usable fingerprints carry the family, but the season has eight
@@ -143,4 +147,68 @@ func TestExtendCarrierWindow_KeptEdgeIsNoVoteForExtension(t *testing.T) {
 
 	require.Equal(t, 300, s)
 	require.Equal(t, 420, e)
+}
+
+// Every candidate episode gets one final outcome, decided after the start cap and the
+// picture check, with the bounds actually served.
+func TestClusterSeasonOutcomes_OnePerEpisodeAfterFiltering(t *testing.T) {
+	t.Parallel()
+	ids := []string{"c1", "n1", "c2", "e1", "c3", "n2", "c4"}
+	rng := rand.New(rand.NewSource(47))
+	sig := noiseFrames(rng, 200)
+	fps := map[string][]uint32{}
+	for i, id := range []string{"c1", "c2", "c3", "c4"} {
+		fps[id] = embedSignature(rng, 100+10*i, sig, 2000, 0)
+	}
+	fps["n1"], fps["n2"] = noiseFrames(rng, 2000), noiseFrames(rng, 2000)
+	var siblings []*domainlibrary.MediaItem
+	for _, id := range ids {
+		siblings = append(siblings, &domainlibrary.MediaItem{ID: shared.MediaItemID(id), ParentID: "season-1",
+			Type: domainlibrary.Episode, File: &domainlibrary.MediaFile{Path: id}})
+	}
+	svc := NewIntroDetectionService(&fakeSegmentRepo{}, &fakeTrickplayRepo{}, &fakeMediaItemRepo{siblings: siblings},
+		&fakeConfigRepo{}, &fakeDetector{}, t.TempDir())
+	svc.WithChromaprinter(&fakeChromaprinter{byPath: fps})
+
+	hints, outcomes := svc.clusterSeasonOutcomes(context.Background(), "season-1")
+
+	byID := map[string]seasonOutcome{}
+	for _, o := range outcomes {
+		byID[o.id] = o
+	}
+	require.Len(t, byID, len(ids))
+	require.Equal(t, "no_fingerprint", byID["e1"].reason)
+	require.False(t, byID["n1"].served)
+	require.Equal(t, "no_concordant_carriers", byID["n1"].reason)
+	for _, id := range []string{"c1", "c2", "c3", "c4"} {
+		o := byID[id]
+		require.True(t, o.served, id)
+		require.Equal(t, "carrier", o.reason)
+		require.Equal(t, hints[id].StartMs, o.startMs)
+		require.Equal(t, hints[id].EndMs, o.endMs)
+	}
+}
+
+func TestClusterSeasonOutcomes_PictureDropKeepsItsReason(t *testing.T) {
+	t.Parallel()
+	ids := []string{"c1", "n1", "c2", "n2", "c3", "n3", "n4", "n5"}
+	fps := scatteredFamily(rand.New(rand.NewSource(29)), ids, "c1", "c2", "c3")
+	var siblings []*domainlibrary.MediaItem
+	for _, id := range ids {
+		siblings = append(siblings, &domainlibrary.MediaItem{ID: shared.MediaItemID(id), ParentID: "season-1",
+			Type: domainlibrary.Episode, File: &domainlibrary.MediaFile{Path: id}})
+	}
+	svc := NewIntroDetectionService(&fakeSegmentRepo{}, &fakeTrickplayRepo{}, &fakeMediaItemRepo{siblings: siblings},
+		&fakeConfigRepo{}, &fakeDetector{}, t.TempDir())
+	svc.WithChromaprinter(&fakeChromaprinter{byPath: fps})
+
+	hints, outcomes := svc.clusterSeasonOutcomes(context.Background(), "season-1")
+
+	require.Empty(t, hints)
+	for _, o := range outcomes {
+		if o.id == "c1" || o.id == "c2" || o.id == "c3" {
+			require.False(t, o.served)
+			require.Equal(t, dropPicturesUnjudged, o.reason, o.id)
+		}
+	}
 }
