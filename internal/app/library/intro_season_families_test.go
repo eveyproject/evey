@@ -336,3 +336,65 @@ func TestClusterSeasonIntro_PictureCheckStaysInsideAFamily(t *testing.T) {
 		require.NotContains(t, hints, id)
 	}
 }
+
+// edgeSeason places sig at offset 300 in every carrier. pre[i] frames of a shared lead-in
+// precede it in carrier i and post[i] frames of a shared tail follow it (0: noise).
+func edgeSeason(pre, post []int) ([]episodeFP, seasonCluster) {
+	rng := rand.New(rand.NewSource(41))
+	sig := noiseFrames(rng, 120)
+	lead, tail := noiseFrames(rng, 100), noiseFrames(rng, 100)
+	var eps []episodeFP
+	cl := seasonCluster{sig: sig}
+	for i := range pre {
+		fp := noiseFrames(rng, 1000)
+		copy(fp[300:], sig)
+		copy(fp[300-pre[i]:300], lead[100-pre[i]:])
+		copy(fp[420:420+post[i]], tail[:post[i]])
+		id := string(rune('a' + i))
+		eps = append(eps, episodeFP{id: id, fp: fp})
+		cl.carriers = append(cl.carriers, clusterCarrier{id: id, offsetFrames: 300})
+	}
+	return eps, cl
+}
+
+func TestExtendCarrierWindow_OneCarrierCannotStretch(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{60, 60, 0, 0, 0}, []int{80, 80, 0, 0, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[0])
+
+	require.Equal(t, 300, s, "only one of four carriers shares the lead-in")
+	require.Equal(t, 420, e, "only one of four carriers shares the tail")
+}
+
+func TestExtendCarrierWindow_MajorityTakesTheMedian(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{60, 58, 64, 61, 0}, []int{0, 0, 0, 0, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[0])
+
+	// Proposals from b, c, d: 58, 60, 60 frames of lead-in; e proposes none.
+	require.Equal(t, 300-60, s)
+	require.Equal(t, 420, e)
+}
+
+func TestExtendCarrierWindow_EdgesDecidedApart(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{60, 60, 0, 0, 0}, []int{40, 40, 40, 40, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[0])
+
+	require.Equal(t, 300, s, "the lead-in has no majority")
+	require.Equal(t, 460, e, "the tail has one")
+}
+
+func TestMemberWindow_AttachedFollowsTheMajority(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{0, 0, 0, 0, 30}, []int{40, 40, 40, 40, 40})
+	att := familyMember{id: "e", offsetFrames: 300, start: 300, end: 420, attached: true}
+
+	s, e := memberWindow(eps, seasonCluster{sig: cl.sig, carriers: cl.carriers[:4]}, att)
+
+	require.Equal(t, 300, s, "no carrier shares the attached episode's lead-in")
+	require.Equal(t, 460, e)
+}

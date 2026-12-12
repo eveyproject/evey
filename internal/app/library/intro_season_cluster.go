@@ -419,12 +419,11 @@ func attachToFamily(ep episodeFP, f seasonCluster, byID map[string][]uint32, p c
 	return m, true
 }
 
-// memberWindow is a member's served audio window. A carrier is widened by its
-// neighbours as before; an attached episode keeps the median of its concordant runs,
-// since the extension takes the union of every carrier's proposal.
+// memberWindow is a member's served audio window, widened edge by edge where most
+// carriers agree. An attached episode starts from the median of its concordant runs.
 func memberWindow(eps []episodeFP, f seasonCluster, m familyMember) (int, int) {
 	if m.attached {
-		return m.start, m.end
+		return extendSeededWindow(eps, f, m.id, m.offsetFrames, m.start, m.end)
 	}
 	return extendCarrierWindow(eps, f, clusterCarrier{id: m.id, offsetFrames: m.offsetFrames})
 }
@@ -460,32 +459,75 @@ const (
 	seedExtendGapSec  = 3.5
 )
 
+// Each edge of a seeded window moves only when most of the compared carriers agree on
+// it: one carrier sharing an episode's title card, or the tail of its cold open, must
+// not stretch the window for the whole family. Not calibrated: a strict majority, and
+// the same ~2s that tells two placements of one window apart.
+const (
+	edgeAgreeToleranceFrames = 16
+	edgeAgreeMajority        = 0.5 // fraction of the compared carriers that must be exceeded
+)
+
 // extendCarrierWindow returns carrier c's window in frames: its signature placement,
-// widened to the longest gap-tolerant run it shares with any other carrier at their
-// mutual alignment. A run that does not overlap the placement is ignored, so the
-// extension can widen a confirmed intro but never move it or create one.
+// each edge widened where most other carriers share gap-tolerant audio past it.
 func extendCarrierWindow(eps []episodeFP, cl seasonCluster, c clusterCarrier) (int, int) {
-	s0, e0 := c.offsetFrames, c.offsetFrames+len(cl.sig)
+	return extendSeededWindow(eps, cl, c.id, c.offsetFrames, c.offsetFrames, c.offsetFrames+len(cl.sig))
+}
+
+// extendSeededWindow widens [s0, e0) of episode id, whose signature sits at offset.
+// Every other carrier, at their mutual alignment, proposes a start and an end: the
+// edge of the run they share when it lies outside the window, else the window's own
+// edge. A run that does not overlap the window proposes nothing new, so the extension
+// can widen a confirmed intro but never move it or create one. Each edge then takes
+// the median of the largest group of proposals within edgeAgreeToleranceFrames, when
+// that group is a majority of the carriers compared; without one it stays put.
+func extendSeededWindow(eps []episodeFP, cl seasonCluster, id string, offset, s0, e0 int) (int, int) {
 	var self []uint32
 	byID := make(map[string][]uint32, len(eps))
 	for _, ep := range eps {
 		byID[ep.id] = ep.fp
-		if ep.id == c.id {
+		if ep.id == id {
 			self = ep.fp
 		}
 	}
 	gap := msToFrames(seedExtendGapSec * 1000)
-	s1, e1 := s0, e0
+	var starts, ends []int
 	for _, o := range cl.carriers {
-		if o.id == c.id {
+		if o.id == id {
 			continue
 		}
-		s, e := gapRunAtShift(self, byID[o.id], o.offsetFrames-c.offsetFrames, seedExtendMaxBits, gap)
+		s, e := gapRunAtShift(self, byID[o.id], o.offsetFrames-offset, seedExtendMaxBits, gap)
 		if e > s && s < e0 && e > s0 {
-			s1, e1 = min(s1, s), max(e1, e)
+			starts, ends = append(starts, min(s, s0)), append(ends, max(e, e0))
+		} else {
+			starts, ends = append(starts, s0), append(ends, e0)
 		}
 	}
-	return s1, e1
+	return agreedEdge(starts, s0), agreedEdge(ends, e0)
+}
+
+// agreedEdge is the median of the largest group of proposals lying within
+// edgeAgreeToleranceFrames of one another, or fallback when no group is a majority.
+func agreedEdge(proposals []int, fallback int) int {
+	if len(proposals) == 0 {
+		return fallback
+	}
+	sorted := slices.Clone(proposals)
+	slices.Sort(sorted)
+	best, bestLo := 0, 0
+	lo := 0
+	for hi := range sorted {
+		for sorted[hi]-sorted[lo] > edgeAgreeToleranceFrames {
+			lo++
+		}
+		if hi-lo+1 > best {
+			best, bestLo = hi-lo+1, lo
+		}
+	}
+	if float64(best) <= edgeAgreeMajority*float64(len(sorted)) {
+		return fallback
+	}
+	return medianInt(sorted[bestLo : bestLo+best])
 }
 
 // gapRunAtShift is the longest run of a against b at ONE alignment (b index = a index +
