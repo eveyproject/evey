@@ -47,6 +47,9 @@ const (
 	attachProbeCarriers   = 5
 	attachToleranceFrames = 16   // ~2s between two carriers' placements of the same window
 	conflictSimMargin     = 0.05 // two families this close in score both stay plausible
+	// sameWindowMinOverlap: two windows sharing at least this fraction of the shorter
+	// one point at the same audio; less, and they are two candidates for the intro.
+	sameWindowMinOverlap = 0.5
 )
 
 // defaultClusterParams returns the thresholds for a season. KMin is a fixed floor
@@ -362,7 +365,7 @@ func assignFamilies(eps []episodeFP, out *seasonFamilies, p clusterParams) {
 		b := cands[best]
 		d.family, d.sim, d.concordant = b.family, b.sim, b.concordant
 		for i, c := range cands {
-			if i == best || rangesOverlap(c.start, c.end, b.start, b.end) {
+			if i == best || sameWindow(c.start, c.end, b.start, b.end) {
 				continue
 			}
 			if d.rival < 0 || c.sim > d.rivalSim {
@@ -448,6 +451,11 @@ func carrierIndex(cs []clusterCarrier) map[string]clusterCarrier {
 }
 
 func rangesOverlap(s1, e1, s2, e2 int) bool { return s1 < e2 && s2 < e1 }
+
+func sameWindow(s1, e1, s2, e2 int) bool {
+	shared := min(e1, e2) - max(s1, s2)
+	return float64(shared) >= sameWindowMinOverlap*float64(min(e1-s1, e2-s2))
+}
 
 func medianInt(v []int) int {
 	s := slices.Clone(v)

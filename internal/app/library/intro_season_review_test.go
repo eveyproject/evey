@@ -101,3 +101,34 @@ func TestAttachToFamily_MajorityOnOnePieceAttaches(t *testing.T) {
 	require.InDelta(t, 300, m.start, 2)
 	require.InDelta(t, 450, m.end, 2)
 }
+
+// twoFamiliesOn places episode x in families A and B at the given offsets and scores.
+func twoFamiliesOn(offA, offB int, simA, simB float64) seasonFamilies {
+	sig := make([]uint32, 130)
+	return seasonFamilies{families: []seasonCluster{
+		{sig: sig, carriers: []clusterCarrier{{id: "x", offsetFrames: offA, sim: simA}}},
+		{sig: sig, carriers: []clusterCarrier{{id: "x", offsetFrames: offB, sim: simB}}},
+	}}
+}
+
+// Windows sharing 5 of 130 frames point at different audio: close scores abstain.
+func TestAssignFamilies_MarginalOverlapStillConflicts(t *testing.T) {
+	t.Parallel()
+	out := twoFamiliesOn(100, 225, 0.80, 0.79)
+
+	assignFamilies([]episodeFP{{id: "x", fp: make([]uint32, 1000)}}, &out, defaultClusterParams(1))
+
+	require.Empty(t, out.members)
+	require.Equal(t, "conflict", out.decisions[0].reason)
+}
+
+// Two views of mostly the same window are no conflict.
+func TestAssignFamilies_LargeOverlapIsNoConflict(t *testing.T) {
+	t.Parallel()
+	out := twoFamiliesOn(100, 120, 0.80, 0.79)
+
+	assignFamilies([]episodeFP{{id: "x", fp: make([]uint32, 1000)}}, &out, defaultClusterParams(1))
+
+	require.Len(t, out.members, 1)
+	require.Equal(t, 0, out.members[0].family)
+}
