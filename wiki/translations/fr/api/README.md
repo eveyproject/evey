@@ -1,8 +1,8 @@
 ---
-source_sha: e9aaa9b5acdc2661c8d0570c4ac2bc988dfcacec5858dadfb47a8c95f096525e
+source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
 reviewed: true
 ---
-# API du serveur
+# API du serveur { #server-api }
 
 L'API HTTP du serveur, décrite en fichiers OpenAPI (Swagger 2.0), un par
 service. Cet index dit quel dossier contient quoi et comment un appel
@@ -11,6 +11,7 @@ s'authentifie ; les fichiers eux-mêmes sont la référence.
 | Partie | Contenu |
 |---------|-------------|
 | [Écrire un client de lecture](playback-client.md) | Les appels d'une lecture, dans l'ordre, pour une application qui lit des médias du serveur. |
+| [Afficher les interfaces des plugins](native-ui-client.md) | Les appels et les règles de rendu pour une application qui dessine les interfaces que les plugins décrivent sous forme de données. |
 | [API publique](public/README.md) | Ce qu'un utilisateur connecté peut faire : parcourir, lire, collectionner, demander. |
 | [API d'administration](admin/README.md) | L'administration du serveur : configuration, transcodage, sauvegardes, métadonnées, utilisateurs. |
 | [API des plugins](plugins/README.md) | La gestion des plugins, les webhooks, et les préférences que l'interface d'un plugin garde par utilisateur. |
@@ -23,9 +24,9 @@ la méthode gRPC qui se trouve derrière. Un fichier fait exception :
 directement (le fichier, HLS et DASH, les sous-titres, les visuels), qui ne
 sont pas des méthodes gRPC. Il est écrit à la main, et un test échoue dès
 qu'il ne correspond plus aux routes et aux paramètres du code
-([ADR-0032](../adr/0032-streaming-routes-are-public-api.md)).
+([ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)).
 
-## Authentification
+## Authentification { #authentication }
 
 Quatre sortes d'identifiants atteignent l'API, toutes acceptées dans l'en-tête
 `Authorization` :
@@ -39,10 +40,10 @@ Quatre sortes d'identifiants atteignent l'API, toutes acceptées dans l'en-tête
 
 Un jeton de plugin ne peut jamais atteindre une méthode d'administration,
 quelles que soient ses portées
-([ADR-0003](../adr/0003-plugin-scoped-tokens.md),
-[ADR-0012](../adr/0012-plugin-token-deny-by-default.md)).
+([ADR-0003](https://github.com/eveyproject/evey/blob/master/docs/adr/0003-plugin-scoped-tokens.md),
+[ADR-0012](https://github.com/eveyproject/evey/blob/master/docs/adr/0012-plugin-token-deny-by-default.md)).
 
-## Régénération
+## Régénération { #regeneration }
 
 Pour les contributeurs : les fichiers générés sont régénérés à partir des
 définitions protobuf. `sync.py` ne touche pas à

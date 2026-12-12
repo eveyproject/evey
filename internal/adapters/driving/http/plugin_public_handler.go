@@ -35,6 +35,15 @@ type publicPlugin struct {
 	// itself (media.trash, media.request, media.merge, media.gaps): a host offers such a bridge call only to a plugin
 	// listed with it.
 	HostPermissions []string `json:"hostPermissions"`
+	// Sdui are the slots the plugin fills with a server-driven UI surface:
+	// a client asks GET /api/v1/plugins/{id}/sdui/{slot} for each and renders
+	// the document itself.
+	Sdui []publicSduiSurface `json:"sdui"`
+}
+
+// publicSduiSurface is one slot of a plugin's "sdui" list.
+type publicSduiSurface struct {
+	Slot string `json:"slot"`
 }
 
 func toPublicPlugin(p *domainplugin.Plugin) publicPlugin {
@@ -46,7 +55,12 @@ func toPublicPlugin(p *domainplugin.Plugin) publicPlugin {
 	if ef == nil {
 		ef = []string{}
 	}
+	surfaces := make([]publicSduiSurface, 0, len(p.Sdui))
+	for _, s := range p.Sdui {
+		surfaces = append(surfaces, publicSduiSurface{Slot: s.Slot})
+	}
 	return publicPlugin{
+		Sdui:            surfaces,
 		HostPermissions: domainplugin.GrantedHostPermissions(p.Permissions),
 		ID:              p.ID,
 		Name:            p.Name,

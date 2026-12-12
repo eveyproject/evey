@@ -1,5 +1,5 @@
 ---
-source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
+source_sha: 5d5f41a70803adc4fbf155a0ebed645bc7cd87da5c1e1f761c11531f98e25b61
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -65,6 +65,7 @@ config_schema:               # les champs du panneau Config sur la carte du plug
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` ou `notification.sender` ; toute autre valeur est refusée. Un thème ne peut en déclarer aucune. |
 | `web_root` | Obligatoire quand `frontend` n'est pas vide ; relatif, sans `..`, sans barre oblique inverse. `.` sert tout le dossier du plugin et ne produit qu'un avertissement. |
 | `frontend[]` | `slot` doit figurer dans la [liste des emplacements](#slots) ; `src` doit être sous `web_root`. |
+| `sdui[]` | `slot` seulement : un emplacement que le plugin remplit avec une [interface native](native-ui.md) au lieu d'un cadre. L'un de `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` ; listé une seule fois, et pas aussi sous `frontend`. Demande un `entrypoint` : un thème ne peut pas en déclarer. |
 | `config_schema` | Une table nom de champ vers `{type, label, description, required, default, min, max, options}` ; `label` n'est pas affiché, le panneau nomme les champs par leur clé. Types : `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (avec `options: [{value, label}]`). |
 
 Un thème (`kind: theme`) ne doit déclarer ni `language`, ni `entrypoint`, ni

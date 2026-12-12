@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, StyleSheet, findNodeHandle, useTVEventHandler, useWindowDimensions } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { isAllowedNavPath, resolveSlotEntries, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
+import { isAllowedNavPath, resolveSduiEntries, resolveSlotEntries, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
 import { PluginWebView } from "@evey/client/native/PluginWebView";
 import { diskBundleCache } from "@evey/client/native/pluginBundleCache";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useServerUrl } from "../../hooks/useServerUrl";
 import { homeWidgetBudget } from "../../lib/tvLayout";
 import { useRemoteActivity } from "../../hooks/useRemoteActivity";
+import { SduiSurface } from "../sdui/SduiSurface";
 import { FONT_SIZE } from "@evey/theme";
 
 // The host (WebView, bridge, RPC, protocol rules) is @evey/client's; what is
@@ -60,21 +61,29 @@ interface PluginSlotProps {
  * clears it on every key), so a widget with controls is driven from outside:
  * the box around it takes the focus and hands the remote's keys to the page.
  * A display-only widget stays out of the D-pad's way.
+ *
+ * A plugin that fills the slot with a server-driven UI surface (ADR 0021,
+ * phase 2) is drawn after the frames with the app's own views: its controls
+ * are focusable cards, with nothing to hand the remote over to.
  */
 export function PluginSlot({ name, context, pluginId, excludeRegistered }: PluginSlotProps) {
   const { data, isError } = usePluginList();
   const matches = resolveSlotEntries(data?.plugins, name, { pluginId, excludeRegistered });
+  const native = resolveSduiEntries(data?.plugins, name, { pluginId, excludeRegistered });
 
   // A failed plugin LIST must not pose as "no plugins here" - same
   // failure-shown-as-empty contract as web/mobile, same i18n key as the
   // per-module load error.
   if (isError) return <PluginSlotError />;
-  if (matches.length === 0) return null;
+  if (matches.length === 0 && native.length === 0) return null;
 
   return (
     <>
       {matches.map((m) => (
         <PluginSlotEntry key={m.pluginId} slot={name} entry={m} context={context} />
+      ))}
+      {native.map((m) => (
+        <SduiSurface key={`sdui:${m.pluginId}`} pluginId={m.pluginId} slot={name} context={context} />
       ))}
     </>
   );

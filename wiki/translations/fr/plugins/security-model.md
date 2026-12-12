@@ -1,5 +1,5 @@
 ---
-source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
+source_sha: 5d567772fdacb82a9f45a4a00b4237ce5e76f99558e7cca5be7963566e9dc73b
 reviewed: true
 ---
 # Permissions et emplacements { #permissions-and-slots }
@@ -82,7 +82,7 @@ métadonnées (`metadata.provider`) sont des capacités, déclarées sous
 | `media.read` | `GetMediaItem` et `ListMediaItems` sur l'hôte : la fiche média complète. |
 | `media.write` | `UpdateMetadata` sur l'hôte, pour un plugin qui déclare aussi la capacité `metadata.provider`. |
 | `api.library` | Les mêmes appels de lecture des médias que `media.read`. |
-| `api.user` | Réservée à `GetUserPreferences`, non servi aujourd'hui. |
+| `api.user` | Place les identifiants de l'utilisateur et du profil qui regardent dans la requête d'une [interface native](native-ui.md#answer-the-request). Réservée aussi à `GetUserPreferences`, non servi aujourd'hui. |
 | `api.metadata` | Le même appel `UpdateMetadata` que `media.write`, sous la même condition de capacité. |
 | `notification.sender` | Réservée à `SendNotification`, non servi aujourd'hui. |
 | `public` | L'interface peut lire une projection sûre des médias (identifiant, titre, type, année, résumé, affiche), jamais les chemins ni les flux. Voir [`evey.media.*`](api-reference.md#eveymedia-permission-public). |

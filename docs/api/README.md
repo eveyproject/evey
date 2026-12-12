@@ -7,6 +7,7 @@ authenticated; the files themselves are the reference.
 | Section | Contents |
 |---------|-------------|
 | [Writing a playback client](playback-client.md) | The calls of one playback, in order, for an app that plays media from the server. |
+| [Rendering plugin interfaces](native-ui-client.md) | The calls and the rendering rules for an app that draws the interfaces plugins describe as data. |
 | [Public API](public/README.md) | What a signed-in user can do: browse, play, collect, request. |
 | [Admin API](admin/README.md) | Server administration: configuration, transcoding, backups, metadata, users. |
 | [Plugin API](plugins/README.md) | Plugin management, webhooks, and the preferences a plugin's interface keeps per user. |

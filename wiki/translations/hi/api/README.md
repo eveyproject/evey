@@ -1,8 +1,8 @@
 ---
-source_sha: e9aaa9b5acdc2661c8d0570c4ac2bc988dfcacec5858dadfb47a8c95f096525e
+source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
 reviewed: true
 ---
-# सर्वर API
+# सर्वर API { #server-api }
 
 सर्वर की HTTP API, OpenAPI (Swagger 2.0) फ़ाइलों में बताई गई, हर सर्विस की एक फ़ाइल।
 यह सूची बताती है कि किस फ़ोल्डर में क्या है और कॉल की पहचान कैसे होती है; असली
@@ -11,6 +11,7 @@ reviewed: true
 | हिस्सा | क्या है |
 |---------|-------------|
 | [प्लेबैक क्लाइंट लिखना](playback-client.md) | एक प्लेबैक के कॉल, क्रम से, उस ऐप के लिए जो सर्वर से मीडिया चलाता है। |
+| [प्लगइन इंटरफ़ेस दिखाना](native-ui-client.md) | कॉल और रेंडरिंग के नियम, उस ऐप के लिए जो वे इंटरफ़ेस बनाता है जिन्हें प्लगइन डेटा के रूप में बताते हैं। |
 | [सार्वजनिक API](public/README.md) | साइन-इन किया हुआ उपयोगकर्ता क्या कर सकता है: ब्राउज़ करना, चलाना, सहेजना, अनुरोध करना। |
 | [एडमिन API](admin/README.md) | सर्वर का प्रशासन: कॉन्फ़िगरेशन, ट्रांसकोडिंग, बैकअप, मेटाडेटा, उपयोगकर्ता। |
 | [प्लगइन API](plugins/README.md) | प्लगइन संभालना, वेबहुक, और वह पसंद जो प्लगइन का इंटरफ़ेस हर उपयोगकर्ता के लिए रखता है। |
@@ -21,9 +22,9 @@ import हो जाती है। HTTP route `proto/evey/v1/` की gRPC प
 `public/streaming.swagger.json` उन route को बताती है जिन्हें player सीधे लोड करता है
 (फ़ाइल, HLS और DASH, सबटाइटल, चित्र), जो gRPC method नहीं हैं। यह हाथ से लिखी गई है,
 और जैसे ही यह कोड के route और parameter से मेल नहीं खाती, एक test फ़ेल हो जाता है
-([ADR-0032](../adr/0032-streaming-routes-are-public-api.md))।
+([ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md))।
 
-## पहचान
+## पहचान { #authentication }
 
 API तक चार तरह की पहचान पहुँचती है, सब `Authorization` header में स्वीकार होती हैं:
 
@@ -35,10 +36,10 @@ API तक चार तरह की पहचान पहुँचती ह�
 | प्लगइन token | प्लगइन का इंटरफ़ेस, होस्ट पेज के ज़रिए | एक प्लगइन और एक उपयोगकर्ता के लिए पाँच मिनट को बनाया जाता है; इसमें प्लगइन को मिले दूसरे दायरे भी हो सकते हैं, पर इसे सिर्फ़ `public` और `prefs` से जुड़े method स्वीकार करते हैं; हर दूसरा method इसे मना करता है। फ़्रेम के पास यह कभी नहीं होता: होस्ट पेज कॉल आगे भेजता है। |
 
 प्लगइन token किसी प्रशासन method तक कभी नहीं पहुँच सकता, उसका दायरा कुछ भी हो
-([ADR-0003](../adr/0003-plugin-scoped-tokens.md),
-[ADR-0012](../adr/0012-plugin-token-deny-by-default.md))।
+([ADR-0003](https://github.com/eveyproject/evey/blob/master/docs/adr/0003-plugin-scoped-tokens.md),
+[ADR-0012](https://github.com/eveyproject/evey/blob/master/docs/adr/0012-plugin-token-deny-by-default.md))।
 
-## फ़ाइलें फिर से बनाना
+## फ़ाइलें फिर से बनाना { #regeneration }
 
 योगदान करने वालों के लिए: बनाई गई फ़ाइलें protobuf परिभाषाओं से फिर से बनाई जाती हैं।
 `sync.py` `public/streaming.swagger.json` को नहीं छूता; उसे हाथ से, उन route के साथ

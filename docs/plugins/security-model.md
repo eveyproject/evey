@@ -70,7 +70,7 @@ install. Receiving webhooks (`webhook.receiver`) and providing metadata
 | `media.read` | `GetMediaItem` and `ListMediaItems` on the host: the full media record. |
 | `media.write` | `UpdateMetadata` on the host, for a plugin that also declares the `metadata.provider` capability. |
 | `api.library` | The same media read calls as `media.read`. |
-| `api.user` | Reserved for `GetUserPreferences`, not served today. |
+| `api.user` | Puts the viewer's user and profile ids in the request of a [native interface](native-ui.md#answer-the-request). Also reserved for `GetUserPreferences`, not served today. |
 | `api.metadata` | The same `UpdateMetadata` call as `media.write`, under the same capability condition. |
 | `notification.sender` | Reserved for `SendNotification`, not served today. |
 | `public` | The interface may read a safe projection of media items (id, title, type, year, overview, poster), never paths or streams. See [`evey.media.*`](api-reference.md#eveymedia-permission-public). |

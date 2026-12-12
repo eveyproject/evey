@@ -1,5 +1,5 @@
 ---
-source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
+source_sha: 5d567772fdacb82a9f45a4a00b4237ce5e76f99558e7cca5be7963566e9dc73b
 reviewed: true
 ---
 # Berechtigungen und Slots { #permissions-and-slots }
@@ -82,7 +82,7 @@ unter `capabilities` angegeben: siehe
 | `media.read` | `GetMediaItem` und `ListMediaItems` auf dem Host: der vollständige Datensatz des Mediums. |
 | `media.write` | `UpdateMetadata` auf dem Host, für ein Plugin, das auch die Fähigkeit `metadata.provider` deklariert. |
 | `api.library` | Dieselben Leseaufrufe für Medien wie `media.read`. |
-| `api.user` | Für `GetUserPreferences` reserviert, heute nicht bedient. |
+| `api.user` | Setzt die Benutzer- und Profil-ID des Zuschauers in die Anfrage einer [nativen Oberfläche](native-ui.md#answer-the-request). Außerdem für `GetUserPreferences` reserviert, heute nicht bedient. |
 | `api.metadata` | Derselbe Aufruf `UpdateMetadata` wie bei `media.write`, unter derselben Bedingung an die Fähigkeit. |
 | `notification.sender` | Für `SendNotification` reserviert, heute nicht bedient. |
 | `public` | Die Oberfläche darf eine sichere Projektion der Medien lesen (id, Titel, Typ, Jahr, Inhaltsangabe, Poster), nie Pfade oder Streams. Siehe [`evey.media.*`](api-reference.md#eveymedia-permission-public). |

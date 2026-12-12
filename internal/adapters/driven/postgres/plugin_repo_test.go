@@ -481,3 +481,47 @@ func TestPluginRepo_UpdateFollow_SurvivesAFullUpdate(t *testing.T) {
 	require.ErrorIs(t, repo.SetUpdateFollow(ctx, "nope", "", 0, true), shared.ErrNotFound)
 	require.ErrorIs(t, repo.SetUpdateState(ctx, "nope", plugin.UpdateState{}), shared.ErrNotFound)
 }
+
+// The slots a plugin fills with a server-driven UI surface survive Create,
+// List and Update; a plugin that declares none reads back with none.
+func TestPluginRepo_SduiSurfaces_RoundTrip(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	repo := postgres.NewPluginRepository(db)
+	ctx := context.Background()
+
+	bare := newTestPlugin("plsdui-bare")
+	require.NoError(t, repo.Create(ctx, bare))
+	got, err := repo.GetByID(ctx, bare.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.Sdui)
+
+	native := newTestPlugin("plsdui-native")
+	native.Sdui = []plugin.SduiSurface{{Slot: "home.section"}, {Slot: "media.detail.sidebar"}}
+	require.NoError(t, repo.Create(ctx, native))
+	got, err = repo.GetByID(ctx, native.ID)
+	require.NoError(t, err)
+	assert.Equal(t, native.Sdui, got.Sdui)
+
+	all, err := repo.List(ctx)
+	require.NoError(t, err)
+	listed := map[string][]plugin.SduiSurface{}
+	for _, p := range all {
+		listed[p.ID] = p.Sdui
+	}
+	assert.Equal(t, native.Sdui, listed[native.ID])
+	assert.Empty(t, listed[bare.ID])
+
+	// An update that drops a surface drops it from the row.
+	got.Sdui = []plugin.SduiSurface{{Slot: "home.section"}}
+	require.NoError(t, repo.Update(ctx, got))
+	again, err := repo.GetByID(ctx, native.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []plugin.SduiSurface{{Slot: "home.section"}}, again.Sdui)
+
+	again.Sdui = nil
+	require.NoError(t, repo.Update(ctx, again))
+	cleared, err := repo.GetByID(ctx, native.ID)
+	require.NoError(t, err)
+	assert.Empty(t, cleared.Sdui)
+}

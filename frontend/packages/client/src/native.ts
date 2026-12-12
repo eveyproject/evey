@@ -27,3 +27,4 @@ export * from "./native/useDeviceRegistration";
 export * from "./native/useRefetchOnReturn";
 export * from "./native/fetcher-setup";
 export * from "./native/PluginWebView";
+export * from "./native/SduiView";

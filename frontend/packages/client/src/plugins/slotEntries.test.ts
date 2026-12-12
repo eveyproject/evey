@@ -89,3 +89,41 @@ describe("a plugin that is still starting", () => {
     offHome();
   });
 });
+
+describe("server-driven UI surfaces of a slot", () => {
+  const plugins = [
+    { id: "frame", name: "Weather", webRoot: "dist", frontend: [{ slot: "home.section", src: "dist/a.js" }] },
+    { id: "native", name: "Stats", version: "1.2.0", sdui: [{ slot: "home.section" }, { slot: "media.detail.sidebar" }] },
+    { id: "both", frontend: [{ slot: "admin.nav", src: "a.js" }], sdui: [{ slot: "home.section" }] },
+    { id: "off", enabled: false, sdui: [{ slot: "home.section" }] },
+    { name: "no id", sdui: [{ slot: "home.section" }] },
+  ];
+
+  it("lists the plugins that fill the slot natively, apart from its frames", async () => {
+    const { resolveSduiEntries, resolveSlotEntries } = await import("./slotEntries");
+    expect(resolveSduiEntries(plugins, "home.section")).toEqual([
+      { pluginId: "native", name: "Stats", version: "1.2.0" },
+      { pluginId: "both", name: "both", version: undefined },
+    ]);
+    expect(resolveSduiEntries(plugins, "media.detail.sidebar").map((e) => e.pluginId)).toEqual(["native"]);
+    expect(resolveSduiEntries(plugins, "player.overlay")).toEqual([]);
+    expect(resolveSduiEntries(undefined, "home.section")).toEqual([]);
+    // A frame host never receives a surface it would load as a frame with no source.
+    expect(resolveSlotEntries(plugins, "home.section").map((e) => e.pluginId)).toEqual(["frame"]);
+  });
+
+  it("honours the home's placement filters", async () => {
+    const { resolveSduiEntries } = await import("./slotEntries");
+    expect(resolveSduiEntries(plugins, "home.section", { pluginId: "both" }).map((e) => e.pluginId)).toEqual(["both"]);
+    expect(resolveSduiEntries(plugins, "home.section", { excludeRegistered: new Set(["native"]) }).map((e) => e.pluginId)).toEqual(["both"]);
+  });
+
+  it("counts a plugin as filling a slot whether by a frame or natively", async () => {
+    const { pluginFillsSlot } = await import("./slotEntries");
+    expect(pluginFillsSlot(plugins[0], "home.section")).toBe(true);
+    expect(pluginFillsSlot(plugins[1], "home.section")).toBe(true);
+    expect(pluginFillsSlot(plugins[2], "admin.nav")).toBe(true);
+    expect(pluginFillsSlot(plugins[1], "admin.nav")).toBe(false);
+    expect(pluginFillsSlot({}, "home.section")).toBe(false);
+  });
+});

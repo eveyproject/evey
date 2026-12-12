@@ -85,7 +85,9 @@ describe("admin server config (mobile): SMTP save", () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("SMTP settings saved"));
     expect(toast.success).toHaveBeenCalledTimes(1);
     expect(toast.error).not.toHaveBeenCalled();
-  });
+    // The first test pays the screen's cold import, most of the default
+    // limit on its own: a loaded machine needs the room.
+  }, 15_000);
 
   it("reports one failure naming the key that did not land, and no success", async () => {
     failKey = "smtp.password";

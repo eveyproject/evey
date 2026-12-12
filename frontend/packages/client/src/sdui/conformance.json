@@ -1,0 +1,1689 @@
+{
+ "about": "Conformance vectors of the SDUI schema, version 1. For each vector, sanitizing `input` must give exactly `output`. The server (internal/domain/sdui) and the clients (frontend/packages/client/src/sdui/schema.ts) replay this file in their tests; a third-party client can replay it too.",
+ "version": 1,
+ "vectors": [
+  {
+   "name": "every node type, well formed",
+   "input": {
+    "version": 1,
+    "layout": "grid",
+    "refresh": 60,
+    "nodes": [
+     {
+      "type": "panel",
+      "title": "Library",
+      "subtitle": "today",
+      "children": [
+       {
+        "type": "text",
+        "value": "Hello",
+        "tone": "accent"
+       },
+       {
+        "type": "kv",
+        "pairs": [
+         {
+          "k": "Films",
+          "v": "12",
+          "tone": "ok"
+         }
+        ]
+       },
+       {
+        "type": "table",
+        "columns": [
+         "#",
+         "Title"
+        ],
+        "rows": [
+         {
+          "cells": [
+           "1",
+           "Alpha"
+          ],
+          "tone": "warn",
+          "to": "/media/abc-1"
+         }
+        ]
+       },
+       {
+        "type": "statBar",
+        "items": [
+         {
+          "label": "Seen",
+          "value": 3,
+          "max": 12
+         }
+        ]
+       },
+       {
+        "type": "link",
+        "label": "Open",
+        "to": "/library/lib1",
+        "tone": "muted"
+       },
+       {
+        "type": "button",
+        "label": "Reload",
+        "tone": "default",
+        "action": {
+         "type": "refresh"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "grid",
+    "refresh": 60,
+    "nodes": [
+     {
+      "type": "panel",
+      "title": "Library",
+      "subtitle": "today",
+      "children": [
+       {
+        "type": "text",
+        "value": "Hello",
+        "tone": "accent"
+       },
+       {
+        "type": "kv",
+        "pairs": [
+         {
+          "k": "Films",
+          "v": "12",
+          "tone": "ok"
+         }
+        ]
+       },
+       {
+        "type": "table",
+        "columns": [
+         "#",
+         "Title"
+        ],
+        "rows": [
+         {
+          "cells": [
+           "1",
+           "Alpha"
+          ],
+          "tone": "warn",
+          "to": "/media/abc-1"
+         }
+        ]
+       },
+       {
+        "type": "statBar",
+        "items": [
+         {
+          "label": "Seen",
+          "value": 3,
+          "max": 12
+         }
+        ]
+       },
+       {
+        "type": "link",
+        "label": "Open",
+        "to": "/library/lib1",
+        "tone": "muted"
+       },
+       {
+        "type": "button",
+        "label": "Reload",
+        "tone": "default",
+        "action": {
+         "type": "refresh"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "missing fields take their defaults",
+   "note": "A document without a version is version 1; the default layout is stack.",
+   "input": {
+    "nodes": [
+     {
+      "type": "panel"
+     },
+     {
+      "type": "text"
+     },
+     {
+      "type": "kv"
+     },
+     {
+      "type": "table"
+     },
+     {
+      "type": "statBar"
+     },
+     {
+      "type": "link"
+     },
+     {
+      "type": "button"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "panel",
+      "title": "",
+      "subtitle": "",
+      "children": []
+     },
+     {
+      "type": "text",
+      "value": "",
+      "tone": "default"
+     },
+     {
+      "type": "kv",
+      "pairs": []
+     },
+     {
+      "type": "table",
+      "columns": [],
+      "rows": []
+     },
+     {
+      "type": "statBar",
+      "items": []
+     },
+     {
+      "type": "link",
+      "label": "",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "button",
+      "label": "",
+      "tone": "default",
+      "action": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "input that is not a document",
+   "input": [
+    "nodes"
+   ],
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "null input",
+   "input": null,
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "nodes that are not objects are dropped",
+   "input": {
+    "version": 1,
+    "nodes": [
+     null,
+     1,
+     "text",
+     [
+      {
+       "type": "text"
+      }
+     ],
+     true,
+     {
+      "type": "text",
+      "value": "kept"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "kept",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a document of another version renders nothing",
+   "note": "Layout and refresh are not read either: the whole document is foreign.",
+   "input": {
+    "version": 2,
+    "layout": "grid",
+    "refresh": 120,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "from the future"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "a version that is not the number 1 is another version",
+   "input": {
+    "version": "1",
+    "nodes": [
+     {
+      "type": "text",
+      "value": "x"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "unknown node type without a fallback is dropped",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "carousel",
+      "items": [
+       1,
+       2
+      ]
+     },
+     {
+      "type": "text",
+      "value": "after"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "after",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown node type is replaced by its fallback",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "carousel",
+      "items": [
+       1,
+       2
+      ],
+      "fallback": {
+       "type": "text",
+       "value": "3 posters",
+       "tone": "muted"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "3 posters",
+      "tone": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a fallback may itself fall back",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "carousel",
+      "fallback": {
+       "type": "gallery",
+       "fallback": {
+        "type": "link",
+        "label": "See all",
+        "to": "/library/l1"
+       }
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "link",
+      "label": "See all",
+      "to": "/library/l1",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the fallback of a known type is ignored",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "known",
+      "fallback": {
+       "type": "text",
+       "value": "unused"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "known",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a node whose type is not a string is unknown",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": [
+       "text"
+      ],
+      "value": "x"
+     },
+     {
+      "type": 7
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "unknown fields are ignored",
+   "input": {
+    "version": 1,
+    "theme": "dark",
+    "nodes": [
+     {
+      "type": "text",
+      "value": "x",
+      "html": "<b>x</b>",
+      "style": {
+       "color": "red"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "x",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown tone and layout fall back to their defaults",
+   "input": {
+    "version": 1,
+    "layout": "masonry",
+    "nodes": [
+     {
+      "type": "text",
+      "value": "x",
+      "tone": "url(javascript:alert(1))"
+     },
+     {
+      "type": "kv",
+      "pairs": [
+       {
+        "k": "a",
+        "v": "b",
+        "tone": "danger"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "value": "y",
+      "tone": 7
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "x",
+      "tone": "default"
+     },
+     {
+      "type": "kv",
+      "pairs": [
+       {
+        "k": "a",
+        "v": "b",
+        "tone": "default"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "value": "y",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "markup stays text",
+   "note": "The schema carries no markup: a renderer must draw these strings as text.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "<script>alert(1)</script>"
+     },
+     {
+      "type": "panel",
+      "title": "<img src=x onerror=alert(1)>"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "<script>alert(1)</script>",
+      "tone": "default"
+     },
+     {
+      "type": "panel",
+      "title": "<img src=x onerror=alert(1)>",
+      "subtitle": "",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "numbers become decimal text, other values become empty",
+   "note": "A number is written in plain decimal digits; outside 1e-6 to 1e21 it is dropped.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "table",
+      "columns": [
+       "a",
+       1
+      ],
+      "rows": [
+       {
+        "cells": [
+         2020,
+         7.5,
+         -3,
+         0,
+         true,
+         null,
+         {
+          "x": 1
+         },
+         [
+          "y"
+         ],
+         1e+21,
+         1e-07,
+         1e-06,
+         123456789012
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "table",
+      "columns": [
+       "a",
+       "1"
+      ],
+      "rows": [
+       {
+        "cells": [
+         "2020",
+         "7.5",
+         "-3",
+         "0",
+         "",
+         "",
+         "",
+         "",
+         "",
+         "",
+         "0.000001",
+         "123456789012"
+        ],
+        "tone": "default",
+        "to": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "strings are cut to 500 code points",
+   "note": "Counted in Unicode code points, not bytes and not UTF-16 units.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+     },
+     {
+      "type": "text",
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "tone": "default"
+     },
+     {
+      "type": "text",
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a table keeps 12 columns and 12 cells per row",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "table",
+      "columns": [
+       "0",
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8",
+       "9",
+       "10",
+       "11",
+       "12",
+       "13"
+      ],
+      "rows": [
+       {
+        "cells": [
+         "0",
+         "1",
+         "2",
+         "3",
+         "4",
+         "5",
+         "6",
+         "7",
+         "8",
+         "9",
+         "10",
+         "11",
+         "12",
+         "13"
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "table",
+      "columns": [
+       "0",
+       "1",
+       "2",
+       "3",
+       "4",
+       "5",
+       "6",
+       "7",
+       "8",
+       "9",
+       "10",
+       "11"
+      ],
+      "rows": [
+       {
+        "cells": [
+         "0",
+         "1",
+         "2",
+         "3",
+         "4",
+         "5",
+         "6",
+         "7",
+         "8",
+         "9",
+         "10",
+         "11"
+        ],
+        "tone": "default",
+        "to": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "stat values are numbers, max is at least 1",
+   "note": "A value above max is kept: a renderer draws the bar full.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "statBar",
+      "items": [
+       {
+        "label": "a",
+        "value": "3",
+        "max": 0
+       },
+       {
+        "label": "b",
+        "value": 2.5,
+        "max": -4
+       },
+       {
+        "value": 9,
+        "max": 4
+       },
+       "x"
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "statBar",
+      "items": [
+       {
+        "label": "a",
+        "value": 0,
+        "max": 1
+       },
+       {
+        "label": "b",
+        "value": 2.5,
+        "max": 1
+       },
+       {
+        "label": "",
+        "value": 9,
+        "max": 4
+       },
+       {
+        "label": "",
+        "value": 0,
+        "max": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "navigation targets are internal app routes",
+   "note": "Kept: an absolute path under /home, /library, /media, /player, /settings or /search, made of letters, digits and / . _ ~ - only. Anything else becomes the empty string: the node is drawn, it goes nowhere.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "link",
+      "label": "0",
+      "to": "/media/abc-1"
+     },
+     {
+      "type": "link",
+      "label": "1",
+      "to": "/library/l1/sub"
+     },
+     {
+      "type": "link",
+      "label": "2",
+      "to": "/home"
+     },
+     {
+      "type": "link",
+      "label": "3",
+      "to": "/search"
+     },
+     {
+      "type": "link",
+      "label": "4",
+      "to": "/settings"
+     },
+     {
+      "type": "link",
+      "label": "5",
+      "to": "/player/abc"
+     },
+     {
+      "type": "link",
+      "label": "6",
+      "to": "https://example.org"
+     },
+     {
+      "type": "link",
+      "label": "7",
+      "to": "//example.org/x"
+     },
+     {
+      "type": "link",
+      "label": "8",
+      "to": "javascript:alert(1)"
+     },
+     {
+      "type": "link",
+      "label": "9",
+      "to": "/media/../admin"
+     },
+     {
+      "type": "link",
+      "label": "10",
+      "to": "/admin/users"
+     },
+     {
+      "type": "link",
+      "label": "11",
+      "to": "/auth/login"
+     },
+     {
+      "type": "link",
+      "label": "12",
+      "to": "/media/a?x=1"
+     },
+     {
+      "type": "link",
+      "label": "13",
+      "to": "/media/a b"
+     },
+     {
+      "type": "link",
+      "label": "14",
+      "to": "media/abc"
+     },
+     {
+      "type": "link",
+      "label": "15",
+      "to": "/mediax"
+     },
+     {
+      "type": "link",
+      "label": "16",
+      "to": "/profile/security"
+     },
+     {
+      "type": "link",
+      "label": "17",
+      "to": 5
+     },
+     {
+      "type": "link",
+      "label": "18",
+      "to": null
+     },
+     {
+      "type": "link",
+      "label": "19",
+      "to": "/setup"
+     },
+     {
+      "type": "link",
+      "label": "20",
+      "to": "/media/%2e%2e/admin"
+     },
+     {
+      "type": "link",
+      "label": "21",
+      "to": "/library\\x"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "link",
+      "label": "0",
+      "to": "/media/abc-1",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "1",
+      "to": "/library/l1/sub",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "2",
+      "to": "/home",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "3",
+      "to": "/search",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "4",
+      "to": "/settings",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "5",
+      "to": "/player/abc",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "6",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "7",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "8",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "9",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "10",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "11",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "12",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "13",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "14",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "15",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "16",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "17",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "18",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "19",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "20",
+      "to": "",
+      "tone": "default"
+     },
+     {
+      "type": "link",
+      "label": "21",
+      "to": "",
+      "tone": "default"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a table row follows the same rule",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "table",
+      "columns": [
+       "t"
+      ],
+      "rows": [
+       {
+        "cells": [
+         "ok"
+        ],
+        "to": "/media/m1"
+       },
+       {
+        "cells": [
+         "no"
+        ],
+        "to": "javascript:alert(1)"
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "table",
+      "columns": [
+       "t"
+      ],
+      "rows": [
+       {
+        "cells": [
+         "ok"
+        ],
+        "tone": "default",
+        "to": "/media/m1"
+       },
+       {
+        "cells": [
+         "no"
+        ],
+        "tone": "default",
+        "to": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "button actions",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "navigate",
+       "to": "/media/m1"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "refresh",
+       "extra": 1
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "vote.up",
+       "params": {
+        "media": "m1",
+        "step": 2
+       }
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "plain"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "navigate",
+       "to": "/media/m1"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "refresh"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "invoke",
+       "name": "vote.up",
+       "params": {
+        "media": "m1",
+        "step": "2"
+       }
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "invoke",
+       "name": "plain",
+       "params": {}
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "an action that is not understood is null",
+   "note": "The button is still drawn, disabled. An action name starts with a letter and holds at most 64 letters, digits, dots, underscores and hyphens.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "navigate",
+       "to": "https://example.org"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "open",
+       "url": "https://example.org"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": "refresh"
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "has space"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "__proto__"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke"
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": 7
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "invoke parameters are a flat map of strings",
+   "note": "Strings and numbers are kept, a name follows the rule of action names, and the first 16 names in ascending order are kept.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "n",
+       "params": {
+        "ok": "v",
+        "n": 1.5,
+        "flag": true,
+        "nested": {
+         "a": 1
+        },
+        "list": [
+         1
+        ],
+        "nul": null,
+        "bad key": "x",
+        "__proto__": "x",
+        "9x": "y"
+       }
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "n",
+       "params": [
+        "a"
+       ]
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "action": {
+       "type": "invoke",
+       "name": "n",
+       "params": {
+        "k00": "v",
+        "k01": "v",
+        "k02": "v",
+        "k03": "v",
+        "k04": "v",
+        "k05": "v",
+        "k06": "v",
+        "k07": "v",
+        "k08": "v",
+        "k09": "v",
+        "k10": "v",
+        "k11": "v",
+        "k12": "v",
+        "k13": "v",
+        "k14": "v",
+        "k15": "v",
+        "k16": "v",
+        "k17": "v",
+        "k18": "v",
+        "k19": "v"
+       }
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "invoke",
+       "name": "n",
+       "params": {
+        "ok": "v",
+        "n": "1.5"
+       }
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "invoke",
+       "name": "n",
+       "params": {}
+      }
+     },
+     {
+      "type": "button",
+      "label": "b",
+      "tone": "default",
+      "action": {
+       "type": "invoke",
+       "name": "n",
+       "params": {
+        "k00": "v",
+        "k01": "v",
+        "k02": "v",
+        "k03": "v",
+        "k04": "v",
+        "k05": "v",
+        "k06": "v",
+        "k07": "v",
+        "k08": "v",
+        "k09": "v",
+        "k10": "v",
+        "k11": "v",
+        "k12": "v",
+        "k13": "v",
+        "k14": "v",
+        "k15": "v"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "refresh is clamped to 10 seconds to one hour",
+   "input": {
+    "version": 1,
+    "refresh": 3,
+    "nodes": []
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 10,
+    "nodes": []
+   }
+  },
+  {
+   "name": "refresh above one hour",
+   "input": {
+    "version": 1,
+    "refresh": 86400,
+    "nodes": []
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 3600,
+    "nodes": []
+   }
+  },
+  {
+   "name": "refresh keeps whole seconds",
+   "input": {
+    "version": 1,
+    "refresh": 42.9,
+    "nodes": []
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 42,
+    "nodes": []
+   }
+  },
+  {
+   "name": "refresh that is not a positive number is none",
+   "input": {
+    "version": 1,
+    "refresh": "60",
+    "nodes": []
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "negative refresh is none",
+   "input": {
+    "version": 1,
+    "refresh": -5,
+    "nodes": []
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": []
+   }
+  },
+  {
+   "name": "panels nest six deep, deeper children are dropped",
+   "note": "A panel at the sixth level is kept, with no children.",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "panel",
+      "title": "1",
+      "children": [
+       {
+        "type": "panel",
+        "title": "2",
+        "children": [
+         {
+          "type": "panel",
+          "title": "3",
+          "children": [
+           {
+            "type": "panel",
+            "title": "4",
+            "children": [
+             {
+              "type": "panel",
+              "title": "5",
+              "children": [
+               {
+                "type": "panel",
+                "title": "6",
+                "children": [
+                 {
+                  "type": "panel",
+                  "title": "7",
+                  "children": [
+                   {
+                    "type": "panel",
+                    "title": "8",
+                    "children": [
+                     {
+                      "type": "text",
+                      "value": "leaf"
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "type": "panel",
+      "title": "1",
+      "subtitle": "",
+      "children": [
+       {
+        "type": "panel",
+        "title": "2",
+        "subtitle": "",
+        "children": [
+         {
+          "type": "panel",
+          "title": "3",
+          "subtitle": "",
+          "children": [
+           {
+            "type": "panel",
+            "title": "4",
+            "subtitle": "",
+            "children": [
+             {
+              "type": "panel",
+              "title": "5",
+              "subtitle": "",
+              "children": [
+               {
+                "type": "panel",
+                "title": "6",
+                "subtitle": "",
+                "children": []
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

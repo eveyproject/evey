@@ -272,6 +272,11 @@ the frame. [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weat
 The bridge and the slots are described in the
 [API reference](api-reference.md#frontend-api).
 
+A plugin that only shows information and a few buttons can skip the module
+altogether: it declares the slot under `sdui`, answers a request with a JSON
+document, and every app draws it with its own components, the television
+included. See [Native interface](native-ui.md).
+
 ## 6. Reach the outside world
 
 A plugin process can open no socket to the internet, in every mode where the

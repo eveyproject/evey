@@ -294,6 +294,11 @@ type HTTPServer struct {
 	CSSSanitizer               cssSanitizer
 	PluginSecurityDashboardSvc pluginSecurityDashboardProvider
 	PluginWakener              PluginWakener
+	// PluginSdui renders the plugins' server-driven UI surfaces; PluginSduiRL
+	// caps the calls a client makes for them. Either nil = routes not
+	// registered.
+	PluginSdui   PluginSduiRenderer
+	PluginSduiRL *ratelimit.Limiter
 
 	// KeyframeWarmer nudges the bounded on-demand keyframe walk. Optional: it
 	// lets the HLS shed path tell a copy-eligible-but-unindexed source apart
@@ -943,6 +948,9 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 		registerPluginPublicRoutes(mux, s.TokenGen, s.PluginRepo)
 		if s.PluginReportRL != nil && s.PluginLogger != nil {
 			registerPluginClientReportRoute(mux, s.TokenGen, s.PluginRepo, s.PluginLogger, s.PluginReportRL)
+		}
+		if s.PluginSdui != nil && s.PluginSduiRL != nil {
+			registerPluginSduiRoutes(mux, s.TokenGen, s.PluginSdui, s.PluginSduiRL)
 		}
 	}
 	if s.PluginSecurityDashboardSvc != nil {

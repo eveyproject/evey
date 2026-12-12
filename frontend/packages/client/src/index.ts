@@ -141,6 +141,8 @@ export * from "./plugins/slotEntries";
 export * from "./plugins/hostProtocol";
 export * from "./plugins/pluginRpc";
 export * from "./plugins/bridgeScript";
+export * from "./sdui/schema";
+export * from "./sdui/useSduiSurface";
 
 export * from "./api/collections";
 export * from "./api/playlists";

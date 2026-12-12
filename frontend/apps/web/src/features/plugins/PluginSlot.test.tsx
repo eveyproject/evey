@@ -12,6 +12,9 @@ vi.mock("@evey/store", () => ({
   useAuthStore: vi.fn(),
 }));
 
+// The native surface follows links through the router.
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+
 vi.mock("./PluginIframe", () => ({
   PluginIframe: ({ pluginId, src }: { pluginId: string; src: string }) => (
     <div data-testid={`plugin-iframe-${pluginId}`} data-src={src} />
@@ -181,5 +184,35 @@ describe("PluginSlot", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("draws a plugin's server-driven UI surface natively, after the slot's frames", async () => {
+    mockEveyFetch.mockImplementation(({ url }: { url: string }) => {
+      if (url === "/api/v1/plugins") {
+        return Promise.resolve({
+          plugins: [
+            { id: "native", name: "Stats", sdui: [{ slot: "home.section" }] },
+            { id: "frame", name: "Weather", webRoot: "dist", frontend: [{ slot: "home.section", src: "dist/a.js" }] },
+          ],
+        });
+      }
+      return Promise.resolve({ version: 1, nodes: [{ type: "text", value: "12 films" }] });
+    });
+    const { container } = render(<PluginSlot name="home.section" />, { wrapper: Wrapper });
+
+    expect(await screen.findByText("12 films")).toBeTruthy();
+    expect(screen.getByTestId("plugin-iframe-frame")).toBeTruthy();
+    // No frame for the native plugin, and the surface comes after the frame.
+    expect(screen.queryByTestId("plugin-iframe-native")).toBeNull();
+    const order = Array.from(container.querySelectorAll("[data-testid]")).map((el) => el.getAttribute("data-testid"));
+    expect(order).toEqual(["plugin-iframe-frame", "sdui-surface"]);
+    expect(mockEveyFetch.mock.calls.map((c) => c[0].url)).toContain("/api/v1/plugins/native/sdui/home.section");
+  });
+
+  it("asks nothing of a plugin whose surface is in another slot", async () => {
+    mockEveyFetch.mockResolvedValue({ plugins: [{ id: "native", sdui: [{ slot: "media.detail.sidebar" }] }] });
+    const { container } = render(<PluginSlot name="home.section" />, { wrapper: Wrapper });
+    await waitFor(() => expect(mockEveyFetch).toHaveBeenCalledTimes(1));
+    expect(container.innerHTML).toBe("");
   });
 });

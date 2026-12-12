@@ -1,5 +1,5 @@
 ---
-source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
+source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
 reviewed: true
 ---
 # Ein Plugin schreiben { #writing-a-plugin }
@@ -267,6 +267,12 @@ einen kurzlebigen Token, den der Host für den Frame verwaltet.
 `examples/plugins/data-demo` zeigt `prefs`, `public` und den Slot
 `admin.nav`. Die Brücke und die Slots sind in der
 [Plugin-API-Referenz](api-reference.md#frontend-api) beschrieben.
+
+Ein Plugin, das nur Informationen und ein paar Schaltflächen zeigt, kann ganz
+auf das Modul verzichten: Es deklariert den Slot unter `sdui`, beantwortet
+eine Anfrage mit einem JSON-Dokument, und jede App zeichnet es mit ihren
+eigenen Komponenten, der Fernseher eingeschlossen. Siehe
+[Native Oberfläche](native-ui.md).
 
 ## 6. Externe Dienste erreichen { #6-reach-the-outside-world }
 

@@ -170,7 +170,7 @@ func (s *InstallerService) PreviewUpdate(ctx context.Context, pluginID, source s
 
 	permDiff := DiffPermissions(existing.Permissions, manifest.Permissions)
 	capDiff := DiffCapabilities(existing.Capabilities, manifest.Capabilities)
-	slotDiff := DiffSlots(existing.Frontend, manifest.Frontend)
+	slotDiff := DiffSlots(plugin.SlotNames(existing.Frontend, existing.Sdui), plugin.SlotNames(manifest.Frontend, manifest.Sdui))
 	fetchDiff := DiffExternalFetch(existing.ExternalFetch, manifest.ExternalFetch)
 	routesDiff := DiffLanRoutes(existing.LanRoutes, manifest.LanRoutes)
 

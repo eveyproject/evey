@@ -1,8 +1,8 @@
 ---
-source_sha: e9aaa9b5acdc2661c8d0570c4ac2bc988dfcacec5858dadfb47a8c95f096525e
+source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
 reviewed: true
 ---
-# 服务器 API
+# 服务器 API { #server-api }
 
 服务器的 HTTP API 用 OpenAPI（Swagger 2.0）文件来描述，每个服务一个文件。
 本页告诉您哪个文件夹里有什么，以及调用是怎样验证身份的；真正的参考是这些文件本身。
@@ -10,6 +10,7 @@ reviewed: true
 | 部分 | 内容 |
 |---------|-------------|
 | [编写播放客户端](playback-client.md) | 一次播放按顺序要调用的接口，写给从服务器播放媒体的应用。 |
+| [渲染插件界面](native-ui-client.md) | 需要调用的接口和渲染规则，写给要把插件以数据描述的界面画出来的应用。 |
 | [公开 API](public/README.md) | 已登录用户能做的事：浏览、播放、收藏、提交请求。 |
 | [管理 API](admin/README.md) | 服务器管理：配置、转码、备份、元数据、用户。 |
 | [插件 API](plugins/README.md) | 插件管理、Webhook，以及插件界面为每个用户保存的偏好。 |
@@ -18,9 +19,9 @@ reviewed: true
 HTTP 路由是根据 `proto/evey/v1/` 里的 gRPC 定义生成的，所以文件里的方法名就是它背后的 gRPC 方法。
 只有一个文件例外：`public/streaming.swagger.json` 描述播放器直接加载的路由（文件本身、HLS 和 DASH、字幕、图片），它们不是 gRPC 方法。
 这个文件是手写的，一旦它与代码中的路由和参数不再一致，就会有一个测试失败
-（[ADR-0032](../adr/0032-streaming-routes-are-public-api.md)）。
+（[ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)）。
 
-## 身份验证
+## 身份验证 { #authentication }
 
 可用于访问 API 的凭据有四种，都可以放在 `Authorization` 请求头里：
 
@@ -32,10 +33,10 @@ HTTP 路由是根据 `proto/evey/v1/` 里的 gRPC 定义生成的，所以文件
 | 插件令牌 | 插件的界面，经由宿主页面 | 为一个插件和一个用户签发，有效期五分钟，它可能带有该插件获准的其他权限范围，但只有对应到 `public` 和 `prefs` 的方法才接受它；其他所有方法都会拒绝它。插件的框架页面从不持有这个令牌：调用由宿主页面代为转发。 |
 
 无论带有什么权限范围，插件令牌都无法调用任何管理方法
-（[ADR-0003](../adr/0003-plugin-scoped-tokens.md)，
-[ADR-0012](../adr/0012-plugin-token-deny-by-default.md)）。
+（[ADR-0003](https://github.com/eveyproject/evey/blob/master/docs/adr/0003-plugin-scoped-tokens.md)，
+[ADR-0012](https://github.com/eveyproject/evey/blob/master/docs/adr/0012-plugin-token-deny-by-default.md)）。
 
-## 重新生成
+## 重新生成 { #regeneration }
 
 写给贡献者：生成的文件是根据 protobuf 定义重新生成的。`sync.py` 不会改动
 `public/streaming.swagger.json`；它需要与所描述的路由一起手工修改。

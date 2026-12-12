@@ -1,5 +1,5 @@
 ---
-source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
+source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -249,6 +249,11 @@ manifest `prefs` या `public` बताता है, तो `evey.prefs.*` �
 [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) build step वाला एक पूरा विजेट है;
 `examples/plugins/data-demo` `prefs`, `public` और `admin.nav` स्लॉट दिखाता है। bridge
 और स्लॉट [प्लगइन API संदर्भ](api-reference.md#frontend-api) में बताए गए हैं।
+
+जो प्लगइन सिर्फ़ जानकारी और कुछ बटन दिखाता है, वह मॉड्यूल के बिना भी चल सकता है:
+वह स्लॉट को `sdui` के नीचे घोषित करता है, अनुरोध का जवाब एक JSON दस्तावेज़ से
+देता है, और हर ऐप उसे अपने कॉम्पोनेंट से बनाता है, टीवी भी। देखें
+[नेटिव इंटरफ़ेस](native-ui.md)।
 
 ## 6. इंटरनेट तक पहुँचें { #6-reach-the-outside-world }
 

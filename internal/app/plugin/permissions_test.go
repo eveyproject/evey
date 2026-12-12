@@ -114,11 +114,21 @@ func TestDiffPermissions_Empty(t *testing.T) {
 }
 
 func TestDiffSlots_Added(t *testing.T) {
-	current := []plugindomain.FrontModule{{Slot: "header"}}
-	candidate := []plugindomain.FrontModule{{Slot: "header"}, {Slot: "footer"}}
+	current := plugindomain.SlotNames([]plugindomain.FrontModule{{Slot: "header"}}, nil)
+	candidate := plugindomain.SlotNames([]plugindomain.FrontModule{{Slot: "header"}, {Slot: "footer"}}, nil)
 	diff := appplugin.DiffSlots(current, candidate)
 	assert.Equal(t, []string{"footer"}, diff.Added)
 	assert.Empty(t, diff.Removed)
+}
+
+// A native surface is a slot of its own in the consent diff: moving a slot
+// from a frame to SDUI shows as one removed and one added.
+func TestDiffSlots_SduiSurfaceIsItsOwnEntry(t *testing.T) {
+	current := plugindomain.SlotNames([]plugindomain.FrontModule{{Slot: "home.section"}}, nil)
+	candidate := plugindomain.SlotNames(nil, []plugindomain.SduiSurface{{Slot: "home.section"}, {Slot: "media.detail.sidebar"}})
+	diff := appplugin.DiffSlots(current, candidate)
+	assert.ElementsMatch(t, []string{"sdui:home.section", "sdui:media.detail.sidebar"}, diff.Added)
+	assert.Equal(t, []string{"home.section"}, diff.Removed)
 }
 
 func TestDiffExternalFetch_Added(t *testing.T) {

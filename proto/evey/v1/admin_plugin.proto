@@ -378,6 +378,11 @@ message FrontModule {
   string src = 2;
 }
 
+// SduiSurface is one slot a plugin fills with a server-driven UI surface.
+message SduiSurface {
+  string slot = 1;
+}
+
 message Plugin {
   string id = 1;
   string name = 2;
@@ -420,6 +425,10 @@ message Plugin {
   // administrator's network it was granted, "POST /api/v3/movie" (manifest
   // lan_routes). Every other call is refused.
   repeated string lan_routes = 27;
+  // sdui: the slots the plugin fills with a server-driven UI surface, a
+  // document its backend provides and the clients render natively (manifest
+  // sdui).
+  repeated SduiSurface sdui = 28;
 }
 
 // PluginUpdateState is the last look at a followed repository.

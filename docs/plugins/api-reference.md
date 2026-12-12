@@ -60,6 +60,7 @@ config_schema:               # the fields of the Config panel on the plugin's ca
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` or `notification.sender`; anything else is refused. A theme may declare none. |
 | `web_root` | Required when `frontend` is non-empty; relative, no `..`, no backslash. `.` serves the whole plugin directory and only logs a warning. |
 | `frontend[]` | `slot` must be in the [slot list](#slots); `src` must be under `web_root`. |
+| `sdui[]` | `slot` only: a slot the plugin fills with a [native interface](native-ui.md) instead of a frame. One of `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; listed once, and not also under `frontend`. Needs an `entrypoint`: a theme cannot declare one. |
 | `config_schema` | A map of field name to `{type, label, description, required, default, min, max, options}`; `label` is not rendered, the panel labels fields by key. Types: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (with `options: [{value, label}]`). |
 
 A theme (`kind: theme`) must not declare `language`, `entrypoint`,

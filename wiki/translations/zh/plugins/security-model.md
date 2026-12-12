@@ -1,5 +1,5 @@
 ---
-source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
+source_sha: 5d567772fdacb82a9f45a4a00b4237ce5e76f99558e7cca5be7963566e9dc73b
 reviewed: true
 ---
 # 权限与插槽 { #permissions-and-slots }
@@ -54,7 +54,7 @@ reviewed: true
 | `media.read` | 宿主上的 `GetMediaItem` 和 `ListMediaItems`：完整的媒体记录。 |
 | `media.write` | 宿主上的 `UpdateMetadata`，用于同时声明了 `metadata.provider` 能力的插件。 |
 | `api.library` | 和 `media.read` 相同的媒体读取调用。 |
-| `api.user` | 为 `GetUserPreferences` 预留，目前还没有提供。 |
+| `api.user` | 把正在观看的用户和个人资料的 id 放进[原生界面](native-ui.md#answer-the-request)的请求里。同时为 `GetUserPreferences` 预留，目前还没有提供。 |
 | `api.metadata` | 与 `media.write` 相同的 `UpdateMetadata` 调用，能力条件也相同。 |
 | `notification.sender` | 为 `SendNotification` 预留，目前还没有提供。 |
 | `public` | 插件界面可以读取媒体条目的一个安全投影（id、标题、类型、年份、简介、海报），永远读不到路径或流。请看 [`evey.media.*`](api-reference.md#eveymedia-permission-public)。 |

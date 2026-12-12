@@ -169,11 +169,13 @@ plugins:
             Plugins: Plugins
             Writing a plugin: Écrire un plugin
             Plugin API reference: Référence de l'API des plugins
+            Native interface: Interface native
             Permissions and slots: Permissions et slots
             Themes: Thèmes
             Webhooks and API keys: Webhooks et clés d'API
             Server API: API du serveur
             Writing a playback client: Écrire un client de lecture
+            Rendering plugin interfaces: Afficher les interfaces des plugins
             Public API: API publique
             Admin API: API d'administration
             Plugin API: API des plugins
@@ -243,11 +245,13 @@ plugins:
             Plugins: Plugins
             Writing a plugin: Ein Plugin schreiben
             Plugin API reference: Plugin-API-Referenz
+            Native interface: Native Oberfläche
             Permissions and slots: Berechtigungen und Slots
             Themes: Themes
             Webhooks and API keys: Webhooks und API-Schlüssel
             Server API: Server-API
             Writing a playback client: Einen Wiedergabe-Client schreiben
+            Rendering plugin interfaces: Plugin-Oberflächen darstellen
             Public API: Öffentliche API
             Admin API: Admin-API
             Plugin API: Plugin-API
@@ -317,11 +321,13 @@ plugins:
             Plugins: Plugins
             Writing a plugin: Escribir un plugin
             Plugin API reference: Referencia de la API de plugins
+            Native interface: Interfaz nativa
             Permissions and slots: Permisos y slots
             Themes: Temas
             Webhooks and API keys: Webhooks y claves de API
             Server API: API del servidor
             Writing a playback client: Escribir un cliente de reproducción
+            Rendering plugin interfaces: Mostrar las interfaces de los plugins
             Public API: API pública
             Admin API: API de administración
             Plugin API: API de plugins
@@ -391,11 +397,13 @@ plugins:
             Plugins: प्लगइन
             Writing a plugin: प्लगइन लिखना
             Plugin API reference: प्लगइन API रेफ़रेंस
+            Native interface: नेटिव इंटरफ़ेस
             Permissions and slots: परमिशन और स्लॉट
             Themes: थीम
             Webhooks and API keys: वेबहुक और API keys
             Server API: सर्वर API
             Writing a playback client: प्लेबैक क्लाइंट लिखना
+            Rendering plugin interfaces: प्लगइन इंटरफ़ेस दिखाना
             Public API: पब्लिक API
             Admin API: एडमिन API
             Plugin API: प्लगइन API
@@ -465,11 +473,13 @@ plugins:
             Plugins: 插件
             Writing a plugin: 编写插件
             Plugin API reference: 插件 API 参考
+            Native interface: 原生界面
             Permissions and slots: 权限与插槽
             Themes: 主题
             Webhooks and API keys: Webhook 与 API 密钥
             Server API: 服务器 API
             Writing a playback client: 编写播放客户端
+            Rendering plugin interfaces: 渲染插件界面
             Public API: 公开 API
             Admin API: 管理 API
             Plugin API: 插件 API
@@ -590,6 +600,7 @@ nav:
       - Plugins: plugins.md
       - Writing a plugin: plugins/dev-setup.md
       - Plugin API reference: plugins/api-reference.md
+      - Native interface: plugins/native-ui.md
       - Permissions and slots: plugins/security-model.md
       - Themes: themes.md
       - Webhooks and API keys: webhooks-api-keys.md
@@ -597,6 +608,7 @@ nav:
       - Server API:
           - api/README.md
           - Writing a playback client: api/playback-client.md
+          - Rendering plugin interfaces: api/native-ui-client.md
           - Public API: api/public/README.md
           - Admin API: api/admin/README.md
           - Plugin API: api/plugins/README.md

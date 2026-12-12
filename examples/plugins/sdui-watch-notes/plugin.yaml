@@ -1,0 +1,15 @@
+name: sdui-watch-notes
+kind: plugin
+version: 1.0.0
+description: "Example: a native (server-driven UI) panel where each viewer gives a title a verdict. Interactive."
+author: Evey
+language: nodejs
+entrypoint: node main.js
+min_evey_version: "0.1.22"
+# api.user: the request then names the viewer (user.id, user.profile_id), so
+# the plugin keeps one verdict per viewer. Without it the request is anonymous.
+# The plugin's own data store needs no permission.
+permissions:
+  - api.user
+sdui:
+  - slot: media.detail.sidebar
