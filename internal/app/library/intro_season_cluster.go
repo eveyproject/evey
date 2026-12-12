@@ -620,7 +620,7 @@ func (s *IntroDetectionService) clusterSeasonIntro(ctx context.Context, parentID
 	}
 	out := make(map[string]domainlibrary.MediaSegment, len(fams.members))
 	for fi, fam := range fams.families {
-		s.serveFamily(ctx, cfg, eps, fam, fi, fams.members, paths, out)
+		s.serveFamily(ctx, cfg, eps, len(candidates), fam, fi, fams.members, paths, out)
 	}
 	return out
 }
@@ -629,7 +629,7 @@ func (s *IntroDetectionService) clusterSeasonIntro(ctx context.Context, parentID
 // cap, the extension and the picture check exactly as the single cluster did; attached
 // episodes go through the cap and the picture check, judged against the carriers on a
 // copy so the carriers' own hints do not move.
-func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig, eps []episodeFP, fam seasonCluster, fi int, members []familyMember, paths map[string]string, out map[string]domainlibrary.MediaSegment) {
+func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig, eps []episodeFP, seasonSize int, fam seasonCluster, fi int, members []familyMember, paths map[string]string, out map[string]domainlibrary.MediaSegment) {
 	hint := func(st, en int) domainlibrary.MediaSegment {
 		return domainlibrary.MediaSegment{Type: "intro", StartMs: framesToMs(st), EndMs: framesToMs(en), Source: "audio_cluster", Confidence: 0.9}
 	}
@@ -662,8 +662,9 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 	}
 	ambiguous := ambiguousSignature(float64(framesToMs(len(fam.sig)))/1000, starts)
 	// A family short of half the season has no majority to vouch for it: an ambiguous
-	// one is served only on pictures that were actually judged.
-	failClosed := 2*familySize(members, fi) < len(eps)
+	// one is served only on pictures that were actually judged. The season counts
+	// every candidate episode, fingerprinted or not.
+	failClosed := 2*familySize(members, fi) < seasonSize
 	if len(attached) > 0 {
 		all := make(map[string]domainlibrary.MediaSegment, len(carriers)+len(attached))
 		maps.Copy(all, carriers)
