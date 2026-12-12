@@ -619,18 +619,21 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 		starts = append(starts, float64(carriers[id].StartMs)/1000)
 	}
 	ambiguous := ambiguousSignature(float64(framesToMs(len(fam.sig)))/1000, starts)
+	// A family short of half the season has no majority to vouch for it: an ambiguous
+	// one is served only on pictures that were actually judged.
+	failClosed := 2*familySize(members, fi) < len(eps)
 	if len(attached) > 0 {
 		all := make(map[string]domainlibrary.MediaSegment, len(carriers)+len(attached))
 		maps.Copy(all, carriers)
 		maps.Copy(all, attached)
-		s.widenHintsByFrames(ctx, fullOrder, paths, all, ambiguous)
+		s.widenHintsByFrames(ctx, fullOrder, paths, all, ambiguous, failClosed)
 		for id := range attached {
 			if h, ok := all[id]; ok {
 				out[id] = h
 			}
 		}
 	}
-	s.widenHintsByFrames(ctx, carrierOrder, paths, carriers, ambiguous)
+	s.widenHintsByFrames(ctx, carrierOrder, paths, carriers, ambiguous, failClosed)
 	maps.Copy(out, carriers)
 	slog.InfoContext(ctx, "intro_detection: season family served",
 		slog.Int("family", fi),
@@ -638,6 +641,16 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 		slog.Int("attached", len(attached)),
 		slog.Int("dropped_past_start_cap", dropped),
 		slog.Int("sig_frames", len(fam.sig)))
+}
+
+func familySize(members []familyMember, fi int) int {
+	n := 0
+	for _, m := range members {
+		if m.family == fi {
+			n++
+		}
+	}
+	return n
 }
 
 func logFamilyDecisions(ctx context.Context, parentID string, eps []episodeFP, fams seasonFamilies, p clusterParams) {

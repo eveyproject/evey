@@ -214,9 +214,17 @@ func (s *IntroDetectionService) edgeFrames(ctx context.Context, path string, sta
 // neighbours in season order and keeping the largest extension: one release that differs
 // (crop, grade, MULTI vs FRENCH) must not veto the others, and a frame only counts when
 // textured AND identical at the aligned instant. A carrier without a usable neighbour,
-// or whose own frames fail to decode, keeps its window.
-func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []string, paths map[string]string, hints map[string]domainlibrary.MediaSegment, ambiguous bool) {
+// or whose own frames fail to decode, keeps its window, unless failClosed: then an
+// ambiguous signature whose pictures could not be judged serves nothing.
+func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []string, paths map[string]string, hints map[string]domainlibrary.MediaSegment, ambiguous, failClosed bool) {
+	dropUnjudged := ambiguous && failClosed
 	if s.detector == nil || len(order) < 2 {
+		if dropUnjudged {
+			for _, id := range order {
+				delete(hints, id)
+			}
+			slog.InfoContext(ctx, "intro_detection: cluster intros dropped, pictures could not be judged", slog.Int("carriers", len(order)))
+		}
 		return
 	}
 	inner := int(edgeInnerSec * edgeFPS)
@@ -239,6 +247,10 @@ func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []
 			}
 		}
 		if len(refs) == 0 {
+			if dropUnjudged {
+				delete(hints, id)
+				rejected++
+			}
 			continue
 		}
 		// grow returns the edge's extension and the best correlation any neighbour showed
@@ -280,6 +292,13 @@ func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []
 		// card before them passes the audio cluster; its pictures match no neighbour.
 		if best := max(bestStart, bestEnd); ambiguous && best >= 0 && best < edgeRejectMaxCorr {
 			slog.InfoContext(ctx, "intro_detection: cluster intro rejected, pictures differ from every neighbour",
+				slog.String("media_id", id), slog.Int64("start_ms", h.StartMs), slog.Int64("end_ms", h.EndMs))
+			delete(hints, id)
+			rejected++
+			continue
+		}
+		if dropUnjudged && max(bestStart, bestEnd) < 0 {
+			slog.InfoContext(ctx, "intro_detection: cluster intro rejected, pictures could not be judged",
 				slog.String("media_id", id), slog.Int64("start_ms", h.StartMs), slog.Int64("end_ms", h.EndMs))
 			delete(hints, id)
 			rejected++
