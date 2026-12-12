@@ -45,3 +45,59 @@ func TestKeepDistinctFamilies_AdjacentPieceMerges(t *testing.T) {
 
 	require.Len(t, keepDistinctFamilies([]seasonCluster{a}, []seasonCluster{b}), 1)
 }
+
+// The episode shares three disjoint pieces of the signature, at one placement, each
+// with a different pair of carriers: five identical alignments, but no two runs agree
+// on the same audio beyond a pair, so no majority.
+func TestAttachToFamily_DisjointFragmentsAreNoConsensus(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(43))
+	sig := noiseFrames(rng, 600)
+	pieces := [][2]int{{0, 150}, {220, 370}, {440, 590}}
+	ep := noiseFrames(rng, 2000)
+	for _, pc := range pieces {
+		copy(ep[300+pc[0]:300+pc[1]], sig[pc[0]:pc[1]])
+	}
+	keep := []int{0, 0, 1, 1, 2} // the only piece each carrier shares
+	f := seasonCluster{sig: sig}
+	byID := map[string][]uint32{}
+	for i, k := range keep {
+		fp := noiseFrames(rng, 2000)
+		pc := pieces[k]
+		copy(fp[100+pc[0]:100+pc[1]], sig[pc[0]:pc[1]])
+		id := string(rune('a' + i))
+		byID[id] = fp
+		f.carriers = append(f.carriers, clusterCarrier{id: id, offsetFrames: 100})
+	}
+
+	_, ok := attachToFamily(episodeFP{id: "x", fp: ep}, f, byID, defaultClusterParams(6))
+
+	require.False(t, ok)
+}
+
+// The same episode with a majority sharing one piece is attached on that piece.
+func TestAttachToFamily_MajorityOnOnePieceAttaches(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(43))
+	sig := noiseFrames(rng, 600)
+	ep := noiseFrames(rng, 2000)
+	copy(ep[300:450], sig[0:150])
+	f := seasonCluster{sig: sig}
+	byID := map[string][]uint32{}
+	for i := range 5 {
+		fp := noiseFrames(rng, 2000)
+		if i < 3 {
+			copy(fp[100:250], sig[0:150])
+		}
+		id := string(rune('a' + i))
+		byID[id] = fp
+		f.carriers = append(f.carriers, clusterCarrier{id: id, offsetFrames: 100})
+	}
+
+	m, ok := attachToFamily(episodeFP{id: "x", fp: ep}, f, byID, defaultClusterParams(6))
+
+	require.True(t, ok)
+	require.Equal(t, 3, m.concordant)
+	require.InDelta(t, 300, m.start, 2)
+	require.InDelta(t, 450, m.end, 2)
+}
