@@ -1,8 +1,8 @@
 ---
-source_sha: e9aaa9b5acdc2661c8d0570c4ac2bc988dfcacec5858dadfb47a8c95f096525e
+source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
 reviewed: true
 ---
-# Server-API
+# Server-API { #server-api }
 
 Die HTTP-API des Servers, beschrieben in OpenAPI-Dateien (Swagger 2.0), eine
 pro Dienst. Dieser Überblick sagt Ihnen, welcher Ordner was enthält und wie
@@ -11,6 +11,7 @@ ein Aufruf sich ausweist. Die Dateien selbst sind die Referenz.
 | Bereich | Inhalt |
 |---------|-------------|
 | [Einen Wiedergabe-Client schreiben](playback-client.md) | Die Aufrufe einer Wiedergabe der Reihe nach, für eine App, die Medien vom Server abspielt. |
+| [Plugin-Oberflächen darstellen](native-ui-client.md) | Die Aufrufe und die Darstellungsregeln für eine App, die die Oberflächen zeichnet, die Plugins als Daten beschreiben. |
 | [Öffentliche API](public/README.md) | Was ein angemeldeter Benutzer tun kann: stöbern, abspielen, sammeln, anfragen. |
 | [Admin-API](admin/README.md) | Serververwaltung: Konfiguration, Transkodierung, Sicherungen, Metadaten, Benutzer. |
 | [Plugin-API](plugins/README.md) | Plugin-Verwaltung, Webhooks und die Einstellungen, die die Oberfläche eines Plugins pro Benutzer speichert. |
@@ -23,9 +24,9 @@ Datei ist also die gRPC-Methode dahinter. Eine Datei ist die Ausnahme:
 lädt (die Datei, HLS und DASH, Untertitel, Bilder) und die keine
 gRPC-Methoden sind. Sie ist von Hand geschrieben, und ein Test schlägt fehl,
 sobald sie nicht mehr zu den Routen und Parametern des Codes passt
-([ADR-0032](../adr/0032-streaming-routes-are-public-api.md)).
+([ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)).
 
-## Authentifizierung
+## Authentifizierung { #authentication }
 
 Vier Arten von Zugangsdaten erreichen die API, alle im Header
 `Authorization` angenommen:
@@ -38,10 +39,10 @@ Vier Arten von Zugangsdaten erreichen die API, alle im Header
 | Plugin-Token | Die Oberfläche eines Plugins, über die Hostseite | Für fünf Minuten ausgestellt, für ein Plugin und einen Benutzer. Er kann weitere Bereiche tragen, die dem Plugin gewährt wurden, aber nur die Methoden, die `public` und `prefs` zugeordnet sind, nehmen ihn an; jede andere Methode lehnt ihn ab. Der Frame erhält ihn nie: Die Hostseite leitet die Aufrufe weiter. |
 
 Ein Plugin-Token erreicht nie eine Verwaltungsmethode, egal welche Bereiche er
-hat ([ADR-0003](../adr/0003-plugin-scoped-tokens.md),
-[ADR-0012](../adr/0012-plugin-token-deny-by-default.md)).
+hat ([ADR-0003](https://github.com/eveyproject/evey/blob/master/docs/adr/0003-plugin-scoped-tokens.md),
+[ADR-0012](https://github.com/eveyproject/evey/blob/master/docs/adr/0012-plugin-token-deny-by-default.md)).
 
-## Neu erzeugen
+## Neu erzeugen { #regeneration }
 
 Für Mitwirkende: Die erzeugten Dateien werden aus den Protobuf-Definitionen
 neu erzeugt. `sync.py` lässt `public/streaming.swagger.json` unverändert; sie

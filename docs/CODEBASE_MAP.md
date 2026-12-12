@@ -143,5 +143,5 @@ make doctor                     when your environment misbehaves
 | decision / fingerprint | what to serve for (media × client caps × prefs), and its cache key |
 | keyframe backfill | background worker filling `keyframes_ms` so the copy rung can cut segments |
 | seek-index repair / media health | triaging every MKV/WebM into one verdict (repairable here / needs you / for information), repairing the first group, acknowledging the rest (admin > Media health) |
-| SDUI | sanitized server-driven UI schema (`web/src/features/sdui`) |
+| SDUI | server-driven UI: a plugin describes a native surface as a sanitized document every client draws itself (`internal/domain/sdui`, `frontend/packages/client/src/sdui`) |
 | tripwire | a runtime assertion that logs ERROR + metric instead of corrupting playback |

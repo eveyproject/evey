@@ -1,5 +1,5 @@
 ---
-source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
+source_sha: 5d5f41a70803adc4fbf155a0ebed645bc7cd87da5c1e1f761c11531f98e25b61
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -64,6 +64,7 @@ config_schema:               # प्लगइन के कार्ड पर 
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
 | `web_root` | `frontend` खाली न हो तो ज़रूरी; relative, बिना `..`, बिना backslash। `.` प्लगइन का पूरा फ़ोल्डर देता है और सिर्फ़ एक चेतावनी लॉग करता है। |
 | `frontend[]` | `slot` [स्लॉट की सूची](#slots) में होना चाहिए; `src` `web_root` के अंदर होना चाहिए। |
+| `sdui[]` | सिर्फ़ `slot`: वह स्लॉट जिसे प्लगइन फ़्रेम की जगह [नेटिव इंटरफ़ेस](native-ui.md) से भरता है। `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` में से एक; एक ही बार लिखा जाए, और साथ में `frontend` के नीचे नहीं। इसके लिए `entrypoint` चाहिए: थीम इसे घोषित नहीं कर सकती। |
 | `config_schema` | फ़ील्ड के नाम से `{type, label, description, required, default, min, max, options}` तक का map; `label` दिखाया नहीं जाता, पैनल फ़ील्ड को उनकी key से नाम देता है। टाइप: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (`options: [{value, label}]` के साथ)। |
 
 थीम (`kind: theme`) `language`, `entrypoint`, `permissions` या `capabilities` नहीं

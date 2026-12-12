@@ -1,5 +1,5 @@
 ---
-source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
+source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -208,6 +208,8 @@ frontend:
 `evey.prefs.*` 和 `evey.media.*` 会借助宿主为框架持有的一个短期令牌访问服务器。
 [evey-plugin-weather](https://github.com/eveyproject/evey-plugin-weather) 是一个带构建步骤的完整小组件；`examples/plugins/data-demo` 演示了 `prefs`、`public` 和 `admin.nav` 插槽。
 桥接接口和插槽的说明见[插件 API 参考](api-reference.md#frontend-api)。
+
+只显示信息和几个按钮的插件可以完全不带模块：它在 `sdui` 下声明插槽，用一份 JSON 文档回答请求，每个应用（包括电视）都用自己的组件把它画出来。参见[原生界面](native-ui.md)。
 
 ## 6. 与外界通信 { #6-reach-the-outside-world }
 

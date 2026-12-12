@@ -50,19 +50,13 @@ func DiffCapabilities(current, candidate []string) PermissionDiff {
 	}
 }
 
-// DiffSlots computes the frontend slot diff between current and candidate.
-func DiffSlots(current, candidate []plugin.FrontModule) PermissionDiff {
-	currentSlots := make([]string, 0, len(current))
-	for _, f := range current {
-		currentSlots = append(currentSlots, f.Slot)
-	}
-	candidateSlots := make([]string, 0, len(candidate))
-	for _, f := range candidate {
-		candidateSlots = append(candidateSlots, f.Slot)
-	}
+// DiffSlots computes the slot diff between current and candidate, over the
+// names of plugin.SlotNames: a frame's slot, or "sdui:<slot>" for a native
+// surface.
+func DiffSlots(current, candidate []string) PermissionDiff {
 	return PermissionDiff{
-		Added:   stringSetDiff(candidateSlots, currentSlots),
-		Removed: stringSetDiff(currentSlots, candidateSlots),
+		Added:   stringSetDiff(candidate, current),
+		Removed: stringSetDiff(current, candidate),
 	}
 }
 

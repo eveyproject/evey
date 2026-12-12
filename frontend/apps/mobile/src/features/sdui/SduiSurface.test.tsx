@@ -1,0 +1,107 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import React, { type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+// DOM doubles of the primitives the surface and the shared renderer draw with.
+vi.mock("react-native", () => ({
+  View: ({ children, testID }: any) => React.createElement("div", { "data-testid": testID }, children),
+  Text: ({ children, testID }: any) => React.createElement("span", { "data-testid": testID }, children),
+  Pressable: ({ children, testID, onPress, disabled, accessibilityLabel, accessibilityRole }: any) =>
+    React.createElement(
+      "button",
+      { type: "button", "data-testid": testID, "data-role": accessibilityRole, "aria-label": accessibilityLabel, disabled: !!disabled, onClick: disabled ? undefined : onPress },
+      typeof children === "function" ? children({ pressed: false }) : children,
+    ),
+  StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
+}));
+vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("../../providers/ThemeProvider", () => ({
+  useTheme: () => ({ colors: { text: "#fff", textMuted: "#888", accent: "#f00", success: "#0f0", warning: "#fa0", surface: "#111", surfaceRaised: "#222", border: "#333" } }),
+}));
+vi.mock("@evey/store", () => ({ useAuthStore: (sel: (s: Record<string, unknown>) => unknown) => sel({ accessToken: "token" }) }));
+vi.mock("@evey/api", () => ({ eveyFetch: vi.fn(), getAdminPluginServiceListPluginsQueryKey: () => ["/api/v1/admin/plugins"] }));
+
+import { router } from "expo-router";
+import { eveyFetch } from "@evey/api";
+import { SduiSurface, mobileSduiNavTarget } from "./SduiSurface";
+
+const fetchMock = eveyFetch as ReturnType<typeof vi.fn>;
+const pushMock = router.push as unknown as ReturnType<typeof vi.fn>;
+
+function Wrapper({ children }: { children: ReactNode }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("SduiSurface (phone)", () => {
+  it("draws the plugin's document with the app's own views, asked as the phone", async () => {
+    fetchMock.mockResolvedValue({ version: 1, nodes: [{ type: "panel", title: "Notes", children: [{ type: "text", value: "Seen twice" }] }] });
+    render(<SduiSurface pluginId="plg-notes" slot="media.detail.sidebar" context={{ mediaId: "m1" }} />, { wrapper: Wrapper });
+
+    expect(await screen.findByText("Seen twice")).toBeTruthy();
+    expect(screen.getByTestId("sdui-surface")).toBeTruthy();
+    expect(screen.getByTestId("sdui-panel")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith({
+      url: "/api/v1/plugins/plg-notes/sdui/media.detail.sidebar",
+      method: "GET",
+      params: { surface: "mobile", version: 1, mediaId: "m1" },
+    });
+  });
+
+  it("takes no room when the plugin has nothing to show", async () => {
+    fetchMock.mockResolvedValue({ version: 1, nodes: [] });
+    const { container } = render(<SduiSurface pluginId="plg-notes" slot="home.section" />, { wrapper: Wrapper });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await waitFor(() => expect(container.innerHTML).toBe(""));
+  });
+
+  it("says so when the plugin does not answer, but never over a playing video", async () => {
+    fetchMock.mockRejectedValue(new Error("504"));
+    render(<SduiSurface pluginId="plg-notes" slot="home.section" />, { wrapper: Wrapper });
+    expect((await screen.findByTestId("sdui-surface-error")).textContent).toBe("admin.plugin.frontLoadError");
+
+    const overlay = render(<SduiSurface pluginId="plg-notes" slot="player.overlay" />, { wrapper: Wrapper });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(overlay.container.innerHTML).toBe("");
+  });
+
+  it("pushes a link's route, as a link to the screen reader", async () => {
+    fetchMock.mockResolvedValue({ version: 1, nodes: [{ type: "link", label: "Open", to: "/media/m2" }, { type: "link", label: "Home", to: "/home" }] });
+    render(<SduiSurface pluginId="plg-notes" slot="home.section" />, { wrapper: Wrapper });
+
+    const open = await screen.findByLabelText("Open");
+    expect(open.getAttribute("data-role")).toBe("link");
+    fireEvent.click(open);
+    fireEvent.click(screen.getByLabelText("Home"));
+    expect(pushMock.mock.calls).toEqual([["/media/m2"], ["/"]]);
+  });
+
+  it("presses an invoke button and shows the document the plugin answers", async () => {
+    fetchMock.mockResolvedValueOnce({ version: 1, nodes: [{ type: "button", label: "Rate 4", action: { type: "invoke", name: "rate", params: { stars: "4" } } }] });
+    render(<SduiSurface pluginId="plg-notes" slot="media.detail.sidebar" context={{ mediaId: "m1" }} />, { wrapper: Wrapper });
+    const button = await screen.findByLabelText("Rate 4");
+    expect(button.getAttribute("data-role")).toBe("button");
+
+    fetchMock.mockResolvedValueOnce({ version: 1, nodes: [{ type: "text", value: "4 stars" }] });
+    fireEvent.click(button);
+
+    expect(await screen.findByText("4 stars")).toBeTruthy();
+    expect(fetchMock).toHaveBeenLastCalledWith({
+      url: "/api/v1/plugins/plg-notes/sdui/media.detail.sidebar/actions",
+      method: "POST",
+      params: { surface: "mobile", version: 1, mediaId: "m1" },
+      data: { name: "rate", params: { stars: "4" } },
+    });
+  });
+
+  it("maps the web's home path to this app's home, and keeps the others", () => {
+    expect(mobileSduiNavTarget("/home")).toBe("/");
+    expect(mobileSduiNavTarget("/media/m1")).toBe("/media/m1");
+    expect(mobileSduiNavTarget("/library/lib1")).toBe("/library/lib1");
+    expect(mobileSduiNavTarget("/search")).toBe("/search");
+  });
+});

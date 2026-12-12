@@ -1,11 +1,12 @@
 import { View, Text, StyleSheet, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { isAllowedNavPath, resolveSlotEntries, slotHidesErrors, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
+import { isAllowedNavPath, resolveSduiEntries, resolveSlotEntries, slotHidesErrors, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
 import { PluginWebView } from "@evey/client/native/PluginWebView";
 import { diskBundleCache } from "@evey/client/native/pluginBundleCache";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useServerUrl } from "../../hooks/useServerUrl";
+import { SduiSurface } from "../sdui/SduiSurface";
 import { FONT_SIZE } from "@evey/theme";
 
 // The host (WebView, bridge, RPC, protocol rules) is @evey/client's; what is
@@ -35,22 +36,28 @@ interface PluginSlotProps {
 
 /**
  * Mobile parity with web's PluginSlot. Each matching plugin gets its own
- * WebView running the plugin's frontend bundle in isolation.
+ * WebView running the plugin's frontend bundle in isolation; a plugin that
+ * fills the slot with a server-driven UI surface is drawn after them with
+ * the app's own views.
  */
 export function PluginSlot({ name, context, pluginId, onConfigSaved }: PluginSlotProps) {
   const { data, isError } = usePluginList();
   const matches = resolveSlotEntries(data?.plugins, name, { pluginId });
+  const native = resolveSduiEntries(data?.plugins, name, { pluginId });
 
   // A failed plugin LIST must not pose as "no plugins here" - same
   // failure-shown-as-empty contract as web/TV, same i18n key as the
   // per-module load error. Over a playing video it stays off the picture.
   if (isError) return slotHidesErrors(name) ? null : <PluginSlotListError />;
-  if (matches.length === 0) return null;
+  if (matches.length === 0 && native.length === 0) return null;
 
   return (
     <>
       {matches.map((m) => (
         <PluginSlotEntry key={m.pluginId} slot={name} entry={m} context={context} onConfigSaved={onConfigSaved} />
+      ))}
+      {native.map((m) => (
+        <SduiSurface key={`sdui:${m.pluginId}`} pluginId={m.pluginId} slot={name} context={context} />
       ))}
     </>
   );

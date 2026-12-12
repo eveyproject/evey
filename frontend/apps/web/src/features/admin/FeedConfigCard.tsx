@@ -9,6 +9,7 @@ import {
   getFeedServiceGetFeedConfigQueryKey,
 } from "@evey/api";
 import { toast } from "@evey/store";
+import { pluginFillsSlot } from "@evey/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { GripVertical, ChevronUp, ChevronDown, Puzzle } from "lucide-react";
 import { Switch } from "@/components/ui/Switch";
@@ -78,8 +79,7 @@ export function FeedConfigCard() {
   // page; the others (admin.nav and friends) have nothing to show there.
   const homePlugins = (pluginsData?.plugins ?? []).filter(
     (p) =>
-      p.enabled &&
-      (p.frontend ?? []).some((mod) => mod.slot === "home.section"),
+      p.enabled && pluginFillsSlot(p, "home.section"),
   );
   const pluginNames = new Map(
     homePlugins.map((p) => [p.id ?? "", p.name ?? p.id ?? ""]),

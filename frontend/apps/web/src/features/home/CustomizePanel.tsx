@@ -9,6 +9,7 @@ import {
   eveyFetch,
 } from "@evey/api";
 import { useAuthStore, toast } from "@evey/store";
+import { pluginFillsSlot } from "@evey/client";
 import { X, GripVertical, RotateCcw, ChevronUp, ChevronDown } from "lucide-react";
 import { FEED_LABEL_KEYS, isKnownFeedType, isPluginFeedType, pluginIdFromFeedType, pluginFeedType } from "./feedTypes";
 import { Switch } from "@/components/ui/Switch";
@@ -26,6 +27,7 @@ interface PluginListEntry {
   id?: string;
   name?: string;
   frontend?: { slot?: string }[];
+  sdui?: { slot?: string }[];
 }
 
 function feedLabel(t: (k: string) => string, feedType: string, libraryNames: Map<string, string>, pluginNames: Map<string, string>): string {
@@ -77,7 +79,7 @@ export function CustomizePanel({ open, onClose }: { open: boolean; onClose: () =
   // would be a fake row the user couldn't see flip on/off.
   const homePlugins: HomePlugin[] = (pluginsData?.plugins ?? [])
     .filter((p): p is PluginListEntry & { id: string } => Boolean(p.id))
-    .filter((p) => (p.frontend ?? []).some((m) => m.slot === "home.section"))
+    .filter((p) => pluginFillsSlot(p, "home.section"))
     .map((p) => ({ id: p.id, name: p.name ?? p.id }));
   const pluginNames = new Map(homePlugins.map((p) => [p.id, p.name]));
   const updateMutation = useFeedServiceUpdateProfileFeedConfig();

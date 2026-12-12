@@ -40,7 +40,7 @@ import { HOME_LIBRARY_ROW_PAGE_SIZE } from "../../../src/lib/homeLibraryRows";
 import { useCollections } from "../../../src/api/collections";
 import { useMostPopular } from "../../../src/hooks/usePopular";
 import { buildHomeSections, placedPluginIds, resolveMaxItems, type HomeSection } from "../../../src/lib/homeSections";
-import { feedItemsToCards, serverImageUri } from "@evey/client";
+import { feedItemsToCards, pluginFillsSlot, serverImageUri } from "@evey/client";
 import { useRefetchOnReturn } from "@evey/client/native/useRefetchOnReturn";
 import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 import { libraryFirstPageQueries } from "../../../src/lib/libraryGrid";
@@ -609,7 +609,7 @@ export default function HomeScreen() {
 
   // Only plugins shipping a `home.section` module can appear in the feed; the
   // rest must not be offered as rows. Same query and same filter as mobile.
-  const { data: pluginsData } = useQuery<{ plugins?: { id?: string; name?: string; frontend?: { slot?: string }[] }[] }>({
+  const { data: pluginsData } = useQuery<{ plugins?: { id?: string; name?: string; frontend?: { slot?: string }[]; sdui?: { slot?: string }[] }[] }>({
     queryKey: ["/api/v1/plugins"],
     queryFn: () => eveyFetch({ url: "/api/v1/plugins", method: "GET" }),
     staleTime: 60_000,
@@ -618,7 +618,7 @@ export default function HomeScreen() {
     const map: Record<string, string> = {};
     for (const p of pluginsData?.plugins ?? []) {
       if (!p.id || !p.name) continue;
-      if (!(p.frontend ?? []).some((m) => m.slot === "home.section")) continue;
+      if (!pluginFillsSlot(p, "home.section")) continue;
       map[p.id] = p.name;
     }
     return map;

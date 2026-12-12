@@ -13,6 +13,7 @@ import {
   useAdminPluginServiceListPlugins,
 } from "@evey/api";
 import { toast } from "@evey/store";
+import { pluginFillsSlot } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 
@@ -64,7 +65,7 @@ export default function AdminFeedsScreen() {
   // Only plugins that expose a `home.section` frontend slot belong on the home
   // page (mirror web FeedConfigCard.homePlugins).
   const homePlugins = (pluginsData?.plugins ?? []).filter(
-    (p) => p.enabled && (p.frontend ?? []).some((mod) => mod.slot === "home.section"),
+    (p) => p.enabled && pluginFillsSlot(p, "home.section"),
   );
   const pluginNames = new Map<string, string>(homePlugins.map((p) => [p.id ?? "", p.name ?? p.id ?? ""]));
 

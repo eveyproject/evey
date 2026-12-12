@@ -1,5 +1,5 @@
 ---
-source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
+source_sha: 5d567772fdacb82a9f45a4a00b4237ce5e76f99558e7cca5be7963566e9dc73b
 reviewed: true
 ---
 # Permisos y slots { #permissions-and-slots }
@@ -79,7 +79,7 @@ metadatos (`metadata.provider`) son capacidades, que se declaran en
 | `media.read` | `GetMediaItem` y `ListMediaItems` en el servidor: la ficha completa del medio. |
 | `media.write` | `UpdateMetadata` en el servidor, para un plugin que también declara la capacidad `metadata.provider`. |
 | `api.library` | Las mismas llamadas de lectura de medios que `media.read`. |
-| `api.user` | Reservado para `GetUserPreferences`, que hoy no se sirve. |
+| `api.user` | Pone los identificadores del usuario y del perfil que están viendo en la petición de una [interfaz nativa](native-ui.md#answer-the-request). Reservado también para `GetUserPreferences`, que hoy no se sirve. |
 | `api.metadata` | La misma llamada `UpdateMetadata` que `media.write`, con la misma condición de capacidad. |
 | `notification.sender` | Reservado para `SendNotification`, que hoy no se sirve. |
 | `public` | La interfaz puede leer una versión segura de los elementos multimedia (id, título, tipo, año, resumen, póster), nunca rutas ni flujos. Consulta [`evey.media.*`](api-reference.md#eveymedia-permission-public). |

@@ -42,7 +42,7 @@ to.
 | [0018](0018-cmcd-qoe-pipeline.md) | CMCD-based QoE telemetry with a non-blocking drop-on-full sink | Accepted |
 | [0019](0019-token-epoch-revocation.md) | Token-epoch revocation for stateless JWTs | Accepted |
 | [0020](0020-hls-native-audio-rendition.md) | HLS-native audio rendition (EXT-X-MEDIA) for multi-language switching | Accepted |
-| [0021](0021-plugins-on-tv.md) | Plugins on TV: WebView portage now, native SDUI renderer later | Accepted |
+| [0021](0021-plugins-on-tv.md) | Plugins on TV: WebView portage, then a native SDUI renderer | Accepted |
 | [0022](0022-hls-decision-pinning-and-av-resync.md) | HLS decision pinning (vd=/ad=) and A/V resync (user offset; the source start delay is kept) | Accepted, amended |
 | [0023](0023-refresh-rotation-grace.md) | Refresh-token rotation grace window (sibling sessions for multi-tab race losers) | Accepted |
 | [0024](0024-playback-plan-resolver.md) | App-layer PlaybackPlan resolver (one resolution per request) | Accepted |

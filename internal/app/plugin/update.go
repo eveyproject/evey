@@ -139,10 +139,7 @@ func checkPermissionEscalation(manifest *plugin.PluginManifest, existing *plugin
 	existingCaps := sliceToSet(existing.Capabilities)
 	existingHosts := sliceToSet(existing.ExternalFetch)
 
-	existingSlots := make(map[string]struct{}, len(existing.Frontend))
-	for _, f := range existing.Frontend {
-		existingSlots[f.Slot] = struct{}{}
-	}
+	existingSlots := sliceToSet(plugin.SlotNames(existing.Frontend, existing.Sdui))
 
 	var added []string
 	// What the plugin IS counts as much as what it may call: a theme turned
@@ -169,9 +166,9 @@ func checkPermissionEscalation(manifest *plugin.PluginManifest, existing *plugin
 			added = append(added, "external_fetch:"+h)
 		}
 	}
-	for _, f := range manifest.Frontend {
-		if _, ok := existingSlots[f.Slot]; !ok {
-			added = append(added, "slot:"+f.Slot)
+	for _, slot := range plugin.SlotNames(manifest.Frontend, manifest.Sdui) {
+		if _, ok := existingSlots[slot]; !ok {
+			added = append(added, "slot:"+slot)
 		}
 	}
 	// A new call on the LAN destination is a new use of the administrator's

@@ -1,132 +1,172 @@
-import { render, fireEvent } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { sanitizeSduiDocument, SDUI_LIMITS } from "./schema";
+import { render, fireEvent, screen } from "@testing-library/react";
+import { describe, it, expect, vi } from "vitest";
+import { sanitizeSduiDocument, SDUI_NODE_TYPES, type SduiAction } from "@evey/client";
 import { SduiRenderer } from "./SduiRenderer";
 
-// SduiRenderer calls useNavigate(); mock it so the renderer works without a
-// Router and we can assert what navigation a click triggers.
-const { navigateMock } = vi.hoisted(() => ({ navigateMock: vi.fn() }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigateMock }));
-
-beforeEach(() => navigateMock.mockClear());
-
-function renderDoc(input: unknown) {
-  return render(<SduiRenderer doc={sanitizeSduiDocument(input)} />);
+function renderDoc(input: unknown, busy = false) {
+  const onNavigate = vi.fn<(to: string) => void>();
+  const onAction = vi.fn<(action: SduiAction | null) => void>();
+  const view = render(<SduiRenderer doc={sanitizeSduiDocument(input)} onNavigate={onNavigate} onAction={onAction} busy={busy} />);
+  return { ...view, onNavigate, onAction };
 }
 
-describe("SDUI - adversarial security", () => {
+const everyNode = {
+  version: 1,
+  nodes: [
+    {
+      type: "panel",
+      title: "Library",
+      subtitle: "today",
+      children: [
+        { type: "text", value: "Hello", tone: "accent" },
+        { type: "kv", pairs: [{ k: "Films", v: "12", tone: "ok" }] },
+        { type: "table", columns: ["Title", "Year"], rows: [{ cells: ["Alpha", "2020"], tone: "warn", to: "/media/m1" }, { cells: ["Beta", "2021"] }] },
+        { type: "statBar", items: [{ label: "Seen", value: 3, max: 12 }] },
+        { type: "link", label: "Open library", to: "/library/lib1", tone: "muted" },
+        { type: "button", label: "Reload", action: { type: "refresh" } },
+      ],
+    },
+  ],
+};
+
+describe("SduiRenderer (web)", () => {
+  it("draws every node type of the schema", () => {
+    const { container } = renderDoc(everyNode);
+    for (const type of SDUI_NODE_TYPES) {
+      expect(container.querySelector(`[data-sdui-node="${type}"]`), type).not.toBeNull();
+    }
+    expect(screen.getByText("Library")).toBeTruthy();
+    expect(screen.getByText("today")).toBeTruthy();
+    expect(screen.getByText("Films")).toBeTruthy();
+    expect(screen.getByText("Beta")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Seen" }).getAttribute("aria-valuenow")).toBe("3");
+  });
+
+  it("stacks by default and lays a grid out when the document asks", () => {
+    const stack = renderDoc({ nodes: [{ type: "text", value: "x" }] });
+    expect(stack.container.querySelector("[data-sdui-root]")!.className).toContain("flex-col");
+    const grid = renderDoc({ layout: "grid", nodes: [{ type: "text", value: "x" }] });
+    expect(grid.container.querySelector("[data-sdui-root]")!.className).toContain("grid");
+  });
+
+  it("keeps a real href on a link and a navigable row, and hands the click to the router", () => {
+    const { onNavigate } = renderDoc(everyNode);
+    const link = screen.getByText("Open library").closest("a")!;
+    const row = screen.getByText("Alpha").closest("a")!;
+    expect(link.getAttribute("href")).toBe("/library/lib1");
+    expect(row.getAttribute("href")).toBe("/media/m1");
+    expect(screen.getByText("Beta").closest("a")).toBeNull();
+
+    fireEvent.click(link);
+    fireEvent.click(row);
+    expect(onNavigate.mock.calls).toEqual([["/library/lib1"], ["/media/m1"]]);
+  });
+
+  it("leaves a modified click to the browser (new tab)", () => {
+    const { onNavigate } = renderDoc(everyNode);
+    fireEvent.click(screen.getByText("Open library").closest("a")!, { ctrlKey: true });
+    fireEvent.click(screen.getByText("Open library").closest("a")!, { metaKey: true });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("hands a pressed button's refresh or invoke action to the host", () => {
+    const invoke = { type: "invoke", name: "rate", params: { stars: "4" } };
+    const { onAction } = renderDoc({ nodes: [{ type: "button", label: "Rate", action: invoke }, { type: "button", label: "Reload", action: { type: "refresh" } }] });
+    fireEvent.click(screen.getByRole("button", { name: "Rate" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(onAction.mock.calls).toEqual([[invoke], [{ type: "refresh" }]]);
+  });
+
+  it("draws a navigate button as a link the router follows", () => {
+    const { onNavigate, onAction } = renderDoc({ nodes: [{ type: "button", label: "Details", action: { type: "navigate", to: "/media/m9" } }] });
+    const anchor = screen.getByText("Details").closest("a")!;
+    expect(anchor.getAttribute("href")).toBe("/media/m9");
+    fireEvent.click(anchor);
+    expect(onNavigate).toHaveBeenCalledWith("/media/m9");
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("draws a button whose action it does not understand, disabled", () => {
+    const { onAction } = renderDoc({ nodes: [{ type: "button", label: "Open site", action: { type: "open", url: "https://example.org" } }] });
+    const button = screen.getByRole("button", { name: "Open site" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("holds the buttons while an action is on its way", () => {
+    const { container } = renderDoc(everyNode, true);
+    expect((screen.getByRole("button", { name: "Reload" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelector("[data-sdui-root]")!.getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("replaces an unknown node by its fallback, and drops one without", () => {
+    const { container } = renderDoc({
+      nodes: [
+        { type: "carousel", items: [1, 2], fallback: { type: "text", value: "3 posters" } },
+        { type: "hologram" },
+        { type: "text", value: "after" },
+      ],
+    });
+    expect(screen.getByText("3 posters")).toBeTruthy();
+    expect(screen.getByText("after")).toBeTruthy();
+    expect(container.querySelectorAll("[data-sdui-node]")).toHaveLength(2);
+  });
+
+  it("draws nothing of a document of another schema version", () => {
+    const { container } = renderDoc({ version: 2, nodes: [{ type: "text", value: "from the future" }] });
+    expect(container.querySelector("[data-sdui-root]")!.childElementCount).toBe(0);
+  });
+});
+
+describe("SduiRenderer (web) - adversarial", () => {
   it("renders injected HTML/JS as inert text, never as markup (XSS)", () => {
     const { container } = renderDoc({
       nodes: [
         { type: "text", value: "<script>alert(1)</script>" },
         { type: "table", columns: ["<b>col</b>"], rows: [{ cells: ['<img src=x onerror="alert(1)">', "y"] }] },
         { type: "panel", title: "<svg onload=alert(1)>", children: [{ type: "text", value: "<iframe src=javascript:alert(1)>" }] },
+        { type: "button", label: "<a href=javascript:alert(1)>x</a>", action: { type: "refresh" } },
       ],
     });
-    // No live markup was created from plugin strings.
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("svg")).toBeNull();
     expect(container.querySelector("iframe")).toBeNull();
     expect(container.querySelector("[onerror]")).toBeNull();
     expect(container.querySelector("[onload]")).toBeNull();
-    // The payloads survive only as escaped text.
+    expect(container.querySelector("a")).toBeNull();
     expect(container.textContent).toContain("<script>alert(1)</script>");
     expect(container.textContent).toContain('<img src=x onerror="alert(1)">');
   });
 
-  it("drops unknown / forged node types", () => {
-    const doc = sanitizeSduiDocument({
-      nodes: [{ type: "evil", html: "<x>" }, { type: "iframe", src: "//evil" }, { type: "script" }, { type: "text", value: "ok" }],
+  it("never gives an unsafe target an href", () => {
+    const { container, onNavigate } = renderDoc({
+      nodes: [
+        { type: "link", label: "ext", to: "https://example.org" },
+        { type: "link", label: "js", to: "javascript:alert(1)" },
+        { type: "link", label: "proto", to: "//example.org/x" },
+        { type: "link", label: "trav", to: "/media/../../etc/passwd" },
+        { type: "link", label: "admin", to: "/admin/users" },
+        { type: "button", label: "btn", action: { type: "navigate", to: "javascript:alert(1)" } },
+        { type: "table", columns: ["t"], rows: [{ cells: ["row"], to: "javascript:alert(1)" }] },
+      ],
     });
-    expect(doc.nodes).toHaveLength(1);
-    expect(doc.nodes[0].type).toBe("text");
+    expect(container.querySelectorAll("a")).toHaveLength(0);
+    for (const label of ["ext", "js", "proto", "trav", "admin", "row"]) fireEvent.click(screen.getByText(label));
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect((screen.getByRole("button", { name: "btn" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("coerces an invalid tone to a fixed enum value (no CSS injection)", () => {
-    const doc = sanitizeSduiDocument({ nodes: [{ type: "text", value: "x", tone: "url(javascript:alert(1))" }] });
-    const n = doc.nodes[0] as { type: "text"; tone: string };
-    expect(n.tone).toBe("default");
-  });
-
-  it("caps nesting depth", () => {
-    let node: unknown = { type: "text", value: "deep" };
-    for (let i = 0; i < 80; i++) node = { type: "panel", children: [node] };
-    const doc = sanitizeSduiDocument({ nodes: [node] });
-    let depth = 0;
-    let cur = doc.nodes[0] as { type: string; children?: unknown[] };
-    while (cur && cur.type === "panel") {
-      depth++;
-      cur = (cur.children?.[0] as typeof cur) ?? ({} as typeof cur);
-    }
-    expect(depth).toBeLessThanOrEqual(SDUI_LIMITS.maxDepth + 1);
-  });
-
-  it("caps node count and string length (anti-DoS)", () => {
-    const many = Array.from({ length: 5000 }, () => ({ type: "text", value: "x" }));
-    const doc = sanitizeSduiDocument({ nodes: many });
-    expect(doc.nodes.length).toBeLessThanOrEqual(SDUI_LIMITS.maxNodes);
-
-    const long = sanitizeSduiDocument({ nodes: [{ type: "text", value: "a".repeat(100000) }] });
-    const t = long.nodes[0] as { value: string };
-    expect(t.value.length).toBeLessThanOrEqual(SDUI_LIMITS.maxString);
+  it("maps a forged tone to the default class (no CSS injection)", () => {
+    renderDoc({ nodes: [{ type: "text", value: "x", tone: "url(javascript:alert(1))" }] });
+    const p = screen.getByText("x");
+    expect(p.className).toContain("text-[var(--text)]");
+    expect(p.getAttribute("style")).toBeNull();
   });
 
   it("never throws on garbage input", () => {
     const garbage: unknown[] = [null, undefined, 42, "str", [], true, { nodes: "nope" }, { nodes: [null, 1, "x", {}] }];
-    for (const g of garbage) expect(() => render(<SduiRenderer doc={sanitizeSduiDocument(g)} />)).not.toThrow();
-  });
-
-  it("ignores prototype-pollution payloads", () => {
-    const doc = sanitizeSduiDocument(
-      JSON.parse('{"nodes":[{"type":"text","value":"x","__proto__":{"polluted":true}}],"__proto__":{"x":1}}'),
-    );
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-    expect(doc.nodes).toHaveLength(1);
-  });
-
-  it("strips unsafe navigation targets (external, javascript:, protocol-relative, traversal)", () => {
-    const doc = sanitizeSduiDocument({
-      nodes: [
-        { type: "link", label: "ext", to: "https://evil.com", tone: "default" },
-        { type: "link", label: "js", to: "javascript:alert(1)", tone: "default" },
-        { type: "link", label: "proto", to: "//evil.com/x", tone: "default" },
-        { type: "link", label: "trav", to: "/../../etc/passwd", tone: "default" },
-        { type: "link", label: "ok", to: "/media/4a6f-123", tone: "default" },
-        {
-          type: "table",
-          columns: ["t"],
-          rows: [
-            { cells: ["evil"], to: "javascript:alert(1)" },
-            { cells: ["ok"], to: "/library/lib1" },
-          ],
-        },
-      ],
-    });
-    const links = doc.nodes.filter((n) => n.type === "link") as Array<{ label: string; to: string }>;
-    const to = (label: string) => links.find((l) => l.label === label)!.to;
-    expect(to("ext")).toBe("");
-    expect(to("js")).toBe("");
-    expect(to("proto")).toBe("");
-    expect(to("trav")).toBe("");
-    expect(to("ok")).toBe("/media/4a6f-123");
-    const table = doc.nodes.find((n) => n.type === "table") as { rows: Array<{ to: string }> };
-    expect(table.rows[0].to).toBe(""); // javascript: stripped
-    expect(table.rows[1].to).toBe("/library/lib1");
-  });
-
-  it("navigates internally on click of a safe link, never for a dropped target", () => {
-    const { getByText } = renderDoc({
-      nodes: [
-        { type: "link", label: "go", to: "/media/abc-123", tone: "default" },
-        { type: "link", label: "nope", to: "javascript:alert(1)", tone: "default" },
-      ],
-    });
-    fireEvent.click(getByText("go"));
-    expect(navigateMock).toHaveBeenCalledWith({ to: "/media/abc-123" });
-
-    navigateMock.mockClear();
-    fireEvent.click(getByText("nope")); // sanitized to "" → rendered as inert <div>
-    expect(navigateMock).not.toHaveBeenCalled();
+    for (const g of garbage) expect(() => renderDoc(g)).not.toThrow();
   });
 });

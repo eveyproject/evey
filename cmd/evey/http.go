@@ -23,6 +23,7 @@ import (
 	appcast "github.com/eveyproject/evey/internal/app/chromecast"
 	appdlna "github.com/eveyproject/evey/internal/app/dlna"
 	appplayback "github.com/eveyproject/evey/internal/app/playback"
+	appplugin "github.com/eveyproject/evey/internal/app/plugin"
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	"github.com/eveyproject/evey/internal/app/updatecheck"
 	"github.com/eveyproject/evey/internal/config"
@@ -103,6 +104,9 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 	// Plugin budget reports: each accepted one is a line in the plugin's own
 	// log file. A plugin flapping around its budget reports once per window.
 	pluginReportRL := ratelimit.NewWithBurst(10, 20.0)
+	// Plugin SDUI surfaces: a screen asks once per plugin and per slot it
+	// draws, then again at each document's "refresh" (ten seconds at least).
+	pluginSduiRL := ratelimit.NewWithBurst(120, 240.0)
 	go func() {
 		<-ctx.Done()
 		loginRL.Stop()
@@ -359,6 +363,8 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		SubtitleProviderRL: subtitleProviderRL,
 		PlayerEventRL:      playerEventRL,
 		PluginReportRL:     pluginReportRL,
+		PluginSdui:         appplugin.NewSduiService(deps.repos.pluginRepo, deps.pluginRunner, deps.engagement.pluginIdleMgr),
+		PluginSduiRL:       pluginSduiRL,
 		PluginLogger:       deps.pluginLogger,
 		AdminWriteRL:       adminWriteRL,
 		PasswordResetRL:    passwordResetRL,

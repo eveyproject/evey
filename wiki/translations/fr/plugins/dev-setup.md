@@ -1,5 +1,5 @@
 ---
-source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
+source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
 reviewed: true
 ---
 # Écrire un plugin { #writing-a-plugin }
@@ -263,6 +263,12 @@ de courte durée que l'hôte détient pour le cadre.
 `examples/plugins/data-demo` montre `prefs`, `public` et l'emplacement
 `admin.nav`. Le pont et les emplacements sont décrits dans la
 [référence de l'API](api-reference.md#frontend-api).
+
+Un plugin qui n'affiche que des informations et quelques boutons peut se
+passer entièrement du module : il déclare l'emplacement sous `sdui`, répond à
+une requête par un document JSON, et chaque application le dessine avec ses
+propres composants, télévision comprise. Voir
+[Interface native](native-ui.md).
 
 ## 6. Accéder à l'extérieur { #6-reach-the-outside-world }
 

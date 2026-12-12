@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { resolveSlotEntries, slotHidesErrors, usePluginList } from "@evey/client";
+import { resolveSduiEntries, resolveSlotEntries, slotHidesErrors, usePluginList } from "@evey/client";
+import { SduiSurface } from "@/features/sdui/SduiSurface";
 import { PluginIframe } from "./PluginIframe";
 
 interface ErrorBoundaryProps {
@@ -46,12 +47,15 @@ export function PluginSlot({ name, context, pluginId, excludeRegistered }: Plugi
   // rendering iframes for plugin ids that no longer exist.
   const { data, isError } = usePluginList();
   const matches = resolveSlotEntries(data?.plugins, name, { pluginId, excludeRegistered });
+  // Plugins that fill the slot with a server-driven UI surface: drawn with
+  // the app's own components after the slot's frames.
+  const native = resolveSduiEntries(data?.plugins, name, { pluginId, excludeRegistered });
 
   // A failed plugin LIST must not pose as "no plugins here": render a muted
   // line instead of silently dropping every slot (failure-shown-as-empty
   // campaign). Same key as the per-module load error - zero new i18n debt.
   if (isError) return slotHidesErrors(name) ? null : <PluginSlotError />;
-  if (matches.length === 0) return null;
+  if (matches.length === 0 && native.length === 0) return null;
 
   return (
     <>
@@ -65,6 +69,11 @@ export function PluginSlot({ name, context, pluginId, excludeRegistered }: Plugi
             externalFetch={m.externalFetch}
             context={context}
           />
+        </PluginErrorBoundary>
+      ))}
+      {native.map((m) => (
+        <PluginErrorBoundary key={`sdui:${m.pluginId}`} pluginId={m.pluginId}>
+          <SduiSurface pluginId={m.pluginId} slot={name} context={context} />
         </PluginErrorBoundary>
       ))}
     </>

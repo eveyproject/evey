@@ -1,5 +1,5 @@
 ---
-source_sha: df1a82f320b3ecd6d4b22a7f8748da6ac077c43cb1679a3c98b317e82e2076b7
+source_sha: 5d567772fdacb82a9f45a4a00b4237ce5e76f99558e7cca5be7963566e9dc73b
 reviewed: true
 ---
 # अनुमतियाँ और स्लॉट { #permissions-and-slots }
@@ -72,7 +72,7 @@ manifest कुछ भी बताए:
 | `media.read` | होस्ट पर `GetMediaItem` और `ListMediaItems`: मीडिया का पूरा रिकॉर्ड। |
 | `media.write` | होस्ट पर `UpdateMetadata`, उस प्लगइन के लिए जो `metadata.provider` क्षमता भी घोषित करता है। |
 | `api.library` | `media.read` वाले ही मीडिया पढ़ने के कॉल। |
-| `api.user` | `GetUserPreferences` के लिए आरक्षित, जो आज दिया नहीं जाता। |
+| `api.user` | [नेटिव इंटरफ़ेस](native-ui.md#answer-the-request) के अनुरोध में देखने वाले उपयोगकर्ता और प्रोफ़ाइल की id रखता है। `GetUserPreferences` के लिए भी आरक्षित, जो आज दिया नहीं जाता। |
 | `api.metadata` | `media.write` वाला ही `UpdateMetadata` कॉल, उसी क्षमता की शर्त के साथ। |
 | `notification.sender` | `SendNotification` के लिए आरक्षित, जो आज दिया नहीं जाता। |
 | `public` | इंटरफ़ेस मीडिया आइटम की एक सुरक्षित झलक पढ़ सकता है (id, टाइटल, टाइप, साल, सारांश, पोस्टर), कभी रास्ते या stream नहीं। देखें [`evey.media.*`](api-reference.md#eveymedia-permission-public)। |

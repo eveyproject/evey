@@ -1,5 +1,5 @@
 ---
-source_sha: b7a40fd1a98cb8b99a54196e15c842c38e67f8979472e7bec736454ffa3c6a69
+source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -261,6 +261,12 @@ corta duración que la página anfitriona guarda para el marco.
 `examples/plugins/data-demo` muestra `prefs`, `public` y el slot `admin.nav`.
 El puente y los slots se describen en la
 [Referencia de la API de plugins](api-reference.md#frontend-api).
+
+Un plugin que solo muestra información y unos pocos botones puede prescindir
+del módulo por completo: declara el slot bajo `sdui`, responde a una petición
+con un documento JSON, y cada aplicación lo dibuja con sus propios
+componentes, el televisor incluido. Consulta
+[Interfaz nativa](native-ui.md).
 
 ## 6. Llegar al exterior { #6-reach-the-outside-world }
 

@@ -8,6 +8,11 @@ export interface PluginFrontModule {
   src: string;
 }
 
+/** One slot a plugin fills with a server-driven UI surface (the manifest's sdui list). */
+export interface PluginSduiSurface {
+  slot: string;
+}
+
 export interface PluginInfo {
   id: string;
   name?: string;
@@ -17,6 +22,8 @@ export interface PluginInfo {
   // When present (legacy admin response), the filter below still applies.
   enabled?: boolean;
   frontend?: PluginFrontModule[];
+  /** Slots drawn natively from a document the plugin's backend provides, with no frame. */
+  sdui?: PluginSduiSurface[];
   capabilities?: string[];
   // grpc-gateway protojson emits camelCase by default (webRoot, externalFetch)
   // - accept both snake_case and camelCase to stay robust against gateway
@@ -167,6 +174,39 @@ export function resolveSlotEntries(plugins: PluginInfo[] | undefined, slot: stri
       if (mod.slot !== slot) continue;
       entries.push({ pluginId: p.id, name: p.name || p.id, version: p.version, entryPath: entryPathFor(mod.src, webRoot), externalFetch, hostPermissions: p.hostPermissions ?? [] });
     }
+  }
+  return entries;
+}
+
+/**
+ * Whether a plugin shows something in `slot`, as a frame or as a server-driven
+ * UI surface. What a list of the plugins of a slot (the home rows a profile
+ * orders, say) filters on.
+ */
+export function pluginFillsSlot(plugin: { frontend?: { slot?: string }[]; sdui?: { slot?: string }[] }, slot: string): boolean {
+  return (plugin.frontend ?? []).some((m) => m.slot === slot) || (plugin.sdui ?? []).some((s) => s.slot === slot);
+}
+
+/** One plugin that fills a slot with a server-driven UI surface. */
+export interface SduiSlotEntry {
+  pluginId: string;
+  /** Display name (manifest name), falling back to the id. */
+  name: string;
+  version?: string;
+}
+
+/**
+ * The enabled+running plugins that fill `slot` with a server-driven UI
+ * surface. A host draws them after the slot's frames, from the document of
+ * GET /api/v1/plugins/{id}/sdui/{slot}. Pure, like resolveSlotEntries.
+ */
+export function resolveSduiEntries(plugins: PluginInfo[] | undefined, slot: string, filter: SlotFilter = {}): SduiSlotEntry[] {
+  const entries: SduiSlotEntry[] = [];
+  for (const p of plugins ?? []) {
+    if (p.enabled === false || !p.id) continue;
+    if (filter.pluginId && p.id !== filter.pluginId) continue;
+    if (filter.excludeRegistered?.has(p.id)) continue;
+    if ((p.sdui ?? []).some((s) => s.slot === slot)) entries.push({ pluginId: p.id, name: p.name || p.id, version: p.version });
   }
   return entries;
 }

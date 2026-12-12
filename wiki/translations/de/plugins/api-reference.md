@@ -1,5 +1,5 @@
 ---
-source_sha: ab7274321ffc90bd9656e12759e1cf9679b9c6fc9afb675dd6f9a61b7b171484
+source_sha: 5d5f41a70803adc4fbf155a0ebed645bc7cd87da5c1e1f761c11531f98e25b61
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -65,6 +65,7 @@ config_schema:               # die Felder des Bereichs Konfiguration auf der Kar
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` oder `notification.sender`; alles andere wird abgelehnt. Ein Theme darf keine angeben. |
 | `web_root` | Pflicht, wenn `frontend` nicht leer ist; relativ, kein `..`, kein Backslash. `.` liefert das ganze Plugin-Verzeichnis aus und schreibt nur eine Warnung ins Protokoll. |
 | `frontend[]` | `slot` muss in der [Liste der Slots](#slots) stehen; `src` muss unter `web_root` liegen. |
+| `sdui[]` | Nur `slot`: ein Slot, den das Plugin mit einer [nativen Oberfläche](native-ui.md) statt mit einem Frame füllt. Einer von `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; nur einmal aufgeführt und nicht zusätzlich unter `frontend`. Braucht einen `entrypoint`: Ein Theme kann keinen deklarieren. |
 | `config_schema` | Eine Zuordnung von Feldname zu `{type, label, description, required, default, min, max, options}`; `label` wird nicht angezeigt, das Panel beschriftet Felder mit dem Schlüssel. Typen: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (mit `options: [{value, label}]`). |
 
 Ein Theme (`kind: theme`) darf `language`, `entrypoint`, `permissions` oder

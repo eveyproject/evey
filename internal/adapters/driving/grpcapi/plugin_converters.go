@@ -38,6 +38,9 @@ func pluginToProto(p *plugin.Plugin) *eveyv1.Plugin {
 	for _, m := range p.Frontend {
 		pb.Frontend = append(pb.Frontend, &eveyv1.FrontModule{Slot: m.Slot, Src: m.Src})
 	}
+	for _, surface := range p.Sdui {
+		pb.Sdui = append(pb.Sdui, &eveyv1.SduiSurface{Slot: surface.Slot})
+	}
 	if p.AnalysisReport != nil {
 		rep := &eveyv1.PluginAnalysisReport{
 			Safe:      p.AnalysisReport.Safe,

@@ -53,6 +53,10 @@ type Plugin struct {
 	Capabilities []string
 	Permissions  []string
 	Frontend     []FrontModule
+	// Sdui are the slots the plugin fills with a server-driven UI surface:
+	// its backend answers "sdui.render" with a document the clients render
+	// natively (internal/domain/sdui).
+	Sdui         []SduiSurface
 	ConfigSchema map[string]any
 	Config       map[string]any
 	SourceHash   string
@@ -200,6 +204,7 @@ func NewPluginFromManifest(id, sourceHash string, manifest *PluginManifest) (*Pl
 		Permissions:   manifest.Permissions,
 		ConfigSchema:  manifest.ConfigSchema,
 		Frontend:      manifest.Frontend,
+		Sdui:          manifest.Sdui,
 		ExternalFetch: NormalizeExternalFetch(manifest.ExternalFetch),
 		LanRoutes:     lanRoutes,
 		Config:        make(map[string]any),
@@ -322,6 +327,35 @@ func (m *PluginManifest) Validate() error {
 			}
 		}
 	}
+	return m.validateSdui()
+}
+
+// validateSdui checks the sdui list: a backend to answer, slots that take a
+// native surface, each once, and none a frame of the same plugin fills too
+// (a client would not know which of the two to draw).
+func (m *PluginManifest) validateSdui() error {
+	if len(m.Sdui) == 0 {
+		return nil
+	}
+	if m.Kind != KindPlugin {
+		return errors.New("manifest: sdui needs a backend (kind: plugin)")
+	}
+	framed := make(map[string]bool, len(m.Frontend))
+	for _, f := range m.Frontend {
+		framed[f.Slot] = true
+	}
+	seen := make(map[string]bool, len(m.Sdui))
+	for _, s := range m.Sdui {
+		switch {
+		case !IsSduiSlot(s.Slot):
+			return fmt.Errorf("manifest: sdui slot %q not allowed", s.Slot)
+		case seen[s.Slot]:
+			return fmt.Errorf("manifest: sdui slot %q declared twice", s.Slot)
+		case framed[s.Slot]:
+			return fmt.Errorf("manifest: slot %q is declared under both frontend and sdui", s.Slot)
+		}
+		seen[s.Slot] = true
+	}
 	return nil
 }
 
@@ -362,6 +396,35 @@ type FrontModule struct {
 	Src  string `yaml:"src" json:"src"`
 }
 
+// SduiSurface declares that the plugin's backend provides the server-driven
+// UI document of one slot.
+type SduiSurface struct {
+	Slot string `yaml:"slot" json:"slot"`
+}
+
+// HasSduiSlot reports whether the plugin declares an SDUI surface in slot.
+func (p *Plugin) HasSduiSlot(slot string) bool {
+	for _, s := range p.Sdui {
+		if s.Slot == slot {
+			return true
+		}
+	}
+	return false
+}
+
+// SlotNames lists the slots a plugin fills, the way the consent screens name
+// them: a frame's slot by its name, an SDUI surface as "sdui:<slot>".
+func SlotNames(frontend []FrontModule, sdui []SduiSurface) []string {
+	names := make([]string, 0, len(frontend)+len(sdui))
+	for _, f := range frontend {
+		names = append(names, f.Slot)
+	}
+	for _, s := range sdui {
+		names = append(names, "sdui:"+s.Slot)
+	}
+	return names
+}
+
 type PluginManifest struct {
 	Name           string         `yaml:"name"`
 	DisplayName    DisplayName    `yaml:"display_name"`
@@ -377,6 +440,7 @@ type PluginManifest struct {
 	MinEveyVersion string         `yaml:"min_evey_version"`
 	ConfigSchema   map[string]any `yaml:"config_schema"`
 	Frontend       []FrontModule  `yaml:"frontend"`
+	Sdui           []SduiSurface  `yaml:"sdui"`
 	ExternalFetch  []string       `yaml:"external_fetch"`
 	// LanRoutes: what the plugin calls on its LAN destination, "POST /api/v3/movie".
 	LanRoutes []string `yaml:"lan_routes"`

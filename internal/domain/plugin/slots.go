@@ -47,6 +47,23 @@ var AllowedSlots = map[string]SlotMeta{
 	"admin.plugin.config": {Auth: true, Critical: false},
 }
 
+// SduiSlots are the slots a plugin may fill with a server-driven UI surface
+// (the manifest's sdui list): the document a client renders with its own
+// components, with no frame. The slots left out need what only a frame has:
+// player.overlay draws over the picture, settings.user.appearance and
+// admin.plugin.config write preferences and config through the bridge, and
+// admin.nav is a whole page of the plugin's own.
+var SduiSlots = map[string]bool{
+	"home.section":         true,
+	"home.hero":            true,
+	"library.sidebar":      true,
+	"media.detail.sidebar": true,
+	"sidebar.bottom":       true,
+}
+
+// IsSduiSlot reports whether a plugin may declare an SDUI surface in slot.
+func IsSduiSlot(slot string) bool { return SduiSlots[slot] }
+
 // IsSlotAllowed returns true when a plugin is permitted to mount in this slot.
 // Critical paths (existing admin screens, login/*, setup/*, profile/security/*)
 // are never allowed; admin.nav and admin.plugin.config are the controlled

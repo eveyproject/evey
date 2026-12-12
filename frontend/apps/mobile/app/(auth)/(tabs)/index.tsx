@@ -42,7 +42,7 @@ import { PluginSlot } from "../../../src/features/plugins/PluginSlot";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { coverArtUri } from "../../../src/lib/coverArtUri";
-import { FEED_TYPES, feedItemsToCards, resolveMaxItems } from "@evey/client";
+import { FEED_TYPES, feedItemsToCards, pluginFillsSlot, resolveMaxItems } from "@evey/client";
 import { useRefetchOnReturn } from "@evey/client/native/useRefetchOnReturn";
 import { ROW_CARD_WIDTH } from "../../../src/lib/rowCardWidth";
 
@@ -522,6 +522,7 @@ export default function HomeScreen() {
     id?: string;
     name?: string;
     frontend?: { slot?: string }[];
+    sdui?: { slot?: string }[];
   };
   const { data: pluginsData } = useQuery<{ plugins?: PluginEntry[] }>({
     queryKey: ["/api/v1/plugins"],
@@ -532,7 +533,7 @@ export default function HomeScreen() {
     const map: Record<string, string> = {};
     for (const p of pluginsData?.plugins ?? []) {
       if (!p.id || !p.name) continue;
-      if (!(p.frontend ?? []).some((m) => m.slot === "home.section")) continue;
+      if (!pluginFillsSlot(p, "home.section")) continue;
       map[p.id] = p.name;
     }
     return map;

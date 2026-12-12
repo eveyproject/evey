@@ -7,6 +7,21 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Upgrade notes
+- Migration 000214 adds a column to the plugin table. Nothing to do.
+
+### Added
+- Plugins can show a native interface. A plugin declares a slot under `sdui`
+  in its manifest and answers a request with a small JSON document (panels,
+  tables, bars, links, buttons); the web app, the phone app and the
+  television app each draw it with their own components, no embedded page.
+  On the television such a panel is driven with the remote like the rest of
+  the app. A native panel added by a plugin update waits for an
+  administrator, like a new permission.
+- Two example plugins, `sdui-library-stats` and `sdui-watch-notes`, and two
+  documentation pages: one for plugin authors, one for authors of
+  third-party clients that want to draw these panels themselves.
+
 ## [0.1.21] - 2026-12-10
 
 Server image `eveyproject/evey:0.1.21` (also `0.1` and `latest`).

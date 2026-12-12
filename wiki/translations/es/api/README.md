@@ -1,8 +1,8 @@
 ---
-source_sha: e9aaa9b5acdc2661c8d0570c4ac2bc988dfcacec5858dadfb47a8c95f096525e
+source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
 reviewed: true
 ---
-# API del servidor
+# API del servidor { #server-api }
 
 La API HTTP del servidor, descrita en archivos OpenAPI (Swagger 2.0), uno por
 servicio. Este índice te dice qué carpeta contiene qué y cómo se autentica
@@ -11,6 +11,7 @@ una llamada; los archivos en sí son la referencia.
 | Sección | Contenido |
 |---------|-------------|
 | [Escribir un cliente de reproducción](playback-client.md) | Las llamadas de una reproducción, en orden, para una aplicación que reproduce medios del servidor. |
+| [Mostrar las interfaces de los plugins](native-ui-client.md) | Las llamadas y las reglas de dibujo para una aplicación que dibuja las interfaces que los plugins describen como datos. |
 | [API pública](public/README.md) | Lo que puede hacer un usuario conectado: explorar, reproducir, coleccionar, pedir. |
 | [API de administración](admin/README.md) | La administración del servidor: configuración, transcodificación, copias de seguridad, metadatos, usuarios. |
 | [API de plugins](plugins/README.md) | La gestión de plugins, los webhooks y las preferencias que la interfaz de un plugin guarda para cada usuario. |
@@ -23,9 +24,9 @@ en un archivo es el método gRPC que hay detrás. Un archivo es la excepción:
 directamente (el archivo, HLS y DASH, los subtítulos, las imágenes), que no
 son métodos gRPC. Está escrito a mano, y una prueba falla en cuanto deja de
 coincidir con las rutas y los parámetros del código
-([ADR-0032](../adr/0032-streaming-routes-are-public-api.md)).
+([ADR-0032](https://github.com/eveyproject/evey/blob/master/docs/adr/0032-streaming-routes-are-public-api.md)).
 
-## Autenticación
+## Autenticación { #authentication }
 
 Cuatro tipos de credencial llegan a la API, todos aceptados en la cabecera
 `Authorization`:
@@ -39,10 +40,10 @@ Cuatro tipos de credencial llegan a la API, todos aceptados en la cabecera
 
 Un token de plugin nunca puede llegar a un método de administración, tenga
 los alcances que tenga
-([ADR-0003](../adr/0003-plugin-scoped-tokens.md),
-[ADR-0012](../adr/0012-plugin-token-deny-by-default.md)).
+([ADR-0003](https://github.com/eveyproject/evey/blob/master/docs/adr/0003-plugin-scoped-tokens.md),
+[ADR-0012](https://github.com/eveyproject/evey/blob/master/docs/adr/0012-plugin-token-deny-by-default.md)).
 
-## Regeneración
+## Regeneración { #regeneration }
 
 Para quien contribuye: los archivos generados se regeneran a partir de las
 definiciones protobuf. `sync.py` no toca `public/streaming.swagger.json`; se
