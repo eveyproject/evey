@@ -212,3 +212,95 @@ func TestClusterSeasonOutcomes_PictureDropKeepsItsReason(t *testing.T) {
 		}
 	}
 }
+
+// The five first-pass anchors (0, 2, 4, 6, 8) all carry intro A: intro B, carried by the
+// four other episodes, is found only by the second pass.
+func TestBuildSeasonFamilies_SecondPassFindsWhatAnchorsMissed(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(53))
+	sigA, sigB := noiseFrames(rng, 150), noiseFrames(rng, 150)
+	var eps []episodeFP
+	for i := range 9 {
+		sig := sigA
+		if i%2 == 1 {
+			sig = sigB
+		}
+		eps = append(eps, episodeFP{id: string(rune('a' + i)), fp: embedSignature(rng, 100+20*i, sig, 2000, 0)})
+	}
+	require.Equal(t, []int{0, 2, 4, 6, 8}, chooseAnchorIndices(9, defaultClusterParams(9).MaxAnchors), "fixture")
+
+	f := buildSeasonFamilies(eps, defaultClusterParams(9))
+
+	m := membersByID(f)
+	require.Len(t, f.families, 2)
+	for _, id := range []string{"b", "d", "f", "h"} {
+		require.Contains(t, m, id)
+		require.NotEqual(t, m["a"].family, m[id].family)
+	}
+}
+
+// Exactly half of the representatives agreeing is no majority.
+func TestAttachToFamily_HalfIsNoMajority(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(59))
+	sig := noiseFrames(rng, 300)
+	ep := embedSignature(rng, 300, sig, 2000, 0)
+	f := seasonCluster{sig: sig}
+	byID := map[string][]uint32{}
+	for i := range 4 {
+		fp := noiseFrames(rng, 2000)
+		if i < 2 {
+			copy(fp[100:], sig)
+		}
+		id := string(rune('a' + i))
+		byID[id] = fp
+		f.carriers = append(f.carriers, clusterCarrier{id: id, offsetFrames: 100})
+	}
+
+	_, ok := attachToFamily(episodeFP{id: "x", fp: ep}, f, byID, defaultClusterParams(5))
+
+	require.False(t, ok)
+}
+
+// Two families placing the episode apart with equal scores: a tie abstains.
+func TestAssignFamilies_EqualScoresAbstain(t *testing.T) {
+	t.Parallel()
+	out := twoFamiliesOn(100, 600, 0.80, 0.80)
+
+	assignFamilies([]episodeFP{{id: "x", fp: make([]uint32, 1000)}}, &out, defaultClusterParams(1))
+
+	require.Empty(t, out.members)
+	require.Equal(t, "conflict", out.decisions[0].reason)
+}
+
+// Proposals exactly edgeAgreeToleranceFrames apart agree; one frame more and they do not.
+func TestAgreedEdge_ToleranceIsInclusive(t *testing.T) {
+	t.Parallel()
+	tol := edgeAgreeToleranceFrames
+
+	require.Equal(t, 100+tol, agreedEdge([]int{100, 100 + tol, 100 + tol}, 4, 500))
+	require.Equal(t, 500, agreedEdge([]int{100, 101 + tol, 101 + tol}, 4, 500), "two of four is no majority")
+	require.Equal(t, 500, agreedEdge([]int{100, 100}, 4, 500), "exactly half is no majority")
+}
+
+// No picture detector at all: a minority ambiguous family serves nothing, a majority
+// family keeps its windows.
+func TestClusterSeasonIntro_NilDetector(t *testing.T) {
+	t.Parallel()
+	serve := func(ids []string, fps map[string][]uint32) map[string]domainlibrary.MediaSegment {
+		var siblings []*domainlibrary.MediaItem
+		for _, id := range ids {
+			siblings = append(siblings, &domainlibrary.MediaItem{ID: shared.MediaItemID(id), ParentID: "season-1",
+				Type: domainlibrary.Episode, File: &domainlibrary.MediaFile{Path: id}})
+		}
+		svc := NewIntroDetectionService(&fakeSegmentRepo{}, &fakeTrickplayRepo{}, &fakeMediaItemRepo{siblings: siblings},
+			&fakeConfigRepo{}, nil, t.TempDir())
+		svc.WithChromaprinter(&fakeChromaprinter{byPath: fps})
+		return svc.clusterSeasonIntro(context.Background(), "season-1")
+	}
+	minority := []string{"c1", "n1", "c2", "n2", "c3", "n3", "n4", "n5"}
+	require.Empty(t, serve(minority, scatteredFamily(rand.New(rand.NewSource(29)), minority, "c1", "c2", "c3")))
+
+	majority := []string{"c1", "n1", "c2", "c3", "n2"}
+	require.Len(t, serve(majority, scatteredFamily(rand.New(rand.NewSource(29)), majority, "c1", "c2", "c3")), 3)
+}
