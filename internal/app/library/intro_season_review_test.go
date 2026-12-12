@@ -132,3 +132,15 @@ func TestAssignFamilies_LargeOverlapIsNoConflict(t *testing.T) {
 	require.Len(t, out.members, 1)
 	require.Equal(t, 0, out.members[0].family)
 }
+
+// Two of the four compared carriers extend the start by 12 frames, two do not: a tie,
+// and a carrier that keeps the edge is no vote for moving it.
+func TestExtendCarrierWindow_KeptEdgeIsNoVoteForExtension(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{12, 12, 12, 0, 0}, []int{0, 0, 0, 0, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[2])
+
+	require.Equal(t, 300, s)
+	require.Equal(t, 420, e)
+}

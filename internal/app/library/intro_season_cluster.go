@@ -494,12 +494,13 @@ func extendCarrierWindow(eps []episodeFP, cl seasonCluster, c clusterCarrier) (i
 }
 
 // extendSeededWindow widens [s0, e0) of episode id, whose signature sits at offset.
-// Every other carrier, at their mutual alignment, proposes a start and an end: the
-// edge of the run they share when it lies outside the window, else the window's own
-// edge. A run that does not overlap the window proposes nothing new, so the extension
-// can widen a confirmed intro but never move it or create one. Each edge then takes
-// the median of the largest group of proposals within edgeAgreeToleranceFrames, when
-// that group is a majority of the carriers compared; without one it stays put.
+// Every other carrier is compared at their mutual alignment; the run they share
+// proposes a new start when it begins before s0 and a new end when it ends past e0.
+// A run that does not overlap the window proposes nothing, so the extension can widen
+// a confirmed intro but never move it or create one. Each edge moves to the median of
+// the largest group of proposals within edgeAgreeToleranceFrames, when that group is
+// a strict majority of ALL the carriers compared: one that keeps the edge is no vote
+// for moving it. Without such a majority the edge stays put.
 func extendSeededWindow(eps []episodeFP, cl seasonCluster, id string, offset, s0, e0 int) (int, int) {
 	var self []uint32
 	byID := make(map[string][]uint32, len(eps))
@@ -510,28 +511,35 @@ func extendSeededWindow(eps []episodeFP, cl seasonCluster, id string, offset, s0
 		}
 	}
 	gap := msToFrames(seedExtendGapSec * 1000)
-	var starts, ends []int
+	var earlier, later []int
+	compared := 0
 	for _, o := range cl.carriers {
 		if o.id == id {
 			continue
 		}
+		compared++
 		s, e := gapRunAtShift(self, byID[o.id], o.offsetFrames-offset, seedExtendMaxBits, gap)
-		if e > s && s < e0 && e > s0 {
-			starts, ends = append(starts, min(s, s0)), append(ends, max(e, e0))
-		} else {
-			starts, ends = append(starts, s0), append(ends, e0)
+		if e <= s || s >= e0 || e <= s0 {
+			continue
+		}
+		if s < s0 {
+			earlier = append(earlier, s)
+		}
+		if e > e0 {
+			later = append(later, e)
 		}
 	}
-	return agreedEdge(starts, s0), agreedEdge(ends, e0)
+	return agreedEdge(earlier, compared, s0), agreedEdge(later, compared, e0)
 }
 
-// agreedEdge is the median of the largest group of proposals lying within
-// edgeAgreeToleranceFrames of one another, or fallback when no group is a majority.
-func agreedEdge(proposals []int, fallback int) int {
-	if len(proposals) == 0 {
+// agreedEdge is the median of the largest group of extensions lying within
+// edgeAgreeToleranceFrames of one another, or fallback when that group is no strict
+// majority of the compared carriers.
+func agreedEdge(extensions []int, compared, fallback int) int {
+	if len(extensions) == 0 {
 		return fallback
 	}
-	sorted := slices.Clone(proposals)
+	sorted := slices.Clone(extensions)
 	slices.Sort(sorted)
 	best, bestLo := 0, 0
 	lo := 0
@@ -543,7 +551,7 @@ func agreedEdge(proposals []int, fallback int) int {
 			best, bestLo = hi-lo+1, lo
 		}
 	}
-	if float64(best) <= edgeAgreeMajority*float64(len(sorted)) {
+	if float64(best) <= edgeAgreeMajority*float64(compared) {
 		return fallback
 	}
 	return medianInt(sorted[bestLo : bestLo+best])
