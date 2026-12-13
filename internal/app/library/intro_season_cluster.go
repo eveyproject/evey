@@ -730,10 +730,18 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 	carriers := make(map[string]domainlibrary.MediaSegment)
 	attached := make(map[string]domainlibrary.MediaSegment)
 	var carrierOrder, fullOrder []string
+	// The family's profile, read on every carrier BEFORE the start cap: dropping the
+	// deep carriers must not make a scattered family look regular.
+	var starts []float64
 	dropped := 0
 	for _, m := range members {
 		if m.family != fi {
 			continue
+		}
+		var window [2]int
+		if !m.attached {
+			window[0], window[1] = memberWindow(eps, fam, m)
+			starts = append(starts, float64(framesToMs(window[0]))/1000)
 		}
 		// Same cap as the pHash pass: a recurring segment sitting deeper than
 		// MaxIntroStartMs is an in-episode element (chapter card, flashback),
@@ -746,14 +754,10 @@ func (s *IntroDetectionService) serveFamily(ctx context.Context, cfg introConfig
 		if m.attached {
 			attached[m.id] = hint(memberWindow(eps, fam, m))
 		} else {
-			carriers[m.id] = hint(memberWindow(eps, fam, m))
+			carriers[m.id] = hint(window[0], window[1])
 			carrierOrder = append(carrierOrder, m.id)
 		}
 		fullOrder = append(fullOrder, m.id)
-	}
-	starts := make([]float64, 0, len(carrierOrder))
-	for _, id := range carrierOrder {
-		starts = append(starts, float64(carriers[id].StartMs)/1000)
 	}
 	ambiguous := ambiguousSignature(float64(framesToMs(len(fam.sig)))/1000, starts)
 	// A family short of half the season has no majority to vouch for it: an ambiguous

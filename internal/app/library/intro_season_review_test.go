@@ -352,3 +352,48 @@ func TestAttachToFamily_HalfSharedRunsAttach(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, 2, m.concordant)
 }
+
+// A minority family whose carriers sit at 200, 5450 and 5580 frames is ambiguous. The
+// start cap drops the two deep ones, but the family stays ambiguous: the episode left
+// is served only on judged pictures, and here there are none.
+func TestClusterSeasonIntro_StartCapKeepsTheFamilyAmbiguous(t *testing.T) {
+	t.Parallel()
+	ids := []string{"c1", "n1", "c2", "n2", "c3", "n3", "n4", "n5"}
+	rng := rand.New(rand.NewSource(67))
+	sig := noiseFrames(rng, 130)
+	at := map[string]int{"c1": 200, "c2": 5450, "c3": 5580}
+	fps := map[string][]uint32{}
+	for _, id := range ids {
+		if off, ok := at[id]; ok {
+			fps[id] = embedSignature(rng, off, sig, 6000, 0)
+		} else {
+			fps[id] = noiseFrames(rng, 6000)
+		}
+	}
+	var eps []episodeFP
+	for _, id := range ids {
+		eps = append(eps, episodeFP{id: id, fp: fps[id]})
+	}
+	require.Len(t, buildSeasonFamilies(eps, defaultClusterParams(len(eps))).members, 3, "fixture: a 3-of-8 family forms")
+
+	require.Empty(t, pictureSeason(t, ids, fps, nil))
+}
+
+// The same family with every carrier under the cap and a majority of the season is
+// served without pictures, as before.
+func TestClusterSeasonIntro_MajorityFamilyUnderTheCapIsServed(t *testing.T) {
+	t.Parallel()
+	ids := []string{"c1", "c2", "c3", "c4", "c5", "n1", "n2", "n3"}
+	rng := rand.New(rand.NewSource(67))
+	sig := noiseFrames(rng, 130)
+	fps := map[string][]uint32{}
+	for i, id := range ids {
+		if i < 5 {
+			fps[id] = embedSignature(rng, 200+700*i, sig, 6000, 0)
+		} else {
+			fps[id] = noiseFrames(rng, 6000)
+		}
+	}
+
+	require.Len(t, pictureSeason(t, ids, fps, nil), 5)
+}
