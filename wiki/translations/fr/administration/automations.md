@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
 reviewed: true
 ---
 # Automatisations { #automations }
@@ -55,6 +55,7 @@ plus du JSON valide une fois rempli n'est pas envoyé.
 | `tmdb_id` | les événements de demande | identifiant TMDB du titre demandé |
 | `tvdb_id` | les événements de demande | identifiant TVDB, tiré des identifiants externes de TMDB |
 | `imdb_id` | les événements de demande | identifiant IMDb, tiré des identifiants externes de TMDB |
+| `musicbrainz_id` | les événements de demande de musique | identifiant MusicBrainz de l'album demandé (son release group) |
 | `title`, `year`, `media_type` | les événements de demande | tels que demandés (`movie`, `tv`, `music`) |
 | `seasons` | les événements de demande | liste JSON des numéros de saison connus de TMDB, `[]` pour un film |
 | `requested_by` | les événements de demande | nom de l'utilisateur qui a fait la demande |

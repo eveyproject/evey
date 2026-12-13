@@ -707,3 +707,42 @@ func TestBuild_ADotSegmentTitleIsRefused(t *testing.T) {
 		t.Error("dots in the query are not a path segment")
 	}
 }
+
+func TestVariables_MusicRequestCarriesItsMusicBrainzID(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) {})
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	v := h.svc.variables(context.Background(), &eventFacts{name: "x", request: &mediarequest.Request{
+		ID: "r", Provider: "musicbrainz", ProviderID: mbid, MediaType: mediarequest.MediaTypeMusic, Title: "Album"}})
+	if v["musicbrainz_id"].Text != mbid || v["media_type"].Text != "music" {
+		t.Fatalf("vars %+v", v)
+	}
+	for _, k := range []string{"tmdb_id", "tvdb_id", "imdb_id"} {
+		if _, ok := v[k]; ok {
+			t.Fatalf("%s set on a music request", k)
+		}
+	}
+	body, err := automation.RenderBody(`{"foreignAlbumId":"{{musicbrainz_id}}","title":"{{title}}"}`, v, true, false)
+	if err != nil || body != `{"foreignAlbumId":"`+mbid+`","title":"Album"}` {
+		t.Fatalf("body %q, %v", body, err)
+	}
+}
+
+func TestVariables_AMalformedMusicBrainzIDIsLeftOut(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) {})
+	v := h.svc.variables(context.Background(), &eventFacts{name: "x", request: &mediarequest.Request{
+		ID: "r", Provider: "musicbrainz", ProviderID: `x","evil":"`, MediaType: mediarequest.MediaTypeMusic}})
+	if _, ok := v["musicbrainz_id"]; ok {
+		t.Fatalf("musicbrainz_id %q kept", v["musicbrainz_id"].Text)
+	}
+}
+
+func TestVariables_MusicBrainzIDIsAKnownVariableOfTheTestEvent(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) {})
+	if !automation.KnownVariable("musicbrainz_id") {
+		t.Fatal("musicbrainz_id refused in a template")
+	}
+	_, v := h.svc.testFacts(&automation.Automation{Trigger: automation.TriggerRequestApproved})
+	if _, ok := v["musicbrainz_id"]; !ok {
+		t.Fatal("the test event leaves musicbrainz_id empty")
+	}
+}

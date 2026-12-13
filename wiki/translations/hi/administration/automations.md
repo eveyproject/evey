@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
 reviewed: true
 ---
 # ऑटोमेशन { #automations }
@@ -51,6 +51,7 @@ reviewed: true
 | `tmdb_id` | अनुरोध वाले इवेंट | अनुरोधित शीर्षक की TMDB id |
 | `tvdb_id` | अनुरोध वाले इवेंट | TVDB id, TMDB की बाहरी ids से |
 | `imdb_id` | अनुरोध वाले इवेंट | IMDb id, TMDB की बाहरी ids से |
+| `musicbrainz_id` | संगीत अनुरोध वाले इवेंट | माँगे गए एल्बम की MusicBrainz id (उसका release group) |
 | `title`, `year`, `media_type` | अनुरोध वाले इवेंट | जैसा अनुरोध किया गया (`movie`, `tv`, `music`) |
 | `seasons` | अनुरोध वाले इवेंट | TMDB को ज्ञात सीज़न नंबरों की JSON सूची, फ़िल्म के लिए `[]` |
 | `requested_by` | अनुरोध वाले इवेंट | अनुरोध करने वाले का उपयोगकर्ता नाम |

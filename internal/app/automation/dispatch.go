@@ -175,7 +175,7 @@ func (s *Service) handleEvent(ctx context.Context, ev shared.Event) {
 }
 
 // variables fills in every variable for the event. The TMDB lookup (IMDb,
-// TVDB, seasons) runs once per event, only for a request event.
+// TVDB, seasons) runs once per event, only for a movie or series request.
 func (s *Service) variables(ctx context.Context, f *eventFacts) automation.Vars {
 	v := automation.Vars{
 		"event":       {Text: f.name},
@@ -225,6 +225,10 @@ func (s *Service) variables(ctx context.Context, f *eventFacts) automation.Vars 
 		if strings.HasPrefix(r.ProviderID, "tt") && digits(r.ProviderID[2:]) {
 			v["imdb_id"] = automation.Value{Text: r.ProviderID}
 		}
+	case "musicbrainz":
+		if mediarequest.IsMusicBrainzID(r.ProviderID) {
+			v["musicbrainz_id"] = automation.Value{Text: r.ProviderID}
+		}
 	}
 	v["seasons"] = automation.Value{Text: seasons, Raw: true}
 	return v
@@ -236,18 +240,19 @@ func (s *Service) testFacts(a *automation.Automation) (*eventFacts, automation.V
 	f := &eventFacts{name: automation.TestEvent, at: s.now(),
 		payload: map[string]string{"message": "This is a test event from Evey", "trigger": a.Trigger}}
 	v := automation.Vars{
-		"event":        {Text: automation.TestEvent},
-		"occurred_at":  {Text: f.at.UTC().Format(time.RFC3339)},
-		"payload":      {Text: `{"message":"This is a test event from Evey"}`, Raw: true},
-		"request_id":   {Text: "req-test"},
-		"title":        {Text: "Evey test"},
-		"media_type":   {Text: "movie"},
-		"year":         {Text: "2000"},
-		"requested_by": {Text: "evey-test"},
-		"tmdb_id":      {Text: "0"},
-		"tvdb_id":      {Text: "0"},
-		"imdb_id":      {Text: "tt0000000"},
-		"seasons":      {Text: "[]", Raw: true},
+		"event":          {Text: automation.TestEvent},
+		"occurred_at":    {Text: f.at.UTC().Format(time.RFC3339)},
+		"payload":        {Text: `{"message":"This is a test event from Evey"}`, Raw: true},
+		"request_id":     {Text: "req-test"},
+		"title":          {Text: "Evey test"},
+		"media_type":     {Text: "movie"},
+		"year":           {Text: "2000"},
+		"requested_by":   {Text: "evey-test"},
+		"tmdb_id":        {Text: "0"},
+		"tvdb_id":        {Text: "0"},
+		"imdb_id":        {Text: "tt0000000"},
+		"musicbrainz_id": {Text: "00000000-0000-0000-0000-000000000000"},
+		"seasons":        {Text: "[]", Raw: true},
 	}
 	return f, v
 }

@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
 reviewed: true
 ---
 # Automatisierungen { #automations }
@@ -56,6 +56,7 @@ wird nicht gesendet.
 | `tmdb_id` | Anfrage-Ereignissen | TMDB-ID des angefragten Titels |
 | `tvdb_id` | Anfrage-Ereignissen | TVDB-ID, aus den externen IDs von TMDB |
 | `imdb_id` | Anfrage-Ereignissen | IMDb-ID, aus den externen IDs von TMDB |
+| `musicbrainz_id` | Musikanfrage-Ereignissen | MusicBrainz-ID des angefragten Albums (seiner Release Group) |
 | `title`, `year`, `media_type` | Anfrage-Ereignissen | wie angefragt (`movie`, `tv`, `music`) |
 | `seasons` | Anfrage-Ereignissen | JSON-Liste der Staffelnummern, die TMDB kennt, `[]` bei einem Film |
 | `requested_by` | Anfrage-Ereignissen | Benutzername der anfragenden Person |

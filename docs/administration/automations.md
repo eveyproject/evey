@@ -47,6 +47,7 @@ does not parse once filled in is not sent.
 | `tmdb_id` | request events | TMDB id of the requested title |
 | `tvdb_id` | request events | TVDB id, from TMDB's external ids |
 | `imdb_id` | request events | IMDb id, from TMDB's external ids |
+| `musicbrainz_id` | music request events | MusicBrainz id of the requested album (its release group) |
 | `title`, `year`, `media_type` | request events | as requested (`movie`, `tv`, `music`) |
 | `seasons` | request events | JSON list of the season numbers TMDB knows, `[]` for a movie |
 | `requested_by` | request events | user name of the requester |

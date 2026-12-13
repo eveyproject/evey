@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
 reviewed: true
 ---
 # 自动化 { #automations }
@@ -27,6 +27,7 @@ reviewed: true
 | `tmdb_id` | 请求类事件 | 所请求作品的 TMDB id |
 | `tvdb_id` | 请求类事件 | TVDB id，来自 TMDB 的外部 id |
 | `imdb_id` | 请求类事件 | IMDb id，来自 TMDB 的外部 id |
+| `musicbrainz_id` | 音乐请求类事件 | 所请求专辑的 MusicBrainz id（其 release group） |
 | `title`、`year`、`media_type` | 请求类事件 | 与请求时一致（`movie`、`tv`、`music`） |
 | `seasons` | 请求类事件 | TMDB 已知季号的 JSON 列表，电影为 `[]` |
 | `requested_by` | 请求类事件 | 发起请求者的用户名 |
