@@ -25,7 +25,7 @@ vi.mock("@evey/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@evey/store")>()),
   toast: { success: vi.fn(), error: vi.fn() },
 }));
-const entries = vi.hoisted(() => ({ current: [] as { pluginId: string; name: string; entryPath: string; externalFetch: string[] }[] }));
+const entries = vi.hoisted(() => ({ current: [] as { pluginId: string; name: string; entryPath: string; externalFetch: string[]; native?: boolean }[] }));
 vi.mock("@/features/plugins/usePluginSlot", () => ({
   usePluginSlotEntries: (slot: string) => (slot === "admin.plugin.config" ? entries.current : []),
 }));
@@ -33,6 +33,10 @@ vi.mock("@/features/plugins/PluginIframe", () => ({
   PluginIframe: (p: { pluginId: string; slot: string; src: string }) => (
     <div data-testid="own-panel" data-plugin={p.pluginId} data-slot={p.slot} data-src={p.src} />
   ),
+}));
+
+vi.mock("@/features/sdui/SduiSurface", () => ({
+  SduiSurface: (p: { pluginId: string; slot: string }) => <div data-testid="native-panel" data-plugin={p.pluginId} data-slot={p.slot} />,
 }));
 
 function renderCard(id: string) {
@@ -51,6 +55,16 @@ describe("PluginCard own config panel", () => {
     const panel = screen.getByTestId("own-panel");
     expect(panel.getAttribute("data-slot")).toBe("admin.plugin.config");
     expect(panel.getAttribute("data-src")).toBe("admin.js");
+    expect(screen.queryByLabelText("city")).toBeNull();
+  });
+
+  it("draws a native admin.plugin.config surface with the app's components: no frame, no generated form", () => {
+    entries.current = [{ pluginId: "p1", name: "weather", entryPath: "", externalFetch: [], native: true }];
+    renderCard("p1");
+    const panel = screen.getByTestId("native-panel");
+    expect(panel.getAttribute("data-plugin")).toBe("p1");
+    expect(panel.getAttribute("data-slot")).toBe("admin.plugin.config");
+    expect(screen.queryByTestId("own-panel")).toBeNull();
     expect(screen.queryByLabelText("city")).toBeNull();
   });
 

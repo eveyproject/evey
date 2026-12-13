@@ -49,6 +49,26 @@ describe("usePluginSlotEntries", () => {
     expect(eveyFetchMock).toHaveBeenCalledWith({ url: "/api/v1/plugins", method: "GET" });
   });
 
+  it("lists a plugin that fills the slot with a native surface alone, after the frames and marked native", async () => {
+    eveyFetchMock.mockResolvedValue({
+      plugins: [
+        { id: "native", name: "Weather", version: "2.0.0", enabled: true, sdui: [{ slot: "settings" }, { slot: "home" }] },
+        { id: "frame", name: "Frame", enabled: true, webRoot: "web", frontend: [{ slot: "settings", src: "web/settings.js" }] },
+        // A frame and a surface in the same slot: listed once, as a frame.
+        { id: "both", name: "Both", enabled: true, webRoot: "web", frontend: [{ slot: "settings", src: "web/s.js" }], sdui: [{ slot: "settings" }] },
+        { id: "off", enabled: false, sdui: [{ slot: "settings" }] },
+        { id: "elsewhere", enabled: true, sdui: [{ slot: "home" }] },
+      ],
+    });
+    const { result } = renderHook(() => usePluginSlotEntries("settings"), { wrapper: wrapper() });
+    await waitFor(() => expect(result.current).toHaveLength(3));
+    expect(result.current).toEqual([
+      { pluginId: "frame", name: "Frame", entryPath: "settings.js", externalFetch: [], hostPermissions: [] },
+      { pluginId: "both", name: "Both", entryPath: "s.js", externalFetch: [], hostPermissions: [] },
+      { pluginId: "native", name: "Weather", version: "2.0.0", entryPath: "", externalFetch: [], hostPermissions: [], native: true },
+    ]);
+  });
+
   it("never asks the server without a session, and an empty answer is an empty slot", async () => {
     authed = false;
     const { result } = renderHook(() => usePluginSlotEntries("settings"), { wrapper: wrapper() });

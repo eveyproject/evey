@@ -1,5 +1,5 @@
 ---
-source_sha: 32a250afc2e596d1919a29567deccd731f0a54987d87c34a4d4e7e91a0db1c2b
+source_sha: 275bef5d0e3b8851b3c085ccdb3329c23a7a0168acaf18aa2b02abef9a8c06aa
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -21,17 +21,22 @@ C'est le moyen d'atteindre tous les écrans avec une seule réponse :
 | Clients tiers | Ont besoin d'un navigateur embarqué | La dessinent avec leurs propres widgets |
 | Liberté | Tout ce qu'une page web sait faire | Les nœuds ci-dessous, rien d'autre |
 
-Choisissez un cadre pour un widget riche et animé ; choisissez une surface
-native pour de l'information et quelques commandes. Un plugin peut déclarer
-les deux, dans des emplacements différents.
+Choisissez une surface native pour de l'information, des images et quelques
+commandes, télévision comprise ; choisissez un cadre pour ce que les nœuds
+ci-dessous ne savent pas dessiner. Un plugin peut déclarer les deux, dans des
+emplacements différents.
 
-Deux plugins complets se trouvent dans le dépôt et, à eux deux, utilisent tous
-les nœuds du schéma :
+Trois plugins complets se trouvent dans le dépôt et, à eux trois, utilisent
+tous les nœuds du schéma :
 
 - [`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) : un panneau en
   lecture seule (`panel`, `statBar`, `kv`, `table`, `text`, `link`) ;
 - [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md) : un panneau
-  interactif (`button` et ses trois actions, l'identité du spectateur, un repli).
+  interactif (`button` et ses trois actions, l'identité du spectateur, un
+  repli) ;
+- [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md) : des images et
+  de la saisie (`layers`, `video`, `image`, `input`, `options`), sur l'écran
+  d'accueil, dans les réglages de chaque profil et dans l'administration.
 
 ## Déclarer une surface { #declare-a-surface }
 
@@ -48,11 +53,16 @@ sdui:
   `entrypoint`) : le document vient du processus du plugin. Un thème ne peut
   pas en déclarer.
 - Les emplacements qu'une surface native peut remplir sont `home.section`,
-  `home.hero`, `library.sidebar`, `media.detail.sidebar` et `sidebar.bottom`.
+  `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`,
+  `settings.user.appearance` (la page du plugin dans les réglages de chaque
+  profil) et `admin.plugin.config` (le panneau propre au plugin dans
+  l'administration,
+  [dessiné pour les seuls administrateurs](#administration-surfaces)).
 - Un emplacement est listé une seule fois, et pas à la fois sous `sdui` et
   sous `frontend`.
-- Pas de `web_root`, pas d'étape de build, pas d'`external_fetch` pour
-  l'interface.
+- Pas d'étape de build, et pas d'`external_fetch` pour l'interface. Un
+  `web_root` n'est nécessaire qu'à un plugin dont les documents montrent des
+  [images](#pictures) : c'est le dossier depuis lequel elles sont servies.
 
 Une surface est une chose à laquelle l'administrateur consent, comme un
 cadre : l'écran d'installation la liste, et une surface ajoutée par une mise à
@@ -66,7 +76,7 @@ pour une requête de métadonnées :
 | `event_type` | Quand | Réponse |
 |---|---|---|
 | `sdui.render` | Un client dessine l'emplacement, ou le recharge | Le document |
-| `sdui.action` | Le spectateur a pressé un bouton dont l'action est `invoke` | Le nouveau document, dessiné à la place de l'ancien |
+| `sdui.action` | Le spectateur a pressé un bouton, choisi une option ou validé un champ de saisie dont l'action est `invoke` | Le nouveau document, dessiné à la place de l'ancien |
 
 `payload_json` est la requête :
 
@@ -91,7 +101,7 @@ pour une requête de métadonnées :
 | `context.media_id` | Le titre à l'écran, dans `media.detail.sidebar` ; vide ailleurs. |
 | `context.library_id` | La bibliothèque à l'écran, dans `library.sidebar` ; vide ailleurs. |
 | `user` | Les identifiants de l'utilisateur et du profil qui regardent. Présent seulement quand le plugin détient la permission `api.user`. |
-| `action` | Seulement dans `sdui.action` : le `name` et les `params` du bouton pressé. |
+| `action` | Seulement dans `sdui.action` : le `name` et les `params` de la commande. Un [champ de saisie](#input) ajoute à `params` ce que le spectateur a tapé, sous son propre nom. |
 
 La réponse est une réponse d'événement avec `handled: true` et le document
 dans `result_json` :
@@ -124,6 +134,68 @@ Règles de l'échange :
   dessin redemande, et rien n'est mis en cache entre spectateurs.
 - La réponse est limitée à 1 Mio.
 
+### À qui sont les permissions { #whose-permissions }
+
+Le contexte est vérifié avant que le plugin soit interrogé. Un `media_id` ou
+un `library_id` n'arrive au plugin que si le spectateur peut l'ouvrir :
+l'élément existe, sa bibliothèque fait partie des siennes, et le contrôle
+parental de son profil le laisse passer. Une requête qui nomme autre chose
+reçoit un `404`, comme une surface qui n'existe pas, et le plugin n'entend
+rien.
+
+Cette vérification couvre le contexte et rien d'autre. **Chaque appel que le
+plugin fait à l'hôte s'exécute avec les permissions du plugin, pas celles du
+spectateur.** `GetMediaItem`, `ListMediaItems` ou `SearchMedia` répondent ce
+que `api.library` accorde au plugin : toutes les bibliothèques, quels que
+soient les accès du spectateur, et des titres que son contrôle parental
+masquerait. L'hôte ne sait pas pour quel spectateur un appel est fait.
+
+Un document qui montre plus que le contexte de la requête relève donc de la
+responsabilité du plugin :
+
+- Montrez librement le `media_id` et le `library_id` de la requête : le
+  spectateur a été vérifié pour eux.
+- Tout ce qui est lu d'autre auprès de l'hôte (une liste, une recherche, une
+  autre bibliothèque, un élément nommé par les `params` d'une action) ne doit
+  pas mettre de titres, d'images ni de chiffres sur un élément précis dans un
+  document, sauf si tous les spectateurs du serveur peuvent les voir. Des
+  totaux sur une bibliothèque entière en disent peu ; une liste de titres dit
+  ce dont un profil a été tenu à l'écart.
+- Les `params` d'une action viennent du client. Un identifiant qui s'y trouve
+  n'a **pas** été vérifié : ne le lisez pas auprès de l'hôte pour en montrer
+  le résultat.
+
+Il en va de même pour ce qu'un plugin **écrit**. `SetData` et `SetConfig`
+s'exécutent en tant que plugin : l'hôte ne demande pas si le spectateur a le
+droit de changer la valeur. Rangez ce qui appartient à un spectateur sous une
+clé faite à partir du `user` de la requête (son `profile_id`), et n'écrivez
+une valeur commune à tout le serveur que pour une action qui vient d'une
+surface d'administration.
+
+### Surfaces d'administration { #administration-surfaces }
+
+Une surface dans un emplacement dont le nom commence par `admin.` est
+destinée aux administrateurs : le serveur ne la dessine, et n'accepte ses
+actions, que pour un administrateur. Toute autre personne reçoit un `404`,
+comme pour une surface qui n'existe pas, et le plugin n'entend rien. Dans un
+tel emplacement, et seulement là, le `slot` de la requête est donc la preuve
+qu'un administrateur agit.
+
+Un plugin qui remplit à la fois `settings.user.appearance` et
+`admin.plugin.config` lit donc `slot` avant d'appliquer une action :
+
+```js
+// Le choix propre à un profil, depuis les réglages du profil.
+if (request.slot === "settings.user.appearance") await setData(`place:${request.user.profile_id}`, value);
+// Le défaut du serveur, depuis l'administration seulement.
+if (request.slot === "admin.plugin.config") await setConfig("city", value);
+```
+
+`SetConfig` écrit une clé du `config_schema` du plugin, validée comme le
+formulaire de l'administration ; le formulaire généré et la surface montrent
+alors la même valeur. Un plugin qui remplit `admin.plugin.config` voit sa
+surface dessinée à la place de ce formulaire.
+
 ## Le document { #the-document }
 
 ```json
@@ -138,7 +210,7 @@ Règles de l'échange :
 | Champ | Valeur | Défaut |
 |---|---|---|
 | `version` | `1`. Un document d'une autre version n'est pas dessiné. | `1` |
-| `layout` | `stack` : les nœuds l'un sous l'autre. `grid` : côte à côte là où il y a la place (le web) ; le téléphone et la télévision les empilent. | `stack` |
+| `layout` | `stack` : les nœuds l'un sous l'autre. `grid` : côte à côte là où il y a la place (le web, la télévision) ; le téléphone les empile. Une zone `layers` prend toujours une rangée à elle seule. | `stack` |
 | `refresh` | Secondes entre deux rechargements automatiques tant que la surface est à l'écran, de 10 à 3600. `0` : jamais. | `0` |
 | `nodes` | Les nœuds, de haut en bas. | aucun |
 
@@ -147,7 +219,9 @@ que de refuser : une valeur fausse prend son défaut, une valeur trop grande
 est coupée. Ce qui est validé :
 
 - toute valeur visible est du **texte brut**. Le balisage s'affiche tel qu'il
-  est tapé ; le schéma ne connaît ni HTML, ni Markdown, ni image, ni couleur ;
+  est tapé ; le schéma ne connaît ni HTML, ni Markdown, ni couleur ;
+- une **image** est un fichier du plugin, nommé par son chemin : jamais une
+  adresse. Voir [Images](#pictures) ;
 - un nombre là où du texte est attendu est écrit en chiffres décimaux ; toute
   autre valeur devient vide ;
 - un **ton** est l'un de `default`, `accent`, `ok`, `warn`, `muted`.
@@ -177,8 +251,11 @@ Une boîte titrée qui contient d'autres nœuds.
 Un paragraphe.
 
 ```json
-{ "type": "text", "value": "Nothing here yet.", "tone": "muted" }
+{ "type": "text", "value": "Nothing here yet.", "tone": "muted", "size": "md" }
 ```
+
+`size` vaut `sm`, `md` (le défaut), `lg` ou `xl` : des crans de l'échelle
+typographique de l'application, pas une mesure.
 
 ### kv { #kv }
 
@@ -242,7 +319,156 @@ Une commande avec une action.
 | `{ "type": "navigate", "to": "/search" }` | Le client ouvre un de ses propres écrans. Le plugin n'en sait rien. |
 
 Un bouton dont l'action manque ou n'est pas comprise est dessiné désactivé.
-Tant qu'un `invoke` est en route, les boutons de la surface sont retenus.
+Tant qu'un `invoke` est en route, les commandes de la surface sont retenues.
+
+### image { #image }
+
+Une image du plugin.
+
+```json
+{ "type": "image", "src": "moon/8.png", "alt": "Full moon", "fit": "contain", "size": "md", "rev": "" }
+```
+
+| Champ | Valeur |
+|---|---|
+| `src` | Le fichier, sous forme de chemin sous le `web_root` du plugin. Voir [Images](#pictures). |
+| `alt` | Ce que montre l'image, pour un lecteur d'écran. Vide pour une décoration. |
+| `fit` | `contain` (le défaut) : l'image entière. `cover` : elle remplit sa boîte, rognée. |
+| `size` | `auto` (le défaut), `sm`, `md`, `lg` : des crans que l'application choisit. `fill` : la largeur de son conteneur. |
+| `rev` | Révision facultative du fichier. Voir [Images](#pictures). |
+
+### video { #video }
+
+Une vidéo courte, muette, en boucle : un fond animé, pas un film.
+
+```json
+{ "type": "video", "src": "sky/clear-day.mp4", "poster": "sky/clear-day.jpg", "alt": "Clear sky" }
+```
+
+| Champ | Valeur |
+|---|---|
+| `src` | Un fichier MP4 sous le `web_root` du plugin, encodé en H.264. |
+| `poster` | Image facultative montrée jusqu'à ce que la vidéo joue, et à sa place partout où elle ne joue pas. |
+| `alt`, `rev` | Comme pour une image. |
+
+Elle joue toujours muette, en boucle, sans commandes, et ne prend aucun
+focus. Un document porte **une seule** vidéo ; une seconde est remplacée par
+son `fallback`. Nommez la vidéo de l'état dans lequel se trouve le document
+(le ciel de cette heure), pas une vidéo par état : un client télécharge ce
+que le document nomme et rien d'autre.
+
+### layers { #layers }
+
+Une zone dont les enfants sont dessinés les uns sur les autres : un fond, et
+ce qui se lit par-dessus.
+
+```json
+{
+  "type": "layers",
+  "ratio": "3:1",
+  "layers": [
+    { "anchor": "fill", "child": { "type": "video", "src": "sky/clear-day.mp4", "poster": "sky/clear-day.jpg" } },
+    { "anchor": "top-end", "child": { "type": "image", "src": "sun.png", "alt": "Sun", "size": "lg" } },
+    { "anchor": "start", "child": { "type": "text", "value": "7 °C", "size": "xl" } }
+  ]
+}
+```
+
+| Champ | Valeur |
+|---|---|
+| `ratio` | La forme de la zone : `16:9` (le défaut), `21:9`, `32:9`, `4:3`, `3:1` ou `1:1`. Sa largeur est celle de la surface. |
+| `layers` | Jusqu'à 12 calques, le premier étant le plus bas. |
+| `layers[].anchor` | Où se place l'enfant : `fill` (couvre la zone), `top-start`, `top`, `top-end`, `start`, `center` (le défaut), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` et `end` suivent le sens de lecture. |
+| `layers[].child` | Un seul nœud : `text`, `image`, `video`, `kv`, `statBar`, `link` ou `button`. |
+
+Il n'y a pas de coordonnées : une ancre nomme un coin, un bord ou le centre,
+et l'application garde une marge. Le texte posé sur une image est dessiné
+clair avec une ombre, quel que soit le thème : gardez donc l'image qui se
+trouve dessous assez sombre pour qu'il reste lisible.
+
+### input { #input }
+
+Un champ de texte dont la valeur est envoyée au plugin.
+
+```json
+{ "type": "input", "name": "q", "label": "Change city", "placeholder": "City name", "value": "", "submit": "Search", "action": { "type": "invoke", "name": "search" } }
+```
+
+| Champ | Valeur |
+|---|---|
+| `name` | Le nom sous lequel la valeur tapée est envoyée. Même forme que le nom d'un paramètre d'action. |
+| `label`, `placeholder` | Texte. |
+| `value` | Ce que contient le champ quand le document est dessiné, 100 caractères au plus. |
+| `submit` | Le libellé du bouton qui l'envoie. Sans libellé, c'est la touche du clavier qui l'envoie. |
+| `action` | Une action `invoke`. Rien d'autre n'est accepté : un champ de saisie qui n'en a pas est dessiné désactivé. |
+
+Quand le spectateur valide, le plugin reçoit `sdui.action` avec les `params`
+de l'action et le texte tapé ajouté sous `name` : ici
+`{ "name": "search", "params": { "q": "Springfield" } }`. Le texte est celui
+du spectateur : 100 caractères au plus, et n'importe quoi dedans. Répondez le
+nouveau document avec la `value` du champ réglée sur ce qui a été cherché, et
+les résultats en dessous.
+
+### options { #options }
+
+Une liste dans laquelle le spectateur choisit une ligne.
+
+```json
+{
+  "type": "options",
+  "label": "Choose a city",
+  "items": [
+    { "label": "Springfield", "detail": "Illinois, United States", "selected": true, "action": { "type": "invoke", "name": "city", "params": { "lat": "39.80172", "lon": "-89.64371" } } }
+  ]
+}
+```
+
+| Champ | Valeur |
+|---|---|
+| `label` | Texte, facultatif : ce qui est en train d'être choisi. |
+| `items[].label` | La ligne. |
+| `items[].detail` | Seconde ligne facultative : ce qui distingue deux lignes de même libellé. |
+| `items[].selected` | `true` sur la ligne en vigueur. |
+| `items[].action` | Exécutée quand la ligne est choisie. Une ligne qui n'en a pas est dessinée désactivée. |
+
+## Images { #pictures }
+
+Un `image` et un `video` nomment un **fichier du plugin**, par son chemin
+sous le `web_root` du plugin :
+
+```yaml title="plugin.yaml"
+web_root: assets          # assets/sky/clear-day.mp4 se nomme "sky/clear-day.mp4"
+```
+
+- Un chemin est fait de noms composés de lettres, de chiffres et de `. _ -`,
+  séparés par des `/`. Une adresse (`https://...`, `//host/...`, `data:`), un
+  `/` en tête, une chaîne de requête ou `..` n'est pas un chemin : le nœud
+  est remplacé par son `fallback`, ou écarté. Un document ne peut pas faire
+  récupérer quoi que ce soit à un client auprès d'un autre hôte.
+- Une image est un PNG, un JPEG ou un WebP de **2 Mio** au plus. Une vidéo
+  est un MP4 dont l'image est en **H.264**, de **3 Mio** au plus. Le serveur
+  ouvre le fichier avant que le document parte : un fichier absent, trop
+  lourd ou d'une autre nature est remplacé par son `fallback`, ou écarté.
+- Evey sert le fichier au spectateur connecté. Les clients gardent ce qu'ils
+  ont téléchargé : un document qui nomme à nouveau le même fichier ne coûte
+  rien.
+- **`rev`** leur dit quand le récupérer à nouveau. Un fichier dont le contenu
+  change sous le même nom (une image que le plugin réécrit) porte un `rev`
+  qui change avec lui : des lettres, des chiffres et `. _ -`, 32 caractères
+  au plus.
+
+**Une image que le plugin fabrique.** Le dossier du plugin lui appartient :
+il peut écrire un fichier sous son `web_root` pendant qu'il tourne (un
+graphique qu'il a tracé, une photo qu'il a lue par le `Fetch` de l'hôte),
+puis le nommer comme n'importe quel autre, avec un `rev`. Le serveur le
+vérifie comme les fichiers du paquet.
+
+**Gardez les vidéos légères.** Une boucle de fond, ce sont quelques secondes
+de formes douces dans une taille modeste (640 par 360 suffit derrière du
+texte), encodées pour le web : H.264, pas de piste audio, l'index au début du
+fichier (`-movflags +faststart` avec ffmpeg). La plupart tiennent dans
+quelques centaines de kilo-octets. Dessinez-les de sorte que la dernière
+image s'enchaîne avec la première.
 
 ## Limites { #limits }
 
@@ -254,6 +480,12 @@ Tant qu'un `invoke` est en route, les boutons de la surface sont retenus.
 | Enfants, paires, lignes, éléments | 100 par nœud |
 | Colonnes, cellules par ligne | 12 |
 | Paramètres d'un `invoke` | 16 |
+| Calques dans un nœud `layers` | 12 |
+| Vidéos dans un document | 1 |
+| Un fichier vidéo | 3 Mio, H.264 dans un MP4 |
+| Un fichier image | 2 Mio, PNG, JPEG ou WebP |
+| Le chemin d'une image | 200 caractères |
+| La valeur d'un `input` | 100 caractères |
 | `refresh` | 10 à 3600 secondes |
 
 Au-delà d'une limite, le document est coupé, pas refusé.
@@ -266,8 +498,9 @@ champs que ceux de cette page, et chaque client suit les mêmes règles pour ce
 qu'il ne connaît pas :
 
 - un **champ inconnu** est ignoré ;
-- une **valeur inconnue** de `tone` ou de `layout` prend le défaut ;
-- une **action inconnue** laisse son bouton désactivé ;
+- une **valeur inconnue** de `tone`, `layout`, `size`, `fit`, `ratio` ou
+  `anchor` prend le défaut ;
+- une **action inconnue** laisse sa commande désactivée ;
 - un **type de nœud inconnu** est remplacé par son `fallback` quand il en
   porte un, et écarté sinon.
 
@@ -281,6 +514,13 @@ laisser un trou chez les clients plus anciens :
 Un client qui connaît `gauge` le dessine ; tout autre dessine le texte. Un
 repli peut porter son propre repli.
 
+`image`, `video`, `layers`, `input`, `options` et le `size` d'un texte ont
+rejoint la version 1 après sa première publication. Une application
+antérieure suit les règles ci-dessus : donnez à chacun de ces nœuds un
+`fallback` quand la surface doit quand même dire quelque chose à cet endroit
+(les chiffres d'une zone `layers` sous forme de `panel`, un `video` sous
+forme de son `image` fixe).
+
 Un changement auquel les clients plus anciens ne survivraient pas serait une
 version 2. Le `schema_version` de la requête dit quelle version le serveur
 attend ; répondez celle-là. Un document qui déclare une autre version est
@@ -288,15 +528,29 @@ refusé par le serveur et n'est dessiné par aucun client.
 
 ## Sur chaque écran { #on-each-screen }
 
-- **Web** : une disposition `grid` place les panneaux côte à côte. Les liens
-  et les lignes sont de vrais liens (ils s'ouvrent dans un nouvel onglet à la
-  demande).
+- **Web** : une disposition `grid` place les panneaux côte à côte, une zone
+  `layers` sur une rangée à elle seule. Les liens et les lignes sont de vrais
+  liens (ils s'ouvrent dans un nouvel onglet à la
+  demande). Une vidéo est récupérée quand le défilement amène sa surface à
+  l'écran, et se met en pause dès qu'elle en sort ; un spectateur qui a
+  demandé à son système de réduire les animations voit l'image d'attente.
 - **Téléphone** : les nœuds sont empilés, les commandes sont des cibles
-  tactiles, un lecteur d'écran lit le libellé de chaque commande.
-- **Télévision** : les nœuds sont empilés. Chaque lien, ligne navigable et
-  bouton est un arrêt pour la télécommande, dans l'ordre du document ; un
-  document sans commande ne prend aucun focus. Gardez peu de commandes et des
-  libellés courts. Les cibles sous `/media`, `/library` et `/player`, ainsi
+  tactiles, un lecteur d'écran lit le libellé de chaque commande. Une vidéo
+  joue tant que son écran est au premier plan et que sa surface est visible.
+- **Télévision** : une disposition `grid` place jusqu'à trois nœuds côte à
+  côte, une zone `layers` sur une rangée à elle seule ; tout autre document
+  est empilé. Chaque lien, ligne navigable, bouton, option et champ de saisie
+  est un arrêt pour la télécommande, dans l'ordre du document ; un document
+  sans commande ne prend aucun focus. La page défile jusqu'à la commande qui
+  tient le focus et vers rien d'autre : une zone qui ne contient aucune
+  commande peut rester hors de l'écran, mettez donc une commande dans ce qui
+  doit être vu (l'exemple météo déplace son bouton de rechargement dans le
+  ciel quand `surface` vaut `tv`). OK
+  sur un champ de saisie ouvre le clavier à l'écran, dont la touche de
+  recherche envoie le texte. Gardez peu de commandes et des libellés courts.
+  Une vidéo ne tient le décodeur vidéo de l'appareil que tant que son écran
+  est au premier plan : il est rendu avant qu'un film démarre, et l'image
+  d'attente la remplace entre-temps. Les cibles sous `/media`, `/library` et `/player`, ainsi
   que `/home`, `/search` et `/settings`, ouvrent l'écran correspondant ; un
   chemin plus profond des réglages ne mène nulle part sur la télévision.
 - L'application web pour navigateurs de télévision ne dessine que les cadres :
@@ -304,7 +558,7 @@ refusé par le serveur et n'est dessiné par aucun client.
 
 ## Le tester { #test-it }
 
-`surface.js`, dans les deux exemples, construit le document à partir de
+`surface.js`, dans les trois exemples, construit le document à partir de
 données simples, sans dépendance : il tourne donc sous n'importe quel lanceur
 de tests, sans serveur. Pour voir ce que le serveur fait d'un document,
 installez le plugin et lisez ce qu'un client reçoit :
@@ -317,11 +571,15 @@ Les [vecteurs de conformité](../api/native-ui-client.md#conformance-vectors)
 listent, cas par cas, ce que la validation fait d'un document.
 
 <!-- sources
-manifest: internal/domain/plugin/model.go - PluginManifest.Sdui, validateSdui, SlotNames ; internal/domain/plugin/slots.go - SduiSlots ; internal/domain/plugin/sdui_manifest_test.go
+manifest: internal/domain/plugin/model.go - PluginManifest.Sdui, validateSdui, validateWebRoot, SlotNames ; internal/domain/plugin/slots.go - SduiSlots, IsAdminSlot ; internal/domain/plugin/sdui_manifest_test.go
+admin slots: internal/adapters/driving/http/plugin_sdui_handler.go - pluginSduiRequest ; internal/adapters/driving/http/plugin_sdui_handler_test.go - TestPluginSdui_AdminSlot
+pictures: internal/domain/sdui/sdui.go - SafeAsset, MaxVideoBytes, MaxImageBytes, MaxVideos ; internal/app/plugin/sdui_assets.go - SduiAssetDir.Check, isH264MP4 ; internal/app/plugin/sdui_assets_test.go ; internal/adapters/driving/http/plugin_asset_handler.go
+input, options: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedValues
+video on each client: frontend/apps/web/src/features/sdui/sduiAssets.ts ; frontend/apps/tv/src/features/sdui/SduiVideo.tsx ; frontend/packages/client/src/sdui/videoGate.ts ; frontend/apps/tv/app/(auth)/player/[id].tsx - holdSduiVideos
 consent: internal/app/plugin/permissions.go - DiffSlots ; internal/app/plugin/sdui_escalation_internal_test.go
 events, payload, timeout: internal/app/plugin/sdui_surface.go - SduiRenderEvent, SduiActionEvent, sduiPayload, sduiAskTimeout ; internal/app/plugin/sdui_surface_test.go
 schema, limits, validation: internal/domain/sdui/sdui.go - Sanitize, SafePath, NodeTypes ; frontend/packages/client/src/sdui/schema.ts - sanitizeSduiDocument ; frontend/packages/client/src/sdui/conformance.json
 renderers: frontend/apps/web/src/features/sdui/SduiRenderer.tsx ; frontend/packages/client/src/native/SduiView.tsx ; frontend/apps/tv/src/features/sdui/SduiSurface.tsx - tvSduiNavTarget ; frontend/apps/mobile/src/features/sdui/SduiSurface.tsx
-examples: frontend/packages/client/src/sdui/examplePlugins.test.ts
+examples: frontend/packages/client/src/sdui/examplePlugins.test.ts ; frontend/packages/client/src/sdui/weatherExample.test.ts
 decision: docs/adr/0021-plugins-on-tv.md
 -->

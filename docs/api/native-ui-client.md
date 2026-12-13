@@ -55,6 +55,8 @@ A slot is a place in the app:
 | `library.sidebar` | Beside or under a library's content | `libraryId` |
 | `media.detail.sidebar` | On the page of a film, series or episode | `mediaId` |
 | `sidebar.bottom` | The foot of the main navigation | none |
+| `settings.user.appearance` | The plugin's own page in the signed-in profile's settings | none |
+| `admin.plugin.config` | The plugin's own panel in the administration, in place of the generated settings form. Administrators only: anyone else is answered `404`. | none |
 
 Draw the slots your app has a place for and skip the others. Fetch the list
 again when the app comes back to the foreground: plugins are installed,
@@ -106,9 +108,9 @@ The server has already validated the document: every field of every node is
 present with its type, defaults filled in. A document with no node means the
 plugin has nothing to show: give the slot no room.
 
-### 3. Send a pressed button
+### 3. Send an action
 
-Only for a button whose action is `invoke`:
+For a button, an option or an input whose action is `invoke`:
 
 ```http
 POST /api/v1/plugins/{id}/sdui/{slot}/actions?surface=tv&version=1&mediaId={mediaId}
@@ -117,9 +119,44 @@ Content-Type: application/json
 { "name": "verdict", "params": { "value": "like" } }
 ```
 
-Send the `name` and `params` of the button's action, unchanged, with the same
-query as the fetch. The answer is the surface's new document, in the same
-format: draw it in place of the old one. The body is limited to 16 KiB.
+Send the `name` and `params` of the control's action, unchanged, with the
+same query as the fetch. An `input` adds one parameter: the text the viewer
+typed, under the input's `name`. It never replaces a parameter the action
+already carries, and the map stays within 16 entries.
+
+```json
+{ "name": "search", "params": { "q": "Springfield" } }
+```
+
+The answer is the surface's new document, in the same format: draw it in
+place of the old one. The body is limited to 16 KiB.
+
+### 4. Fetch a picture
+
+An `image` and a `video` name a file of the plugin by a path, `src`:
+
+```http
+GET /api/v1/plugins/{id}/assets/{src}?v={rev}
+Authorization: Bearer <accessToken>
+```
+
+Build the address from the plugin's id and the node's `src`, each path
+segment percent-encoded; add `?v={rev}` when the node's `rev` is not empty.
+`src` is never an address: there is nothing else to fetch a picture from,
+and a client never follows one found in a document.
+
+- The file needs the session token, in the header. A player or an image
+  view that cannot send a header may pass it as `?token=`; prefer the
+  header, an address ends up in logs.
+- The answer carries an `ETag` and supports `Range`. **Keep what you
+  download**, keyed by the address (`rev` included): a document that names
+  the same file again, on a reload or after an action, must not download it
+  again. A new `rev` is a new file.
+- An image is a PNG, a JPEG or a WebP of at most 2 MiB; a video is an H.264
+  MP4 of at most 3 MiB. The server checked both before it served the
+  document.
+- `404`: the file is gone (the plugin was updated). Draw the node empty and
+  fetch the document again.
 
 ### Statuses
 
@@ -128,7 +165,7 @@ format: draw it in place of the old one. The body is limited to 16 KiB.
 | `200` | The document. | Draw it. |
 | `400` | A malformed request. With `{"message": "unsupported schema version", "supported": [1]}`: the server does not speak the `version` sent. | Do not retry. Draw nothing. |
 | `401` | The session token is missing or expired. | Refresh the token, retry once. |
-| `404` | No such surface: the plugin is gone, disabled, stopped, or no longer fills that slot. | Drop the surface; fetch the plugin list again. |
+| `404` | No such surface: the plugin is gone, disabled, stopped, or no longer fills that slot. The same answer is given when the signed-in user may not open the `mediaId` or the `libraryId` of the request, and when a user who is not an administrator asks for a slot whose name starts with `admin.`, so these cannot be told apart. | Drop the surface; fetch the plugin list again. |
 | `429` | Too many requests. | Wait before the next fetch. |
 | `502` | The plugin answered a document the server cannot serve. | Show a short "could not load" line; retry later. |
 | `504` | The plugin did not answer in five seconds. | Same. |
@@ -149,18 +186,23 @@ on the viewer.
 | `refresh` | Seconds between automatic reloads while the surface is visible, `0` for none or `10` to `3600`. |
 | `nodes` | The nodes to draw, in order. |
 
-Version 1 has seven node types. Their fields are described in the
+Version 1 has twelve node types. Their fields are described in the
 [node reference](../plugins/native-ui.md#nodes); as served, they are:
 
 | `type` | Fields |
 |---|---|
 | `panel` | `title`, `subtitle`: text. `children`: nodes. |
-| `text` | `value`: text. `tone`. |
+| `text` | `value`: text. `tone`. `size`: `sm`, `md`, `lg` or `xl`. |
 | `kv` | `pairs`: list of `{k, v, tone}`. |
 | `table` | `columns`: list of text. `rows`: list of `{cells, tone, to}`. |
 | `statBar` | `items`: list of `{label, value, max}`; numbers, `max` at least 1. |
 | `link` | `label`: text. `to`: target. `tone`. |
 | `button` | `label`: text. `tone`. `action`: an action or `null`. |
+| `image` | `src`: a picture's path. `alt`: text. `fit`: `contain` or `cover`. `size`: `auto`, `sm`, `md`, `lg` or `fill`. `rev`. |
+| `video` | `src`: a picture's path, an MP4. `poster`: a picture's path or empty. `alt`: text. `rev`. |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. `layers`: list of `{anchor, child}`, `child` one node. |
+| `input` | `name`, `label`, `placeholder`, `value`, `submit`: text. `action`: an `invoke` action or `null`. |
+| `options` | `label`: text. `items`: list of `{label, detail, selected, action}`. |
 
 - **Text** is plain text of at most 500 characters. Never interpret it as
   markup.
@@ -170,6 +212,12 @@ Version 1 has seven node types. Their fields are described in the
   `/search`, `/settings` and what lies under them, `/library/{id}`,
   `/media/{id}`, `/player/{id}`. Map it to your own screen for that thing.
   It is never a URL.
+- **A picture's path** (`src`, `poster`) is a relative path of names made
+  of letters, digits and `. _ -`, ending in `.png`, `.jpg`, `.jpeg`,
+  `.webp` or, for a video, `.mp4`. It is never a URL. **`rev`** is empty or
+  a short token of the same characters.
+- **An anchor** is `fill`, `top-start`, `top`, `top-end`, `start`,
+  `center`, `end`, `bottom-start`, `bottom` or `bottom-end`.
 - **An action** is `{"type": "navigate", "to": "..."}`,
   `{"type": "refresh"}` or `{"type": "invoke", "name": "...", "params": {...}}`
   where `params` maps text to text.
@@ -184,13 +232,15 @@ Version 1 has seven node types. Their fields are described in the
    click, or OK on a remote. A `link` or a row whose `to` is empty is plain
    text, and a `button` whose `action` is `null` is drawn disabled. On a
    television, make each control one focus stop, in document order, and give
-   a document without controls no focus stop.
+   a document without controls no focus stop. A television page usually
+   scrolls to the focused control only: when a control inside a `layers`
+   frame takes the focus, bring the whole frame on screen if it fits.
 3. **Navigation.** On a `link`, a row or a `navigate` action, open your
    screen for the target. If your app has no screen for it, do nothing.
 4. **`refresh` action.** Fetch the document again.
-5. **`invoke` action.** Post it, hold the surface's buttons until the answer
-   arrives, draw the answered document. On an error keep the document that
-   is on screen.
+5. **`invoke` action.** Post it, hold the surface's controls until the
+   answer arrives, draw the answered document. On an error keep the document
+   that is on screen.
 6. **Automatic reload.** While the surface is visible and `refresh` is not
    `0`, fetch again every `refresh` seconds. Stop when it leaves the screen.
    Keep the current document on screen while the next one loads, and keep
@@ -198,6 +248,54 @@ Version 1 has seven node types. Their fields are described in the
 7. **Failure.** A surface that fails to load takes one short line, or
    nothing; it never blocks the screen it sits in. Retry no more often than
    every 30 seconds.
+8. **`text` sizes.** `sm`, `md`, `lg`, `xl` are four steps of your own type
+   scale, `md` your body text.
+9. **`image`.** Draw the file at a size of your choosing for `sm`, `md`,
+   `lg`; `fill` takes the container's width; `auto` is the picture's own
+   size within the container. `alt` is the accessible name; an empty `alt`
+   is decoration, hidden from a screen reader.
+10. **`layers`.** A frame as wide as the surface, of the given `ratio`: in
+    a `grid` it takes a row of its own, the nodes before and after it share
+    the other rows. Draw
+    the layers in order, the first the lowest. `fill` covers the frame;
+    every other anchor places the child at that corner, edge or centre,
+    inside a margin of your choosing, `start` and `end` following the
+    reading direction. Text in a layer is read over a picture: draw it
+    light with a shadow or a scrim, whatever your theme; keep a tone the
+    document asked for. Clip the frame's content to its shape.
+11. **`video`.** A background, never a player:
+    - play it **muted**, in a **loop**, **without controls**, scaled to
+      cover its box; it is not a focus stop and never goes full screen or
+      picture in picture;
+    - a document holds at most one. **Download it only when its surface is
+      visible** (on screen, on the screen in front), and download nothing
+      the document does not name: no preloading of the videos of other
+      states;
+    - **keep the file** (rule of [the picture fetch](#4-fetch-a-picture)): a
+      reload that names the same video must reuse it;
+    - show `poster` until the first frame, and in the video's place
+      whenever it does not play;
+    - stop it, and **release its decoder**, when the surface leaves the
+      screen or another screen comes in front;
+    - on a device with a single hardware video decoder (most televisions),
+      release it **before** your player opens a film, and do not start a
+      background video while one plays. The first-party television app
+      holds every background video from the moment its player screen opens
+      until it closes;
+    - a client that plays no video draws `poster` as an image, or nothing.
+12. **`input`.** A single-line text field with its `label`, `placeholder`
+    and initial `value`, limited to 100 characters, and a button labelled
+    `submit` when it is not empty. Submitting (the button, or the
+    keyboard's own key) posts the `action` with the typed text added to
+    its `params` under `name`. An `action` of `null` draws the field
+    disabled. When a new document arrives with another `value`, show that
+    one. On a television the field is a focus stop: OK opens the on-screen
+    keyboard, and the submit button is the next stop.
+13. **`options`.** A list where one line is chosen: draw `label` as its
+    title, each item as a line with its `detail` under or beside it, and
+    mark the items whose `selected` is true. Each item with an action is a
+    control (a focus stop on a television); choosing it runs the action.
+    Expose it as a single-choice group to a screen reader.
 
 ## Unknown types, fields and versions
 
@@ -210,7 +308,8 @@ client may be older than the server it talks to.
 |---|---|
 | A field it does not know | Ignores it. |
 | A `tone` or `layout` it does not know | Uses `default`, `stack`. |
-| An action `type` it does not know | Draws the button disabled. |
+| A `size`, `fit`, `ratio` or `anchor` it does not know | Uses the default: `md` (text) or `auto` (image), `contain`, `16:9`, `center`. |
+| An action `type` it does not know | Draws the control disabled. |
 | A node `type` it does not know, with a `fallback` field | Draws the `fallback` node instead (which may itself be unknown and carry a fallback). |
 | A node `type` it does not know, without `fallback` | Skips the node. Its siblings are drawn. |
 | A document whose `version` is not one it draws | Draws nothing for that surface. |
@@ -219,6 +318,11 @@ client may be older than the server it talks to.
 A server only ever serves the version asked for in `version`. A newer server
 that speaks several versions keeps answering `version=1` to a client that
 asks for it.
+
+Version 1 grew this way once already: `image`, `video`, `layers`, `input`,
+`options` and the `size` of a text were added after its first release. A
+client written against the seven first node types draws their `fallback`,
+or skips them, and stays correct.
 
 ## Conformance vectors
 
@@ -233,11 +337,13 @@ that trusts the server's validation can use each `output` as a rendering
 fixture: together they contain every node type, every action and every
 default.
 
-Two reference plugins produce real documents to develop against, and
+Three reference plugins produce real documents to develop against, and
 together use every node type:
-[`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) (read-only) and
+[`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) (read-only),
 [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md) (buttons, a
-fallback).
+fallback) and
+[`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md) (a video
+behind layers, images, a text field and lists of options).
 
 ## A complete example
 
@@ -256,10 +362,22 @@ curl -s "$SERVER/api/v1/plugins/$PLUGIN/sdui/home.section?surface=tv&version=1" 
 curl -s -X POST "$SERVER/api/v1/plugins/$PLUGIN/sdui/media.detail.sidebar/actions?surface=tv&version=1&mediaId=$MEDIA" \
   -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"name": "verdict", "params": {"value": "like"}}' | jq
+
+# What was typed in an input named "q", in a profile's settings.
+curl -s -X POST "$SERVER/api/v1/plugins/$PLUGIN/sdui/settings.user.appearance/actions?surface=tv&version=1" \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name": "search", "params": {"q": "Springfield"}}' | jq
+
+# The video a document names, kept on disk.
+curl -s "$SERVER/api/v1/plugins/$PLUGIN/assets/sky/clear-day.mp4" -H "$AUTH" -o clear-day.mp4
 ```
 
 <!-- sources
 routes, query, statuses: internal/adapters/driving/http/plugin_sdui_handler.go - registerPluginSduiRoutes, pluginSduiRequest, writePluginSdui ; internal/adapters/driving/http/plugin_sdui_handler_test.go
+admin slots: internal/domain/plugin/slots.go - IsAdminSlot ; internal/adapters/driving/http/plugin_sdui_handler_test.go - TestPluginSdui_AdminSlot
+pictures: internal/adapters/driving/http/plugin_asset_handler.go - handlePluginAsset ; internal/domain/sdui/sdui.go - SafeAsset ; internal/app/plugin/sdui_assets.go ; frontend/packages/client/src/sdui/schema.ts - sduiAssetPath
+video on first-party clients: frontend/apps/web/src/features/sdui/sduiAssets.ts ; frontend/apps/tv/src/features/sdui/SduiVideo.tsx ; frontend/apps/mobile/src/features/sdui/SduiVideo.tsx ; frontend/packages/client/src/sdui/videoGate.ts ; frontend/apps/tv/app/(auth)/player/[id].tsx - holdSduiVideos
+typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedValues
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json

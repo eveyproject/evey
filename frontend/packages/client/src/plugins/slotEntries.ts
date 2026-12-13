@@ -51,6 +51,12 @@ export interface SlotEntry {
   externalFetch: string[];
   /** Granted permissions the host enforces itself: media.trash offers evey.media.trash, media.request offers evey.media.request, media.merge offers evey.media.mergeSeries. */
   hostPermissions: string[];
+  /**
+   * The plugin fills the slot with a server-driven UI surface and no frame:
+   * there is no module to load (entryPath is empty), the host draws the
+   * surface. Only usePluginSlotEntries answers such an entry.
+   */
+  native?: boolean;
 }
 
 export interface SlotFilter {
@@ -211,8 +217,17 @@ export function resolveSduiEntries(plugins: PluginInfo[] | undefined, slot: stri
   return entries;
 }
 
-/** The slot's entries as a hook - what a menu of admin.nav plugins reads. */
+/**
+ * The plugins that fill the slot, as a hook - what a menu reads to list
+ * them (the admin.nav pages, the settings of each plugin, a plugin's own
+ * config panel). A plugin that fills the slot with a native surface alone
+ * is listed too, after the frames, marked `native`.
+ */
 export function usePluginSlotEntries(slot: string): SlotEntry[] {
   const { data } = usePluginList();
-  return resolveSlotEntries(data?.plugins, slot);
+  const frames = resolveSlotEntries(data?.plugins, slot);
+  const framed = new Set(frames.map((e) => e.pluginId));
+  const native = resolveSduiEntries(data?.plugins, slot).filter((e) => !framed.has(e.pluginId));
+  if (native.length === 0) return frames;
+  return [...frames, ...native.map((e) => ({ pluginId: e.pluginId, name: e.name, version: e.version, entryPath: "", externalFetch: [], hostPermissions: [], native: true }))];
 }

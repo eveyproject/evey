@@ -13,8 +13,29 @@ vi.mock("react-native", () => ({
       { type: "button", "data-testid": testID, "aria-label": accessibilityLabel, disabled: !!disabled, onClick: disabled ? undefined : onPress },
       typeof children === "function" ? children({ pressed: false }) : children,
     ),
-  StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
+  Image: ({ testID, source, accessibilityLabel, resizeMode }: any) =>
+    React.createElement("img", { "data-testid": testID, src: source?.uri, "data-auth": source?.headers?.Authorization, "data-fit": resizeMode, alt: accessibilityLabel ?? "" }),
+  TextInput: ({ testID, value, onChangeText, onSubmitEditing, onFocus, onBlur, editable, placeholder, accessibilityLabel }: any) =>
+    React.createElement("input", {
+      "data-testid": testID,
+      "aria-label": accessibilityLabel,
+      value,
+      placeholder,
+      disabled: editable === false,
+      onChange: (e: any) => onChangeText?.(e.target.value),
+      onKeyDown: (e: any) => (e.key === "Enter" ? onSubmitEditing?.() : undefined),
+      onFocus,
+      onBlur,
+    }),
+  StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } },
 }));
+// The background video is the app's own player (SduiVideo.test.tsx); here
+// it is a marker carrying what it was asked to play.
+vi.mock("./SduiVideo", () => ({
+  SduiVideo: ({ source, poster, alt }: any) =>
+    React.createElement("div", { "data-testid": "sdui-video-player", "data-src": source.uri, "data-auth": source.headers?.Authorization, "data-poster": poster?.uri, "aria-label": alt }),
+}));
+vi.mock("../../hooks/useServerUrl", () => ({ useServerUrl: () => "http://evey.test" }));
 vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../../providers/ThemeProvider", () => ({
@@ -73,5 +94,63 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the example plugins on the phone", () => {
 
     fireEvent.click(screen.getByLabelText("Search for something else"));
     expect(pushMock).toHaveBeenLastCalledWith("/search");
+  });
+});
+
+// The weather example on the phone: the sky is the app's own muted video,
+// fetched from the Evey server; the city is typed and chosen in a list, for
+// a profile and, from the administration, for the server.
+describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the phone", () => {
+  beforeEach(() => {
+    server = exampleServer(undefined, { weather: true });
+    fetchMock.mockImplementation(server.handle);
+  });
+
+  it("plays the sky of the moment behind the figures, in a taller frame", async () => {
+    render(<SduiSurface pluginId="plg-weather" slot="home.section" />, { wrapper: Wrapper });
+
+    expect(await screen.findByText("7 °C")).toBeTruthy();
+    expect(screen.getByText("Paris")).toBeTruthy();
+    expect(server.calls[0].params).toEqual({ surface: "mobile", version: 1 });
+
+    const videos = screen.getAllByTestId("sdui-video-player");
+    expect(videos).toHaveLength(1);
+    expect(videos[0].getAttribute("data-src")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/clear-day.mp4");
+    expect(videos[0].getAttribute("data-poster")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/clear-day.jpg");
+    expect(videos[0].getAttribute("data-auth")).toBe("Bearer token");
+    expect(screen.getAllByTestId("sdui-image").map((i) => i.getAttribute("src"))).toEqual([
+      "http://evey.test/api/v1/plugins/plg-weather/assets/sun.png",
+      "http://evey.test/api/v1/plugins/plg-weather/assets/sun-photo.jpg?v=bundled",
+    ]);
+  });
+
+  it("searches a city in the profile's settings and keeps the one chosen", async () => {
+    render(<SduiSurface pluginId="plg-weather" slot="settings.user.appearance" />, { wrapper: Wrapper });
+    const field = await screen.findByTestId("sdui-input-field");
+    fireEvent.change(field, { target: { value: "Springfield" } });
+    fireEvent.click(screen.getByLabelText("Search"));
+
+    const second = await screen.findByLabelText("Springfield, Illinois, United States");
+    expect(server.calls.at(-1)).toMatchObject({ method: "POST", params: { surface: "mobile", version: 1 }, data: { name: "search", params: { q: "Springfield" } } });
+    fireEvent.click(second);
+
+    expect(await screen.findByText("Springfield - Illinois, United States")).toBeTruthy();
+    expect(JSON.parse(server.store.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois" });
+    expect(server.config.get("city")).toBe("Paris");
+  });
+
+  it("sets the server's default city from the administration", async () => {
+    render(<SduiSurface pluginId="plg-weather" slot="admin.plugin.config" />, { wrapper: Wrapper });
+    const field = await screen.findByTestId("sdui-input-field");
+    fireEvent.change(field, { target: { value: "Springfield" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.click(await screen.findByLabelText("Springfield, Missouri, United States"));
+
+    expect(await screen.findByText("Springfield - Missouri, United States")).toBeTruthy();
+    expect(Object.fromEntries(server.config)).toMatchObject({ city: "Springfield", region: "Missouri", lat: "37.21533", lon: "-93.29824" });
+    expect(server.store.size).toBe(0);
+
+    fireEvent.click(screen.getByLabelText("Fahrenheit (°F)"));
+    await waitFor(() => expect(server.config.get("units")).toBe("fahrenheit"));
   });
 });

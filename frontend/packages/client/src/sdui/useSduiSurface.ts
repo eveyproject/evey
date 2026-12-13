@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { eveyFetch } from "@evey/api";
 import { useAuthStore } from "@evey/store";
 import { PLUGIN_LIST_QUERY_KEY } from "../plugins/slotEntries";
-import { SDUI_VERSION, sanitizeSduiDocument, type SduiAction, type SduiDocument } from "./schema";
+import { SDUI_LIMITS, SDUI_VERSION, sanitizeSduiDocument, type SduiAction, type SduiDocument } from "./schema";
 
 // Loading one plugin's server-driven UI surface: what the web, the phone and
 // the television share. Each renders the document with its own components
@@ -30,8 +30,12 @@ export interface SduiSurfaceState {
   isError: boolean;
   /** An invoke action is on its way: controls are held until the new document is in. */
   busy: boolean;
-  /** Runs a button's action. A `null` action (one this client does not understand) does nothing. */
-  runAction: (action: SduiAction | null) => void;
+  /**
+   * Runs an action. A `null` action (one this client does not understand)
+   * does nothing. `values` are what the viewer typed, sent with an invoke
+   * action as parameters of their own: an input's value under its name.
+   */
+  runAction: (action: SduiAction | null, values?: Record<string, string>) => void;
   /** Follows a link or a table row; "" goes nowhere. */
   navigate: (to: string) => void;
 }
@@ -47,6 +51,18 @@ function contextId(context: Record<string, unknown> | undefined, key: string): s
 /** The query of one surface. It sits under the plugin list's key, so whatever reloads the list reloads the surfaces. */
 export function sduiQueryKey(pluginId: string, slot: string, mediaId?: string, libraryId?: string) {
   return [...PLUGIN_LIST_QUERY_KEY, pluginId, "sdui", slot, mediaId ?? "", libraryId ?? ""] as const;
+}
+
+// What the viewer typed joins the action's own parameters, within the bounds
+// the server puts on an action: a typed value never replaces a parameter the
+// document set, and never grows the map past its limit.
+function withTypedValues(params: Record<string, string>, values: Record<string, string>): Record<string, string> {
+  const out = { ...params };
+  for (const [key, value] of Object.entries(values)) {
+    if (key in out || Object.keys(out).length >= SDUI_LIMITS.maxParams) continue;
+    out[key] = Array.from(value).slice(0, SDUI_LIMITS.maxString).join("");
+  }
+  return out;
 }
 
 export function useSduiSurface({ pluginId, slot, context, surface, onNavigate }: SduiSurfaceOptions): SduiSurfaceState {
@@ -86,11 +102,11 @@ export function useSduiSurface({ pluginId, slot, context, surface, onNavigate }:
   const { mutate, isPending } = invoke;
   const navigate = useCallback((to: string) => { if (to) onNavigate(to); }, [onNavigate]);
   const runAction = useCallback(
-    (action: SduiAction | null) => {
+    (action: SduiAction | null, values?: Record<string, string>) => {
       if (!action || isPending) return;
       if (action.type === "navigate") navigate(action.to);
       else if (action.type === "refresh") void refetch();
-      else mutate(action);
+      else mutate(values ? { ...action, params: withTypedValues(action.params, values) } : action);
     },
     [isPending, navigate, refetch, mutate],
   );

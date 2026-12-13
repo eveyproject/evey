@@ -1,5 +1,5 @@
 ---
-source_sha: 04cd7d2456c20c24af05a0fee7d01a8c706679b1c8ab975c90f2ec2b6844453e
+source_sha: 94bc1a092fcad6ecf9d51a9139bb5f8e0ce52b0ac53b332c013977f3a49a7cba
 reviewed: true
 ---
 # Plugin-Oberflächen in einem Client darstellen { #rendering-plugin-interfaces-in-a-client }
@@ -62,6 +62,8 @@ Ein Slot ist ein Ort in der App:
 | `library.sidebar` | Neben oder unter dem Inhalt einer Bibliothek | `libraryId` |
 | `media.detail.sidebar` | Auf der Seite eines Films, einer Serie oder einer Folge | `mediaId` |
 | `sidebar.bottom` | Der Fuß der Hauptnavigation | keiner |
+| `settings.user.appearance` | Die eigene Seite des Plugins in den Einstellungen des angemeldeten Profils | keiner |
+| `admin.plugin.config` | Das eigene Panel des Plugins in der Administration, anstelle des generierten Einstellungsformulars. Nur für Administratoren: Jeder andere erhält `404`. | keiner |
 
 Zeichnen Sie die Slots, für die Ihre App einen Platz hat, und überspringen
 Sie die anderen. Holen Sie die Liste erneut, wenn die App in den Vordergrund
@@ -115,9 +117,10 @@ mit seinem Typ vorhanden, die Standardwerte sind eingesetzt. Ein Dokument
 ohne Knoten bedeutet, dass das Plugin nichts zu zeigen hat: Geben Sie dem
 Slot keinen Platz.
 
-### 3. Eine gedrückte Schaltfläche senden { #3-send-a-pressed-button }
+### 3. Eine Aktion senden { #3-send-an-action }
 
-Nur für eine Schaltfläche, deren Aktion `invoke` ist:
+Für eine Schaltfläche, eine Option oder ein Eingabefeld, deren Aktion
+`invoke` ist:
 
 ```http
 POST /api/v1/plugins/{id}/sdui/{slot}/actions?surface=tv&version=1&mediaId={mediaId}
@@ -126,10 +129,48 @@ Content-Type: application/json
 { "name": "verdict", "params": { "value": "like" } }
 ```
 
-Senden Sie `name` und `params` der Aktion der Schaltfläche unverändert, mit
-derselben Query wie beim Holen. Die Antwort ist das neue Dokument der Fläche
-im selben Format: Zeichnen Sie es anstelle des alten. Der Body ist auf 16 KiB
-begrenzt.
+Senden Sie `name` und `params` der Aktion des Bedienelements unverändert,
+mit derselben Query wie beim Holen. Ein `input` fügt einen Parameter hinzu:
+den Text, den der Zuschauer getippt hat, unter dem `name` des Eingabefelds.
+Er ersetzt nie einen Parameter, den die Aktion schon trägt, und die
+Zuordnung bleibt bei höchstens 16 Einträgen.
+
+```json
+{ "name": "search", "params": { "q": "Springfield" } }
+```
+
+Die Antwort ist das neue Dokument der Fläche im selben Format: Zeichnen Sie
+es anstelle des alten. Der Body ist auf 16 KiB begrenzt.
+
+### 4. Ein Bild holen { #4-fetch-a-picture }
+
+Ein `image` und ein `video` nennen eine Datei des Plugins durch einen Pfad,
+`src`:
+
+```http
+GET /api/v1/plugins/{id}/assets/{src}?v={rev}
+Authorization: Bearer <accessToken>
+```
+
+Bilden Sie die Adresse aus der ID des Plugins und dem `src` des Knotens,
+jedes Pfadsegment prozentkodiert; fügen Sie `?v={rev}` hinzu, wenn das `rev`
+des Knotens nicht leer ist. `src` ist nie eine Adresse: Es gibt nichts
+anderes, von dem ein Bild zu holen wäre, und ein Client folgt nie einer
+Adresse, die er in einem Dokument findet.
+
+- Die Datei braucht das Sitzungstoken, im Header. Ein Player oder eine
+  Bildansicht, die keinen Header senden kann, darf es als `?token=`
+  übergeben; ziehen Sie den Header vor, eine Adresse landet in Logs.
+- Die Antwort trägt ein `ETag` und unterstützt `Range`. **Behalten Sie, was
+  Sie herunterladen**, mit der Adresse als Schlüssel (`rev` inbegriffen):
+  Ein Dokument, das dieselbe Datei erneut nennt, bei einem Neuladen oder
+  nach einer Aktion, darf sie nicht noch einmal herunterladen. Ein neues
+  `rev` ist eine neue Datei.
+- Ein Bild ist ein PNG, ein JPEG oder ein WebP von höchstens 2 MiB; ein
+  Video ist ein H.264-MP4 von höchstens 3 MiB. Der Server hat beides
+  geprüft, bevor er das Dokument ausgeliefert hat.
+- `404`: Die Datei ist weg (das Plugin wurde aktualisiert). Zeichnen Sie den
+  Knoten leer und holen Sie das Dokument erneut.
 
 ### Statuscodes { #statuses }
 
@@ -138,7 +179,7 @@ begrenzt.
 | `200` | Das Dokument. | Zeichnen. |
 | `400` | Eine fehlerhafte Anfrage. Mit `{"message": "unsupported schema version", "supported": [1]}`: Der Server spricht die gesendete `version` nicht. | Nicht wiederholen. Nichts zeichnen. |
 | `401` | Das Sitzungstoken fehlt oder ist abgelaufen. | Token erneuern, einmal wiederholen. |
-| `404` | Keine solche Fläche: Das Plugin ist weg, deaktiviert, gestoppt oder füllt diesen Slot nicht mehr. | Die Fläche entfernen; die Plugin-Liste erneut holen. |
+| `404` | Keine solche Fläche: Das Plugin ist weg, deaktiviert, gestoppt oder füllt diesen Slot nicht mehr. Dieselbe Antwort kommt, wenn der angemeldete Benutzer die `mediaId` oder die `libraryId` der Anfrage nicht öffnen darf, und wenn ein Benutzer, der kein Administrator ist, einen Slot verlangt, dessen Name mit `admin.` beginnt; diese Fälle lassen sich also nicht unterscheiden. | Die Fläche entfernen; die Plugin-Liste erneut holen. |
 | `429` | Zu viele Anfragen. | Vor dem nächsten Holen warten. |
 | `502` | Das Plugin hat mit einem Dokument geantwortet, das der Server nicht ausliefern kann. | Eine kurze Zeile „Laden nicht möglich“ zeigen; später wiederholen. |
 | `504` | Das Plugin hat nicht innerhalb von fünf Sekunden geantwortet. | Ebenso. |
@@ -159,19 +200,24 @@ vom Zuschauer ab.
 | `refresh` | Sekunden zwischen automatischen Neuladungen, solange die Fläche sichtbar ist, `0` für keine oder `10` bis `3600`. |
 | `nodes` | Die zu zeichnenden Knoten, in Reihenfolge. |
 
-Version 1 hat sieben Knotentypen. Ihre Felder sind in der
+Version 1 hat zwölf Knotentypen. Ihre Felder sind in der
 [Knotenreferenz](../plugins/native-ui.md#nodes) beschrieben; so, wie sie
 ausgeliefert werden, sind es:
 
 | `type` | Felder |
 |---|---|
 | `panel` | `title`, `subtitle`: Text. `children`: Knoten. |
-| `text` | `value`: Text. `tone`. |
+| `text` | `value`: Text. `tone`. `size`: `sm`, `md`, `lg` oder `xl`. |
 | `kv` | `pairs`: Liste von `{k, v, tone}`. |
 | `table` | `columns`: Liste von Texten. `rows`: Liste von `{cells, tone, to}`. |
 | `statBar` | `items`: Liste von `{label, value, max}`; Zahlen, `max` mindestens 1. |
 | `link` | `label`: Text. `to`: Ziel. `tone`. |
 | `button` | `label`: Text. `tone`. `action`: eine Aktion oder `null`. |
+| `image` | `src`: der Pfad eines Bildes. `alt`: Text. `fit`: `contain` oder `cover`. `size`: `auto`, `sm`, `md`, `lg` oder `fill`. `rev`. |
+| `video` | `src`: der Pfad eines Bildes, ein MP4. `poster`: der Pfad eines Bildes oder leer. `alt`: Text. `rev`. |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. `layers`: Liste von `{anchor, child}`, `child` ein Knoten. |
+| `input` | `name`, `label`, `placeholder`, `value`, `submit`: Text. `action`: eine `invoke`-Aktion oder `null`. |
+| `options` | `label`: Text. `items`: Liste von `{label, detail, selected, action}`. |
 
 - **Text** ist reiner Text von höchstens 500 Zeichen. Interpretieren Sie ihn
   nie als Markup.
@@ -181,6 +227,12 @@ ausgeliefert werden, sind es:
   `/search`, `/settings` und was darunter liegt, `/library/{id}`,
   `/media/{id}`, `/player/{id}`. Ordnen Sie es Ihrem eigenen Bildschirm für
   diese Sache zu. Es ist nie eine URL.
+- **Der Pfad eines Bildes** (`src`, `poster`) ist ein relativer Pfad aus
+  Namen aus Buchstaben, Ziffern und `. _ -`, der auf `.png`, `.jpg`,
+  `.jpeg`, `.webp` oder, bei einem Video, `.mp4` endet. Er ist nie eine URL.
+  **`rev`** ist leer oder ein kurzes Token aus denselben Zeichen.
+- **Ein Anker** ist `fill`, `top-start`, `top`, `top-end`, `start`,
+  `center`, `end`, `bottom-start`, `bottom` oder `bottom-end`.
 - **Eine Aktion** ist `{"type": "navigate", "to": "..."}`,
   `{"type": "refresh"}` oder `{"type": "invoke", "name": "...", "params": {...}}`,
   wobei `params` Text auf Text abbildet.
@@ -198,12 +250,15 @@ ausgeliefert werden, sind es:
    `action` `null` ist, wird deaktiviert gezeichnet. Machen Sie auf einem
    Fernseher jedes Bedienelement zu einem Fokushalt, in der Reihenfolge des
    Dokuments, und geben Sie einem Dokument ohne Bedienelemente keinen
-   Fokushalt.
+   Fokushalt. Eine Fernseher-Seite scrollt in der Regel nur zum fokussierten
+   Bedienelement: Wenn ein Bedienelement in einem `layers`-Rahmen den Fokus
+   erhält, bringen Sie den ganzen Rahmen auf den Bildschirm, sofern er
+   hineinpasst.
 3. **Navigation.** Öffnen Sie bei einem `link`, einer Zeile oder einer
    `navigate`-Aktion Ihren Bildschirm für das Ziel. Hat Ihre App keinen
    Bildschirm dafür, tun Sie nichts.
 4. **Aktion `refresh`.** Holen Sie das Dokument erneut.
-5. **Aktion `invoke`.** Senden Sie sie, sperren Sie die Schaltflächen der
+5. **Aktion `invoke`.** Senden Sie sie, sperren Sie die Bedienelemente der
    Fläche, bis die Antwort eintrifft, und zeichnen Sie das geantwortete
    Dokument. Behalten Sie bei einem Fehler das Dokument, das auf dem
    Bildschirm ist.
@@ -215,6 +270,63 @@ ausgeliefert werden, sind es:
 7. **Fehlschlag.** Eine Fläche, die nicht lädt, nimmt eine kurze Zeile ein
    oder nichts; sie blockiert nie den Bildschirm, in dem sie sitzt.
    Wiederholen Sie nicht öfter als alle 30 Sekunden.
+8. **Größen von `text`.** `sm`, `md`, `lg`, `xl` sind vier Stufen Ihrer
+   eigenen Schriftskala, `md` ist Ihr Fließtext.
+9. **`image`.** Zeichnen Sie die Datei für `sm`, `md`, `lg` in einer Größe
+   Ihrer Wahl; `fill` nimmt die Breite des Containers; `auto` ist die eigene
+   Größe des Bildes innerhalb des Containers. `alt` ist der zugängliche
+   Name; ein leeres `alt` ist Dekoration, vor einem Screenreader verborgen.
+10. **`layers`.** Ein Rahmen so breit wie die Fläche, im angegebenen
+    `ratio`: In einem `grid` nimmt er eine eigene Zeile ein, die Knoten
+    davor und danach teilen sich die anderen Zeilen. Zeichnen Sie die Ebenen in Reihenfolge, die erste zuunterst.
+    `fill` bedeckt den Rahmen; jeder andere Anker setzt das Kind an diese
+    Ecke, diese Kante oder in die Mitte, innerhalb eines Randes Ihrer Wahl,
+    wobei `start` und `end` der Leserichtung folgen. Text in einer Ebene
+    wird über einem Bild gelesen: Zeichnen Sie ihn hell mit einem Schatten
+    oder einer Abdunklung, unabhängig von Ihrem Theme; behalten Sie einen
+    Ton bei, den das Dokument verlangt hat. Beschneiden Sie den Inhalt des
+    Rahmens auf seine Form.
+11. **`video`.** Ein Hintergrund, nie ein Player:
+    - spielen Sie es **stumm**, in **Schleife**, **ohne Bedienelemente**
+      ab, so skaliert, dass es seinen Kasten bedeckt; es ist kein Fokushalt
+      und geht nie in den Vollbild- oder Bild-in-Bild-Modus;
+    - ein Dokument enthält höchstens eines. **Laden Sie es nur herunter,
+      wenn seine Fläche sichtbar ist** (auf dem Bildschirm, auf dem
+      Bildschirm im Vordergrund), und laden Sie nichts herunter, was das
+      Dokument nicht nennt: kein Vorausladen der Videos anderer Zustände;
+    - **behalten Sie die Datei** (Regel aus
+      [dem Holen eines Bildes](#4-fetch-a-picture)): Ein Neuladen, das
+      dasselbe Video nennt, muss sie wiederverwenden;
+    - zeigen Sie `poster` bis zum ersten Bild, und an der Stelle des Videos,
+      wann immer es nicht läuft;
+    - stoppen Sie es und **geben Sie seinen Decoder frei**, wenn die Fläche
+      den Bildschirm verlässt oder ein anderer Bildschirm in den Vordergrund
+      kommt;
+    - geben Sie ihn auf einem Gerät mit einem einzigen
+      Hardware-Videodecoder (die meisten Fernseher) frei, **bevor** Ihr
+      Player einen Film öffnet, und starten Sie kein Hintergrundvideo,
+      während einer läuft. Die offizielle Fernseher-App hält jedes
+      Hintergrundvideo an, von dem Moment, in dem sich ihr Player-Bildschirm
+      öffnet, bis er sich schließt;
+    - ein Client, der kein Video abspielt, zeichnet `poster` als Bild oder
+      nichts.
+12. **`input`.** Ein einzeiliges Textfeld mit seinem `label`, seinem
+    `placeholder` und seinem anfänglichen `value`, auf 100 Zeichen begrenzt,
+    und eine Schaltfläche mit der Beschriftung `submit`, wenn diese nicht
+    leer ist. Das Abschicken (die Schaltfläche oder die eigene Taste der
+    Tastatur) sendet die `action`, wobei der getippte Text ihren `params`
+    unter `name` hinzugefügt wird. Eine `action` von `null` zeichnet das
+    Feld deaktiviert. Wenn ein neues Dokument mit einem anderen `value`
+    eintrifft, zeigen Sie diesen. Auf einem Fernseher ist das Feld ein
+    Fokushalt: OK öffnet die Bildschirmtastatur, und die Schaltfläche zum
+    Abschicken ist der nächste Halt.
+13. **`options`.** Eine Liste, in der eine Zeile gewählt wird: Zeichnen Sie
+    `label` als ihren Titel, jeden Eintrag als Zeile mit seinem `detail`
+    darunter oder daneben, und markieren Sie die Einträge, deren `selected`
+    wahr ist. Jeder Eintrag mit einer Aktion ist ein Bedienelement (ein
+    Fokushalt auf einem Fernseher); ihn zu wählen führt die Aktion aus.
+    Machen Sie sie einem Screenreader als Gruppe mit Einfachauswahl
+    zugänglich.
 
 ## Unbekannte Typen, Felder und Versionen { #unknown-types-fields-and-versions }
 
@@ -228,7 +340,8 @@ spricht.
 |---|---|
 | Ein Feld, das er nicht kennt | Ignoriert es. |
 | Ein `tone` oder `layout`, das er nicht kennt | Verwendet `default`, `stack`. |
-| Ein Aktions-`type`, den er nicht kennt | Zeichnet die Schaltfläche deaktiviert. |
+| Ein `size`, `fit`, `ratio` oder `anchor`, das er nicht kennt | Verwendet den Standard: `md` (Text) oder `auto` (Bild), `contain`, `16:9`, `center`. |
+| Ein Aktions-`type`, den er nicht kennt | Zeichnet das Bedienelement deaktiviert. |
 | Ein Knoten-`type`, den er nicht kennt, mit einem Feld `fallback` | Zeichnet stattdessen den `fallback`-Knoten (der selbst unbekannt sein und einen Fallback tragen kann). |
 | Ein Knoten-`type`, den er nicht kennt, ohne `fallback` | Überspringt den Knoten. Seine Nachbarn werden gezeichnet. |
 | Ein Dokument, dessen `version` keine ist, die er zeichnet | Zeichnet nichts für diese Fläche. |
@@ -237,6 +350,12 @@ spricht.
 Ein Server liefert immer nur die Version aus, die in `version` verlangt
 wird. Ein neuerer Server, der mehrere Versionen spricht, antwortet einem
 Client, der `version=1` verlangt, weiterhin damit.
+
+Version 1 ist auf diese Weise schon einmal gewachsen: `image`, `video`,
+`layers`, `input`, `options` und die `size` eines Textes kamen nach ihrer
+ersten Veröffentlichung hinzu. Ein Client, der für die sieben ersten
+Knotentypen geschrieben wurde, zeichnet deren `fallback` oder überspringt
+sie und bleibt korrekt.
 
 ## Konformitätsvektoren { #conformance-vectors }
 
@@ -252,11 +371,13 @@ durchspielen. Ein Client, der der Validierung des Servers vertraut, kann
 jedes `output` als Darstellungs-Fixture verwenden: Zusammen enthalten sie
 jeden Knotentyp, jede Aktion und jeden Standardwert.
 
-Zwei Referenz-Plugins erzeugen echte Dokumente, gegen die sich entwickeln
+Drei Referenz-Plugins erzeugen echte Dokumente, gegen die sich entwickeln
 lässt, und nutzen zusammen jeden Knotentyp:
-[`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) (nur lesen) und
+[`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) (nur lesen),
 [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md) (Schaltflächen, ein
-Fallback).
+Fallback) und
+[`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md) (ein Video
+hinter Ebenen, Bilder, ein Textfeld und Optionslisten).
 
 ## Ein vollständiges Beispiel { #a-complete-example }
 
@@ -275,10 +396,22 @@ curl -s "$SERVER/api/v1/plugins/$PLUGIN/sdui/home.section?surface=tv&version=1" 
 curl -s -X POST "$SERVER/api/v1/plugins/$PLUGIN/sdui/media.detail.sidebar/actions?surface=tv&version=1&mediaId=$MEDIA" \
   -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"name": "verdict", "params": {"value": "like"}}' | jq
+
+# Was in ein Eingabefeld namens "q" getippt wurde, in den Einstellungen eines Profils.
+curl -s -X POST "$SERVER/api/v1/plugins/$PLUGIN/sdui/settings.user.appearance/actions?surface=tv&version=1" \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name": "search", "params": {"q": "Springfield"}}' | jq
+
+# Das Video, das ein Dokument nennt, auf der Festplatte behalten.
+curl -s "$SERVER/api/v1/plugins/$PLUGIN/assets/sky/clear-day.mp4" -H "$AUTH" -o clear-day.mp4
 ```
 
 <!-- sources
 routes, query, statuses: internal/adapters/driving/http/plugin_sdui_handler.go - registerPluginSduiRoutes, pluginSduiRequest, writePluginSdui ; internal/adapters/driving/http/plugin_sdui_handler_test.go
+admin slots: internal/domain/plugin/slots.go - IsAdminSlot ; internal/adapters/driving/http/plugin_sdui_handler_test.go - TestPluginSdui_AdminSlot
+pictures: internal/adapters/driving/http/plugin_asset_handler.go - handlePluginAsset ; internal/domain/sdui/sdui.go - SafeAsset ; internal/app/plugin/sdui_assets.go ; frontend/packages/client/src/sdui/schema.ts - sduiAssetPath
+video on first-party clients: frontend/apps/web/src/features/sdui/sduiAssets.ts ; frontend/apps/tv/src/features/sdui/SduiVideo.tsx ; frontend/apps/mobile/src/features/sdui/SduiVideo.tsx ; frontend/packages/client/src/sdui/videoGate.ts ; frontend/apps/tv/app/(auth)/player/[id].tsx - holdSduiVideos
+typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedValues
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json

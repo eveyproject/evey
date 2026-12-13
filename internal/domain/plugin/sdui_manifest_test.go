@@ -22,13 +22,13 @@ func TestPluginManifest_Validate_Sdui(t *testing.T) {
 
 	t.Run("every sdui slot is accepted, with no web_root", func(t *testing.T) {
 		t.Parallel()
-		m := sduiManifest("home.section", "home.hero", "library.sidebar", "media.detail.sidebar", "sidebar.bottom")
+		m := sduiManifest("home.section", "home.hero", "library.sidebar", "media.detail.sidebar", "sidebar.bottom", "settings.user.appearance", "admin.plugin.config")
 		require.NoError(t, m.Validate())
 	})
 
 	t.Run("a slot that needs a frame is refused", func(t *testing.T) {
 		t.Parallel()
-		for _, slot := range []string{"player.overlay", "settings.user.appearance", "admin.nav", "admin.plugin.config"} {
+		for _, slot := range []string{"player.overlay", "admin.nav"} {
 			m := sduiManifest(slot)
 			require.EqualError(t, m.Validate(), `manifest: sdui slot "`+slot+`" not allowed`)
 		}

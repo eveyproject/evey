@@ -47,7 +47,7 @@ describe("useSduiSurface", () => {
       method: "GET",
       params: { surface: "tv", version: 1, mediaId: "m1" },
     });
-    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "Seen twice", tone: "default" }]);
+    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "Seen twice", tone: "default", size: "md" }]);
     expect(result.current.isError).toBe(false);
   });
 
@@ -74,7 +74,7 @@ describe("useSduiSurface", () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.doc).toBeDefined());
     expect(result.current.doc?.nodes).toEqual([
-      { type: "text", value: "fallback", tone: "default" },
+      { type: "text", value: "fallback", tone: "default", size: "md" },
       { type: "link", label: "out", to: "", tone: "default" },
     ]);
   });
@@ -108,7 +108,7 @@ describe("useSduiSurface", () => {
 
     fetchMock.mockResolvedValueOnce(doc("4 stars"));
     act(() => result.current.runAction({ type: "invoke", name: "rate", params: { stars: "4" } }));
-    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "4 stars", tone: "default" }]));
+    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "4 stars", tone: "default", size: "md" }]));
 
     expect(fetchMock).toHaveBeenLastCalledWith({
       url: "/api/v1/plugins/plg-notes/sdui/media.detail.sidebar/actions",
@@ -117,6 +117,45 @@ describe("useSduiSurface", () => {
       data: { name: "rate", params: { stars: "4" } },
     });
     expect(result.current.busy).toBe(false);
+  });
+
+  it("sends what the viewer typed with the action, as parameters of their own", async () => {
+    fetchMock.mockResolvedValueOnce(doc("search"));
+    const { result } = mount();
+    await waitFor(() => expect(result.current.doc).toBeDefined());
+
+    fetchMock.mockResolvedValueOnce(doc("results"));
+    act(() => result.current.runAction({ type: "invoke", name: "search", params: { scope: "city" } }, { q: "Springfield" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0].data).toEqual({ name: "search", params: { scope: "city", q: "Springfield" } });
+  });
+
+  it("never lets what was typed replace a parameter of the document, grow the map past its limit, or run long", async () => {
+    fetchMock.mockResolvedValueOnce(doc("search"));
+    const { result } = mount();
+    await waitFor(() => expect(result.current.doc).toBeDefined());
+
+    const full = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`p${i}`, "set"]));
+    fetchMock.mockResolvedValueOnce(doc("one"));
+    act(() => result.current.runAction({ type: "invoke", name: "save", params: full }, { p0: "typed", extra: "typed" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0].data.params).toEqual(full);
+    await waitFor(() => expect(result.current.busy).toBe(false));
+
+    fetchMock.mockResolvedValueOnce(doc("two"));
+    act(() => result.current.runAction({ type: "invoke", name: "search", params: {} }, { q: "é".repeat(900) }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(Array.from(fetchMock.mock.calls[2][0].data.params.q as string)).toHaveLength(500);
+  });
+
+  it("gives what was typed to an invoke action only", async () => {
+    fetchMock.mockResolvedValue(doc("search"));
+    const { result } = mount();
+    await waitFor(() => expect(result.current.doc).toBeDefined());
+    act(() => result.current.runAction({ type: "refresh" }, { q: "typed" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls[1][0].method ?? "GET").toBe("GET");
+    expect(JSON.stringify(fetchMock.mock.calls[1][0])).not.toContain("typed");
   });
 
   it("keeps the document on screen when an action fails", async () => {
@@ -128,7 +167,7 @@ describe("useSduiSurface", () => {
     act(() => result.current.runAction({ type: "invoke", name: "rate", params: {} }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(result.current.busy).toBe(false));
-    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "0 stars", tone: "default" }]);
+    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "0 stars", tone: "default", size: "md" }]);
     expect(result.current.isError).toBe(false);
   });
 
@@ -139,7 +178,7 @@ describe("useSduiSurface", () => {
 
     fetchMock.mockResolvedValueOnce(doc("new"));
     act(() => result.current.runAction({ type: "refresh" }));
-    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "new", tone: "default" }]));
+    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "new", tone: "default", size: "md" }]));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0].method).toBe("GET");
   });

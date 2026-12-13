@@ -22,6 +22,9 @@ export default defineConfig({
       { find: "expo-localization", replacement: resolve(__dirname, "./src/test/__mocks__/expo-localization.ts") },
       { find: "expo-network", replacement: resolve(__dirname, "./src/test/__mocks__/expo-network.ts") },
       { find: "react-native-webview", replacement: resolve(__dirname, "./src/test/__mocks__/react-native-webview.ts") },
+      // The background video of a native surface, reached the same way.
+      { find: /^expo-video$/, replacement: resolve(__dirname, "./src/test/__mocks__/expo-video.ts") },
+      { find: /^expo-image$/, replacement: resolve(__dirname, "./src/test/__mocks__/expo-image.ts") },
       { find: "expo-file-system/legacy", replacement: resolve(__dirname, "./src/test/__mocks__/expo-file-system-legacy.ts") },
       { find: "expo-secure-store", replacement: resolve(__dirname, "./src/test/__mocks__/expo-secure-store.ts") },
       { find: "expo-updates", replacement: resolve(__dirname, "./src/test/__mocks__/expo-updates.ts") },

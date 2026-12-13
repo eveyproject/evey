@@ -13,7 +13,7 @@ import { useLocalSearchParams, router } from "expo-router";
 import { VideoView } from "expo-video";
 import { useSourcedVideoPlayer } from "@evey/client/native/useSourcedVideoPlayer";
 import { useNativePlayed, type NativePlayerLike } from "@evey/client/native/useNativePlayed";
-import { setPlayhead, setSeekPreview } from "@evey/client";
+import { holdSduiVideos, setPlayhead, setSeekPreview } from "@evey/client";
 import { playerBufferOptions } from "@evey/client/native/playerBufferOptions";
 import { getDeviceProfile } from "@evey/media-caps";
 import { useDisplayFrameRate } from "../../../src/lib/displayFrameRate";
@@ -147,6 +147,12 @@ export default function PlayerScreen() {
   useEffect(() => {
     useMusicQueueStore.getState().clear();
   }, [mediaId]);
+  // A native surface may loop a background video behind this screen, and
+  // that loop holds a hardware decoder many televisions have only one of.
+  // It is freed here, on mount: the stream's address is still being asked
+  // for, so the film's decoder is opened after the loop's is given back.
+  // The loops come back when this screen closes.
+  useEffect(() => holdSduiVideos(), []);
   const { streamUrl, sessionId, streamInfo, isLoading, isError, isAuthError, shedReason, stopSession, restartWithTracks, capabilityQuery, refuseDirectPlay, refuseDolbyVision, progress, restartPositionMs } =
     usePlaySession(mediaId, {
       ...(trackPick.audio === undefined ? {} : { audioStreamIndex: trackPick.audio }),

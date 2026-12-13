@@ -1,0 +1,397 @@
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { SDUI_LIMITS, sanitizeSduiDocument, sduiFindVideo, type SduiDocument, type SduiNode } from "./schema";
+
+// The sdui-weather example of examples/plugins keeps its documents
+// (surface.js) and what it does with a request (backend.js) in
+// dependency-free CommonJS files, run here as a plugin author wrote them.
+const load = createRequire(import.meta.url);
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PLUGIN = "../../../../../examples/plugins/sdui-weather";
+
+// The examples live above frontend/. A run that sees frontend/ alone (the dev
+// container mounts only that directory) has nothing to load: the suite skips,
+// and a run from a full checkout covers it.
+const EXAMPLES_ON_DISK = existsSync(resolve(HERE, PLUGIN, "surface.js"));
+const surface = EXAMPLES_ON_DISK ? load(`${PLUGIN}/surface.js`) : null;
+const { createBackend } = EXAMPLES_ON_DISK ? load(`${PLUGIN}/backend.js`) : { createBackend: null };
+const ASSETS = resolve(HERE, PLUGIN, "assets");
+
+// An answer of the forecast source, cut down to what the plugin asks for.
+function forecast(code: number, time: string, isDay = 1) {
+  return {
+    current: { time: `2131-03-03T${time}`, temperature_2m: 7.4, apparent_temperature: 4.6, relative_humidity_2m: 81, cloud_cover: 100, wind_speed_10m: 12.3, weather_code: code, is_day: isDay },
+    daily: {
+      time: ["2131-03-03", "2131-03-04", "2131-03-05", "2131-03-06"],
+      weather_code: [61, 3, 0, 95],
+      temperature_2m_min: [3.1, 2.2, -0.6, 5],
+      temperature_2m_max: [8.9, 9.4, 11.5, 13],
+      sunrise: ["2131-03-03T07:28", "2131-03-04T07:26", "2131-03-05T07:24", "2131-03-06T07:22"],
+      sunset: ["2131-03-03T18:34", "2131-03-04T18:36", "2131-03-05T18:37", "2131-03-06T18:39"],
+    },
+  };
+}
+
+const CITIES = {
+  results: [
+    { name: "Springfield", admin1: "Missouri", country: "United States", latitude: 37.21533, longitude: -93.29824 },
+    { name: "Springfield", admin1: "Illinois", country: "United States", latitude: 39.80172, longitude: -89.64371 },
+    { name: "Nowhere", latitude: 400, longitude: 0 },
+  ],
+};
+
+const PARIS = { name: "Paris", admin1: "Île-de-France", country: "France", lat: 48.85341, lon: 2.3488 };
+const FULL_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0) + 14.765 * 24 * 3600 * 1000;
+
+type Slot = "home.section" | "settings.user.appearance" | "admin.plugin.config";
+const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, user: { id: "user-1", profile_id: "profile-1" }, ...extra });
+
+function flat(nodes: SduiNode[], into: SduiNode[] = []): SduiNode[] {
+  for (const node of nodes) {
+    into.push(node);
+    if (node.type === "panel") flat(node.children, into);
+    if (node.type === "layers") flat(node.layers.map((l) => l.child), into);
+  }
+  return into;
+}
+const find = <T extends SduiNode["type"]>(doc: SduiDocument, type: T) => flat(doc.nodes).filter((n): n is Extract<SduiNode, { type: T }> => n.type === type);
+
+function home(code: number, time: string, isDay = 1, extra: Record<string, unknown> = {}, state: Record<string, unknown> = {}) {
+  const weather = surface.parseForecast(forecast(code, time, isDay));
+  return sanitizeSduiDocument(surface.buildDocument(request("home.section", extra), { place: PARIS, units: "celsius", weather, nowMs: FULL_MOON_MS, sunPhoto: { src: "live/sun.jpg", rev: "t42" }, ...state }));
+}
+
+// A host for backend.js: the settings, the plugin's store and the two
+// sources it reads, in memory.
+function host(code = 0, time = "12:00") {
+  const config = new Map<string, string>([["city", "Paris"], ["lat", "48.85341"], ["lon", "2.3488"], ["units", "celsius"]]);
+  const data = new Map<string, string>();
+  const fetched: string[] = [];
+  let failSearch = false;
+  const backend = createBackend({
+    getConfig: async (key: string) => config.get(key) ?? "",
+    setConfig: async (key: string, value: string) => void config.set(key, value),
+    getData: async (key: string) => data.get(key) ?? "",
+    setData: async (key: string, value: string) => void data.set(key, value),
+    fetchJson: async (url: string) => {
+      fetched.push(url);
+      if (url.includes("geocoding-api")) {
+        if (failSearch) throw new Error("HTTP 503");
+        return CITIES;
+      }
+      return forecast(code, time);
+    },
+    now: () => FULL_MOON_MS,
+    sunPhoto: () => ({ src: "sun-photo.jpg", rev: "bundled" }),
+    log: () => undefined,
+  });
+  const ask = async (event: "sdui.render" | "sdui.action", req: unknown) => sanitizeSduiDocument(await backend.answer(event, req));
+  return { ask, config, data, fetched, failSearch: (v: boolean) => (failSearch = v) };
+}
+const act = (slot: Slot, name: string, params: Record<string, string> = {}, extra: Record<string, unknown> = {}) => request(slot, { action: { name, params }, ...extra });
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - home", () => {
+  it("draws the sky as one video with its poster, and the figures over it", () => {
+    const doc = home(0, "12:00", 1, { surface: "web" });
+    const [frame] = find(doc, "layers");
+    expect(frame.ratio).toBe("3:1");
+    expect(frame.layers[0]).toEqual({ anchor: "fill", child: { type: "video", src: "sky/clear-day.mp4", poster: "sky/clear-day.jpg", alt: "Clear", rev: "" } });
+    expect(frame.layers.map((l) => l.anchor)).toEqual(["fill", "top-end", "top-start", "start", "bottom-start", "bottom-end"]);
+    expect(frame.layers.slice(2).map((l) => (l.child.type === "text" ? [l.child.value, l.child.size] : null))).toEqual([
+      ["Paris", "lg"],
+      ["7 °C", "xl"],
+      ["Clear - Feels like 5°", "md"],
+      ["High 9° - Low 3°", "md"],
+    ]);
+    expect(sduiFindVideo(doc.nodes)?.src).toBe("sky/clear-day.mp4");
+    expect(doc.refresh).toBe(900);
+  });
+
+  it("names one video only, the one of the sky right now", () => {
+    for (const [code, time, isDay] of [[0, "12:00", 1], [63, "07:40", 1], [73, "23:10", 0], [95, "15:00", 1]] as const) {
+      const doc = home(code, time, isDay);
+      expect(find(doc, "video")).toHaveLength(1);
+      expect(JSON.stringify(doc).match(/\.mp4/g)).toHaveLength(1);
+    }
+  });
+
+  it.each([
+    [0, "12:00", 1, "clear-day"],
+    [2, "07:10", 1, "clear-dusk"], // within three quarters of an hour of sunrise
+    [1, "18:50", 0, "clear-dusk"], // and of sunset
+    [0, "23:10", 0, "clear-night"],
+    [3, "12:00", 1, "cloudy-day"],
+    [45, "12:00", 1, "fog-day"],
+    [63, "12:00", 1, "rain-day"],
+    [81, "23:10", 0, "rain-night"],
+    [73, "12:00", 1, "snow-day"],
+    [57, "12:00", 1, "snow-day"],
+    [96, "12:00", 1, "storm-day"],
+    [12345, "12:00", 1, "cloudy-day"],
+  ])("code %i at %s is the %s sky", (code, time, isDay, sky) => {
+    expect(sduiFindVideo(home(code, time, isDay).nodes)?.src).toBe(`sky/${sky}.mp4`);
+  });
+
+  it("places the sun by day, lower at dusk, and the moon in its phase at night", () => {
+    const body = (doc: SduiDocument) => find(doc, "layers")[0].layers.find((l) => l.child.type === "image");
+    expect(body(home(0, "12:00"))).toEqual({ anchor: "top-end", child: { type: "image", src: "sun.png", alt: "Sun", fit: "contain", size: "lg", rev: "" } });
+    expect(body(home(0, "18:20"))?.anchor).toBe("end");
+    expect(body(home(0, "23:10", 0))).toEqual({ anchor: "top-end", child: { type: "image", src: "moon/8.png", alt: "Full moon", fit: "contain", size: "lg", rev: "" } });
+    // Neither is seen through an overcast sky.
+    expect(body(home(3, "12:00"))).toBeUndefined();
+    expect(body(home(63, "23:10", 0))).toBeUndefined();
+  });
+
+  it("follows the moon through its sixteen pictures", () => {
+    const day = 24 * 3600 * 1000;
+    const newMoon = Date.UTC(2000, 0, 6, 18, 14, 0);
+    expect(surface.moonStep(surface.moonPhase(newMoon))).toBe(0);
+    expect(surface.moonStep(surface.moonPhase(newMoon + 7.4 * day))).toBe(4);
+    expect(surface.moonStep(surface.moonPhase(newMoon + 14.765 * day))).toBe(8);
+    expect(surface.moonStep(surface.moonPhase(newMoon + 29.4 * day))).toBe(0);
+    expect(surface.moonStep(surface.moonPhase(newMoon - 7.4 * day))).toBe(12);
+  });
+
+  it("shows the day's photo of the sun with its revision, by day only", () => {
+    expect(find(home(0, "12:00"), "image").find((i) => i.src === "live/sun.jpg")).toMatchObject({ rev: "t42", size: "lg" });
+    expect(find(home(0, "23:10", 0), "image").some((i) => i.src === "live/sun.jpg")).toBe(false);
+  });
+
+  it("puts the refresh button in the sky on a television, where the focus is what scrolls the page", () => {
+    const buttons = (doc: SduiDocument, inSky: boolean) => {
+      const frame = find(doc, "layers")[0];
+      const sky = frame.layers.filter((l) => l.child.type === "button").map((l) => l.anchor);
+      return inSky ? sky : find(doc, "button").length - sky.length;
+    };
+    const tv = home(0, "12:00", 1, { surface: "tv" });
+    expect(buttons(tv, true)).toEqual(["top"]);
+    expect(buttons(tv, false)).toBe(0);
+    const web = home(0, "12:00", 1, { surface: "web" });
+    expect(buttons(web, true)).toEqual([]);
+    expect(buttons(web, false)).toBe(1);
+  });
+
+  it("frames the sky taller on a phone, with smaller bodies", () => {
+    const doc = home(0, "12:00", 1, { surface: "mobile" });
+    expect(find(doc, "layers")[0].ratio).toBe("16:9");
+    expect(find(doc, "image")[0].size).toBe("md");
+  });
+
+  it("gives a client from before the new nodes something to draw", () => {
+    const raw = surface.buildDocument(request("home.section"), { place: PARIS, units: "celsius", weather: surface.parseForecast(forecast(0, "12:00")), nowMs: FULL_MOON_MS, sunPhoto: null });
+    expect(raw.nodes[0].fallback).toMatchObject({ type: "panel", children: [{ type: "text", value: "7 °C - Clear" }] });
+    expect(raw.nodes[0].layers[0].child.fallback).toMatchObject({ type: "image", src: "sky/clear-day.jpg", fit: "cover" });
+  });
+
+  it("speaks the viewer's language, English otherwise", () => {
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "fr-CA" }))).toContain("Ciel dégagé");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "de" }))).toContain("Sonnenaufgang");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "es" }))).toContain("Despejado");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "ja" }))).toContain("Feels like");
+  });
+
+  it("says so when the forecast could not be read, and asks again sooner", () => {
+    const doc = home(0, "12:00", 1, {}, { weather: null });
+    expect(find(doc, "layers")).toHaveLength(0);
+    expect(find(doc, "text")[0].tone).toBe("warn");
+    expect(doc.refresh).toBe(300);
+  });
+
+  it("passes validation whole", () => {
+    const raw = surface.buildDocument(request("home.section"), { place: PARIS, units: "celsius", weather: surface.parseForecast(forecast(0, "12:00")), nowMs: FULL_MOON_MS, sunPhoto: { src: "live/sun.jpg", rev: "t42" } });
+    const doc = sanitizeSduiDocument(raw);
+    expect(doc.nodes).toHaveLength(raw.nodes.length);
+    expect(find(doc, "layers")[0].layers).toHaveLength(raw.nodes[0].layers.length);
+    expect(find(doc, "button").every((b) => b.action !== null)).toBe(true);
+  });
+});
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - its pictures", () => {
+  const MOODS = ["clear", "cloudy", "fog", "rain", "snow", "storm"];
+  const PHASES = ["day", "dusk", "night"];
+
+  it("ships every sky a document can name, each under the limit of a video", () => {
+    for (const mood of MOODS) {
+      for (const phase of PHASES) {
+        const video = resolve(ASSETS, "sky", `${mood}-${phase}.mp4`);
+        expect(existsSync(video), video).toBe(true);
+        expect(statSync(video).size).toBeLessThanOrEqual(SDUI_LIMITS.maxVideoBytes);
+        // Light on purpose: a loop is a background, not a film.
+        expect(statSync(video).size).toBeLessThan(600 * 1024);
+        expect(statSync(resolve(ASSETS, "sky", `${mood}-${phase}.jpg`)).size).toBeLessThanOrEqual(SDUI_LIMITS.maxImageBytes);
+      }
+    }
+    expect(readdirSync(resolve(ASSETS, "sky"))).toHaveLength(MOODS.length * PHASES.length * 2);
+  });
+
+  it("ships the sun, its photo and the sixteen moons, each under the limit of an image", () => {
+    const files = ["sun.png", "sun-photo.jpg", ...Array.from({ length: 16 }, (_, i) => `moon/${i}.png`)];
+    for (const file of files) {
+      expect(existsSync(resolve(ASSETS, file)), file).toBe(true);
+      expect(statSync(resolve(ASSETS, file)).size).toBeLessThanOrEqual(SDUI_LIMITS.maxImageBytes);
+    }
+  });
+});
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city", () => {
+  it("offers a profile a text field, and the unit with the server's default first", async () => {
+    const h = host();
+    const doc = await h.ask("sdui.render", request("settings.user.appearance"));
+    const [input] = find(doc, "input");
+    expect(input).toMatchObject({ name: "q", label: "Change city", submit: "Search", value: "", action: { type: "invoke", name: "search", params: {} } });
+    expect(find(doc, "kv")[0].pairs).toEqual([
+      { k: "Your city", v: "Paris", tone: "accent" },
+      { k: "Chosen by", v: "The server's default", tone: "muted" },
+    ]);
+    const [units] = find(doc, "options");
+    expect(units.items.map((i) => [i.label, i.detail, i.selected])).toEqual([
+      ["Server default", "Celsius (°C)", true],
+      ["Celsius (°C)", "", false],
+      ["Fahrenheit (°F)", "", false],
+    ]);
+  });
+
+  it("searches what was typed and tells two cities of one name apart", async () => {
+    const h = host();
+    const doc = await h.ask("sdui.action", act("settings.user.appearance", "search", { q: "  Springfield " }));
+    expect(h.fetched.at(-1)).toBe("https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&name=Springfield");
+    const [results] = find(doc, "options");
+    expect(results.label).toBe("Choose a city");
+    // The place that cannot be forecast is left out.
+    expect(results.items.map((i) => [i.label, i.detail, i.selected])).toEqual([
+      ["Springfield", "Missouri, United States", false],
+      ["Springfield", "Illinois, United States", false],
+    ]);
+    expect(results.items[1].action).toEqual({ type: "invoke", name: "city", params: { name: "Springfield", admin1: "Illinois", country: "United States", lat: "39.80172", lon: "-89.64371" } });
+    expect(find(doc, "input")[0].value).toBe("Springfield");
+    // The results are still there when the document is asked again.
+    expect(find(await h.ask("sdui.render", request("settings.user.appearance")), "options")).toHaveLength(2);
+  });
+
+  it("keeps the city a profile picks, for that profile only, and shows its weather", async () => {
+    const h = host();
+    const searched = await h.ask("sdui.action", act("settings.user.appearance", "search", { q: "Springfield" }));
+    const pick = find(searched, "options")[0].items[1].action;
+    if (pick?.type !== "invoke") throw new Error("expected an invoke action");
+    const doc = await h.ask("sdui.action", act("settings.user.appearance", pick.name, pick.params));
+
+    expect(find(doc, "kv")[0].pairs).toEqual([{ k: "Your city", v: "Springfield - Illinois, United States", tone: "accent" }]);
+    expect(JSON.parse(h.data.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois", lat: 39.80172 });
+    expect(h.config.get("city")).toBe("Paris");
+    // The search is over, and the way back to the server's city is offered.
+    expect(find(doc, "options")).toHaveLength(1);
+    expect(find(doc, "button").map((b) => b.label)).toEqual(["Use the server's default city"]);
+
+    const mine = await h.ask("sdui.render", request("home.section"));
+    expect(JSON.stringify(mine)).toContain("Springfield");
+    expect(h.fetched.at(-1)).toContain("latitude=39.80172&longitude=-89.64371");
+    const other = await h.ask("sdui.render", request("home.section", { user: { id: "user-1", profile_id: "profile-2" } }));
+    expect(JSON.stringify(other)).toContain("Paris");
+
+    const back = await h.ask("sdui.action", act("settings.user.appearance", "city-reset"));
+    expect(find(back, "kv")[0].pairs[0].v).toBe("Paris");
+  });
+
+  it("keeps a profile's unit, and gives it back to the server's default", async () => {
+    const h = host();
+    let doc = await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }));
+    expect(find(doc, "options")[0].items.map((i) => i.selected)).toEqual([false, false, true]);
+    expect(h.data.get("units:profile-1")).toBe("fahrenheit");
+    await h.ask("sdui.render", request("home.section"));
+    expect(h.fetched.at(-1)).toContain("temperature_unit=fahrenheit");
+
+    doc = await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "default" }));
+    expect(find(doc, "options")[0].items.map((i) => i.selected)).toEqual([true, false, false]);
+    expect(h.data.get("units:profile-1")).toBe("");
+  });
+
+  it("says so when no city answers, and when the search is down", async () => {
+    const h = host();
+    h.failSearch(true);
+    let doc = await h.ask("sdui.action", act("settings.user.appearance", "search", { q: "Springfield" }));
+    expect(find(doc, "text").map((t) => t.value)).toContain("The city search is unavailable right now.");
+    h.failSearch(false);
+    doc = sanitizeSduiDocument(surface.buildDocument(request("settings.user.appearance"), { scope: "profile", place: PARIS, units: "celsius", serverUnits: "celsius", search: { query: "Xyzzy", results: [], failed: false } }));
+    expect(find(doc, "text").map((t) => t.value)).toContain("No city by that name.");
+  });
+});
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - whose choice it is", () => {
+  it("writes the server's default from the admin surface", async () => {
+    const h = host();
+    const doc = await h.ask("sdui.action", act("admin.plugin.config", "city", { name: "Lyon", admin1: "Auvergne-Rhône-Alpes", country: "France", lat: "45.7485", lon: "4.8467" }));
+    expect(Object.fromEntries(h.config)).toMatchObject({ city: "Lyon", region: "Auvergne-Rhône-Alpes", country: "France", lat: "45.7485", lon: "4.8467" });
+    expect(find(doc, "kv")[0].pairs).toEqual([{ k: "Default city", v: "Lyon - Auvergne-Rhône-Alpes, France", tone: "accent" }]);
+    expect(h.data.size).toBe(0);
+
+    const units = await h.ask("sdui.action", act("admin.plugin.config", "units", { value: "fahrenheit" }));
+    expect(h.config.get("units")).toBe("fahrenheit");
+    // The server has no "server default" entry of its own.
+    expect(find(units, "options").at(-1)?.items.map((i) => [i.label, i.selected])).toEqual([["Celsius (°C)", false], ["Fahrenheit (°F)", true]]);
+  });
+
+  it("never writes the server's default from a profile's surface or the home screen", async () => {
+    const h = host();
+    const before = JSON.stringify([...h.config]);
+    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }));
+    await h.ask("sdui.action", act("home.section", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }));
+    await h.ask("sdui.action", act("home.section", "units", { value: "fahrenheit" }));
+    expect(JSON.stringify([...h.config])).toBe(before);
+    // The home screen takes no choice at all.
+    expect([...h.data.keys()]).toEqual(["place:profile-1"]);
+  });
+
+  it("keeps nothing for a viewer it was not told about", async () => {
+    const h = host();
+    await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }, { user: undefined }));
+    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }, { user: undefined }));
+    expect(h.data.size).toBe(0);
+  });
+
+  it("refuses what it did not offer", () => {
+    const read = (slot: Slot, name: string, params: Record<string, string> = {}) => surface.readAction(act(slot, name, params));
+    expect(read("settings.user.appearance", "units", { value: "kelvin" })).toBeNull();
+    expect(read("settings.user.appearance", "city", { name: "Nowhere", lat: "400", lon: "0" })).toBeNull();
+    expect(read("settings.user.appearance", "city", { name: "", lat: "1", lon: "1" })).toBeNull();
+    expect(read("settings.user.appearance", "city", { name: "No coordinates" })).toBeNull();
+    expect(read("settings.user.appearance", "delete-everything")).toBeNull();
+    // The server has nothing to fall back to.
+    expect(read("admin.plugin.config", "city-reset")).toBeNull();
+    expect(read("admin.plugin.config", "units", { value: "default" })).toBeNull();
+    expect(read("home.section", "search", { q: "Lyon" })).toBeNull();
+    expect(surface.readAction(request("settings.user.appearance"))).toBeNull();
+  });
+});
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - reading its sources", () => {
+  it("reads a forecast, today's range aside from the days to come", () => {
+    const weather = surface.parseForecast(forecast(61, "12:00"));
+    expect(weather).toMatchObject({ time: "2131-03-03T12:00", temperature: 7.4, feelsLike: 4.6, code: 61, isDay: true, sunrise: "2131-03-03T07:28", todayMin: 3.1, todayMax: 8.9 });
+    expect(weather.days.map((d: { date: string }) => d.date)).toEqual(["2131-03-04", "2131-03-05", "2131-03-06"]);
+    expect(surface.parseForecast({})).toBeNull();
+    expect(surface.parseForecast({ current: { temperature_2m: "warm", weather_code: 0 } })).toBeNull();
+  });
+
+  it("asks the forecast in the viewer's unit and the city's own time", () => {
+    expect(surface.forecastUrl(48.85, 2.35, "celsius")).not.toContain("temperature_unit");
+    expect(surface.forecastUrl(48.85, 2.35, "fahrenheit")).toContain("&temperature_unit=fahrenheit");
+    expect(surface.forecastUrl(48.85, 2.35, "celsius")).toContain("timezone=auto");
+  });
+
+  it("looks a city up by name when the settings carry no coordinates", async () => {
+    const h = host();
+    h.config.delete("lat");
+    h.config.delete("lon");
+    h.config.set("city", "Springfield");
+    const doc = await h.ask("sdui.render", request("home.section"));
+    expect(h.fetched[0]).toContain("geocoding-api.open-meteo.com");
+    expect(h.fetched[1]).toContain("latitude=37.21533");
+    expect(JSON.stringify(doc)).toContain("Springfield");
+    // Once: the next render reads the forecast it kept.
+    await h.ask("sdui.render", request("home.section"));
+    expect(h.fetched).toHaveLength(2);
+  });
+});

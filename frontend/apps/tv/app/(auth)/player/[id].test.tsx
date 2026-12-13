@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 import type { SubtitleStyle } from "../../../src/lib/subtitleStyle";
 import React from "react";
 import { useMusicQueueStore } from "../../../src/stores/musicQueue";
+import { _resetSduiVideoGate, registerSduiVideo, sduiVideosHeld } from "@evey/client";
 
 // --- React Native mock -----------------------------------------------------
 // useTVEventHandler captures the screen's own callback so tests can simulate a
@@ -1093,6 +1094,40 @@ describe("music and video (TV)", () => {
     render(<PlayerScreen />);
     expect(useMusicQueueStore.getState().queue).toEqual([]);
     expect(useMusicQueueStore.getState().isPlaying).toBe(false);
+  });
+});
+
+// A native surface may loop a background video behind the player, on the
+// one hardware decoder many televisions have. The film needs it.
+describe("background videos and the film (TV)", () => {
+  afterEach(() => _resetSduiVideoGate());
+
+  it("frees a playing background video when the player opens, and holds the others off", () => {
+    const release = vi.fn();
+    registerSduiVideo(release);
+    expect(sduiVideosHeld()).toBe(false);
+
+    const view = render(<PlayerScreen />);
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(sduiVideosHeld()).toBe(true);
+
+    // Back on the page it came from, the sky may play again.
+    view.unmount();
+    expect(sduiVideosHeld()).toBe(false);
+  });
+
+  it("has freed it while the film's stream address is still being asked for", () => {
+    const release = vi.fn();
+    registerSduiVideo(release);
+    const url = sessionState.streamUrl;
+    sessionState.streamUrl = null;
+    try {
+      const view = render(<PlayerScreen />);
+      expect(release).toHaveBeenCalledTimes(1);
+      view.unmount();
+    } finally {
+      sessionState.streamUrl = url;
+    }
   });
 });
 

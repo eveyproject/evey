@@ -1,5 +1,5 @@
 ---
-source_sha: 32a250afc2e596d1919a29567deccd731f0a54987d87c34a4d4e7e91a0db1c2b
+source_sha: 275bef5d0e3b8851b3c085ccdb3329c23a7a0168acaf18aa2b02abef9a8c06aa
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -21,18 +21,23 @@ So erreicht eine einzige Antwort jeden Bildschirm:
 | Clients von Dritten | Brauchen einen eingebetteten Browser | Zeichnen sie mit ihren eigenen Widgets |
 | Freiheit | Alles, was eine Webseite kann | Die Knoten unten, sonst nichts |
 
-Wählen Sie einen Frame für ein reichhaltiges, animiertes Widget; wählen Sie
-eine native Fläche für Informationen und ein paar Bedienelemente. Ein Plugin
-kann beides deklarieren, in verschiedenen Slots.
+Wählen Sie eine native Fläche für Informationen, Bilder und ein paar
+Bedienelemente, auch auf dem Fernseher; wählen Sie einen Frame für das, was
+die Knoten unten nicht zeichnen können. Ein Plugin kann beides deklarieren,
+in verschiedenen Slots.
 
-Zwei vollständige Plugins liegen im Repository und nutzen zusammen jeden
+Drei vollständige Plugins liegen im Repository und nutzen zusammen jeden
 Knoten des Schemas:
 
 - [`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md): ein Panel nur
   zum Lesen (`panel`, `statBar`, `kv`, `table`, `text`, `link`);
 - [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md): ein interaktives
   Panel (`button` und seine drei Aktionen, die Identität des Zuschauers, ein
-  Fallback).
+  Fallback);
+- [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): Bilder und
+  Eingabe (`layers`, `video`, `image`, `input`, `options`), auf dem
+  Startbildschirm, in den Einstellungen jedes Profils und in der
+  Administration.
 
 ## Eine Fläche deklarieren { #declare-a-surface }
 
@@ -49,11 +54,16 @@ sdui:
   `entrypoint`): Das Dokument kommt aus dem Prozess des Plugins. Ein Theme
   kann keine deklarieren.
 - Die Slots, die eine native Fläche füllen darf, sind `home.section`,
-  `home.hero`, `library.sidebar`, `media.detail.sidebar` und `sidebar.bottom`.
+  `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`,
+  `settings.user.appearance` (die Seite des Plugins in den Einstellungen
+  jedes Profils) und `admin.plugin.config` (das eigene Panel des Plugins in
+  der Administration,
+  [nur für Administratoren gezeichnet](#administration-surfaces)).
 - Ein Slot wird nur einmal aufgeführt, und nicht zugleich unter `sdui` und
   `frontend`.
-- Kein `web_root`, kein Build-Schritt, kein `external_fetch` für die
-  Oberfläche.
+- Kein Build-Schritt und kein `external_fetch` für die Oberfläche. Ein
+  `web_root` braucht nur ein Plugin, dessen Dokumente [Bilder](#pictures)
+  zeigen: Es ist der Ordner, aus dem sie ausgeliefert werden.
 
 Einer Fläche stimmt der Administrator zu, wie einem Frame: Der
 Installationsbildschirm führt sie auf, und eine Fläche, die ein Update
@@ -67,7 +77,7 @@ Antwort, wie bei einer Metadaten-Anfrage:
 | `event_type` | Wann | Antwort |
 |---|---|---|
 | `sdui.render` | Ein Client zeichnet den Slot oder lädt ihn neu | Das Dokument |
-| `sdui.action` | Der Zuschauer hat eine Schaltfläche gedrückt, deren Aktion `invoke` ist | Das neue Dokument, anstelle des alten gezeichnet |
+| `sdui.action` | Der Zuschauer hat eine Schaltfläche gedrückt, eine Option gewählt oder ein Eingabefeld abgeschickt, deren Aktion `invoke` ist | Das neue Dokument, anstelle des alten gezeichnet |
 
 `payload_json` ist die Anfrage:
 
@@ -92,7 +102,7 @@ Antwort, wie bei einer Metadaten-Anfrage:
 | `context.media_id` | Der Titel auf dem Bildschirm, in `media.detail.sidebar`; sonst leer. |
 | `context.library_id` | Die Bibliothek auf dem Bildschirm, in `library.sidebar`; sonst leer. |
 | `user` | Die Benutzer- und Profil-ID des Zuschauers. Nur vorhanden, wenn das Plugin die Berechtigung `api.user` hält. |
-| `action` | Nur in `sdui.action`: `name` und `params` der gedrückten Schaltfläche. |
+| `action` | Nur in `sdui.action`: `name` und `params` des Bedienelements. Ein [Eingabefeld](#input) fügt `params` unter seinem eigenen Namen hinzu, was der Zuschauer getippt hat. |
 
 Die Antwort ist eine Ereignisantwort mit `handled: true` und dem Dokument in
 `result_json`:
@@ -125,6 +135,70 @@ Regeln des Austauschs:
   fragt neu, und nichts wird zwischen Zuschauern zwischengespeichert.
 - Die Antwort ist auf 1 MiB begrenzt.
 
+### Wessen Berechtigungen { #whose-permissions }
+
+Der Kontext wird geprüft, bevor das Plugin gefragt wird. Eine `media_id` oder
+eine `library_id` erreicht das Plugin nur, wenn der Zuschauer sie öffnen
+darf: Das Element existiert, seine Bibliothek gehört zu seinen, und die
+Jugendschutzeinstellungen seines Profils lassen es durch. Eine Anfrage, die
+etwas anderes nennt, wird mit `404` beantwortet, wie eine Fläche, die es
+nicht gibt, und das Plugin erfährt nichts davon.
+
+Diese Prüfung gilt dem Kontext und sonst nichts. **Jeder Aufruf, den das
+Plugin an den Host richtet, läuft mit den Berechtigungen des Plugins, nicht
+mit denen des Zuschauers.** `GetMediaItem`, `ListMediaItems` oder
+`SearchMedia` antworten, was `api.library` dem Plugin gewährt: jede
+Bibliothek, unabhängig von den Freigaben des Zuschauers, und Titel, die sein
+Jugendschutz verbergen würde. Der Host weiß nicht, für welchen Zuschauer ein
+Aufruf geschieht.
+
+Ein Dokument, das mehr zeigt als den Kontext der Anfrage, liegt also in der
+Verantwortung des Plugins:
+
+- Zeigen Sie die `media_id` und die `library_id` der Anfrage frei: Der
+  Zuschauer wurde für sie geprüft.
+- Alles andere, was vom Host gelesen wird (eine Liste, eine Suche, eine
+  andere Bibliothek, ein Element aus den `params` einer Aktion), darf keine
+  Titel, Bilder oder Zahlen zu einzelnen Elementen in ein Dokument bringen,
+  es sei denn, jeder Zuschauer des Servers darf sie sehen. Summen über eine
+  ganze Bibliothek sagen wenig; eine Titelliste sagt, wovon ein Profil
+  ferngehalten wurde.
+- Die `params` einer Aktion kommen vom Client. Eine Kennung darin wurde
+  **nicht** geprüft: Lesen Sie sie nicht vom Host, um das Ergebnis zu zeigen.
+
+Dasselbe gilt für das, was ein Plugin **schreibt**. `SetData` und `SetConfig`
+laufen als das Plugin: Der Host fragt nicht, ob der Zuschauer den Wert ändern
+darf. Legen Sie, was einem Zuschauer gehört, unter einem Schlüssel ab, der
+aus dem `user` der Anfrage gebildet ist (seiner `profile_id`), und schreiben
+Sie einen serverweiten Wert nur für eine Aktion, die von einer
+Administrationsfläche kommt.
+
+### Administrationsflächen { #administration-surfaces }
+
+Eine Fläche in einem Slot, dessen Name mit `admin.` beginnt, ist für
+Administratoren: Der Server zeichnet sie und nimmt ihre Aktionen nur für
+einen Administrator an. Jeder andere erhält `404`, wie bei einer Fläche, die
+es nicht gibt, und das Plugin erfährt nichts davon. In einem solchen Slot,
+und nur dort, ist der `slot` der Anfrage also der Beweis, dass ein
+Administrator handelt.
+
+Ein Plugin, das sowohl `settings.user.appearance` als auch
+`admin.plugin.config` füllt, liest daher `slot`, bevor es eine Aktion
+anwendet:
+
+```js
+// Die eigene Wahl eines Profils, aus den Einstellungen des Profils.
+if (request.slot === "settings.user.appearance") await setData(`place:${request.user.profile_id}`, value);
+// Der Standard des Servers, nur aus der Administration.
+if (request.slot === "admin.plugin.config") await setConfig("city", value);
+```
+
+`SetConfig` schreibt einen Schlüssel des `config_schema` des Plugins,
+validiert wie das Formular der Administration selbst; das generierte
+Formular und die Fläche zeigen dann denselben Wert. Bei einem Plugin, das
+`admin.plugin.config` füllt, wird seine Fläche anstelle dieses Formulars
+gezeichnet.
+
 ## Das Dokument { #the-document }
 
 ```json
@@ -139,7 +213,7 @@ Regeln des Austauschs:
 | Feld | Wert | Standard |
 |---|---|---|
 | `version` | `1`. Ein Dokument einer anderen Version wird nicht gezeichnet. | `1` |
-| `layout` | `stack`: Knoten untereinander. `grid`: nebeneinander, wo Platz ist (das Web); Handy und Fernseher stapeln sie. | `stack` |
+| `layout` | `stack`: Knoten untereinander. `grid`: nebeneinander, wo Platz ist (das Web, der Fernseher); das Handy stapelt sie. Ein `layers`-Rahmen nimmt immer eine eigene Zeile ein. | `stack` |
 | `refresh` | Sekunden zwischen zwei automatischen Neuladungen, solange die Fläche auf dem Bildschirm ist, von 10 bis 3600. `0`: nie. | `0` |
 | `nodes` | Die Knoten, von oben nach unten. | keine |
 
@@ -148,8 +222,9 @@ statt abzulehnen: Ein falscher Wert nimmt seinen Standard, ein zu großer wird
 gekürzt. Was validiert wird:
 
 - Jeder sichtbare Wert ist **reiner Text**. Markup wird so gezeigt, wie es
-  getippt wurde; das Schema kennt kein HTML, kein Markdown, kein Bild und
-  keine Farbe;
+  getippt wurde; das Schema kennt kein HTML, kein Markdown und keine Farbe;
+- ein **Bild** ist eine Datei des Plugins, benannt durch ihren Pfad: nie
+  eine Adresse. Siehe [Bilder](#pictures);
 - eine Zahl, wo Text erwartet wird, wird in Dezimalziffern geschrieben; jeder
   andere Wert wird leer;
 - ein **Ton** ist einer von `default`, `accent`, `ok`, `warn`, `muted`. Die
@@ -179,8 +254,11 @@ Ein Kasten mit Titel, der andere Knoten enthält.
 Ein Absatz.
 
 ```json
-{ "type": "text", "value": "Nothing here yet.", "tone": "muted" }
+{ "type": "text", "value": "Nothing here yet.", "tone": "muted", "size": "md" }
 ```
+
+`size` ist `sm`, `md` (der Standard), `lg` oder `xl`: Stufen der eigenen
+Schriftskala der App, kein Maß.
 
 ### kv { #kv }
 
@@ -246,7 +324,157 @@ Ein Bedienelement mit einer Aktion.
 
 Eine Schaltfläche, deren Aktion fehlt oder nicht verstanden wird, wird
 deaktiviert gezeichnet. Solange ein `invoke` unterwegs ist, sind die
-Schaltflächen der Fläche gesperrt.
+Bedienelemente der Fläche gesperrt.
+
+### image { #image }
+
+Ein Bild des Plugins.
+
+```json
+{ "type": "image", "src": "moon/8.png", "alt": "Full moon", "fit": "contain", "size": "md", "rev": "" }
+```
+
+| Feld | Wert |
+|---|---|
+| `src` | Die Datei, als Pfad unter dem `web_root` des Plugins. Siehe [Bilder](#pictures). |
+| `alt` | Was das Bild zeigt, für einen Screenreader. Leer bei Dekoration. |
+| `fit` | `contain` (der Standard): das ganze Bild. `cover`: füllt seinen Kasten, beschnitten. |
+| `size` | `auto` (der Standard), `sm`, `md`, `lg`: Stufen, die die App wählt. `fill`: die Breite seines Containers. |
+| `rev` | Optionale Revision der Datei. Siehe [Bilder](#pictures). |
+
+### video { #video }
+
+Ein kurzes, stummes Video in Schleife: ein bewegter Hintergrund, kein Film.
+
+```json
+{ "type": "video", "src": "sky/clear-day.mp4", "poster": "sky/clear-day.jpg", "alt": "Clear sky" }
+```
+
+| Feld | Wert |
+|---|---|
+| `src` | Eine MP4-Datei unter dem `web_root` des Plugins, in H.264 kodiert. |
+| `poster` | Optionales Bild, das gezeigt wird, bis das Video läuft, und an seiner Stelle überall dort, wo es nicht läuft. |
+| `alt`, `rev` | Wie bei einem Bild. |
+
+Es läuft immer stumm, in Schleife, ohne Bedienelemente, und nimmt keinen
+Fokus. Ein Dokument trägt **ein** Video; ein zweites wird durch seinen
+`fallback` ersetzt. Nennen Sie das Video des Zustands, in dem das Dokument
+ist (den Himmel dieser Stunde), nicht eines pro Zustand: Ein Client lädt
+herunter, was das Dokument nennt, und sonst nichts.
+
+### layers { #layers }
+
+Ein Rahmen, dessen Kinder übereinander gezeichnet werden: ein Hintergrund
+und das, was darüber gelesen wird.
+
+```json
+{
+  "type": "layers",
+  "ratio": "3:1",
+  "layers": [
+    { "anchor": "fill", "child": { "type": "video", "src": "sky/clear-day.mp4", "poster": "sky/clear-day.jpg" } },
+    { "anchor": "top-end", "child": { "type": "image", "src": "sun.png", "alt": "Sun", "size": "lg" } },
+    { "anchor": "start", "child": { "type": "text", "value": "7 °C", "size": "xl" } }
+  ]
+}
+```
+
+| Feld | Wert |
+|---|---|
+| `ratio` | Die Form des Rahmens: `16:9` (der Standard), `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. Seine Breite ist die der Fläche. |
+| `layers` | Bis zu 12 Ebenen, die erste zuunterst. |
+| `layers[].anchor` | Wo das Kind sitzt: `fill` (bedeckt den Rahmen), `top-start`, `top`, `top-end`, `start`, `center` (der Standard), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` und `end` folgen der Leserichtung. |
+| `layers[].child` | Ein Knoten: `text`, `image`, `video`, `kv`, `statBar`, `link` oder `button`. |
+
+Es gibt keine Koordinaten: Ein Anker nennt eine Ecke, eine Kante oder die
+Mitte, und die App hält einen Rand ein. Text über einem Bild wird hell mit
+einem Schatten gezeichnet, unabhängig vom Theme; halten Sie das Bild darunter
+also dunkel genug, damit er lesbar bleibt.
+
+### input { #input }
+
+Ein Textfeld, dessen Wert an das Plugin geschickt wird.
+
+```json
+{ "type": "input", "name": "q", "label": "Change city", "placeholder": "City name", "value": "", "submit": "Search", "action": { "type": "invoke", "name": "search" } }
+```
+
+| Feld | Wert |
+|---|---|
+| `name` | Der Name, unter dem der getippte Wert geschickt wird. Dieselbe Form wie der Name eines Parameters einer Aktion. |
+| `label`, `placeholder` | Text. |
+| `value` | Was das Feld enthält, wenn das Dokument gezeichnet wird, höchstens 100 Zeichen. |
+| `submit` | Die Beschriftung der Schaltfläche, die ihn abschickt. Ohne sie schickt ihn die eigene Taste der Tastatur ab. |
+| `action` | Eine `invoke`-Aktion. Nichts anderes wird akzeptiert: Ein Eingabefeld ohne sie wird deaktiviert gezeichnet. |
+
+Wenn der Zuschauer abschickt, erhält das Plugin `sdui.action` mit den
+`params` der Aktion und dem getippten Text, unter `name` hinzugefügt: hier
+`{ "name": "search", "params": { "q": "Springfield" } }`. Der Text stammt vom
+Zuschauer: höchstens 100 Zeichen, mit beliebigem Inhalt. Antworten Sie mit
+dem neuen Dokument, in dem der `value` des Feldes auf das Gesuchte gesetzt
+ist, und den Ergebnissen darunter.
+
+### options { #options }
+
+Eine Liste, in der der Zuschauer eine Zeile auswählt.
+
+```json
+{
+  "type": "options",
+  "label": "Choose a city",
+  "items": [
+    { "label": "Springfield", "detail": "Illinois, United States", "selected": true, "action": { "type": "invoke", "name": "city", "params": { "lat": "39.80172", "lon": "-89.64371" } } }
+  ]
+}
+```
+
+| Feld | Wert |
+|---|---|
+| `label` | Text, optional: was gewählt wird. |
+| `items[].label` | Die Zeile. |
+| `items[].detail` | Optionale zweite Zeile: was zwei Zeilen mit derselben Beschriftung unterscheidet. |
+| `items[].selected` | `true` auf der Zeile, die gilt. |
+| `items[].action` | Wird ausgeführt, wenn die Zeile gewählt wird. Eine Zeile ohne sie wird deaktiviert gezeichnet. |
+
+## Bilder { #pictures }
+
+Ein `image` und ein `video` nennen eine **Datei des Plugins**, durch ihren
+Pfad unter dem `web_root` des Plugins:
+
+```yaml title="plugin.yaml"
+web_root: assets          # assets/sky/clear-day.mp4 ist "sky/clear-day.mp4"
+```
+
+- Ein Pfad besteht aus Namen aus Buchstaben, Ziffern und `. _ -`, getrennt
+  durch `/`. Eine Adresse (`https://...`, `//host/...`, `data:`), ein
+  führendes `/`, ein Query-String oder `..` ist kein Pfad: Der Knoten wird
+  durch seinen `fallback` ersetzt oder verworfen. Ein Dokument kann einen
+  Client nicht dazu bringen, etwas von einem anderen Host zu holen.
+- Ein Bild ist ein PNG, ein JPEG oder ein WebP von höchstens **2 MiB**. Ein
+  Video ist ein MP4, dessen Bild **H.264** ist, von höchstens **3 MiB**. Der
+  Server öffnet die Datei, bevor das Dokument hinausgeht: Eine, die fehlt,
+  zu schwer oder von anderer Art ist, wird durch ihren `fallback` ersetzt
+  oder verworfen.
+- Evey liefert die Datei an den angemeldeten Zuschauer aus. Clients
+  behalten, was sie heruntergeladen haben: Ein Dokument, das dieselbe Datei
+  erneut nennt, kostet nichts.
+- **`rev`** sagt ihnen, wann sie sie erneut holen sollen. Eine Datei, deren
+  Inhalt sich unter demselben Namen ändert (ein Bild, das das Plugin neu
+  schreibt), trägt ein `rev`, das sich mit ihm ändert: Buchstaben, Ziffern
+  und `. _ -`, höchstens 32 Zeichen.
+
+**Ein Bild, das das Plugin erzeugt.** Der Ordner des Plugins gehört ihm: Es
+kann eine Datei unter seinem `web_root` schreiben, während es läuft (ein
+Diagramm, das es gezeichnet hat, ein Foto, das es über das `Fetch` des Hosts
+gelesen hat), und sie dann wie jede andere nennen, mit einem `rev`. Der
+Server prüft sie wie die Dateien des Pakets.
+
+**Halten Sie Videos leicht.** Eine Hintergrundschleife besteht aus ein paar
+Sekunden weicher Formen in bescheidener Größe (640 mal 360 genügt hinter
+Text), für das Web kodiert: H.264, keine Tonspur, der Index am Anfang der
+Datei (`-movflags +faststart` mit ffmpeg). Die meisten passen in ein paar
+hundert Kilobyte. Gestalten Sie sie so, dass das letzte Bild in das erste
+übergeht.
 
 ## Grenzen { #limits }
 
@@ -258,6 +486,12 @@ Schaltflächen der Fläche gesperrt.
 | Kinder, Paare, Zeilen, Einträge | 100 pro Knoten |
 | Spalten, Zellen pro Zeile | 12 |
 | Parameter eines `invoke` | 16 |
+| Ebenen in einem `layers`-Knoten | 12 |
+| Videos in einem Dokument | 1 |
+| Eine Videodatei | 3 MiB, H.264 in MP4 |
+| Eine Bilddatei | 2 MiB, PNG, JPEG oder WebP |
+| Der Pfad eines Bildes | 200 Zeichen |
+| Der Wert eines `input` | 100 Zeichen |
 | `refresh` | 10 bis 3600 Sekunden |
 
 Jenseits einer Grenze wird das Dokument gekürzt, nicht abgelehnt.
@@ -269,8 +503,9 @@ neuere Apps mehr Knotentypen und mehr Felder kennen als die auf dieser Seite,
 und jeder Client folgt denselben Regeln für das, was er nicht kennt:
 
 - ein **unbekanntes Feld** wird ignoriert;
-- ein **unbekannter Wert** von `tone` oder `layout` nimmt den Standard;
-- eine **unbekannte Aktion** lässt ihre Schaltfläche deaktiviert;
+- ein **unbekannter Wert** von `tone`, `layout`, `size`, `fit`, `ratio` oder
+  `anchor` nimmt den Standard;
+- eine **unbekannte Aktion** lässt ihr Bedienelement deaktiviert;
 - ein **unbekannter Knotentyp** wird durch seinen `fallback` ersetzt, wenn er
   einen trägt, und sonst verworfen.
 
@@ -284,6 +519,13 @@ eine Lücke zu hinterlassen:
 Ein Client, der `gauge` kennt, zeichnet ihn; jeder andere zeichnet den Text.
 Ein Fallback kann selbst einen Fallback tragen.
 
+`image`, `video`, `layers`, `input`, `options` und die `size` eines Textes
+sind nach der ersten Veröffentlichung zu Version 1 hinzugekommen. Eine App
+aus der Zeit davor folgt den Regeln oben: Geben Sie jedem dieser Knoten einen
+`fallback`, wenn die Fläche an dieser Stelle trotzdem etwas sagen muss (die
+Zahlen eines `layers`-Rahmens als `panel`, ein `video` als sein Standbild
+`image`).
+
 Eine Änderung, die ältere Clients nicht überstehen könnten, wäre eine
 Version 2. Das `schema_version` der Anfrage sagt, welche Version der Server
 erwartet; antworten Sie mit dieser. Ein Dokument, das eine andere Version
@@ -291,15 +533,32 @@ angibt, wird vom Server abgelehnt und von keinem Client gezeichnet.
 
 ## Auf jedem Bildschirm { #on-each-screen }
 
-- **Web**: Ein `grid`-Layout stellt Panels nebeneinander. Links und Zeilen
-  sind echte Links (sie öffnen sich auf Wunsch in einem neuen Tab).
+- **Web**: Ein `grid`-Layout stellt Panels nebeneinander, einen
+  `layers`-Rahmen in eine eigene Zeile. Links und Zeilen
+  sind echte Links (sie öffnen sich auf Wunsch in einem neuen Tab). Ein
+  Video wird geholt, wenn seine Fläche in den sichtbaren Bereich scrollt,
+  und pausiert außerhalb davon; ein Zuschauer, der sein System um weniger
+  Bewegung gebeten hat, sieht das Poster.
 - **Handy**: Knoten werden gestapelt, Bedienelemente sind Touch-Ziele, ein
-  Screenreader liest die Beschriftung jedes Bedienelements vor.
-- **Fernseher**: Knoten werden gestapelt. Jeder Link, jede navigierbare Zeile
-  und jede Schaltfläche ist ein Halt für die Fernbedienung, in der
-  Reihenfolge des Dokuments; ein Dokument ohne Bedienelement nimmt gar keinen
-  Fokus. Verwenden Sie wenige Bedienelemente und kurze Beschriftungen.
-  Ziele unter `/media`, `/library` und `/player` sowie `/home`, `/search`
+  Screenreader liest die Beschriftung jedes Bedienelements vor. Ein Video
+  läuft, solange sein Bildschirm im Vordergrund und seine Fläche im
+  sichtbaren Bereich ist.
+- **Fernseher**: Ein `grid`-Layout stellt bis zu drei Knoten nebeneinander,
+  einen `layers`-Rahmen in eine eigene Zeile; jedes andere Dokument wird
+  gestapelt. Jeder Link, jede navigierbare
+  Zeile, jede Schaltfläche, jede Option und jedes Eingabefeld ist ein Halt
+  für die Fernbedienung, in der Reihenfolge des Dokuments; ein Dokument ohne
+  Bedienelement nimmt gar keinen Fokus. Die Seite scrollt zu dem
+  Bedienelement, das den Fokus hält, und zu nichts anderem: Ein Rahmen ohne
+  Bedienelement darin kann außerhalb des Bildschirms bleiben; setzen Sie
+  also ein Bedienelement in das, was gesehen werden muss (das Wetter-Beispiel
+  verlegt seine Schaltfläche zum Neuladen in den Himmel, wenn `surface`
+  `tv` ist). OK auf einem Eingabefeld öffnet die
+  Bildschirmtastatur, deren Suchtaste den Text abschickt. Verwenden Sie
+  wenige Bedienelemente und kurze Beschriftungen. Ein Video hält den
+  Videodecoder des Geräts nur, solange sein Bildschirm im Vordergrund ist:
+  Er wird zurückgegeben, bevor ein Film startet, und das Poster steht
+  derweil an seiner Stelle. Ziele unter `/media`, `/library` und `/player` sowie `/home`, `/search`
   und `/settings` öffnen den passenden Bildschirm; ein tieferer Pfad der
   Einstellungen führt auf dem Fernseher nirgendwohin.
 - Die Web-App für Fernseher-Browser zeichnet nur Frames: Ein Plugin, das nur
@@ -307,7 +566,7 @@ angibt, wird vom Server abgelehnt und von keinem Client gezeichnet.
 
 ## Testen { #test-it }
 
-`surface.js` baut in beiden Beispielen das Dokument aus einfachen Daten, ohne
+`surface.js` baut in den drei Beispielen das Dokument aus einfachen Daten, ohne
 Abhängigkeit, und läuft daher unter jedem Test-Runner ohne Server. Um zu
 sehen, was der Server aus einem Dokument macht, installieren Sie das Plugin
 und lesen Sie, was ein Client erhält:
@@ -320,11 +579,15 @@ Die [Konformitätsvektoren](../api/native-ui-client.md#conformance-vectors)
 führen Fall für Fall auf, was die Validierung mit einem Dokument macht.
 
 <!-- sources
-manifest: internal/domain/plugin/model.go - PluginManifest.Sdui, validateSdui, SlotNames ; internal/domain/plugin/slots.go - SduiSlots ; internal/domain/plugin/sdui_manifest_test.go
+manifest: internal/domain/plugin/model.go - PluginManifest.Sdui, validateSdui, validateWebRoot, SlotNames ; internal/domain/plugin/slots.go - SduiSlots, IsAdminSlot ; internal/domain/plugin/sdui_manifest_test.go
+admin slots: internal/adapters/driving/http/plugin_sdui_handler.go - pluginSduiRequest ; internal/adapters/driving/http/plugin_sdui_handler_test.go - TestPluginSdui_AdminSlot
+pictures: internal/domain/sdui/sdui.go - SafeAsset, MaxVideoBytes, MaxImageBytes, MaxVideos ; internal/app/plugin/sdui_assets.go - SduiAssetDir.Check, isH264MP4 ; internal/app/plugin/sdui_assets_test.go ; internal/adapters/driving/http/plugin_asset_handler.go
+input, options: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedValues
+video on each client: frontend/apps/web/src/features/sdui/sduiAssets.ts ; frontend/apps/tv/src/features/sdui/SduiVideo.tsx ; frontend/packages/client/src/sdui/videoGate.ts ; frontend/apps/tv/app/(auth)/player/[id].tsx - holdSduiVideos
 consent: internal/app/plugin/permissions.go - DiffSlots ; internal/app/plugin/sdui_escalation_internal_test.go
 events, payload, timeout: internal/app/plugin/sdui_surface.go - SduiRenderEvent, SduiActionEvent, sduiPayload, sduiAskTimeout ; internal/app/plugin/sdui_surface_test.go
 schema, limits, validation: internal/domain/sdui/sdui.go - Sanitize, SafePath, NodeTypes ; frontend/packages/client/src/sdui/schema.ts - sanitizeSduiDocument ; frontend/packages/client/src/sdui/conformance.json
 renderers: frontend/apps/web/src/features/sdui/SduiRenderer.tsx ; frontend/packages/client/src/native/SduiView.tsx ; frontend/apps/tv/src/features/sdui/SduiSurface.tsx - tvSduiNavTarget ; frontend/apps/mobile/src/features/sdui/SduiSurface.tsx
-examples: frontend/packages/client/src/sdui/examplePlugins.test.ts
+examples: frontend/packages/client/src/sdui/examplePlugins.test.ts ; frontend/packages/client/src/sdui/weatherExample.test.ts
 decision: docs/adr/0021-plugins-on-tv.md
 -->

@@ -950,7 +950,7 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 			registerPluginClientReportRoute(mux, s.TokenGen, s.PluginRepo, s.PluginLogger, s.PluginReportRL)
 		}
 		if s.PluginSdui != nil && s.PluginSduiRL != nil {
-			registerPluginSduiRoutes(mux, s.TokenGen, s.PluginSdui, s.PluginSduiRL)
+			registerPluginSduiRoutes(mux, s.TokenGen, s.PluginSdui, s.PluginSduiRL, pluginSduiAccess{media: s.LibQuerySvc, libraries: s.LibraryAccessRepo, parental: parentalChk})
 		}
 	}
 	if s.PluginSecurityDashboardSvc != nil {

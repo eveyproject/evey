@@ -18,9 +18,21 @@ line - earlier history lives in git.
   On the television such a panel is driven with the remote like the rest of
   the app. A native panel added by a plugin update waits for an
   administrator, like a new permission.
-- Two example plugins, `sdui-library-stats` and `sdui-watch-notes`, and two
-  documentation pages: one for plugin authors, one for authors of
-  third-party clients that want to draw these panels themselves.
+- A native interface can show pictures and take input: an image, a short
+  silent video loop behind text, layers placed by anchor, a text field and a
+  list to choose from. Pictures are files of the plugin, served by the
+  server and checked before they are shown (H.264 video of at most 3 MiB,
+  images of at most 2 MiB); a document cannot point a client at another
+  host. The television gives a background video's decoder back before a
+  film starts.
+- A plugin can draw its page in a profile's settings and its own panel in
+  the administration as a native interface, so it can be configured from
+  the television. The administration panel is drawn for administrators
+  only.
+- Three example plugins, `sdui-library-stats`, `sdui-watch-notes` and
+  `sdui-weather` (the weather widget as a native interface, city search
+  included), and two documentation pages: one for plugin authors, one for
+  authors of third-party clients that want to draw these panels themselves.
 
 ## [0.1.21] - 2026-12-10
 

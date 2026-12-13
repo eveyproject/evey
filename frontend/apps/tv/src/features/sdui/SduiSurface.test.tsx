@@ -21,8 +21,29 @@ vi.mock("react-native", () => ({
       { type: "button", "aria-label": accessibilityLabel, "data-preferred": hasTVPreferredFocus ? "yes" : undefined, "data-scale": String((flat(style).transform as { scale?: number }[] | undefined)?.[0]?.scale ?? 1), disabled: !!disabled, onClick: disabled ? undefined : onPress, onFocus, onBlur },
       children,
     ),
-  StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
+  Image: ({ testID, source, accessibilityLabel, resizeMode }: any) =>
+    React.createElement("img", { "data-testid": testID, src: source?.uri, "data-auth": source?.headers?.Authorization, "data-fit": resizeMode, alt: accessibilityLabel ?? "" }),
+  TextInput: ({ testID, value, onChangeText, onSubmitEditing, onFocus, onBlur, editable, placeholder, accessibilityLabel }: any) =>
+    React.createElement("input", {
+      "data-testid": testID,
+      "aria-label": accessibilityLabel,
+      value,
+      placeholder,
+      disabled: editable === false,
+      onChange: (e: any) => onChangeText?.(e.target.value),
+      onKeyDown: (e: any) => (e.key === "Enter" ? onSubmitEditing?.() : undefined),
+      onFocus,
+      onBlur,
+    }),
+  StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } },
 }));
+// The background video is the app's own player (SduiVideo.test.tsx); here
+// it is a marker carrying what it was asked to play.
+vi.mock("./SduiVideo", () => ({
+  SduiVideo: ({ source, poster, alt }: any) =>
+    React.createElement("div", { "data-testid": "sdui-video-player", "data-src": source.uri, "data-auth": source.headers?.Authorization, "data-poster": poster?.uri, "aria-label": alt }),
+}));
+vi.mock("../../hooks/useServerUrl", () => ({ useServerUrl: () => "http://evey.test" }));
 vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../../providers/ThemeProvider", () => ({

@@ -62,9 +62,10 @@ for dir in "$src"/*/; do
 
   rm -f "$zip_path"
   # node_modules now holds runtime deps only (post-prune), so it ships; exclude
-  # sources and dev config.
+  # sources, the tools that rebuild an example's assets, and dev config.
   (cd "$dir" && zip -q -X -r "$zip_path" . \
     -x "src/*" \
+    -x "tools/*" \
     -x "tsconfig.json" \
     -x ".gitignore")
   printf "  %-30s -> %s\n" "$name" "$(basename "$zip_path")"

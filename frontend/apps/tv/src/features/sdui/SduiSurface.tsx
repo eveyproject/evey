@@ -1,10 +1,14 @@
+import { useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { isAllowedNavPath, useSduiSurface } from "@evey/client";
-import { SduiView, type SduiPressableProps } from "@evey/client/native/SduiView";
+import { isAllowedNavPath, sduiAssetPath, useSduiSurface } from "@evey/client";
+import { SduiView, type SduiAsset, type SduiPressableProps } from "@evey/client/native/SduiView";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../providers/ThemeProvider";
+import { useServerUrl } from "../../hooks/useServerUrl";
+import { useAuthHeaders } from "../../hooks/useAuthenticatedImage";
+import { SduiVideo } from "./SduiVideo";
 import { FocusableCard } from "../../components/FocusableCard";
 
 // A plugin's server-driven UI surface on the television: the document its
@@ -27,9 +31,16 @@ export function tvSduiNavTarget(path: string): string | null {
   return m ? `/${m[1]}/${m[2]}` : null;
 }
 
-function SduiFocusable({ label, disabled, onPress, children }: SduiPressableProps) {
+function SduiFocusable({ kind, label, selected, disabled, onPress, children }: SduiPressableProps) {
   return (
-    <FocusableCard accessibilityLabel={label} disabled={disabled} onPress={onPress} style={styles.focusable} focusedStyle={styles.focusedFlat}>
+    <FocusableCard
+      accessibilityLabel={label}
+      accessibilityState={kind === "option" ? { selected: selected === true } : undefined}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.focusable}
+      focusedStyle={styles.focusedFlat}
+    >
       {children}
     </FocusableCard>
   );
@@ -44,6 +55,13 @@ interface SduiSurfaceProps {
 export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const serverUrl = useServerUrl();
+  const authHeaders = useAuthHeaders();
+  // A picture of the plugin: a file on the Evey server, fetched as the viewer.
+  const resolveAsset = useCallback(
+    (src: string, rev: string): SduiAsset => ({ uri: `${serverUrl}${sduiAssetPath(pluginId, src, rev)}`, headers: authHeaders }),
+    [serverUrl, authHeaders, pluginId],
+  );
   const { doc, isError, busy, runAction, navigate } = useSduiSurface({
     pluginId,
     slot,
@@ -72,7 +90,10 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         busy={busy}
         onNavigate={navigate}
         onAction={runAction}
+        resolveAsset={resolveAsset}
+        renderVideo={(props) => <SduiVideo {...props} />}
         renderPressable={(props) => <SduiFocusable {...props} />}
+        wide
       />
     </View>
   );

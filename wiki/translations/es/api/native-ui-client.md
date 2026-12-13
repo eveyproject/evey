@@ -1,5 +1,5 @@
 ---
-source_sha: 04cd7d2456c20c24af05a0fee7d01a8c706679b1c8ab975c90f2ec2b6844453e
+source_sha: 94bc1a092fcad6ecf9d51a9139bb5f8e0ce52b0ac53b332c013977f3a49a7cba
 reviewed: true
 ---
 # Mostrar las interfaces de los plugins en un cliente { #rendering-plugin-interfaces-in-a-client }
@@ -61,6 +61,8 @@ Un slot es un lugar de la aplicación:
 | `library.sidebar` | Al lado o debajo del contenido de una biblioteca | `libraryId` |
 | `media.detail.sidebar` | En la página de una película, una serie o un episodio | `mediaId` |
 | `sidebar.bottom` | El pie de la navegación principal | ninguno |
+| `settings.user.appearance` | La página propia del plugin en los ajustes del perfil que ha iniciado sesión | ninguno |
+| `admin.plugin.config` | El panel propio del plugin en la administración, en lugar del formulario de ajustes generado. Solo para administradores: cualquier otra persona recibe un `404`. | ninguno |
 
 Dibuja los slots para los que tu aplicación tiene sitio y sáltate los demás.
 Vuelve a pedir la lista cuando la aplicación regrese al primer plano: los
@@ -113,9 +115,9 @@ presente con su tipo, con los valores por defecto puestos. Un documento sin
 nodos significa que el plugin no tiene nada que mostrar: no le des espacio al
 slot.
 
-### 3. Enviar un botón pulsado { #3-send-a-pressed-button }
+### 3. Enviar una acción { #3-send-an-action }
 
-Solo para un botón cuya acción es `invoke`:
+Para un botón, una opción o un campo de texto cuya acción es `invoke`:
 
 ```http
 POST /api/v1/plugins/{id}/sdui/{slot}/actions?surface=tv&version=1&mediaId={mediaId}
@@ -124,10 +126,48 @@ Content-Type: application/json
 { "name": "verdict", "params": { "value": "like" } }
 ```
 
-Envía el `name` y los `params` de la acción del botón, sin cambios, con los
-mismos parámetros de consulta que en la obtención. La respuesta es el
-documento nuevo de la superficie, en el mismo formato: dibújalo en lugar del
-anterior. El cuerpo está limitado a 16 KiB.
+Envía el `name` y los `params` de la acción del control, sin cambios, con
+los mismos parámetros de consulta que en la obtención. Un `input` añade un
+parámetro: el texto que ha escrito el espectador, bajo el `name` del campo.
+Nunca sustituye a un parámetro que la acción ya lleva, y el mapa se mantiene
+dentro de las 16 entradas.
+
+```json
+{ "name": "search", "params": { "q": "Springfield" } }
+```
+
+La respuesta es el documento nuevo de la superficie, en el mismo formato:
+dibújalo en lugar del anterior. El cuerpo está limitado a 16 KiB.
+
+### 4. Obtener una imagen { #4-fetch-a-picture }
+
+Un `image` y un `video` nombran un archivo del plugin mediante una ruta,
+`src`:
+
+```http
+GET /api/v1/plugins/{id}/assets/{src}?v={rev}
+Authorization: Bearer <accessToken>
+```
+
+Construye la dirección con el id del plugin y el `src` del nodo, con cada
+segmento de la ruta codificado con porcentajes; añade `?v={rev}` cuando el
+`rev` del nodo no está vacío. `src` nunca es una dirección: no hay ningún
+otro sitio del que obtener una imagen, y un cliente nunca sigue una dirección
+encontrada en un documento.
+
+- El archivo necesita el token de sesión, en la cabecera. Un reproductor o
+  una vista de imagen que no puede enviar una cabecera puede pasarlo como
+  `?token=`; prefiere la cabecera, porque una dirección acaba en los
+  registros.
+- La respuesta lleva un `ETag` y admite `Range`. **Conserva lo que
+  descargas**, indexado por la dirección (`rev` incluido): un documento que
+  vuelve a nombrar el mismo archivo, en una recarga o después de una acción,
+  no debe descargarlo otra vez. Un `rev` nuevo es un archivo nuevo.
+- Una imagen es un PNG, un JPEG o un WebP de 2 MiB como máximo; un vídeo es
+  un MP4 en H.264 de 3 MiB como máximo. El servidor ha comprobado ambos antes
+  de servir el documento.
+- `404`: el archivo ya no está (el plugin se ha actualizado). Dibuja el nodo
+  vacío y vuelve a obtener el documento.
 
 ### Estados { #statuses }
 
@@ -136,7 +176,7 @@ anterior. El cuerpo está limitado a 16 KiB.
 | `200` | El documento. | Dibujarlo. |
 | `400` | Una petición mal formada. Con `{"message": "unsupported schema version", "supported": [1]}`: el servidor no habla la `version` enviada. | No reintentar. No dibujar nada. |
 | `401` | El token de sesión falta o ha caducado. | Renovar el token, reintentar una vez. |
-| `404` | No existe esa superficie: el plugin ya no está, está desactivado, parado, o ya no llena ese slot. | Quitar la superficie; volver a pedir la lista de plugins. |
+| `404` | No existe esa superficie: el plugin ya no está, está desactivado, parado, o ya no llena ese slot. Se da la misma respuesta cuando el usuario conectado no puede abrir el `mediaId` o el `libraryId` de la petición, y cuando un usuario que no es administrador pide un slot cuyo nombre empieza por `admin.`, de modo que estos casos no se distinguen. | Quitar la superficie; volver a pedir la lista de plugins. |
 | `429` | Demasiadas peticiones. | Esperar antes de la siguiente obtención. |
 | `502` | El plugin ha respondido con un documento que el servidor no puede servir. | Mostrar una línea corta de «no se ha podido cargar»; reintentar más tarde. |
 | `504` | El plugin no ha respondido en cinco segundos. | Lo mismo. |
@@ -157,19 +197,24 @@ un documento depende del espectador.
 | `refresh` | Segundos entre recargas automáticas mientras la superficie está visible, `0` para ninguna o de `10` a `3600`. |
 | `nodes` | Los nodos que hay que dibujar, en orden. |
 
-La versión 1 tiene siete tipos de nodo. Sus campos se describen en la
+La versión 1 tiene doce tipos de nodo. Sus campos se describen en la
 [referencia de nodos](../plugins/native-ui.md#nodes); tal como se sirven,
 son:
 
 | `type` | Campos |
 |---|---|
 | `panel` | `title`, `subtitle`: texto. `children`: nodos. |
-| `text` | `value`: texto. `tone`. |
+| `text` | `value`: texto. `tone`. `size`: `sm`, `md`, `lg` o `xl`. |
 | `kv` | `pairs`: lista de `{k, v, tone}`. |
 | `table` | `columns`: lista de textos. `rows`: lista de `{cells, tone, to}`. |
 | `statBar` | `items`: lista de `{label, value, max}`; números, `max` al menos 1. |
 | `link` | `label`: texto. `to`: destino. `tone`. |
 | `button` | `label`: texto. `tone`. `action`: una acción o `null`. |
+| `image` | `src`: la ruta de una imagen. `alt`: texto. `fit`: `contain` o `cover`. `size`: `auto`, `sm`, `md`, `lg` o `fill`. `rev`. |
+| `video` | `src`: la ruta de una imagen, un MP4. `poster`: la ruta de una imagen o vacío. `alt`: texto. `rev`. |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. `layers`: lista de `{anchor, child}`, `child` un nodo. |
+| `input` | `name`, `label`, `placeholder`, `value`, `submit`: texto. `action`: una acción `invoke` o `null`. |
+| `options` | `label`: texto. `items`: lista de `{label, detail, selected, action}`. |
 
 - **El texto** es texto plano de 500 caracteres como máximo. No lo
   interpretes nunca como marcado.
@@ -179,6 +224,12 @@ son:
   `/search`, `/settings` y lo que hay debajo, `/library/{id}`, `/media/{id}`,
   `/player/{id}`. Asígnalo a tu propia pantalla para esa cosa. Nunca es una
   URL.
+- **La ruta de una imagen** (`src`, `poster`) es una ruta relativa de nombres
+  hechos de letras, dígitos y `. _ -`, que termina en `.png`, `.jpg`,
+  `.jpeg`, `.webp` o, para un vídeo, `.mp4`. Nunca es una URL. **`rev`** está
+  vacío o es un token corto con los mismos caracteres.
+- **Un ancla** es `fill`, `top-start`, `top`, `top-end`, `start`, `center`,
+  `end`, `bottom-start`, `bottom` o `bottom-end`.
 - **Una acción** es `{"type": "navigate", "to": "..."}`,
   `{"type": "refresh"}` o `{"type": "invoke", "name": "...", "params": {...}}`,
   donde `params` asocia texto con texto.
@@ -194,13 +245,15 @@ son:
    simple, y un `button` cuya `action` es `null` se dibuja desactivado. En un
    televisor, haz de cada control una parada del foco, en el orden del
    documento, y no le des ninguna parada del foco a un documento sin
-   controles.
+   controles. Una página de televisor normalmente solo se desplaza hasta el
+   control enfocado: cuando un control dentro de un recuadro `layers` toma el
+   foco, trae el recuadro entero a la pantalla si cabe.
 3. **Navegación.** En un `link`, una fila o una acción `navigate`, abre tu
    pantalla para el destino. Si tu aplicación no tiene pantalla para él, no
    hagas nada.
 4. **Acción `refresh`.** Vuelve a obtener el documento.
-5. **Acción `invoke`.** Envíala, retén los botones de la superficie hasta que
-   llegue la respuesta y dibuja el documento respondido. Si hay un error,
+5. **Acción `invoke`.** Envíala, retén los controles de la superficie hasta
+   que llegue la respuesta y dibuja el documento respondido. Si hay un error,
    conserva el documento que está en pantalla.
 6. **Recarga automática.** Mientras la superficie esté visible y `refresh` no
    sea `0`, vuelve a obtenerlo cada `refresh` segundos. Para cuando salga de
@@ -210,6 +263,58 @@ son:
 7. **Fallo.** Una superficie que no carga ocupa una línea corta, o nada;
    nunca bloquea la pantalla en la que está. No reintentes más a menudo que
    cada 30 segundos.
+8. **Tamaños de `text`.** `sm`, `md`, `lg` y `xl` son cuatro escalones de tu
+   propia escala tipográfica, y `md` es tu texto de cuerpo.
+9. **`image`.** Dibuja el archivo al tamaño que elijas para `sm`, `md` y
+   `lg`; `fill` toma el ancho del contenedor; `auto` es el tamaño propio de
+   la imagen dentro del contenedor. `alt` es el nombre accesible; un `alt`
+   vacío es decoración, oculta para un lector de pantalla.
+10. **`layers`.** Un recuadro tan ancho como la superficie, con el `ratio`
+    indicado: en un `grid` ocupa una fila propia, y los nodos de antes y de
+    después se reparten las demás filas. Dibuja las capas en orden, la primera la más baja. `fill` cubre
+    el recuadro; cualquier otra ancla coloca al hijo en esa esquina, ese
+    borde o el centro, dentro de un margen que tú eliges, y `start` y `end`
+    siguen el sentido de lectura. El texto de una capa se lee sobre una
+    imagen: dibújalo claro, con una sombra o un velo, sea cual sea tu tema;
+    conserva el tono que haya pedido el documento. Recorta el contenido del
+    recuadro a su forma.
+11. **`video`.** Un fondo, nunca un reproductor:
+    - reprodúcelo **sin sonido**, en **bucle**, **sin controles**, escalado
+      para cubrir su caja; no es una parada del foco y nunca pasa a pantalla
+      completa ni a imagen en imagen;
+    - un documento contiene uno como máximo. **Descárgalo solo cuando su
+      superficie esté visible** (en pantalla, en la pantalla que está en
+      primer plano), y no descargues nada que el documento no nombre: sin
+      precarga de los vídeos de otros estados;
+    - **conserva el archivo** (regla de
+      [la obtención de imágenes](#4-fetch-a-picture)): una recarga que nombra
+      el mismo vídeo tiene que reutilizarlo;
+    - muestra `poster` hasta el primer fotograma, y en el lugar del vídeo
+      siempre que no se reproduzca;
+    - páralo, y **libera su decodificador**, cuando la superficie salga de la
+      pantalla o cuando otra pantalla pase a primer plano;
+    - en un aparato con un solo decodificador de vídeo por hardware (la
+      mayoría de los televisores), libéralo **antes** de que tu reproductor
+      abra una película, y no inicies un vídeo de fondo mientras se reproduce
+      una. La aplicación oficial de televisor retiene todos los vídeos de
+      fondo desde que se abre su pantalla de reproducción hasta que se
+      cierra;
+    - un cliente que no reproduce vídeo dibuja `poster` como una imagen, o
+      nada.
+12. **`input`.** Un campo de texto de una sola línea con su `label`, su
+    `placeholder` y su `value` inicial, limitado a 100 caracteres, y un botón
+    con la etiqueta `submit` cuando esta no está vacía. Enviarlo (con el
+    botón, o con la tecla del propio teclado) manda la `action` con el texto
+    escrito añadido a sus `params` bajo `name`. Una `action` de `null` dibuja
+    el campo desactivado. Cuando llega un documento nuevo con otro `value`,
+    muestra ese. En un televisor el campo es una parada del foco: OK abre el
+    teclado en pantalla, y el botón de envío es la parada siguiente.
+13. **`options`.** Una lista en la que se elige una línea: dibuja `label`
+    como su título, cada elemento como una línea con su `detail` debajo o al
+    lado, y marca los elementos cuyo `selected` es verdadero. Cada elemento
+    con una acción es un control (una parada del foco en un televisor);
+    elegirlo ejecuta la acción. Preséntalo a un lector de pantalla como un
+    grupo de elección única.
 
 ## Tipos, campos y versiones desconocidos { #unknown-types-fields-and-versions }
 
@@ -223,7 +328,8 @@ habla.
 |---|---|
 | Un campo que no conoce | Lo ignora. |
 | Un `tone` o un `layout` que no conoce | Usa `default`, `stack`. |
-| Un `type` de acción que no conoce | Dibuja el botón desactivado. |
+| Un `size`, un `fit`, un `ratio` o un `anchor` que no conoce | Usa el valor por defecto: `md` (texto) o `auto` (imagen), `contain`, `16:9`, `center`. |
+| Un `type` de acción que no conoce | Dibuja el control desactivado. |
 | Un `type` de nodo que no conoce, con un campo `fallback` | Dibuja el nodo `fallback` en su lugar (que a su vez puede ser desconocido y llevar una alternativa). |
 | Un `type` de nodo que no conoce, sin `fallback` | Se salta el nodo. Sus vecinos se dibujan. |
 | Un documento cuya `version` no es una de las que dibuja | No dibuja nada para esa superficie. |
@@ -232,6 +338,11 @@ habla.
 Un servidor solo sirve la versión pedida en `version`. Un servidor más
 reciente que hable varias versiones sigue respondiendo `version=1` a un
 cliente que la pide.
+
+La versión 1 ya creció así una vez: `image`, `video`, `layers`, `input`,
+`options` y el `size` de un texto se añadieron después de su primera
+publicación. Un cliente escrito para los siete primeros tipos de nodo dibuja
+su `fallback`, o se los salta, y sigue siendo correcto.
 
 ## Vectores de conformidad { #conformance-vectors }
 
@@ -247,11 +358,13 @@ puede reproducir el mismo archivo. Un cliente que se fía de la validación
 del servidor puede usar cada `output` como caso de prueba de dibujo: entre
 todos contienen cada tipo de nodo, cada acción y cada valor por defecto.
 
-Dos plugins de referencia producen documentos reales con los que desarrollar
-y, entre los dos, usan todos los tipos de nodo:
-[`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) (solo lectura) y
+Tres plugins de referencia producen documentos reales con los que
+desarrollar y, entre los tres, usan todos los tipos de nodo:
+[`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md) (solo lectura),
 [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md) (botones, una
-alternativa).
+alternativa) y
+[`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md) (un vídeo
+detrás de capas, imágenes, un campo de texto y listas de opciones).
 
 ## Un ejemplo completo { #a-complete-example }
 
@@ -270,10 +383,22 @@ curl -s "$SERVER/api/v1/plugins/$PLUGIN/sdui/home.section?surface=tv&version=1" 
 curl -s -X POST "$SERVER/api/v1/plugins/$PLUGIN/sdui/media.detail.sidebar/actions?surface=tv&version=1&mediaId=$MEDIA" \
   -H "$AUTH" -H "Content-Type: application/json" \
   -d '{"name": "verdict", "params": {"value": "like"}}' | jq
+
+# Lo que se ha escrito en un campo de texto llamado "q", en los ajustes de un perfil.
+curl -s -X POST "$SERVER/api/v1/plugins/$PLUGIN/sdui/settings.user.appearance/actions?surface=tv&version=1" \
+  -H "$AUTH" -H "Content-Type: application/json" \
+  -d '{"name": "search", "params": {"q": "Springfield"}}' | jq
+
+# El vídeo que nombra un documento, guardado en disco.
+curl -s "$SERVER/api/v1/plugins/$PLUGIN/assets/sky/clear-day.mp4" -H "$AUTH" -o clear-day.mp4
 ```
 
 <!-- sources
 routes, query, statuses: internal/adapters/driving/http/plugin_sdui_handler.go - registerPluginSduiRoutes, pluginSduiRequest, writePluginSdui ; internal/adapters/driving/http/plugin_sdui_handler_test.go
+admin slots: internal/domain/plugin/slots.go - IsAdminSlot ; internal/adapters/driving/http/plugin_sdui_handler_test.go - TestPluginSdui_AdminSlot
+pictures: internal/adapters/driving/http/plugin_asset_handler.go - handlePluginAsset ; internal/domain/sdui/sdui.go - SafeAsset ; internal/app/plugin/sdui_assets.go ; frontend/packages/client/src/sdui/schema.ts - sduiAssetPath
+video on first-party clients: frontend/apps/web/src/features/sdui/sduiAssets.ts ; frontend/apps/tv/src/features/sdui/SduiVideo.tsx ; frontend/apps/mobile/src/features/sdui/SduiVideo.tsx ; frontend/packages/client/src/sdui/videoGate.ts ; frontend/apps/tv/app/(auth)/player/[id].tsx - holdSduiVideos
+typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedValues
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json

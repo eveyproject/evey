@@ -1,10 +1,14 @@
+import { useCallback } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { slotHidesErrors, useSduiSurface } from "@evey/client";
-import { SduiView, type SduiPressableProps } from "@evey/client/native/SduiView";
+import { sduiAssetPath, slotHidesErrors, useSduiSurface } from "@evey/client";
+import { SduiView, type SduiAsset, type SduiPressableProps } from "@evey/client/native/SduiView";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../providers/ThemeProvider";
+import { useServerUrl } from "../../hooks/useServerUrl";
+import { useAuthHeaders } from "../../hooks/useAuthenticatedImage";
+import { SduiVideo } from "./SduiVideo";
 
 // A plugin's server-driven UI surface on the phone: the document its backend
 // answers, drawn with the app's own views. No WebView, no plugin script.
@@ -15,13 +19,13 @@ export function mobileSduiNavTarget(path: string): string {
   return path === "/home" || path.startsWith("/home/") ? "/" : path;
 }
 
-function SduiPressable({ kind, label, disabled, onPress, children }: SduiPressableProps) {
+function SduiPressable({ kind, label, selected, disabled, onPress, children }: SduiPressableProps) {
   return (
     <Pressable
       testID={`sdui-press-${kind}`}
-      accessibilityRole={kind === "button" ? "button" : "link"}
+      accessibilityRole={kind === "button" ? "button" : kind === "option" ? "radio" : "link"}
       accessibilityLabel={label}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, ...(kind === "option" ? { checked: selected === true } : {}) }}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => (pressed ? styles.pressed : null)}
@@ -40,6 +44,13 @@ interface SduiSurfaceProps {
 export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const serverUrl = useServerUrl();
+  const authHeaders = useAuthHeaders();
+  // A picture of the plugin: a file on the Evey server, fetched as the viewer.
+  const resolveAsset = useCallback(
+    (src: string, rev: string): SduiAsset => ({ uri: `${serverUrl}${sduiAssetPath(pluginId, src, rev)}`, headers: authHeaders }),
+    [serverUrl, authHeaders, pluginId],
+  );
   const { doc, isError, busy, runAction, navigate } = useSduiSurface({
     pluginId,
     slot,
@@ -66,6 +77,8 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         busy={busy}
         onNavigate={navigate}
         onAction={runAction}
+        resolveAsset={resolveAsset}
+        renderVideo={(props) => <SduiVideo {...props} />}
         renderPressable={(props) => <SduiPressable {...props} />}
       />
     </View>

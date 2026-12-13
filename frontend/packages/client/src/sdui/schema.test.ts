@@ -53,7 +53,7 @@ describe("SDUI schema - budgets", () => {
   it("gives the budget of an unknown type back", () => {
     const nodes: unknown[] = Array.from({ length: SDUI_LIMITS.maxArray - 1 }, () => ({ type: "hologram" }));
     nodes.push({ type: "text", value: "last" });
-    expect(sanitizeSduiDocument({ nodes }).nodes).toEqual([{ type: "text", value: "last", tone: "default" }]);
+    expect(sanitizeSduiDocument({ nodes }).nodes).toEqual([{ type: "text", value: "last", tone: "default", size: "md" }]);
   });
 
   it("bounds a chain of fallbacks by the nesting depth", () => {
