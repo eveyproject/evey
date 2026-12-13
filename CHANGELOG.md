@@ -28,6 +28,8 @@ line - earlier history lives in git.
 - A watch-together room emptied by a disconnect keeps its 15 minutes of grace
   when the room is old or the server restarted: the cleanup counts from the
   last departure, not from the room's creation.
+- A host reconnecting just as a watch-together room's grace runs out keeps
+  the room: it is no longer deleted, nor handed to a guest, under them.
 
 ## [0.1.21] - 2026-12-10
 

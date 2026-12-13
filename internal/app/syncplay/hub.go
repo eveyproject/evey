@@ -492,14 +492,17 @@ func (h *Hub) scheduleEmptyRoomDelete(roomID string) {
 			h.replaceAwayHost(ctx, roomID)
 			return
 		}
-		if err := h.repo.Delete(ctx, roomID); err != nil {
-			// Already gone (left through LeaveRoom meanwhile) is no failure.
-			if !errors.Is(err, shared.ErrNotFound) {
-				slog.WarnContext(ctx, "syncplay: delete emptied room", slog.String("room_id", roomID), slog.Any("err", err))
-			}
+		// The check above is in memory and the lock is released: a host
+		// reconnecting now adds itself as a member first, so the store keeps
+		// a room that is no longer empty, and its guest tokens with it.
+		deleted, err := h.repo.DeleteIfEmpty(ctx, roomID)
+		if err != nil {
+			slog.WarnContext(ctx, "syncplay: delete emptied room", slog.String("room_id", roomID), slog.Any("err", err))
 			return
 		}
-		h.revokeGuestTokens(ctx, roomID)
+		if deleted {
+			h.revokeGuestTokens(ctx, roomID)
+		}
 	})
 	h.emptyTimers[roomID] = timer
 }
@@ -518,13 +521,14 @@ func (h *Hub) replaceAwayHost(ctx context.Context, roomID string) {
 	if hostLive {
 		return
 	}
-	deleted, newHostID, err := h.repo.RemoveMemberAndDeleteIfEmpty(ctx, roomID, host)
+	// The away host left the members when its last socket closed. The store
+	// hands the room over only while that is still so: a host reconnecting
+	// after the check above is a member again and keeps the room.
+	newHostID, err := h.repo.HandOverFromAbsentHost(ctx, roomID)
 	if err != nil {
-		slog.WarnContext(ctx, "syncplay: replace away host", slog.String("room_id", roomID), slog.Any("err", err))
-		return
-	}
-	if deleted {
-		h.revokeGuestTokens(ctx, roomID)
+		if !errors.Is(err, shared.ErrNotFound) {
+			slog.WarnContext(ctx, "syncplay: replace away host", slog.String("room_id", roomID), slog.Any("err", err))
+		}
 		return
 	}
 	if newHostID != "" {

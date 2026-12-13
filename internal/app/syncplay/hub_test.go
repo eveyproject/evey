@@ -33,6 +33,10 @@ type fakeRoomRepo struct {
 	rooms map[string]*syncplay.Room
 	// emptiedAt: when a room lost its last member, as the emptied_at column.
 	emptiedAt map[string]time.Time
+	// beforeSettle, when set, runs as the grace timer's write (delete, or
+	// host handover) reaches the store: a test slips a reconnection in
+	// between the timer's check and that write.
+	beforeSettle func()
 }
 
 func newFakeRoomRepo() *fakeRoomRepo {
@@ -107,6 +111,9 @@ func (r *fakeRoomRepo) RemoveMember(_ context.Context, roomID, userID string) er
 }
 
 func (r *fakeRoomRepo) RemoveMemberAndDeleteIfEmpty(ctx context.Context, roomID, userID string) (bool, string, error) {
+	if r.beforeSettle != nil {
+		r.beforeSettle()
+	}
 	// Like the postgres transaction, a cancelled context does nothing.
 	if err := ctx.Err(); err != nil {
 		return false, "", err
@@ -179,10 +186,45 @@ func (r *fakeRoomRepo) AdvanceTrackIndex(_ context.Context, roomID string, delta
 }
 
 func (r *fakeRoomRepo) Delete(_ context.Context, id string) error {
+	if r.beforeSettle != nil {
+		r.beforeSettle()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.rooms, id)
 	return nil
+}
+
+func (r *fakeRoomRepo) DeleteIfEmpty(_ context.Context, id string) (bool, error) {
+	if r.beforeSettle != nil {
+		r.beforeSettle()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if room, ok := r.rooms[id]; !ok || len(room.Members) > 0 {
+		return false, nil
+	}
+	delete(r.rooms, id)
+	return true, nil
+}
+
+func (r *fakeRoomRepo) HandOverFromAbsentHost(_ context.Context, roomID string) (string, error) {
+	if r.beforeSettle != nil {
+		r.beforeSettle()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	room, ok := r.rooms[roomID]
+	if !ok || len(room.Members) == 0 {
+		return "", nil
+	}
+	for _, m := range room.Members {
+		if m.UserID == room.HostID {
+			return "", nil
+		}
+	}
+	room.HostID = syncplay.OldestMember(room.Members).UserID
+	return string(room.HostID), nil
 }
 
 func (r *fakeRoomRepo) DeleteStaleEmptyRooms(_ context.Context, olderThan time.Time) ([]string, error) {
@@ -1995,5 +2037,106 @@ func TestHub_Janitor_KeepsTheGraceOfARoomJustEmptied(t *testing.T) {
 	}
 	if got.HostID != "host-1" {
 		t.Fatalf("host %s, want host-1", got.HostID)
+	}
+}
+
+// The grace runs out on an empty room, and its host reconnects after the timer
+// found it empty but before the delete reaches the store. The room is theirs
+// again: it must not be deleted under them.
+func TestHub_GraceExpiry_HostReconnectingBeforeTheDeleteKeepsTheRoom(t *testing.T) {
+	t.Parallel()
+	repo := newFakeRoomRepo()
+	h := NewHub(repo, WithEmptyRoomGrace(time.Millisecond))
+	ctx := context.Background()
+	room, err := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatal(err)
+	}
+
+	reached, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	repo.beforeSettle = func() {
+		once.Do(func() { close(reached); <-release })
+	}
+	if err = h.DisconnectMember(ctx, room.ID, "host-1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the grace timer never reached the delete")
+	}
+	if _, err = h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatalf("the host could not reconnect: %v", err)
+	}
+	close(release)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		repo.mu.Lock()
+		_, alive := repo.rooms[room.ID]
+		repo.mu.Unlock()
+		if !alive {
+			t.Fatal("the room was deleted under its reconnected host")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// The grace runs out while a guest is in the room and the host is away: the
+// timer hands the room over. The host reconnecting after the timer found them
+// away but before the handover reaches the store keeps the room and its host
+// role.
+func TestHub_GraceExpiry_HostReconnectingBeforeTheHandoverStaysHost(t *testing.T) {
+	t.Parallel()
+	repo := newFakeRoomRepo()
+	h := NewHub(repo, WithEmptyRoomGrace(50*time.Millisecond))
+	ctx := context.Background()
+	room, err := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatal(err)
+	}
+
+	reached, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	repo.beforeSettle = func() {
+		once.Do(func() { close(reached); <-release })
+	}
+	if err = h.DisconnectMember(ctx, room.ID, "host-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.ConnectMember(ctx, room.ID, "guest-1", "Guest", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the grace timer never reached the handover")
+	}
+	if _, err = h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatalf("the host could not reconnect: %v", err)
+	}
+	close(release)
+
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		got, err := repo.Get(ctx, room.ID)
+		if err != nil || got == nil {
+			t.Fatalf("room gone: %v", err)
+		}
+		member := false
+		for _, m := range got.Members {
+			member = member || m.UserID == "host-1"
+		}
+		if got.HostID != "host-1" || !member {
+			t.Fatalf("host %s, host-1 member %v: the reconnected host lost the room", got.HostID, member)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

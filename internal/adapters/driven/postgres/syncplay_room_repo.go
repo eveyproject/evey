@@ -408,4 +408,72 @@ func (r *SyncPlayRoomRepo) DeleteStaleEmptyRooms(ctx context.Context, olderThan 
 	return ids, rows.Err()
 }
 
+func (r *SyncPlayRoomRepo) DeleteIfEmpty(ctx context.Context, id string) (bool, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.syncplay_room.DeleteIfEmpty")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	// One statement: the row lock it takes waits for a concurrent AddMember,
+	// and the condition is checked again on the row that AddMember committed.
+	res, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`DELETE FROM syncplay_rooms
+		 WHERE id = $1
+		   AND jsonb_array_length(CASE WHEN jsonb_typeof(members) = 'array' THEN members ELSE '[]'::jsonb END) = 0`,
+		id,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+func (r *SyncPlayRoomRepo) HandOverFromAbsentHost(ctx context.Context, roomID string) (string, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.syncplay_room.HandOverFromAbsentHost")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+
+	var membersJSON []byte
+	var hostID shared.UserID
+	err = tx.QueryRowContext(ctx,
+		`SELECT members, host_id FROM syncplay_rooms WHERE id = $1 FOR UPDATE`,
+		roomID,
+	).Scan(&membersJSON, &hostID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", shared.ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	var members []syncplay.Member
+	if err = json.Unmarshal(membersJSON, &members); err != nil {
+		return "", err
+	}
+	if len(members) == 0 {
+		return "", nil
+	}
+	for _, m := range members {
+		if m.UserID == hostID {
+			return "", nil
+		}
+	}
+	newHostID := string(syncplay.OldestMember(members).UserID)
+	if _, err = tx.ExecContext(ctx,
+		`UPDATE syncplay_rooms SET host_id = $1 WHERE id = $2`, newHostID, roomID,
+	); err != nil {
+		return "", err
+	}
+	if err = tx.Commit(); err != nil {
+		return "", err
+	}
+	return newHostID, nil
+}
+
 var _ syncplay.RoomRepository = (*SyncPlayRoomRepo)(nil)

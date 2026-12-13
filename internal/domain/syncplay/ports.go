@@ -30,6 +30,17 @@ type RoomRepository interface {
 	// when the result would fall outside the queue bounds.
 	AdvanceTrackIndex(ctx context.Context, roomID string, delta int) (newIndex int, mediaID string, changed bool, err error)
 	Delete(ctx context.Context, id string) error
+	// DeleteIfEmpty deletes the room only while it has no member, checked and
+	// deleted in one statement, and reports whether it did. The grace timer
+	// settles an emptied room through it: a member added in between (a
+	// reconnection) keeps the room, and a reconnection arriving after the
+	// delete is told the room is gone.
+	DeleteIfEmpty(ctx context.Context, id string) (bool, error)
+	// HandOverFromAbsentHost makes the oldest member the host, under the
+	// room's lock, only while the host is not a member, and returns the new
+	// host ("" when nothing changed). A host who reconnected (and so is a
+	// member again) keeps the room.
+	HandOverFromAbsentHost(ctx context.Context, roomID string) (string, error)
 	// DeleteStaleEmptyRooms removes rooms with no members that emptied before
 	// olderThan (a room nobody ever joined: that was created before it), and
 	// returns the ids it deleted. Counting from the last departure keeps the
