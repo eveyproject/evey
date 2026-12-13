@@ -9,6 +9,9 @@ line - earlier history lives in git.
 
 ### Upgrade notes
 - Migration 000214 adds a column to the plugin table. Nothing to do.
+- Migration 000215 adds the MusicBrainz ids and track counts to the music
+  tracks. The next scan of each music library reads once more, tags only,
+  the files it scanned before.
 
 ### Added
 - Plugins can show a native interface. A plugin declares a slot under `sdui`
@@ -26,6 +29,11 @@ line - earlier history lives in git.
   and the album's MusicBrainz id in `provider_ids`; automations get a
   `musicbrainz_id` variable; request webhooks carry the type and the source
   id of every request, the MusicBrainz id for music.
+- An album is recognized in the music libraries by the MusicBrainz release
+  group its files are tagged with. Once one edition of it is complete, the
+  search marks it already available, a request for it is refused, and an open
+  request for it becomes available, which fires `media.request.available` to
+  the automations and webhooks. A partial album leaves the request open.
 
 ## [0.1.21] - 2026-12-10
 

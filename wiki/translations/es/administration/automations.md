@@ -1,5 +1,5 @@
 ---
-source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # Automatizaciones { #automations }
@@ -170,8 +170,9 @@ para atenderlo. De esos no queda nada escrito en el historial.
 Cuando una automatización `media.request.approved` envía una petición, la
 página de la solicitud muestra a qué automatización fue y el código de estado.
 En cada análisis, una solicitud abierta cuyo id de TMDB coincide con una
-película o serie nueva de la biblioteca pasa a **Disponible** (evento
-`media.request.available`).
+película o serie nueva de la biblioteca, o cuyo álbum está completo en una
+biblioteca de música ([cómo se reconoce un álbum](users.md#requests)), pasa a
+**Disponible** (evento `media.request.available`).
 
 ## Solicitudes hechas desde la página de un plugin { #requests-made-from-a-plugin-page }
 

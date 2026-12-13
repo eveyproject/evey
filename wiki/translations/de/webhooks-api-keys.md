@@ -1,5 +1,5 @@
 ---
-source_sha: 42d751dba2d4a9ecb03c7f20b9d343e94ca111172b0e1adf994e003390d998fd
+source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
 reviewed: true
 ---
 # Webhooks und API-Schlüssel { #webhooks-and-api-keys }
@@ -31,14 +31,15 @@ veröffentlicht, unter anderem:
 | Bibliothek | `library.scan.started`, `library.scan.completed`, `library.prune.suspended` (ein Stammordner hat auf einmal zu viele Dateien verloren, Löschungen werden gehalten, bis ein Administrator bestätigt), `media.item.added`, `media.item.updated`, `media.item.removed`, `metadata.refreshed` |
 | Wiedergabe | `playback.started`, `playback.stopped`, `media.marked.watched`, `transcode.started`, `transcode.failed` |
 | Konten | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
-| Anfragen | `media.request.created`, `media.request.answered` |
+| Anfragen | `media.request.created`, `media.request.answered`, `media.request.available` |
 | Server | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (der freie Platz des Untertitelspeichers liegt unter der vorgesehenen Reserve) |
 
 Ein Anfrage-Ereignis enthält den `MediaType` der Anfrage (`movie`, `tv` oder
 `music`) sowie `Provider` und `ProviderID`: die Quelle, aus der der Titel
 gewählt wurde (`tmdb`, `imdb` oder `musicbrainz`), und seine ID dort, bei
 Musik die MusicBrainz-ID des Albums. Bei einer frei eingetippten Anfrage sind
-beide leer.
+beide leer. Bei `media.request.available` ist `MediaItemID` das Element der
+Bibliothek; ein Album hat keines, dort ist es leer.
 
 Ein Plugin, das `EmitEvent` aufruft, veröffentlicht `plugin.event.<type>`.
 Ein Webhook auf **Alle Ereignisse** empfängt auch das.

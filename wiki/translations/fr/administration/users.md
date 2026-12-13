@@ -1,5 +1,5 @@
 ---
-source_sha: 015cd88cb1a2b2a5bce86a22f2d950efae910aeae7c758abc7c354d976e0f82a
+source_sha: e454e876430aad991866f02842b25711bc8fd7cbc0bad4735925cce329fe4c2a
 reviewed: true
 ---
 # Utilisateurs, profils et contrôle parental { #users-profiles-and-parental-control }
@@ -232,6 +232,18 @@ message du plugin, affiché en texte brut. La demande ne devient
 **Disponible** que lorsqu'un scan de la bibliothèque trouve le titre, quoi
 qu'ait signalé le plugin. Sur l'instance de démonstration, l'onglet
 **Plugin** est verrouillé.
+
+**Musique.** Un album est reconnu au release group MusicBrainz dont ses
+fichiers sont tagués, tel que Picard ou beets l'écrivent, jamais à son titre,
+et jamais à un autre identifiant MusicBrainz des mêmes tags. Dès qu'une de
+ses éditions est complète dans une bibliothèque musicale, chaque piste de
+chaque disque comme ses tags les comptent, la recherche le marque **Déjà
+disponible**, une demande pour lui est refusée, et une demande ouverte pour
+lui passe à **Disponible**. Tant qu'une partie seulement est là, un
+téléchargement encore en cours par exemple, la demande reste ouverte. Les
+fichiers sans ces tags, ou dont les tags ne donnent pas le nombre de pistes,
+ne correspondent jamais. Les fichiers analysés avant cette prise en charge
+sont relus une fois à l'analyse suivante, leurs tags seulement.
 
 ## La page d'accueil { #the-home-page }
 

@@ -1,5 +1,5 @@
 ---
-source_sha: 015cd88cb1a2b2a5bce86a22f2d950efae910aeae7c758abc7c354d976e0f82a
+source_sha: e454e876430aad991866f02842b25711bc8fd7cbc0bad4735925cce329fe4c2a
 reviewed: true
 ---
 # Benutzer, Profile und Kindersicherung { #users-profiles-and-parental-control }
@@ -231,6 +231,18 @@ verfügbar** oder **Fehlgeschlagen**, mit der Nachricht des Plugins als
 reinem Text. Die Anfrage wird erst **Verfügbar**, wenn ein Bibliotheksscan
 den Titel findet, egal was das Plugin gemeldet hat. Auf der Demo-Instanz ist
 der Reiter **Plugin** gesperrt.
+
+**Musik.** Ein Album wird an der MusicBrainz-Release-Group erkannt, mit der
+seine Dateien getaggt sind, so wie Picard oder beets sie schreiben, nie an
+seinem Titel und nie an einer anderen MusicBrainz-ID derselben Tags. Sobald
+eine Ausgabe davon in einer Musikbibliothek vollständig ist, jeder Titel jeder
+CD, so wie die Tags sie zählen, markiert die Suche es als **Bereits
+verfügbar**, eine Anfrage dafür wird abgelehnt und eine offene Anfrage dafür
+wird **Verfügbar**. Solange nur ein Teil davon da ist, etwa während ein
+Download noch läuft, bleibt die Anfrage offen. Dateien ohne diese Tags oder
+deren Tags die Zahl der Titel nicht angeben, passen nie. Die vor dieser
+Unterstützung gescannten Dateien werden beim nächsten Scan noch einmal
+gelesen, nur ihre Tags.
 
 ## Die Startseite { #the-home-page }
 

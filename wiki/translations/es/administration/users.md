@@ -1,5 +1,5 @@
 ---
-source_sha: 015cd88cb1a2b2a5bce86a22f2d950efae910aeae7c758abc7c354d976e0f82a
+source_sha: e454e876430aad991866f02842b25711bc8fd7cbc0bad4735925cce329fe4c2a
 reviewed: true
 ---
 # Usuarios, perfiles y control parental { #users-profiles-and-parental-control }
@@ -222,6 +222,18 @@ escaneo** o **Error**, con el mensaje del plugin como texto plano. La
 solicitud solo pasa a **Disponible** cuando un escaneo de la biblioteca
 encuentra el título, diga lo que diga el plugin. En la instancia de
 demostración, la pestaña **Plugin** está bloqueada.
+
+**Música.** Un álbum se reconoce por el release group de MusicBrainz con el
+que están etiquetados sus archivos, tal como lo escriben Picard o beets,
+nunca por su título, y nunca por otro id de MusicBrainz de las mismas
+etiquetas. En cuanto una edición suya está completa en una biblioteca de
+música, cada pista de cada disco según las cuentan sus etiquetas, la búsqueda
+lo marca **Ya disponible**, una solicitud para él se rechaza y una
+solicitud abierta para él pasa a **Disponible**. Mientras solo haya una
+parte, por ejemplo con una descarga aún en curso, la solicitud sigue abierta.
+Los archivos sin estas etiquetas, o cuyas etiquetas no dan el número de
+pistas, nunca coinciden. Los archivos analizados antes de este soporte se
+leen una vez más en el siguiente análisis, solo sus etiquetas.
 
 ## La página de inicio { #the-home-page }
 

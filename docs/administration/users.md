@@ -204,6 +204,17 @@ The request becomes **Available** only when a library scan finds the title,
 whatever the plugin reported. On the demo instance the **Plugin** tab is
 locked.
 
+**Music.** An album is recognized by the MusicBrainz release group its files
+are tagged with, as Picard or beets write it, never by its title, and never
+by another MusicBrainz id of the same tags. Once one edition of it is
+complete in a music library, every track of every disc as its tags count
+them, the search marks it **Already available**, a request for it is refused, and an
+open request for it becomes **Available**. While only part of it is there, a
+download still running for instance, the request stays open. Files without
+these tags, or whose tags do not give the number of tracks, never match. The
+files scanned before this support are read once more at the next scan, tags
+only.
+
 ## The home page
 
 The home page is a stack of rows. A row with nothing to show is hidden.

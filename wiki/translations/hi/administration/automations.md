@@ -1,5 +1,5 @@
 ---
-source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # ऑटोमेशन { #automations }
@@ -160,6 +160,7 @@ reviewed: true
 जब कोई `media.request.approved` ऑटोमेशन अनुरोध भेजता है, तो अनुरोध का पेज
 दिखाता है कि वह किस ऑटोमेशन को गया और स्टेटस कोड क्या था। हर स्कैन पर, जिस
 खुले अनुरोध की TMDB id लाइब्रेरी की किसी नई फ़िल्म या सीरीज़ से मेल खाती है,
+या जिसका एल्बम किसी संगीत लाइब्रेरी में पूरा है ([एल्बम कैसे पहचाना जाता है](users.md#requests)),
 वह **उपलब्ध** हो जाता है (इवेंट `media.request.available`)।
 
 ## किसी प्लगइन के पेज से किए गए अनुरोध { #requests-made-from-a-plugin-page }

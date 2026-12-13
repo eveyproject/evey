@@ -1,5 +1,5 @@
 ---
-source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # Automatisierungen { #automations }
@@ -175,8 +175,9 @@ ausgelastet ist, um es anzunehmen. Für diese steht nichts im Verlauf.
 Wenn eine `media.request.approved`-Automatisierung eine Anfrage sendet, zeigt
 die Seite der Anfrage, an welche Automatisierung sie ging, und den Statuscode.
 Bei jedem Scan wird eine offene Anfrage, deren TMDB-ID zu einem neuen Film oder
-einer neuen Serie der Bibliothek passt, **Verfügbar** (Ereignis
-`media.request.available`).
+einer neuen Serie der Bibliothek passt oder deren Album in einer
+Musikbibliothek vollständig ist ([wie ein Album erkannt wird](users.md#requests)),
+**Verfügbar** (Ereignis `media.request.available`).
 
 ## Anfragen von der Seite eines Plugins { #requests-made-from-a-plugin-page }
 

@@ -1,5 +1,5 @@
 ---
-source_sha: 9ca63a0877ad899c1c06fc415093b66b6ff009210ddef4c4e01bec7fd18c55bd
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # 自动化 { #automations }
@@ -78,7 +78,7 @@ reviewed: true
 
 ## 媒体请求的后续跟踪 { #follow-up-of-a-media-request }
 
-当 `media.request.approved` 自动化发送请求时，请求页面会显示它发往了哪个自动化以及状态码。每次扫描时，TMDB id 与媒体库中新电影或新剧集相匹配的未完成请求会变为 **已可用**（事件 `media.request.available`）。
+当 `media.request.approved` 自动化发送请求时，请求页面会显示它发往了哪个自动化以及状态码。每次扫描时，TMDB id 与媒体库中新电影或新剧集相匹配、或其专辑在音乐媒体库中已完整（[专辑如何识别](users.md#requests)）的未完成请求会变为 **已可用**（事件 `media.request.available`）。
 
 ## 从插件页面发起的请求 { #requests-made-from-a-plugin-page }
 

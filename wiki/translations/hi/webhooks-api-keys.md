@@ -1,5 +1,5 @@
 ---
-source_sha: 42d751dba2d4a9ecb03c7f20b9d343e94ca111172b0e1adf994e003390d998fd
+source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
 reviewed: true
 ---
 # वेबहुक और API कुंजियाँ { #webhooks-and-api-keys }
@@ -28,13 +28,14 @@ event दिखाता है जो सर्वर प्रकाशित 
 | लाइब्रेरी | `library.scan.started`, `library.scan.completed`, `library.prune.suspended` (किसी रूट से एक साथ बहुत ज़्यादा फ़ाइलें गायब हो गईं, एडमिन की पुष्टि तक हटाना रोका गया), `media.item.added`, `media.item.updated`, `media.item.removed`, `metadata.refreshed` |
 | प्लेबैक | `playback.started`, `playback.stopped`, `media.marked.watched`, `transcode.started`, `transcode.failed` |
 | खाते | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
-| अनुरोध | `media.request.created`, `media.request.answered` |
+| अनुरोध | `media.request.created`, `media.request.answered`, `media.request.available` |
 | सर्वर | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (सबटाइटल स्टोर अपनी खाली जगह की सीमा से नीचे) |
 
 अनुरोध वाले इवेंट में अनुरोध का `MediaType` (`movie`, `tv` या `music`) होता
 है, और `Provider` व `ProviderID`: वह स्रोत जहाँ से शीर्षक चुना गया (`tmdb`,
 `imdb` या `musicbrainz`) और वहाँ उसकी id, संगीत के लिए एल्बम की MusicBrainz
-id। हाथ से लिखे अनुरोध में दोनों खाली होते हैं।
+id। हाथ से लिखे अनुरोध में दोनों खाली होते हैं। `media.request.available` पर
+`MediaItemID` लाइब्रेरी का आइटम है; एल्बम का कोई आइटम नहीं होता, वहाँ वह खाली रहता है।
 
 जो प्लगइन `EmitEvent` कॉल करता है, वह `plugin.event.<type>` प्रकाशित करता है, जो
 **सभी इवेंट** वाले वेबहुक को भी मिलता है।
