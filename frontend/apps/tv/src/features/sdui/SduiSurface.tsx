@@ -95,12 +95,16 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         renderPressable={(props) => <SduiFocusable {...props} />}
         wide
       />
-      {/* The last document stays; one quiet line says what did not happen. */}
-      {notice && (
-        <Text testID="sdui-surface-notice" accessibilityLiveRegion="polite" style={[styles.notice, { color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }]}>
-          {t(notice === "action" ? "admin.plugin.sduiActionFailed" : "admin.plugin.sduiStale")}
-        </Text>
-      )}
+      {/* The last document stays; one quiet line says what did not happen.
+          Its room is always kept: a surface that grew by a line under the
+          remote would move the page and drop the focus. */}
+      <View testID="sdui-surface-notice-line" style={styles.noticeLine}>
+        {notice && (
+          <Text testID="sdui-surface-notice" accessibilityLiveRegion="polite" numberOfLines={1} style={{ color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }}>
+            {t(notice === "action" ? "admin.plugin.sduiActionFailed" : "admin.plugin.sduiStale")}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -110,7 +114,7 @@ const styles = StyleSheet.create({
   // readable at on a wide panel.
   surface: { paddingHorizontal: 48, paddingVertical: 8, maxWidth: 1056 },
   error: { paddingVertical: 8, paddingHorizontal: 48 },
-  notice: { paddingTop: 8 },
+  noticeLine: { height: 32, justifyContent: "flex-end" },
   focusable: { alignSelf: "stretch" },
   // A row spans its panel, which clips its children: the card's focus zoom
   // would push the ring and the first letters past the panel's edges.

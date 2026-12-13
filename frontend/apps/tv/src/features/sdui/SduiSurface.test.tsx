@@ -229,11 +229,16 @@ describe("SduiSurface (television): when something does not answer", () => {
     render(<SduiSurface pluginId="plg-notes" slot="media.detail.sidebar" context={{ mediaId: "m1" }} />, { wrapper: Wrapper });
     const button = await screen.findByLabelText("Rate 4");
     expect(screen.queryByTestId("sdui-surface-notice")).toBeNull();
+    // The line's room is there before there is anything to say: a surface
+    // that grew under the remote would move the page and drop the focus.
+    const room = screen.getByTestId("sdui-surface-notice-line");
 
     fetchMock.mockRejectedValueOnce(Object.assign(new Error("504"), { httpStatus: 504 }));
     fireEvent.click(button);
 
     const notice = await screen.findByTestId("sdui-surface-notice");
+    expect(room.contains(notice)).toBe(true);
+    expect(screen.getByTestId("sdui-surface-notice-line")).toBe(room);
     expect(notice.textContent).toBe("admin.plugin.sduiActionFailed");
     expect(screen.getByText("0 stars")).toBeTruthy();
     expect(screen.queryByText("admin.plugin.frontLoadError")).toBeNull();
