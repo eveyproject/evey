@@ -101,7 +101,11 @@ export function SduiVideo({ source, poster, alt, style }: SduiVideoProps) {
   return (
     <View ref={ref} onLayout={measure} style={style as StyleProp<ViewStyle>} collapsable={false}>
       {poster && <Image testID="sdui-video-poster" source={poster} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" accessibilityLabel={alt} />}
-      {playing && <Loop source={source} alt={alt} style={StyleSheet.absoluteFill} />}
+      {/* One loop per file and token: when either changes the loop is taken
+          away whole and a new one put in its place. A view handed another
+          player after its own was let go makes the renderer read the old
+          one, which can no longer be read. */}
+      {playing && <Loop key={`${source.uri}\n${source.headers?.Authorization ?? ""}`} source={source} alt={alt} style={StyleSheet.absoluteFill} />}
     </View>
   );
 }

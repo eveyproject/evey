@@ -4,7 +4,9 @@ import React from "react";
 
 // Where the surface sits in the window, and whether its screen is in front:
 // the test moves both.
-const { place, focus, players } = vi.hoisted(() => ({
+const { place, focus, players, swaps } = vi.hoisted(() => ({
+  // Times a video view that was showing one player was handed another.
+  swaps: { count: 0 },
   place: { y: 100, height: 300 },
   focus: { on: true },
   players: [] as { source: any; loop: boolean; muted: boolean; play: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn> }[],
@@ -29,8 +31,13 @@ vi.mock("expo-video", () => ({
     players.push(player);
     return player;
   },
-  VideoView: ({ testID, nativeControls, focusable, allowsPictureInPicture, contentFit }: any) =>
-    React.createElement("div", { "data-testid": testID, "data-controls": String(nativeControls), "data-focusable": String(focusable), "data-pip": String(allowsPictureInPicture), "data-fit": contentFit }),
+  VideoView: ({ testID, nativeControls, focusable, allowsPictureInPicture, contentFit, player }: any) => {
+    const first = React.useRef(player);
+    if (first.current !== player) swaps.count++;
+    return (
+    React.createElement("div", { "data-testid": testID, "data-controls": String(nativeControls), "data-focusable": String(focusable), "data-pip": String(allowsPictureInPicture), "data-fit": contentFit })
+    );
+  },
 }));
 vi.mock("expo-router", () => ({
   // Runs the effect while the screen is in front, its cleanup when it is not.
@@ -55,6 +62,7 @@ beforeEach(() => {
   place.height = 300;
   focus.on = true;
   players.length = 0;
+  swaps.count = 0;
   _resetSduiVideoGate();
 });
 afterEach(() => {
@@ -157,6 +165,26 @@ describe("SduiVideo (the background video of a native surface)", () => {
     const view = render(makeVideo());
     view.unmount();
     expect(players[0].release).toHaveBeenCalledTimes(1);
+  });
+
+  // A view that is handed another player after its own was let go makes the
+  // renderer compare the two, and a player that was let go cannot be read.
+  it("takes a new view with a new player when the viewer's token or the file changes, and never hands a view another player", () => {
+    const view = render(makeVideo());
+    expect(players).toHaveLength(1);
+
+    view.rerender(<SduiVideo source={{ uri: source.uri, headers: { Authorization: "Bearer renewed" } }} poster={poster} alt="Clear" style={{}} />);
+    expect(players).toHaveLength(2);
+    expect(players[0].release).toHaveBeenCalledTimes(1);
+    expect(players[1].source.headers).toEqual({ Authorization: "Bearer renewed" });
+    expect(playing()).toBe(true);
+
+    view.rerender(<SduiVideo source={{ uri: source.uri.replace("clear-day", "rain"), headers: { Authorization: "Bearer renewed" } }} poster={poster} alt="Rain" style={{}} />);
+    expect(players).toHaveLength(3);
+    expect(players[1].release).toHaveBeenCalledTimes(1);
+    expect(players[2].release).not.toHaveBeenCalled();
+    expect(playing()).toBe(true);
+    expect(swaps.count).toBe(0);
   });
 
   it("plays without a poster when the document names none", () => {
