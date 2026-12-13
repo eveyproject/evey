@@ -12,6 +12,8 @@ line - earlier history lives in git.
 - Migration 000215 adds the MusicBrainz ids and track counts to the music
   tracks. The next scan of each music library reads once more, tags only,
   the files it scanned before.
+- Migration 000216 records when a watch-together room lost its last member.
+  Nothing to do.
 
 ### Added
 - Plugins can show a native interface. A plugin declares a slot under `sdui`
@@ -40,6 +42,11 @@ line - earlier history lives in git.
   MusicBrainz id, a film or a series never does. A mismatched request is
   refused, and one stored earlier hands no id to plugins, automations or
   webhooks. Free requests are unchanged.
+- A watch-together room emptied by a disconnect keeps its 15 minutes of grace
+  when the room is old or the server restarted: the cleanup counts from the
+  last departure, not from the room's creation.
+- A host reconnecting just as a watch-together room's grace runs out keeps
+  the room: it is no longer deleted, nor handed to a guest, under them.
 
 ## [0.1.21] - 2026-12-10
 

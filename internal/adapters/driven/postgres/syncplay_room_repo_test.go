@@ -521,6 +521,164 @@ func TestSyncPlayRoomRepo_DeleteStaleEmptyRooms(t *testing.T) {
 	require.NoError(t, err, "fresh empty room must be kept")
 }
 
+// A room created 90 minutes ago whose last member just disconnected is inside
+// its grace: the janitor's age counts from the moment the room emptied, not
+// from its creation. A member coming back clears that moment.
+func TestSyncPlayRoomRepo_DeleteStaleEmptyRooms_CountsFromTheLastDeparture(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	seedSyncplayDeps(t, db, "grace-host", "grace-user", "grace-lib", "grace-media")
+	repo := postgres.NewSyncPlayRoomRepo(db)
+	ctx := context.Background()
+
+	created := time.Now().Add(-90 * time.Minute).UTC().Truncate(time.Millisecond)
+	host := syncplay.Member{UserID: "grace-host", Username: "h", JoinedAt: created}
+	for id, code := range map[string]string{"just-left": "LEFT01", "came-back": "BACK01"} {
+		require.NoError(t, repo.Create(ctx, &syncplay.Room{
+			ID: id, Code: code, Name: "x", HostID: "grace-host", MediaID: "grace-media",
+			Members: []syncplay.Member{host}, CreatedAt: created,
+		}))
+		require.NoError(t, repo.RemoveMember(ctx, id, "grace-host"))
+	}
+	require.NoError(t, repo.AddMember(ctx, "came-back", host))
+	require.NoError(t, repo.RemoveMember(ctx, "came-back", "grace-host"))
+	require.NoError(t, repo.AddMember(ctx, "came-back", host))
+
+	ids, err := repo.DeleteStaleEmptyRooms(ctx, time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, ids, "a room emptied a moment ago is in its grace, however old it is")
+
+	// The last departure itself an hour back: the room goes.
+	_, err = db.ExecContext(ctx, `UPDATE syncplay_rooms SET emptied_at = NOW() - INTERVAL '61 minutes' WHERE id = 'just-left'`)
+	require.NoError(t, err)
+	ids, err = repo.DeleteStaleEmptyRooms(ctx, time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"just-left"}, ids)
+	_, err = repo.Get(ctx, "came-back")
+	require.NoError(t, err, "a room its member came back to is kept")
+}
+
+// A reconnection racing the janitor ends one of two ways, never a third: the
+// room is gone and the reconnection is told so, or the room is kept with its
+// member. Never a member added to a deleted room, nor a room deleted under a
+// member.
+func TestSyncPlayRoomRepo_JanitorRacingAReconnection(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	seedSyncplayDeps(t, db, "race-host", "race-user", "race-lib", "race-media")
+	repo := postgres.NewSyncPlayRoomRepo(db)
+	ctx := context.Background()
+	host := syncplay.Member{UserID: "race-host", Username: "h", JoinedAt: time.Now()}
+
+	for i := range 20 {
+		id := fmt.Sprintf("race-%d", i)
+		require.NoError(t, repo.Create(ctx, &syncplay.Room{ID: id, Code: fmt.Sprintf("RACE%02d", i), Name: "x",
+			HostID: "race-host", MediaID: "race-media", Members: []syncplay.Member{host}, CreatedAt: time.Now().Add(-2 * time.Hour)}))
+		require.NoError(t, repo.RemoveMember(ctx, id, "race-host"))
+		_, err := db.ExecContext(ctx, `UPDATE syncplay_rooms SET emptied_at = NOW() - INTERVAL '2 hours' WHERE id = $1`, id)
+		require.NoError(t, err)
+
+		var wg sync.WaitGroup
+		var addErr, sweepErr error
+		var swept []string
+		wg.Add(2)
+		go func() { defer wg.Done(); addErr = repo.AddMember(ctx, id, host) }()
+		go func() { defer wg.Done(); swept, sweepErr = repo.DeleteStaleEmptyRooms(ctx, time.Now().Add(-time.Hour)) }()
+		wg.Wait()
+		require.NoError(t, sweepErr)
+
+		room, getErr := repo.Get(ctx, id)
+		if len(swept) == 1 {
+			require.Error(t, addErr, "a member was added to a room the janitor deleted")
+			require.Error(t, getErr)
+		} else {
+			require.NoError(t, addErr)
+			require.NoError(t, getErr)
+			require.Len(t, room.Members, 1, "the room was kept, with the member who came back")
+		}
+	}
+}
+
+// The grace timer's delete only takes a room still empty. Racing a
+// reconnection it ends one of two ways: the room is gone and the reconnection
+// is told so, or the room is kept with its member.
+func TestSyncPlayRoomRepo_DeleteIfEmpty_RacingAReconnection(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	seedSyncplayDeps(t, db, "die-host", "die-user", "die-lib", "die-media")
+	repo := postgres.NewSyncPlayRoomRepo(db)
+	ctx := context.Background()
+	host := syncplay.Member{UserID: "die-host", Username: "h", JoinedAt: time.Now()}
+
+	require.NoError(t, repo.Create(ctx, &syncplay.Room{ID: "die-full", Code: "DIEFUL", Name: "x",
+		HostID: "die-host", MediaID: "die-media", Members: []syncplay.Member{host}, CreatedAt: time.Now()}))
+	deleted, err := repo.DeleteIfEmpty(ctx, "die-full")
+	require.NoError(t, err)
+	assert.False(t, deleted, "a room with a member is kept")
+	_, err = repo.Get(ctx, "die-full")
+	require.NoError(t, err)
+
+	for i := range 20 {
+		id := fmt.Sprintf("die-%d", i)
+		require.NoError(t, repo.Create(ctx, &syncplay.Room{ID: id, Code: fmt.Sprintf("DIE%03d", i), Name: "x",
+			HostID: "die-host", MediaID: "die-media", Members: []syncplay.Member{host}, CreatedAt: time.Now()}))
+		require.NoError(t, repo.RemoveMember(ctx, id, "die-host"))
+
+		var wg sync.WaitGroup
+		var addErr, delErr error
+		wg.Add(2)
+		go func() { defer wg.Done(); addErr = repo.AddMember(ctx, id, host) }()
+		go func() { defer wg.Done(); deleted, delErr = repo.DeleteIfEmpty(ctx, id) }()
+		wg.Wait()
+		require.NoError(t, delErr)
+
+		room, getErr := repo.Get(ctx, id)
+		if deleted {
+			require.Error(t, addErr, "a member was added to a room the timer deleted")
+			require.Error(t, getErr)
+		} else {
+			require.NoError(t, addErr)
+			require.NoError(t, getErr)
+			require.Len(t, room.Members, 1, "the room was kept, with the member who came back")
+		}
+	}
+}
+
+// The handover moves the room to its oldest member only while the host is
+// away; a host who is a member again keeps it.
+func TestSyncPlayRoomRepo_HandOverFromAbsentHost(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	seedSyncplayDeps(t, db, "ho-host", "ho-user", "ho-lib", "ho-media")
+	repo := postgres.NewSyncPlayRoomRepo(db)
+	ctx := context.Background()
+	for _, id := range []string{"ho-g1", "ho-g2"} {
+		require.NoError(t, postgres.NewUserRepository(db).Create(ctx, newTestUser(id)))
+	}
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	host := syncplay.Member{UserID: "ho-host", Username: "h", JoinedAt: t0}
+	older := syncplay.Member{UserID: "ho-g1", Username: "g1", JoinedAt: t0.Add(time.Second)}
+	newer := syncplay.Member{UserID: "ho-g2", Username: "g2", JoinedAt: t0.Add(2 * time.Second)}
+
+	require.NoError(t, repo.Create(ctx, &syncplay.Room{ID: "ho-away", Code: "HOAWAY", Name: "x", HostID: "ho-host",
+		MediaID: "ho-media", Members: []syncplay.Member{newer, older}, CreatedAt: t0}))
+	got, err := repo.HandOverFromAbsentHost(ctx, "ho-away")
+	require.NoError(t, err)
+	assert.Equal(t, "ho-g1", got)
+	room, err := repo.Get(ctx, "ho-away")
+	require.NoError(t, err)
+	assert.Equal(t, shared.UserID("ho-g1"), room.HostID)
+
+	require.NoError(t, repo.Create(ctx, &syncplay.Room{ID: "ho-back", Code: "HOBACK", Name: "x", HostID: "ho-host",
+		MediaID: "ho-media", Members: []syncplay.Member{older, host}, CreatedAt: t0}))
+	got, err = repo.HandOverFromAbsentHost(ctx, "ho-back")
+	require.NoError(t, err)
+	assert.Empty(t, got, "a host who is a member keeps the room")
+	room, err = repo.Get(ctx, "ho-back")
+	require.NoError(t, err)
+	assert.Equal(t, shared.UserID("ho-host"), room.HostID)
+}
+
 func TestSyncPlayRoomRepo_CountActiveByHost(t *testing.T) {
 	db, cleanup := testhelpers.StartPostgres(t)
 	defer cleanup()
