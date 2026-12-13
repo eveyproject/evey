@@ -30,8 +30,10 @@ type RoomRepository interface {
 	// when the result would fall outside the queue bounds.
 	AdvanceTrackIndex(ctx context.Context, roomID string, delta int) (newIndex int, mediaID string, changed bool, err error)
 	Delete(ctx context.Context, id string) error
-	// DeleteStaleEmptyRooms removes rooms with no members that were created
-	// before olderThan, and returns the ids it deleted. A room created via
+	// DeleteStaleEmptyRooms removes rooms with no members that emptied before
+	// olderThan (a room nobody ever joined: that was created before it), and
+	// returns the ids it deleted. Counting from the last departure keeps the
+	// grace a disconnect leaves, even after a restart lost the grace timer. A room created via
 	// REST whose host never opens the ws (or an orphan the delete-if-empty path
 	// missed) otherwise lingers forever; the janitor sweeps them. Rooms with a
 	// live member are never touched, so olderThan only needs to exceed the

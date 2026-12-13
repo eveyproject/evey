@@ -9,6 +9,8 @@ line - earlier history lives in git.
 
 ### Upgrade notes
 - Migration 000214 adds a column to the plugin table. Nothing to do.
+- Migration 000216 records when a watch-together room lost its last member.
+  Nothing to do.
 
 ### Added
 - Plugins can show a native interface. A plugin declares a slot under `sdui`
@@ -21,6 +23,11 @@ line - earlier history lives in git.
 - Two example plugins, `sdui-library-stats` and `sdui-watch-notes`, and two
   documentation pages: one for plugin authors, one for authors of
   third-party clients that want to draw these panels themselves.
+
+### Fixed
+- A watch-together room emptied by a disconnect keeps its 15 minutes of grace
+  when the room is old or the server restarted: the cleanup counts from the
+  last departure, not from the room's creation.
 
 ## [0.1.21] - 2026-12-10
 

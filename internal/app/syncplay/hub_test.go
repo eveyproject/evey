@@ -31,10 +31,12 @@ func captureSlog(t *testing.T) *bytes.Buffer {
 type fakeRoomRepo struct {
 	mu    sync.Mutex
 	rooms map[string]*syncplay.Room
+	// emptiedAt: when a room lost its last member, as the emptied_at column.
+	emptiedAt map[string]time.Time
 }
 
 func newFakeRoomRepo() *fakeRoomRepo {
-	return &fakeRoomRepo{rooms: make(map[string]*syncplay.Room)}
+	return &fakeRoomRepo{rooms: make(map[string]*syncplay.Room), emptiedAt: map[string]time.Time{}}
 }
 
 func (r *fakeRoomRepo) Create(_ context.Context, room *syncplay.Room) error {
@@ -80,6 +82,7 @@ func (r *fakeRoomRepo) AddMember(_ context.Context, roomID string, member syncpl
 		}
 	}
 	room.Members = append(room.Members, member)
+	delete(r.emptiedAt, roomID)
 	return nil
 }
 
@@ -97,6 +100,9 @@ func (r *fakeRoomRepo) RemoveMember(_ context.Context, roomID, userID string) er
 		}
 	}
 	room.Members = filtered
+	if len(filtered) == 0 {
+		r.emptiedAt[roomID] = time.Now()
+	}
 	return nil
 }
 
@@ -184,7 +190,11 @@ func (r *fakeRoomRepo) DeleteStaleEmptyRooms(_ context.Context, olderThan time.T
 	defer r.mu.Unlock()
 	var ids []string
 	for id, room := range r.rooms {
-		if len(room.Members) == 0 && room.CreatedAt.Before(olderThan) {
+		since, emptied := r.emptiedAt[id]
+		if !emptied {
+			since = room.CreatedAt
+		}
+		if len(room.Members) == 0 && since.Before(olderThan) {
 			delete(r.rooms, id)
 			ids = append(ids, id)
 		}
@@ -1950,5 +1960,40 @@ func TestHub_ReconnectDuringDisconnect_StaysMember(t *testing.T) {
 	got, err := h.GetRoom(ctx, room.ID)
 	if err != nil || !got.IsMember("user-2") {
 		t.Fatalf("a member back on a new socket must be a member, got %v", err)
+	}
+}
+
+// A room created 90 minutes ago whose host just dropped keeps its grace when
+// the janitor passes at once (after a restart, the grace timer is gone): the
+// host reconnects to it and stays its host.
+func TestHub_Janitor_KeepsTheGraceOfARoomJustEmptied(t *testing.T) {
+	t.Parallel()
+	repo := newFakeRoomRepo()
+	h := NewHub(repo)
+	ctx := context.Background()
+	room, err := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo.mu.Lock()
+	repo.rooms[room.ID].CreatedAt = time.Now().Add(-90 * time.Minute)
+	repo.mu.Unlock()
+	if _, err = h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender()); err != nil {
+		t.Fatal(err)
+	}
+	if err = h.DisconnectMember(ctx, room.ID, "host-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	sweep, cancel := context.WithCancel(ctx)
+	cancel()
+	h.StartJanitor(sweep, time.Hour, time.Hour)
+
+	got, err := h.ConnectMember(ctx, room.ID, "host-1", "Host", fakes.NewFakeMessageSender())
+	if err != nil {
+		t.Fatalf("the host could not come back within the grace: %v", err)
+	}
+	if got.HostID != "host-1" {
+		t.Fatalf("host %s, want host-1", got.HostID)
 	}
 }

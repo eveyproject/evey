@@ -159,7 +159,7 @@ func (r *SyncPlayRoomRepo) AddMember(ctx context.Context, roomID string, member 
 		return err
 	}
 	if _, err = tx.ExecContext(ctx,
-		`UPDATE syncplay_rooms SET members = $1 WHERE id = $2`,
+		`UPDATE syncplay_rooms SET members = $1, emptied_at = NULL WHERE id = $2`,
 		updated, roomID,
 	); err != nil {
 		return err
@@ -205,9 +205,16 @@ func (r *SyncPlayRoomRepo) RemoveMember(ctx context.Context, roomID string, user
 	if err != nil {
 		return err
 	}
+	// The moment the room empties starts the janitor's count; a room someone
+	// is still in has none.
+	var emptiedAt *time.Time
+	if len(filtered) == 0 {
+		now := time.Now().UTC()
+		emptiedAt = &now
+	}
 	if _, err = tx.ExecContext(ctx,
-		`UPDATE syncplay_rooms SET members = $1 WHERE id = $2`,
-		updated, roomID,
+		`UPDATE syncplay_rooms SET members = $1, emptied_at = $3 WHERE id = $2`,
+		updated, roomID, emptiedAt,
 	); err != nil {
 		return err
 	}
@@ -381,7 +388,7 @@ func (r *SyncPlayRoomRepo) DeleteStaleEmptyRooms(ctx context.Context, olderThan 
 	// so normalise anything that isn't an array to '[]' before measuring length.
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
 		`DELETE FROM syncplay_rooms
-		 WHERE created_at < $1
+		 WHERE COALESCE(emptied_at, created_at) < $1
 		   AND jsonb_array_length(CASE WHEN jsonb_typeof(members) = 'array' THEN members ELSE '[]'::jsonb END) = 0
 		 RETURNING id`,
 		olderThan.UTC(),

@@ -117,8 +117,10 @@ func (h *Hub) checkRoomQuota(ctx context.Context, hostID string) error {
 }
 
 // StartJanitor sweeps stale empty rooms every interval until ctx is cancelled,
-// deleting rooms with no members older than maxAge (a room created via REST
-// whose host never opened the ws would otherwise leak). It runs one sweep
+// deleting rooms that have had no member for maxAge (a room created via REST
+// whose host never opened the ws would otherwise leak). The age of a room
+// emptied by a disconnect counts from that disconnect, so maxAge, longer than
+// the grace, never cuts it short, even after a restart lost the grace timer. It runs one sweep
 // immediately, then on each tick. Blocking - run it in its own goroutine.
 func (h *Hub) StartJanitor(ctx context.Context, interval, maxAge time.Duration) {
 	ticker := time.NewTicker(interval)
@@ -466,8 +468,8 @@ func (h *Hub) DisconnectMember(ctx context.Context, roomID, userID string) error
 // scheduleEmptyRoomDelete settles a room whose last socket closed, once the
 // grace has run out: deleted if nobody is connected, otherwise handed to a
 // present member if the host is still away. The host coming back cancels it
-// (ConnectMember). A restart loses the timer; the janitor's sweep of rooms
-// without members takes the room then.
+// (ConnectMember). A restart loses the timer; the janitor then takes the room
+// once it has been empty for its maxAge, counted from the last departure.
 func (h *Hub) scheduleEmptyRoomDelete(roomID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
