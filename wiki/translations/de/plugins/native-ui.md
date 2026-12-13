@@ -1,5 +1,5 @@
 ---
-source_sha: 275bef5d0e3b8851b3c085ccdb3329c23a7a0168acaf18aa2b02abef9a8c06aa
+source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -124,7 +124,15 @@ Regeln des Austauschs:
 - **Fünf Sekunden.** Ein Slot wird gezeichnet, während sich ein Bildschirm
   öffnet. Nach fünf Sekunden erfährt der Client, dass das Plugin nicht
   geantwortet hat. Antworten Sie mit dem, was das Plugin schon hat, und
-  lassen Sie ein `refresh` den Rest bringen.
+  lassen Sie ein `refresh` den Rest bringen. Ein Client, der keine Antwort
+  bekommen hat, behält das Dokument, das er hatte, sagt das in einer kurzen
+  Zeile und fragt zwei Sekunden später erneut, danach immer seltener: Ein
+  Plugin, das Evey schlafen gelegt hatte, wird durch die Anfrage geweckt und
+  beantwortet die nächste.
+- **Ein Zuschauer zur Zeit.** Ein Client behält ein Dokument für das Profil,
+  das danach gefragt hat, und für niemanden sonst, schickt eine Aktion pro
+  Druck und zeichnet die Antwort auf eine Aktion über jedes Neuladen, das
+  noch unterwegs war.
 - **Nichts zu zeigen** heißt `handled: false` oder ein Dokument ohne Knoten:
   Der Slot nimmt keinen Platz ein.
 - **Eine Aktion ist eine Eingabe.** Ein Client schickt `name` und `params`
@@ -458,6 +466,10 @@ web_root: assets          # assets/sky/clear-day.mp4 ist "sky/clear-day.mp4"
 - Evey liefert die Datei an den angemeldeten Zuschauer aus. Clients
   behalten, was sie heruntergeladen haben: Ein Dokument, das dieselbe Datei
   erneut nennt, kostet nichts.
+- **Eine Datei ist für alle dieselbe.** Jeder angemeldete Zuschauer darf sie
+  holen, und ein Fernseher oder ein Handy behält sie für den, der das Gerät
+  als Nächster benutzt. Was persönlich ist, gehört in das Dokument, nie in
+  eine Datei.
 - **`rev`** sagt ihnen, wann sie sie erneut holen sollen. Eine Datei, deren
   Inhalt sich unter demselben Namen ändert (ein Bild, das das Plugin neu
   schreibt), trägt ein `rev`, das sich mit ihm ändert: Buchstaben, Ziffern

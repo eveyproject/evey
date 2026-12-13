@@ -1,5 +1,5 @@
 ---
-source_sha: 94bc1a092fcad6ecf9d51a9139bb5f8e0ce52b0ac53b332c013977f3a49a7cba
+source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
 reviewed: true
 ---
 # Plugin-Oberflächen in einem Client darstellen { #rendering-plugin-interfaces-in-a-client }
@@ -185,7 +185,11 @@ Adresse, die er in einem Dokument findet.
 | `504` | Das Plugin hat nicht innerhalb von fünf Sekunden geantwortet. | Ebenso. |
 
 Antworten sind nie cachebar (`Cache-Control: no-store`): Ein Dokument hängt
-vom Zuschauer ab.
+vom Zuschauer ab. Legen Sie ein Dokument und jedes Bild, das Sie speichern,
+unter dem Konto und dem Profil ab, als die es geholt wurde, und verwerfen
+Sie die Antwort auf eine Anfrage, die als ein Zuschauer gesendet wurde, der
+inzwischen gegangen ist: Was einem Profil gezeigt wurde, ist nie das, was
+das nächste vorfindet.
 
 ## Das Dokument { #the-document }
 
@@ -260,16 +264,31 @@ ausgeliefert werden, sind es:
 4. **Aktion `refresh`.** Holen Sie das Dokument erneut.
 5. **Aktion `invoke`.** Senden Sie sie, sperren Sie die Bedienelemente der
    Fläche, bis die Antwort eintrifft, und zeichnen Sie das geantwortete
-   Dokument. Behalten Sie bei einem Fehler das Dokument, das auf dem
-   Bildschirm ist.
+   Dokument. Ein Druck sendet eine Aktion: Ignorieren Sie einen zweiten
+   Druck, bis der erste beantwortet ist. Die Antwort ist das neueste
+   Dokument: Ein Neuladen, das bei ihrem Eintreffen noch unterwegs ist, vor
+   der Aktion oder während ihres Laufs angefragt, trägt ein älteres;
+   verwerfen Sie also dessen Antwort. Geben Sie eine Aktion auf, die nach
+   etwa fünfzehn Sekunden nicht beantwortet ist, und geben Sie die
+   Bedienelemente wieder frei. Behalten Sie bei einem Fehler das Dokument,
+   das auf dem Bildschirm ist, und sagen Sie dem Zuschauer in einer kurzen
+   Zeile, dass sie nicht durchgegangen ist.
 6. **Automatisches Neuladen.** Solange die Fläche sichtbar ist und `refresh`
    nicht `0` ist, holen Sie alle `refresh` Sekunden erneut. Hören Sie auf,
    wenn sie den Bildschirm verlässt. Lassen Sie das aktuelle Dokument auf dem
    Bildschirm, während das nächste lädt, und lassen Sie den Fokus, wo er ist,
    wenn das Bedienelement, auf dem er sitzt, noch existiert.
 7. **Fehlschlag.** Eine Fläche, die nicht lädt, nimmt eine kurze Zeile ein
-   oder nichts; sie blockiert nie den Bildschirm, in dem sie sitzt.
-   Wiederholen Sie nicht öfter als alle 30 Sekunden.
+   oder nichts; sie blockiert nie den Bildschirm, in dem sie sitzt. Wenn
+   ein Neuladen fehlschlägt, lassen Sie das letzte Dokument auf dem
+   Bildschirm und sagen Sie in einer kurzen Zeile, dass es nicht aktuell
+   ist. Fragen Sie nach einem `429`, einem `502`, einem `504` oder einer
+   ausgebliebenen Antwort nach 2, 5 und 15 Sekunden erneut, danach nicht
+   öfter als alle 30 Sekunden: Ein schlafen gelegtes Plugin wird durch die
+   Anfrage geweckt und antwortet ein paar Sekunden später. Zeichnen Sie nach
+   einem `400`, einem `403` oder einem `404` nichts, sagen Sie nichts und
+   fragen Sie nicht nach einem Timer erneut: Fragen Sie erneut, wenn sich
+   die Liste der Flächen ändert oder der Bildschirm wieder geöffnet wird.
 8. **Größen von `text`.** `sm`, `md`, `lg`, `xl` sind vier Stufen Ihrer
    eigenen Schriftskala, `md` ist Ihr Fließtext.
 9. **`image`.** Zeichnen Sie die Datei für `sm`, `md`, `lg` in einer Größe
@@ -415,6 +434,6 @@ typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedVal
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json
-first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, SDUI_ERROR_RETRY_MS ; frontend/packages/client/src/native/SduiView.tsx
+first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, sduiViewer, sduiRetryDelay, SDUI_ERROR_BACKOFF_MS, SDUI_ERROR_RETRY_MS, SDUI_REQUEST_TIMEOUT_MS ; frontend/apps/web/src/features/sdui/sduiAssets.ts - useSduiAsset ; frontend/packages/client/src/native/SduiView.tsx
 rate limit: cmd/evey/http.go - pluginSduiRL
 -->

@@ -1,5 +1,5 @@
 ---
-source_sha: 275bef5d0e3b8851b3c085ccdb3329c23a7a0168acaf18aa2b02abef9a8c06aa
+source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -123,7 +123,14 @@ Règles de l'échange :
 - **Cinq secondes.** Un emplacement est dessiné pendant qu'un écran s'ouvre.
   Passé cinq secondes, le client apprend que le plugin n'a pas répondu.
   Répondez avec ce que le plugin détient déjà, et laissez un `refresh`
-  apporter le reste.
+  apporter le reste. Un client qui n'a pas reçu de réponse garde le document
+  qu'il avait, le dit en une courte ligne, et redemande deux secondes plus
+  tard, puis de moins en moins souvent : un plugin qu'Evey avait mis en
+  sommeil est réveillé par la requête et répond à la suivante.
+- **Un spectateur à la fois.** Un client garde un document pour le profil
+  qui l'a demandé et pour personne d'autre, envoie une action par appui, et
+  dessine la réponse à une action par-dessus tout rechargement qui était
+  encore en route.
 - **Rien à afficher** se dit `handled: false`, ou un document sans nœud :
   l'emplacement ne prend aucune place.
 - **Une action est une entrée.** Un client renvoie le `name` et les `params`
@@ -452,6 +459,10 @@ web_root: assets          # assets/sky/clear-day.mp4 se nomme "sky/clear-day.mp4
 - Evey sert le fichier au spectateur connecté. Les clients gardent ce qu'ils
   ont téléchargé : un document qui nomme à nouveau le même fichier ne coûte
   rien.
+- **Un fichier est le même pour tout le monde.** Tout spectateur connecté
+  peut le récupérer, et une télévision ou un téléphone le garde pour la
+  personne qui utilisera l'appareil ensuite. Ce qui est personnel va dans le
+  document, jamais dans un fichier.
 - **`rev`** leur dit quand le récupérer à nouveau. Un fichier dont le contenu
   change sous le même nom (une image que le plugin réécrit) porte un `rev`
   qui change avec lui : des lettres, des chiffres et `. _ -`, 32 caractères

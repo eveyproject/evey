@@ -1,5 +1,5 @@
 ---
-source_sha: 94bc1a092fcad6ecf9d51a9139bb5f8e0ce52b0ac53b332c013977f3a49a7cba
+source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
 reviewed: true
 ---
 # Mostrar las interfaces de los plugins en un cliente { #rendering-plugin-interfaces-in-a-client }
@@ -182,7 +182,10 @@ encontrada en un documento.
 | `504` | El plugin no ha respondido en cinco segundos. | Lo mismo. |
 
 Las respuestas nunca se pueden guardar en caché (`Cache-Control: no-store`):
-un documento depende del espectador.
+un documento depende del espectador. Conserva un documento, y cualquier
+imagen que guardes, bajo la cuenta y el perfil con los que se obtuvo, y
+descarta la respuesta a una petición enviada como un espectador que ya se ha
+ido: lo que se le mostró a un perfil nunca es lo que encuentra el siguiente.
 
 ## El documento { #the-document }
 
@@ -253,16 +256,29 @@ son:
    hagas nada.
 4. **Acción `refresh`.** Vuelve a obtener el documento.
 5. **Acción `invoke`.** Envíala, retén los controles de la superficie hasta
-   que llegue la respuesta y dibuja el documento respondido. Si hay un error,
-   conserva el documento que está en pantalla.
+   que llegue la respuesta y dibuja el documento respondido. Una pulsación
+   envía una acción: ignora una segunda pulsación hasta que la primera tenga
+   respuesta. La respuesta es el documento más reciente: una recarga que
+   sigue en camino cuando llega, pedida antes de la acción o mientras se
+   ejecutaba, trae uno más antiguo, así que descarta su respuesta. Abandona
+   una acción que no recibe respuesta pasados unos quince segundos y devuelve
+   los controles. Si hay un error, conserva el documento que está en pantalla
+   y dile al espectador, en una línea corta, que la acción no se ha aplicado.
 6. **Recarga automática.** Mientras la superficie esté visible y `refresh` no
    sea `0`, vuelve a obtenerlo cada `refresh` segundos. Para cuando salga de
    la pantalla. Mantén el documento actual en pantalla mientras carga el
    siguiente, y mantén el foco donde está cuando el control sobre el que se
    encuentra sigue existiendo.
 7. **Fallo.** Una superficie que no carga ocupa una línea corta, o nada;
-   nunca bloquea la pantalla en la que está. No reintentes más a menudo que
-   cada 30 segundos.
+   nunca bloquea la pantalla en la que está. Cuando falla una recarga,
+   conserva el último documento en pantalla y di, en una línea corta, que no
+   está al día. Después de un `429`, un `502`, un `504` o ninguna respuesta,
+   vuelve a preguntar al cabo de 2, 5 y 15 segundos, y luego no más a menudo
+   que cada 30 segundos: un plugin puesto a dormir se despierta con la
+   petición y responde unos segundos después. Después de un `400`, un `403` o
+   un `404`, no dibujes nada, no digas nada y no vuelvas a preguntar con un
+   temporizador: vuelve a preguntar cuando cambie la lista de superficies o
+   cuando la pantalla se abra de nuevo.
 8. **Tamaños de `text`.** `sm`, `md`, `lg` y `xl` son cuatro escalones de tu
    propia escala tipográfica, y `md` es tu texto de cuerpo.
 9. **`image`.** Dibuja el archivo al tamaño que elijas para `sm`, `md` y
@@ -402,6 +418,6 @@ typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedVal
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json
-first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, SDUI_ERROR_RETRY_MS ; frontend/packages/client/src/native/SduiView.tsx
+first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, sduiViewer, sduiRetryDelay, SDUI_ERROR_BACKOFF_MS, SDUI_ERROR_RETRY_MS, SDUI_REQUEST_TIMEOUT_MS ; frontend/apps/web/src/features/sdui/sduiAssets.ts - useSduiAsset ; frontend/packages/client/src/native/SduiView.tsx
 rate limit: cmd/evey/http.go - pluginSduiRL
 -->

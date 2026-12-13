@@ -112,7 +112,13 @@ Rules of the exchange:
 
 - **Five seconds.** A slot is drawn while a screen opens. Past five seconds
   the client is told the plugin did not answer. Answer from what the plugin
-  already holds, and let a `refresh` bring the rest.
+  already holds, and let a `refresh` bring the rest. A client that got no
+  answer keeps the document it had, says so in one short line, and asks
+  again two seconds later, then less and less often: a plugin Evey had put
+  to sleep is woken by the request and answers the next one.
+- **One viewer at a time.** A client keeps a document for the profile that
+  asked for it and for no one else, sends one action per press, and draws
+  the answer to an action over any refresh that was still on its way.
 - **Nothing to show** is `handled: false`, or a document with no node: the
   slot takes no room.
 - **An action is input.** A client sends back the `name` and `params` the
@@ -432,6 +438,9 @@ web_root: assets          # assets/sky/clear-day.mp4 is "sky/clear-day.mp4"
   another kind is replaced by its `fallback`, or dropped.
 - Evey serves the file to the signed-in viewer. Clients keep what they
   downloaded: a document that names the same file again costs nothing.
+- **A file is the same for everyone.** Any signed-in viewer may fetch it,
+  and a television or a phone keeps it for whoever uses the device next.
+  What is personal goes in the document, never in a file.
 - **`rev`** tells them when to fetch it again. A file whose content changes
   under the same name (a picture the plugin rewrites) carries a `rev` that
   changes with it: letters, digits and `. _ -`, 32 characters at most.

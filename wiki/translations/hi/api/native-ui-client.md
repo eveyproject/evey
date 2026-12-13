@@ -1,5 +1,5 @@
 ---
-source_sha: 94bc1a092fcad6ecf9d51a9139bb5f8e0ce52b0ac53b332c013977f3a49a7cba
+source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
 reviewed: true
 ---
 # क्लाइंट में प्लगइन इंटरफ़ेस दिखाना { #rendering-plugin-interfaces-in-a-client }
@@ -175,7 +175,10 @@ Authorization: Bearer <accessToken>
 | `504` | प्लगइन ने पाँच सेकंड में जवाब नहीं दिया। | वही। |
 
 जवाब कभी कैश नहीं किए जा सकते (`Cache-Control: no-store`): दस्तावेज़ देखने वाले
-पर निर्भर करता है।
+पर निर्भर करता है। दस्तावेज़ को, और जो भी तस्वीर आप रखते हैं उसे, उसी खाते और
+उसी प्रोफ़ाइल के नीचे रखें जिसके नाम से वह ली गई थी, और उस अनुरोध का जवाब
+छोड़ दें जो ऐसे देखने वाले के नाम से भेजा गया था जो तब से जा चुका है: एक
+प्रोफ़ाइल को जो दिखाया गया वह कभी वह नहीं होता जो अगली प्रोफ़ाइल को मिले।
 
 ## दस्तावेज़ { #the-document }
 
@@ -246,15 +249,26 @@ Authorization: Bearer <accessToken>
    करें।
 4. **`refresh` कार्रवाई।** दस्तावेज़ फिर लें।
 5. **`invoke` कार्रवाई।** उसे भेजें, जवाब आने तक सरफ़ेस के कंट्रोल रोके रखें,
-   और जवाब में आया दस्तावेज़ बनाएँ। ग़लती होने पर स्क्रीन पर मौजूद दस्तावेज़
-   बनाए रखें।
+   और जवाब में आया दस्तावेज़ बनाएँ। एक दबाव एक ही कार्रवाई भेजता है: जब तक
+   पहले का जवाब न आए, दूसरे दबाव को अनदेखा करें। जवाब ही सबसे नया दस्तावेज़
+   है: जो रीफ़्रेश उसके आने के समय अब भी रास्ते में है, चाहे वह कार्रवाई से
+   पहले माँगा गया हो या उसके चलते समय, वह पुराना दस्तावेज़ लाता है, इसलिए
+   उसका जवाब छोड़ दें। जिस कार्रवाई का जवाब लगभग पंद्रह सेकंड बाद भी न आए उसे
+   छोड़ दें और कंट्रोल वापस दे दें। ग़लती होने पर स्क्रीन पर मौजूद दस्तावेज़
+   बनाए रखें और देखने वाले को एक छोटी पंक्ति में बताएँ कि कार्रवाई पूरी नहीं
+   हुई।
 6. **अपने-आप रीलोड।** जब तक सरफ़ेस दिख रहा है और `refresh` `0` नहीं है, हर
    `refresh` सेकंड पर फिर लें। जब वह स्क्रीन से हट जाए तो रुक जाएँ। अगला
    दस्तावेज़ लोड होते समय मौजूदा दस्तावेज़ स्क्रीन पर रखें, और अगर फ़ोकस वाला
    कंट्रोल अब भी मौजूद है तो फ़ोकस वहीं रखें।
 7. **विफलता।** जो सरफ़ेस लोड नहीं होता वह एक छोटी पंक्ति लेता है, या कुछ
-   नहीं; वह जिस स्क्रीन में है उसे कभी नहीं रोकता। हर 30 सेकंड से ज़्यादा
-   बार फिर कोशिश न करें।
+   नहीं; वह जिस स्क्रीन में है उसे कभी नहीं रोकता। जब कोई रीफ़्रेश विफल हो,
+   तो पिछला दस्तावेज़ स्क्रीन पर रखें और एक छोटी पंक्ति में बताएँ कि वह ताज़ा
+   नहीं है। `429`, `502`, `504` या कोई जवाब न मिलने के बाद 2, 5 और 15 सेकंड
+   बाद फिर पूछें, और उसके बाद हर 30 सेकंड से ज़्यादा बार नहीं: जिस प्लगइन को
+   सुला दिया गया था वह अनुरोध से जाग जाता है और कुछ सेकंड बाद जवाब देता है।
+   `400`, `403` या `404` के बाद कुछ न बनाएँ, कुछ न कहें और टाइमर पर फिर न
+   पूछें: तब फिर पूछें जब सरफ़ेस की सूची बदले या स्क्रीन दोबारा खोली जाए।
 8. **`text` के साइज़।** `sm`, `md`, `lg`, `xl` आपके अपने टाइप स्केल के चार
    पायदान हैं, और `md` आपका सामान्य टेक्स्ट है।
 9. **`image`।** `sm`, `md`, `lg` के लिए फ़ाइल को अपनी पसंद के साइज़ में
@@ -388,6 +402,6 @@ typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedVal
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json
-first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, SDUI_ERROR_RETRY_MS ; frontend/packages/client/src/native/SduiView.tsx
+first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, sduiViewer, sduiRetryDelay, SDUI_ERROR_BACKOFF_MS, SDUI_ERROR_RETRY_MS, SDUI_REQUEST_TIMEOUT_MS ; frontend/apps/web/src/features/sdui/sduiAssets.ts - useSduiAsset ; frontend/packages/client/src/native/SduiView.tsx
 rate limit: cmd/evey/http.go - pluginSduiRL
 -->

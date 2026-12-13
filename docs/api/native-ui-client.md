@@ -171,7 +171,10 @@ and a client never follows one found in a document.
 | `504` | The plugin did not answer in five seconds. | Same. |
 
 Answers are never cacheable (`Cache-Control: no-store`): a document depends
-on the viewer.
+on the viewer. Keep a document, and any picture you store, under the account
+and the profile it was fetched as, and drop the answer to a request sent as
+a viewer who has since left: what one profile was shown is never what the
+next one finds.
 
 ## The document
 
@@ -239,15 +242,26 @@ Version 1 has twelve node types. Their fields are described in the
    screen for the target. If your app has no screen for it, do nothing.
 4. **`refresh` action.** Fetch the document again.
 5. **`invoke` action.** Post it, hold the surface's controls until the
-   answer arrives, draw the answered document. On an error keep the document
-   that is on screen.
+   answer arrives, draw the answered document. One press sends one action:
+   ignore a second press until the first is answered. The answer is the
+   newest document: a refresh still on its way when it arrives, asked before
+   the action or while it ran, carries an older one, so drop its answer.
+   Give up an action that is not answered after about fifteen seconds and
+   give the controls back. On an error keep the document that is on screen
+   and tell the viewer, in one short line, that it did not go through.
 6. **Automatic reload.** While the surface is visible and `refresh` is not
    `0`, fetch again every `refresh` seconds. Stop when it leaves the screen.
    Keep the current document on screen while the next one loads, and keep
    the focus where it is when the control it sits on still exists.
 7. **Failure.** A surface that fails to load takes one short line, or
-   nothing; it never blocks the screen it sits in. Retry no more often than
-   every 30 seconds.
+   nothing; it never blocks the screen it sits in. When a refresh fails,
+   keep the last document on screen and say, in one short line, that it is
+   not current. After a `429`, a `502`, a `504` or no answer, ask again
+   after 2, 5 and 15 seconds, then no more often than every 30 seconds: a
+   plugin put to sleep is woken by the request and answers a few seconds
+   later. After a `400`, a `403` or a `404`, draw nothing, say nothing and
+   do not ask again on a timer: ask again when the list of surfaces changes
+   or the screen is opened again.
 8. **`text` sizes.** `sm`, `md`, `lg`, `xl` are four steps of your own type
    scale, `md` your body text.
 9. **`image`.** Draw the file at a size of your choosing for `sm`, `md`,
@@ -381,6 +395,6 @@ typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedVal
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json
-first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, SDUI_ERROR_RETRY_MS ; frontend/packages/client/src/native/SduiView.tsx
+first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, sduiViewer, sduiRetryDelay, SDUI_ERROR_BACKOFF_MS, SDUI_ERROR_RETRY_MS, SDUI_REQUEST_TIMEOUT_MS ; frontend/apps/web/src/features/sdui/sduiAssets.ts - useSduiAsset ; frontend/packages/client/src/native/SduiView.tsx
 rate limit: cmd/evey/http.go - pluginSduiRL
 -->

@@ -1,5 +1,5 @@
 ---
-source_sha: 94bc1a092fcad6ecf9d51a9139bb5f8e0ce52b0ac53b332c013977f3a49a7cba
+source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
 reviewed: true
 ---
 # 在客户端里渲染插件界面 { #rendering-plugin-interfaces-in-a-client }
@@ -143,7 +143,7 @@ Authorization: Bearer <accessToken>
 | `502` | 插件回答的文档服务器无法提供。 | 显示一行简短的“无法加载”；稍后重试。 |
 | `504` | 插件五秒内没有回答。 | 同上。 |
 
-回答永远不可缓存（`Cache-Control: no-store`）：文档因观看者而异。
+回答永远不可缓存（`Cache-Control: no-store`）：文档因观看者而异。请把文档以及您存下的任何图片，都保存在获取它时所用的账户和个人资料之下；如果发出请求的观看者此后已经离开，就丢弃这次请求的回答：给一个个人资料看过的内容，绝不能被下一个个人资料看到。
 
 ## 文档 { #the-document }
 
@@ -188,9 +188,9 @@ Authorization: Bearer <accessToken>
 2. **控件。** 有目标的 `link`、有目标的表格行和有动作的 `button` 都是控件：可以获得焦点，通过轻触、点击或遥控器上的 OK 触发。`to` 为空的 `link` 或行是普通文本，`action` 为 `null` 的 `button` 画成禁用状态。在电视上，请让每个控件成为一个焦点停靠点，顺序与文档一致；没有控件的文档不要给任何焦点停靠点。电视上的页面通常只滚动到获得焦点的控件：当 `layers` 画框里的控件获得焦点时，如果整个画框放得下，就把它完整地带到屏幕上。
 3. **导航。** 遇到 `link`、行或 `navigate` 动作时，打开您的应用里对应目标的界面。如果您的应用没有对应的界面，就什么都不做。
 4. **`refresh` 动作。** 重新获取文档。
-5. **`invoke` 动作。** 把它发送出去，在回答到达之前让界面区的控件暂时不可用，然后绘制回答里的文档。出错时保留屏幕上现有的文档。
+5. **`invoke` 动作。** 把它发送出去，在回答到达之前让界面区的控件暂时不可用，然后绘制回答里的文档。按一次只发送一个动作：第一次得到回答之前，忽略第二次按下。动作的回答就是最新的文档：它到达时仍在路上的刷新，不论是在动作之前发出的还是在动作执行期间发出的，带回的都是更旧的文档，所以请丢弃那次刷新的回答。动作大约十五秒后仍没有回答就放弃，并让控件恢复可用。出错时保留屏幕上现有的文档，并用简短的一行告诉观看者这次操作没有成功。
 6. **自动重新加载。** 界面区可见并且 `refresh` 不为 `0` 时，每隔 `refresh` 秒重新获取一次。界面区离开屏幕后就停止。下一份文档加载期间，让当前文档留在屏幕上；焦点所在的控件如果还在，就让焦点留在原处。
-7. **失败。** 加载失败的界面区只占简短的一行，或者什么都不显示；它绝不能挡住所在的界面。重试的间隔不要短于 30 秒。
+7. **失败。** 加载失败的界面区只占简短的一行，或者什么都不显示；它绝不能挡住所在的界面。刷新失败时，让最后一份文档留在屏幕上，并用简短的一行说明它不是最新的。遇到 `429`、`502`、`504` 或者没有回答时，分别在 2 秒、5 秒和 15 秒后再问，之后的间隔不要短于 30 秒：被置于休眠的插件会被请求唤醒，几秒钟后就能回答。遇到 `400`、`403` 或 `404` 时，什么都不画，什么都不说，也不要定时再问：等界面区列表发生变化或者屏幕再次打开时再问。
 8. **`text` 的字号。** `sm`、`md`、`lg`、`xl` 是您自己的字号阶梯上的四档，`md` 是您的正文字号。
 9. **`image`。** `sm`、`md`、`lg` 按您自己选定的大小绘制文件；`fill` 占满容器的宽度；`auto` 是图片在容器内的原始大小。`alt` 是无障碍名称；`alt` 为空表示装饰，对屏幕阅读器隐藏。
 10. **`layers`。** 一个与界面区同宽、按给定 `ratio` 成形的画框：在 `grid` 里它独占一行，它前后的节点分享其他各行。按顺序绘制各层，第一层在最下面。`fill` 盖满画框；其他每个锚点都把子节点放在对应的角、边或中心，留出您自己选定的边距，`start` 和 `end` 跟随阅读方向。层里的文字是在图片上阅读的：不论您的主题如何，都把它画成浅色，并加上阴影或遮罩；文档要求的色调请保留。画框的内容要按它的形状裁剪。
@@ -268,6 +268,6 @@ typed values: frontend/packages/client/src/sdui/useSduiSurface.ts - withTypedVal
 plugin list: internal/adapters/driving/http/plugin_public_handler.go - publicPlugin
 service: internal/app/plugin/sdui_surface.go - Render, Invoke, ErrSduiNotFound, ErrSduiNoAnswer, ErrSduiBadAnswer
 schema and rules: internal/domain/sdui/sdui.go - Sanitize, SupportedVersion ; frontend/packages/client/src/sdui/schema.ts ; frontend/packages/client/src/sdui/conformance.json
-first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, SDUI_ERROR_RETRY_MS ; frontend/packages/client/src/native/SduiView.tsx
+first-party client behaviour: frontend/packages/client/src/sdui/useSduiSurface.ts - useSduiSurface, sduiViewer, sduiRetryDelay, SDUI_ERROR_BACKOFF_MS, SDUI_ERROR_RETRY_MS, SDUI_REQUEST_TIMEOUT_MS ; frontend/apps/web/src/features/sdui/sduiAssets.ts - useSduiAsset ; frontend/packages/client/src/native/SduiView.tsx
 rate limit: cmd/evey/http.go - pluginSduiRL
 -->

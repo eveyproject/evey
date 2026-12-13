@@ -1,5 +1,5 @@
 ---
-source_sha: 275bef5d0e3b8851b3c085ccdb3329c23a7a0168acaf18aa2b02abef9a8c06aa
+source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
 reviewed: true
 ---
 # Interfaz nativa (interfaz dirigida por el servidor) { #native-interface-server-driven-ui }
@@ -123,7 +123,15 @@ Reglas del intercambio:
 - **Cinco segundos.** Un slot se dibuja mientras se abre una pantalla.
   Pasados cinco segundos, al cliente se le dice que el plugin no ha
   respondido. Responde con lo que el plugin ya tiene y deja que un `refresh`
-  traiga el resto.
+  traiga el resto. Un cliente que no ha recibido respuesta conserva el
+  documento que tenía, lo dice en una línea corta y vuelve a preguntar dos
+  segundos después, y luego cada vez con menos frecuencia: un plugin que Evey
+  había puesto a dormir se despierta con la petición y responde a la
+  siguiente.
+- **Un espectador a la vez.** Un cliente conserva un documento para el perfil
+  que lo pidió y para nadie más, envía una acción por pulsación, y dibuja la
+  respuesta a una acción por encima de cualquier recarga que todavía estuviera
+  en camino.
 - **Nada que mostrar** es `handled: false`, o un documento sin nodos: el slot
   no ocupa espacio.
 - **Una acción es una entrada.** Un cliente devuelve el `name` y los `params`
@@ -450,6 +458,10 @@ web_root: assets          # assets/sky/clear-day.mp4 es "sky/clear-day.mp4"
 - Evey sirve el archivo al espectador que ha iniciado sesión. Los clientes
   conservan lo que han descargado: un documento que vuelve a nombrar el mismo
   archivo no cuesta nada.
+- **Un archivo es el mismo para todos.** Cualquier espectador que ha iniciado
+  sesión puede descargarlo, y un televisor o un móvil lo conserva para quien
+  use el aparato después. Lo que es personal va en el documento, nunca en un
+  archivo.
 - **`rev`** les dice cuándo volver a descargarlo. Un archivo cuyo contenido
   cambia bajo el mismo nombre (una imagen que el plugin reescribe) lleva un
   `rev` que cambia con él: letras, dígitos y `. _ -`, 32 caracteres como
