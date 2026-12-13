@@ -1,5 +1,5 @@
 ---
-source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
+source_sha: ae10be70d35a004c4138d919095cb5e1972cdd30f49df336fcb9ac0d65134658
 reviewed: true
 ---
 # Webhooks y claves de API { #webhooks-and-api-keys }
@@ -36,7 +36,9 @@ entre ellos:
 Un evento de solicitud lleva el `MediaType` de la solicitud (`movie`, `tv` o
 `music`), y `Provider` y `ProviderID`: la fuente de la que se eligió el título
 (`tmdb`, `imdb` o `musicbrainz`) y su id en ella, el id de MusicBrainz del
-álbum para la música. Ambos están vacíos en una solicitud escrita a mano. En
+álbum para la música. Ambos están vacíos en una solicitud escrita a mano, y en una solicitud
+guardada antes con una referencia que no encaja con su tipo, como el id de una
+película en un álbum. En
 `media.request.available`, `MediaItemID` es el elemento de la biblioteca; un
 álbum no tiene, y está vacío.
 

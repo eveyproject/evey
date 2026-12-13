@@ -1,5 +1,5 @@
 ---
-source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
+source_sha: ae10be70d35a004c4138d919095cb5e1972cdd30f49df336fcb9ac0d65134658
 reviewed: true
 ---
 # Webhooks et clés d'API { #webhooks-and-api-keys }
@@ -38,7 +38,9 @@ Un événement de demande porte le `MediaType` de la demande (`movie`, `tv` ou
 `music`), ainsi que `Provider` et `ProviderID` : la source où le titre a été
 choisi (`tmdb`, `imdb` ou `musicbrainz`) et son identifiant dans celle-ci,
 l'identifiant MusicBrainz de l'album pour la musique. Les deux sont vides pour
-une demande saisie en texte libre. Sur `media.request.available`,
+une demande saisie en texte libre, et pour une demande enregistrée plus tôt
+avec une référence qui ne correspond pas à son type, comme un identifiant de
+film sur un album. Sur `media.request.available`,
 `MediaItemID` est l'élément de la bibliothèque ; un album n'en a pas, il est
 vide.
 

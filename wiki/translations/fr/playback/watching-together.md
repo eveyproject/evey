@@ -1,8 +1,8 @@
 ---
-source_sha: 9fad7f52fd0f1b44bc2f65ef902487f1f2929c2f19b89072be7f363968ba8bb8
+source_sha: 3d2b54bf5b4c4a5cb6c72f8a61c1f3743012468312a906d2d760e955fd66c17f
 reviewed: true
 ---
-# Regarder ensemble
+# Regarder ensemble { #watching-together }
 
 Regardez le même film au même moment que d'autres personnes, chacune sur son
 écran. Une personne ouvre une salle ; les autres la rejoignent avec un code.
@@ -25,7 +25,7 @@ Chaque personne reçoit quand même la version du film qui convient à son
 propre appareil, comme expliqué dans
 [Comment Evey choisit le mode de lecture](how-playback-is-decided.md).
 
-## Créer et rejoindre une salle
+## Créer et rejoindre une salle { #starting-and-joining-a-room }
 
 | | Web | Android | Android TV |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Rejoindre avec un compte suit les règles habituelles : la bibliothèque doit
 le titre. Un profil restreint ne peut pas non plus créer de salle sur un titre
 qu'il n'a pas le droit de regarder.
 
-## Ce que chaque membre contrôle
+## Ce que chaque membre contrôle { #what-each-member-controls }
 
 | | Hôte | Autres membres |
 | --- | --- | --- |
@@ -60,11 +60,17 @@ Une personne qui arrive en cours de route démarre là où en est la salle
 maintenant, pas là où elle en était lors de la dernière commande.
 
 Si l'hôte s'en va, le membre présent depuis le plus longtemps devient l'hôte.
-Quand le dernier membre part, la salle se ferme, et l'accès invité que son
-code avait ouvert est retiré. Une salle où personne n'est jamais entré est
-supprimée au bout d'une heure.
+Quand le dernier membre part avec **Quitter**, la salle se ferme, et l'accès
+invité que son code avait ouvert est retiré. Si ce sont les connexions de
+tout le monde qui tombent (l'application passée en arrière-plan, le réseau
+perdu, l'onglet fermé), la salle attend 15 minutes et son code reste valable :
+qui revient la retrouve telle quelle, et un hôte qui revient reste l'hôte. Si
+seuls d'autres membres reviennent, celui qui est là depuis le plus longtemps
+devient l'hôte. Si personne n'est revenu d'ici là, la salle se ferme ; un
+redémarrage du serveur entre-temps porte cette attente à une heure. Une salle
+où personne n'est jamais entré est supprimée au bout d'une heure.
 
-## Invités sans compte
+## Invités sans compte { #guests-without-an-account }
 
 Un invité qui saisit un code sur la page de connexion regarde ce seul titre,
 et rien d'autre :
@@ -80,7 +86,7 @@ et rien d'autre :
     adresse et sur l'ensemble du serveur, ce qui empêche de le trouver par essais
     successifs.
 
-## Écouter ensemble
+## Écouter ensemble { #listening-together }
 
 Une salle de musique se crée depuis **Écoute partagée**, avec une file
 d'albums, de morceaux et de playlists. L'hôte lance, met en pause et avance

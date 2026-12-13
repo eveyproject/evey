@@ -1,8 +1,8 @@
 ---
-source_sha: 9fad7f52fd0f1b44bc2f65ef902487f1f2929c2f19b89072be7f363968ba8bb8
+source_sha: 3d2b54bf5b4c4a5cb6c72f8a61c1f3743012468312a906d2d760e955fd66c17f
 reviewed: true
 ---
-# Zusammen schauen
+# Zusammen schauen { #watching-together }
 
 Schauen Sie denselben Film im selben Moment wie andere Personen, jede auf
 ihrem eigenen Bildschirm. Eine Person eröffnet einen Raum; die anderen treten
@@ -24,7 +24,7 @@ Jede Person bekommt trotzdem die Fassung des Films, die zu ihrem eigenen
 Gerät passt, wie in
 [Wie Evey die Wiedergabeart wählt](how-playback-is-decided.md) erklärt.
 
-## Einen Raum eröffnen und beitreten
+## Einen Raum eröffnen und beitreten { #starting-and-joining-a-room }
 
 | | Web | Android | Android TV |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ für dieses Konto freigegeben sein, und die Kindersicherung des Profils muss
 den Titel erlauben. Ein eingeschränktes Profil kann auch keinen Raum für
 einen Titel eröffnen, den es nicht schauen darf.
 
-## Was jedes Mitglied steuert
+## Was jedes Mitglied steuert { #what-each-member-controls }
 
 | | Gastgeber | Andere Mitglieder |
 | --- | --- | --- |
@@ -61,11 +61,18 @@ Wer später dazukommt, startet dort, wo der Raum jetzt ist, nicht dort, wo er
 beim letzten Befehl war.
 
 Verlässt der Gastgeber den Raum, wird das Mitglied Gastgeber, das am längsten
-im Raum ist. Geht das letzte Mitglied, schließt der Raum, und der Gastzugang,
-den sein Code geöffnet hat, wird entzogen. Ein Raum, den nie jemand betreten
-hat, wird nach einer Stunde entfernt.
+im Raum ist. Geht das letzte Mitglied über **Verlassen**, schließt der Raum,
+und der Gastzugang, den sein Code geöffnet hat, wird entzogen. Brechen
+stattdessen die Verbindungen aller ab (die App in den Hintergrund geschickt,
+das Netz verloren, der Tab geschlossen), wartet der Raum 15 Minuten, und sein
+Code bleibt gültig: Wer zurückkommt, findet ihn unverändert vor, und ein
+Gastgeber, der zurückkommt, bleibt Gastgeber. Kommen nur andere Mitglieder
+zurück, wird dasjenige Gastgeber, das am längsten im Raum ist. Ist bis dahin
+niemand zurück, schließt der Raum; ein Neustart des Servers in der
+Zwischenzeit verlängert diese Wartezeit auf eine Stunde. Ein Raum, den nie
+jemand betreten hat, wird nach einer Stunde entfernt.
 
-## Gäste ohne Konto
+## Gäste ohne Konto { #guests-without-an-account }
 
 Ein Gast, der auf der Anmeldeseite einen Code eingibt, schaut genau diesen
 einen Titel und sonst nichts:
@@ -82,7 +89,7 @@ einen Titel und sonst nichts:
     für den ganzen Server begrenzt, sodass man sie praktisch nicht erraten
     kann.
 
-## Gemeinsam hören
+## Gemeinsam hören { #listening-together }
 
 Ein Musik-Raum wird über **Gemeinsam hören** eröffnet, mit einer
 Warteschlange aus Alben, Titeln und Playlists. Der Gastgeber spielt ab,

@@ -1,5 +1,5 @@
 ---
-source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
+source_sha: ae10be70d35a004c4138d919095cb5e1972cdd30f49df336fcb9ac0d65134658
 reviewed: true
 ---
 # Webhook 与 API 密钥 { #webhooks-and-api-keys }
@@ -28,7 +28,7 @@ API 密钥让脚本以您的身份调用服务器。两者都由管理员在管�
 | 请求 | `media.request.created`、`media.request.answered`、`media.request.available` |
 | 服务器 | `backup.created`、`backup.failed`、`plugin.installed`、`plugin.error`、`server.config.changed`、`transcoding.derived_cache_full`（字幕存储的剩余空间低于预留余量） |
 
-请求类事件带有请求的 `MediaType`（`movie`、`tv` 或 `music`），以及 `Provider` 和 `ProviderID`：选取该标题的来源（`tmdb`、`imdb` 或 `musicbrainz`）及其在该来源中的 id，音乐则为专辑的 MusicBrainz id。手动输入的请求两者都为空。在 `media.request.available` 上，`MediaItemID` 是媒体库中的条目；专辑没有条目，因此为空。
+请求类事件带有请求的 `MediaType`（`movie`、`tv` 或 `music`），以及 `Provider` 和 `ProviderID`：选取该标题的来源（`tmdb`、`imdb` 或 `musicbrainz`）及其在该来源中的 id，音乐则为专辑的 MusicBrainz id。手动输入的请求两者都为空；之前保存的、引用与其类型不符的请求（例如专辑上带有电影 id）两者也为空。在 `media.request.available` 上，`MediaItemID` 是媒体库中的条目；专辑没有条目，因此为空。
 
 调用 `EmitEvent` 的插件会发布 `plugin.event.<type>`，订阅了**所有事件**的 Webhook 也会收到它。
 
