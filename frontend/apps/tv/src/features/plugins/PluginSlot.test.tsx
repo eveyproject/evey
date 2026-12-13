@@ -529,8 +529,12 @@ describe("PluginSlot (TV)", () => {
   // The page's engine killed for memory: reported, and replaced by a fresh one
   // a bounded number of times, never booted while the widget is hidden.
   it("replaces a WebView whose engine died, reports it, and gives up after the second time", async () => {
+    const before = webviewMounts;
     const { container } = renderBooted(<PluginSlot name="home.section" pluginId="plg-test1" />);
     await waitFor(() => expect(container.querySelector('[data-testid="plugin-webview"]')).not.toBeNull());
+    // The first WebView is in the page before its mount is counted: the count
+    // read too early would take that mount for a replacement.
+    await waitFor(() => expect(webviewMounts).toBe(before + 1));
     const die = () => act(() => {
       (capturedProps.onRenderProcessGone as (e: unknown) => void)({ nativeEvent: { didCrash: false } });
     });
