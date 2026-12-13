@@ -5,6 +5,7 @@ import { sanitizeSduiDocument, sduiAssetPath, type SduiAction, type SduiNode } f
 vi.mock("@evey/api", () => ({ eveyFetchRaw: vi.fn() }));
 
 import { eveyFetchRaw } from "@evey/api";
+import { useAuthStore } from "@evey/store";
 import { SduiRenderer } from "./SduiRenderer";
 import { _resetSduiAssets } from "./sduiAssets";
 
@@ -57,7 +58,13 @@ beforeEach(() => {
   window.matchMedia = ((query: string) => ({ matches: reducedMotion && query.includes("reduce"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
 });
 
+/** Signs in as the given account and profile. */
+function viewAs(sub: string, profile: string) {
+  act(() => useAuthStore.setState({ accessToken: `h.${btoa(JSON.stringify({ sub, profile_id: profile }))}.s` }));
+}
+
 afterEach(() => {
+  act(() => useAuthStore.setState({ accessToken: null }));
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -139,6 +146,44 @@ describe("SduiRenderer (web) - pictures", () => {
     scrollIntoView();
     await waitFor(() => expect(again.container.querySelector("video")).not.toBeNull());
     expect(fetched()).toHaveLength(3);
+  });
+
+  it("fetches a picture again for another viewer, and lets go of the one fetched as the viewer before", async () => {
+    const picture = { nodes: [{ type: "image", src: "moon.png", alt: "Moon" }] };
+    viewAs("usr-1", "prf-a");
+    const asA = renderDoc(picture);
+    scrollIntoView();
+    await waitFor(() => expect(asA.container.querySelector("img")?.getAttribute("src")).toBe("blob:picture-1"));
+    asA.unmount();
+
+    viewAs("usr-1", "prf-b");
+    const asB = renderDoc(picture);
+    scrollIntoView();
+    await waitFor(() => expect(asB.container.querySelector("img")?.getAttribute("src")).toBe("blob:picture-2"));
+    expect(fetched()).toHaveLength(2);
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:picture-1"));
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith("blob:picture-2");
+  });
+
+  it("never shows a viewer the picture fetched as the one before, even while their own is on its way", async () => {
+    const picture = { nodes: [{ type: "image", src: "moon.png", alt: "Moon" }] };
+    viewAs("usr-1", "prf-a");
+    const view = renderDoc(picture);
+    scrollIntoView();
+    await waitFor(() => expect(view.container.querySelector("img")?.getAttribute("src")).toBe("blob:picture-1"));
+
+    // The profile changes under a surface that stays on screen.
+    let answer!: (r: unknown) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    viewAs("usr-1", "prf-b");
+    await waitFor(() => expect(fetched()).toHaveLength(2));
+    expect(view.container.querySelector("img")?.getAttribute("src") ?? null).not.toBe("blob:picture-1");
+
+    await act(async () => {
+      answer({ ok: true, blob: async () => new Blob(["b"]) });
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(view.container.querySelector("img")?.getAttribute("src")).toBe("blob:picture-2");
   });
 
   it("fetches a picture again when its revision changes", async () => {

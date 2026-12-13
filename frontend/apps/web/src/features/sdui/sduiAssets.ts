@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { eveyFetchRaw } from "@evey/api";
+import { useSduiViewer } from "@evey/client";
 
 // The pictures of a native surface on the web.
 //
@@ -12,23 +13,40 @@ import { eveyFetchRaw } from "@evey/api";
 // of the page, so a document that refreshes with the same video or the same
 // image fetches nothing. The store is bounded; the least recently used
 // picture that nothing shows any more is let go first.
+//
+// A picture is kept for the viewer it was fetched as. The files of a plugin
+// are the same for everyone today, but they are fetched with one session and
+// must never be handed to another: the next profile or account downloads its
+// own, and what the one before left is let go as soon as nothing shows it.
 
 const MAX_KEPT = 24;
 
 interface Entry {
+  viewer: string;
   url: Promise<string>;
   users: number;
 }
 
 const kept = new Map<string, Entry>();
+// Whoever asked last: the pictures of anyone else are not kept for later.
+let current = "";
+
+const keyOf = (viewer: string, path: string) => `${viewer}\n${path}`;
+
+function drop(key: string, entry: Entry) {
+  kept.delete(key);
+  void entry.url.then((url) => URL.revokeObjectURL(url)).catch(() => undefined);
+}
 
 function evict() {
+  for (const [key, entry] of kept) {
+    if (entry.users === 0 && entry.viewer !== current) drop(key, entry);
+  }
   if (kept.size <= MAX_KEPT) return;
-  for (const [path, entry] of kept) {
+  for (const [key, entry] of kept) {
     if (kept.size <= MAX_KEPT) return;
     if (entry.users > 0) continue;
-    kept.delete(path);
-    void entry.url.then((url) => URL.revokeObjectURL(url)).catch(() => undefined);
+    drop(key, entry);
   }
 }
 
@@ -38,25 +56,27 @@ async function download(path: string): Promise<string> {
   return URL.createObjectURL(await res.blob());
 }
 
-function acquire(path: string): Promise<string> {
-  let entry = kept.get(path);
+function acquire(viewer: string, path: string): Promise<string> {
+  current = viewer;
+  const key = keyOf(viewer, path);
+  let entry = kept.get(key);
   if (entry) {
-    kept.delete(path); // most recently used goes last
+    kept.delete(key); // most recently used goes last
   } else {
-    entry = { url: download(path), users: 0 };
+    entry = { viewer, url: download(path), users: 0 };
     // A failed download is not kept: the next surface that asks tries again.
     entry.url.catch(() => {
-      if (kept.get(path) === entry) kept.delete(path);
+      if (kept.get(key) === entry) kept.delete(key);
     });
   }
   entry.users++;
-  kept.set(path, entry);
+  kept.set(key, entry);
   evict();
   return entry.url;
 }
 
-function release(path: string) {
-  const entry = kept.get(path);
+function release(viewer: string, path: string) {
+  const entry = kept.get(keyOf(viewer, path));
   if (entry) entry.users = Math.max(0, entry.users - 1);
   evict();
 }
@@ -67,22 +87,24 @@ function release(path: string) {
  * `enabled` is false.
  */
 export function useSduiAsset(path: string, enabled: boolean): string | null {
-  const [state, setState] = useState<{ path: string; url: string } | null>(null);
+  const viewer = useSduiViewer();
+  const [state, setState] = useState<{ viewer: string; path: string; url: string } | null>(null);
   useEffect(() => {
     if (!enabled || path === "") return;
     let live = true;
-    acquire(path).then(
+    acquire(viewer, path).then(
       (url) => {
-        if (live) setState({ path, url });
+        if (live) setState({ viewer, path, url });
       },
       () => undefined,
     );
     return () => {
       live = false;
-      release(path);
+      release(viewer, path);
     };
-  }, [path, enabled]);
-  return state && state.path === path ? state.url : null;
+  }, [viewer, path, enabled]);
+  // A picture fetched as someone else is not shown while this viewer's own is on its way.
+  return state && state.path === path && state.viewer === viewer ? state.url : null;
 }
 
 /**
@@ -119,4 +141,5 @@ export function useOnScreen<T extends Element>() {
 /** For tests: forgets every kept picture. */
 export function _resetSduiAssets() {
   kept.clear();
+  current = "";
 }
