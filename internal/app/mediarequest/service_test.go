@@ -242,24 +242,32 @@ func (p *resultProvider) GetByProviderID(_ context.Context, _ string, _ string) 
 	return nil, nil
 }
 
-// markInLibrary is gated by three independent conditions and mutation testing
-// showed each one could be negated with the suite still green. The music term in
-// particular is a documented product decision - music_tracks carries no
-// MusicBrainz id, so the only join would be on album title, and a wrong "you
+// markInLibrary is gated by independent conditions and mutation testing showed
+// each one could be negated with the suite still green. Music is looked up by
+// the album's MusicBrainz release group, never by its title: a wrong "you
 // already have this" is worse than showing no badge at all.
 func TestSearchTitles_LibraryLookupGuards(t *testing.T) {
 	results := []metadata.MetadataResult{{Title: "Some Movie", ProviderIDs: map[string]string{"results": "123"}}}
 
-	t.Run("music never reaches the library lookup", func(t *testing.T) {
-		lookup := &countingLookup{}
+	t.Run("a held album is flagged, with no media item to open", func(t *testing.T) {
+		const album = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+		albums := []metadata.MetadataResult{
+			{Title: "Held Album", ProviderIDs: map[string]string{"musicbrainz": album}},
+			{Title: "Other Album", ProviderIDs: map[string]string{"musicbrainz": "a1a1a1a1-0000-4000-8000-000000000001"}},
+		}
+		lookup := &countingLookup{held: map[string]string{appmediarequest.ProviderKey("musicbrainz", album): ""}}
 		svc := appmediarequest.NewService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true),
-			[]metadata.MetadataProvider{&resultProvider{results: results}}, &fakeBus{}).WithLibraryLookup(lookup)
+			[]metadata.MetadataProvider{&resultProvider{results: albums}}, &fakeBus{}).WithLibraryLookup(lookup)
 
-		if _, err := svc.SearchTitles(context.Background(), "usr-1", mediarequest.MediaTypeMusic, "Some Album", nil); err != nil {
+		got, err := svc.SearchTitles(context.Background(), "usr-1", mediarequest.MediaTypeMusic, "Album", nil)
+		if err != nil {
 			t.Fatalf("SearchTitles: %v", err)
 		}
-		if lookup.calls != 0 {
-			t.Errorf("the library was consulted %d times for music; a wrong in-library badge is worse than none", lookup.calls)
+		if lookup.calls != 1 || len(got) != 2 {
+			t.Fatalf("%d lookups, %d candidates", lookup.calls, len(got))
+		}
+		if !got[0].InLibrary || got[0].MediaItemID != "" || got[1].InLibrary {
+			t.Errorf("candidates %+v", got)
 		}
 	})
 

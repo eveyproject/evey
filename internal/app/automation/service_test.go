@@ -746,3 +746,25 @@ func TestVariables_MusicBrainzIDIsAKnownVariableOfTheTestEvent(t *testing.T) {
 		t.Fatal("the test event leaves musicbrainz_id empty")
 	}
 }
+
+// An album that became available fires the automations on
+// media.request.available, filtered on music, with its MusicBrainz id.
+func TestDispatch_AvailableAlbumFillsItsMusicBrainzID(t *testing.T) {
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	var body map[string]any
+	h := newHarness(t, func(_ http.ResponseWriter, r *http.Request) { _ = json.NewDecoder(r.Body).Decode(&body) })
+	h.requests.reqs["req-1"] = &mediarequest.Request{ID: "req-1", UserID: "usr-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "musicbrainz", ProviderID: mbid, Title: "Album", Status: mediarequest.StatusAvailable}
+	h.save(t, SaveInput{Trigger: "media.request.available", Action: automation.ActionHTTP, Method: "POST",
+		URL: "http://radarr.lan:7878/api/v1/album", Headers: map[string]string{"Content-Type": "application/json"},
+		BodyTemplate: `{"mbid":{{musicbrainz_id}},"type":{{media_type}}}`, ConfirmedIP: "192.168.50.10",
+		Filter: automation.Filter{MediaType: "music"}})
+
+	h.svc.handleEvent(context.Background(), mediarequest.RequestAvailable{RequestID: "req-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "musicbrainz", ProviderID: mbid})
+	h.svc.Wait()
+
+	if len(h.repo.sent) != 1 || body["mbid"] != mbid || body["type"] != "music" {
+		t.Fatalf("sent %d, body %v", len(h.repo.sent), body)
+	}
+}

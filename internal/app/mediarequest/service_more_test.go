@@ -20,11 +20,15 @@ func (failingLookup) FindByProviderIDs(context.Context, string, []string) (map[s
 }
 
 // A request for a title the server already holds is refused server-side: the
-// UI hides the button, a crafted call must not get past it. Music is never
-// checked (no MusicBrainz id in music_tracks), and a lookup failure fails OPEN.
+// UI hides the button, a crafted call must not get past it. An album is held
+// by its MusicBrainz release group, and a lookup failure fails OPEN.
 func TestCreateRequest_AlreadyHeldTitle(t *testing.T) {
 	ctx := context.Background()
-	held := &countingLookup{held: map[string]string{appmediarequest.ProviderKey("tmdb", "42"): "mi-42"}}
+	const album = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	held := &countingLookup{held: map[string]string{
+		appmediarequest.ProviderKey("tmdb", "42"):         "mi-42",
+		appmediarequest.ProviderKey("musicbrainz", album): "",
+	}}
 	in := appmediarequest.CreateInput{MediaType: mediarequest.MediaTypeMovie, Title: "Held", Provider: "tmdb", ProviderID: "42"}
 
 	svc := newService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true), &fakeBus{}).WithLibraryLookup(held)
@@ -32,14 +36,13 @@ func TestCreateRequest_AlreadyHeldTitle(t *testing.T) {
 		t.Fatalf("err = %v, want ErrAlreadyHeld", err)
 	}
 
-	music := in
-	music.MediaType = mediarequest.MediaTypeMusic
+	music := appmediarequest.CreateInput{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "musicbrainz", ProviderID: album}
 	svc = newService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true), &fakeBus{}).WithLibraryLookup(held)
-	if _, err := svc.CreateRequest(ctx, "prf-1", "usr-1", music); err != nil {
-		t.Fatalf("music is never checked against the library: %v", err)
+	if _, err := svc.CreateRequest(ctx, "prf-1", "usr-1", music); !errors.Is(err, mediarequest.ErrAlreadyHeld) {
+		t.Fatalf("a held album: err = %v, want ErrAlreadyHeld", err)
 	}
-	if held.calls != 1 {
-		t.Errorf("library consulted %d times, want 1 (the movie only)", held.calls)
+	if held.calls != 2 {
+		t.Errorf("library consulted %d times, want 2 (the movie and the album)", held.calls)
 	}
 
 	svc = newService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true), &fakeBus{}).WithLibraryLookup(failingLookup{})

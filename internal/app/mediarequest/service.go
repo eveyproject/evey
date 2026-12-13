@@ -155,11 +155,11 @@ func (s *Service) SearchTitles(ctx context.Context, userID string, mediaType med
 // markInLibrary flags the candidates already held by the server. Best-effort by
 // design: a lookup failure leaves every candidate unflagged (the request stays
 // possible) rather than sinking a search that is otherwise perfectly usable.
-// Music is skipped outright - music_tracks carries no MusicBrainz id, so the
-// only join available would be on the album title, and a wrong "you already
-// have this" is worse than no badge at all.
+// An album is matched on its MusicBrainz release group, never on its title (a
+// wrong "you already have this" is worse than no badge at all), and has no
+// media item to open: its MediaItemID stays empty.
 func (s *Service) markInLibrary(ctx context.Context, mediaType mediarequest.MediaType, cands []Candidate) {
-	if s.library == nil || len(cands) == 0 || mediaType == mediarequest.MediaTypeMusic {
+	if s.library == nil || len(cands) == 0 {
 		return
 	}
 	keys := make([]string, 0, len(cands))
@@ -220,7 +220,7 @@ func toCandidate(providerName string, r metadata.MetadataResult) Candidate {
 // Fails OPEN on a lookup error: refusing a legitimate request because a
 // database hiccup is worse than accepting a duplicate the admin can reject.
 func (s *Service) heldInLibrary(ctx context.Context, mt mediarequest.MediaType, provider, providerID string) (string, bool) {
-	if s.library == nil || mt == mediarequest.MediaTypeMusic {
+	if s.library == nil {
 		return "", false
 	}
 	held, err := s.library.FindByProviderIDs(ctx, string(mt), []string{ProviderKey(provider, providerID)})

@@ -1206,3 +1206,31 @@ func TestHandleAny_MusicRequestCarriesItsMusicBrainzID(t *testing.T) {
 		t.Fatalf("body %s", sender.Calls()[0].Body)
 	}
 }
+
+// An album that became available reaches a webhook on media.request.available.
+func TestHandleAny_AvailableAlbumReachesItsWebhook(t *testing.T) {
+	t.Parallel()
+	bus := sharedfakes.NewFakeEventBus()
+	svc, sender := newTestService(&fakeWebhookRepo{}, &fakeDeliveryRepo{}, bus)
+	ctx := context.Background()
+	if err := svc.Create(ctx, &webhookdomain.Config{Name: "available", URL: "http://hook.example",
+		Events: []string{"media.request.available"}, Enabled: true}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	_ = bus.Publish(ctx, mediarequest.RequestAvailable{RequestID: "req-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "musicbrainz", ProviderID: mbid, Title: "Album"})
+
+	waitForCalls(t, sender, 1, 2*time.Second)
+	var body struct {
+		Event   string                                              `json:"event"`
+		Payload struct{ MediaType, ProviderID, MediaItemID string } `json:"payload"`
+	}
+	if err := json.Unmarshal(sender.Calls()[0].Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Event != "media.request.available" || body.Payload.MediaType != "music" || body.Payload.ProviderID != mbid || body.Payload.MediaItemID != "" {
+		t.Fatalf("body %s", sender.Calls()[0].Body)
+	}
+}
