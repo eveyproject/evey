@@ -48,6 +48,13 @@ Server image `eveyproject/evey:0.1.21` (also `0.1` and `latest`).
   `encoding/json` and `mime/multipart`.
 
 ### Fixed
+- A plugin's native panel keeps what it showed when the plugin stops
+  answering, and says so in one line; a press that did not go through says
+  so too. A panel is kept for the profile it was drawn for, two quick
+  presses send one action, and a panel the server refuses is no longer asked
+  for again every thirty seconds.
+- A plugin put to sleep on a small server answers the first screen that
+  needs it: a request that arrives while it is being woken waits for it.
 - Two files of one series with the same size and the same modification time
   no longer trade their fingerprint at every scan: neither is read as a
   replaced file, so its detected segments and its sprites stay, and no "new
