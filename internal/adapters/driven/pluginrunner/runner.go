@@ -45,6 +45,7 @@ type processEntry struct {
 	pluginID     string
 	ipc          *ipcClient
 	done         chan struct{} // closed when cmd.Wait() returns in Start goroutine
+	ready        chan struct{} // closed when connectIPC returns, connected or not; nil when nothing connects it
 	installDir   string        // plugin install dir, for the resource monitor's disk check
 	hostsCleanup func()        // removes the temp /etc/hosts file; nil if not built
 	tail         *tailBuffer   // last bytes of the process stdout/stderr (crash diagnostics)

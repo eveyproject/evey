@@ -223,6 +223,7 @@ func (r *Runner) Start(parentCtx context.Context, p *plugin.Plugin) error {
 		sockPath:     sock,
 		pluginID:     p.ID,
 		done:         make(chan struct{}),
+		ready:        make(chan struct{}),
 		installDir:   p.InstallDir,
 		hostsCleanup: hostsCleanup,
 		tail:         tail,
@@ -531,6 +532,9 @@ func classifyExitError(err error) string {
 }
 
 func (r *Runner) connectIPC(parentCtx context.Context, entry *processEntry, p *plugin.Plugin) {
+	if entry.ready != nil {
+		defer close(entry.ready)
+	}
 	defer func() {
 		if rv := recover(); rv != nil {
 			slog.ErrorContext(parentCtx, "panic in connectIPC", slog.Any("recover", rv), slog.String("plugin", p.ID))
