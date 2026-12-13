@@ -234,6 +234,91 @@ func TestIdleManager_ConcurrentEnsureStartedStartsOnce(t *testing.T) {
 	m.mu.Unlock()
 }
 
+// A caller that arrives while the plugin is being resumed is about to talk to
+// it (a surface to render, a frame to open): it must come back once the
+// plugin is up, not at once to a process that is not there yet.
+func TestIdleManager_EnsureStartedWaitsForAResumeInFlight(t *testing.T) {
+	repo := fakes.NewFakePluginRepository()
+	runner := newGatingRunner()
+	p := &plugin.Plugin{ID: "plg-wake", Name: "wake", Enabled: true, Status: plugin.Running}
+	require.NoError(t, repo.Create(context.Background(), p))
+
+	m := NewIdleManager(repo, runner, 10*time.Minute)
+	m.SetEnabled(context.Background(), true)
+	m.mu.Lock()
+	m.suspended[p.ID] = true
+	m.mu.Unlock()
+	runner.mu.Lock()
+	runner.gate = make(chan struct{})
+	runner.mu.Unlock()
+
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		alive []bool
+	)
+	for range 4 {
+		wg.Go(func() {
+			m.EnsureStarted(context.Background(), p.ID)
+			up := runnerAliveG(t, runner, p.ID)
+			mu.Lock()
+			alive = append(alive, up)
+			mu.Unlock()
+		})
+	}
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	assert.Empty(t, alive, "nobody is told the plugin is ready while it is still starting")
+	mu.Unlock()
+	close(runner.gate)
+	wg.Wait()
+
+	assert.Equal(t, []bool{true, true, true, true}, alive, "every caller comes back to a plugin that is up")
+	assert.Equal(t, 1, runner.starts())
+}
+
+// A caller whose request is given up stops waiting for the resume.
+func TestIdleManager_EnsureStartedStopsWaitingWhenItsRequestEnds(t *testing.T) {
+	repo := fakes.NewFakePluginRepository()
+	runner := newGatingRunner()
+	p := &plugin.Plugin{ID: "plg-gone", Name: "gone", Enabled: true, Status: plugin.Running}
+	require.NoError(t, repo.Create(context.Background(), p))
+
+	m := NewIdleManager(repo, runner, 10*time.Minute)
+	m.SetEnabled(context.Background(), true)
+	m.mu.Lock()
+	m.suspended[p.ID] = true
+	m.mu.Unlock()
+	runner.mu.Lock()
+	runner.gate = make(chan struct{})
+	runner.mu.Unlock()
+
+	first := make(chan struct{})
+	go func() {
+		m.EnsureStarted(context.Background(), p.ID)
+		close(first)
+	}()
+	time.Sleep(30 * time.Millisecond)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	second := make(chan struct{})
+	go func() {
+		m.EnsureStarted(ctx, p.ID)
+		close(second)
+	}()
+	time.Sleep(30 * time.Millisecond)
+	cancel()
+	select {
+	case <-second:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a caller whose request ended is still waiting for the resume")
+	}
+
+	close(runner.gate)
+	<-first
+	assert.Equal(t, 1, runner.starts())
+}
+
 func runnerAliveG(t *testing.T, r *gatingRunner, id string) bool {
 	t.Helper()
 	alive, err := r.Health(context.Background(), id)
