@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/pkg/mbid"
 )
 
 // MediaType is the kind of media a request targets.
@@ -258,21 +259,4 @@ func (r *Request) Reopen(answeredBy shared.ProfileID) error {
 // IsMusicBrainzID reports whether s is a MusicBrainz id: a lowercase UUID,
 // 8-4-4-4-12 hexadecimal digits. A request's id comes from the requester's
 // client, so only this shape is passed on.
-func IsMusicBrainzID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, c := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-				return false
-			}
-		}
-	}
-	return true
-}
+func IsMusicBrainzID(s string) bool { return mbid.Valid(s) }
