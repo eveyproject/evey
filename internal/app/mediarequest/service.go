@@ -302,6 +302,8 @@ func (s *Service) CreateRequest(ctx context.Context, profileID shared.ProfileID,
 		ProfileID:  req.ProfileID,
 		UserID:     req.UserID,
 		MediaType:  req.MediaType,
+		Provider:   req.Provider,
+		ProviderID: req.ProviderID,
 		Title:      req.Title,
 		OccurredAt: req.CreatedAt,
 	}
@@ -356,6 +358,9 @@ func (s *Service) Answer(ctx context.Context, requestID string, status mediarequ
 	evt := mediarequest.RequestAnswered{
 		RequestID:  req.ID,
 		ProfileID:  req.ProfileID,
+		MediaType:  req.MediaType,
+		Provider:   req.Provider,
+		ProviderID: req.ProviderID,
 		Title:      req.Title,
 		Status:     req.Status,
 		Note:       req.AdminNote,

@@ -1,5 +1,5 @@
 ---
-source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
+source_sha: 42d751dba2d4a9ecb03c7f20b9d343e94ca111172b0e1adf994e003390d998fd
 reviewed: true
 ---
 # Webhooks y claves de API { #webhooks-and-api-keys }
@@ -32,6 +32,11 @@ entre ellos:
 | Cuentas | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
 | Solicitudes | `media.request.created`, `media.request.answered` |
 | Servidor | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (el almacén de subtítulos ha bajado de su margen de espacio libre) |
+
+Un evento de solicitud lleva el `MediaType` de la solicitud (`movie`, `tv` o
+`music`), y `Provider` y `ProviderID`: la fuente de la que se eligió el título
+(`tmdb`, `imdb` o `musicbrainz`) y su id en ella, el id de MusicBrainz del
+álbum para la música. Ambos están vacíos en una solicitud escrita a mano.
 
 Un plugin que llama a `EmitEvent` publica `plugin.event.<type>`, que también
 recibe un webhook suscrito a **Todos los eventos**.

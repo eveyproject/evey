@@ -1,5 +1,5 @@
 ---
-source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
+source_sha: 42d751dba2d4a9ecb03c7f20b9d343e94ca111172b0e1adf994e003390d998fd
 reviewed: true
 ---
 # वेबहुक और API कुंजियाँ { #webhooks-and-api-keys }
@@ -30,6 +30,11 @@ event दिखाता है जो सर्वर प्रकाशित 
 | खाते | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
 | अनुरोध | `media.request.created`, `media.request.answered` |
 | सर्वर | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (सबटाइटल स्टोर अपनी खाली जगह की सीमा से नीचे) |
+
+अनुरोध वाले इवेंट में अनुरोध का `MediaType` (`movie`, `tv` या `music`) होता
+है, और `Provider` व `ProviderID`: वह स्रोत जहाँ से शीर्षक चुना गया (`tmdb`,
+`imdb` या `musicbrainz`) और वहाँ उसकी id, संगीत के लिए एल्बम की MusicBrainz
+id। हाथ से लिखे अनुरोध में दोनों खाली होते हैं।
 
 जो प्लगइन `EmitEvent` कॉल करता है, वह `plugin.event.<type>` प्रकाशित करता है, जो
 **सभी इवेंट** वाले वेबहुक को भी मिलता है।

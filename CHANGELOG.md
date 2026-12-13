@@ -21,6 +21,11 @@ line - earlier history lives in git.
 - Two example plugins, `sdui-library-stats` and `sdui-watch-notes`, and two
   documentation pages: one for plugin authors, one for authors of
   third-party clients that want to draw these panels themselves.
+- Music requests are handled like movie and series requests. An approved
+  music request is handed to the designated plugin with `media_type` `music`
+  and the album's MusicBrainz id in `provider_ids`; automations get a
+  `musicbrainz_id` variable; request webhooks carry the type and the source
+  id of every request, the MusicBrainz id for music.
 
 ## [0.1.21] - 2026-12-10
 

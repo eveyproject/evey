@@ -1,5 +1,5 @@
 ---
-source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
+source_sha: 42d751dba2d4a9ecb03c7f20b9d343e94ca111172b0e1adf994e003390d998fd
 reviewed: true
 ---
 # Webhooks und API-Schlüssel { #webhooks-and-api-keys }
@@ -33,6 +33,12 @@ veröffentlicht, unter anderem:
 | Konten | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
 | Anfragen | `media.request.created`, `media.request.answered` |
 | Server | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (der freie Platz des Untertitelspeichers liegt unter der vorgesehenen Reserve) |
+
+Ein Anfrage-Ereignis enthält den `MediaType` der Anfrage (`movie`, `tv` oder
+`music`) sowie `Provider` und `ProviderID`: die Quelle, aus der der Titel
+gewählt wurde (`tmdb`, `imdb` oder `musicbrainz`), und seine ID dort, bei
+Musik die MusicBrainz-ID des Albums. Bei einer frei eingetippten Anfrage sind
+beide leer.
 
 Ein Plugin, das `EmitEvent` aufruft, veröffentlicht `plugin.event.<type>`.
 Ein Webhook auf **Alle Ereignisse** empfängt auch das.

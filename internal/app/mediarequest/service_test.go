@@ -369,3 +369,39 @@ func TestList_PageSizeIsClamped(t *testing.T) {
 		}
 	}
 }
+
+// A music request's events say what a movie's say: its type and the id of
+// the title in its source, the album's MusicBrainz id for music.
+func TestRequestEvents_CarryTheTypeAndProviderIDForEveryKind(t *testing.T) {
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	for _, c := range []struct {
+		mt       mediarequest.MediaType
+		provider string
+		id       string
+	}{
+		{mediarequest.MediaTypeMovie, "tmdb", "603"},
+		{mediarequest.MediaTypeMusic, "musicbrainz", mbid},
+	} {
+		repo, bus := mrfakes.NewFakeRepository(), &fakeBus{}
+		svc := newService(repo, mrfakes.NewFakeAccess(true), bus)
+		req, err := svc.CreateRequest(context.Background(), "prf-1", "usr-1", appmediarequest.CreateInput{
+			MediaType: c.mt, Provider: c.provider, ProviderID: c.id, Title: "T"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Answer(context.Background(), req.ID, mediarequest.StatusApproved, "", "prf-admin"); err != nil {
+			t.Fatal(err)
+		}
+		if len(bus.published) != 2 {
+			t.Fatalf("%s: %d events", c.mt, len(bus.published))
+		}
+		created := bus.published[0].(mediarequest.RequestCreated)
+		if created.MediaType != c.mt || created.Provider != c.provider || created.ProviderID != c.id {
+			t.Fatalf("%s created %+v", c.mt, created)
+		}
+		answered := bus.published[1].(mediarequest.RequestAnswered)
+		if answered.MediaType != c.mt || answered.Provider != c.provider || answered.ProviderID != c.id {
+			t.Fatalf("%s answered %+v", c.mt, answered)
+		}
+	}
+}

@@ -71,6 +71,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 			moved++
 			evt := mediarequest.RequestAvailable{
 				RequestID: r.ID, ProfileID: r.ProfileID, UserID: r.UserID, MediaType: r.MediaType,
+				Provider: r.Provider, ProviderID: r.ProviderID,
 				Title: r.Title, MediaItemID: itemID, OccurredAt: now,
 			}
 			if err := s.events.Publish(ctx, evt); err != nil {

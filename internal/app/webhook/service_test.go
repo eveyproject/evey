@@ -17,6 +17,7 @@ import (
 
 	"github.com/eveyproject/evey/internal/adapters/driven/webhooksender"
 	"github.com/eveyproject/evey/internal/app/webhook"
+	"github.com/eveyproject/evey/internal/domain/mediarequest"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	sharedfakes "github.com/eveyproject/evey/internal/domain/shared/fakes"
 	webhookdomain "github.com/eveyproject/evey/internal/domain/webhook"
@@ -1171,5 +1172,37 @@ func TestTest_CancelledDuringBackoffStopsRetrying(t *testing.T) {
 	}
 	if n := len(sender.Calls()); n != 1 {
 		t.Fatalf("sent %d times, want the one attempt before the cancellation", n)
+	}
+}
+
+// A music request reaches a webhook with its type and its MusicBrainz id, as a
+// movie request does with its TMDB id.
+func TestHandleAny_MusicRequestCarriesItsMusicBrainzID(t *testing.T) {
+	t.Parallel()
+	bus := sharedfakes.NewFakeEventBus()
+	svc, sender := newTestService(&fakeWebhookRepo{}, &fakeDeliveryRepo{}, bus)
+	ctx := context.Background()
+	if err := svc.Create(ctx, &webhookdomain.Config{Name: "requests", URL: "http://hook.example",
+		Events: []string{"media.request.created"}, Enabled: true}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	_ = bus.Publish(ctx, mediarequest.RequestCreated{RequestID: "req-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "musicbrainz", ProviderID: mbid, Title: "Album"})
+
+	waitForCalls(t, sender, 1, 2*time.Second)
+	var body struct {
+		Event   string `json:"event"`
+		Payload struct {
+			MediaType, Provider, ProviderID, Title string
+		} `json:"payload"`
+	}
+	if err := json.Unmarshal(sender.Calls()[0].Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Event != "media.request.created" || body.Payload.MediaType != "music" ||
+		body.Payload.Provider != "musicbrainz" || body.Payload.ProviderID != mbid {
+		t.Fatalf("body %s", sender.Calls()[0].Body)
 	}
 }

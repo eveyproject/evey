@@ -28,6 +28,11 @@ form offers every event the server publishes; among them:
 | Requests | `media.request.created`, `media.request.answered` |
 | Server | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (subtitle store below its free-space margin) |
 
+A request event carries the request's `MediaType` (`movie`, `tv` or `music`),
+and `Provider` and `ProviderID`: the source the title was picked from (`tmdb`,
+`imdb` or `musicbrainz`) and its id there, the album's MusicBrainz id for
+music. Both are empty for a request typed as free text.
+
 A plugin that calls `EmitEvent` publishes `plugin.event.<type>`, which a
 webhook on **All events** receives too.
 
