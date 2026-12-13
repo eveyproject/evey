@@ -1,5 +1,5 @@
 ---
-source_sha: b4c987438433931498b4221db38e11db42037a4ec23d599bad94fb45d9f1fbf0
+source_sha: d1f18db41f6941dd9f26c328e9633edc572c69dc96f84fa9831c313b86c0ae1e
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -320,15 +320,15 @@ cambio y revocación se anota en el registro de auditoría, sin la clave.
 
 Un plugin con la capacidad `request.fulfiller` puede tomar las solicitudes
 de contenido que apruebas y pasarlas a una herramienta de tu red, como
-Radarr para películas o Sonarr para series. Lo eliges, y sigues cada
+Radarr para películas, Sonarr para series o Lidarr para música. Lo eliges, y sigues cada
 solicitud que toma, en **Administración → Solicitudes de contenido**
 ([Solicitudes](administration/users.md#requests)). Solo un plugin las toma a
 la vez.
 
-El plugin recibe cada solicitud de película o de serie que apruebas, y solo
+El plugin recibe cada solicitud de película, de serie o de música que apruebas, y solo
 esas: una solicitud pendiente, rechazada o pospuesta nunca le llega, y un
 plugin instalado pero no elegido no recibe nada. Recibe el título, el año,
-el tipo, los ids (TMDB, TVDB, IMDb) y las temporadas de la solicitud, y una
+el tipo, los ids (TMDB, TVDB, IMDb, o MusicBrainz para la música) y las temporadas de la solicitud, y una
 referencia opaca a quien pidió, la misma para todas las solicitudes de una
 misma persona a este plugin y distinta para cualquier otro plugin; ni su
 nombre ni nada más de tus usuarios, de sus otras

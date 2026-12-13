@@ -1,5 +1,5 @@
 ---
-source_sha: b4c987438433931498b4221db38e11db42037a4ec23d599bad94fb45d9f1fbf0
+source_sha: d1f18db41f6941dd9f26c328e9633edc572c69dc96f84fa9831c313b86c0ae1e
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -335,15 +335,15 @@ geschrieben, ohne den Schlüssel.
 
 Ein Plugin mit der Capability `request.fulfiller` kann die Medienanfragen,
 die Sie genehmigen, übernehmen und an ein Tool in Ihrem Netzwerk
-weiterreichen, etwa Radarr für Filme oder Sonarr für Serien. Sie wählen es
+weiterreichen, etwa Radarr für Filme, Sonarr für Serien oder Lidarr für Musik. Sie wählen es
 aus und verfolgen jede Anfrage, die es übernimmt, unter **Verwaltung →
 Medienanfragen** ([Anfragen](administration/users.md#requests)). Es
 übernimmt immer nur ein Plugin.
 
-Das Plugin erhält jede Film- oder Serienanfrage, die Sie genehmigen, und nur
+Das Plugin erhält jede Anfrage für einen Film, eine Serie oder Musik, die Sie genehmigen, und nur
 diese: Eine ausstehende, abgelehnte oder verschobene Anfrage erreicht es
 nie, und ein installiertes, aber nicht gewähltes Plugin erhält nichts. Es
-erhält Titel, Jahr, Typ, IDs (TMDB, TVDB, IMDb) und Staffeln der Anfrage und
+erhält Titel, Jahr, Typ, IDs (TMDB, TVDB, IMDb, oder MusicBrainz für Musik) und Staffeln der Anfrage und
 eine opake Referenz auf den Anfragenden, gleich für alle Anfragen
 einer Person an dieses Plugin und anders für jedes andere Plugin; nicht den
 Namen und sonst nichts über Ihre Benutzer, ihre

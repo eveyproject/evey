@@ -304,15 +304,15 @@ the audit log, without the key.
 
 A plugin with the `request.fulfiller` capability can take the media requests
 you approve and pass them on to a tool of your network, such as Radarr for
-movies or Sonarr for series. You choose it, and follow each request it
+movies, Sonarr for series or Lidarr for music. You choose it, and follow each request it
 takes, in **Admin → Media Requests**
 ([Requests](administration/users.md#requests)). Only one plugin takes them
 at a time.
 
-The plugin is handed each movie or series request you approve, and only
-those: a request still pending, rejected or postponed never reaches it, and
+The plugin is handed each request you approve, for a movie, a series or
+music, and only those: a request still pending, rejected or postponed never reaches it, and
 a plugin installed but not chosen receives nothing. It receives the
-request's title, year, type, ids (TMDB, TVDB, IMDb) and seasons, and an
+request's title, year, type, ids (TMDB, TVDB, IMDb, or MusicBrainz for music) and seasons, and an
 opaque reference to the requester, the same for all of one person's
 requests to this plugin and different for any other plugin; not their name,
 nothing else of your users, of their other requests or of your notes. It reaches the tool through the server you grant it in

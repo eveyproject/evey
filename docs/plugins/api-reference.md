@@ -219,8 +219,8 @@ not sent.
 ### Media requests
 
 The administrator designates one plugin with the `request.fulfiller`
-capability (**Admin → Media Requests**, **Plugin** tab). Each time a movie or series
-request is approved, the server sends that plugin an `OnEvent` with
+capability (**Admin → Media Requests**, **Plugin** tab). Each time a request for a
+movie, a series or music is approved, the server sends that plugin an `OnEvent` with
 `event_type` `request.fulfill` and waits up to 30 seconds. The plugin is
 called only for an approved request, and only while it is the designated
 one: both are checked again right before the call. It never receives a
@@ -230,8 +230,8 @@ nor the administrator's note. `payload_json` holds these fields and no other:
 | Field | Content |
 |---|---|
 | `request_id` | This hand-over of the request, `<request id>.<n>`, for `UpdateRequestStatus`. When the administrator sends the request again, the new hand-over gets the next `n`, and reports on the earlier one are refused. |
-| `media_type` | `movie` or `series`. |
-| `provider_ids` | The ids known among `tmdb`, `tvdb` and `imdb`. |
+| `media_type` | `movie`, `series` or `music`. |
+| `provider_ids` | The ids known among `tmdb`, `tvdb` and `imdb`; for music, `musicbrainz`, the album's MusicBrainz id (its release group). |
 | `title` | The title the requester picked. |
 | `year` | Absent when unknown. |
 | `seasons` | For a series, its season numbers when known (`[1, 2, 3]`); absent otherwise. |

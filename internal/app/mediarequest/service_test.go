@@ -242,24 +242,32 @@ func (p *resultProvider) GetByProviderID(_ context.Context, _ string, _ string) 
 	return nil, nil
 }
 
-// markInLibrary is gated by three independent conditions and mutation testing
-// showed each one could be negated with the suite still green. The music term in
-// particular is a documented product decision - music_tracks carries no
-// MusicBrainz id, so the only join would be on album title, and a wrong "you
+// markInLibrary is gated by independent conditions and mutation testing showed
+// each one could be negated with the suite still green. Music is looked up by
+// the album's MusicBrainz release group, never by its title: a wrong "you
 // already have this" is worse than showing no badge at all.
 func TestSearchTitles_LibraryLookupGuards(t *testing.T) {
 	results := []metadata.MetadataResult{{Title: "Some Movie", ProviderIDs: map[string]string{"results": "123"}}}
 
-	t.Run("music never reaches the library lookup", func(t *testing.T) {
-		lookup := &countingLookup{}
+	t.Run("a held album is flagged, with no media item to open", func(t *testing.T) {
+		const album = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+		albums := []metadata.MetadataResult{
+			{Title: "Held Album", ProviderIDs: map[string]string{"musicbrainz": album}},
+			{Title: "Other Album", ProviderIDs: map[string]string{"musicbrainz": "a1a1a1a1-0000-4000-8000-000000000001"}},
+		}
+		lookup := &countingLookup{held: map[string]string{appmediarequest.ProviderKey("musicbrainz", album): ""}}
 		svc := appmediarequest.NewService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true),
-			[]metadata.MetadataProvider{&resultProvider{results: results}}, &fakeBus{}).WithLibraryLookup(lookup)
+			[]metadata.MetadataProvider{&resultProvider{results: albums}}, &fakeBus{}).WithLibraryLookup(lookup)
 
-		if _, err := svc.SearchTitles(context.Background(), "usr-1", mediarequest.MediaTypeMusic, "Some Album", nil); err != nil {
+		got, err := svc.SearchTitles(context.Background(), "usr-1", mediarequest.MediaTypeMusic, "Album", nil)
+		if err != nil {
 			t.Fatalf("SearchTitles: %v", err)
 		}
-		if lookup.calls != 0 {
-			t.Errorf("the library was consulted %d times for music; a wrong in-library badge is worse than none", lookup.calls)
+		if lookup.calls != 1 || len(got) != 2 {
+			t.Fatalf("%d lookups, %d candidates", lookup.calls, len(got))
+		}
+		if !got[0].InLibrary || got[0].MediaItemID != "" || got[1].InLibrary {
+			t.Errorf("candidates %+v", got)
 		}
 	})
 
@@ -366,6 +374,74 @@ func TestList_PageSizeIsClamped(t *testing.T) {
 		}
 		if len(got) != c.want {
 			t.Errorf("ListAll(limit=%d) = %d rows, want %d", c.limit, len(got), c.want)
+		}
+	}
+}
+
+// A music request's events say what a movie's say: its type and the id of
+// the title in its source, the album's MusicBrainz id for music.
+func TestRequestEvents_CarryTheTypeAndProviderIDForEveryKind(t *testing.T) {
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	for _, c := range []struct {
+		mt       mediarequest.MediaType
+		provider string
+		id       string
+	}{
+		{mediarequest.MediaTypeMovie, "tmdb", "603"},
+		{mediarequest.MediaTypeMusic, "musicbrainz", mbid},
+	} {
+		repo, bus := mrfakes.NewFakeRepository(), &fakeBus{}
+		svc := newService(repo, mrfakes.NewFakeAccess(true), bus)
+		req, err := svc.CreateRequest(context.Background(), "prf-1", "usr-1", appmediarequest.CreateInput{
+			MediaType: c.mt, Provider: c.provider, ProviderID: c.id, Title: "T"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Answer(context.Background(), req.ID, mediarequest.StatusApproved, "", "prf-admin"); err != nil {
+			t.Fatal(err)
+		}
+		if len(bus.published) != 2 {
+			t.Fatalf("%s: %d events", c.mt, len(bus.published))
+		}
+		created := bus.published[0].(mediarequest.RequestCreated)
+		if created.MediaType != c.mt || created.Provider != c.provider || created.ProviderID != c.id {
+			t.Fatalf("%s created %+v", c.mt, created)
+		}
+		answered := bus.published[1].(mediarequest.RequestAnswered)
+		if answered.MediaType != c.mt || answered.Provider != c.provider || answered.ProviderID != c.id {
+			t.Fatalf("%s answered %+v", c.mt, answered)
+		}
+	}
+}
+
+// A request whose id does not fit its media type is refused at creation:
+// an album under a film's tmdb id, a film under an album's MusicBrainz id. A
+// free request and the catalogues of films and series stay accepted.
+func TestCreateRequest_RefusesAProviderThatDoesNotFitTheMediaType(t *testing.T) {
+	ctx := context.Background()
+	for _, in := range []appmediarequest.CreateInput{
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "tmdb", ProviderID: "123"},
+		{MediaType: mediarequest.MediaTypeMovie, Title: "Film", Provider: "musicbrainz", ProviderID: "f5093c06-23e3-404f-aeaa-40f72885ee3a"},
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "musicbrainz", ProviderID: `x"}, "evil": {"`},
+	} {
+		repo := mrfakes.NewFakeRepository()
+		svc := newService(repo, mrfakes.NewFakeAccess(true), &fakeBus{})
+		if _, err := svc.CreateRequest(ctx, "prf-1", "usr-1", in); !errors.Is(err, mediarequest.ErrProviderMismatch) {
+			t.Fatalf("%+v: err = %v, want ErrProviderMismatch", in, err)
+		}
+		if len(repo.Created) != 0 {
+			t.Fatalf("%+v was persisted", in)
+		}
+	}
+	for _, in := range []appmediarequest.CreateInput{
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Free album"},
+		{MediaType: mediarequest.MediaTypeMovie, Title: "Film", Provider: "tmdb", ProviderID: "603"},
+		{MediaType: mediarequest.MediaTypeTV, Title: "Show", Provider: "tvmaze", ProviderID: "169"},
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "musicbrainz", ProviderID: "f5093c06-23e3-404f-aeaa-40f72885ee3a"},
+	} {
+		svc := newService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true), &fakeBus{})
+		if _, err := svc.CreateRequest(ctx, "prf-1", "usr-1", in); err != nil {
+			t.Fatalf("%+v: %v", in, err)
 		}
 	}
 }

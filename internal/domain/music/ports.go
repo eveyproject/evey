@@ -69,6 +69,14 @@ type TrackWriter interface {
 	// re-upsert an unchanged file, so without this path the file's cover never
 	// comes back on its own.
 	SetTrackCoverArtURL(ctx context.Context, trackID, url string) error
+
+	// ListMusicBrainzUnread returns, by id after afterID, up to limit tracks of
+	// the library (id and file path) whose tags were never read for their
+	// MusicBrainz ids: the files scanned before those were stored.
+	ListMusicBrainzUnread(ctx context.Context, libraryID shared.LibraryID, afterID string, limit int) ([]Track, error)
+	// SetMusicBrainzTags stores t's MusicBrainz ids and track and disc counts
+	// on the track and marks its tags read.
+	SetMusicBrainzTags(ctx context.Context, trackID string, t Track) error
 }
 
 // TrackRepository is the full track store surface (reads + writes).

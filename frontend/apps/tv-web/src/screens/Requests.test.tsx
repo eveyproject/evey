@@ -80,6 +80,18 @@ describe("media requests", () => {
     expect(createMutate).not.toHaveBeenCalled();
   });
 
+  // An album held in full has no page to open: it is marked, and not asked for
+  // again (the server would refuse it).
+  it("marks an album already held and offers no request for it", () => {
+    music.mockReturnValue({ data: { results: [{ provider: "musicbrainz", providerId: "f5093c06-23e3-404f-aeaa-40f72885ee3a", title: "Held album", inLibrary: true }] }, isFetching: false });
+    render(<RequestsScreen />);
+    fireEvent.click(screen.getByText("requests.typeMusic"));
+    search("held");
+    expect(screen.getByText("requests.inLibrary")).toBeTruthy();
+    expect(screen.queryByText("requests.request")).toBeNull();
+    expect(screen.queryByText("requests.watchNow")).toBeNull();
+  });
+
   it("does not ask twice for the same title", () => {
     mine.mockReturnValue({ data: { items: [{ mediaType: "movie", provider: "tmdb", providerId: "1", title: "Film one" }] }, isLoading: false });
     series.mockReturnValue({ data: { results: [] }, isFetching: false });

@@ -839,7 +839,7 @@ mediaRequests:
   tabPlugin: "插件"
   fulfiller:
     label: "处理已批准请求的插件"
-    desc: "你批准的每个电影或剧集请求都会交给此插件，由它转交给对应工具（Radarr、Sonarr...）。同一时间只能有一个插件。"
+    desc: "你批准的每个电影、剧集或音乐请求都会交给此插件，由它转交给对应工具（Radarr、Sonarr、Lidarr...）。同一时间只能有一个插件。"
     none: "无"
     disabledPlugin: "{{name}}（已停用）"
     noCandidate: "没有已安装的插件处理媒体请求。请安装一个具有 request.fulfiller 能力的插件。"

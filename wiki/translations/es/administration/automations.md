@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # Automatizaciones { #automations }
@@ -55,6 +55,7 @@ no se envía.
 | `tmdb_id` | los eventos de solicitud | id de TMDB del título solicitado |
 | `tvdb_id` | los eventos de solicitud | id de TVDB, de los ids externos de TMDB |
 | `imdb_id` | los eventos de solicitud | id de IMDb, de los ids externos de TMDB |
+| `musicbrainz_id` | los eventos de solicitud de música | id de MusicBrainz del álbum solicitado (su release group) |
 | `title`, `year`, `media_type` | los eventos de solicitud | tal como se solicitó (`movie`, `tv`, `music`) |
 | `seasons` | los eventos de solicitud | lista JSON de los números de temporada que conoce TMDB, `[]` para una película |
 | `requested_by` | los eventos de solicitud | nombre de usuario de quien hizo la solicitud |
@@ -169,8 +170,9 @@ para atenderlo. De esos no queda nada escrito en el historial.
 Cuando una automatización `media.request.approved` envía una petición, la
 página de la solicitud muestra a qué automatización fue y el código de estado.
 En cada análisis, una solicitud abierta cuyo id de TMDB coincide con una
-película o serie nueva de la biblioteca pasa a **Disponible** (evento
-`media.request.available`).
+película o serie nueva de la biblioteca, o cuyo álbum está completo en una
+biblioteca de música ([cómo se reconoce un álbum](users.md#requests)), pasa a
+**Disponible** (evento `media.request.available`).
 
 ## Solicitudes hechas desde la página de un plugin { #requests-made-from-a-plugin-page }
 

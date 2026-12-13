@@ -25,8 +25,15 @@ form offers every event the server publishes; among them:
 | Library | `library.scan.started`, `library.scan.completed`, `library.prune.suspended` (a root lost too many files at once, deletions held until an admin confirms), `media.item.added`, `media.item.updated`, `media.item.removed`, `metadata.refreshed` |
 | Playback | `playback.started`, `playback.stopped`, `media.marked.watched`, `transcode.started`, `transcode.failed` |
 | Accounts | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
-| Requests | `media.request.created`, `media.request.answered` |
+| Requests | `media.request.created`, `media.request.answered`, `media.request.available` |
 | Server | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (subtitle store below its free-space margin) |
+
+A request event carries the request's `MediaType` (`movie`, `tv` or `music`),
+and `Provider` and `ProviderID`: the source the title was picked from (`tmdb`,
+`imdb` or `musicbrainz`) and its id there, the album's MusicBrainz id for
+music. Both are empty for a request typed as free text. On
+`media.request.available`, `MediaItemID` is the library item; an album has
+none, and it is empty.
 
 A plugin that calls `EmitEvent` publishes `plugin.event.<type>`, which a
 webhook on **All events** receives too.

@@ -1,5 +1,5 @@
 ---
-source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
+source_sha: e454e876430aad991866f02842b25711bc8fd7cbc0bad4735925cce329fe4c2a
 reviewed: true
 ---
 # Usuarios, perfiles y control parental { #users-profiles-and-parental-control }
@@ -198,10 +198,10 @@ por usuario** para los casos especiales.
 **Plugin** nombra el plugin que toma las solicitudes aprobadas, en **Plugin
 que gestiona las solicitudes aprobadas** (**Ninguno** por defecto). Solo
 lista los plugins instalados que pueden hacerlo, los que tienen la capacidad
-`request.fulfiller`, como un plugin para Radarr o Sonarr
+`request.fulfiller`, como un plugin para Radarr, Sonarr o Lidarr
 ([lo que el plugin recibe y puede llamar](../plugins.md#hand-approved-requests-to-a-plugin)).
-Desde entonces, cada solicitud de película o de serie que apruebas se le
-entrega; una pendiente, rechazada o pospuesta nunca. Una solicitud aprobada
+Desde entonces, cada solicitud de película, de serie o de música que
+apruebas se le entrega; una pendiente, rechazada o pospuesta nunca. Una solicitud aprobada
 antes de tu elección no se envía sola: **Enviar al plugin**, en esa
 solicitud, se la entrega.
 
@@ -222,6 +222,18 @@ escaneo** o **Error**, con el mensaje del plugin como texto plano. La
 solicitud solo pasa a **Disponible** cuando un escaneo de la biblioteca
 encuentra el título, diga lo que diga el plugin. En la instancia de
 demostración, la pestaña **Plugin** está bloqueada.
+
+**Música.** Un álbum se reconoce por el release group de MusicBrainz con el
+que están etiquetados sus archivos, tal como lo escriben Picard o beets,
+nunca por su título, y nunca por otro id de MusicBrainz de las mismas
+etiquetas. En cuanto una edición suya está completa en una biblioteca de
+música, cada pista de cada disco según las cuentan sus etiquetas, la búsqueda
+lo marca **Ya disponible**, una solicitud para él se rechaza y una
+solicitud abierta para él pasa a **Disponible**. Mientras solo haya una
+parte, por ejemplo con una descarga aún en curso, la solicitud sigue abierta.
+Los archivos sin estas etiquetas, o cuyas etiquetas no dan el número de
+pistas, nunca coinciden. Los archivos analizados antes de este soporte se
+leen una vez más en el siguiente análisis, solo sus etiquetas.
 
 ## La página de inicio { #the-home-page }
 

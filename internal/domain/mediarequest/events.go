@@ -9,10 +9,14 @@ import (
 // RequestCreated is published when a user submits a new media request. The
 // notification service subscribes to it to page the operators (admin-only).
 type RequestCreated struct {
-	RequestID  string
-	ProfileID  shared.ProfileID // requester
-	UserID     string
-	MediaType  MediaType
+	RequestID string
+	ProfileID shared.ProfileID // requester
+	UserID    string
+	MediaType MediaType
+	// Provider and ProviderID: the source the title was picked from (tmdb,
+	// imdb, musicbrainz) and its id there; empty for a free-text request.
+	Provider   string
+	ProviderID string
 	Title      string
 	OccurredAt time.Time
 }
@@ -25,6 +29,9 @@ func (RequestCreated) EventName() string { return "media.request.created" }
 type RequestAnswered struct {
 	RequestID  string
 	ProfileID  shared.ProfileID // requester (the notification target)
+	MediaType  MediaType
+	Provider   string
+	ProviderID string
 	Title      string
 	Status     Status
 	Note       string
@@ -45,6 +52,8 @@ type RequestAvailable struct {
 	ProfileID   shared.ProfileID
 	UserID      string
 	MediaType   MediaType
+	Provider    string
+	ProviderID  string
 	Title       string
 	MediaItemID string
 	OccurredAt  time.Time

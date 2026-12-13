@@ -457,6 +457,7 @@ func (s *CommandService) ScanDirectory(ctx context.Context, libraryID, dir strin
 	if walkErr == nil && ctx.Err() == nil {
 		s.pruneMissingTracks(ctx, libraryID, root, dir, entries, seen, movedIDs)
 	}
+	s.readMusicBrainzTags(ctx, libraryID)
 	s.kickAlbumArtFetch(libraryID)
 	return total, walkErr
 }
@@ -883,6 +884,8 @@ func (s *CommandService) parseTrack(ctx context.Context, path, libraryID, mimeTy
 	}
 	// Album identity is the on-disk parent directory - see Track.AlbumFolder.
 	t.AlbumFolder = filepath.Dir(path)
+	t.MBReleaseGroupID, t.MBReleaseID = musicBrainzIDs(m)
+	t.TrackTotal, t.DiscTotal = trackAndDiscTotals(m)
 	if s.prober != nil {
 		// Derive from the caller's ctx (carrying the parse-timeout budget and
 		// scan cancellation + tracing) rather than context.Background, so an

@@ -49,10 +49,11 @@ func (r *MusicTrackRepository) Upsert(ctx context.Context, t music.Track) (strin
 			id, library_id, title, artist, album, album_artist,
 			year, track_number, disk_number, duration, file_path,
 			file_size, file_hash, mod_time, mime_type, bitrate, sample_rate, channels,
-			genre, album_folder, cover_art_url, created_at, updated_at
+			genre, album_folder, cover_art_url, created_at, updated_at,
+			mb_release_group_id, mb_release_id, track_total, disk_total, musicbrainz_read
 		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
 			CASE WHEN $21::bool THEN '/api/v1/music/tracks/' || $1 || '/art' ELSE '' END,
-			NOW(),NOW())
+			NOW(),NOW(),$22,$23,$24,$25,TRUE)
 		ON CONFLICT (file_path) DO UPDATE SET
 			library_id=EXCLUDED.library_id, title=EXCLUDED.title, artist=EXCLUDED.artist,
 			album=EXCLUDED.album, album_artist=EXCLUDED.album_artist, year=EXCLUDED.year,
@@ -63,6 +64,8 @@ func (r *MusicTrackRepository) Upsert(ctx context.Context, t music.Track) (strin
 			sample_rate=EXCLUDED.sample_rate, channels=EXCLUDED.channels,
 			genre=EXCLUDED.genre,
 			album_folder=EXCLUDED.album_folder,
+			mb_release_group_id=EXCLUDED.mb_release_group_id, mb_release_id=EXCLUDED.mb_release_id,
+			track_total=EXCLUDED.track_total, disk_total=EXCLUDED.disk_total, musicbrainz_read=TRUE,
 			cover_art_url=CASE
 				WHEN $21::bool THEN '/api/v1/music/tracks/' || music_tracks.id || '/art'
 				WHEN music_tracks.cover_art_url LIKE '/api/v1/music/album-art/%' THEN music_tracks.cover_art_url
@@ -73,6 +76,7 @@ func (r *MusicTrackRepository) Upsert(ctx context.Context, t music.Track) (strin
 		t.Year, t.TrackNumber, t.DiskNumber, t.Duration, t.FilePath,
 		t.FileSize, t.FileHash, t.ModTime, t.MimeType, t.Bitrate, t.SampleRate, t.Channels,
 		t.Genre, t.AlbumFolder, hasCover,
+		t.MBReleaseGroupID, t.MBReleaseID, t.TrackTotal, t.DiscTotal,
 	).Scan(&persistedID)
 	if err != nil {
 		span.RecordError(err)
@@ -876,6 +880,50 @@ func (r *MusicTrackRepository) SetTrackCoverArtURL(ctx context.Context, trackID,
 	_, err := txFromCtx(ctx, r.db).ExecContext(ctx, `
 		UPDATE music_tracks SET cover_art_url=$2, updated_at=NOW() WHERE id=$1`,
 		trackID, url)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
+func (r *MusicTrackRepository) ListMusicBrainzUnread(ctx context.Context, libraryID shared.LibraryID, afterID string, limit int) ([]music.Track, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.musictrack.ListMusicBrainzUnread")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx, `
+		SELECT id, file_path FROM music_tracks
+		 WHERE library_id = $1 AND NOT musicbrainz_read AND id > $2
+		 ORDER BY id LIMIT $3`,
+		libraryID, afterID, limit)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	defer rows.Close()
+	var out []music.Track
+	for rows.Next() {
+		t := music.Track{LibraryID: libraryID}
+		if err := rows.Scan(&t.ID, &t.FilePath); err != nil {
+			span.RecordError(err)
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (r *MusicTrackRepository) SetMusicBrainzTags(ctx context.Context, trackID string, t music.Track) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.musictrack.SetMusicBrainzTags")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	_, err := txFromCtx(ctx, r.db).ExecContext(ctx, `
+		UPDATE music_tracks SET mb_release_group_id=$2, mb_release_id=$3, track_total=$4, disk_total=$5,
+		       musicbrainz_read=TRUE
+		 WHERE id=$1`,
+		trackID, t.MBReleaseGroupID, t.MBReleaseID, t.TrackTotal, t.DiscTotal)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

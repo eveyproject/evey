@@ -103,8 +103,9 @@ func TestSyncplayAndRequestRefusals_AreTranslated(t *testing.T) {
 	assert.Equal(t, tr.T("fr", "errors.request.duplicate"), grpcMessage(mapMediaRequestError(frCtx, tr, "op", mediarequest.ErrDuplicate)))
 	assert.Equal(t, tr.T("fr", "errors.request.already_held"), grpcMessage(mapMediaRequestError(frCtx, tr, "op", mediarequest.ErrAlreadyHeld)))
 	assert.Equal(t, tr.T("fr", "errors.request.not_found"), grpcMessage(mapMediaRequestError(frCtx, tr, "op", mediarequest.ErrNotFound)))
+	assert.Equal(t, tr.T("fr", "errors.request.provider_mismatch"), grpcMessage(mapMediaRequestError(frCtx, tr, "op", mediarequest.ErrProviderMismatch)))
 
-	for _, key := range []string{"errors.syncplay.room_not_found", "errors.syncplay.code_required", "errors.syncplay.too_many_rooms", "errors.syncplay.playlist_empty", "errors.syncplay.queue_empty", "errors.syncplay.name_too_long", "errors.request.disabled", "errors.request.duplicate", "errors.request.already_held", "errors.request.not_found"} {
+	for _, key := range []string{"errors.syncplay.room_not_found", "errors.syncplay.code_required", "errors.syncplay.too_many_rooms", "errors.syncplay.playlist_empty", "errors.syncplay.queue_empty", "errors.syncplay.name_too_long", "errors.request.disabled", "errors.request.duplicate", "errors.request.already_held", "errors.request.not_found", "errors.request.provider_mismatch"} {
 		assert.NotEqual(t, tr.T("en", key), tr.T("fr", key), key)
 		assert.NotEqual(t, key, tr.T("en", key), "missing in the English catalogue")
 	}
