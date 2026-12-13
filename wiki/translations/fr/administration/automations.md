@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # Automatisations { #automations }
@@ -55,6 +55,7 @@ plus du JSON valide une fois rempli n'est pas envoyé.
 | `tmdb_id` | les événements de demande | identifiant TMDB du titre demandé |
 | `tvdb_id` | les événements de demande | identifiant TVDB, tiré des identifiants externes de TMDB |
 | `imdb_id` | les événements de demande | identifiant IMDb, tiré des identifiants externes de TMDB |
+| `musicbrainz_id` | les événements de demande de musique | identifiant MusicBrainz de l'album demandé (son release group) |
 | `title`, `year`, `media_type` | les événements de demande | tels que demandés (`movie`, `tv`, `music`) |
 | `seasons` | les événements de demande | liste JSON des numéros de saison connus de TMDB, `[]` pour un film |
 | `requested_by` | les événements de demande | nom de l'utilisateur qui a fait la demande |
@@ -172,8 +173,10 @@ ceux-là.
 Quand une automatisation `media.request.approved` envoie une requête, la page
 de la demande indique à quelle automatisation elle est partie et le code de
 statut. À chaque analyse, une demande ouverte dont l'identifiant TMDB
-correspond à un nouveau film ou une nouvelle série de la bibliothèque passe à
-**Disponible** (événement `media.request.available`).
+correspond à un nouveau film ou une nouvelle série de la bibliothèque, ou dont
+l'album est complet dans une bibliothèque musicale ([comment un album est
+reconnu](users.md#requests)), passe à **Disponible** (événement
+`media.request.available`).
 
 ## Demandes faites depuis la page d'un plugin { #requests-made-from-a-plugin-page }
 

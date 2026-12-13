@@ -14,7 +14,9 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/eveyproject/evey/internal/domain/mediarequest"
+	"github.com/eveyproject/evey/internal/domain/music"
 	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/pkg/mbid"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 )
 
@@ -594,7 +596,7 @@ func itemTypeForRequest(mediaType string) (string, bool) {
 	case "tv":
 		return "series", true
 	default:
-		return "", false // music has no provider id to match on
+		return "", false
 	}
 }
 
@@ -606,6 +608,9 @@ func itemTypeForRequest(mediaType string) (string, bool) {
 // legitimate request, which is exactly the kind of wrong answer that is worse
 // than no answer.
 func (r *LibraryLookupRepository) FindByProviderIDs(ctx context.Context, mediaType string, keys []string) (map[string]string, error) {
+	if mediaType == "music" {
+		return r.findReleaseGroups(ctx, keys)
+	}
 	itemType, ok := itemTypeForRequest(mediaType)
 	if !ok || len(keys) == 0 {
 		return nil, nil
@@ -675,6 +680,60 @@ func (r *LibraryLookupRepository) FindByProviderIDs(ctx context.Context, mediaTy
 	if err := rows.Err(); err != nil {
 		span.RecordError(err)
 		return nil, err
+	}
+	return out, nil
+}
+
+// findReleaseGroups answers a music lookup. A music request names a MusicBrainz
+// release group, so only "musicbrainz:<id>" keys are matched, and only against
+// the release group the tracks are tagged with: the release, recording and
+// track ids of the same tags name other entities. A release group is held when
+// one of its editions is complete (music.CompleteReleaseGroups); an album has
+// no media item, so its value is "".
+func (r *LibraryLookupRepository) findReleaseGroups(ctx context.Context, keys []string) (map[string]string, error) {
+	var groups []string
+	for _, k := range keys {
+		provider, id, found := strings.Cut(k, ":")
+		if found && provider == "musicbrainz" && mbid.Valid(id) {
+			groups = append(groups, id)
+		}
+	}
+	if len(groups) == 0 {
+		return nil, nil
+	}
+	ctx, span := tracing.StartSpan(ctx, "postgres.media_request.FindReleaseGroups")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
+		`SELECT mt.mb_release_group_id, mt.mb_release_id, mt.album_folder,
+		        mt.disk_number, mt.disk_total, mt.track_number, mt.track_total
+		   FROM music_tracks mt
+		   JOIN libraries l ON l.id = mt.library_id
+		  WHERE l.type = 'music' AND mt.mb_release_group_id = ANY($1)`,
+		pq.Array(groups))
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	defer rows.Close()
+	var tracks []music.ReleaseTrack
+	for rows.Next() {
+		var t music.ReleaseTrack
+		if err := rows.Scan(&t.ReleaseGroupID, &t.ReleaseID, &t.AlbumFolder,
+			&t.DiscNumber, &t.DiscTotal, &t.TrackNumber, &t.TrackTotal); err != nil {
+			span.RecordError(err)
+			return nil, err
+		}
+		tracks = append(tracks, t)
+	}
+	if err := rows.Err(); err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	out := map[string]string{}
+	for g := range music.CompleteReleaseGroups(tracks) {
+		out["musicbrainz:"+g] = ""
 	}
 	return out, nil
 }

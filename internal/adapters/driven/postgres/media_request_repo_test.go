@@ -55,8 +55,51 @@ func TestLibraryLookupRepo_FindByProviderIDs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got, "a movie must not answer a series lookup")
 
-	// Music carries no provider id anywhere - never guess.
-	got, err = lookup.FindByProviderIDs(ctx, "music", []string{"musicbrainz:abc"})
+	// A MusicBrainz key is no movie id.
+	got, err = lookup.FindByProviderIDs(ctx, "music", []string{"tmdb:438631"})
+	require.NoError(t, err)
+	assert.Empty(t, got, "a movie must not answer a music lookup")
+}
+
+// A music request names a MusicBrainz release group. It is held when one edition
+// of it is complete in a music library, matched on the release group the tracks
+// are tagged with: never on the title, never on another kind of MusicBrainz id.
+func TestLibraryLookupRepo_FindByProviderIDs_Music(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("musiclookup")
+	lib.Type = library.Music
+	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, lib))
+	tracks := postgres.NewMusicTrackRepository(db)
+	lookup := postgres.NewLibraryLookupRepository(db)
+
+	const (
+		complete = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+		partial  = "a1a1a1a1-0000-4000-8000-000000000001"
+		release  = "b2b2b2b2-0000-4000-8000-000000000002"
+	)
+	add := func(id, rg, rel, folder string, n, total int) {
+		tr := newTestTrack(id, lib.ID, "Song "+id, "Artist", "Album")
+		tr.FilePath, tr.AlbumFolder = folder+"/"+id+".flac", folder
+		tr.MBReleaseGroupID, tr.MBReleaseID, tr.TrackNumber, tr.TrackTotal, tr.DiscTotal = rg, rel, n, total, 1
+		_, err := tracks.Upsert(ctx, tr)
+		require.NoError(t, err)
+	}
+	add("c1", complete, "", "/music/full", 1, 2)
+	add("c2", complete, "", "/music/full", 2, 2)
+	add("p1", partial, "", "/music/half", 1, 2)
+	// The release (edition) id of a complete album is no release group.
+	add("r1", "", release, "/music/rel", 1, 1)
+
+	keys := []string{"musicbrainz:" + complete, "musicbrainz:" + partial, "musicbrainz:" + release, "tmdb:1"}
+	got, err := lookup.FindByProviderIDs(ctx, "music", keys)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"musicbrainz:" + complete: ""}, got,
+		"only the complete release group is held, and an album has no media item")
+
+	// The same id under the movie vocabulary is nothing.
+	got, err = lookup.FindByProviderIDs(ctx, "movie", []string{"musicbrainz:" + complete})
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }

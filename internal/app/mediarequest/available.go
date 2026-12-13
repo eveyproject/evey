@@ -25,9 +25,10 @@ func (s *Service) WithFollowUp(f mediarequest.FollowUp) *Service {
 	return s
 }
 
-// SweepAvailable matches every open movie or series request against the
-// library by its provider id and moves the ones that arrived to available.
-// It returns how many moved.
+// SweepAvailable matches every open request against the library by its
+// provider id and moves the ones that arrived to available: a movie or a
+// series once its item is identified, an album once one edition of its
+// MusicBrainz release group is complete. It returns how many moved.
 func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 	ctx, span := tracing.StartSpan(ctx, "app.mediarequest.SweepAvailable")
 	defer span.End()
@@ -40,7 +41,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 	}
 	byType := map[mediarequest.MediaType][]*mediarequest.Request{}
 	for _, r := range open {
-		if r.ProviderID == "" || r.Provider == "" || r.MediaType == mediarequest.MediaTypeMusic {
+		if p, _ := r.Identity(); p == "" {
 			continue
 		}
 		byType[r.MediaType] = append(byType[r.MediaType], r)
@@ -60,6 +61,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 			if !ok {
 				continue
 			}
+			provider, providerID := r.Identity()
 			now := time.Now()
 			changed, err := s.followUp.MarkAvailable(ctx, r.ID, itemID, now)
 			if err != nil {
@@ -71,6 +73,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 			moved++
 			evt := mediarequest.RequestAvailable{
 				RequestID: r.ID, ProfileID: r.ProfileID, UserID: r.UserID, MediaType: r.MediaType,
+				Provider: provider, ProviderID: providerID,
 				Title: r.Title, MediaItemID: itemID, OccurredAt: now,
 			}
 			if err := s.events.Publish(ctx, evt); err != nil {
@@ -81,9 +84,10 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 	return moved, nil
 }
 
-// SubscribeArrivals runs SweepAvailable a few seconds after a scan ends or an
-// item's metadata is refreshed (when its provider id becomes known), once
-// for a burst of such events.
+// SubscribeArrivals runs SweepAvailable a few seconds after a scan ends, an
+// item's metadata is refreshed (when its provider id becomes known) or a music
+// track is added (a folder scan or the library watch publishes no scan end),
+// once for a burst of such events.
 func (s *Service) SubscribeArrivals(ctx context.Context, bus shared.EventBus) {
 	var mu sync.Mutex
 	pending := false
@@ -107,7 +111,7 @@ func (s *Service) SubscribeArrivals(ctx context.Context, bus shared.EventBus) {
 			}
 		})
 	}
-	for _, name := range []string{"library.scan.completed", "metadata.refreshed", "media.item.added"} {
+	for _, name := range []string{"library.scan.completed", "metadata.refreshed", "media.item.added", "music.track.added"} {
 		bus.Subscribe(name, trigger)
 	}
 }

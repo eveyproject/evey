@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # Automatisierungen { #automations }
@@ -56,6 +56,7 @@ wird nicht gesendet.
 | `tmdb_id` | Anfrage-Ereignissen | TMDB-ID des angefragten Titels |
 | `tvdb_id` | Anfrage-Ereignissen | TVDB-ID, aus den externen IDs von TMDB |
 | `imdb_id` | Anfrage-Ereignissen | IMDb-ID, aus den externen IDs von TMDB |
+| `musicbrainz_id` | Musikanfrage-Ereignissen | MusicBrainz-ID des angefragten Albums (seiner Release Group) |
 | `title`, `year`, `media_type` | Anfrage-Ereignissen | wie angefragt (`movie`, `tv`, `music`) |
 | `seasons` | Anfrage-Ereignissen | JSON-Liste der Staffelnummern, die TMDB kennt, `[]` bei einem Film |
 | `requested_by` | Anfrage-Ereignissen | Benutzername der anfragenden Person |
@@ -174,8 +175,9 @@ ausgelastet ist, um es anzunehmen. Für diese steht nichts im Verlauf.
 Wenn eine `media.request.approved`-Automatisierung eine Anfrage sendet, zeigt
 die Seite der Anfrage, an welche Automatisierung sie ging, und den Statuscode.
 Bei jedem Scan wird eine offene Anfrage, deren TMDB-ID zu einem neuen Film oder
-einer neuen Serie der Bibliothek passt, **Verfügbar** (Ereignis
-`media.request.available`).
+einer neuen Serie der Bibliothek passt oder deren Album in einer
+Musikbibliothek vollständig ist ([wie ein Album erkannt wird](users.md#requests)),
+**Verfügbar** (Ereignis `media.request.available`).
 
 ## Anfragen von der Seite eines Plugins { #requests-made-from-a-plugin-page }
 

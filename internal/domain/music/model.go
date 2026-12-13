@@ -34,8 +34,15 @@ type Track struct {
 	// (featurings, compilations) so grouping by folder avoids splitting
 	// a single on-disk album into multiple phantom rows.
 	AlbumFolder string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// MusicBrainz release group and release the file is tagged with, and the
+	// track and disc counts of its tags: what a music request is matched on.
+	// "" and 0 when the file does not say.
+	MBReleaseGroupID string
+	MBReleaseID      string
+	TrackTotal       int
+	DiscTotal        int
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 func (t *Track) Validate() error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,14 +16,17 @@ import (
 )
 
 type FakeMusicTrackRepository struct {
-	mu        sync.RWMutex
-	tracks    map[string]music.Track
+	mu     sync.RWMutex
+	tracks map[string]music.Track
+	// unread: the tracks whose tags were never read for MusicBrainz ids, as
+	// the rows scanned before those columns existed. Upsert reads them.
+	unread    map[string]bool
 	Err       error
 	UpsertErr error
 }
 
 func NewFakeMusicTrackRepository() *FakeMusicTrackRepository {
-	return &FakeMusicTrackRepository{tracks: make(map[string]music.Track)}
+	return &FakeMusicTrackRepository{tracks: make(map[string]music.Track), unread: map[string]bool{}}
 }
 
 func (r *FakeMusicTrackRepository) Upsert(_ context.Context, t music.Track) (string, error) {
@@ -50,11 +54,59 @@ func (r *FakeMusicTrackRepository) Upsert(_ context.Context, t music.Track) (str
 		if existing.FilePath == t.FilePath {
 			t.ID = id
 			r.tracks[id] = t
+			delete(r.unread, id)
 			return id, nil
 		}
 	}
 	r.tracks[t.ID] = t
+	delete(r.unread, t.ID)
 	return t.ID, nil
+}
+
+// SeedUnread stores t as a row scanned before its MusicBrainz tags were read.
+func (r *FakeMusicTrackRepository) SeedUnread(t music.Track) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t.AlbumFolder == "" {
+		t.AlbumFolder = filepath.Dir(t.FilePath)
+	}
+	r.tracks[t.ID] = t
+	r.unread[t.ID] = true
+}
+
+func (r *FakeMusicTrackRepository) ListMusicBrainzUnread(_ context.Context, libraryID shared.LibraryID, afterID string, limit int) ([]music.Track, error) {
+	if r.Err != nil {
+		return nil, r.Err
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var out []music.Track
+	for id := range r.unread {
+		if t := r.tracks[id]; t.LibraryID == libraryID && id > afterID {
+			out = append(out, music.Track{ID: id, LibraryID: t.LibraryID, FilePath: t.FilePath})
+		}
+	}
+	slices.SortFunc(out, func(a, b music.Track) int { return strings.Compare(a.ID, b.ID) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (r *FakeMusicTrackRepository) SetMusicBrainzTags(_ context.Context, trackID string, t music.Track) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cur, ok := r.tracks[trackID]
+	if !ok {
+		return shared.ErrNotFound
+	}
+	cur.MBReleaseGroupID, cur.MBReleaseID, cur.TrackTotal, cur.DiscTotal = t.MBReleaseGroupID, t.MBReleaseID, t.TrackTotal, t.DiscTotal
+	r.tracks[trackID] = cur
+	delete(r.unread, trackID)
+	return nil
 }
 
 func (r *FakeMusicTrackRepository) GetByID(_ context.Context, id string) (*music.Track, error) {

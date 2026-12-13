@@ -630,6 +630,8 @@ func mapMediaRequestError(ctx context.Context, tr *eveyi18n.Translator, op strin
 		return tr.TranslatedError(ctx, codes.AlreadyExists, "errors.request.already_held")
 	case errors.Is(err, mediarequest.ErrNotFound):
 		return tr.TranslatedError(ctx, codes.NotFound, "errors.request.not_found")
+	case errors.Is(err, mediarequest.ErrProviderMismatch):
+		return tr.TranslatedError(ctx, codes.InvalidArgument, "errors.request.provider_mismatch")
 	default:
 		return internalError(ctx, op, err)
 	}

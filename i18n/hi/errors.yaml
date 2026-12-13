@@ -185,6 +185,7 @@ request:
   already_held: "यह शीर्षक पहले से लाइब्रेरी में है"
   not_found: "अनुरोध नहीं मिला"
   invalid_media_type: "अमान्य मीडिया प्रकार"
+  provider_mismatch: "यह संदर्भ अनुरोधित मीडिया प्रकार से मेल नहीं खाता"
   invalid_status: "स्थिति स्वीकृत, अस्वीकृत या बाद में होनी चाहिए"
   invalid_access_mode: "अमान्य एक्सेस मोड"
   missing_items_invalid: "सकारात्मक TMDB आईडी वाली 1 से 50 फ़िल्में आवश्यक हैं"

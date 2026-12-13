@@ -252,7 +252,9 @@ function SearchTab({ myRequests }: { myRequests: V1MediaRequestProto[] }) {
                         {t("requests.watchNow")}
                       </Button>
                     </Link>
-                  ) : (
+                  ) : r.inLibrary ? null : (
+                    // Held with no page to open (an album): the badge says it,
+                    // and the server refuses a request for it.
                     <Button
                       {...lock}
                       type="button"

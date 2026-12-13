@@ -707,3 +707,84 @@ func TestBuild_ADotSegmentTitleIsRefused(t *testing.T) {
 		t.Error("dots in the query are not a path segment")
 	}
 }
+
+func TestVariables_MusicRequestCarriesItsMusicBrainzID(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) {})
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	v := h.svc.variables(context.Background(), &eventFacts{name: "x", request: &mediarequest.Request{
+		ID: "r", Provider: "musicbrainz", ProviderID: mbid, MediaType: mediarequest.MediaTypeMusic, Title: "Album"}})
+	if v["musicbrainz_id"].Text != mbid || v["media_type"].Text != "music" {
+		t.Fatalf("vars %+v", v)
+	}
+	for _, k := range []string{"tmdb_id", "tvdb_id", "imdb_id"} {
+		if _, ok := v[k]; ok {
+			t.Fatalf("%s set on a music request", k)
+		}
+	}
+	body, err := automation.RenderBody(`{"foreignAlbumId":"{{musicbrainz_id}}","title":"{{title}}"}`, v, true, false)
+	if err != nil || body != `{"foreignAlbumId":"`+mbid+`","title":"Album"}` {
+		t.Fatalf("body %q, %v", body, err)
+	}
+}
+
+func TestVariables_AMalformedMusicBrainzIDIsLeftOut(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) {})
+	v := h.svc.variables(context.Background(), &eventFacts{name: "x", request: &mediarequest.Request{
+		ID: "r", Provider: "musicbrainz", ProviderID: `x","evil":"`, MediaType: mediarequest.MediaTypeMusic}})
+	if _, ok := v["musicbrainz_id"]; ok {
+		t.Fatalf("musicbrainz_id %q kept", v["musicbrainz_id"].Text)
+	}
+}
+
+func TestVariables_MusicBrainzIDIsAKnownVariableOfTheTestEvent(t *testing.T) {
+	h := newHarness(t, func(http.ResponseWriter, *http.Request) {})
+	if !automation.KnownVariable("musicbrainz_id") {
+		t.Fatal("musicbrainz_id refused in a template")
+	}
+	_, v := h.svc.testFacts(&automation.Automation{Trigger: automation.TriggerRequestApproved})
+	if _, ok := v["musicbrainz_id"]; !ok {
+		t.Fatal("the test event leaves musicbrainz_id empty")
+	}
+}
+
+// An album that became available fires the automations on
+// media.request.available, filtered on music, with its MusicBrainz id.
+func TestDispatch_AvailableAlbumFillsItsMusicBrainzID(t *testing.T) {
+	const mbid = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+	var body map[string]any
+	h := newHarness(t, func(_ http.ResponseWriter, r *http.Request) { _ = json.NewDecoder(r.Body).Decode(&body) })
+	h.requests.reqs["req-1"] = &mediarequest.Request{ID: "req-1", UserID: "usr-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "musicbrainz", ProviderID: mbid, Title: "Album", Status: mediarequest.StatusAvailable}
+	h.save(t, SaveInput{Trigger: "media.request.available", Action: automation.ActionHTTP, Method: "POST",
+		URL: "http://radarr.lan:7878/api/v1/album", Headers: map[string]string{"Content-Type": "application/json"},
+		BodyTemplate: `{"mbid":{{musicbrainz_id}},"type":{{media_type}}}`, ConfirmedIP: "192.168.50.10",
+		Filter: automation.Filter{MediaType: "music"}})
+
+	h.svc.handleEvent(context.Background(), mediarequest.RequestAvailable{RequestID: "req-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "musicbrainz", ProviderID: mbid})
+	h.svc.Wait()
+
+	if len(h.repo.sent) != 1 || body["mbid"] != mbid || body["type"] != "music" {
+		t.Fatalf("sent %d, body %v", len(h.repo.sent), body)
+	}
+}
+
+// A music request stored with a film's id fills no tmdb_id: the action never
+// adds a film where an album was asked for.
+func TestDispatch_StoredMusicRequestWithAFilmIDFillsNoID(t *testing.T) {
+	var body map[string]any
+	h := newHarness(t, func(_ http.ResponseWriter, r *http.Request) { _ = json.NewDecoder(r.Body).Decode(&body) })
+	h.requests.reqs["req-1"] = &mediarequest.Request{ID: "req-1", UserID: "usr-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "tmdb", ProviderID: "123", Title: "Album", Status: mediarequest.StatusApproved}
+	h.save(t, SaveInput{Action: automation.ActionHTTP, Method: "POST",
+		URL: "http://radarr.lan:7878/api/v1/album", Headers: map[string]string{"Content-Type": "application/json"},
+		BodyTemplate: `{"tmdb":"{{tmdb_id}}","mbid":"{{musicbrainz_id}}"}`, ConfirmedIP: "192.168.50.10",
+		Filter: automation.Filter{MediaType: "music"}})
+
+	h.svc.handleEvent(context.Background(), approvedEvent())
+	h.svc.Wait()
+
+	if len(h.repo.sent) != 1 || body["tmdb"] != "" || body["mbid"] != "" {
+		t.Fatalf("sent %d, body %v", len(h.repo.sent), body)
+	}
+}

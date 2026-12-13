@@ -20,6 +20,7 @@ vi.mock("@tanstack/react-query", async (importActual) => ({
 // the tests script.
 const api = vi.hoisted(() => ({
   listMyRequests: vi.fn<(...args: unknown[]) => Promise<{ items: unknown[] }>>(() => Promise.resolve({ items: [] })),
+  searchTitles: vi.fn<(...args: unknown[]) => unknown>(() => ({ data: undefined, isFetching: false })),
 }));
 
 vi.mock("@evey/api", async (importOriginal) => ({
@@ -29,7 +30,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
     isLoading: false,
     isError: false,
   }),
-  useMediaRequestServiceSearchTitles: () => ({ data: undefined, isFetching: false }),
+  useMediaRequestServiceSearchTitles: (...args: unknown[]) => api.searchTitles(...args),
   useMediaRequestServiceCreateRequest: () => ({ mutate: vi.fn(), isPending: false }),
   mediaRequestServiceListMyRequests: (...args: unknown[]) => api.listMyRequests(...args),
   getMediaRequestServiceListMyRequestsQueryKey: () => ["/api/v1/requests/mine"],
@@ -50,6 +51,27 @@ function renderPage() {
 }
 
 describe("RequestsPage", () => {
+  // An album held in full has no page to open: it is marked, and not asked for
+  // again (the server would refuse it).
+  it("marks an album already held and offers no request for it", async () => {
+    api.searchTitles.mockImplementation((params: unknown) =>
+      (params as { mediaType: string }).mediaType === "music"
+        ? { data: { results: [{ provider: "musicbrainz", providerId: "f5093c06-23e3-404f-aeaa-40f72885ee3a", title: "Held album", inLibrary: true }] }, isFetching: false }
+        : { data: undefined, isFetching: false });
+    try {
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: "Music" }));
+      const field = screen.getByLabelText("Search a title...");
+      fireEvent.change(field, { target: { value: "held" } });
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(await screen.findByText("Held album")).toBeInTheDocument();
+      expect(screen.getByText("Already available")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Request" })).not.toBeInTheDocument();
+    } finally {
+      api.searchTitles.mockImplementation(() => ({ data: undefined, isFetching: false }));
+    }
+  });
+
   it("does not claim the viewer has no requests when the list could not be read", async () => {
     api.listMyRequests.mockRejectedValueOnce(new Error("down"));
     renderPage();

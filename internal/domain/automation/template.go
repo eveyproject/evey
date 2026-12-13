@@ -23,7 +23,7 @@ type Vars map[string]Value
 
 // Variables a media request event fills in.
 var RequestVariables = []string{
-	"tmdb_id", "tvdb_id", "imdb_id", "title", "year", "media_type", "seasons", "requested_by", "request_id",
+	"tmdb_id", "tvdb_id", "imdb_id", "musicbrainz_id", "title", "year", "media_type", "seasons", "requested_by", "request_id",
 }
 
 // Variables every event fills in.

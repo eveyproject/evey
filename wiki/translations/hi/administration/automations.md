@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # ऑटोमेशन { #automations }
@@ -51,6 +51,7 @@ reviewed: true
 | `tmdb_id` | अनुरोध वाले इवेंट | अनुरोधित शीर्षक की TMDB id |
 | `tvdb_id` | अनुरोध वाले इवेंट | TVDB id, TMDB की बाहरी ids से |
 | `imdb_id` | अनुरोध वाले इवेंट | IMDb id, TMDB की बाहरी ids से |
+| `musicbrainz_id` | संगीत अनुरोध वाले इवेंट | माँगे गए एल्बम की MusicBrainz id (उसका release group) |
 | `title`, `year`, `media_type` | अनुरोध वाले इवेंट | जैसा अनुरोध किया गया (`movie`, `tv`, `music`) |
 | `seasons` | अनुरोध वाले इवेंट | TMDB को ज्ञात सीज़न नंबरों की JSON सूची, फ़िल्म के लिए `[]` |
 | `requested_by` | अनुरोध वाले इवेंट | अनुरोध करने वाले का उपयोगकर्ता नाम |
@@ -159,6 +160,7 @@ reviewed: true
 जब कोई `media.request.approved` ऑटोमेशन अनुरोध भेजता है, तो अनुरोध का पेज
 दिखाता है कि वह किस ऑटोमेशन को गया और स्टेटस कोड क्या था। हर स्कैन पर, जिस
 खुले अनुरोध की TMDB id लाइब्रेरी की किसी नई फ़िल्म या सीरीज़ से मेल खाती है,
+या जिसका एल्बम किसी संगीत लाइब्रेरी में पूरा है ([एल्बम कैसे पहचाना जाता है](users.md#requests)),
 वह **उपलब्ध** हो जाता है (इवेंट `media.request.available`)।
 
 ## किसी प्लगइन के पेज से किए गए अनुरोध { #requests-made-from-a-plugin-page }

@@ -9,6 +9,9 @@ line - earlier history lives in git.
 
 ### Upgrade notes
 - Migration 000214 adds a column to the plugin table. Nothing to do.
+- Migration 000215 adds the MusicBrainz ids and track counts to the music
+  tracks. The next scan of each music library reads once more, tags only,
+  the files it scanned before.
 
 ### Added
 - Plugins can show a native interface. A plugin declares a slot under `sdui`
@@ -21,6 +24,22 @@ line - earlier history lives in git.
 - Two example plugins, `sdui-library-stats` and `sdui-watch-notes`, and two
   documentation pages: one for plugin authors, one for authors of
   third-party clients that want to draw these panels themselves.
+- Music requests are handled like movie and series requests. An approved
+  music request is handed to the designated plugin with `media_type` `music`
+  and the album's MusicBrainz id in `provider_ids`; automations get a
+  `musicbrainz_id` variable; request webhooks carry the type and the source
+  id of every request, the MusicBrainz id for music.
+- An album is recognized in the music libraries by the MusicBrainz release
+  group its files are tagged with. Once one edition of it is complete, the
+  search marks it already available, a request for it is refused, and an open
+  request for it becomes available, which fires `media.request.available` to
+  the automations and webhooks. A partial album leaves the request open.
+
+### Fixed
+- A request's reference must match its media type: an album only carries a
+  MusicBrainz id, a film or a series never does. A mismatched request is
+  refused, and one stored earlier hands no id to plugins, automations or
+  webhooks. Free requests are unchanged.
 
 ## [0.1.21] - 2026-12-10
 

@@ -185,6 +185,7 @@ request:
   already_held: "Dieser Titel ist bereits in der Bibliothek"
   not_found: "Anfrage nicht gefunden"
   invalid_media_type: "Ungültiger Medientyp"
+  provider_mismatch: "Diese Referenz passt nicht zum angefragten Medientyp"
   invalid_status: "Der Status muss genehmigt, abgelehnt oder später sein"
   invalid_access_mode: "Ungültiger Zugriffsmodus"
   missing_items_invalid: "Es sind 1 bis 50 Filme mit positiver TMDB-ID erforderlich"

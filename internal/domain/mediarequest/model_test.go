@@ -124,3 +124,20 @@ func TestRequest_Reopen(t *testing.T) {
 		}
 	}
 }
+
+func TestIsMusicBrainzID(t *testing.T) {
+	for id, want := range map[string]bool{
+		"f5093c06-23e3-404f-aeaa-40f72885ee3a":  true,
+		"F5093C06-23E3-404F-AEAA-40F72885EE3A":  false,
+		"f5093c0623e3404faeaa40f72885ee3a":      false,
+		"f5093c06-23e3-404f-aeaa-40f72885ee3":   false,
+		"f5093c06-23e3-404f-aeaa-40f72885ee3a0": false,
+		"g5093c06-23e3-404f-aeaa-40f72885ee3a":  false,
+		`f5093c06-23e3-404f-aeaa-40f72885ee"a`:  false,
+		"":                                      false,
+	} {
+		if got := mediarequest.IsMusicBrainzID(id); got != want {
+			t.Errorf("IsMusicBrainzID(%q) = %v", id, got)
+		}
+	}
+}

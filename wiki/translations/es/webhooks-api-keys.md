@@ -1,5 +1,5 @@
 ---
-source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
+source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
 reviewed: true
 ---
 # Webhooks y claves de API { #webhooks-and-api-keys }
@@ -30,8 +30,15 @@ entre ellos:
 | Biblioteca | `library.scan.started`, `library.scan.completed`, `library.prune.suspended` (una raíz perdió demasiados archivos de golpe, borrados retenidos hasta que un administrador confirme), `media.item.added`, `media.item.updated`, `media.item.removed`, `metadata.refreshed` |
 | Reproducción | `playback.started`, `playback.stopped`, `media.marked.watched`, `transcode.started`, `transcode.failed` |
 | Cuentas | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
-| Solicitudes | `media.request.created`, `media.request.answered` |
+| Solicitudes | `media.request.created`, `media.request.answered`, `media.request.available` |
 | Servidor | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (el almacén de subtítulos ha bajado de su margen de espacio libre) |
+
+Un evento de solicitud lleva el `MediaType` de la solicitud (`movie`, `tv` o
+`music`), y `Provider` y `ProviderID`: la fuente de la que se eligió el título
+(`tmdb`, `imdb` o `musicbrainz`) y su id en ella, el id de MusicBrainz del
+álbum para la música. Ambos están vacíos en una solicitud escrita a mano. En
+`media.request.available`, `MediaItemID` es el elemento de la biblioteca; un
+álbum no tiene, y está vacío.
 
 Un plugin que llama a `EmitEvent` publica `plugin.event.<type>`, que también
 recibe un webhook suscrito a **Todos los eventos**.
