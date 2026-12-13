@@ -203,6 +203,20 @@ func (r *fakeSyncPlayRepo) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+func (r *fakeSyncPlayRepo) DeleteIfEmpty(_ context.Context, id string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if room, ok := r.rooms[id]; !ok || len(room.Members) > 0 {
+		return false, nil
+	}
+	delete(r.rooms, id)
+	return true, nil
+}
+
+func (r *fakeSyncPlayRepo) HandOverFromAbsentHost(_ context.Context, _ string) (string, error) {
+	return "", nil
+}
+
 func (r *fakeSyncPlayRepo) DeleteStaleEmptyRooms(_ context.Context, _ time.Time) ([]string, error) {
 	return nil, nil
 }

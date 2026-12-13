@@ -1,5 +1,5 @@
 ---
-source_sha: 524197fc7a83494d30be943adb1edf046a71d9f45a6bc610614bf8288161e814
+source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
 reviewed: true
 ---
 # Webhooks et clés d'API { #webhooks-and-api-keys }
@@ -31,8 +31,16 @@ parmi eux :
 | Bibliothèque | `library.scan.started`, `library.scan.completed`, `library.prune.suspended` (une racine a perdu trop de fichiers d'un coup, suppressions suspendues jusqu'à confirmation d'un administrateur), `media.item.added`, `media.item.updated`, `media.item.removed`, `metadata.refreshed` |
 | Lecture | `playback.started`, `playback.stopped`, `media.marked.watched`, `transcode.started`, `transcode.failed` |
 | Comptes | `user.created`, `user.login.succeeded`, `user.login.failed`, `user.profile.created`, `user.apikey.created` |
-| Demandes | `media.request.created`, `media.request.answered` |
+| Demandes | `media.request.created`, `media.request.answered`, `media.request.available` |
 | Serveur | `backup.created`, `backup.failed`, `plugin.installed`, `plugin.error`, `server.config.changed`, `transcoding.derived_cache_full` (stockage des sous-titres sous sa marge d'espace libre) |
+
+Un événement de demande porte le `MediaType` de la demande (`movie`, `tv` ou
+`music`), ainsi que `Provider` et `ProviderID` : la source où le titre a été
+choisi (`tmdb`, `imdb` ou `musicbrainz`) et son identifiant dans celle-ci,
+l'identifiant MusicBrainz de l'album pour la musique. Les deux sont vides pour
+une demande saisie en texte libre. Sur `media.request.available`,
+`MediaItemID` est l'élément de la bibliothèque ; un album n'en a pas, il est
+vide.
 
 Un plugin qui appelle `EmitEvent` publie `plugin.event.<type>`, qu'un
 webhook abonné à **Tous les événements** reçoit aussi.

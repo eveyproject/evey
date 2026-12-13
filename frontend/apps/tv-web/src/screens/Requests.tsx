@@ -170,7 +170,7 @@ export function RequestsScreen() {
                       <Pressable className="tv-card req-action" autoFocus={i === 0} onPress={() => navigate({ name: "media", mediaId: c.mediaItemId! })}>
                         {t("requests.watchNow")}
                       </Pressable>
-                    ) : (
+                    ) : c.inLibrary ? null : (
                       <Pressable
                         className={`tv-card req-action ${already ? "" : "primary"}`}
                         autoFocus={i === 0}

@@ -47,6 +47,7 @@ does not parse once filled in is not sent.
 | `tmdb_id` | request events | TMDB id of the requested title |
 | `tvdb_id` | request events | TVDB id, from TMDB's external ids |
 | `imdb_id` | request events | IMDb id, from TMDB's external ids |
+| `musicbrainz_id` | music request events | MusicBrainz id of the requested album (its release group) |
 | `title`, `year`, `media_type` | request events | as requested (`movie`, `tv`, `music`) |
 | `seasons` | request events | JSON list of the season numbers TMDB knows, `[]` for a movie |
 | `requested_by` | request events | user name of the requester |
@@ -150,8 +151,9 @@ written in the history for those.
 
 When a `media.request.approved` automation sends a request, the request page
 shows which automation it went to and the status code. At each scan, an open
-request whose TMDB id matches a new movie or series of the library becomes
-**Available** (event `media.request.available`).
+request whose TMDB id matches a new movie or series of the library, or whose
+album is complete in a music library ([how an album is recognized](users.md#requests)),
+becomes **Available** (event `media.request.available`).
 
 ## Requests made from a plugin page
 

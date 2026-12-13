@@ -1,5 +1,5 @@
 ---
-source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
+source_sha: e454e876430aad991866f02842b25711bc8fd7cbc0bad4735925cce329fe4c2a
 reviewed: true
 ---
 # Benutzer, Profile und Kindersicherung { #users-profiles-and-parental-control }
@@ -205,10 +205,10 @@ pro Benutzer** für Ausnahmen.
 das Plugin, das die genehmigten Anfragen übernimmt, unter **Plugin, das
 genehmigte Anfragen übernimmt** (standardmäßig **Keines**). Er listet nur
 die installierten Plugins, die das können, also die mit der Capability
-`request.fulfiller`, etwa ein Plugin für Radarr oder Sonarr
+`request.fulfiller`, etwa ein Plugin für Radarr, Sonarr oder Lidarr
 ([was das Plugin erhält und aufrufen darf](../plugins.md#hand-approved-requests-to-a-plugin)).
-Von da an wird ihm jede Film- oder Serienanfrage übergeben, die Sie
-genehmigen; eine ausstehende, abgelehnte oder verschobene nie. Eine Anfrage,
+Von da an wird ihm jede Anfrage übergeben, die Sie genehmigen, ob Film,
+Serie oder Musik; eine ausstehende, abgelehnte oder verschobene nie. Eine Anfrage,
 die vor Ihrer Wahl genehmigt wurde, wird nicht von selbst gesendet: **An das
 Plugin senden** bei dieser Anfrage übergibt sie.
 
@@ -231,6 +231,18 @@ verfügbar** oder **Fehlgeschlagen**, mit der Nachricht des Plugins als
 reinem Text. Die Anfrage wird erst **Verfügbar**, wenn ein Bibliotheksscan
 den Titel findet, egal was das Plugin gemeldet hat. Auf der Demo-Instanz ist
 der Reiter **Plugin** gesperrt.
+
+**Musik.** Ein Album wird an der MusicBrainz-Release-Group erkannt, mit der
+seine Dateien getaggt sind, so wie Picard oder beets sie schreiben, nie an
+seinem Titel und nie an einer anderen MusicBrainz-ID derselben Tags. Sobald
+eine Ausgabe davon in einer Musikbibliothek vollständig ist, jeder Titel jeder
+CD, so wie die Tags sie zählen, markiert die Suche es als **Bereits
+verfügbar**, eine Anfrage dafür wird abgelehnt und eine offene Anfrage dafür
+wird **Verfügbar**. Solange nur ein Teil davon da ist, etwa während ein
+Download noch läuft, bleibt die Anfrage offen. Dateien ohne diese Tags oder
+deren Tags die Zahl der Titel nicht angeben, passen nie. Die vor dieser
+Unterstützung gescannten Dateien werden beim nächsten Scan noch einmal
+gelesen, nur ihre Tags.
 
 ## Die Startseite { #the-home-page }
 

@@ -841,7 +841,7 @@ mediaRequests:
   tabPlugin: "Plugin"
   fulfiller:
     label: "Plugin que gestiona las solicitudes aprobadas"
-    desc: "Cada solicitud de película o serie que apruebas se entrega a este plugin, que la pasa a su herramienta (Radarr, Sonarr...). Un solo plugin a la vez."
+    desc: "Cada solicitud de película, serie o música que apruebas se entrega a este plugin, que la pasa a su herramienta (Radarr, Sonarr, Lidarr...). Un solo plugin a la vez."
     none: "Ninguno"
     disabledPlugin: "{{name}} (desactivado)"
     noCandidate: "Ningún plugin instalado gestiona solicitudes de medios. Instala uno con la capacidad request.fulfiller."

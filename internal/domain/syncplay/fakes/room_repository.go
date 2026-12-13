@@ -187,6 +187,47 @@ func (r *FakeRoomRepository) AdvanceTrackIndex(_ context.Context, roomID string,
 	return newIdx, string(room.MediaID), true, nil
 }
 
+func (r *FakeRoomRepository) DeleteIfEmpty(_ context.Context, id string) (bool, error) {
+	if r.Err != nil {
+		return false, r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	room, ok := r.items[id]
+	if !ok || len(room.Members) > 0 {
+		return false, nil
+	}
+	delete(r.items, id)
+	return true, nil
+}
+
+func (r *FakeRoomRepository) HandOverFromAbsentHost(_ context.Context, roomID string) (string, error) {
+	if r.Err != nil {
+		return "", r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	room, ok := r.items[roomID]
+	if !ok {
+		return "", ErrNotFound
+	}
+	return handOver(room), nil
+}
+
+// handOver is HandOverFromAbsentHost on a room already locked.
+func handOver(room *syncplay.Room) string {
+	if len(room.Members) == 0 {
+		return ""
+	}
+	for _, m := range room.Members {
+		if m.UserID == room.HostID {
+			return ""
+		}
+	}
+	room.HostID = syncplay.OldestMember(room.Members).UserID
+	return string(room.HostID)
+}
+
 func (r *FakeRoomRepository) Delete(_ context.Context, id string) error {
 	if r.Err != nil {
 		return r.Err

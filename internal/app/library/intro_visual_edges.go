@@ -172,6 +172,12 @@ func widenFrames(own, ref [][]byte, ownPivot, refPivot, dir, inner int) (frames 
 	return last, bestDiff, bestCorr, true
 }
 
+// Why the picture check dropped a cluster hint.
+const (
+	dropPicturesRejected = "pictures_rejected" // they differ from every neighbour
+	dropPicturesUnjudged = "pictures_unjudged" // a fail-closed family whose pictures could not be compared
+)
+
 // edgeWindow is the decode window around one edge and the edge's index inside it.
 func edgeWindow(edgeSec float64, isStart bool) (startSec, durSec float64, pivot int) {
 	before, after := edgeInnerSec, edgeOuterSec
@@ -214,10 +220,23 @@ func (s *IntroDetectionService) edgeFrames(ctx context.Context, path string, sta
 // neighbours in season order and keeping the largest extension: one release that differs
 // (crop, grade, MULTI vs FRENCH) must not veto the others, and a frame only counts when
 // textured AND identical at the aligned instant. A carrier without a usable neighbour,
-// or whose own frames fail to decode, keeps its window.
-func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []string, paths map[string]string, hints map[string]domainlibrary.MediaSegment, ambiguous bool) {
+// or whose own frames fail to decode, keeps its window, unless failClosed: then an
+// ambiguous signature whose pictures could not be judged serves nothing. It returns
+// why each dropped hint was dropped.
+func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []string, paths map[string]string, hints map[string]domainlibrary.MediaSegment, ambiguous, failClosed bool) map[string]string {
+	dropUnjudged := ambiguous && failClosed
+	drops := map[string]string{}
 	if s.detector == nil || len(order) < 2 {
-		return
+		if dropUnjudged {
+			for _, id := range order {
+				if _, ok := hints[id]; ok {
+					delete(hints, id)
+					drops[id] = dropPicturesUnjudged
+				}
+			}
+			slog.InfoContext(ctx, "intro_detection: cluster intros dropped, pictures could not be judged", slog.Int("carriers", len(order)))
+		}
+		return drops
 	}
 	inner := int(edgeInnerSec * edgeFPS)
 	// Every comparison aligns on the AUDIO windows: widening one carrier first would
@@ -239,6 +258,11 @@ func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []
 			}
 		}
 		if len(refs) == 0 {
+			if dropUnjudged {
+				delete(hints, id)
+				drops[id] = dropPicturesUnjudged
+				rejected++
+			}
 			continue
 		}
 		// grow returns the edge's extension and the best correlation any neighbour showed
@@ -282,6 +306,15 @@ func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []
 			slog.InfoContext(ctx, "intro_detection: cluster intro rejected, pictures differ from every neighbour",
 				slog.String("media_id", id), slog.Int64("start_ms", h.StartMs), slog.Int64("end_ms", h.EndMs))
 			delete(hints, id)
+			drops[id] = dropPicturesRejected
+			rejected++
+			continue
+		}
+		if dropUnjudged && max(bestStart, bestEnd) < 0 {
+			slog.InfoContext(ctx, "intro_detection: cluster intro rejected, pictures could not be judged",
+				slog.String("media_id", id), slog.Int64("start_ms", h.StartMs), slog.Int64("end_ms", h.EndMs))
+			delete(hints, id)
+			drops[id] = dropPicturesUnjudged
 			rejected++
 			continue
 		}
@@ -298,6 +331,7 @@ func (s *IntroDetectionService) widenHintsByFrames(ctx context.Context, order []
 		widened++
 	}
 	slog.InfoContext(ctx, "intro_detection: visual edge widening", slog.Int("carriers", len(order)), slog.Int("widened", widened), slog.Int("rejected", rejected))
+	return drops
 }
 
 // ambiguousSignature reports the audio profile a picture check may veto: a signature

@@ -1,5 +1,5 @@
 ---
-source_sha: 99b4fc42f787a5530fd57f949d216d571104599e8b58ac912a3e6d5a5d4f3463
+source_sha: 737c0a1bc6704919d98acec035c7912dc77345ada3f3e314876b2b0d17072b9a
 reviewed: true
 ---
 # 自动化 { #automations }
@@ -27,6 +27,7 @@ reviewed: true
 | `tmdb_id` | 请求类事件 | 所请求作品的 TMDB id |
 | `tvdb_id` | 请求类事件 | TVDB id，来自 TMDB 的外部 id |
 | `imdb_id` | 请求类事件 | IMDb id，来自 TMDB 的外部 id |
+| `musicbrainz_id` | 音乐请求类事件 | 所请求专辑的 MusicBrainz id（其 release group） |
 | `title`、`year`、`media_type` | 请求类事件 | 与请求时一致（`movie`、`tv`、`music`） |
 | `seasons` | 请求类事件 | TMDB 已知季号的 JSON 列表，电影为 `[]` |
 | `requested_by` | 请求类事件 | 发起请求者的用户名 |
@@ -77,7 +78,7 @@ reviewed: true
 
 ## 媒体请求的后续跟踪 { #follow-up-of-a-media-request }
 
-当 `media.request.approved` 自动化发送请求时，请求页面会显示它发往了哪个自动化以及状态码。每次扫描时，TMDB id 与媒体库中新电影或新剧集相匹配的未完成请求会变为 **已可用**（事件 `media.request.available`）。
+当 `media.request.approved` 自动化发送请求时，请求页面会显示它发往了哪个自动化以及状态码。每次扫描时，TMDB id 与媒体库中新电影或新剧集相匹配、或其专辑在音乐媒体库中已完整（[专辑如何识别](users.md#requests)）的未完成请求会变为 **已可用**（事件 `media.request.available`）。
 
 ## 从插件页面发起的请求 { #requests-made-from-a-plugin-page }
 

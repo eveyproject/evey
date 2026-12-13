@@ -1,10 +1,14 @@
 package library
 
 import (
+	"context"
 	"math/rand"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
+	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
 func membersByID(f seasonFamilies) map[string]familyMember {
@@ -236,4 +240,161 @@ func TestMemberWindow_AttachedKeepsMedian(t *testing.T) {
 	c1Off := carrierIndex(f.families[m.family].carriers)["c1"].offsetFrames
 	gs, _ := gapRunAtShift(partial, c1, c1Off-m.offsetFrames, seedExtendMaxBits, msToFrames(seedExtendGapSec*1000))
 	require.InDelta(t, 480, gs, 2, "fixture: c1 alone proposes an earlier start")
+}
+
+// pictureSeason serves fps through clusterSeasonIntro with thumbs answering the picture check.
+func pictureSeason(t *testing.T, ids []string, fps map[string][]uint32, thumbs func(path string, startSec, durSec, fps float64) [][]byte) map[string]domainlibrary.MediaSegment {
+	t.Helper()
+	var siblings []*domainlibrary.MediaItem
+	for _, id := range ids {
+		siblings = append(siblings, &domainlibrary.MediaItem{
+			ID: shared.MediaItemID(id), ParentID: "season-1", Type: domainlibrary.Episode,
+			File: &domainlibrary.MediaFile{Path: id},
+		})
+	}
+	svc := NewIntroDetectionService(&fakeSegmentRepo{}, &fakeTrickplayRepo{}, &fakeMediaItemRepo{siblings: siblings},
+		&fakeConfigRepo{}, &fakeDetector{thumbs: thumbs}, t.TempDir())
+	svc.WithChromaprinter(&fakeChromaprinter{byPath: fps})
+	return svc.clusterSeasonIntro(context.Background(), "season-1")
+}
+
+// scatteredFamily is a 16s signature at three far-apart starts: an ambiguous profile.
+func scatteredFamily(rng *rand.Rand, ids []string, carriers ...string) map[string][]uint32 {
+	sig := noiseFrames(rng, 130)
+	at := map[string]int{}
+	for i, c := range carriers {
+		at[c] = 200 + 700*i
+	}
+	fps := map[string][]uint32{}
+	for _, id := range ids {
+		if off, ok := at[id]; ok {
+			fps[id] = embedSignature(rng, off, sig, 2000, 0)
+		} else {
+			fps[id] = noiseFrames(rng, 2000)
+		}
+	}
+	return fps
+}
+
+func TestClusterSeasonIntro_MinorityAmbiguousFamilyNeedsJudgedPictures(t *testing.T) {
+	t.Parallel()
+	ids := []string{"c1", "n1", "c2", "n2", "c3", "n3", "n4", "n5"}
+	fps := scatteredFamily(rand.New(rand.NewSource(29)), ids, "c1", "c2", "c3")
+	var eps []episodeFP
+	for _, id := range ids {
+		eps = append(eps, episodeFP{id: id, fp: fps[id]})
+	}
+	require.Len(t, buildSeasonFamilies(eps, defaultClusterParams(len(eps))).members, 3, "fixture: a 3-of-8 family forms")
+
+	require.Empty(t, pictureSeason(t, ids, fps, nil), "no picture decodes: nothing vouches for a minority family")
+}
+
+func TestClusterSeasonIntro_MajorityFamilyKeepsWindowsWithoutPictures(t *testing.T) {
+	t.Parallel()
+	ids := []string{"c1", "n1", "c2", "c3", "n2"}
+	fps := scatteredFamily(rand.New(rand.NewSource(29)), ids, "c1", "c2", "c3")
+
+	hints := pictureSeason(t, ids, fps, nil)
+
+	require.Len(t, hints, 3)
+	for _, id := range []string{"c1", "c2", "c3"} {
+		require.Contains(t, hints, id)
+	}
+}
+
+// Each B episode shows exactly the pictures of one A episode and none of the other B
+// ones: compared across families B would pass, within its own family it is rejected.
+func TestClusterSeasonIntro_PictureCheckStaysInsideAFamily(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(30))
+	ids := []string{"a1", "b1", "a2", "b2", "a3", "b3"}
+	sigA := noiseFrames(rng, 200) // ~25s: never ambiguous
+	fps := scatteredFamily(rng, ids, "b1", "b2", "b3")
+	for i, id := range []string{"a1", "a2", "a3"} {
+		fps[id] = embedSignature(rng, 100+10*i, sigA, 2000, 0)
+	}
+	image := map[string][]byte{}
+	for _, k := range []string{"1", "2", "3"} {
+		img := make([]byte, 32*18)
+		rng.Read(img)
+		image["a"+k], image["b"+k] = img, img
+	}
+	thumbs := func(path string, _, durSec, fps float64) [][]byte {
+		out := make([][]byte, int(durSec*fps))
+		for i := range out {
+			out[i] = image[path]
+		}
+		return out
+	}
+
+	hints := pictureSeason(t, ids, fps, thumbs)
+
+	for _, id := range []string{"a1", "a2", "a3"} {
+		require.Contains(t, hints, id)
+	}
+	for _, id := range []string{"b1", "b2", "b3"} {
+		require.NotContains(t, hints, id)
+	}
+}
+
+// edgeSeason places sig at offset 300 in every carrier. pre[i] frames of a shared lead-in
+// precede it in carrier i and post[i] frames of a shared tail follow it (0: noise).
+func edgeSeason(pre, post []int) ([]episodeFP, seasonCluster) {
+	rng := rand.New(rand.NewSource(41))
+	sig := noiseFrames(rng, 120)
+	lead, tail := noiseFrames(rng, 100), noiseFrames(rng, 100)
+	var eps []episodeFP
+	cl := seasonCluster{sig: sig}
+	for i := range pre {
+		fp := noiseFrames(rng, 1000)
+		copy(fp[300:], sig)
+		copy(fp[300-pre[i]:300], lead[100-pre[i]:])
+		copy(fp[420:420+post[i]], tail[:post[i]])
+		id := string(rune('a' + i))
+		eps = append(eps, episodeFP{id: id, fp: fp})
+		cl.carriers = append(cl.carriers, clusterCarrier{id: id, offsetFrames: 300})
+	}
+	return eps, cl
+}
+
+func TestExtendCarrierWindow_OneCarrierCannotStretch(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{60, 60, 0, 0, 0}, []int{80, 80, 0, 0, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[0])
+
+	require.Equal(t, 300, s, "only one of four carriers shares the lead-in")
+	require.Equal(t, 420, e, "only one of four carriers shares the tail")
+}
+
+func TestExtendCarrierWindow_MajorityTakesTheMedian(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{60, 58, 64, 61, 0}, []int{0, 0, 0, 0, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[0])
+
+	// Proposals from b, c, d: 58, 60, 60 frames of lead-in; e proposes none.
+	require.Equal(t, 300-60, s)
+	require.Equal(t, 420, e)
+}
+
+func TestExtendCarrierWindow_EdgesDecidedApart(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{60, 60, 0, 0, 0}, []int{40, 40, 40, 40, 0})
+
+	s, e := extendCarrierWindow(eps, cl, cl.carriers[0])
+
+	require.Equal(t, 300, s, "the lead-in has no majority")
+	require.Equal(t, 460, e, "the tail has one")
+}
+
+func TestMemberWindow_AttachedFollowsTheMajority(t *testing.T) {
+	t.Parallel()
+	eps, cl := edgeSeason([]int{0, 0, 0, 0, 30}, []int{40, 40, 40, 40, 40})
+	att := familyMember{id: "e", offsetFrames: 300, start: 300, end: 420, attached: true}
+
+	s, e := memberWindow(eps, seasonCluster{sig: cl.sig, carriers: cl.carriers[:4]}, att)
+
+	require.Equal(t, 300, s, "no carrier shares the attached episode's lead-in")
+	require.Equal(t, 460, e)
 }
