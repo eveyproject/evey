@@ -52,8 +52,14 @@ Someone who joins late starts where the room is now, not where it was when the
 last command was sent.
 
 If the host leaves, the member who has been in the room longest becomes the
-host. When the last member leaves, the room closes, and the guest access its
-code gave is withdrawn. A room nobody ever entered is removed after an hour.
+host. When the last member leaves with **Leave**, the room closes, and the
+guest access its code gave is withdrawn. When everyone's connection drops
+instead (the app sent to the background, the network lost, the tab closed),
+the room waits 15 minutes, its code still valid: whoever comes back finds it
+as it was, and a host who comes back stays the host. If only other members
+come back, the one who has been in the room longest becomes the host. With
+nobody back by then, the room closes; a server restart in between stretches
+that wait to an hour. A room nobody ever entered is removed after an hour.
 
 ## Guests without an account
 
@@ -81,6 +87,7 @@ every member follows. Guests without an account cannot join music rooms.
 room, code, normalisation: internal/domain/syncplay/model.go - GenerateCode (Crockford base32), NormalizeCode, OldestMember
 host-only play/pause/seek, resync, catch_up: internal/app/syncplay/hub.go - HandleCommand, liveStateOf
 room cap, janitor: internal/app/syncplay/hub.go - defaultMaxRoomsPerHost, StartJanitor ; cmd/evey/main.go (StartJanitor 10 min, 1 h)
+grace after a disconnect: internal/app/syncplay/hub.go - defaultEmptyRoomGrace, DisconnectMember, scheduleEmptyRoomDelete, replaceAwayHost ; postgres/syncplay_room_repo.go - DeleteIfEmpty, HandOverFromAbsentHost, DeleteStaleEmptyRooms (emptied_at) ; i18n media.syncplay.leave
 guest token: internal/adapters/driving/http/syncplay_handler.go - syncplayJoinByCodeHandler, guestTokenTTL (sliding 3 h, 24 h cap), joinCodeFailureThreshold ; internal/adapters/driving/http/media_handler.go (guest cannot download)
 guest revoked with the room: internal/app/syncplay/hub.go - revokeGuestTokens
 access and parental: internal/adapters/driving/grpcapi/syncplay_handler.go - requireMediaAccess

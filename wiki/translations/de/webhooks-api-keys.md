@@ -1,5 +1,5 @@
 ---
-source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
+source_sha: ae10be70d35a004c4138d919095cb5e1972cdd30f49df336fcb9ac0d65134658
 reviewed: true
 ---
 # Webhooks und API-Schlüssel { #webhooks-and-api-keys }
@@ -38,7 +38,8 @@ Ein Anfrage-Ereignis enthält den `MediaType` der Anfrage (`movie`, `tv` oder
 `music`) sowie `Provider` und `ProviderID`: die Quelle, aus der der Titel
 gewählt wurde (`tmdb`, `imdb` oder `musicbrainz`), und seine ID dort, bei
 Musik die MusicBrainz-ID des Albums. Bei einer frei eingetippten Anfrage sind
-beide leer. Bei `media.request.available` ist `MediaItemID` das Element der
+beide leer, ebenso bei einer früher gespeicherten Anfrage, deren Referenz nicht
+zu ihrem Typ passt, etwa eine Film-ID bei einem Album. Bei `media.request.available` ist `MediaItemID` das Element der
 Bibliothek; ein Album hat keines, dort ist es leer.
 
 Ein Plugin, das `EmitEvent` aufruft, veröffentlicht `plugin.event.<type>`.

@@ -1,5 +1,5 @@
 ---
-source_sha: e57a378151d095df489596a04c983c1f9baadca41fbbf4accb54ba3806dfbaa0
+source_sha: ae10be70d35a004c4138d919095cb5e1972cdd30f49df336fcb9ac0d65134658
 reviewed: true
 ---
 # वेबहुक और API कुंजियाँ { #webhooks-and-api-keys }
@@ -34,7 +34,8 @@ event दिखाता है जो सर्वर प्रकाशित 
 अनुरोध वाले इवेंट में अनुरोध का `MediaType` (`movie`, `tv` या `music`) होता
 है, और `Provider` व `ProviderID`: वह स्रोत जहाँ से शीर्षक चुना गया (`tmdb`,
 `imdb` या `musicbrainz`) और वहाँ उसकी id, संगीत के लिए एल्बम की MusicBrainz
-id। हाथ से लिखे अनुरोध में दोनों खाली होते हैं। `media.request.available` पर
+id। हाथ से लिखे अनुरोध में दोनों खाली होते हैं, और पहले सहेजे गए
+ऐसे अनुरोध में भी जिसका संदर्भ उसके प्रकार से मेल नहीं खाता, जैसे किसी एल्बम पर फ़िल्म की id। `media.request.available` पर
 `MediaItemID` लाइब्रेरी का आइटम है; एल्बम का कोई आइटम नहीं होता, वहाँ वह खाली रहता है।
 
 जो प्लगइन `EmitEvent` कॉल करता है, वह `plugin.event.<type>` प्रकाशित करता है, जो

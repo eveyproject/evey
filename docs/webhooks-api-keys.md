@@ -31,7 +31,9 @@ form offers every event the server publishes; among them:
 A request event carries the request's `MediaType` (`movie`, `tv` or `music`),
 and `Provider` and `ProviderID`: the source the title was picked from (`tmdb`,
 `imdb` or `musicbrainz`) and its id there, the album's MusicBrainz id for
-music. Both are empty for a request typed as free text. On
+music. Both are empty for a request typed as free text, and for a request
+stored earlier with a reference that does not fit its type, such as a film id
+on an album. On
 `media.request.available`, `MediaItemID` is the library item; an album has
 none, and it is empty.
 
@@ -119,6 +121,7 @@ disabled. The endpoints themselves are listed in the
 
 <!-- sources
 form labels: i18n admin.webhooks.form.* (name, url, secret, events, allEvents), admin.webhooks.createWebhook, common.test, admin.webhooks.testPingSent
+request ids: internal/domain/mediarequest/model.go - ProviderFits, Request.Identity ; internal/app/mediarequest/service.go (RequestCreated, RequestAnswered)
 event list: frontend/packages/client/src/lib/webhookEvents.ts - WEBHOOK_EVENT_TYPES ; EventName() in internal/domain ; plugin events: internal/adapters/driving/pluginhost/host_server.go - pluginEmittedEvent.EventName
 delivery, headers, timeout, retries, signature: internal/app/webhook/service.go - handleAny, attemptDeliver, sign, defaultRetryDelays, deliveryTimeout ; internal/domain/webhook/model.go - MatchesEvent ; history: proto/evey/v1/webhook.proto - ListWebhookDeliveries
 public addresses only: internal/pkg/urlvalidator/validator.go - ValidateWebhookURL, isPrivateIP ; internal/pkg/ssrf/dialer.go

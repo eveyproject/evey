@@ -1,8 +1,8 @@
 ---
-source_sha: 9fad7f52fd0f1b44bc2f65ef902487f1f2929c2f19b89072be7f363968ba8bb8
+source_sha: 3d2b54bf5b4c4a5cb6c72f8a61c1f3743012468312a906d2d760e955fd66c17f
 reviewed: true
 ---
-# Ver juntos
+# Ver juntos { #watching-together }
 
 Ve la misma película al mismo tiempo que otras personas, cada una en su
 pantalla. Una persona abre una sala y las demás se unen con un código. No hay
@@ -24,7 +24,7 @@ Cada persona sigue recibiendo la versión de la película adecuada para su
 propio dispositivo, como se explica en
 [Cómo elige Evey el modo de reproducción](how-playback-is-decided.md).
 
-## Crear una sala y unirse
+## Crear una sala y unirse { #starting-and-joining-a-room }
 
 | | Web | Android | Android TV |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ estar compartida con esa cuenta, y los ajustes de control parental del perfil
 tienen que permitir el título. Un perfil con restricciones tampoco puede abrir
 una sala con un título que no tiene permiso para ver.
 
-## Qué controla cada miembro
+## Qué controla cada miembro { #what-each-member-controls }
 
 | | Anfitrión | Otros miembros |
 | --- | --- | --- |
@@ -60,11 +60,17 @@ Quien se une tarde empieza donde está la sala en ese momento, no donde
 estaba cuando se envió la última orden.
 
 Si el anfitrión se va, el miembro que lleva más tiempo en la sala pasa a ser
-el anfitrión. Cuando se va el último miembro, la sala se cierra y se retira
-el acceso de invitado que daba su código. Una sala en la que nunca entró
-nadie se borra al cabo de una hora.
+el anfitrión. Cuando el último miembro se va con **Salir**, la sala se cierra
+y se retira el acceso de invitado que daba su código. Si lo que se corta es
+la conexión de todos (la app enviada a segundo plano, la red perdida, la
+pestaña cerrada), la sala espera 15 minutos y su código sigue valiendo: quien
+vuelve la encuentra tal como estaba, y un anfitrión que vuelve sigue siendo
+el anfitrión. Si solo vuelven otros miembros, el que lleva más tiempo en la
+sala pasa a ser el anfitrión. Si para entonces no ha vuelto nadie, la sala se
+cierra; un reinicio del servidor entretanto alarga esa espera a una hora. Una
+sala en la que nunca entró nadie se borra al cabo de una hora.
 
-## Invitados sin cuenta
+## Invitados sin cuenta { #guests-without-an-account }
 
 Un invitado que escribe un código en la página de inicio de sesión ve ese
 título y nada más:
@@ -80,7 +86,7 @@ título y nada más:
     limitados por dirección y en todo el servidor, así que no se pueden
     adivinar probando.
 
-## Escuchar juntos
+## Escuchar juntos { #listening-together }
 
 Una sala de música se crea desde **Escuchar juntos**, con una cola de
 álbumes, canciones y listas de reproducción. El anfitrión reproduce, pausa y
