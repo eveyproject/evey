@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, useEffect, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -467,6 +467,33 @@ describe("useSduiSurface: an action answered after its surface is gone", () => {
     fetchMock.mockResolvedValueOnce(doc("rated"));
     act(() => second.result.current.runAction(rate));
     await waitFor(() => expect(second.result.current.doc?.nodes).toEqual(text("rated")));
+  });
+
+  it("still takes its action's answer when React sets it up, cleans it up and sets it up again", async () => {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+    const steps: string[] = [];
+    fetchMock.mockResolvedValue(doc("shown"));
+    const { result } = renderHook(
+      () => {
+        useEffect(() => {
+          steps.push("setup");
+          return () => {
+            steps.push("cleanup");
+          };
+        }, []);
+        return useSduiSurface({ pluginId: "plg-notes", slot: "media.detail.sidebar", context: { mediaId: "m1" }, surface: "tv", onNavigate: () => {} });
+      },
+      { wrapper, reactStrictMode: true },
+    );
+    await waitFor(() => expect(result.current.doc).toBeDefined());
+    // Without this sequence the test would prove nothing about a second setup.
+    expect(steps).toEqual(["setup", "cleanup", "setup"]);
+
+    fetchMock.mockImplementation((req: { method: string }) => Promise.resolve(doc(req.method === "POST" ? "rated" : "shown")));
+    act(() => result.current.runAction(rate));
+    await waitFor(() => expect(result.current.doc?.nodes).toEqual(text("rated")));
+    expect(result.current.notice).toBeNull();
   });
 
   it("says nothing when the action of a surface that left fails", async () => {
