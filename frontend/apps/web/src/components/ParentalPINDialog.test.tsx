@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { ParentalPINDialog } from "./ParentalPINDialog";
 
 vi.mock("@evey/api", () => ({
@@ -55,6 +55,13 @@ function renderDialog(open = true) {
 }
 
 describe("ParentalPINDialog", () => {
+  // The dialog loads the client package when a PIN is submitted. Left cold,
+  // that load alone can outlast the wait of the first test that submits one,
+  // and its answer then lands in the test after it.
+  beforeAll(async () => {
+    await import("@evey/client");
+  }, 30_000);
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
