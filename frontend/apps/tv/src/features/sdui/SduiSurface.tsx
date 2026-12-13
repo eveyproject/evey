@@ -62,7 +62,7 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
     (src: string, rev: string): SduiAsset => ({ uri: `${serverUrl}${sduiAssetPath(pluginId, src, rev)}`, headers: authHeaders }),
     [serverUrl, authHeaders, pluginId],
   );
-  const { doc, isError, busy, runAction, navigate } = useSduiSurface({
+  const { doc, isError, notice, busy, runAction, navigate } = useSduiSurface({
     pluginId,
     slot,
     context,
@@ -95,6 +95,12 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         renderPressable={(props) => <SduiFocusable {...props} />}
         wide
       />
+      {/* The last document stays; one quiet line says what did not happen. */}
+      {notice && (
+        <Text testID="sdui-surface-notice" accessibilityLiveRegion="polite" style={[styles.notice, { color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }]}>
+          {t(notice === "action" ? "admin.plugin.sduiActionFailed" : "admin.plugin.sduiStale")}
+        </Text>
+      )}
     </View>
   );
 }
@@ -104,6 +110,7 @@ const styles = StyleSheet.create({
   // readable at on a wide panel.
   surface: { paddingHorizontal: 48, paddingVertical: 8, maxWidth: 1056 },
   error: { paddingVertical: 8, paddingHorizontal: 48 },
+  notice: { paddingTop: 8 },
   focusable: { alignSelf: "stretch" },
   // A row spans its panel, which clips its children: the card's focus zoom
   // would push the ring and the first letters past the panel's edges.

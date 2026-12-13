@@ -1243,6 +1243,8 @@
   "admin.plugin.publishers.title": "Trusted publishers",
   "admin.plugin.sandboxed": "Sandboxed",
   "admin.plugin.sandboxedFront": "Sandboxed front module",
+  "admin.plugin.sduiActionFailed": "That did not go through. Try again.",
+  "admin.plugin.sduiStale": "Showing the last data received: the plugin is not answering",
   "admin.plugin.signature.acceptNewPublisher": "The publisher changed, I accept the new key",
   "admin.plugin.signature.acceptSignatureLost": "The signature is gone, I accept an unsigned update",
   "admin.plugin.signature.bannerChanged": "This update is signed by a different publisher than the installed version",

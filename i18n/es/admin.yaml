@@ -468,6 +468,8 @@ plugin:
   hashCopied: "Hash copiado"
   sandboxedFront: Módulo frontal aislado
   frontLoadError: Error al cargar el módulo frontal
+  sduiStale: "Se muestran los últimos datos recibidos: el plugin no responde"
+  sduiActionFailed: "No se pudo completar. Inténtalo de nuevo."
   updateApplied: Plugin actualizado
   state:
     running: En ejecución

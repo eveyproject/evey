@@ -51,7 +51,7 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
     (src: string, rev: string): SduiAsset => ({ uri: `${serverUrl}${sduiAssetPath(pluginId, src, rev)}`, headers: authHeaders }),
     [serverUrl, authHeaders, pluginId],
   );
-  const { doc, isError, busy, runAction, navigate } = useSduiSurface({
+  const { doc, isError, notice, busy, runAction, navigate } = useSduiSurface({
     pluginId,
     slot,
     context,
@@ -81,6 +81,12 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         renderVideo={(props) => <SduiVideo {...props} />}
         renderPressable={(props) => <SduiPressable {...props} />}
       />
+      {/* The last document stays; one quiet line says what did not happen. */}
+      {notice && (
+        <Text testID="sdui-surface-notice" accessibilityLiveRegion="polite" style={[styles.notice, { color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }]}>
+          {t(notice === "action" ? "admin.plugin.sduiActionFailed" : "admin.plugin.sduiStale")}
+        </Text>
+      )}
     </View>
   );
 }
@@ -88,5 +94,6 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
 const styles = StyleSheet.create({
   surface: { paddingHorizontal: 16, paddingVertical: 8 },
   error: { paddingVertical: 8, paddingHorizontal: 16 },
+  notice: { paddingTop: 6 },
   pressed: { opacity: 0.6 },
 });

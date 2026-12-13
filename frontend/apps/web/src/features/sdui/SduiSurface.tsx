@@ -17,7 +17,7 @@ interface SduiSurfaceProps {
 export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { doc, isError, busy, runAction, navigate: follow } = useSduiSurface({
+  const { doc, isError, notice, busy, runAction, navigate: follow } = useSduiSurface({
     pluginId,
     slot,
     context,
@@ -37,6 +37,12 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   return (
     <div data-testid="sdui-surface" data-plugin-id={pluginId} data-slot={slot}>
       <SduiRenderer doc={doc} onNavigate={follow} onAction={runAction} assetPath={(src, rev) => sduiAssetPath(pluginId, src, rev)} busy={busy} />
+      {/* The last document stays; one quiet line says what did not happen. */}
+      {notice && (
+        <p role="status" className="text-xs text-[var(--text-muted)] px-3 pt-1" data-testid="sdui-surface-notice" data-notice={notice}>
+          {t(notice === "action" ? "admin.plugin.sduiActionFailed" : "admin.plugin.sduiStale")}
+        </p>
+      )}
     </div>
   );
 }
