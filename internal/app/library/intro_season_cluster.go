@@ -386,9 +386,9 @@ func assignFamilies(eps []episodeFP, out *seasonFamilies, p clusterParams) {
 // attachToFamily compares an episode no signature reached with up to
 // attachProbeCarriers carriers spread over the family. It is admitted when a strict
 // majority of them share a run with it that covers their signature, lands at the same
-// placement in the episode AND covers common audio: runs at one placement on disjoint
-// pieces of the signature agree on nothing. The window is the median of those runs,
-// never their union.
+// placement in the episode AND covers the same audio, as sameWindow means it: runs at
+// one placement on disjoint pieces of the signature, or meeting on a few frames, agree
+// on nothing. The window is the median of those runs, never their union.
 func attachToFamily(ep episodeFP, f seasonCluster, byID map[string][]uint32, p clusterParams) (familyMember, bool) {
 	var reps []clusterCarrier
 	for _, k := range chooseAnchorIndices(len(f.carriers), attachProbeCarriers) {
@@ -408,7 +408,7 @@ func attachToFamily(ep episodeFP, f seasonCluster, byID map[string][]uint32, p c
 		g := []run{a}
 		lo, hi := a.start, a.end
 		for j, b := range runs {
-			if j == i || absInt(a.sigOff-b.sigOff) > attachToleranceFrames || !rangesOverlap(lo, hi, b.start, b.end) {
+			if j == i || absInt(a.sigOff-b.sigOff) > attachToleranceFrames || !sameWindow(lo, hi, b.start, b.end) {
 				continue
 			}
 			g = append(g, b)

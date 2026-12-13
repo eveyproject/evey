@@ -304,3 +304,51 @@ func TestClusterSeasonIntro_NilDetector(t *testing.T) {
 	majority := []string{"c1", "n1", "c2", "c3", "n2"}
 	require.Len(t, serve(majority, scatteredFamily(rand.New(rand.NewSource(29)), majority, "c1", "c2", "c3")), 3)
 }
+
+// Two carriers whose runs meet on a single frame, [700,820) and [819,939), and a third
+// that shares nothing are no majority: one common frame is no common audio.
+func TestAttachToFamily_OneSharedFrameIsNoConsensus(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(61))
+	sig := noiseFrames(rng, 239)
+	ep := noiseFrames(rng, 2000)
+	copy(ep[700:939], sig)
+	f := seasonCluster{sig: sig}
+	byID := map[string][]uint32{}
+	pieces := [][2]int{{0, 120}, {119, 239}, {0, 0}}
+	for i, pc := range pieces {
+		fp := noiseFrames(rng, 2000)
+		copy(fp[100+pc[0]:100+pc[1]], sig[pc[0]:pc[1]])
+		id := string(rune('a' + i))
+		byID[id] = fp
+		f.carriers = append(f.carriers, clusterCarrier{id: id, offsetFrames: 100})
+	}
+
+	_, ok := attachToFamily(episodeFP{id: "x", fp: ep}, f, byID, defaultClusterParams(3))
+
+	require.False(t, ok)
+}
+
+// Runs that share half of their audio, [700,820) and [760,880), are still a majority.
+func TestAttachToFamily_HalfSharedRunsAttach(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewSource(61))
+	sig := noiseFrames(rng, 180)
+	ep := noiseFrames(rng, 2000)
+	copy(ep[700:880], sig)
+	f := seasonCluster{sig: sig}
+	byID := map[string][]uint32{}
+	pieces := [][2]int{{0, 120}, {60, 180}, {0, 0}}
+	for i, pc := range pieces {
+		fp := noiseFrames(rng, 2000)
+		copy(fp[100+pc[0]:100+pc[1]], sig[pc[0]:pc[1]])
+		id := string(rune('a' + i))
+		byID[id] = fp
+		f.carriers = append(f.carriers, clusterCarrier{id: id, offsetFrames: 100})
+	}
+
+	m, ok := attachToFamily(episodeFP{id: "x", fp: ep}, f, byID, defaultClusterParams(3))
+
+	require.True(t, ok)
+	require.Equal(t, 2, m.concordant)
+}
