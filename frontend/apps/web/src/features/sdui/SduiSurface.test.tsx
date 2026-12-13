@@ -95,9 +95,10 @@ describe("SduiSurface (web): when something does not answer", () => {
     fireEvent.click(button);
 
     const notice = await screen.findByTestId("sdui-surface-notice");
-    expect(notice.textContent).toBe("admin.plugin.sduiActionFailed");
+    expect(notice.getAttribute("data-notice")).toBe("action");
+    expect(notice.textContent).toBe("That did not go through. Try again.");
     expect(screen.getByText("0 stars")).toBeTruthy();
-    expect(screen.queryByText("admin.plugin.frontLoadError")).toBeNull();
+    expect(screen.queryByTestId("sdui-surface-error")).toBeNull();
 
     // The next press that goes through takes the line away.
     fetchMock.mockResolvedValueOnce({ version: 1, nodes: [{ type: "text", value: "4 stars" }] });
