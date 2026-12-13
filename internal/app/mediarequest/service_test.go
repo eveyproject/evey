@@ -413,3 +413,35 @@ func TestRequestEvents_CarryTheTypeAndProviderIDForEveryKind(t *testing.T) {
 		}
 	}
 }
+
+// A request whose id does not fit its media type is refused at creation:
+// an album under a film's tmdb id, a film under an album's MusicBrainz id. A
+// free request and the catalogues of films and series stay accepted.
+func TestCreateRequest_RefusesAProviderThatDoesNotFitTheMediaType(t *testing.T) {
+	ctx := context.Background()
+	for _, in := range []appmediarequest.CreateInput{
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "tmdb", ProviderID: "123"},
+		{MediaType: mediarequest.MediaTypeMovie, Title: "Film", Provider: "musicbrainz", ProviderID: "f5093c06-23e3-404f-aeaa-40f72885ee3a"},
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "musicbrainz", ProviderID: `x"}, "evil": {"`},
+	} {
+		repo := mrfakes.NewFakeRepository()
+		svc := newService(repo, mrfakes.NewFakeAccess(true), &fakeBus{})
+		if _, err := svc.CreateRequest(ctx, "prf-1", "usr-1", in); !errors.Is(err, mediarequest.ErrProviderMismatch) {
+			t.Fatalf("%+v: err = %v, want ErrProviderMismatch", in, err)
+		}
+		if len(repo.Created) != 0 {
+			t.Fatalf("%+v was persisted", in)
+		}
+	}
+	for _, in := range []appmediarequest.CreateInput{
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Free album"},
+		{MediaType: mediarequest.MediaTypeMovie, Title: "Film", Provider: "tmdb", ProviderID: "603"},
+		{MediaType: mediarequest.MediaTypeTV, Title: "Show", Provider: "tvmaze", ProviderID: "169"},
+		{MediaType: mediarequest.MediaTypeMusic, Title: "Album", Provider: "musicbrainz", ProviderID: "f5093c06-23e3-404f-aeaa-40f72885ee3a"},
+	} {
+		svc := newService(mrfakes.NewFakeRepository(), mrfakes.NewFakeAccess(true), &fakeBus{})
+		if _, err := svc.CreateRequest(ctx, "prf-1", "usr-1", in); err != nil {
+			t.Fatalf("%+v: %v", in, err)
+		}
+	}
+}

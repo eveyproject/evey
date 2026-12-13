@@ -5,6 +5,7 @@ package mediarequest
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -79,6 +80,9 @@ var (
 	// exact title. Enforced here, not just greyed out in the UI - the client is
 	// not the authority on what the library contains.
 	ErrAlreadyHeld = errors.New("this title is already in the library")
+	// ErrProviderMismatch refuses a request whose id cannot name its media
+	// type: an album under a film's tmdb id hands a plugin the wrong title.
+	ErrProviderMismatch = errors.New("the provider id does not fit the media type")
 	// ErrNotReopenable: only a request whose title arrived can be asked again.
 	ErrNotReopenable = errors.New("only an available request can be reopened")
 )
@@ -260,3 +264,60 @@ func (r *Request) Reopen(answeredBy shared.ProfileID) error {
 // 8-4-4-4-12 hexadecimal digits. A request's id comes from the requester's
 // client, so only this shape is passed on.
 func IsMusicBrainzID(s string) bool { return mbid.Valid(s) }
+
+// ProviderMusicBrainz is the only source a music request's id comes from.
+const ProviderMusicBrainz = "musicbrainz"
+
+// ProviderFits reports whether a request of media type mt may carry the id
+// providerID of provider. The one rule creation and every consumer (plugin,
+// automation, webhook, library lookup) share:
+//   - music names an album's MusicBrainz id, nothing else;
+//   - a film or a series never names a MusicBrainz id; a tmdb id is digits,
+//     an imdb id tt and digits; another catalogue of films and series keeps
+//     its own ids;
+//   - a free request names neither, and half a reference (a provider without
+//     its id, an id without its provider) is kept as sent: it names no title,
+//     so no consumer is handed it (Identity), but a named provider must still
+//     be one of the media type's.
+func ProviderFits(mt MediaType, provider, providerID string) bool {
+	if !mt.IsValid() {
+		return false
+	}
+	if provider == "" {
+		return true
+	}
+	if mt == MediaTypeMusic {
+		return provider == ProviderMusicBrainz && (providerID == "" || IsMusicBrainzID(providerID))
+	}
+	switch provider {
+	case ProviderMusicBrainz:
+		return false
+	case "tmdb":
+		return providerID == "" || allDigits(providerID)
+	case "imdb":
+		return providerID == "" || strings.HasPrefix(providerID, "tt") && allDigits(providerID[2:])
+	}
+	return true
+}
+
+// Identity is the request's provider and id when both are there and fit its
+// media type, and nothing otherwise: a request stored before the rule held at
+// creation never hands a consumer an id that names another kind of title.
+func (r *Request) Identity() (provider, providerID string) {
+	if r.Provider == "" || r.ProviderID == "" || !ProviderFits(r.MediaType, r.Provider, r.ProviderID) {
+		return "", ""
+	}
+	return r.Provider, r.ProviderID
+}
+
+func allDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}

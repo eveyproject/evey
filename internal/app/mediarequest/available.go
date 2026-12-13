@@ -41,7 +41,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 	}
 	byType := map[mediarequest.MediaType][]*mediarequest.Request{}
 	for _, r := range open {
-		if r.ProviderID == "" || r.Provider == "" {
+		if p, _ := r.Identity(); p == "" {
 			continue
 		}
 		byType[r.MediaType] = append(byType[r.MediaType], r)
@@ -61,6 +61,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 			if !ok {
 				continue
 			}
+			provider, providerID := r.Identity()
 			now := time.Now()
 			changed, err := s.followUp.MarkAvailable(ctx, r.ID, itemID, now)
 			if err != nil {
@@ -72,7 +73,7 @@ func (s *Service) SweepAvailable(ctx context.Context) (int, error) {
 			moved++
 			evt := mediarequest.RequestAvailable{
 				RequestID: r.ID, ProfileID: r.ProfileID, UserID: r.UserID, MediaType: r.MediaType,
-				Provider: r.Provider, ProviderID: r.ProviderID,
+				Provider: provider, ProviderID: providerID,
 				Title: r.Title, MediaItemID: itemID, OccurredAt: now,
 			}
 			if err := s.events.Publish(ctx, evt); err != nil {

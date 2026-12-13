@@ -35,6 +35,12 @@ line - earlier history lives in git.
   request for it becomes available, which fires `media.request.available` to
   the automations and webhooks. A partial album leaves the request open.
 
+### Fixed
+- A request's reference must match its media type: an album only carries a
+  MusicBrainz id, a film or a series never does. A mismatched request is
+  refused, and one stored earlier hands no id to plugins, automations or
+  webhooks. Free requests are unchanged.
+
 ## [0.1.21] - 2026-12-10
 
 Server image `eveyproject/evey:0.1.21` (also `0.1` and `latest`).

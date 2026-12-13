@@ -368,14 +368,14 @@ func (f *Fulfiller) payload(ctx context.Context, row *mediarequest.Fulfillment, 
 	}
 	ids := map[string]any{}
 	var seasons []any
-	switch r.Provider {
+	// Identity: only an id that fits the media type, so a request stored with
+	// another kind's id (an album under tmdb:123) hands over none.
+	provider, providerID := r.Identity()
+	switch provider {
 	case "tmdb":
-		if !allDigits(r.ProviderID) {
-			break
-		}
-		ids["tmdb"] = r.ProviderID
+		ids["tmdb"] = providerID
 		if f.d.External != nil {
-			imdb, tvdb, ss, err := f.d.External.ExternalIDs(ctx, r.ProviderID, r.MediaType)
+			imdb, tvdb, ss, err := f.d.External.ExternalIDs(ctx, providerID, r.MediaType)
 			if err != nil {
 				f.d.Log.Warn("request fulfiller: external ids lookup failed", "request", r.ID, "err", err)
 			}
@@ -391,14 +391,8 @@ func (f *Fulfiller) payload(ctx context.Context, row *mediarequest.Fulfillment, 
 				}
 			}
 		}
-	case "imdb":
-		if strings.HasPrefix(r.ProviderID, "tt") && allDigits(r.ProviderID[2:]) {
-			ids["imdb"] = r.ProviderID
-		}
-	case "musicbrainz":
-		if mediarequest.IsMusicBrainzID(r.ProviderID) {
-			ids["musicbrainz"] = r.ProviderID
-		}
+	case "imdb", mediarequest.ProviderMusicBrainz:
+		ids[provider] = providerID
 	}
 	p := map[string]any{
 		"request_id":   row.HandoverID(),

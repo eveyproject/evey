@@ -198,16 +198,15 @@ func (s *Service) variables(ctx context.Context, f *eventFacts) automation.Vars 
 		v["requested_by"] = automation.Value{Text: s.users.UserName(ctx, r.UserID)}
 	}
 	seasons := "[]"
-	switch r.Provider {
+	// Identity: only an id that fits the media type (a tmdb id is digits, so
+	// an unquoted {{tmdb_id}} can never become an object or a list), and none
+	// for a request stored with another kind's id.
+	provider, providerID := r.Identity()
+	switch provider {
 	case "tmdb":
-		// The id comes from the requester's client: only digits are an id, so
-		// an unquoted {{tmdb_id}} can never become an object or a list.
-		if !digits(r.ProviderID) {
-			break
-		}
-		v["tmdb_id"] = automation.Value{Text: r.ProviderID}
+		v["tmdb_id"] = automation.Value{Text: providerID}
 		if s.externals != nil {
-			imdb, tvdb, ss, err := s.externals.ExternalIDs(ctx, r.ProviderID, r.MediaType)
+			imdb, tvdb, ss, err := s.externals.ExternalIDs(ctx, providerID, r.MediaType)
 			if err != nil {
 				s.log.Warn("automation: external ids lookup failed", "request", r.ID, "err", err)
 			}
@@ -222,13 +221,9 @@ func (s *Service) variables(ctx context.Context, f *eventFacts) automation.Vars 
 			}
 		}
 	case "imdb":
-		if strings.HasPrefix(r.ProviderID, "tt") && digits(r.ProviderID[2:]) {
-			v["imdb_id"] = automation.Value{Text: r.ProviderID}
-		}
-	case "musicbrainz":
-		if mediarequest.IsMusicBrainzID(r.ProviderID) {
-			v["musicbrainz_id"] = automation.Value{Text: r.ProviderID}
-		}
+		v["imdb_id"] = automation.Value{Text: providerID}
+	case mediarequest.ProviderMusicBrainz:
+		v["musicbrainz_id"] = automation.Value{Text: providerID}
 	}
 	v["seasons"] = automation.Value{Text: seasons, Raw: true}
 	return v

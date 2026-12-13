@@ -304,13 +304,17 @@ func TestFulfiller_MusicRequestIsHandedOver(t *testing.T) {
 	}
 }
 
-// A MusicBrainz id comes from the requester's client: only a well-formed one
-// reaches the plugin.
+// A MusicBrainz id comes from the requester's client: creation refuses a
+// malformed one, and one stored before that rule never reaches the plugin.
 func TestFulfiller_MalformedMusicBrainzIDIsNotSent(t *testing.T) {
 	e := newFulfillEnv(t, false)
 	e.designate("plg-radarr")
-	r := e.create(mediarequest.MediaTypeMusic, `x"}, "evil": {"`)
-	e.answer(r.ID, mediarequest.StatusApproved)
+	if err := e.repo.Create(context.Background(), &mediarequest.Request{ID: "req-bad", ProfileID: "pro-1", UserID: "usr-1",
+		MediaType: mediarequest.MediaTypeMusic, Provider: "musicbrainz", ProviderID: `x"}, "evil": {"`, Title: "Album",
+		Status: mediarequest.StatusPending, CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+		t.Fatal(err)
+	}
+	e.answer("req-bad", mediarequest.StatusApproved)
 	e.f.RunDue(context.Background())
 
 	got := e.asked()
@@ -808,5 +812,34 @@ func TestFulfiller_FailedRequestSentAgainAsANewHandOver(t *testing.T) {
 	// Taken and still going: nothing to send again.
 	if err := e.f.Resend(ctx, r.ID); !errors.Is(err, mediarequest.ErrNotResendable) {
 		t.Fatalf("resend of a request in progress: %v", err)
+	}
+}
+
+// A music request stored with a film's id (tmdb:123, before the rule held at
+// creation) reaches the plugin with no id at all, and its answer event carries
+// none either: the plugin never looks up an album under a film's id.
+func TestFulfiller_StoredMusicRequestWithAFilmIDHandsOverNoID(t *testing.T) {
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	ctx := context.Background()
+	if err := e.repo.Create(ctx, &mediarequest.Request{ID: "req-old", ProfileID: "pro-1", UserID: "usr-1",
+		MediaType: mediarequest.MediaTypeMusic, Provider: "tmdb", ProviderID: "123", Title: "Album",
+		Status: mediarequest.StatusPending, CreatedAt: e.now, UpdatedAt: e.now}); err != nil {
+		t.Fatal(err)
+	}
+	e.answer("req-old", mediarequest.StatusApproved)
+	e.f.RunDue(ctx)
+
+	for _, ev := range e.bus.PublishedEvents() {
+		if a, ok := ev.(mediarequest.RequestAnswered); ok && (a.Provider != "" || a.ProviderID != "") {
+			t.Fatalf("answer event carries %s:%s", a.Provider, a.ProviderID)
+		}
+	}
+	got := e.asked()
+	if len(got) != 1 {
+		t.Fatalf("asks %+v", got)
+	}
+	if ids, _ := got[0].payload["provider_ids"].(map[string]any); len(ids) != 0 {
+		t.Fatalf("an album handed over under %v", ids)
 	}
 }

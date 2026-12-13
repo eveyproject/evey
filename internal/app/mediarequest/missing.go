@@ -410,12 +410,13 @@ func (s *Service) createApproved(ctx context.Context, profileID shared.ProfileID
 	if err != nil {
 		return nil, err
 	}
+	provider, providerID := req.Identity()
 	evt := mediarequest.RequestAnswered{
 		RequestID:  req.ID,
 		ProfileID:  req.ProfileID,
 		MediaType:  req.MediaType,
-		Provider:   req.Provider,
-		ProviderID: req.ProviderID,
+		Provider:   provider,
+		ProviderID: providerID,
 		Title:      req.Title,
 		Status:     req.Status,
 		OccurredAt: *req.AnsweredAt,

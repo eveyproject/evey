@@ -185,6 +185,7 @@ request:
   already_held: "此标题已在媒体库中"
   not_found: "未找到请求"
   invalid_media_type: "媒体类型无效"
+  provider_mismatch: "此引用与所请求的媒体类型不符"
   invalid_status: "状态必须为已批准、已拒绝或稍后处理"
   invalid_access_mode: "访问模式无效"
   missing_items_invalid: "需要 1 到 50 部带有正数 TMDB ID 的电影"

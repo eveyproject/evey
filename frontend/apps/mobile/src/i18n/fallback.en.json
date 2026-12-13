@@ -3395,6 +3395,7 @@
   "errors.request.not_approved": "Only an approved movie or series request is handed to a plugin",
   "errors.request.not_found": "Request not found",
   "errors.request.not_fulfiller": "This plugin does not take media requests",
+  "errors.request.provider_mismatch": "This reference does not match the requested media type",
   "errors.secrets.key_unavailable": "The secrets master key cannot be read, so secrets cannot be saved. Fix keys/secrets.key in the data folder and restart.",
   "errors.share.exhausted": "This link has expired or reached its view limit",
   "errors.share.not_found": "Share link not found",

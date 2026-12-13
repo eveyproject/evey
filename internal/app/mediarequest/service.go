@@ -247,6 +247,11 @@ func (s *Service) CreateRequest(ctx context.Context, profileID shared.ProfileID,
 		return nil, mediarequest.ErrDisabled
 	}
 
+	// One rule for every request: an id that cannot name its media type (an
+	// album under a film's tmdb id) would reach the plugins and automations.
+	if !mediarequest.ProviderFits(in.MediaType, in.Provider, in.ProviderID) {
+		return nil, mediarequest.ErrProviderMismatch
+	}
 	if in.ProviderID != "" {
 		dupe, dupeErr := s.repo.HasOpenRequest(ctx, string(profileID), in.MediaType, in.ProviderID)
 		if dupeErr != nil {
@@ -297,13 +302,14 @@ func (s *Service) CreateRequest(ctx context.Context, profileID shared.ProfileID,
 		return nil, err
 	}
 
+	provider, providerID := req.Identity()
 	evt := mediarequest.RequestCreated{
 		RequestID:  req.ID,
 		ProfileID:  req.ProfileID,
 		UserID:     req.UserID,
 		MediaType:  req.MediaType,
-		Provider:   req.Provider,
-		ProviderID: req.ProviderID,
+		Provider:   provider,
+		ProviderID: providerID,
 		Title:      req.Title,
 		OccurredAt: req.CreatedAt,
 	}
@@ -355,12 +361,13 @@ func (s *Service) Answer(ctx context.Context, requestID string, status mediarequ
 	if err := s.repo.Update(ctx, req); err != nil {
 		return nil, err
 	}
+	provider, providerID := req.Identity()
 	evt := mediarequest.RequestAnswered{
 		RequestID:  req.ID,
 		ProfileID:  req.ProfileID,
 		MediaType:  req.MediaType,
-		Provider:   req.Provider,
-		ProviderID: req.ProviderID,
+		Provider:   provider,
+		ProviderID: providerID,
 		Title:      req.Title,
 		Status:     req.Status,
 		Note:       req.AdminNote,

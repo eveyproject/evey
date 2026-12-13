@@ -768,3 +768,23 @@ func TestDispatch_AvailableAlbumFillsItsMusicBrainzID(t *testing.T) {
 		t.Fatalf("sent %d, body %v", len(h.repo.sent), body)
 	}
 }
+
+// A music request stored with a film's id fills no tmdb_id: the action never
+// adds a film where an album was asked for.
+func TestDispatch_StoredMusicRequestWithAFilmIDFillsNoID(t *testing.T) {
+	var body map[string]any
+	h := newHarness(t, func(_ http.ResponseWriter, r *http.Request) { _ = json.NewDecoder(r.Body).Decode(&body) })
+	h.requests.reqs["req-1"] = &mediarequest.Request{ID: "req-1", UserID: "usr-1", MediaType: mediarequest.MediaTypeMusic,
+		Provider: "tmdb", ProviderID: "123", Title: "Album", Status: mediarequest.StatusApproved}
+	h.save(t, SaveInput{Action: automation.ActionHTTP, Method: "POST",
+		URL: "http://radarr.lan:7878/api/v1/album", Headers: map[string]string{"Content-Type": "application/json"},
+		BodyTemplate: `{"tmdb":"{{tmdb_id}}","mbid":"{{musicbrainz_id}}"}`, ConfirmedIP: "192.168.50.10",
+		Filter: automation.Filter{MediaType: "music"}})
+
+	h.svc.handleEvent(context.Background(), approvedEvent())
+	h.svc.Wait()
+
+	if len(h.repo.sent) != 1 || body["tmdb"] != "" || body["mbid"] != "" {
+		t.Fatalf("sent %d, body %v", len(h.repo.sent), body)
+	}
+}
