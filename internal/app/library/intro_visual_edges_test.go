@@ -115,7 +115,7 @@ func TestWidenHintsByFrames_KeepsTheLargestNeighbourExtension(t *testing.T) {
 		"b": {Type: "intro", StartMs: 78_000, EndMs: 90_000},
 		"c": {Type: "intro", StartMs: 92_000, EndMs: 104_000},
 	}
-	svc.widenHintsByFrames(context.Background(), []string{"a", "b", "c"}, map[string]string{"a": "a", "b": "b", "c": "c"}, hints, true)
+	svc.widenHintsByFrames(context.Background(), []string{"a", "b", "c"}, map[string]string{"a": "a", "b": "b", "c": "c"}, hints, true, false)
 	require.Equal(t, domainlibrary.MediaSegment{Type: "intro", StartMs: 82_000, EndMs: 102_000}, hints["a"])
 	require.Equal(t, domainlibrary.MediaSegment{Type: "intro", StartMs: 75_000, EndMs: 95_000}, hints["b"])
 	require.Equal(t, domainlibrary.MediaSegment{Type: "intro", StartMs: 90_000, EndMs: 109_000}, hints["c"])
@@ -163,13 +163,13 @@ func TestWidenHintsByFrames_DropsAHintNoNeighbourPictureConfirms(t *testing.T) {
 		"c": {Type: "intro", StartMs: 150_000, EndMs: 165_000},
 		"x": {Type: "intro", StartMs: 150_000, EndMs: 165_000}, // no decodable frames anywhere
 	}
-	svc.widenHintsByFrames(context.Background(), []string{"a", "b", "c"}, map[string]string{"a": "a", "b": "b", "c": "c"}, hints, true)
+	svc.widenHintsByFrames(context.Background(), []string{"a", "b", "c"}, map[string]string{"a": "a", "b": "b", "c": "c"}, hints, true, false)
 	require.NotContains(t, hints, "a")
 	require.NotContains(t, hints, "b")
 	require.NotContains(t, hints, "c")
 
 	lone := map[string]domainlibrary.MediaSegment{"x": {Type: "intro", StartMs: 150_000, EndMs: 165_000}, "y": {Type: "intro", StartMs: 150_000, EndMs: 165_000}}
-	svc.widenHintsByFrames(context.Background(), []string{"x", "y"}, map[string]string{"x": "missing", "y": "missing2"}, lone, true)
+	svc.widenHintsByFrames(context.Background(), []string{"x", "y"}, map[string]string{"x": "missing", "y": "missing2"}, lone, true, false)
 	require.Contains(t, lone, "x", "nothing decoded, nothing compared: the audio verdict stands")
 }
 
@@ -216,7 +216,7 @@ func TestWidenHintsByFrames_KeepsAnIntroWhoseEdgesDifferSlightly(t *testing.T) {
 		"a": {Type: "intro", StartMs: 85_000, EndMs: 97_000},
 		"b": {Type: "intro", StartMs: 78_000, EndMs: 90_000},
 	}
-	svc.widenHintsByFrames(context.Background(), []string{"a", "b"}, map[string]string{"a": "a", "b": "b"}, hints, true)
+	svc.widenHintsByFrames(context.Background(), []string{"a", "b"}, map[string]string{"a": "a", "b": "b"}, hints, true, false)
 	require.Equal(t, domainlibrary.MediaSegment{Type: "intro", StartMs: 85_000, EndMs: 97_000}, hints["a"], "kept, not widened")
 }
 
@@ -236,7 +236,7 @@ func TestWidenHintsByFrames_NeverRejectsAnUnambiguousSignature(t *testing.T) {
 		"a": {Type: "intro", StartMs: 100_000, EndMs: 160_000},
 		"b": {Type: "intro", StartMs: 200_000, EndMs: 260_000},
 	}
-	svc.widenHintsByFrames(context.Background(), []string{"a", "b"}, map[string]string{"a": "a", "b": "b"}, hints, false)
+	svc.widenHintsByFrames(context.Background(), []string{"a", "b"}, map[string]string{"a": "a", "b": "b"}, hints, false, false)
 	require.Contains(t, hints, "a")
 	require.Contains(t, hints, "b")
 }
