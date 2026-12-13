@@ -7,8 +7,8 @@ package mediarequest
 // reads the typed answer EventResponse.request_fulfill, else result_json
 // {"accepted", "external_ref", "message"}. Payload:
 //
-//	{"request_id": "<request id>.<generation>", "media_type": "movie"|"series",
-//	 "provider_ids": {"tmdb", "tvdb", "imdb"} (the ids known), "title",
+//	{"request_id": "<request id>.<generation>", "media_type": "movie"|"series"|"music",
+//	 "provider_ids": {"tmdb", "tvdb", "imdb", "musicbrainz"} (the ids known), "title",
 //	 "year" (absent when unknown), "seasons": [1, 2, ...] (series, when known),
 //	 "requested_by": an opaque reference to the requester (RequesterRef)}
 //
@@ -216,9 +216,9 @@ func (f *Fulfiller) onAvailable(ctx context.Context, ev shared.Event) {
 	}
 }
 
-// handedOver: movies and series; music has no tool of this kind.
+// handedOver: every kind of request, movies, series and music.
 func handedOver(mt mediarequest.MediaType) bool {
-	return mt == mediarequest.MediaTypeMovie || mt == mediarequest.MediaTypeTV
+	return mt.IsValid()
 }
 
 // RunDue hands over the pending requests that are due.
@@ -360,8 +360,11 @@ func retryDelay(attempt int) time.Duration {
 // else of the request, its requester or the other requests.
 func (f *Fulfiller) payload(ctx context.Context, row *mediarequest.Fulfillment, r *mediarequest.Request) (map[string]any, error) {
 	mediaType := "movie"
-	if r.MediaType == mediarequest.MediaTypeTV {
+	switch r.MediaType {
+	case mediarequest.MediaTypeTV:
 		mediaType = "series"
+	case mediarequest.MediaTypeMusic:
+		mediaType = "music"
 	}
 	ids := map[string]any{}
 	var seasons []any
@@ -391,6 +394,10 @@ func (f *Fulfiller) payload(ctx context.Context, row *mediarequest.Fulfillment, 
 	case "imdb":
 		if strings.HasPrefix(r.ProviderID, "tt") && allDigits(r.ProviderID[2:]) {
 			ids["imdb"] = r.ProviderID
+		}
+	case "musicbrainz":
+		if mediarequest.IsMusicBrainzID(r.ProviderID) {
+			ids["musicbrainz"] = r.ProviderID
 		}
 	}
 	p := map[string]any{

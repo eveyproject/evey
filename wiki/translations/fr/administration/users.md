@@ -1,5 +1,5 @@
 ---
-source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
+source_sha: 015cd88cb1a2b2a5bce86a22f2d950efae910aeae7c758abc7c354d976e0f82a
 reviewed: true
 ---
 # Utilisateurs, profils et contrôle parental { #users-profiles-and-parental-control }
@@ -206,10 +206,10 @@ utilisateur** pour les exceptions.
 plugin qui prend les demandes validées, dans **Plugin qui traite les
 demandes validées** (**Aucun** par défaut). Il ne liste que les plugins
 installés qui le peuvent, ceux dotés de la capacité `request.fulfiller`,
-comme un plugin pour Radarr ou Sonarr
+comme un plugin pour Radarr, Sonarr ou Lidarr
 ([ce que le plugin reçoit et peut appeler](../plugins.md#hand-approved-requests-to-a-plugin)).
-Dès lors, chaque demande de film ou de série que vous validez lui est
-confiée ; une demande en attente, refusée ou reportée ne l'est jamais. Une
+Dès lors, chaque demande de film, de série ou de musique que vous validez
+lui est confiée ; une demande en attente, refusée ou reportée ne l'est jamais. Une
 demande validée avant votre choix n'est pas envoyée d'elle-même : **Envoyer
 au plugin**, sur cette demande, la lui confie.
 

@@ -1,5 +1,5 @@
 ---
-source_sha: b4c987438433931498b4221db38e11db42037a4ec23d599bad94fb45d9f1fbf0
+source_sha: d1f18db41f6941dd9f26c328e9633edc572c69dc96f84fa9831c313b86c0ae1e
 reviewed: true
 ---
 # Plugins { #plugins }
@@ -329,16 +329,16 @@ modification et révocation est inscrit dans le journal d'audit, sans la clé.
 
 Un plugin doté de la capacité `request.fulfiller` peut prendre les demandes
 de médias que vous validez et les transmettre à un outil de votre réseau,
-comme Radarr pour les films ou Sonarr pour les séries. Vous le choisissez,
+comme Radarr pour les films, Sonarr pour les séries ou Lidarr pour la musique. Vous le choisissez,
 et vous suivez chaque demande qu'il prend, dans **Administration → Demandes
 de média** ([Demandes](administration/users.md#requests)). Un seul plugin
 les prend à la fois.
 
-Le plugin reçoit chaque demande de film ou de série que vous validez, et
+Le plugin reçoit chaque demande de film, de série ou de musique que vous validez, et
 seulement celles-là : une demande en attente, refusée ou reportée ne
 l'atteint jamais, et un plugin installé mais non choisi ne reçoit rien. Il
 reçoit le titre de la demande, son année, son type, ses identifiants (TMDB,
-TVDB, IMDb), ses saisons, et une référence opaque au demandeur, la même pour toutes les
+TVDB, IMDb, ou MusicBrainz pour la musique), ses saisons, et une référence opaque au demandeur, la même pour toutes les
 demandes d'une même personne à ce plugin et différente pour tout autre
 plugin ; ni son nom ni rien d'autre de vos utilisateurs, de leurs autres demandes ni de vos notes. Il atteint
 l'outil par le serveur que vous lui accordez dans **Serveurs de votre

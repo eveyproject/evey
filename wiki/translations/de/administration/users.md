@@ -1,5 +1,5 @@
 ---
-source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
+source_sha: 015cd88cb1a2b2a5bce86a22f2d950efae910aeae7c758abc7c354d976e0f82a
 reviewed: true
 ---
 # Benutzer, Profile und Kindersicherung { #users-profiles-and-parental-control }
@@ -205,10 +205,10 @@ pro Benutzer** für Ausnahmen.
 das Plugin, das die genehmigten Anfragen übernimmt, unter **Plugin, das
 genehmigte Anfragen übernimmt** (standardmäßig **Keines**). Er listet nur
 die installierten Plugins, die das können, also die mit der Capability
-`request.fulfiller`, etwa ein Plugin für Radarr oder Sonarr
+`request.fulfiller`, etwa ein Plugin für Radarr, Sonarr oder Lidarr
 ([was das Plugin erhält und aufrufen darf](../plugins.md#hand-approved-requests-to-a-plugin)).
-Von da an wird ihm jede Film- oder Serienanfrage übergeben, die Sie
-genehmigen; eine ausstehende, abgelehnte oder verschobene nie. Eine Anfrage,
+Von da an wird ihm jede Anfrage übergeben, die Sie genehmigen, ob Film,
+Serie oder Musik; eine ausstehende, abgelehnte oder verschobene nie. Eine Anfrage,
 die vor Ihrer Wahl genehmigt wurde, wird nicht von selbst gesendet: **An das
 Plugin senden** bei dieser Anfrage übergibt sie.
 

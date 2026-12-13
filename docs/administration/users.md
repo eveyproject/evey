@@ -180,9 +180,9 @@ for all users**, then **Per-user overrides** for exceptions.
 **Hand approved requests to a tool.** The **Plugin** tab names the plugin
 that takes the approved requests, in **Plugin that takes approved requests**
 (**None** by default). It lists only the installed plugins that can, those
-with the `request.fulfiller` capability, such as a plugin for Radarr or
-Sonarr ([what the plugin receives and may call](../plugins.md#hand-approved-requests-to-a-plugin)).
-From then on each movie or series request you approve is handed to it; a
+with the `request.fulfiller` capability, such as a plugin for Radarr, Sonarr
+or Lidarr ([what the plugin receives and may call](../plugins.md#hand-approved-requests-to-a-plugin)).
+From then on each request you approve, movie, series or music, is handed to it; a
 request pending, rejected or postponed never is. A request approved before
 you chose the plugin is not sent by itself: **Send to the plugin**, on that
 request, hands it over.

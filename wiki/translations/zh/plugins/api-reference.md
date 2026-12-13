@@ -1,5 +1,5 @@
 ---
-source_sha: 5d5f41a70803adc4fbf155a0ebed645bc7cd87da5c1e1f761c11531f98e25b61
+source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -171,7 +171,7 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 ### 媒体请求 { #media-requests }
 
 管理员指定一个具有 `request.fulfiller` 能力的插件（**管理 → 媒体请求**，**插件**标签页）。
-每当一条电影或电视剧请求被批准，服务器就向该插件发送一个 `event_type` 为 `request.fulfill` 的 `OnEvent`，最多等待 30 秒。
+每当一条电影、电视剧或音乐请求被批准，服务器就向该插件发送一个 `event_type` 为 `request.fulfill` 的 `OnEvent`，最多等待 30 秒。
 插件只会因已批准的请求被调用，并且只在它仍是被指定的插件时：这两点都会在调用前一刻再次检查。
 它永远不会收到待处理、已拒绝或已推迟的请求，也不会收到其他用户的请求或管理员的备注。
 `payload_json` 只包含以下字段：
@@ -179,8 +179,8 @@ EVEY_HOST_SOCK=<path>     # 您的进程连接这里，调用 HostService
 | 字段 | 内容 |
 |---|---|
 | `request_id` | 这次移交的标识，`<request id>.<n>`，供 `UpdateRequestStatus` 使用。管理员重新发送请求时，新的移交取下一个 `n`，针对之前那次移交的报告会被拒绝。 |
-| `media_type` | `movie` 或 `series`。 |
-| `provider_ids` | `tmdb`、`tvdb` 和 `imdb` 中已知的 id。 |
+| `media_type` | `movie`、`series` 或 `music`。 |
+| `provider_ids` | `tmdb`、`tvdb` 和 `imdb` 中已知的 id；音乐则为 `musicbrainz`，即专辑的 MusicBrainz id（其 release group）。 |
 | `title` | 请求者选择的标题。 |
 | `year` | 未知时不出现。 |
 | `seasons` | 电视剧已知的季号（`[1, 2, 3]`）；否则不出现。 |

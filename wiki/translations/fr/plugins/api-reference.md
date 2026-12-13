@@ -1,5 +1,5 @@
 ---
-source_sha: 5d5f41a70803adc4fbf155a0ebed645bc7cd87da5c1e1f761c11531f98e25b61
+source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -231,7 +231,7 @@ texte remplace, et peut vous interroger sur toute la bibliothèque d'un coup
 
 L'administrateur désigne un plugin doté de la capacité `request.fulfiller`
 (**Administration → Demandes de média**, onglet **Plugin**). À chaque
-validation d'une demande de film ou de série, le serveur envoie à ce plugin
+validation d'une demande de film, de série ou de musique, le serveur envoie à ce plugin
 un `OnEvent` dont l'`event_type` est `request.fulfill`, et attend jusqu'à
 30 secondes. Le plugin n'est appelé que pour une demande validée, et
 seulement tant qu'il est le plugin désigné : les deux sont vérifiés à
@@ -242,8 +242,8 @@ l'administrateur. `payload_json` contient ces champs et aucun autre :
 | Champ | Contenu |
 |---|---|
 | `request_id` | Cette transmission de la demande, `<request id>.<n>`, pour `UpdateRequestStatus`. Quand l'administrateur renvoie la demande, la nouvelle transmission prend le `n` suivant, et les comptes rendus sur l'ancienne sont refusés. |
-| `media_type` | `movie` ou `series`. |
-| `provider_ids` | Les identifiants connus parmi `tmdb`, `tvdb` et `imdb`. |
+| `media_type` | `movie`, `series` ou `music`. |
+| `provider_ids` | Les identifiants connus parmi `tmdb`, `tvdb` et `imdb` ; pour la musique, `musicbrainz`, l'identifiant MusicBrainz de l'album (son release group). |
 | `title` | Le titre choisi par le demandeur. |
 | `year` | Absent quand elle est inconnue. |
 | `seasons` | Pour une série, les numéros de ses saisons quand ils sont connus (`[1, 2, 3]`) ; absent sinon. |

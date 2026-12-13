@@ -821,7 +821,7 @@
   "admin.mediaRequests.filterLater": "Later",
   "admin.mediaRequests.filterPending": "Pending",
   "admin.mediaRequests.filterRejected": "Rejected",
-  "admin.mediaRequests.fulfiller.desc": "Each movie or series request you approve is handed to this plugin, which passes it on to its tool (Radarr, Sonarr...). One plugin at a time.",
+  "admin.mediaRequests.fulfiller.desc": "Each movie, series or music request you approve is handed to this plugin, which passes it on to its tool (Radarr, Sonarr, Lidarr...). One plugin at a time.",
   "admin.mediaRequests.fulfiller.disabledPlugin": "{{name}} (disabled)",
   "admin.mediaRequests.fulfiller.howItWorks": "Requests that are pending, rejected or postponed never reach the plugin. Requests approved before you chose it are not sent: use Send to the plugin on each one.",
   "admin.mediaRequests.fulfiller.label": "Plugin that takes approved requests",

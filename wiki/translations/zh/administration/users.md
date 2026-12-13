@@ -1,5 +1,5 @@
 ---
-source_sha: aea1976d241d878f73867659c61dc0d24d67f9f5e9b26de53fe8778b004846b4
+source_sha: 015cd88cb1a2b2a5bce86a22f2d950efae910aeae7c758abc7c354d976e0f82a
 reviewed: true
 ---
 # 用户、个人资料和家长控制 { #users-profiles-and-parental-control }
@@ -120,8 +120,8 @@ reviewed: true
 
 **把已批准的请求交给工具。**
 **插件**标签页在**处理已批准请求的插件**中指定接收已批准请求的插件（默认为**无**）。
-它只列出能做到这一点的已安装插件，即具有 `request.fulfiller` 能力的插件，例如用于 Radarr 或 Sonarr 的插件（[插件收到什么、能调用什么](../plugins.md#hand-approved-requests-to-a-plugin)）。
-从此以后，您批准的每一条电影或电视剧请求都会交给它；待处理、已拒绝或已推迟的请求永远不会。
+它只列出能做到这一点的已安装插件，即具有 `request.fulfiller` 能力的插件，例如用于 Radarr、Sonarr 或 Lidarr 的插件（[插件收到什么、能调用什么](../plugins.md#hand-approved-requests-to-a-plugin)）。
+从此以后，您批准的每一条电影、电视剧或音乐请求都会交给它；待处理、已拒绝或已推迟的请求永远不会。
 在您选择之前就已批准的请求不会自动发送：在该请求上点击**发送给插件**即可移交。
 
 每条已移交的请求都会在队列中显示插件的答复（**已接受**及其在工具中的参考号，或**被拒绝**及原因），以及之后它报告的进展。

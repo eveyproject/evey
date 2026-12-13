@@ -117,8 +117,12 @@ func (e *fulfillEnv) create(mt mediarequest.MediaType, providerID string) *media
 	if user == "" {
 		user = "usr-1"
 	}
+	provider := "tmdb"
+	if mt == mediarequest.MediaTypeMusic {
+		provider = "musicbrainz"
+	}
 	r, err := e.svc.CreateRequest(context.Background(), shared.ProfileID("pro-1"), user, appmediarequest.CreateInput{
-		MediaType: mt, Provider: "tmdb", ProviderID: providerID, Title: "Title " + providerID, Year: new(1999),
+		MediaType: mt, Provider: provider, ProviderID: providerID, Title: "Title " + providerID, Year: new(1999),
 	})
 	if err != nil {
 		e.t.Fatal(err)
@@ -231,7 +235,7 @@ func TestFulfiller_PayloadCarriesOnlyTheDocumentedFields(t *testing.T) {
 }
 
 // Nothing is handed over without a designated plugin, to a plugin without
-// the capability, on a demo instance, or for a music request.
+// the capability, or on a demo instance.
 func TestFulfiller_NoHandOverWithoutADesignatedFulfiller(t *testing.T) {
 	ctx := context.Background()
 	t.Run("none designated", func(t *testing.T) {
@@ -271,16 +275,51 @@ func TestFulfiller_NoHandOverWithoutADesignatedFulfiller(t *testing.T) {
 			t.Fatalf("Resend on a demo: %v", err)
 		}
 	})
-	t.Run("music", func(t *testing.T) {
-		e := newFulfillEnv(t, false)
-		e.designate("plg-radarr")
-		r := e.create(mediarequest.MediaTypeMusic, "mb-1")
-		e.answer(r.ID, mediarequest.StatusApproved)
-		e.f.RunDue(ctx)
-		if len(e.asked()) != 0 {
-			t.Fatal("a music request was handed over")
-		}
-	})
+}
+
+const albumMBID = "f5093c06-23e3-404f-aeaa-40f72885ee3a"
+
+// A music request is handed over like a movie: media_type "music" and the
+// album's MusicBrainz id, nothing else of the request.
+func TestFulfiller_MusicRequestIsHandedOver(t *testing.T) {
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	r := e.create(mediarequest.MediaTypeMusic, albumMBID)
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(context.Background())
+
+	got := e.asked()
+	if len(got) != 1 {
+		t.Fatalf("asks %+v", got)
+	}
+	p := got[0].payload
+	if p["media_type"] != "music" || p["title"] != "Title "+albumMBID || p["year"] != float64(1999) {
+		t.Fatalf("music payload %v", p)
+	}
+	if ids := p["provider_ids"].(map[string]any); len(ids) != 1 || ids["musicbrainz"] != albumMBID {
+		t.Fatalf("music ids %v", ids)
+	}
+	if _, ok := p["seasons"]; ok {
+		t.Fatalf("an album has no seasons: %v", p)
+	}
+}
+
+// A MusicBrainz id comes from the requester's client: only a well-formed one
+// reaches the plugin.
+func TestFulfiller_MalformedMusicBrainzIDIsNotSent(t *testing.T) {
+	e := newFulfillEnv(t, false)
+	e.designate("plg-radarr")
+	r := e.create(mediarequest.MediaTypeMusic, `x"}, "evil": {"`)
+	e.answer(r.ID, mediarequest.StatusApproved)
+	e.f.RunDue(context.Background())
+
+	got := e.asked()
+	if len(got) != 1 {
+		t.Fatalf("asks %+v", got)
+	}
+	if ids := got[0].payload["provider_ids"].(map[string]any); len(ids) != 0 {
+		t.Fatalf("a malformed id was sent: %v", ids)
+	}
 }
 
 // Approval and designation are checked again right before the call: a

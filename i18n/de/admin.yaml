@@ -839,7 +839,7 @@ mediaRequests:
   tabPlugin: "Plugin"
   fulfiller:
     label: "Plugin, das genehmigte Anfragen übernimmt"
-    desc: "Jede Film- oder Serienanfrage, die du genehmigst, wird diesem Plugin übergeben, das sie an sein Tool weiterreicht (Radarr, Sonarr...). Immer nur ein Plugin."
+    desc: "Jede Film-, Serien- oder Musikanfrage, die du genehmigst, wird diesem Plugin übergeben, das sie an sein Tool weiterreicht (Radarr, Sonarr, Lidarr...). Immer nur ein Plugin."
     none: "Keines"
     disabledPlugin: "{{name}} (deaktiviert)"
     noCandidate: "Kein installiertes Plugin übernimmt Medienanfragen. Installiere eines mit der Fähigkeit request.fulfiller."

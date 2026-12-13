@@ -1,5 +1,5 @@
 ---
-source_sha: 5d5f41a70803adc4fbf155a0ebed645bc7cd87da5c1e1f761c11531f98e25b61
+source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -232,7 +232,7 @@ werden nicht gesendet.
 
 Der Administrator bestimmt ein Plugin mit der Capability `request.fulfiller`
 (**Verwaltung → Medienanfragen**, Reiter **Plugin**). Jedes Mal, wenn eine
-Film- oder Serienanfrage genehmigt wird, schickt der Server diesem Plugin
+Anfrage für einen Film, eine Serie oder Musik genehmigt wird, schickt der Server diesem Plugin
 ein `OnEvent` mit dem `event_type` `request.fulfill` und wartet bis zu
 30 Sekunden. Das Plugin wird nur für eine genehmigte Anfrage aufgerufen und
 nur, solange es das bestimmte Plugin ist: Beides wird unmittelbar vor dem
@@ -243,8 +243,8 @@ Administrators. `payload_json` enthält diese Felder und keine anderen:
 | Feld | Inhalt |
 |---|---|
 | `request_id` | Diese Übergabe der Anfrage, `<request id>.<n>`, für `UpdateRequestStatus`. Sendet der Administrator die Anfrage erneut, erhält die neue Übergabe das nächste `n`, und Meldungen zur früheren werden abgelehnt. |
-| `media_type` | `movie` oder `series`. |
-| `provider_ids` | Die bekannten IDs unter `tmdb`, `tvdb` und `imdb`. |
+| `media_type` | `movie`, `series` oder `music`. |
+| `provider_ids` | Die bekannten IDs unter `tmdb`, `tvdb` und `imdb`; für Musik `musicbrainz`, die MusicBrainz-ID des Albums (seiner Release Group). |
 | `title` | Der Titel, den der Anfragende gewählt hat. |
 | `year` | Fehlt, wenn unbekannt. |
 | `seasons` | Bei einer Serie die Nummern ihrer Staffeln, wenn bekannt (`[1, 2, 3]`); sonst fehlt das Feld. |
