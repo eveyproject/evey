@@ -41,7 +41,7 @@ func trackAndDiscTotals(m tag.Metadata) (tracks, discs int) {
 	return tracks, discs
 }
 
-func rawInt(raw map[string]interface{}, key string) int {
+func rawInt(raw map[string]any, key string) int {
 	s, _ := raw[key].(string)
 	n, err := strconv.Atoi(strings.TrimSpace(s))
 	if err != nil || n < 0 {
