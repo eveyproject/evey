@@ -14,6 +14,7 @@ package sdui
 import (
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -430,10 +431,8 @@ func enum(v any, def string, values ...string) string {
 	if !ok {
 		return def
 	}
-	for _, allowed := range values {
-		if s == allowed {
-			return s
-		}
+	if slices.Contains(values, s) {
+		return s
 	}
 	return def
 }

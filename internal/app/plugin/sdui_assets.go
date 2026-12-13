@@ -135,10 +135,10 @@ func mp4Next(data []byte, name string) (body, after []byte, ok bool) {
 	for len(data) >= 8 {
 		size := int(data[0])<<24 | int(data[1])<<16 | int(data[2])<<8 | int(data[3])
 		header := 8
-		switch {
-		case size == 0:
+		switch size {
+		case 0:
 			size = len(data) // the box runs to the end
-		case size == 1:
+		case 1:
 			// A 64-bit size: more than this check ever reads.
 			return nil, nil, false
 		}
