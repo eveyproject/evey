@@ -59,8 +59,7 @@ async function answer(request: { resolve: (v: unknown) => void }, value: unknown
 const text = (value: string) => [{ type: "text", value, tone: "default", size: "md" }];
 const rate = { type: "invoke", name: "rate", params: {} } as const;
 
-function mount(overrides: Partial<SduiSurfaceOptions> = {}) {
-  const client = new QueryClient();
+function mount(overrides: Partial<SduiSurfaceOptions> = {}, client = new QueryClient()) {
   const onNavigate = vi.fn();
   const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
   const hook = renderHook(
@@ -396,6 +395,98 @@ describe("useSduiSurface: one document per viewer", () => {
     rerender();
     await waitFor(() => expect(result.current.doc?.nodes).toEqual(text("B")));
     expect(result.current.notice).toBeNull();
+  });
+});
+
+describe("useSduiSurface: an action answered after its surface is gone", () => {
+  it("writes nothing into a cache that was emptied after the surface left", async () => {
+    fetchMock.mockResolvedValueOnce(doc("shown"));
+    const { result, unmount, client } = mount();
+    await waitFor(() => expect(result.current.doc).toBeDefined());
+
+    const action = pending();
+    fetchMock.mockReturnValueOnce(action.promise);
+    act(() => result.current.runAction(rate));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    // The screen is left and the session's cache emptied, as a sign-out does.
+    unmount();
+    client.clear();
+    await answer(action, doc("answered late"));
+    expect(client.getQueryCache().getAll().filter((q) => q.state.data !== undefined)).toEqual([]);
+  });
+
+  it("leaves the same surface, opened again, its own document and its own request", async () => {
+    fetchMock.mockResolvedValueOnce(doc("first visit"));
+    const first = mount();
+    await waitFor(() => expect(first.result.current.doc).toBeDefined());
+
+    const action = pending();
+    fetchMock.mockReturnValueOnce(action.promise);
+    act(() => first.result.current.runAction(rate));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    first.unmount();
+    first.client.clear();
+
+    // The same surface again, on the same cache: its first request is on its way.
+    const opening = pending();
+    fetchMock.mockReturnValueOnce(opening.promise);
+    const second = mount({}, first.client);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+
+    // The first visit's action is answered now: it neither shows its document
+    // here nor takes this surface's own request away.
+    await answer(action, doc("answered late"));
+    expect(second.result.current.doc).toBeUndefined();
+    await answer(opening, doc("second visit"));
+    expect(second.result.current.doc?.nodes).toEqual(text("second visit"));
+    expect(second.result.current.notice).toBeNull();
+    expect(second.result.current.busy).toBe(false);
+  });
+
+  it("does not land over the newer document of the surface opened again", async () => {
+    fetchMock.mockResolvedValueOnce(doc("first visit"));
+    const first = mount();
+    await waitFor(() => expect(first.result.current.doc).toBeDefined());
+
+    const action = pending();
+    fetchMock.mockReturnValueOnce(action.promise);
+    act(() => first.result.current.runAction(rate));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    first.unmount();
+    first.client.clear();
+
+    fetchMock.mockResolvedValueOnce(doc("second visit"));
+    const second = mount({}, first.client);
+    await waitFor(() => expect(second.result.current.doc?.nodes).toEqual(text("second visit")));
+
+    await answer(action, doc("answered late"));
+    expect(second.result.current.doc?.nodes).toEqual(text("second visit"));
+    expect(second.result.current.notice).toBeNull();
+    // The surface on screen still sends its own actions.
+    fetchMock.mockResolvedValueOnce(doc("rated"));
+    act(() => second.result.current.runAction(rate));
+    await waitFor(() => expect(second.result.current.doc?.nodes).toEqual(text("rated")));
+  });
+
+  it("says nothing when the action of a surface that left fails", async () => {
+    fetchMock.mockResolvedValueOnce(doc("first visit"));
+    const first = mount();
+    await waitFor(() => expect(first.result.current.doc).toBeDefined());
+    const action = pending();
+    fetchMock.mockReturnValueOnce(action.promise);
+    act(() => first.result.current.runAction(rate));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    first.unmount();
+
+    const second = mount({}, first.client);
+    await waitFor(() => expect(second.result.current.doc).toBeDefined());
+    await act(async () => {
+      action.reject(new Error("504"));
+      await new Promise((r) => setTimeout(r, 40));
+    });
+    expect(second.result.current.notice).toBeNull();
+    expect(second.result.current.doc?.nodes).toEqual(text("first visit"));
   });
 });
 

@@ -202,6 +202,19 @@ export function useSduiSurface({ pluginId, slot, context, surface, onNavigate }:
   // The viewer as it is now, for an answer that comes back after they changed.
   const viewerNow = useRef(viewer);
   viewerNow.current = viewer;
+  // Whether this surface is still on screen. An action outlives the surface
+  // that sent it: answered after the screen was left, it has no document to
+  // write and no request to take away, whatever sits under its key by then
+  // (nothing after a sign-out, or the same surface opened again).
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  // The answer to `sender`'s action still belongs on this surface.
+  const stillTheirs = (sender: string) => onScreen.current && viewerNow.current === sender;
   const [actionFailed, setActionFailed] = useState(false);
   // A new viewer or another surface starts with nothing to report.
   const keyId = queryKey.join("\u0000");
@@ -222,17 +235,20 @@ export function useSduiSurface({ pluginId, slot, context, surface, onNavigate }:
       }
     },
     // The answer to an action is the slot's new document - for the viewer
-    // who sent it. One who has left since gets nothing written.
+    // who sent it, on the surface that sent it. A viewer who has left since,
+    // or a surface no longer on screen, gets nothing written.
     onSuccess: async (doc, { key, viewer: sender }) => {
+      if (!stillTheirs(sender)) return;
       // A refresh still on its way, asked before the action or while it ran,
       // carries an older document: its answer must not land over this one.
       await queryClient.cancelQueries({ queryKey: key });
-      if (viewerNow.current !== sender) return;
+      // The surface may have left, or the viewer changed, during that wait.
+      if (!stillTheirs(sender)) return;
       failures.current = 0;
       queryClient.setQueryData(key, doc);
     },
     onError: (_err, { viewer: sender }) => {
-      if (viewerNow.current === sender) setActionFailed(true);
+      if (stillTheirs(sender)) setActionFailed(true);
     },
     onSettled: () => {
       sending.current = false;
