@@ -7,15 +7,32 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-14
+
+Server image `eveyproject/evey:0.1.22` (also `0.1` and `latest`).
+
 ### Upgrade notes
+- Migration 000213 keeps the decoder checks the apps report in the database.
+  Nothing to do.
 - Migration 000214 adds a column to the plugin table. Nothing to do.
 - Migration 000215 adds the MusicBrainz ids and track counts to the music
   tracks. The next scan of each music library reads once more, tags only,
   the files it scanned before.
 - Migration 000216 records when a watch-together room lost its last member.
   Nothing to do.
+- Intro detection moves to version 7: intros found by audio clustering or by
+  picture matching are detected again once, in the background.
 
 ### Added
+- A watch-together room can be joined from the profile menu on the phone and
+  the television.
+- The phone's administration menu gains share links and automations, as on
+  the web.
+- Intro detection keeps every intro a season repeats, so a season whose
+  intro changes along the way gets each of its versions, and an episode that
+  just misses one is matched through the episodes that carry it. The start
+  and the end of a season's intro move only where most of those episodes
+  agree, so an intro no longer runs onto one episode's own title card.
 - Plugins can show a native interface. A plugin declares a slot under `sdui`
   in its manifest and answers a request with a small JSON document (panels,
   tables, bars, links, buttons); the web app, the phone app and the
@@ -50,6 +67,18 @@ line - earlier history lives in git.
   the automations and webhooks. A partial album leaves the request open.
 
 ### Fixed
+- A watch-together room outlives a host whose connection went silent or who
+  stepped away: it waits for them for a grace period, and a member still
+  there takes over if they do not come back. The web host's play, pause and
+  seek reach the guests, and a room's link still lets a guest in after they
+  sign in.
+- The decoder checks the phone and television apps report survive a server
+  restart, so the first title a device opens afterwards is no longer decided
+  without them.
+- On an error the player cannot classify, the phone and the television ask
+  the server once more for another way to play before showing the error.
+- A home widget whose page engine died is replaced and reported, and the
+  television lets it go while a film plays.
 - A request's reference must match its media type: an album only carries a
   MusicBrainz id, a film or a series never does. A mismatched request is
   refused, and one stored earlier hands no id to plugins, automations or
