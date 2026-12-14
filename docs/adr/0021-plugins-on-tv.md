@@ -1,7 +1,7 @@
 # ADR 0021 - Plugins on TV: WebView portage, then a native SDUI renderer
 
 Status: Accepted
-Scope: phase 1 and phase 2 implemented
+Scope: phase 1 and phase 2 implemented; schema version 1 extended once (pictures and input)
 
 ## Context
 
@@ -94,11 +94,11 @@ Deviations from the phase 2 plan:
   values take their default, an unknown node type is replaced by its
   `fallback` or dropped. A document of another version is drawn by no
   client; the server refuses to serve a version it does not speak.
-- **A subset of the slots.** A native surface may fill `home.section`,
-  `home.hero`, `library.sidebar`, `media.detail.sidebar` and
-  `sidebar.bottom`. The player overlay, the settings and the admin slots
-  stay frame-only: nothing in the schema fits them yet, and the admin slots
-  are a consent boundary of their own.
+- **A subset of the slots.** A native surface could first fill
+  `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`
+  and `sidebar.bottom`. The settings and the plugin's admin panel joined
+  them with the extension below; the player overlay and `admin.nav` stay
+  frame-only.
 - **The viewer's identity is a permission.** The request names the user and
   the profile only for a plugin that holds `api.user`.
 - **No perf hint.** `heavy: webgl` was not added: it concerns frames, not
@@ -110,6 +110,88 @@ Deviations from the phase 2 plan:
 - **tvOS is unblocked, not built.** No first-party tvOS app exists; the
   third-party client contract is what makes one possible without a WebView.
 
+## Version 1, extended: pictures and input
+
+The first schema could not carry what the weather plugin shows on the web: a
+sky, a sun, a moon, and a city chosen by typing its name. Reaching parity on
+the television meant growing the schema. It grew **inside version 1**, by
+the rule above: new node types and one new field, nothing changed or
+removed. A client from before draws their `fallback` or skips them.
+
+What was added:
+
+- **`image` and `video`**, both a *file of the plugin* named by a relative
+  path, never an address. The plugin's `web_root` (until then the folder of
+  its web modules) is also the folder of its pictures, served by the route
+  that already serves a frame's assets, to the signed-in viewer. A picture a
+  plugin makes while it runs (a chart, a photo read through the brokered
+  `Fetch`) is a file it writes there, with a `rev` so clients know when it
+  changed.
+- **`layers`**: children drawn over one another in a frame of a named
+  ratio, each placed by an **anchor** from a fixed list. No coordinates, no
+  sizes in pixels: the app keeps its margins and its type scale.
+- **`input` and `options`**: a text field whose value joins the parameters
+  of an `invoke` action, and a list where one line is chosen.
+- **`size` on `text`**: four steps of the app's type scale.
+- **Two slots**: `settings.user.appearance` and `admin.plugin.config`.
+
+Decisions taken with it:
+
+- **No external picture, ever.** A document that could name an address
+  would let a plugin make every client fetch from a host of its choosing:
+  a tracker, and a hole in the egress policy that `external_fetch` exists
+  to enforce. So the sanitizer accepts a path and nothing else, and what a
+  plugin wants from elsewhere it reads through the host and writes to its
+  own folder.
+- **The server opens the file.** Limits written in a schema are promises;
+  a 200 MB "background" would still reach a television. Before a document
+  leaves, each picture it names is read from disk: an image must be a PNG,
+  a JPEG or a WebP of at most 2 MiB, a video an MP4 of at most 3 MiB whose
+  video tracks are all H.264 (the one codec every first-party client and
+  every television decodes in hardware). A file that fails is replaced by
+  the node's `fallback`. The check lives in the application layer
+  (`SduiAssetDir`); the pure sanitizer takes it as a function, so the
+  conformance vectors stay independent of any disk.
+- **One video per document, the one of the current state.** Preloading the
+  variants of other states is what makes "a small loop" cost eighteen
+  downloads. The schema allows one; clients download it only when its
+  surface is visible, and keep it (object URLs on the web, the player's
+  disk cache on the phone and the television), so a refresh that names the
+  same file costs nothing.
+- **A video is a background, not a player.** Always muted, looping, without
+  controls, never a focus stop. It is the only thing in a native surface
+  that holds a hardware decoder, and many televisions have one: the
+  television app releases it when the surface's screen loses the front,
+  and the player screen holds every background video from the moment it
+  opens (`videoGate`), before the film's stream is even known.
+- **Admin slots keep their consent, and gain a gate.** A native surface in
+  `admin.plugin.config` is consented to like any slot (`sdui:<slot>` in the
+  diff, an escalation when added by an update). The server draws it, and
+  takes its actions, for administrators only: anyone else gets the `404`
+  of a surface that does not exist. The plugin's host calls still run with
+  the plugin's own permissions, so the request's `slot` is what tells it an
+  administrator is acting; a plugin writes a server-wide value (`SetConfig`)
+  only then.
+- **Input is text in an action, not a form language.** One field, one
+  action, the value sent under the field's name and bounded like any other
+  parameter. No validation rules, no multi-field forms: a plugin that needs
+  more answers a new document.
+
+Not done, on purpose:
+
+- No audio, no controls, no seeking: a plugin that needs a player has the
+  player slot's frame.
+- No image fetched by the server on a plugin's behalf: the brokered `Fetch`
+  already does it, under the plugin's own allow-list.
+- The generated settings form of the administration is not drawn inside a
+  native surface: a plugin that fills `admin.plugin.config` replaces it, as
+  a frame does.
+
+The third reference plugin, `examples/plugins/sdui-weather`, is the weather
+plugin rebuilt on these nodes: eighteen sky loops (six conditions, three
+moments of the day, the largest under half a mebibyte), the moon in sixteen
+phases, a city search for each profile and for the server's default.
+
 ## Consequences
 
 - Every existing plugin (weather-v2, cosmos, marquee) appears on TV with
@@ -120,3 +202,8 @@ Deviations from the phase 2 plan:
   the television goes through a native surface.
 - The schema is now a public contract: a change that an older client could
   not survive needs a new schema version, never an edit in place.
+- A plugin's `web_root` is served for a plugin without any web module, and
+  the files in it are part of what a document can show: the same route, the
+  same session, the same size cap.
+- A plugin can now be configured from the television and from a third-party
+  client: its settings no longer need a browser.

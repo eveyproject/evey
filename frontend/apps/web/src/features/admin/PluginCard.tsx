@@ -28,6 +28,7 @@ import { PluginSignatureBadge } from "./PluginSignatureBadge";
 import { PluginAutoUpdate } from "./PluginAutoUpdate";
 import { PluginConfigReentryNotice } from "@/features/admin/SecretsReentry";
 import { PluginIframe } from "@/features/plugins/PluginIframe";
+import { SduiSurface } from "@/features/sdui/SduiSurface";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
 
 type PluginWithPermissions = V1Plugin & {
@@ -190,6 +191,16 @@ function PluginConfigPanel({ pluginId }: { pluginId: string }) {
       onError: (err: Error) => toast.error(apiErrorMessage(err, t, t("admin.plugin.configSaveFailed"))),
     },
   });
+
+  // Its own panel as a native surface: the plugin writes its config itself,
+  // through the host, when the administrator picks something.
+  if (ownPanel?.native) {
+    return (
+      <DemoReadOnly>
+        <SduiSurface pluginId={ownPanel.pluginId} slot="admin.plugin.config" />
+      </DemoReadOnly>
+    );
+  }
 
   if (ownPanel) {
     return (

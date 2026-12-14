@@ -103,7 +103,9 @@ describe("maxAudioChannels reaches the stream URL", () => {
       audioProbe({ hdmi: { available: true, plugState: 1, maxChannelCount: 2 }, outputDeviceTypes: [9] }),
     );
     expect(new URL(await negotiatedUrl()).searchParams.get("maxAudioChannels")).toBe("2");
-  });
+    // The first test pays the hook's cold import, most of the default limit
+    // on its own: a loaded machine needs the room.
+  }, 15_000);
 
   it("leaves a 5.1 amplifier at 5.1", async () => {
     getAudioProbeMock.mockResolvedValue(

@@ -3,16 +3,32 @@ import { describe, it, expect, vi } from "vitest";
 import { sanitizeSduiDocument, SDUI_NODE_TYPES, type SduiAction } from "@evey/client";
 import { SduiRenderer } from "./SduiRenderer";
 
+// The pictures are fetched by sduiAssets (SduiRenderer.media.test.tsx); here
+// every one is in view and already there.
+vi.mock("./sduiAssets", () => ({
+  useOnScreen: () => ({ ref: { current: null }, visible: true, seen: true }),
+  useSduiAsset: (path: string) => (path ? `blob:${path}` : null),
+}));
+
 function renderDoc(input: unknown, busy = false) {
   const onNavigate = vi.fn<(to: string) => void>();
   const onAction = vi.fn<(action: SduiAction | null) => void>();
-  const view = render(<SduiRenderer doc={sanitizeSduiDocument(input)} onNavigate={onNavigate} onAction={onAction} busy={busy} />);
+  const view = render(<SduiRenderer doc={sanitizeSduiDocument(input)} onNavigate={onNavigate} onAction={onAction} assetPath={(src, rev) => `/assets/${src}?v=${rev}`} busy={busy} />);
   return { ...view, onNavigate, onAction };
 }
 
 const everyNode = {
   version: 1,
   nodes: [
+    {
+      type: "layers",
+      layers: [
+        { anchor: "fill", child: { type: "video", src: "sky/clear-day.mp4", poster: "sky/clear-day.jpg" } },
+        { anchor: "top-end", child: { type: "image", src: "sun.png", alt: "Sun" } },
+      ],
+    },
+    { type: "input", name: "q", label: "City", action: { type: "invoke", name: "search" } },
+    { type: "options", label: "Unit", items: [{ label: "Celsius", selected: true, action: { type: "invoke", name: "units", params: { value: "celsius" } } }] },
     {
       type: "panel",
       title: "Library",
@@ -46,7 +62,7 @@ describe("SduiRenderer (web)", () => {
     const stack = renderDoc({ nodes: [{ type: "text", value: "x" }] });
     expect(stack.container.querySelector("[data-sdui-root]")!.className).toContain("flex-col");
     const grid = renderDoc({ layout: "grid", nodes: [{ type: "text", value: "x" }] });
-    expect(grid.container.querySelector("[data-sdui-root]")!.className).toContain("grid");
+    expect(grid.container.querySelector("[data-sdui-root] > [data-sdui-row]")!.className).toContain("grid");
   });
 
   it("keeps a real href on a link and a navigable row, and hands the click to the router", () => {

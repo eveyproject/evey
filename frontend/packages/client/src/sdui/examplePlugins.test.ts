@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SDUI_NODE_TYPES, sanitizeSduiDocument, type SduiNode } from "./schema";
 
-// The two reference plugins of examples/plugins build their documents in a
+// The three reference plugins of examples/plugins build their documents in a
 // dependency-free CommonJS file, so they are run here as a plugin author
 // wrote them.
 const load = createRequire(import.meta.url);
 const STATS = "../../../../../examples/plugins/sdui-library-stats/surface.js";
 const NOTES = "../../../../../examples/plugins/sdui-watch-notes/surface.js";
+const WEATHER = "../../../../../examples/plugins/sdui-weather/surface.js";
 
 // The examples live above frontend/. A run that sees frontend/ alone (the dev
 // container mounts only that directory) has nothing to load: the suites skip,
@@ -18,6 +19,7 @@ const NOTES = "../../../../../examples/plugins/sdui-watch-notes/surface.js";
 const EXAMPLES_ON_DISK = existsSync(resolve(dirname(fileURLToPath(import.meta.url)), STATS));
 const stats = EXAMPLES_ON_DISK ? load(STATS) : null;
 const notes = EXAMPLES_ON_DISK ? load(NOTES) : null;
+const weather = EXAMPLES_ON_DISK ? load(WEATHER) : null;
 
 const viewer = { id: "user-1", profile_id: "profile-1" };
 const statsRequest = (libraryId = "", locale = "en") => ({ slot: "home.section", schema_version: 1, surface: "web", locale, context: { media_id: "", library_id: libraryId } });
@@ -27,6 +29,7 @@ function typesOf(nodes: SduiNode[], into = new Set<string>()): Set<string> {
   for (const node of nodes) {
     into.add(node.type);
     if (node.type === "panel") typesOf(node.children, into);
+    if (node.type === "layers") typesOf(node.layers.map((l) => l.child), into);
   }
   return into;
 }
@@ -45,9 +48,21 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the example plugins' documents", () => {
   const statsDoc = stats?.buildDocument(statsRequest("lib-1"), { movie: 30, series: 10, episode: 60 });
   const notesDoc = notes?.buildDocument(notesRequest(), { verdict: "like", changes: 2 });
 
+  const place = { name: "Paris", admin1: "Île-de-France", country: "France", lat: 48.85, lon: 2.35 };
+  const skyDoc = weather?.buildDocument(
+    { slot: "home.section", surface: "web", locale: "en" },
+    { place, units: "celsius", nowMs: 0, sunPhoto: null, weather: { time: "T12:00", temperature: 7, feelsLike: 5, windKph: 12, humidity: 80, cloudCover: 10, code: 0, isDay: true, sunrise: "", sunset: "", days: [] } },
+  );
+  const cityDoc = weather?.buildDocument(
+    { slot: "settings.user.appearance", surface: "web", locale: "en" },
+    { scope: "profile", place, placeOwn: false, units: "celsius", unitsOwn: false, serverUnits: "celsius", search: { query: "Paris", results: [place], failed: false } },
+  );
+
   it("cover, together, every node type of the schema", () => {
     const seen = typesOf(sanitizeSduiDocument(statsDoc).nodes);
     typesOf(sanitizeSduiDocument(notesDoc).nodes, seen);
+    typesOf(sanitizeSduiDocument(skyDoc).nodes, seen);
+    typesOf(sanitizeSduiDocument(cityDoc).nodes, seen);
     expect([...seen].sort()).toEqual([...SDUI_NODE_TYPES].sort());
   });
 
@@ -77,7 +92,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the example plugins' documents", () => {
     expect(SDUI_NODE_TYPES).not.toContain(raw.type);
     const panel = sanitizeSduiDocument(notesDoc).nodes[0];
     if (panel.type !== "panel") throw new Error("expected a panel");
-    expect(panel.children).toContainEqual({ type: "text", value: "Score: 2 / 2", tone: "muted" });
+    expect(panel.children).toContainEqual({ type: "text", value: "Score: 2 / 2", tone: "muted", size: "md" });
   });
 
   it("the stats panel follows the request's library and locale", () => {

@@ -17,7 +17,10 @@
 //   3. `tone` and `layout` are enums: a plugin cannot inject a colour or CSS;
 //   4. a navigation target is an internal app route under the prefixes a
 //      plugin may send the user to, never a URL, never a traversal;
-//   5. node count, nesting depth and collection sizes are capped.
+//   5. node count, nesting depth and collection sizes are capped;
+//   6. a picture (`image`, `video`) is a file of the plugin served by the
+//      Evey server, named by a relative path: never a URL, so a document
+//      cannot make a client contact another host.
 // It never throws.
 
 import { isAllowedNavPath } from "../plugins/hostProtocol";
@@ -27,6 +30,23 @@ export const SDUI_VERSION = 1;
 
 export type SduiTone = "default" | "accent" | "ok" | "warn" | "muted";
 const TONES: readonly SduiTone[] = ["default", "accent", "ok", "warn", "muted"];
+
+export type SduiTextSize = "sm" | "md" | "lg" | "xl";
+const TEXT_SIZES: readonly SduiTextSize[] = ["md", "sm", "lg", "xl"];
+
+export type SduiImageFit = "contain" | "cover";
+const IMAGE_FITS: readonly SduiImageFit[] = ["contain", "cover"];
+
+export type SduiImageSize = "auto" | "sm" | "md" | "lg" | "fill";
+const IMAGE_SIZES: readonly SduiImageSize[] = ["auto", "sm", "md", "lg", "fill"];
+
+/** Where a layer sits in its `layers` node; `fill` covers it. */
+export type SduiAnchor = "fill" | "top-start" | "top" | "top-end" | "start" | "center" | "end" | "bottom-start" | "bottom" | "bottom-end";
+export const SDUI_ANCHORS: readonly SduiAnchor[] = ["fill", "top-start", "top", "top-end", "start", "center", "end", "bottom-start", "bottom", "bottom-end"];
+
+/** The shape of a `layers` node, width to height. */
+export type SduiRatio = "16:9" | "21:9" | "32:9" | "4:3" | "3:1" | "1:1";
+export const SDUI_RATIOS: readonly SduiRatio[] = ["16:9", "21:9", "32:9", "4:3", "3:1", "1:1"];
 
 export interface SduiStat { label: string; value: number; max: number }
 export interface SduiRow { cells: string[]; tone: SduiTone; to: string }
@@ -38,19 +58,38 @@ export type SduiAction =
   | { type: "refresh" }
   | { type: "invoke"; name: string; params: Record<string, string> };
 
+type SduiInvoke = Extract<SduiAction, { type: "invoke" }>;
+
+/** A muted, looping picture without controls: an H.264 MP4 of the plugin, `poster` shown until it plays. */
+export interface SduiVideoNode { type: "video"; src: string; poster: string; alt: string; rev: string }
+export interface SduiImageNode { type: "image"; src: string; alt: string; fit: SduiImageFit; size: SduiImageSize; rev: string }
+export interface SduiTextNode { type: "text"; value: string; tone: SduiTone; size: SduiTextSize }
+export interface SduiLayer { anchor: SduiAnchor; child: SduiNode }
+export interface SduiOption { label: string; detail: string; selected: boolean; action: SduiAction | null }
+
 export type SduiNode =
   | { type: "panel"; title: string; subtitle: string; children: SduiNode[] }
+  | SduiImageNode
+  | SduiVideoNode
+  | { type: "layers"; ratio: SduiRatio; layers: SduiLayer[] }
+  // The typed value is sent as the parameter `name` of `action`, with the action's own params.
+  | { type: "input"; name: string; label: string; placeholder: string; value: string; submit: string; action: SduiInvoke | null }
+  | { type: "options"; label: string; items: SduiOption[] }
   | { type: "statBar"; items: SduiStat[] }
   | { type: "table"; columns: string[]; rows: SduiRow[] }
   | { type: "kv"; pairs: SduiPair[] }
-  | { type: "text"; value: string; tone: SduiTone }
+  | SduiTextNode
   | { type: "link"; label: string; to: string; tone: SduiTone }
   | { type: "button"; label: string; tone: SduiTone; action: SduiAction | null };
 
 export type SduiNodeType = SduiNode["type"];
 
 /** Every node type of schema version 1, in the order the reference lists them. */
-export const SDUI_NODE_TYPES: readonly SduiNodeType[] = ["panel", "text", "kv", "table", "statBar", "link", "button"];
+export const SDUI_NODE_TYPES: readonly SduiNodeType[] = ["panel", "text", "kv", "table", "statBar", "link", "button", "image", "video", "layers", "input", "options"];
+
+// What one layer may hold: what reads over a picture. Containers and
+// controls that take text do not.
+const LAYER_TYPES: readonly SduiNodeType[] = ["text", "image", "video", "kv", "statBar", "link", "button"];
 
 export interface SduiDocument {
   version: 1;
@@ -70,6 +109,12 @@ export const SDUI_LIMITS = {
   maxName: 64, // characters of an action or parameter name
   minRefresh: 10, // seconds
   maxRefresh: 3600, // seconds
+  maxLayers: 12, // layers of a "layers" node
+  maxAssetPath: 200, // characters of an image's or a video's "src"
+  maxInput: 100, // Unicode code points of an input's value
+  maxVideos: 1, // "video" nodes per document: the one of the current state
+  maxVideoBytes: 3 * 1024 * 1024, // the file behind a "video"; the server measures it
+  maxImageBytes: 2 * 1024 * 1024, // the file behind an "image"; the server measures it
 } as const;
 
 type Obj = Record<string, unknown>;
@@ -95,6 +140,16 @@ function str(v: unknown): string {
   if (v.length <= SDUI_LIMITS.maxString) return v;
   const points = Array.from(v);
   return points.length > SDUI_LIMITS.maxString ? points.slice(0, SDUI_LIMITS.maxString).join("") : v;
+}
+
+function cut(v: string, max: number): string {
+  if (v.length <= max) return v;
+  const points = Array.from(v);
+  return points.length > max ? points.slice(0, max).join("") : v;
+}
+
+function oneOf<T extends string>(v: unknown, values: readonly T[], def: T): T {
+  return typeof v === "string" && (values as readonly string[]).includes(v) ? (v as T) : def;
 }
 
 function num(v: unknown): number {
@@ -127,6 +182,29 @@ export function sduiSafePath(v: unknown): string {
   return isAllowedNavPath(v) ? v : "";
 }
 
+// One or more path segments, each starting with a letter or a digit: no
+// leading dot, no "..", no scheme, no query.
+const ASSET_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/;
+const REV_RE = /^[A-Za-z0-9._-]{1,32}$/;
+const IMAGE_EXTS = [".png", ".jpg", ".jpeg", ".webp"];
+const VIDEO_EXTS = [".mp4"];
+
+/**
+ * The trust boundary of a picture: a path relative to the plugin's web_root,
+ * served by the Evey server's plugin asset route, with an extension of its
+ * kind. Never a URL. Anything else is "".
+ */
+export function sduiSafeAsset(v: unknown, kind: "image" | "video"): string {
+  if (typeof v !== "string" || v.length === 0 || v.length > SDUI_LIMITS.maxAssetPath) return "";
+  if (v.includes("..") || !ASSET_RE.test(v)) return "";
+  const lower = v.toLowerCase();
+  return (kind === "video" ? VIDEO_EXTS : IMAGE_EXTS).some((ext) => lower.endsWith(ext)) ? v : "";
+}
+
+function rev(v: unknown): string {
+  return typeof v === "string" && REV_RE.test(v) ? v : "";
+}
+
 function action(v: unknown): SduiAction | null {
   const a = obj(v);
   switch (a.type) {
@@ -155,7 +233,16 @@ function action(v: unknown): SduiAction | null {
   }
 }
 
-interface Budget { nodes: number }
+interface Budget { nodes: number; videos: number }
+
+// Gives up on a node this renderer cannot draw (an unknown type, a picture
+// that is refused): its node budget is reclaimed, and the fallback the
+// author gave takes its place.
+function replace(n: Obj, depth: number, budget: Budget): SduiNode | null {
+  budget.nodes--;
+  if (depth < SDUI_LIMITS.maxDepth && n.fallback !== undefined) return sanitizeNode(n.fallback, depth + 1, budget);
+  return null;
+}
 
 function sanitizeNode(input: unknown, depth: number, budget: Budget): SduiNode | null {
   if (budget.nodes >= SDUI_LIMITS.maxNodes) return null;
@@ -173,6 +260,53 @@ function sanitizeNode(input: unknown, depth: number, budget: Budget): SduiNode |
       }
       return { type: "panel", title: str(n.title), subtitle: str(n.subtitle), children };
     }
+    case "image": {
+      const src = sduiSafeAsset(n.src, "image");
+      if (src === "") return replace(n, depth, budget);
+      return { type: "image", src, alt: str(n.alt), fit: oneOf(n.fit, IMAGE_FITS, "contain"), size: oneOf(n.size, IMAGE_SIZES, "auto"), rev: rev(n.rev) };
+    }
+    case "video": {
+      const src = budget.videos < SDUI_LIMITS.maxVideos ? sduiSafeAsset(n.src, "video") : "";
+      if (src === "") return replace(n, depth, budget);
+      budget.videos++;
+      return { type: "video", src, poster: sduiSafeAsset(n.poster, "image"), alt: str(n.alt), rev: rev(n.rev) };
+    }
+    case "layers": {
+      const layers: SduiLayer[] = [];
+      if (depth < SDUI_LIMITS.maxDepth) {
+        for (const l of arr(n.layers, SDUI_LIMITS.maxLayers)) {
+          const o = obj(l);
+          const child = sanitizeNode(o.child, depth + 1, budget);
+          if (!child || !LAYER_TYPES.includes(child.type)) continue;
+          layers.push({ anchor: oneOf(o.anchor, SDUI_ANCHORS, "center"), child });
+        }
+      }
+      return { type: "layers", ratio: oneOf(n.ratio, SDUI_RATIOS, "16:9"), layers };
+    }
+    case "input": {
+      const act = action(n.action);
+      // Without a name to send the value under, or an action to send it
+      // with, the field is drawn disabled.
+      const usable = typeof n.name === "string" && NAME_RE.test(n.name) && act !== null && act.type === "invoke";
+      return {
+        type: "input",
+        name: usable ? (n.name as string) : "",
+        label: str(n.label),
+        placeholder: str(n.placeholder),
+        value: cut(str(n.value), SDUI_LIMITS.maxInput),
+        submit: str(n.submit),
+        action: usable ? (act as SduiInvoke) : null,
+      };
+    }
+    case "options":
+      return {
+        type: "options",
+        label: str(n.label),
+        items: arr(n.items).map((it) => {
+          const o = obj(it);
+          return { label: str(o.label), detail: str(o.detail), selected: o.selected === true, action: action(o.action) };
+        }),
+      };
     case "statBar":
       return {
         type: "statBar",
@@ -199,17 +333,14 @@ function sanitizeNode(input: unknown, depth: number, budget: Budget): SduiNode |
         }),
       };
     case "text":
-      return { type: "text", value: str(n.value), tone: tone(n.tone) };
+      return { type: "text", value: str(n.value), tone: tone(n.tone), size: oneOf(n.size, TEXT_SIZES, "md") };
     case "link":
       return { type: "link", label: str(n.label), to: sduiSafePath(n.to), tone: tone(n.tone) };
     case "button":
       return { type: "button", label: str(n.label), tone: tone(n.tone), action: action(n.action) };
     default:
-      // A type this version does not know: its node budget is reclaimed, and
-      // the fallback the author gave for older renderers takes its place.
-      budget.nodes--;
-      if (depth < SDUI_LIMITS.maxDepth && n.fallback !== undefined) return sanitizeNode(n.fallback, depth + 1, budget);
-      return null;
+      // A type this version does not know.
+      return replace(n, depth, budget);
   }
 }
 
@@ -234,7 +365,7 @@ export function sanitizeSduiDocument(input: unknown): SduiDocument {
   const root = obj(input);
   if (!isSupportedSduiVersion(root)) return { version: 1, layout: "stack", refresh: 0, nodes: [] };
   const doc: SduiDocument = { version: 1, layout: root.layout === "grid" ? "grid" : "stack", refresh: refresh(root.refresh), nodes: [] };
-  const budget: Budget = { nodes: 0 };
+  const budget: Budget = { nodes: 0, videos: 0 };
   for (const node of arr(root.nodes)) {
     const sn = sanitizeNode(node, 0, budget);
     if (sn) doc.nodes.push(sn);
@@ -254,8 +385,34 @@ export function sduiHasInteractiveNode(nodes: readonly SduiNode[]): boolean {
         return n.to !== "";
       case "button":
         return n.action !== null;
+      case "layers":
+        return sduiHasInteractiveNode(n.layers.map((l) => l.child));
+      case "input":
+        return n.action !== null;
+      case "options":
+        return n.items.some((it) => it.action !== null);
       default:
         return false;
     }
   });
+}
+
+/** The video of a document, if it has one: a client that must free its decoder looks for it. */
+export function sduiFindVideo(nodes: readonly SduiNode[]): SduiVideoNode | null {
+  for (const n of nodes) {
+    if (n.type === "video") return n;
+    const inner = n.type === "panel" ? sduiFindVideo(n.children) : n.type === "layers" ? sduiFindVideo(n.layers.map((l) => l.child)) : null;
+    if (inner) return inner;
+  }
+  return null;
+}
+
+/**
+ * The address of a plugin's picture on the Evey server, relative to the
+ * server's root. `rev` is carried in the query so a file the plugin rewrote
+ * in place is fetched again, and one that did not change is not.
+ */
+export function sduiAssetPath(pluginId: string, src: string, rev: string): string {
+  const path = src.split("/").map(encodeURIComponent).join("/");
+  return `/api/v1/plugins/${encodeURIComponent(pluginId)}/assets/${path}${rev ? `?v=${encodeURIComponent(rev)}` : ""}`;
 }

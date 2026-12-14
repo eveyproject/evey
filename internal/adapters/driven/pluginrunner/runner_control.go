@@ -231,6 +231,26 @@ func (r *Runner) Ask(ctx context.Context, pluginID, eventType string, payload ma
 	if !ok {
 		return plugin.Answer{}, fmt.Errorf("plugin %s not running: %w", pluginID, plugin.ErrNotDelivered)
 	}
+	if ipc == nil && entry.ready != nil {
+		// The process was just started (a plugin woken for this very
+		// request): it is asked once it has connected and been initialized,
+		// within the time the caller gives the answer.
+		started := time.Now()
+		wait := time.NewTimer(timeout)
+		select {
+		case <-entry.ready:
+		case <-entry.done:
+		case <-ctx.Done():
+		case <-wait.C:
+		}
+		wait.Stop()
+		r.mu.RLock()
+		ipc = entry.ipc
+		r.mu.RUnlock()
+		if timeout -= time.Since(started); timeout <= 0 {
+			ipc = nil
+		}
+	}
 	if ipc == nil {
 		return plugin.Answer{}, fmt.Errorf("plugin %s IPC not connected: %w", pluginID, plugin.ErrNotDelivered)
 	}

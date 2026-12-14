@@ -467,6 +467,8 @@ plugin:
   hashCopied: "Empreinte copiée"
   sandboxedFront: Module frontal isolé
   frontLoadError: "Échec du chargement du module frontal"
+  sduiStale: "Dernières données reçues affichées : le plugin ne répond pas"
+  sduiActionFailed: "L'action n'a pas abouti. Réessayez."
   updateApplied: Plugin mis à jour
   state:
     running: "En cours d'exécution"

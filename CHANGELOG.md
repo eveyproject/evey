@@ -23,9 +23,21 @@ line - earlier history lives in git.
   On the television such a panel is driven with the remote like the rest of
   the app. A native panel added by a plugin update waits for an
   administrator, like a new permission.
-- Two example plugins, `sdui-library-stats` and `sdui-watch-notes`, and two
-  documentation pages: one for plugin authors, one for authors of
-  third-party clients that want to draw these panels themselves.
+- A native interface can show pictures and take input: an image, a short
+  silent video loop behind text, layers placed by anchor, a text field and a
+  list to choose from. Pictures are files of the plugin, served by the
+  server and checked before they are shown (H.264 video of at most 3 MiB,
+  images of at most 2 MiB); a document cannot point a client at another
+  host. The television gives a background video's decoder back before a
+  film starts.
+- A plugin can draw its page in a profile's settings and its own panel in
+  the administration as a native interface, so it can be configured from
+  the television. The administration panel is drawn for administrators
+  only.
+- Three example plugins, `sdui-library-stats`, `sdui-watch-notes` and
+  `sdui-weather` (the weather widget as a native interface, city search
+  included), and two documentation pages: one for plugin authors, one for
+  authors of third-party clients that want to draw these panels themselves.
 - Music requests are handled like movie and series requests. An approved
   music request is handed to the designated plugin with `media_type` `music`
   and the album's MusicBrainz id in `provider_ids`; automations get a
@@ -47,6 +59,13 @@ line - earlier history lives in git.
   last departure, not from the room's creation.
 - A host reconnecting just as a watch-together room's grace runs out keeps
   the room: it is no longer deleted, nor handed to a guest, under them.
+- A plugin's native panel keeps what it showed when the plugin stops
+  answering, and says so in one line; a press that did not go through says
+  so too. A panel is kept for the profile it was drawn for, two quick
+  presses send one action, and a panel the server refuses is no longer asked
+  for again every thirty seconds.
+- A plugin put to sleep on a small server answers the first screen that
+  needs it: a request that arrives while it is being woken waits for it.
 
 ## [0.1.21] - 2026-12-10
 

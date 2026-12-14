@@ -1,5 +1,7 @@
 package plugin
 
+import "strings"
+
 // SlotMeta carries mount-permission metadata for a UI slot.
 type SlotMeta struct {
 	// Auth indicates this slot is only reachable by authenticated users.
@@ -50,16 +52,29 @@ var AllowedSlots = map[string]SlotMeta{
 // SduiSlots are the slots a plugin may fill with a server-driven UI surface
 // (the manifest's sdui list): the document a client renders with its own
 // components, with no frame. The slots left out need what only a frame has:
-// player.overlay draws over the picture, settings.user.appearance and
-// admin.plugin.config write preferences and config through the bridge, and
-// admin.nav is a whole page of the plugin's own.
+// player.overlay draws over the picture, and admin.nav is a whole page of
+// the plugin's own.
+//
+// settings.user.appearance and admin.plugin.config take a native surface
+// since the schema has an input and a list to choose from. What a frame
+// does there through the bridge, the plugin's backend does itself on an
+// "invoke" action: it keeps a profile's choice in its own data store, and
+// writes its own config with the host's SetConfig. admin.plugin.config is
+// served to administrators only (see IsAdminSlot).
 var SduiSlots = map[string]bool{
-	"home.section":         true,
-	"home.hero":            true,
-	"library.sidebar":      true,
-	"media.detail.sidebar": true,
-	"sidebar.bottom":       true,
+	"home.section":             true,
+	"home.hero":                true,
+	"library.sidebar":          true,
+	"media.detail.sidebar":     true,
+	"sidebar.bottom":           true,
+	"settings.user.appearance": true,
+	"admin.plugin.config":      true,
 }
+
+// IsAdminSlot reports whether slot belongs to the administration: its
+// native surface is drawn for, and its actions are taken from, an
+// administrator only.
+func IsAdminSlot(slot string) bool { return strings.HasPrefix(slot, "admin.") }
 
 // IsSduiSlot reports whether a plugin may declare an SDUI surface in slot.
 func IsSduiSlot(slot string) bool { return SduiSlots[slot] }

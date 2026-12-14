@@ -95,6 +95,22 @@ type SduiService struct {
 	runner  plugin.PluginRunner
 	waker   pluginWaker
 	timeout time.Duration
+	assets  SduiAssets
+}
+
+// SduiAssets measures the file behind a picture of a document: kind is
+// sdui.AssetImage or sdui.AssetVideo, path is relative to the plugin's
+// web_root. It answers false for a file that is missing, over its kind's
+// size limit, or not of the format the schema allows.
+type SduiAssets interface {
+	Check(pluginID, webRoot, kind, path string) bool
+}
+
+// WithAssets makes the service check the files a document's pictures name
+// before it sends the document. Without it every well-formed path passes.
+func (s *SduiService) WithAssets(assets SduiAssets) *SduiService {
+	s.assets = assets
+	return s
 }
 
 // NewSduiService builds the service; waker may be nil (no low-memory
@@ -133,7 +149,13 @@ func (s *SduiService) ask(ctx context.Context, event string, req SduiRequest, ac
 	if !sdui.SupportedVersion(answer.JSON) {
 		return sdui.Document{}, ErrSduiBadAnswer
 	}
-	return sdui.Sanitize(answer.JSON), nil
+	if s.assets == nil {
+		return sdui.Sanitize(answer.JSON), nil
+	}
+	return sdui.SanitizeWith(answer.JSON, func(kind, path string) bool {
+		// A plugin without a web_root serves no file at all.
+		return p.WebRoot != "" && s.assets.Check(p.ID, p.WebRoot, kind, path)
+	}), nil
 }
 
 // sduiPayload is the request as the plugin reads it.

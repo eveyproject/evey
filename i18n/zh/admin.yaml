@@ -468,6 +468,8 @@ plugin:
   hashCopied: "哈希值已复制"
   sandboxedFront: "沙箱小部件"
   frontLoadError: "小部件加载失败"
+  sduiStale: "显示的是上次收到的数据：插件没有响应"
+  sduiActionFailed: "操作未完成，请重试。"
   updateApplied: "插件已更新"
   state:
     running: "运行中"

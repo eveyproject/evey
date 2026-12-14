@@ -80,27 +80,24 @@
     "refresh": 60,
     "nodes": [
      {
-      "type": "panel",
-      "title": "Library",
-      "subtitle": "today",
       "children": [
        {
+        "size": "md",
+        "tone": "accent",
         "type": "text",
-        "value": "Hello",
-        "tone": "accent"
+        "value": "Hello"
        },
        {
-        "type": "kv",
         "pairs": [
          {
           "k": "Films",
-          "v": "12",
-          "tone": "ok"
+          "tone": "ok",
+          "v": "12"
          }
-        ]
+        ],
+        "type": "kv"
        },
        {
-        "type": "table",
         "columns": [
          "#",
          "Title"
@@ -111,36 +108,40 @@
            "1",
            "Alpha"
           ],
-          "tone": "warn",
-          "to": "/media/abc-1"
+          "to": "/media/abc-1",
+          "tone": "warn"
          }
-        ]
+        ],
+        "type": "table"
        },
        {
-        "type": "statBar",
         "items": [
          {
           "label": "Seen",
-          "value": 3,
-          "max": 12
+          "max": 12,
+          "value": 3
          }
-        ]
+        ],
+        "type": "statBar"
        },
        {
-        "type": "link",
         "label": "Open",
         "to": "/library/lib1",
-        "tone": "muted"
+        "tone": "muted",
+        "type": "link"
        },
        {
-        "type": "button",
-        "label": "Reload",
-        "tone": "default",
         "action": {
          "type": "refresh"
-        }
+        },
+        "label": "Reload",
+        "tone": "default",
+        "type": "button"
        }
-      ]
+      ],
+      "subtitle": "today",
+      "title": "Library",
+      "type": "panel"
      }
     ]
    }
@@ -179,40 +180,41 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "panel",
-      "title": "",
+      "children": [],
       "subtitle": "",
-      "children": []
+      "title": "",
+      "type": "panel"
      },
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "",
-      "tone": "default"
+      "value": ""
      },
      {
-      "type": "kv",
-      "pairs": []
+      "pairs": [],
+      "type": "kv"
      },
      {
-      "type": "table",
       "columns": [],
-      "rows": []
+      "rows": [],
+      "type": "table"
      },
      {
-      "type": "statBar",
-      "items": []
+      "items": [],
+      "type": "statBar"
      },
      {
-      "type": "link",
       "label": "",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "",
       "tone": "default",
-      "action": null
+      "type": "button"
      }
     ]
    }
@@ -265,9 +267,10 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "kept",
-      "tone": "default"
+      "value": "kept"
      }
     ]
    }
@@ -335,9 +338,10 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "after",
-      "tone": "default"
+      "value": "after"
      }
     ]
    }
@@ -367,9 +371,10 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "muted",
       "type": "text",
-      "value": "3 posters",
-      "tone": "muted"
+      "value": "3 posters"
      }
     ]
    }
@@ -398,10 +403,10 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "link",
       "label": "See all",
       "to": "/library/l1",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      }
     ]
    }
@@ -427,9 +432,10 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "known",
-      "tone": "default"
+      "value": "known"
      }
     ]
    }
@@ -479,9 +485,10 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "x",
-      "tone": "default"
+      "value": "x"
      }
     ]
    }
@@ -520,24 +527,26 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "x",
-      "tone": "default"
+      "value": "x"
      },
      {
-      "type": "kv",
       "pairs": [
        {
         "k": "a",
-        "v": "b",
-        "tone": "default"
+        "tone": "default",
+        "v": "b"
        }
-      ]
+      ],
+      "type": "kv"
      },
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "y",
-      "tone": "default"
+      "value": "y"
      }
     ]
    }
@@ -564,15 +573,16 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "<script>alert(1)</script>",
-      "tone": "default"
+      "value": "<script>alert(1)</script>"
      },
      {
-      "type": "panel",
-      "title": "<img src=x onerror=alert(1)>",
+      "children": [],
       "subtitle": "",
-      "children": []
+      "title": "<img src=x onerror=alert(1)>",
+      "type": "panel"
      }
     ]
    }
@@ -620,7 +630,6 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "table",
       "columns": [
        "a",
        "1"
@@ -641,10 +650,11 @@
          "0.000001",
          "123456789012"
         ],
-        "tone": "default",
-        "to": ""
+        "to": "",
+        "tone": "default"
        }
-      ]
+      ],
+      "type": "table"
      }
     ]
    }
@@ -671,14 +681,16 @@
     "refresh": 0,
     "nodes": [
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
-      "tone": "default"
+      "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
      },
      {
+      "size": "md",
+      "tone": "default",
       "type": "text",
-      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
-      "tone": "default"
+      "value": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
      }
     ]
    }
@@ -735,7 +747,6 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "table",
       "columns": [
        "0",
        "1",
@@ -766,10 +777,11 @@
          "10",
          "11"
         ],
-        "tone": "default",
-        "to": ""
+        "to": "",
+        "tone": "default"
        }
-      ]
+      ],
+      "type": "table"
      }
     ]
    }
@@ -808,29 +820,29 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "statBar",
       "items": [
        {
         "label": "a",
-        "value": 0,
-        "max": 1
+        "max": 1,
+        "value": 0
        },
        {
         "label": "b",
-        "value": 2.5,
-        "max": 1
+        "max": 1,
+        "value": 2.5
        },
        {
         "label": "",
-        "value": 9,
-        "max": 4
+        "max": 4,
+        "value": 9
        },
        {
         "label": "",
-        "value": 0,
-        "max": 1
+        "max": 1,
+        "value": 0
        }
-      ]
+      ],
+      "type": "statBar"
      }
     ]
    }
@@ -959,136 +971,136 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "link",
       "label": "0",
       "to": "/media/abc-1",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "1",
       "to": "/library/l1/sub",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "2",
       "to": "/home",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "3",
       "to": "/search",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "4",
       "to": "/settings",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "5",
       "to": "/player/abc",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "6",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "7",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "8",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "9",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "10",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "11",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "12",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "13",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "14",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "15",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "16",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "17",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "18",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "19",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "20",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      },
      {
-      "type": "link",
       "label": "21",
       "to": "",
-      "tone": "default"
+      "tone": "default",
+      "type": "link"
      }
     ]
    }
@@ -1126,7 +1138,6 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "table",
       "columns": [
        "t"
       ],
@@ -1135,17 +1146,18 @@
         "cells": [
          "ok"
         ],
-        "tone": "default",
-        "to": "/media/m1"
+        "to": "/media/m1",
+        "tone": "default"
        },
        {
         "cells": [
          "no"
         ],
-        "tone": "default",
-        "to": ""
+        "to": "",
+        "tone": "default"
        }
-      ]
+      ],
+      "type": "table"
      }
     ]
    }
@@ -1199,44 +1211,44 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "button",
+      "action": {
+       "to": "/media/m1",
+       "type": "navigate"
+      },
       "label": "b",
       "tone": "default",
-      "action": {
-       "type": "navigate",
-       "to": "/media/m1"
-      }
+      "type": "button"
      },
      {
-      "type": "button",
-      "label": "b",
-      "tone": "default",
       "action": {
        "type": "refresh"
-      }
-     },
-     {
-      "type": "button",
+      },
       "label": "b",
       "tone": "default",
+      "type": "button"
+     },
+     {
       "action": {
-       "type": "invoke",
        "name": "vote.up",
        "params": {
         "media": "m1",
         "step": "2"
-       }
-      }
-     },
-     {
-      "type": "button",
+       },
+       "type": "invoke"
+      },
       "label": "b",
       "tone": "default",
+      "type": "button"
+     },
+     {
       "action": {
-       "type": "invoke",
        "name": "plain",
-       "params": {}
-      }
+       "params": {},
+       "type": "invoke"
+      },
+      "label": "b",
+      "tone": "default",
+      "type": "button"
      }
     ]
    }
@@ -1320,58 +1332,58 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      },
      {
-      "type": "button",
+      "action": null,
       "label": "b",
       "tone": "default",
-      "action": null
+      "type": "button"
      }
     ]
    }
@@ -1454,34 +1466,30 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "button",
-      "label": "b",
-      "tone": "default",
       "action": {
-       "type": "invoke",
        "name": "n",
        "params": {
-        "ok": "v",
-        "n": "1.5"
-       }
-      }
-     },
-     {
-      "type": "button",
+        "n": "1.5",
+        "ok": "v"
+       },
+       "type": "invoke"
+      },
       "label": "b",
       "tone": "default",
+      "type": "button"
+     },
+     {
       "action": {
-       "type": "invoke",
        "name": "n",
-       "params": {}
-      }
-     },
-     {
-      "type": "button",
+       "params": {},
+       "type": "invoke"
+      },
       "label": "b",
       "tone": "default",
+      "type": "button"
+     },
+     {
       "action": {
-       "type": "invoke",
        "name": "n",
        "params": {
         "k00": "v",
@@ -1500,8 +1508,12 @@
         "k13": "v",
         "k14": "v",
         "k15": "v"
-       }
-      }
+       },
+       "type": "invoke"
+      },
+      "label": "b",
+      "tone": "default",
+      "type": "button"
      }
     ]
    }
@@ -1642,45 +1654,1430 @@
     "refresh": 0,
     "nodes": [
      {
-      "type": "panel",
-      "title": "1",
-      "subtitle": "",
       "children": [
        {
-        "type": "panel",
-        "title": "2",
-        "subtitle": "",
         "children": [
          {
-          "type": "panel",
-          "title": "3",
-          "subtitle": "",
           "children": [
            {
-            "type": "panel",
-            "title": "4",
-            "subtitle": "",
             "children": [
              {
-              "type": "panel",
-              "title": "5",
-              "subtitle": "",
               "children": [
                {
-                "type": "panel",
-                "title": "6",
+                "children": [],
                 "subtitle": "",
-                "children": []
+                "title": "6",
+                "type": "panel"
                }
-              ]
+              ],
+              "subtitle": "",
+              "title": "5",
+              "type": "panel"
              }
-            ]
+            ],
+            "subtitle": "",
+            "title": "4",
+            "type": "panel"
            }
-          ]
+          ],
+          "subtitle": "",
+          "title": "3",
+          "type": "panel"
          }
-        ]
+        ],
+        "subtitle": "",
+        "title": "2",
+        "type": "panel"
+       }
+      ],
+      "subtitle": "",
+      "title": "1",
+      "type": "panel"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an image is a file of the plugin",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "image",
+      "src": "sky/moon-3.png",
+      "alt": "Waxing crescent",
+      "fit": "cover",
+      "size": "lg",
+      "rev": "p3"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "Waxing crescent",
+      "fit": "cover",
+      "rev": "p3",
+      "size": "lg",
+      "src": "sky/moon-3.png",
+      "type": "image"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an image takes its defaults",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "image",
+      "src": "a.webp",
+      "fit": "stretch",
+      "size": "huge",
+      "alt": 7
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "7",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "a.webp",
+      "type": "image"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an image is never a URL, a traversal or another kind of file",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "image",
+      "src": "https://example.org/a.png"
+     },
+     {
+      "type": "image",
+      "src": "//example.org/a.png"
+     },
+     {
+      "type": "image",
+      "src": "/abs/a.png"
+     },
+     {
+      "type": "image",
+      "src": "../a.png"
+     },
+     {
+      "type": "image",
+      "src": "a/../b.png"
+     },
+     {
+      "type": "image",
+      "src": "a.svg"
+     },
+     {
+      "type": "image",
+      "src": "a.png?x=1"
+     },
+     {
+      "type": "image",
+      "src": ".hidden/a.png"
+     },
+     {
+      "type": "image",
+      "src": "a b.png"
+     },
+     {
+      "type": "image",
+      "src": "a\\b.png"
+     },
+     {
+      "type": "image",
+      "src": "data:image/png;base64,AAAA"
+     },
+     {
+      "type": "image",
+      "src": 123
+     },
+     {
+      "type": "image"
+     },
+     {
+      "type": "image",
+      "src": "A/b-1_2.JPEG"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "A/b-1_2.JPEG",
+      "type": "image"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an image that is refused is replaced by its fallback",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "image",
+      "src": "https://example.org/a.png",
+      "fallback": {
+       "type": "text",
+       "value": "Full moon"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "size": "md",
+      "tone": "default",
+      "type": "text",
+      "value": "Full moon"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a video is one MP4 of the plugin",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "video",
+      "src": "sky/rain-night.mp4",
+      "poster": "sky/rain-night.jpg",
+      "alt": "Rain at night",
+      "rev": "2"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "Rain at night",
+      "poster": "sky/rain-night.jpg",
+      "rev": "2",
+      "src": "sky/rain-night.mp4",
+      "type": "video"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a video's poster is an image or nothing",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "video",
+      "src": "a.mp4",
+      "poster": "b.mp4"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "",
+      "poster": "",
+      "rev": "",
+      "src": "a.mp4",
+      "type": "video"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a video that is not an MP4 of the plugin falls back or is dropped",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "video",
+      "src": "a.webm",
+      "fallback": {
+       "type": "image",
+       "src": "a.jpg"
+      }
+     },
+     {
+      "type": "video",
+      "src": "https://example.org/a.mp4"
+     },
+     {
+      "type": "video",
+      "src": "a.mp4.png"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "a.jpg",
+      "type": "image"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a document keeps one video",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "panel",
+      "children": [
+       {
+        "type": "video",
+        "src": "day.mp4"
+       },
+       {
+        "type": "video",
+        "src": "night.mp4",
+        "fallback": {
+         "type": "image",
+         "src": "night.jpg"
+        }
+       },
+       {
+        "type": "video",
+        "src": "dusk.mp4"
        }
       ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "children": [
+       {
+        "alt": "",
+        "poster": "",
+        "rev": "",
+        "src": "day.mp4",
+        "type": "video"
+       },
+       {
+        "alt": "",
+        "fit": "contain",
+        "rev": "",
+        "size": "auto",
+        "src": "night.jpg",
+        "type": "image"
+       }
+      ],
+      "subtitle": "",
+      "title": "",
+      "type": "panel"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a refused video does not count as the document's video",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "video",
+      "src": "a.webm"
+     },
+     {
+      "type": "video",
+      "src": "b.mp4"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "",
+      "poster": "",
+      "rev": "",
+      "src": "b.mp4",
+      "type": "video"
+     }
+    ]
+   }
+  },
+  {
+   "name": "layers place nodes over a picture",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "layers",
+      "ratio": "21:9",
+      "layers": [
+       {
+        "anchor": "fill",
+        "child": {
+         "type": "video",
+         "src": "sky/clear-day.mp4",
+         "poster": "sky/clear-day.jpg"
+        }
+       },
+       {
+        "anchor": "top-start",
+        "child": {
+         "type": "text",
+         "value": "7 °C",
+         "size": "xl"
+        }
+       },
+       {
+        "anchor": "bottom-end",
+        "child": {
+         "type": "image",
+         "src": "moon/4.png",
+         "size": "sm"
+        }
+       },
+       {
+        "anchor": "middle",
+        "child": {
+         "type": "button",
+         "label": "Refresh",
+         "action": {
+          "type": "refresh"
+         }
+        }
+       },
+       {
+        "child": {
+         "type": "kv",
+         "pairs": [
+          {
+           "k": "Wind",
+           "v": "12 km/h"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "layers": [
+       {
+        "anchor": "fill",
+        "child": {
+         "alt": "",
+         "poster": "sky/clear-day.jpg",
+         "rev": "",
+         "src": "sky/clear-day.mp4",
+         "type": "video"
+        }
+       },
+       {
+        "anchor": "top-start",
+        "child": {
+         "size": "xl",
+         "tone": "default",
+         "type": "text",
+         "value": "7 °C"
+        }
+       },
+       {
+        "anchor": "bottom-end",
+        "child": {
+         "alt": "",
+         "fit": "contain",
+         "rev": "",
+         "size": "sm",
+         "src": "moon/4.png",
+         "type": "image"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "action": {
+          "type": "refresh"
+         },
+         "label": "Refresh",
+         "tone": "default",
+         "type": "button"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "pairs": [
+          {
+           "k": "Wind",
+           "tone": "default",
+           "v": "12 km/h"
+          }
+         ],
+         "type": "kv"
+        }
+       }
+      ],
+      "ratio": "21:9",
+      "type": "layers"
+     }
+    ]
+   }
+  },
+  {
+   "name": "layers hold only what reads over a picture",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "layers",
+      "ratio": "2:1",
+      "layers": [
+       {
+        "anchor": "top",
+        "child": {
+         "type": "panel",
+         "children": [
+          {
+           "type": "text",
+           "value": "in a panel"
+          }
+         ]
+        }
+       },
+       {
+        "anchor": "top",
+        "child": {
+         "type": "table",
+         "columns": [
+          "a"
+         ],
+         "rows": []
+        }
+       },
+       {
+        "anchor": "top",
+        "child": {
+         "type": "input",
+         "name": "q",
+         "action": {
+          "type": "invoke",
+          "name": "search",
+          "params": {}
+         }
+        }
+       },
+       {
+        "anchor": "top",
+        "child": {
+         "type": "options",
+         "items": []
+        }
+       },
+       {
+        "anchor": "top",
+        "child": {
+         "type": "layers",
+         "layers": []
+        }
+       },
+       {
+        "anchor": "top"
+       },
+       {
+        "anchor": "top",
+        "child": "text"
+       },
+       "not a layer",
+       {
+        "anchor": "end",
+        "child": {
+         "type": "hologram",
+         "fallback": {
+          "type": "text",
+          "value": "kept"
+         }
+        }
+       },
+       {
+        "anchor": "start",
+        "child": {
+         "type": "link",
+         "label": "Search",
+         "to": "/search"
+        }
+       },
+       {
+        "anchor": "bottom",
+        "child": {
+         "type": "statBar",
+         "items": [
+          {
+           "label": "Humidity",
+           "value": 81,
+           "max": 100
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "layers": [
+       {
+        "anchor": "end",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "kept"
+        }
+       },
+       {
+        "anchor": "start",
+        "child": {
+         "label": "Search",
+         "to": "/search",
+         "tone": "default",
+         "type": "link"
+        }
+       },
+       {
+        "anchor": "bottom",
+        "child": {
+         "items": [
+          {
+           "label": "Humidity",
+           "max": 100,
+           "value": 81
+          }
+         ],
+         "type": "statBar"
+        }
+       }
+      ],
+      "ratio": "16:9",
+      "type": "layers"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a layers node keeps 12 layers",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "layers",
+      "layers": [
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "0"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "1"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "2"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "3"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "4"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "5"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "6"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "7"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "8"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "9"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "10"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "11"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "12"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "type": "text",
+         "value": "13"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "layers": [
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "0"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "1"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "2"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "3"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "4"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "5"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "6"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "7"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "8"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "9"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "10"
+        }
+       },
+       {
+        "anchor": "center",
+        "child": {
+         "size": "md",
+         "tone": "default",
+         "type": "text",
+         "value": "11"
+        }
+       }
+      ],
+      "ratio": "16:9",
+      "type": "layers"
+     }
+    ]
+   }
+  },
+  {
+   "name": "layers that are not a list are none",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "layers",
+      "layers": {
+       "anchor": "fill"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "layers": [],
+      "ratio": "16:9",
+      "type": "layers"
+     }
+    ]
+   }
+  },
+  {
+   "name": "text sizes",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "text",
+      "value": "a",
+      "size": "sm"
+     },
+     {
+      "type": "text",
+      "value": "b",
+      "size": "lg"
+     },
+     {
+      "type": "text",
+      "value": "c",
+      "size": "xl"
+     },
+     {
+      "type": "text",
+      "value": "d",
+      "size": "huge"
+     },
+     {
+      "type": "text",
+      "value": "e",
+      "size": 3
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "size": "sm",
+      "tone": "default",
+      "type": "text",
+      "value": "a"
+     },
+     {
+      "size": "lg",
+      "tone": "default",
+      "type": "text",
+      "value": "b"
+     },
+     {
+      "size": "xl",
+      "tone": "default",
+      "type": "text",
+      "value": "c"
+     },
+     {
+      "size": "md",
+      "tone": "default",
+      "type": "text",
+      "value": "d"
+     },
+     {
+      "size": "md",
+      "tone": "default",
+      "type": "text",
+      "value": "e"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an input sends its value with an invoke action",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "input",
+      "name": "query",
+      "label": "City",
+      "placeholder": "e.g. Paris",
+      "value": "Bre",
+      "submit": "Search",
+      "action": {
+       "type": "invoke",
+       "name": "city.search",
+       "params": {
+        "scope": "profile"
+       }
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "action": {
+       "name": "city.search",
+       "params": {
+        "scope": "profile"
+       },
+       "type": "invoke"
+      },
+      "label": "City",
+      "name": "query",
+      "placeholder": "e.g. Paris",
+      "submit": "Search",
+      "type": "input",
+      "value": "Bre"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an input without a name or an invoke action is disabled",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "input",
+      "name": "__proto__",
+      "label": "a",
+      "action": {
+       "type": "invoke",
+       "name": "go",
+       "params": {}
+      }
+     },
+     {
+      "type": "input",
+      "name": "q",
+      "label": "b",
+      "action": {
+       "type": "navigate",
+       "to": "/search"
+      }
+     },
+     {
+      "type": "input",
+      "name": "q",
+      "label": "c"
+     },
+     {
+      "type": "input",
+      "name": 7,
+      "action": {
+       "type": "invoke",
+       "name": "go",
+       "params": {}
+      }
+     },
+     {
+      "type": "input",
+      "name": "q",
+      "action": {
+       "type": "invoke",
+       "name": "bad name"
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "action": null,
+      "label": "a",
+      "name": "",
+      "placeholder": "",
+      "submit": "",
+      "type": "input",
+      "value": ""
+     },
+     {
+      "action": null,
+      "label": "b",
+      "name": "",
+      "placeholder": "",
+      "submit": "",
+      "type": "input",
+      "value": ""
+     },
+     {
+      "action": null,
+      "label": "c",
+      "name": "",
+      "placeholder": "",
+      "submit": "",
+      "type": "input",
+      "value": ""
+     },
+     {
+      "action": null,
+      "label": "",
+      "name": "",
+      "placeholder": "",
+      "submit": "",
+      "type": "input",
+      "value": ""
+     },
+     {
+      "action": null,
+      "label": "",
+      "name": "",
+      "placeholder": "",
+      "submit": "",
+      "type": "input",
+      "value": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "an input's value is cut to 100 code points",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "input",
+      "name": "q",
+      "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "action": {
+       "type": "invoke",
+       "name": "go",
+       "params": {}
+      }
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "action": {
+       "name": "go",
+       "params": {},
+       "type": "invoke"
+      },
+      "label": "",
+      "name": "q",
+      "placeholder": "",
+      "submit": "",
+      "type": "input",
+      "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+     }
+    ]
+   }
+  },
+  {
+   "name": "options are a list one item of which is chosen",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "options",
+      "label": "Which Brest?",
+      "items": [
+       {
+        "label": "Brest",
+        "detail": "Brittany, France",
+        "selected": true,
+        "action": {
+         "type": "invoke",
+         "name": "city.pick",
+         "params": {
+          "lat": "48.39",
+          "lon": "-4.49",
+          "name": "Brest"
+         }
+        }
+       },
+       {
+        "label": "Brest",
+        "detail": "Brest Region, Belarus",
+        "selected": "yes",
+        "action": {
+         "type": "invoke",
+         "name": "city.pick",
+         "params": {
+          "lat": 52.1,
+          "lon": 23.7
+         }
+        }
+       },
+       {
+        "label": "Nowhere",
+        "action": {
+         "type": "teleport"
+        }
+       },
+       {
+        "label": "Search",
+        "action": {
+         "type": "navigate",
+         "to": "/search"
+        }
+       },
+       "not an item"
+      ]
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "items": [
+       {
+        "action": {
+         "name": "city.pick",
+         "params": {
+          "lat": "48.39",
+          "lon": "-4.49",
+          "name": "Brest"
+         },
+         "type": "invoke"
+        },
+        "detail": "Brittany, France",
+        "label": "Brest",
+        "selected": true
+       },
+       {
+        "action": {
+         "name": "city.pick",
+         "params": {
+          "lat": "52.1",
+          "lon": "23.7"
+         },
+         "type": "invoke"
+        },
+        "detail": "Brest Region, Belarus",
+        "label": "Brest",
+        "selected": false
+       },
+       {
+        "action": null,
+        "detail": "",
+        "label": "Nowhere",
+        "selected": false
+       },
+       {
+        "action": {
+         "to": "/search",
+         "type": "navigate"
+        },
+        "detail": "",
+        "label": "Search",
+        "selected": false
+       },
+       {
+        "action": null,
+        "detail": "",
+        "label": "",
+        "selected": false
+       }
+      ],
+      "label": "Which Brest?",
+      "type": "options"
+     }
+    ]
+   }
+  },
+  {
+   "name": "options that are not a list are none",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "options",
+      "label": 7,
+      "items": "Brest"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "items": [],
+      "label": "7",
+      "type": "options"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a revision is a short token",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "image",
+      "src": "a.png",
+      "rev": "2031-03-03.1"
+     },
+     {
+      "type": "image",
+      "src": "a.png",
+      "rev": "a b"
+     },
+     {
+      "type": "image",
+      "src": "a.png",
+      "rev": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     {
+      "type": "image",
+      "src": "a.png",
+      "rev": 7
+     },
+     {
+      "type": "video",
+      "src": "a.mp4",
+      "rev": "?v=1"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "2031-03-03.1",
+      "size": "auto",
+      "src": "a.png",
+      "type": "image"
+     },
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "a.png",
+      "type": "image"
+     },
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "a.png",
+      "type": "image"
+     },
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "a.png",
+      "type": "image"
+     },
+     {
+      "alt": "",
+      "poster": "",
+      "rev": "",
+      "src": "a.mp4",
+      "type": "video"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a path is at most 200 characters",
+   "input": {
+    "version": 1,
+    "nodes": [
+     {
+      "type": "image",
+      "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
+     },
+     {
+      "type": "image",
+      "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"
+     }
+    ]
+   },
+   "output": {
+    "version": 1,
+    "layout": "stack",
+    "refresh": 0,
+    "nodes": [
+     {
+      "alt": "",
+      "fit": "contain",
+      "rev": "",
+      "size": "auto",
+      "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png",
+      "type": "image"
      }
     ]
    }

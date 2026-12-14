@@ -3,6 +3,7 @@ package pluginrunner
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -295,6 +296,95 @@ func TestAsk_DeclinedAnswer(t *testing.T) {
 	a, err := fakeClient(t, srv, plugin.NewAPIUsage()).Ask(context.Background(), "custom", nil, "host", time.Second)
 	if err != nil || a.Handled {
 		t.Fatalf("a declined event is no answer: %+v %v", a, err)
+	}
+}
+
+// A plugin woken for a request is started, then connected a moment later: the
+// request waits for the connection instead of being refused at once.
+func TestRunnerAsk_WaitsForAPluginThatIsStillConnecting(t *testing.T) {
+	srv := &fakePluginServer{apiVersion: "2", reply: &pluginv1.EventResponse{Handled: true, ResultJson: `{"ok":true}`}}
+	r := NewRunner()
+	entry := &processEntry{
+		cmd:        &exec.Cmd{},
+		payloadPID: os.Getpid(),
+		cancel:     func() {},
+		sockPath:   serveFakePlugin(t, srv),
+		pluginID:   "plg",
+		done:       make(chan struct{}),
+		ready:      make(chan struct{}),
+	}
+	r.mu.Lock()
+	r.processes["plg"] = entry
+	r.mu.Unlock()
+	t.Cleanup(func() { _ = r.Stop(context.Background(), "plg") })
+
+	type result struct {
+		a   plugin.Answer
+		err error
+	}
+	asked := make(chan result, 1)
+	go func() {
+		a, err := r.Ask(context.Background(), "plg", "custom", nil, 5*time.Second)
+		asked <- result{a, err}
+	}()
+	select {
+	case got := <-asked:
+		t.Fatalf("answered before the plugin was connected: %+v %v", got.a, got.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	r.connectIPC(context.Background(), entry, &plugin.Plugin{ID: "plg"})
+	select {
+	case got := <-asked:
+		if got.err != nil || !got.a.Handled || got.a.JSON["ok"] != true {
+			t.Fatalf("the plugin's answer once connected: %+v %v", got.a, got.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no answer after the plugin connected")
+	}
+}
+
+// The wait is bounded by the time given to the answer, and by the process:
+// one that never connects, or dies first, is an undelivered request.
+func TestRunnerAsk_GivesUpOnAPluginThatNeverConnects(t *testing.T) {
+	r := NewRunner()
+	slow := &processEntry{cmd: &exec.Cmd{}, cancel: func() {}, pluginID: "slow", done: make(chan struct{}), ready: make(chan struct{})}
+	dead := &processEntry{cmd: &exec.Cmd{}, cancel: func() {}, pluginID: "dead", done: make(chan struct{}), ready: make(chan struct{})}
+	close(dead.done)
+	r.mu.Lock()
+	r.processes["slow"], r.processes["dead"] = slow, dead
+	r.mu.Unlock()
+	t.Cleanup(func() {
+		r.mu.Lock()
+		delete(r.processes, "slow")
+		delete(r.processes, "dead")
+		r.mu.Unlock()
+	})
+
+	began := time.Now()
+	if _, err := r.Ask(context.Background(), "slow", "custom", nil, 150*time.Millisecond); !errors.Is(err, plugin.ErrNotDelivered) {
+		t.Fatalf("a plugin that never connects is an undelivered request: %v", err)
+	}
+	if took := time.Since(began); took < 140*time.Millisecond || took > 2*time.Second {
+		t.Fatalf("waited %s for a 150ms answer", took)
+	}
+
+	began = time.Now()
+	if _, err := r.Ask(context.Background(), "dead", "custom", nil, 5*time.Second); !errors.Is(err, plugin.ErrNotDelivered) {
+		t.Fatalf("a process that exited is an undelivered request: %v", err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("waited %s for a process that had already exited", took)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	began = time.Now()
+	if _, err := r.Ask(ctx, "slow", "custom", nil, 5*time.Second); !errors.Is(err, plugin.ErrNotDelivered) {
+		t.Fatalf("a request given up is an undelivered request: %v", err)
+	}
+	if took := time.Since(began); took > time.Second {
+		t.Fatalf("waited %s after the request was given up", took)
 	}
 }
 

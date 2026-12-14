@@ -553,7 +553,8 @@ pre-push: ci-fast-vet ci-fast-vuln ci-fast-build ci-fast-unit ci-fast-frontend c
 # run only when the branch touches what they cover: left to CI, they were the
 # usual first red run of a pull request.
 pre-push-dev: TRANSCODE_ITEST_SKIP = TestCodecStringIntegration
-pre-push-dev: ci-fast-vet ci-fast-build ci-fast-unit-changed ci-fast-frontend-static ci-fast-frontend-test-gate ci-android-patch-gate ci-fast-sec ci-local-lint ci-arch ci-hygiene ci-secrets ci-proto-breaking ci-clean-checkout wiki-check repo-itest-gate transcode-itest-gate plugin-runtimes-itest-gate
+PRE_PUSH_DEV_STEPS := ci-fast-vet ci-fast-build ci-fast-unit-changed ci-fast-frontend-static ci-fast-frontend-test-gate ci-android-patch-gate ci-fast-sec ci-local-lint ci-arch ci-hygiene ci-secrets ci-proto-breaking ci-clean-checkout wiki-check repo-itest-gate transcode-itest-gate plugin-runtimes-itest-gate
+pre-push-dev: $(PRE_PUSH_DEV_STEPS)
 	@echo "✅ pre-push-dev OK - branch gate green (vet + build + unit -race on changed packages + frontend typecheck/lint + frontend tests if touched + expo-updates patch if touched + gosec + lint + arch guards + hygiene + secrets + proto compat + clean checkout + wiki guards + repo suite if touched + transcode contract + plugin runtimes if touched). The pull request's CI runs the rest."
 
 # ci-hygiene: the house rules a regex can decide - plain dashes, no AI attribution
@@ -588,8 +589,14 @@ ci-secrets:
 # the working tree; `make gate-status` re-derives the last two and exits
 # non-zero the moment either moved. Receipts live under
 # ~/.claude/projects/<slug>/gate/, never in the repo.
+#
+# The branch gate runs its steps one by one and remembers each green one, keyed
+# on the files that step reads (scripts/gate-receipt.py, STEP_SCOPES): running
+# `make gate` again after a red step, or after a fix that a step cannot see,
+# skips what is still green. GATE_FRESH=1 runs every step again. gate-full never
+# skips anything.
 gate:
-	@python3 scripts/gate-receipt.py --label pre-push-dev run -- $(MAKE) --no-print-directory pre-push-dev
+	@python3 scripts/gate-receipt.py --label pre-push-dev steps $(PRE_PUSH_DEV_STEPS) -- $(MAKE) --no-print-directory TRANSCODE_ITEST_SKIP=TestCodecStringIntegration
 
 gate-status:
 	@python3 scripts/gate-receipt.py --label pre-push-dev status

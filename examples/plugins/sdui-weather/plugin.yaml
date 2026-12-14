@@ -1,0 +1,67 @@
+name: sdui-weather
+display_name:
+  en: Weather (native)
+  fr: Météo (native)
+kind: plugin
+version: 2.0.0
+description: "Example: the weather plugin as native (server-driven UI) surfaces. The sky of the moment as a short video, the sun and the moon in their place, the figures over them, and a city search for each profile and for the server's default - all drawn by each client's own components, the television included."
+author: Evey
+language: nodejs
+entrypoint: node main.js
+min_evey_version: "0.1.22"
+# network: the forecast, the city search and the day's photo of the sun are
+# read through the host's brokered Fetch, limited to the hosts of
+# external_fetch. api.user: the request then names the viewer, so each
+# profile keeps its own city and unit.
+permissions:
+  - network
+  - api.user
+external_fetch:
+  - api.open-meteo.com
+  - geocoding-api.open-meteo.com
+  - sdo.gsfc.nasa.gov
+# Where the pictures of the documents live: a video or an image names a file
+# under this folder, and Evey serves it. There is no frontend module.
+web_root: assets
+# Three native surfaces, where the weather plugin mounts its web modules.
+# admin.plugin.config is drawn for administrators only.
+sdui:
+  - slot: home.section
+  - slot: settings.user.appearance
+  - slot: admin.plugin.config
+config_schema:
+  city:
+    type: string
+    label: City
+    required: true
+    default: Paris
+    description: Default city for profiles that have not chosen their own
+  region:
+    type: string
+    label: Region
+    description: Region of the default city, set by the city search
+  country:
+    type: string
+    label: Country
+    description: Country of the default city, set by the city search
+  lat:
+    type: number
+    label: Latitude
+    min: -90
+    max: 90
+    description: Latitude of the default city, set by the city search; left empty, the city's name is looked up
+  lon:
+    type: number
+    label: Longitude
+    min: -180
+    max: 180
+    description: Longitude of the default city, set by the city search; left empty, the city's name is looked up
+  units:
+    type: select
+    label: Temperature units
+    default: celsius
+    options:
+      - value: celsius
+        label: Celsius (°C)
+      - value: fahrenheit
+        label: Fahrenheit (°F)

@@ -143,6 +143,7 @@ export * from "./plugins/pluginRpc";
 export * from "./plugins/bridgeScript";
 export * from "./sdui/schema";
 export * from "./sdui/useSduiSurface";
+export * from "./sdui/videoGate";
 
 export * from "./api/collections";
 export * from "./api/playlists";

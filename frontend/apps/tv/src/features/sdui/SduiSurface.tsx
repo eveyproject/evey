@@ -1,10 +1,14 @@
+import { useCallback } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { isAllowedNavPath, useSduiSurface } from "@evey/client";
-import { SduiView, type SduiPressableProps } from "@evey/client/native/SduiView";
+import { isAllowedNavPath, sduiAssetPath, useSduiSurface } from "@evey/client";
+import { SduiView, type SduiAsset, type SduiPressableProps } from "@evey/client/native/SduiView";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../providers/ThemeProvider";
+import { useServerUrl } from "../../hooks/useServerUrl";
+import { useAuthHeaders } from "../../hooks/useAuthenticatedImage";
+import { SduiVideo } from "./SduiVideo";
 import { FocusableCard } from "../../components/FocusableCard";
 
 // A plugin's server-driven UI surface on the television: the document its
@@ -27,9 +31,16 @@ export function tvSduiNavTarget(path: string): string | null {
   return m ? `/${m[1]}/${m[2]}` : null;
 }
 
-function SduiFocusable({ label, disabled, onPress, children }: SduiPressableProps) {
+function SduiFocusable({ kind, label, selected, disabled, onPress, children }: SduiPressableProps) {
   return (
-    <FocusableCard accessibilityLabel={label} disabled={disabled} onPress={onPress} style={styles.focusable} focusedStyle={styles.focusedFlat}>
+    <FocusableCard
+      accessibilityLabel={label}
+      accessibilityState={kind === "option" ? { selected: selected === true } : undefined}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.focusable}
+      focusedStyle={styles.focusedFlat}
+    >
       {children}
     </FocusableCard>
   );
@@ -44,7 +55,14 @@ interface SduiSurfaceProps {
 export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const { doc, isError, busy, runAction, navigate } = useSduiSurface({
+  const serverUrl = useServerUrl();
+  const authHeaders = useAuthHeaders();
+  // A picture of the plugin: a file on the Evey server, fetched as the viewer.
+  const resolveAsset = useCallback(
+    (src: string, rev: string): SduiAsset => ({ uri: `${serverUrl}${sduiAssetPath(pluginId, src, rev)}`, headers: authHeaders }),
+    [serverUrl, authHeaders, pluginId],
+  );
+  const { doc, isError, notice, busy, runAction, navigate } = useSduiSurface({
     pluginId,
     slot,
     context,
@@ -72,8 +90,21 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         busy={busy}
         onNavigate={navigate}
         onAction={runAction}
+        resolveAsset={resolveAsset}
+        renderVideo={(props) => <SduiVideo {...props} />}
         renderPressable={(props) => <SduiFocusable {...props} />}
+        wide
       />
+      {/* The last document stays; one quiet line says what did not happen.
+          Its room is always kept: a surface that grew by a line under the
+          remote would move the page and drop the focus. */}
+      <View testID="sdui-surface-notice-line" style={styles.noticeLine}>
+        {notice && (
+          <Text testID="sdui-surface-notice" accessibilityLiveRegion="polite" numberOfLines={1} style={{ color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }}>
+            {t(notice === "action" ? "admin.plugin.sduiActionFailed" : "admin.plugin.sduiStale")}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -83,6 +114,7 @@ const styles = StyleSheet.create({
   // readable at on a wide panel.
   surface: { paddingHorizontal: 48, paddingVertical: 8, maxWidth: 1056 },
   error: { paddingVertical: 8, paddingHorizontal: 48 },
+  noticeLine: { height: 32, justifyContent: "flex-end" },
   focusable: { alignSelf: "stretch" },
   // A row spans its panel, which clips its children: the card's focus zoom
   // would push the ring and the first letters past the panel's edges.

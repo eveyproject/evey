@@ -327,6 +327,13 @@ func (m *PluginManifest) Validate() error {
 			}
 		}
 	}
+	if len(m.Frontend) == 0 && m.WebRoot != "" {
+		// A plugin with native surfaces only may still serve pictures from
+		// its web_root.
+		if err := validateWebRoot(m.WebRoot); err != nil {
+			return err
+		}
+	}
 	return m.validateSdui()
 }
 

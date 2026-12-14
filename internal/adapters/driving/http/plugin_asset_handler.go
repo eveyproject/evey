@@ -167,7 +167,9 @@ func (h *pluginAssetHandler) handlePluginAsset(w http.ResponseWriter, r *http.Re
 		http.Error(w, `{"message":"plugin not found"}`, http.StatusNotFound)
 		return
 	}
-	if len(p.Frontend) == 0 {
+	// A plugin serves files to a frame (frontend) or as the pictures of a
+	// native surface (sdui); one with neither has nothing to serve.
+	if len(p.Frontend) == 0 && len(p.Sdui) == 0 {
 		span.SetStatus(otelcodes.Error, "no frontend module declared")
 		http.Error(w, `{"message":"plugin not found"}`, http.StatusNotFound)
 		return

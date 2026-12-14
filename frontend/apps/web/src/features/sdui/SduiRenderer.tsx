@@ -1,5 +1,6 @@
-import type { MouseEvent, ReactNode } from "react";
-import type { SduiAction, SduiDocument, SduiNode, SduiTone } from "@evey/client";
+import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import type { SduiAction, SduiAnchor, SduiDocument, SduiNode, SduiRatio, SduiTextSize, SduiTone } from "@evey/client";
+import { useOnScreen, useSduiAsset } from "./sduiAssets";
 
 // Renders a sanitized SduiDocument with the web app's own components. The
 // plugin describes STRUCTURE; the active theme paints it. Every value goes
@@ -28,8 +29,115 @@ const barClass: Record<SduiTone, string> = {
 
 interface Handlers {
   onNavigate: (to: string) => void;
-  onAction: (action: SduiAction | null) => void;
+  onAction: (action: SduiAction | null, values?: Record<string, string>) => void;
+  /** The address of a picture of the plugin on the Evey server. */
+  assetPath: (src: string, rev: string) => string;
   busy: boolean;
+}
+
+const textSizeClass: Record<SduiTextSize, string> = { sm: "text-xs", md: "text-sm", lg: "text-xl", xl: "text-5xl font-light leading-none" };
+const imageSizeClass = { auto: "max-w-full h-auto", sm: "w-10 h-10", md: "w-20 h-20", lg: "w-36 h-36", fill: "w-full h-auto" } as const;
+const ratioValue: Record<SduiRatio, string> = { "16:9": "16 / 9", "21:9": "21 / 9", "32:9": "32 / 9", "4:3": "4 / 3", "3:1": "3 / 1", "1:1": "1 / 1" };
+const anchorClass: Record<Exclude<SduiAnchor, "fill">, string> = {
+  "top-start": "justify-start items-start",
+  top: "justify-start items-center",
+  "top-end": "justify-start items-end",
+  start: "justify-center items-start",
+  center: "justify-center items-center",
+  end: "justify-center items-end",
+  "bottom-start": "justify-end items-start",
+  bottom: "justify-end items-center",
+  "bottom-end": "justify-end items-end",
+};
+
+// A picture is fetched when its surface nears the viewport, and kept.
+function ImageView({ node, h, fill, bare }: { node: Extract<SduiNode, { type: "image" }>; h: Handlers; fill: boolean; bare: boolean }) {
+  const { ref, seen } = useOnScreen<HTMLSpanElement>();
+  const url = useSduiAsset(h.assetPath(node.src, node.rev), seen);
+  const fit = node.fit === "cover" ? "object-cover" : "object-contain";
+  const box = fill ? "absolute inset-0 w-full h-full" : `${imageSizeClass[node.size]} ${bare ? "" : "mx-3 my-2"}`;
+  return (
+    <span ref={ref} data-sdui-node="image" className={`block ${box}`}>
+      {url && <img src={url} alt={node.alt} className={`block w-full h-full ${fit}`} draggable={false} />}
+    </span>
+  );
+}
+
+// A muted loop without controls. Its file is fetched only once the surface
+// is in view, never ahead of it; out of view it pauses. The poster stands
+// in until the first frame, and for a viewer who asked for less motion.
+function VideoView({ node, h, fill }: { node: Extract<SduiNode, { type: "video" }>; h: Handlers; fill: boolean }) {
+  const { ref, visible, seen } = useOnScreen<HTMLDivElement>();
+  const still = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const poster = useSduiAsset(node.poster === "" ? "" : h.assetPath(node.poster, node.rev), seen);
+  const url = useSduiAsset(h.assetPath(node.src, node.rev), seen && !still);
+  const video = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    if (visible) void el.play()?.catch(() => undefined);
+    else el.pause();
+  }, [visible, url]);
+  return (
+    <div ref={ref} data-sdui-node="video" className={fill ? "absolute inset-0 overflow-hidden" : "relative w-full aspect-video overflow-hidden"}>
+      {poster && <img src={poster} alt={node.alt} className="absolute inset-0 w-full h-full object-cover" draggable={false} />}
+      {url && (
+        <video
+          ref={video}
+          src={url}
+          aria-label={node.alt || undefined}
+          aria-hidden={node.alt === ""}
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+          muted
+          loop
+          playsInline
+          preload="auto"
+          tabIndex={-1}
+          disablePictureInPicture
+        />
+      )}
+    </div>
+  );
+}
+
+// A text field whose value leaves with its action, under the input's name.
+function InputView({ node, h }: { node: Extract<SduiNode, { type: "input" }>; h: Handlers }) {
+  const id = useId();
+  const [value, setValue] = useState(node.value);
+  useEffect(() => setValue(node.value), [node.value]);
+  const disabled = node.action === null || h.busy;
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!disabled) h.onAction(node.action, { [node.name]: value });
+  };
+  return (
+    <form data-sdui-node="input" onSubmit={onSubmit} className="flex flex-col gap-1 px-3 py-2">
+      {node.label !== "" && (
+        <label htmlFor={id} className="text-xs text-[var(--text-muted)]">
+          {node.label}
+        </label>
+      )}
+      <span className="flex gap-2">
+        <input
+          id={id}
+          type="text"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={node.placeholder}
+          aria-label={node.label === "" ? node.placeholder || node.name : undefined}
+          maxLength={100}
+          disabled={disabled}
+          autoComplete="off"
+          className="flex-1 min-w-0 px-3 py-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] text-sm text-[var(--text)] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        />
+        {node.submit !== "" && (
+          <button type="submit" disabled={disabled} className="shrink-0 px-3 py-1.5 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] text-sm text-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed enabled:cursor-pointer">
+            {node.submit}
+          </button>
+        )}
+      </span>
+    </form>
+  );
 }
 
 const rowClass = "flex gap-3 px-3 py-1.5 text-xs border-b border-[var(--border)] last:border-0";
@@ -50,8 +158,55 @@ function NavLink({ to, onNavigate, className, children }: { to: string; onNaviga
   );
 }
 
-function SduiNodeView({ node, h }: { node: SduiNode; h: Handlers }) {
+// fill: the node covers its layer (a background). onPicture: it is read
+// over a picture, so its text is light and shadowed whatever the theme.
+function SduiNodeView({ node, h, fill = false, onPicture = false }: { node: SduiNode; h: Handlers; fill?: boolean; onPicture?: boolean }) {
   switch (node.type) {
+    case "image":
+      return <ImageView node={node} h={h} fill={fill} bare={onPicture} />;
+    case "video":
+      return <VideoView node={node} h={h} fill={fill} />;
+    case "layers":
+      return (
+        <div data-sdui-node="layers" className="relative w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--surface-raised)]" style={{ aspectRatio: ratioValue[node.ratio] }}>
+          {node.layers.map((l, i) =>
+            l.anchor === "fill" ? (
+              <div key={i} data-sdui-anchor="fill" className="absolute inset-0">
+                <SduiNodeView node={l.child} h={h} fill onPicture />
+              </div>
+            ) : (
+              <div key={i} data-sdui-anchor={l.anchor} className={`absolute inset-0 p-3 flex flex-col pointer-events-none [&>*]:pointer-events-auto ${anchorClass[l.anchor]}`}>
+                <SduiNodeView node={l.child} h={h} onPicture />
+              </div>
+            ),
+          )}
+        </div>
+      );
+    case "input":
+      return <InputView node={node} h={h} />;
+    case "options":
+      return (
+        <div data-sdui-node="options" role="radiogroup" aria-label={node.label || undefined} className="flex flex-col">
+          {node.label !== "" && <span className="px-3 pt-2 pb-1 text-xs text-[var(--text-muted)]">{node.label}</span>}
+          {node.items.map((it, i) => (
+            <button
+              key={i}
+              type="button"
+              role="radio"
+              aria-checked={it.selected}
+              disabled={it.action === null || h.busy}
+              onClick={() => h.onAction(it.action)}
+              className={`${rowClass} items-center text-left bg-transparent border-x-0 border-t-0 disabled:opacity-50 disabled:cursor-not-allowed ${pressClass}`}
+            >
+              <span className="flex-1 min-w-0 flex flex-col">
+                <span className={`truncate text-sm ${it.selected ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{it.label}</span>
+                {it.detail !== "" && <span className="truncate text-[var(--text-muted)]">{it.detail}</span>}
+              </span>
+              {it.selected && <span aria-hidden="true" className="text-[var(--accent)]">✓</span>}
+            </button>
+          ))}
+        </div>
+      );
     case "panel":
       return (
         <section data-sdui-node="panel" className="bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-md)] overflow-hidden">
@@ -98,13 +253,13 @@ function SduiNodeView({ node, h }: { node: SduiNode; h: Handlers }) {
           {node.columns.length > 0 && (
             <div role="row" className={`${rowClass} text-[var(--text-muted)]`}>
               {node.columns.map((c, i) => (
-                <span key={i} role="columnheader" className={i === 0 ? "flex-1 truncate" : "w-20 shrink-0 text-right truncate"}>{c}</span>
+                <span key={i} role="columnheader" className={i === 0 ? "flex-1 min-w-[3.5rem] truncate" : "w-20 shrink min-w-[2.5rem] text-right truncate"}>{c}</span>
               ))}
             </div>
           )}
           {node.rows.map((r, i) => {
             const cells = r.cells.map((cell, j) => (
-              <span key={j} role="cell" className={j === 0 ? `flex-1 truncate ${toneClass[r.tone]}` : "w-20 shrink-0 text-right truncate text-[var(--text-muted)]"}>{cell}</span>
+              <span key={j} role="cell" className={j === 0 ? `flex-1 min-w-[3.5rem] truncate ${toneClass[r.tone]}` : "w-20 shrink min-w-[2.5rem] text-right truncate text-[var(--text-muted)]"}>{cell}</span>
             ));
             return r.to ? (
               <NavLink key={i} to={r.to} onNavigate={h.onNavigate} className={`${rowClass} ${pressClass}`}>
@@ -128,7 +283,14 @@ function SduiNodeView({ node, h }: { node: SduiNode; h: Handlers }) {
         </dl>
       );
     case "text":
-      return <p data-sdui-node="text" className={`m-0 px-3 py-2 text-sm ${toneClass[node.tone]}`}>{node.value}</p>;
+      return (
+        <p
+          data-sdui-node="text"
+          className={`m-0 ${textSizeClass[node.size]} ${onPicture ? `[text-shadow:0_1px_6px_rgba(0,0,0,0.75)] ${node.tone === "default" ? "text-white" : toneClass[node.tone]}` : `px-3 py-2 ${toneClass[node.tone]}`}`}
+        >
+          {node.value}
+        </p>
+      );
     case "link": {
       const base = `flex items-center gap-2 px-3 py-1.5 text-sm ${toneClass[node.tone]}`;
       return node.to ? (
@@ -166,27 +328,49 @@ interface SduiRendererProps {
   doc: SduiDocument;
   /** Follows an internal app route; the sanitizer already vetted it. */
   onNavigate: (to: string) => void;
-  /** Runs a button's refresh or invoke action. */
-  onAction?: (action: SduiAction | null) => void;
+  /** Runs a refresh or invoke action; `values` is what the viewer typed, by input name. */
+  onAction?: (action: SduiAction | null, values?: Record<string, string>) => void;
+  /** The address of a picture of the plugin; without it a document draws no picture. */
+  assetPath?: (src: string, rev: string) => string;
   /** An action is on its way: buttons are held. */
   busy?: boolean;
 }
 
-export function SduiRenderer({ doc, onNavigate, onAction, busy = false }: SduiRendererProps) {
-  const h: Handlers = { onNavigate, onAction: onAction ?? (() => undefined), busy };
+export function SduiRenderer({ doc, onNavigate, onAction, assetPath, busy = false }: SduiRendererProps) {
+  const h: Handlers = { onNavigate, onAction: onAction ?? (() => undefined), assetPath: assetPath ?? (() => ""), busy };
+  if (doc.layout !== "grid") {
+    return (
+      <div className="flex flex-col gap-3" data-sdui-root aria-busy={busy}>
+        {doc.nodes.map((n, i) => (
+          <SduiNodeView key={i} node={n} h={h} />
+        ))}
+      </div>
+    );
+  }
+  // A grid puts nodes side by side, except a layers frame: it is as wide as
+  // its surface, so it takes a row of its own and the nodes around it share
+  // the rows before and after. (Spanning the frame across an auto-fit grid
+  // would keep every empty track alive and squeeze its neighbours.)
+  const rows: { frame: boolean; nodes: { node: SduiNode; i: number }[] }[] = [];
+  doc.nodes.forEach((node, i) => {
+    const frame = node.type === "layers";
+    const last = rows[rows.length - 1];
+    if (!frame && last && !last.frame) last.nodes.push({ node, i });
+    else rows.push({ frame, nodes: [{ node, i }] });
+  });
   return (
-    <div
-      className={
-        doc.layout === "grid"
-          ? "grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]"
-          : "flex flex-col gap-3"
-      }
-      data-sdui-root
-      aria-busy={busy}
-    >
-      {doc.nodes.map((n, i) => (
-        <SduiNodeView key={i} node={n} h={h} />
-      ))}
+    <div className="flex flex-col gap-3" data-sdui-root aria-busy={busy}>
+      {rows.map((row) =>
+        row.frame ? (
+          <SduiNodeView key={row.nodes[0].i} node={row.nodes[0].node} h={h} />
+        ) : (
+          <div key={row.nodes[0].i} data-sdui-row className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
+            {row.nodes.map(({ node, i }) => (
+              <SduiNodeView key={i} node={node} h={h} />
+            ))}
+          </div>
+        ),
+      )}
     </div>
   );
 }

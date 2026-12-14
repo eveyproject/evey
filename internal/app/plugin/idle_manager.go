@@ -44,8 +44,10 @@ type IdleManager struct {
 	// EnsureStarted run its DB/RPC/spawn OUTSIDE m.mu (so Touch and every other
 	// plugin's traffic no longer block behind a ~200ms cold resume) while still
 	// preventing two concurrent resumes of the SAME plugin from double-starting
-	// it - the single guarantee the old lock-across-I/O gave.
-	resuming map[string]bool
+	// it - the single guarantee the old lock-across-I/O gave. The channel is
+	// closed when that resume ends: a second caller waits on it, because it is
+	// about to talk to the plugin and must not find a process still starting.
+	resuming map[string]chan struct{}
 }
 
 func NewIdleManager(plugins plugin.PluginRepository, runner plugin.PluginRunner, timeout time.Duration) *IdleManager {
@@ -59,7 +61,7 @@ func NewIdleManager(plugins plugin.PluginRepository, runner plugin.PluginRunner,
 		now:       time.Now,
 		last:      make(map[string]time.Time),
 		suspended: make(map[string]bool),
-		resuming:  make(map[string]bool),
+		resuming:  make(map[string]chan struct{}),
 	}
 }
 
@@ -104,16 +106,28 @@ func (m *IdleManager) EnsureStarted(ctx context.Context, pluginID string) {
 	// skipping it (it already checks suspended[]); resuming[] is what stops a
 	// second EnsureStarted from starting the same plugin twice.
 	m.mu.Lock()
-	if !m.suspended[pluginID] || m.resuming[pluginID] {
+	if inFlight, ok := m.resuming[pluginID]; ok {
+		m.mu.Unlock()
+		// Someone else is resuming it: come back when they are done, or when
+		// this caller's own request is given up.
+		select {
+		case <-inFlight:
+		case <-ctx.Done():
+		}
+		return
+	}
+	if !m.suspended[pluginID] {
 		m.mu.Unlock()
 		return
 	}
-	m.resuming[pluginID] = true
+	done := make(chan struct{})
+	m.resuming[pluginID] = done
 	m.mu.Unlock()
 	defer func() {
 		m.mu.Lock()
 		delete(m.resuming, pluginID)
 		m.mu.Unlock()
+		close(done)
 	}()
 
 	// DB + RPC + process spawn, all off the lock: before this, every plugin
