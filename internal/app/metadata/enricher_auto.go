@@ -76,7 +76,7 @@ func (e *Enricher) autoEnrichItem(ctx context.Context, item *domainlib.MediaItem
 func (e *Enricher) autoEnrichItemNow(ctx context.Context, item *domainlib.MediaItem, log *slog.Logger, force bool, overridesByItem map[string][]*domainmetadata.MetadataOverride) {
 
 	if item.Type == domainlib.Episode {
-		if !force && item.Overview != "" {
+		if !force && item.Overview != "" && !carriesForeignMatch(item) {
 			return
 		}
 		// A scan carries on past an episode no provider has.
@@ -797,6 +797,9 @@ func (e *Enricher) autoEnrichSeason(ctx context.Context, item *domainlib.MediaIt
 			continue
 		}
 		seriesID := series.Catalog.ProviderIDs[cap.Provider.Name()]
+		if p := e.chain.Primary(); seriesID == "" && p != nil && cap.Provider.Name() == p.Name() {
+			seriesID = e.seriesIDFromIMDB(ctx, series, log)
+		}
 		if seriesID == "" {
 			continue
 		}
@@ -851,6 +854,9 @@ func (e *Enricher) autoEnrichEpisode(ctx context.Context, item *domainlib.MediaI
 			return series.Catalog.ProviderIDs
 		}
 		seriesID := seriesProviders()[cap.Provider.Name()]
+		if seriesID == "" && cap.Provider.Name() == primaryName {
+			seriesID = e.seriesIDFromIMDB(ctx, series, log)
+		}
 		if seriesID == "" {
 			// For primary, try enriching the series first
 			if cap.Provider.Name() == primaryName && series.Overview == "" {
@@ -879,6 +885,9 @@ func (e *Enricher) autoEnrichEpisode(ctx context.Context, item *domainlib.MediaI
 			continue
 		}
 
+		if carriesForeignMatch(item) {
+			dropForeignMatch(item)
+		}
 		if err := e.EnrichItem(ctx, item, result); err != nil {
 			if log != nil {
 				log.Warn("episode enrich failed", slog.String("id", string(item.ID)), slog.Any("err", err))
@@ -888,6 +897,80 @@ func (e *Enricher) autoEnrichEpisode(ctx context.Context, item *domainlib.MediaI
 		return nil
 	}
 	return errNoProviderAnswered
+}
+
+// carriesForeignMatch reports an episode that still holds what a movie or
+// series match wrote on it, when its file was once read as something else: an
+// episode answer never carries an original title, so an episode that has one
+// got it from that other match, along with its overview, genres and ids. Its
+// overview kept the daily pass from ever looking the episode up again.
+func carriesForeignMatch(item *domainlib.MediaItem) bool {
+	return item.Type == domainlib.Episode && item.OriginalTitle != ""
+}
+
+// dropForeignMatch clears what the other match left that an episode answer
+// does not overwrite. Called only once the episode's own answer is in hand,
+// so a provider that has no answer leaves the row as it was.
+func dropForeignMatch(item *domainlib.MediaItem) {
+	item.OriginalTitle, item.Tagline = "", ""
+	if item.Catalog != nil {
+		item.Catalog.ProviderIDs = nil
+		item.Catalog.Genres = nil
+		item.Catalog.Studios = nil
+	}
+}
+
+// seriesIDFromIMDB gives a series matched only by its IMDb id (an older match
+// through a supplementary provider) the primary provider's id. Its seasons and
+// episodes are looked up through that id, so without it they were never
+// enriched. The id is taken only when the provider's own TV record names the
+// same IMDb id, then stored on the series. Each series is asked once per run.
+func (e *Enricher) seriesIDFromIMDB(ctx context.Context, series *domainlib.MediaItem, log *slog.Logger) string {
+	prov := e.chain.Primary()
+	if prov == nil || series.Catalog == nil {
+		return ""
+	}
+	imdbID := series.Catalog.ProviderIDs["imdb"]
+	if imdbID == "" {
+		return ""
+	}
+	if _, tried := e.seriesIMDBTried.LoadOrStore(string(series.ID)+":"+imdbID, struct{}{}); tried {
+		return ""
+	}
+	lookup, ok := capabilityFrom[domainmetadata.ExternalIDLookup](prov)
+	if !ok {
+		return ""
+	}
+	found, err := lookup.LookupByExternalID(ctx, "imdb", imdbID)
+	if err != nil || found == nil {
+		return ""
+	}
+	id := found.ProviderIDs[prov.Name()]
+	if id == "" {
+		return ""
+	}
+	// The lookup prefers a movie with that id; the TV record confirms the
+	// id names this series and not something else.
+	detail, err := prov.GetByProviderID(ctx, id, "tv")
+	if err != nil || detail == nil || detail.ProviderIDs["imdb"] != imdbID {
+		if log != nil {
+			log.Debug("series imdb id not confirmed by the provider's tv record",
+				slog.String("series_id", string(series.ID)), slog.String("imdb", imdbID), slog.String("candidate", id))
+		}
+		return ""
+	}
+	mergeProviderIDs(series, map[string]string{prov.Name(): id})
+	if err := e.itemUpdater.Update(ctx, series); err != nil {
+		if log != nil {
+			log.Warn("store series id found by imdb id", slog.String("series_id", string(series.ID)), slog.Any("err", err))
+		}
+		return ""
+	}
+	if log != nil {
+		log.Info("series matched through its imdb id",
+			slog.String("series_id", string(series.ID)), slog.String("imdb", imdbID), slog.String(prov.Name(), id))
+	}
+	return id
 }
 
 // errNotPlacedInSeries: the season or episode has no index or parent to look
