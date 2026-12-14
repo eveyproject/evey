@@ -305,6 +305,7 @@ detail:
   identify:
     title: "TMDB पर पहचानें"
     openButton: "TMDB पर पहचानें"
+    openSeriesButton: "TMDB पर सीरीज़ पहचानें"
     queryLabel: "खोज"
     queryPlaceholder: "शीर्षक, वर्ष…"
     search: "खोजें"
