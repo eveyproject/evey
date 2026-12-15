@@ -981,6 +981,7 @@ libraries:
   pathsHint: "(vollständigen Pfad im Container eingeben, z.B. /media/movies)"
   selectDirectory: "- Verzeichnis auswählen -"
   enterCustomPath: "Benutzerdefinierten Pfad eingeben..."
+  chooseFromList: Aus der Liste wählen
   addPath: "+ Pfad hinzufügen"
   tvShows: TV-Serien
   lastScan: "Letzter Scan"

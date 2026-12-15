@@ -476,6 +476,7 @@
   "admin.libraries.addPath": "+ Add Path",
   "admin.libraries.autoScan": "Automatic",
   "admin.libraries.autoScanHint": "No schedule: the server still scans this library on its own every few minutes, and within seconds with real-time monitoring.",
+  "admin.libraries.chooseFromList": "Choose from the list",
   "admin.libraries.confirmPrune": "Confirm deletion",
   "admin.libraries.confirmPruneBody": "Delete the {{missing}} items whose files are missing under {{root}}? Their watch progress, favorites and playlist entries go with them. This cannot be undone.",
   "admin.libraries.confirmPruneTitle": "Confirm deletion",

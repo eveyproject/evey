@@ -980,6 +980,7 @@ libraries:
   pathsHint: "(entrez le chemin complet dans le conteneur, ex. /media/movies)"
   selectDirectory: "- sélectionner un répertoire -"
   enterCustomPath: "Entrer un chemin personnalisé..."
+  chooseFromList: Choisir dans la liste
   addPath: "+ Ajouter un chemin"
   tvShows: "Séries TV"
   lastScan: "Dernier scan"

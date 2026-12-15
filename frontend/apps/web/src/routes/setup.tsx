@@ -16,6 +16,7 @@ import { ISO_REGIONS } from "@/features/user/regionList";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { LibraryPathField } from "@/features/admin/LibraryPathField";
 import { Card } from "@/components/ui/Card";
 import { useDemoMode } from "@/hooks/useDemoMode";
 
@@ -235,7 +236,7 @@ function SetupPage() {
       return;
     }
     setLibraryError(undefined);
-    const validPaths = libraryForm.paths.filter((p) => p.trim() !== "" && p !== "__custom__");
+    const validPaths = libraryForm.paths.map((p) => p.trim()).filter((p) => p !== "");
     if (validPaths.length === 0) {
       setLibraryError(t("admin.libraries.pathRequired") || "At least one path is required");
       return;
@@ -415,38 +416,18 @@ function SetupPage() {
               </span>
               {libraryForm.paths.map((p, i) => (
                 <div key={i} className="flex gap-2 items-center">
-                  {mediaDirs.length > 0 && p !== "__custom__" ? (
-                    <Select
-                      value={p}
-                      onChange={(v) => {
-                        setLibraryForm((prev) => ({
-                          ...prev,
-                          paths: prev.paths.map((pp, idx) => (idx === i ? v : pp)),
-                        }));
-                        setLibraryError(undefined);
-                      }}
-                      placeholder={t("admin.libraries.selectDirectory")}
-                      options={[
-                        ...mediaDirs.map((d) => ({ value: d, label: d })),
-                        { value: "__custom__", label: t("admin.libraries.enterCustomPath") },
-                      ]}
-                      className="flex-1"
-                    />
-                  ) : (
-                    <Input
-                      placeholder="/media/movies"
-                      value={p === "__custom__" ? "" : p}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setLibraryForm((prev) => ({
-                          ...prev,
-                          paths: prev.paths.map((pp, idx) => (idx === i ? val : pp)),
-                        }));
-                        setLibraryError(undefined);
-                      }}
-                      className="flex-1"
-                    />
-                  )}
+                  <LibraryPathField
+                    value={p}
+                    onChange={(v) => {
+                      setLibraryForm((prev) => ({
+                        ...prev,
+                        paths: prev.paths.map((pp, idx) => (idx === i ? v : pp)),
+                      }));
+                      setLibraryError(undefined);
+                    }}
+                    options={mediaDirs}
+                    testId={`setup-library-path-${i}`}
+                  />
                 </div>
               ))}
             </div>
