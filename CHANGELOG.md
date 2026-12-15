@@ -7,6 +7,22 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Changed
+- In the edit sheet of a season or an episode, identification opens on the
+  series and searches by the series name: a season or an episode is
+  identified through its series.
+
+### Fixed
+- A library path can be typed by hand again, in the library form and in the
+  setup wizard: the field no longer turns back into the folder list on the
+  first character typed. Editing a library whose path the list does not
+  offer shows that path. ([#247](https://github.com/eveyproject/evey/issues/247))
+- The episodes of a series known only by its IMDb id get their own titles and
+  summaries: the series now finds its TMDB match through that id, instead of
+  every episode being left with the series name.
+- An episode that once took a film's details by mistake is looked up again
+  by the daily metadata pass, and gets the episode's own details back.
+
 ## [0.1.22] - 2026-12-14
 
 Server image `eveyproject/evey:0.1.22` (also `0.1` and `latest`).
