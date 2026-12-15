@@ -981,6 +981,7 @@ libraries:
   pathsHint: "(कंटेनर के अंदर पूरा पथ दर्ज करें, जैसे /media/movies)"
   selectDirectory: "- एक डायरेक्टरी चुनें -"
   enterCustomPath: "कस्टम पथ दर्ज करें..."
+  chooseFromList: "सूची से चुनें"
   addPath: "+ पथ जोड़ें"
   tvShows: "टीवी शो"
   lastScan: "अंतिम स्कैन"

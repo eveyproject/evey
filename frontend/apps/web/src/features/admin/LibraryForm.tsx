@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { LibraryPathField } from "./LibraryPathField";
 import type { V1Library, V1LibraryType } from "@evey/api";
 
 interface LibraryFormProps {
@@ -67,7 +68,7 @@ export function LibraryForm({ onSuccess, library }: LibraryFormProps) {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const cleanPaths = paths.filter((p) => p.trim() !== "" && p !== "__custom__");
+    const cleanPaths = paths.map((p) => p.trim()).filter((p) => p !== "");
     if (isEdit) {
       updateLib.mutate({
         id: library.id!,
@@ -117,26 +118,7 @@ export function LibraryForm({ onSuccess, library }: LibraryFormProps) {
 
         {paths.map((p, i) => (
           <div key={i} className="flex gap-2 items-center">
-            {mediaDirs.length > 0 && p !== "__custom__" ? (
-              <Select
-                value={p}
-                onChange={(v) => updatePath(i, v)}
-                placeholder={t("admin.libraries.selectDirectory")}
-                options={[
-                  ...mediaDirs.map((d) => ({ value: d, label: d })),
-                  { value: "__custom__", label: t("admin.libraries.enterCustomPath") },
-                ]}
-                className="flex-1"
-              />
-            ) : (
-              <Input
-                placeholder="/media/movies"
-                value={p === "__custom__" ? "" : p}
-                onChange={(e) => updatePath(i, e.target.value)}
-                autoFocus={p === "__custom__"}
-                className="flex-1"
-              />
-            )}
+            <LibraryPathField value={p} onChange={(v) => updatePath(i, v)} options={mediaDirs} testId={`library-path-${i}`} />
             {paths.length > 1 && (
               <Button type="button" variant="danger" onClick={() => removePath(i)}>
                 {t("common.remove")}
@@ -163,7 +145,7 @@ export function LibraryForm({ onSuccess, library }: LibraryFormProps) {
         <Button
           type="submit"
           loading={isPending}
-          disabled={!name.trim() || paths.every((p) => !p.trim() || p === "__custom__")}
+          disabled={!name.trim() || paths.every((p) => !p.trim())}
         >
           {isEdit ? t("common.save") : t("admin.libraries.createLibrary")}
         </Button>

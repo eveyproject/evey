@@ -981,6 +981,7 @@ libraries:
   pathsHint: "（输入容器内完整路径，如 /media/movies）"
   selectDirectory: "- 选择目录 -"
   enterCustomPath: "输入自定义路径..."
+  chooseFromList: "从列表中选择"
   addPath: "+ 添加路径"
   tvShows: "电视剧"
   lastScan: "上次扫描"

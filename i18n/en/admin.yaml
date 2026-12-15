@@ -981,6 +981,7 @@ libraries:
   pathsHint: "(enter the full path inside the container, e.g. /media/movies)"
   selectDirectory: "- select a directory -"
   enterCustomPath: "Enter custom path..."
+  chooseFromList: Choose from the list
   addPath: "+ Add Path"
   tvShows: TV Shows
   lastScan: "Last scan"
