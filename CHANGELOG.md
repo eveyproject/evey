@@ -7,6 +7,10 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-15
+
+Server image `eveyproject/evey:0.1.23` (also `0.1` and `latest`).
+
 ### Changed
 - In the edit sheet of a season or an episode, identification opens on the
   series and searches by the series name: a season or an episode is
