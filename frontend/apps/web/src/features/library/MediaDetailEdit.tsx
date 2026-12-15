@@ -11,6 +11,7 @@ import {
   eveyFetch,
   niceNameFromPath,
   apiErrorMessage,
+  useLibraryServiceGetMediaItem,
 } from "@evey/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@evey/store";
@@ -225,6 +226,17 @@ export function MetadataEditPanel({
   // A series or a season owns no file: the folder its episodes share stands in.
   const folderName = (item.folderPath ?? "").split(/[/\\]/).pop() ?? "";
   const isSeries = item.type === "MEDIA_ITEM_TYPE_SERIES";
+  // A season or an episode is identified through its series: the server looks
+  // both up by the series id and the season and episode numbers, and a TMDB
+  // pick made on the season itself was dropped. The identify box therefore
+  // works on the series, which then refreshes its seasons and episodes.
+  const isSeason = item.type === "MEDIA_ITEM_TYPE_SEASON";
+  const isEpisode = item.type === "MEDIA_ITEM_TYPE_EPISODE";
+  const { data: episodeSeason } = useLibraryServiceGetMediaItem(
+    item.parentId ?? "",
+    { query: { enabled: isEpisode && !!item.parentId } } as never,
+  );
+  const identifyTargetId = isSeason ? item.parentId : isEpisode ? episodeSeason?.parentId : item.id;
 
   const origTmdbId = item.providerIds?.tmdb ?? "";
   const initialForm: EditForm = {
@@ -495,20 +507,26 @@ export function MetadataEditPanel({
         <Button type="button" variant="danger" onClick={() => setRematchOpen(true)} data-testid="media-edit-rematch-btn">
           {t("media.detail.rematchMetadata")}
         </Button>
-        {item.id && (
+        {identifyTargetId && (
           <Button type="button" variant="secondary" onClick={() => setIdentifyOpen(true)} data-testid="media-edit-identify-btn">
-            {t("media.detail.identify.openButton", "Identify on TMDB")}
+            {isSeason || isEpisode
+              ? t("media.detail.identify.openSeriesButton", "Identify the series on TMDB")
+              : t("media.detail.identify.openButton", "Identify on TMDB")}
           </Button>
         )}
         <Button type="button" variant="secondary" onClick={onCancel} data-testid="media-edit-cancel-btn">{t("common.cancel")}</Button>
       </div>
       {setOverride.isError && <p className="text-sm text-[var(--color-danger)]">{t("media.detail.failedToSaveDot")}</p>}
-      {item.id && (
+      {identifyTargetId && (
         <IdentifyMetadataModal
           open={identifyOpen}
           onClose={() => setIdentifyOpen(false)}
-          mediaItemId={item.id}
-          initialQuery={fileNiceName || (isSeries ? folderName : "") || (item.title ?? "").trim()}
+          mediaItemId={identifyTargetId}
+          initialQuery={
+            isSeason || isEpisode
+              ? (item.seriesTitle ?? "").trim()
+              : fileNiceName || (isSeries ? folderName : "") || (item.title ?? "").trim()
+          }
           mediaType={mediaType}
           onApplied={() => onSave()}
         />

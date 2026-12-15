@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	domainlib "github.com/eveyproject/evey/internal/domain/library"
@@ -77,6 +78,10 @@ type Enricher struct {
 	// instead of each running its own (duplicate provider calls, and
 	// concurrent writes of the same row).
 	seriesOnce singleflight.Group
+	// seriesIMDBTried holds the series whose IMDb id was already looked up for
+	// a primary provider id this run, so the episodes of a series the
+	// provider does not know ask once, not once each.
+	seriesIMDBTried sync.Map
 	// artwork is split into its ADR-0009 command/query halves; both fields are
 	// populated from the same concrete repository (see NewEnricher), the split
 	// only narrows what each call site in this file can reach.

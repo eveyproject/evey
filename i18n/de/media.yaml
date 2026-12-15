@@ -305,6 +305,7 @@ detail:
   identify:
     title: Auf TMDB identifizieren
     openButton: Auf TMDB identifizieren
+    openSeriesButton: Serie auf TMDB identifizieren
     queryLabel: Suche
     queryPlaceholder: Titel, Jahr…
     search: Suchen

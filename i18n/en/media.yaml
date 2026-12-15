@@ -280,6 +280,7 @@ detail:
   rematchFailed: Failed to re-match metadata
   identify:
     openButton: Identify on TMDB
+    openSeriesButton: Identify the series on TMDB
     title: Identify on TMDB
     queryLabel: Search title
     queryPlaceholder: e.g. Greyhound

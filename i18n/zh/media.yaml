@@ -305,6 +305,7 @@ detail:
   identify:
     title: "在 TMDB 上识别"
     openButton: "在 TMDB 上识别"
+    openSeriesButton: "在 TMDB 上识别剧集"
     queryLabel: "搜索"
     queryPlaceholder: "标题、年份…"
     search: "搜索"

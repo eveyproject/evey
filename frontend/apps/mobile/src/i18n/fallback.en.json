@@ -3580,6 +3580,7 @@
   "media.detail.identify.applyFailed": "Identify failed",
   "media.detail.identify.noResults": "No TMDB matches. Try a shorter or differently spelled query.",
   "media.detail.identify.openButton": "Identify on TMDB",
+  "media.detail.identify.openSeriesButton": "Identify the series on TMDB",
   "media.detail.identify.queryLabel": "Search title",
   "media.detail.identify.queryPlaceholder": "e.g. Greyhound",
   "media.detail.identify.search": "Search",

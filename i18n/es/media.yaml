@@ -305,6 +305,7 @@ detail:
   identify:
     title: "Identificar en TMDB"
     openButton: "Identificar en TMDB"
+    openSeriesButton: "Identificar la serie en TMDB"
     queryLabel: "Búsqueda"
     queryPlaceholder: "Título, año…"
     search: "Buscar"

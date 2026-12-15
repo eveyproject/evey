@@ -11,6 +11,7 @@ const mockRemoveOverride = { mutateAsync: vi.fn().mockResolvedValue({}) };
 const mockRefresh = { mutateAsync: vi.fn().mockResolvedValue({}) };
 const mockListOverrides = vi.fn().mockReturnValue({ data: { overrides: [] } });
 const mockEveyFetch = vi.fn().mockResolvedValue({ mediaItemId: "m1", matched: true, newTitle: "Some Series" });
+const mockGetMediaItem = vi.fn().mockReturnValue({ data: undefined });
 
 // Partial mock: the data hooks are stubbed, but pure helpers keep their real
 // implementation - niceNameFromPath feeds a field whose exact text is the point,
@@ -24,6 +25,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
   useMetadataServiceListMetadataOverrides: (...args: unknown[]) => mockListOverrides(...args),
   getMetadataServiceListMetadataOverridesQueryKey: (id: string) => [`/api/v1/metadata/${id}/overrides`],
   eveyFetch: (...args: unknown[]) => mockEveyFetch(...args),
+  useLibraryServiceGetMediaItem: (...args: unknown[]) => mockGetMediaItem(...args),
 }));
 
 vi.mock("@evey/store", () => ({
@@ -55,6 +57,8 @@ const defaultProps = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGetMediaItem.mockReset().mockReturnValue({ data: undefined });
+  mockEveyFetch.mockReset().mockResolvedValue({ mediaItemId: "m1", matched: true, newTitle: "Some Series" });
 });
 
 describe("MetadataEditPanel", () => {
@@ -178,6 +182,56 @@ describe("MetadataEditPanel", () => {
 
     expect(screen.queryByTestId("media-edit-filename")).not.toBeInTheDocument();
     expect(screen.getByTestId("media-source-path")).toHaveTextContent("Folder /media/series/Some Series (2019)");
+  });
+
+  // ── Identify through the series ─────────────────────────────────────────────
+
+  // A season or an episode is looked up through its series: the identify box
+  // works on the series, starts from its name, and never on the item itself.
+  async function searchFromIdentifyBox() {
+    fireEvent.click(screen.getByTestId("media-edit-identify-btn"));
+    const input = (await screen.findByTestId("identify-query-input")) as HTMLInputElement;
+    fireEvent.click(screen.getByTestId("identify-search-btn"));
+    await waitFor(() => expect(mockEveyFetch).toHaveBeenCalled());
+    return { input, url: (mockEveyFetch.mock.calls[0][0] as { url: string }).url };
+  }
+
+  it("identifies a season's series, starting from the series name", async () => {
+    mockEveyFetch.mockResolvedValueOnce([]);
+    const item = { ...baseItem, id: "season-3", type: "MEDIA_ITEM_TYPE_SEASON", title: "Season 3", parentId: "series-1", seriesTitle: "Some Series" } as V1MediaItem;
+    render(<MetadataEditPanel {...defaultProps} item={item} />, { wrapper: Wrapper });
+
+    expect(screen.getByTestId("media-edit-identify-btn")).toHaveTextContent(/series/i);
+    const { input, url } = await searchFromIdentifyBox();
+    expect(input.value).toBe("Some Series");
+    expect(url).toBe("/api/v1/admin/media/series-1/search-metadata");
+  });
+
+  it("identifies an episode's series, reached through its season", async () => {
+    mockEveyFetch.mockResolvedValueOnce([]);
+    mockGetMediaItem.mockImplementation((id: string) => ({ data: id === "season-3" ? { id: "season-3", parentId: "series-1" } : undefined }));
+    const item = { ...baseItem, id: "ep-1", type: "MEDIA_ITEM_TYPE_EPISODE", title: "Some Series", parentId: "season-3", seriesTitle: "Some Series" } as V1MediaItem;
+    render(<MetadataEditPanel {...defaultProps} item={item} />, { wrapper: Wrapper });
+
+    const { input, url } = await searchFromIdentifyBox();
+    expect(input.value).toBe("Some Series");
+    expect(url).toBe("/api/v1/admin/media/series-1/search-metadata");
+  });
+
+  it("offers no identify box for an episode whose series is not known yet", () => {
+    mockGetMediaItem.mockReturnValue({ data: undefined });
+    const item = { ...baseItem, id: "ep-1", type: "MEDIA_ITEM_TYPE_EPISODE", parentId: "season-3" } as V1MediaItem;
+    render(<MetadataEditPanel {...defaultProps} item={item} />, { wrapper: Wrapper });
+
+    expect(screen.queryByTestId("media-edit-identify-btn")).not.toBeInTheDocument();
+  });
+
+  it("identifies a movie itself", async () => {
+    mockEveyFetch.mockResolvedValueOnce([]);
+    render(<MetadataEditPanel {...defaultProps} />, { wrapper: Wrapper });
+
+    const { url } = await searchFromIdentifyBox();
+    expect(url).toBe("/api/v1/admin/media/m1/search-metadata");
   });
 
   // ── Custom artwork upload ───────────────────────────────────────────────────

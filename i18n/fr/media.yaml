@@ -280,6 +280,7 @@ detail:
   rematchFailed: Échec de la réidentification
   identify:
     openButton: Identifier sur TMDB
+    openSeriesButton: Identifier la série sur TMDB
     title: Identifier sur TMDB
     queryLabel: Rechercher un titre
     queryPlaceholder: ex. Greyhound
