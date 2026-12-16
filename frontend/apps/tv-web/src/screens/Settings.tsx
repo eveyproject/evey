@@ -64,7 +64,7 @@ export function SettingsScreen() {
   const [confirmServer, setConfirmServer] = useState(false);
   const [lang, setLang] = useState(i18n.language);
   const { data: pluginList } = usePluginList();
-  const pluginEntries = resolveSlotEntries(pluginList?.plugins, "settings.user.appearance")
+  const pluginEntries = resolveSlotEntries(pluginList?.plugins, "settings.user.appearance", { withHeld: true })
     .map((m) => ({ id: m.pluginId, name: (pluginList?.plugins ?? []).find((p) => p.id === m.pluginId)?.name ?? m.pluginId }));
 
   // MERGED because the server replaces the whole preferences map (see

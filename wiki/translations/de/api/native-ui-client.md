@@ -1,5 +1,5 @@
 ---
-source_sha: b6364bd59fa90ae1cb0a190c94d204a91c290e2868af0a863db4aa8f925d3773
+source_sha: be54388cf2e9c3521e5121bb0517534de8fd019074cb36d6fc5217798f3c25f3
 reviewed: true
 ---
 # Plugin-Oberflächen in einem Client darstellen { #rendering-plugin-interfaces-in-a-client }
@@ -42,7 +42,8 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
@@ -52,6 +53,16 @@ Die Liste enthält die aktivierten Plugins. `sdui` nennt die Slots, die ein
 Plugin mit einer nativen Fläche füllt; es ist immer ein Array. `frontend`
 führt Web-Module für einen isolierten Frame auf: Ein Client ohne
 eingebetteten Browser ignoriert es.
+
+Ein Plugin kann denselben Slot sowohl als Web-Modul als auch als native
+Fläche anbieten. Die Liste nennt diesen Slot dann nur einmal, unter der Art,
+die gezeichnet werden soll: in `sdui`, wenn die native Fläche gewählt ist
+(vom Autor des Plugins oder vom Administrator), in `frontend`, wenn es das
+Web-Modul ist. Die ausgelassene Hälfte steht unter `held`, mit denselben zwei
+Arrays. Ein Client, der nur native Flächen zeichnet, liest `sdui` und
+`held.sdui`: Er zeigt dann die Fläche des Plugins auch dort, wo das Web-Modul
+gewählt wurde. Ein Client, der beide Arten zeichnet, liest `sdui` und
+`frontend` und ignoriert `held`.
 
 Ein Slot ist ein Ort in der App:
 

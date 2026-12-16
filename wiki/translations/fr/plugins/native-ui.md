@@ -1,5 +1,5 @@
 ---
-source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
+source_sha: 7ef443642634ac6e258ea8cf2e81157eaa8796043a3d832c767626647f181f22
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -24,7 +24,8 @@ C'est le moyen d'atteindre tous les écrans avec une seule réponse :
 Choisissez une surface native pour de l'information, des images et quelques
 commandes, télévision comprise ; choisissez un cadre pour ce que les nœuds
 ci-dessous ne savent pas dessiner. Un plugin peut déclarer les deux, dans des
-emplacements différents.
+emplacements différents ou
+[dans le même](#both-in-one-slot).
 
 Trois plugins complets se trouvent dans le dépôt et, à eux trois, utilisent
 tous les nœuds du schéma :
@@ -58,8 +59,8 @@ sdui:
   profil) et `admin.plugin.config` (le panneau propre au plugin dans
   l'administration,
   [dessiné pour les seuls administrateurs](#administration-surfaces)).
-- Un emplacement est listé une seule fois, et pas à la fois sous `sdui` et
-  sous `frontend`.
+- Un emplacement est listé une seule fois sous `sdui`. Il peut aussi être
+  listé sous `frontend` : voir [Les deux dans un même emplacement](#both-in-one-slot).
 - Pas d'étape de build, et pas d'`external_fetch` pour l'interface. Un
   `web_root` n'est nécessaire qu'à un plugin dont les documents montrent des
   [images](#pictures) : c'est le dossier depuis lequel elles sont servies.
@@ -67,6 +68,39 @@ sdui:
 Une surface est une chose à laquelle l'administrateur consent, comme un
 cadre : l'écran d'installation la liste, et une surface ajoutée par une mise à
 jour attend un administrateur avant que la mise à jour soit appliquée.
+
+## Les deux dans un même emplacement { #both-in-one-slot }
+
+Un plugin peut remplir le même emplacement des deux façons : un module web
+sous `frontend` et une surface native sous `sdui`. Un seul des deux est
+dessiné, jamais les deux.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # le premier serveur qui accepte un emplacement déclaré des deux façons
+web_root: dist
+preferred_ui: native         # ou webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` est le choix de l'auteur pour ces emplacements : `native`
+  (qui s'applique aussi quand il est absent) ou `webview`. Il ne change rien
+  pour un emplacement déclaré d'une seule façon.
+- L'administrateur peut en décider autrement, plugin par plugin, sur la carte
+  du plugin dans l'administration : le choix de l'auteur, natif, ou le module
+  web. Son choix est conservé quand le plugin est mis à jour.
+- Un client qui ne sait pas dessiner le type choisi dessine l'autre.
+  L'application web pour navigateurs de télévision affiche le module web même
+  en mode natif ; un client tiers sans navigateur embarqué affiche la surface
+  native même en mode webview.
+- Ce sont deux interfaces distinctes du même backend. Ce que chacune garde
+  (les `prefs` d'un module web, les valeurs d'une surface dans le stockage
+  propre au plugin) n'est partagé que si le plugin le partage.
+- Un serveur plus ancien refuse un tel manifeste : indiquez la version dans
+  `min_evey_version`.
 
 ## Répondre à la requête { #answer-the-request }
 
@@ -585,7 +619,9 @@ refusé par le serveur et n'est dessiné par aucun client.
   que `/home`, `/search` et `/settings`, ouvrent l'écran correspondant ; un
   chemin plus profond des réglages ne mène nulle part sur la télévision.
 - L'application web pour navigateurs de télévision ne dessine que les cadres :
-  un plugin qui ne déclare que des surfaces natives n'y affiche rien.
+  un plugin qui ne déclare que des surfaces natives n'y affiche rien. Un
+  emplacement déclaré [des deux façons](#both-in-one-slot) y affiche son
+  module web.
 
 ## Le tester { #test-it }
 

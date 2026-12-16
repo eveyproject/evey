@@ -696,6 +696,37 @@ func (d *adminPluginHandler) SetPluginUpdateFollow(ctx context.Context, req *eve
 	return d.pluginProto(ctx, p), nil
 }
 
+// SetPluginUiMode records which of the two an admin wants drawn in the slots
+// a plugin declares both as a web module and as a native surface.
+func (d *adminPluginHandler) SetPluginUiMode(ctx context.Context, req *eveyv1.SetPluginUiModeRequest) (*eveyv1.Plugin, error) {
+	ctx, span := tracing.StartSpan(ctx, "grpc.admin.SetPluginUiMode")
+	defer span.End()
+	if err := d.requireEnabled(ctx); err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return nil, err
+	}
+	if req.PluginId == "" {
+		return nil, d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.id_required")
+	}
+	p, err := d.pluginInstaller.SetUIMode(ctx, req.PluginId, plugin.UIMode(req.UiMode))
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		switch {
+		case errors.Is(err, appplugin.ErrPluginNotFound):
+			return nil, d.translator.TranslatedError(ctx, codes.NotFound, "errors.plugin.not_found")
+		case errors.Is(err, appplugin.ErrInvalidUIMode):
+			return nil, d.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.plugin.ui_mode_invalid")
+		case errors.Is(err, appplugin.ErrNoDualSlot):
+			return nil, d.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.plugin.ui_mode_no_dual_slot")
+		default:
+			return nil, internalError(ctx, "set plugin ui mode", err)
+		}
+	}
+	return d.pluginProto(ctx, p), nil
+}
+
 // CheckPluginUpdate runs the check now for one plugin.
 func (d *adminPluginHandler) CheckPluginUpdate(ctx context.Context, req *eveyv1.CheckPluginUpdateRequest) (*eveyv1.Plugin, error) {
 	ctx, span := tracing.StartSpan(ctx, "grpc.admin.CheckPluginUpdate")

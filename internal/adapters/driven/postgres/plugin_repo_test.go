@@ -482,6 +482,54 @@ func TestPluginRepo_UpdateFollow_SurvivesAFullUpdate(t *testing.T) {
 	require.ErrorIs(t, repo.SetUpdateState(ctx, "nope", plugin.UpdateState{}), shared.ErrNotFound)
 }
 
+// The author's preferred UI mode follows the manifest through Create and
+// Update; the admin's choice is written by SetUIMode alone and survives an
+// upgrade, which rewrites the row from a record that carries none.
+func TestPluginRepo_UIMode_RoundTrip(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	repo := postgres.NewPluginRepository(db)
+	ctx := context.Background()
+
+	p := newTestPlugin("pluimode")
+	p.PreferredUI = plugin.UIModeWebview
+	require.NoError(t, repo.Create(ctx, p))
+	got, err := repo.GetByID(ctx, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, plugin.UIModeWebview, got.PreferredUI)
+	assert.Empty(t, got.UIMode)
+
+	require.NoError(t, repo.SetUIMode(ctx, p.ID, plugin.UIModeNative))
+
+	upgraded := newTestPlugin("pluimode")
+	upgraded.Version = "2.0.0"
+	upgraded.PreferredUI = plugin.UIModeNative
+	upgraded.UIMode = plugin.UIModeWebview
+	require.NoError(t, repo.Update(ctx, upgraded))
+
+	got, err = repo.GetByID(ctx, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "2.0.0", got.Version)
+	assert.Equal(t, plugin.UIModeNative, got.PreferredUI, "the new manifest's preference replaces the old one")
+	assert.Equal(t, plugin.UIModeNative, got.UIMode, "the admin's choice survives the upgrade, whatever the record carries")
+
+	all, err := repo.List(ctx)
+	require.NoError(t, err)
+	for _, listed := range all {
+		if listed.ID == p.ID {
+			assert.Equal(t, plugin.UIModeNative, listed.UIMode)
+			assert.Equal(t, plugin.UIModeNative, listed.PreferredUI)
+		}
+	}
+
+	require.NoError(t, repo.SetUIMode(ctx, p.ID, ""))
+	got, err = repo.GetByID(ctx, p.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got.UIMode)
+
+	require.ErrorIs(t, repo.SetUIMode(ctx, "nope", plugin.UIModeNative), shared.ErrNotFound)
+}
+
 // The slots a plugin fills with a server-driven UI surface survive Create,
 // List and Update; a plugin that declares none reads back with none.
 func TestPluginRepo_SduiSurfaces_RoundTrip(t *testing.T) {

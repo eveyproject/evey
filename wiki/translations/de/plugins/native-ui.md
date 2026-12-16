@@ -1,5 +1,5 @@
 ---
-source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
+source_sha: 7ef443642634ac6e258ea8cf2e81157eaa8796043a3d832c767626647f181f22
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -24,7 +24,8 @@ So erreicht eine einzige Antwort jeden Bildschirm:
 Wählen Sie eine native Fläche für Informationen, Bilder und ein paar
 Bedienelemente, auch auf dem Fernseher; wählen Sie einen Frame für das, was
 die Knoten unten nicht zeichnen können. Ein Plugin kann beides deklarieren,
-in verschiedenen Slots.
+in verschiedenen Slots oder
+[im selben](#both-in-one-slot).
 
 Drei vollständige Plugins liegen im Repository und nutzen zusammen jeden
 Knoten des Schemas:
@@ -59,8 +60,8 @@ sdui:
   jedes Profils) und `admin.plugin.config` (das eigene Panel des Plugins in
   der Administration,
   [nur für Administratoren gezeichnet](#administration-surfaces)).
-- Ein Slot wird nur einmal aufgeführt, und nicht zugleich unter `sdui` und
-  `frontend`.
+- Ein Slot wird unter `sdui` nur einmal aufgeführt. Er darf zusätzlich unter
+  `frontend` stehen: siehe [Beides in einem Slot](#both-in-one-slot).
 - Kein Build-Schritt und kein `external_fetch` für die Oberfläche. Ein
   `web_root` braucht nur ein Plugin, dessen Dokumente [Bilder](#pictures)
   zeigen: Es ist der Ordner, aus dem sie ausgeliefert werden.
@@ -68,6 +69,39 @@ sdui:
 Einer Fläche stimmt der Administrator zu, wie einem Frame: Der
 Installationsbildschirm führt sie auf, und eine Fläche, die ein Update
 hinzufügt, wartet auf einen Administrator, bevor das Update angewendet wird.
+
+## Beides in einem Slot { #both-in-one-slot }
+
+Ein Plugin kann denselben Slot auf beide Arten füllen: mit einem Web-Modul
+unter `frontend` und einer nativen Fläche unter `sdui`. Gezeichnet wird eines
+von beiden, nie beide.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # der erste Server, der einen doppelt deklarierten Slot annimmt
+web_root: dist
+preferred_ui: native         # oder webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` ist die Wahl des Autors für diese Slots: `native` (gilt
+  auch, wenn die Angabe fehlt) oder `webview`. Für einen Slot, der nur auf
+  eine Art deklariert ist, ändert es nichts.
+- Der Administrator kann es für jedes Plugin anders festlegen, auf der Karte
+  des Plugins in der Verwaltung: Wahl des Autors, nativ oder Web-Modul. Seine
+  Wahl bleibt erhalten, wenn das Plugin aktualisiert wird.
+- Ein Client, der die gewählte Art nicht zeichnen kann, zeichnet die andere.
+  Die Web-App für Fernseher-Browser zeigt das Web-Modul auch im nativen
+  Modus; ein Drittanbieter-Client ohne eingebetteten Browser zeigt die native
+  Fläche auch im Webview-Modus.
+- Es sind zwei getrennte Oberflächen desselben Backends. Was jede für sich
+  speichert (die `prefs` eines Web-Moduls, die Werte einer Fläche im eigenen
+  Speicher des Plugins), wird nur geteilt, wenn das Plugin es teilt.
+- Ein älterer Server lehnt ein solches Manifest ab: Geben Sie die Version in
+  `min_evey_version` an.
 
 ## Die Anfrage beantworten { #answer-the-request }
 
@@ -594,7 +628,8 @@ angibt, wird vom Server abgelehnt und von keinem Client gezeichnet.
   und `/settings` öffnen den passenden Bildschirm; ein tieferer Pfad der
   Einstellungen führt auf dem Fernseher nirgendwohin.
 - Die Web-App für Fernseher-Browser zeichnet nur Frames: Ein Plugin, das nur
-  native Flächen deklariert, zeigt dort nichts.
+  native Flächen deklariert, zeigt dort nichts. Ein
+  [doppelt deklarierter](#both-in-one-slot) Slot zeigt dort sein Web-Modul.
 
 ## Testen { #test-it }
 

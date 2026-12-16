@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -65,7 +65,8 @@ config_schema:               # los campos del panel Config de la tarjeta del plu
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` o `notification.sender`; todo lo demás se rechaza. Un tema no puede declarar ninguna. |
 | `web_root` | Obligatorio si `frontend` no está vacío; relativo, sin `..` ni barra invertida. `.` sirve toda la carpeta del plugin y solo anota un aviso. |
 | `frontend[]` | `slot` tiene que estar en la [lista de slots](#slots); `src` tiene que estar dentro de `web_root`. |
-| `sdui[]` | Solo `slot`: un slot que el plugin llena con una [interfaz nativa](native-ui.md) en lugar de un marco. Uno de `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; aparece una sola vez, y no también bajo `frontend`. Necesita un `entrypoint`: un tema no puede declarar ninguno. |
+| `sdui[]` | Solo `slot`: un slot que el plugin llena con una [interfaz nativa](native-ui.md) en lugar de un marco. Uno de `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; aparece una sola vez. Un slot puede estar también bajo `frontend`: [se dibuja una de las dos cosas](native-ui.md#both-in-one-slot). Necesita un `entrypoint`: un tema no puede declarar ninguno. |
+| `preferred_ui` | `native` o `webview`: cuál de las dos cosas se dibuja en un slot que aparece bajo `frontend` y bajo `sdui`. Si falta: `native`. El administrador puede decidir otra cosa para cada plugin. |
 | `config_schema` | Un mapa de nombre de campo a `{type, label, description, required, default, min, max, options}`; `label` no se muestra, el panel rotula los campos con su clave. Tipos: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (con `options: [{value, label}]`). |
 
 Un tema (`kind: theme`) no debe declarar `language`, `entrypoint`,

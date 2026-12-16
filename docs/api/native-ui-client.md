@@ -36,7 +36,8 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
@@ -45,6 +46,15 @@ GET /api/v1/plugins
 The list holds the enabled plugins. `sdui` names the slots a plugin fills
 with a native surface; it is always an array. `frontend` lists web modules
 for a sandboxed frame: a client without an embedded browser ignores it.
+
+A plugin may provide the same slot both as a web module and as a native
+surface. The list then names that slot once, under the kind to draw: in
+`sdui` when the native surface is chosen (by the plugin's author or by the
+administrator), in `frontend` when the web module is. The half left out is
+under `held`, with the same two arrays. A client that draws native surfaces
+only reads `sdui` and `held.sdui`: it then shows the plugin's surface even
+where the web module was chosen. A client that draws both kinds reads
+`sdui` and `frontend`, and ignores `held`.
 
 A slot is a place in the app:
 

@@ -192,6 +192,29 @@ plugin rebuilt on these nodes: eighteen sky loops (six conditions, three
 moments of the day, the largest under half a mebibyte), the moon in sixteen
 phases, a city search for each profile and for the server's default.
 
+## One slot, both ways
+
+A manifest first refused a slot listed under both `frontend` and `sdui`: a
+client would not have known which of the two to draw. It is now accepted,
+and the server decides.
+
+- **Who chooses.** The author names a preference (`preferred_ui`: `native`,
+  which also applies when it is left out, or `webview`). The administrator
+  may override it for each plugin; that choice is stored apart from the
+  manifest, so an update keeps it.
+- **Where it is resolved.** In the viewer list (`GET /api/v1/plugins`), not
+  in the clients. A dual slot is listed once, under the chosen kind, in the
+  same `frontend` and `sdui` arrays as before; the other half goes under
+  `held`. A client released before this change therefore draws one of the
+  two without knowing modes exist, which a client-side choice could not
+  have guaranteed.
+- **Fallback.** A client that cannot draw the chosen kind reads `held`: the
+  web app for television browsers has no native renderer and keeps the web
+  module; a third-party client with no embedded browser keeps the surface.
+- **Not merged.** The two halves stay two interfaces of one backend. Nothing
+  keeps a web module's own state and a surface's in step: that is the
+  plugin's to do, if it wants it.
+
 ## Consequences
 
 - Every existing plugin (weather-v2, cosmos, marquee) appears on TV with
