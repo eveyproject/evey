@@ -503,6 +503,7 @@ syncplay:
   members: सदस्य
   sharedTrack: साझा ट्रैक
   followingHost: "आप होस्ट के साथ सिंक हैं।"
+  guestLeaveHint: "कमरा छोड़ने के लिए बैक दबाएं।"
   noTracks: कोई ट्रैक नहीं मिला
   notMusicRoom: "यह कमरा संगीत कमरा नहीं है।"
   orPlaylist: "या प्लेलिस्ट चुनें"

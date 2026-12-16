@@ -21,6 +21,7 @@ export default function Login() {
   const [loginBtnFocused, setLoginBtnFocused] = useState(false);
   const [qcBtnFocused, setQcBtnFocused] = useState(false);
   const [serverBtnFocused, setServerBtnFocused] = useState(false);
+  const [guestBtnFocused, setGuestBtnFocused] = useState(false);
   const setTokens = useAuthStore((s) => s.setTokens);
   const keyboard = useFieldAboveKeyboard(userFocused || passFocused);
   // The demo publishes its credentials; the login screen is where the viewer
@@ -224,6 +225,31 @@ export default function Login() {
         </Text>
       </Pressable>
 
+      {/* A viewer with no account here, invited to a room: the code is the
+          only thing asked. */}
+      <Pressable
+        onPress={() => router.push("/watch-together")}
+        onFocus={() => setGuestBtnFocused(true)}
+        onBlur={() => setGuestBtnFocused(false)}
+        accessible={true}
+        accessibilityLabel={t("auth.login.guestJoinTrigger")}
+        accessibilityRole="button"
+        style={[
+          styles.guestButton,
+          {
+            borderColor: guestBtnFocused ? theme.colors.accent : theme.colors.border,
+            borderRadius: theme.radii.md,
+          },
+        ]}
+      >
+        <Text style={[styles.qcText, { color: theme.colors.text }]}>
+          {t("auth.login.guestJoinTrigger")}
+        </Text>
+        <Text style={[styles.qcHint, { color: theme.colors.textMuted }]}>
+          {t("auth.login.guestJoinDesc")}
+        </Text>
+      </Pressable>
+
       <Pressable
         onPress={() => { void changeServer(); }}
         onFocus={() => setServerBtnFocused(true)}
@@ -301,6 +327,13 @@ const styles = StyleSheet.create({
   qcHint: {
     fontSize: 15,
     marginTop: 4,
+  },
+  guestButton: {
+    width: 500,
+    padding: 18,
+    alignItems: "center",
+    borderWidth: 3,
+    marginTop: 16,
   },
   serverButton: {
     marginTop: 16,

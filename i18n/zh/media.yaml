@@ -503,6 +503,7 @@ syncplay:
   members: 成员
   sharedTrack: 共享曲目
   followingHost: "您已与主持人同步。"
+  guestLeaveHint: "按返回键离开房间。"
   noTracks: 未找到曲目
   notMusicRoom: "此房间不是音乐房间。"
   orPlaylist: "或选择播放列表"
