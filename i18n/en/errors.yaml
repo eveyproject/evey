@@ -267,6 +267,8 @@ plugin:
   history_mapping_changed: "The mapping of a user changed since the simulation: simulate the import again, or exclude that user"
   signature_lost: "This update is no longer signed, the installed version was - accept the unsigned update to apply it"
   repository_unsupported: "Only https://github.com/<owner>/<repo> repository links are supported"
+  ui_mode_invalid: "The interface mode must be native, webview, or left to the plugin's author"
+  ui_mode_no_dual_slot: "This plugin has no screen available both as a web module and as a native interface"
   no_update_source: "This plugin follows no repository - set one first"
   check_running: "An update check is already running - try again in a moment"
   version_installed: "Version {installed} is already installed. Raise the plugin's version to update it."

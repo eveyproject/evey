@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: e61a859a99e8372463145c130bf1326da0f019d82a9d0f5652f99177d11748b2
 reviewed: true
 ---
 # Mostrar las interfaces de los plugins en un cliente { #rendering-plugin-interfaces-in-a-client }
@@ -41,7 +41,8 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
@@ -51,6 +52,15 @@ La lista contiene los plugins activados. `sdui` nombra los slots que un
 plugin llena con una superficie nativa; siempre es un array. `frontend`
 lista módulos web para un marco con sandbox: un cliente sin navegador
 integrado lo ignora.
+
+Un plugin puede ofrecer el mismo slot a la vez como módulo web y como
+superficie nativa. La lista nombra entonces ese slot una sola vez, bajo el
+tipo que hay que dibujar: en `sdui` cuando se elige la superficie nativa (el
+autor del plugin o el administrador), en `frontend` cuando se elige el módulo
+web. La mitad que queda fuera está bajo `held`, con los mismos dos arrays. Un
+cliente que solo dibuja superficies nativas lee `sdui` y `held.sdui`: muestra
+así la superficie del plugin incluso donde se eligió el módulo web. Un
+cliente que dibuja los dos tipos lee `sdui` y `frontend`, e ignora `held`.
 
 Un slot es un lugar de la aplicación:
 

@@ -26,6 +26,7 @@ import { PluginMetadataSettings } from "./PluginMetadataSettings";
 import { PluginPageLink } from "./PluginPageLink";
 import { PluginSignatureBadge } from "./PluginSignatureBadge";
 import { PluginAutoUpdate } from "./PluginAutoUpdate";
+import { PluginUiMode } from "./PluginUiMode";
 import { PluginConfigReentryNotice } from "@/features/admin/SecretsReentry";
 import { PluginIframe } from "@/features/plugins/PluginIframe";
 import { SduiSurface } from "@/features/sdui/SduiSurface";
@@ -502,6 +503,8 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
           </div>
         </div>
       )}
+
+      <PluginUiMode plugin={plugin} />
 
       <PluginAutoUpdate plugin={plugin} onReview={(src) => setUpdateSource(src)} />
 

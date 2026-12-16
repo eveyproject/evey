@@ -18,7 +18,8 @@ This is the way to reach every screen with one answer:
 
 Choose a native surface for information, pictures and a few controls, the
 television included; choose a frame for what the nodes below cannot draw. A
-plugin may declare both, in different slots.
+plugin may declare both, in different slots or
+[in the same one](#both-in-one-slot).
 
 Three complete plugins are in the repository, and together they use every
 node of the schema:
@@ -49,7 +50,8 @@ sdui:
   `settings.user.appearance` (the plugin's page in each profile's settings)
   and `admin.plugin.config` (the plugin's own panel in the administration,
   [drawn for administrators only](#administration-surfaces)).
-- A slot is listed once, and not under both `sdui` and `frontend`.
+- A slot is listed once under `sdui`. It may be listed under `frontend` too:
+  see [Both in one slot](#both-in-one-slot).
 - No build step, and no `external_fetch` for the interface. A `web_root` is
   needed only by a plugin whose documents show [pictures](#pictures): it is
   the folder they are served from.
@@ -57,6 +59,38 @@ sdui:
 A surface is something the administrator consents to, like a frame: the
 install screen lists it, and a surface added by an update waits for an
 administrator before the update is applied.
+
+## Both in one slot
+
+A plugin may fill the same slot both ways: a web module under `frontend` and
+a native surface under `sdui`. One of the two is drawn, never both.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # the first server that accepts a slot declared both ways
+web_root: dist
+preferred_ui: native         # or webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` is the author's choice for those slots: `native` (also what
+  applies when it is left out) or `webview`. It changes nothing for a slot
+  declared one way only.
+- The administrator may choose otherwise, plugin by plugin, on the plugin's
+  card in the administration: the author's choice, native, or the web
+  module. Their choice is kept when the plugin is updated.
+- A client that cannot draw the chosen kind draws the other one. The web app
+  for television browsers shows the web module even in native mode; a
+  third-party client with no embedded browser shows the native surface even
+  in webview mode.
+- The two are separate interfaces of the same backend. What each one keeps
+  (a web module's `prefs`, a surface's values in the plugin's own store) is
+  shared only if the plugin shares it.
+- An earlier server refuses such a manifest: name the version in
+  `min_evey_version`.
 
 ## Answer the request
 
@@ -536,7 +570,8 @@ and drawn by no client.
   open the matching screen; a deeper settings path goes nowhere on the
   television.
 - The web app for television browsers draws frames only: a plugin that
-  declares only native surfaces shows nothing there.
+  declares only native surfaces shows nothing there. A slot declared
+  [both ways](#both-in-one-slot) shows its web module there.
 
 ## Test it
 

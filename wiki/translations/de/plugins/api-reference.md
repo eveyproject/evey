@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -65,7 +65,8 @@ config_schema:               # die Felder des Bereichs Konfiguration auf der Kar
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` oder `notification.sender`; alles andere wird abgelehnt. Ein Theme darf keine angeben. |
 | `web_root` | Pflicht, wenn `frontend` nicht leer ist; relativ, kein `..`, kein Backslash. `.` liefert das ganze Plugin-Verzeichnis aus und schreibt nur eine Warnung ins Protokoll. |
 | `frontend[]` | `slot` muss in der [Liste der Slots](#slots) stehen; `src` muss unter `web_root` liegen. |
-| `sdui[]` | Nur `slot`: ein Slot, den das Plugin mit einer [nativen Oberfläche](native-ui.md) statt mit einem Frame füllt. Einer von `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; nur einmal aufgeführt und nicht zusätzlich unter `frontend`. Braucht einen `entrypoint`: Ein Theme kann keinen deklarieren. |
+| `sdui[]` | Nur `slot`: ein Slot, den das Plugin mit einer [nativen Oberfläche](native-ui.md) statt mit einem Frame füllt. Einer von `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; nur einmal aufgeführt. Ein Slot darf zusätzlich unter `frontend` stehen: [gezeichnet wird eines von beiden](native-ui.md#both-in-one-slot). Braucht einen `entrypoint`: Ein Theme kann keinen deklarieren. |
+| `preferred_ui` | `native` oder `webview`: welches von beiden in einem Slot gezeichnet wird, der unter `frontend` und unter `sdui` steht. Ohne Angabe: `native`. Der Administrator kann es für jedes Plugin anders festlegen. |
 | `config_schema` | Eine Zuordnung von Feldname zu `{type, label, description, required, default, min, max, options}`; `label` wird nicht angezeigt, das Panel beschriftet Felder mit dem Schlüssel. Typen: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (mit `options: [{value, label}]`). |
 
 Ein Theme (`kind: theme`) darf `language`, `entrypoint`, `permissions` oder

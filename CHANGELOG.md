@@ -7,6 +7,17 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Upgrade notes
+- Migration 000217 adds two columns to the plugin table. Nothing to do.
+
+### Added
+- A plugin can provide the same screen both as a web module and as a native
+  interface. One of the two is shown: the one the plugin's author prefers
+  (`preferred_ui` in the manifest, native when left out), unless the
+  administrator chooses otherwise on the plugin's card. An app that cannot
+  show the chosen one shows the other, so the web app for television
+  browsers keeps the web module.
+
 ### Changed
 - In the edit sheet of a season or an episode, identification opens on the
   series and searches by the series name: a season or an episode is

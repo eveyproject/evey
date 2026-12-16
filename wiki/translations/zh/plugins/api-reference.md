@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -61,7 +61,8 @@ config_schema:               # 插件卡片上“配置”面板里的字段
 | `capabilities` | `metadata.provider`、`request.fulfiller`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`；其他值都会被拒绝。主题不能声明任何能力。 |
 | `web_root` | `frontend` 不为空时必填；必须是相对路径，不能含 `..`，不能含反斜杠。写 `.` 会把整个插件目录都提供出去，只会记录一条警告。 |
 | `frontend[]` | `slot` 必须在[插槽列表](#slots)里；`src` 必须位于 `web_root` 之下。 |
-| `sdui[]` | 只有 `slot`：插件用[原生界面](native-ui.md)而不是框架来填充的插槽。只能是 `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` 之一；每个插槽只列一次，并且不能同时出现在 `frontend` 下。需要 `entrypoint`：主题不能声明。 |
+| `sdui[]` | 只有 `slot`：插件用[原生界面](native-ui.md)而不是框架来填充的插槽。只能是 `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` 之一；每个插槽只列一次。插槽也可以同时列在 `frontend` 下：[两者只画其中一个](native-ui.md#both-in-one-slot)。需要 `entrypoint`：主题不能声明。 |
+| `preferred_ui` | `native` 或 `webview`：同时列在 `frontend` 和 `sdui` 下的插槽画哪一种。省略时为 `native`。管理员可以逐个插件另行决定。 |
 | `config_schema` | 字段名到 `{type, label, description, required, default, min, max, options}` 的映射；`label` 不会显示，面板用键名作为字段标签。类型：`string`、`text`、`password`、`boolean`、`integer`、`number`、`select`（配合 `options: [{value, label}]`）。 |
 
 主题（`kind: theme`）不能声明 `language`、`entrypoint`、`permissions` 或 `capabilities`；它的格式见[主题](../themes.md)。

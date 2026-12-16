@@ -267,6 +267,8 @@ plugin:
   history_mapping_changed: "La asociación de un usuario cambió desde la simulación: vuelve a simular la importación o excluye a ese usuario"
   signature_lost: "Esta actualización ya no está firmada y la versión instalada sí lo estaba - acepta la actualización sin firma para aplicarla"
   repository_unsupported: "Solo se admiten enlaces de repositorio https://github.com/<owner>/<repo>"
+  ui_mode_invalid: "El modo de interfaz debe ser nativo, webview o el que elija el autor del plugin"
+  ui_mode_no_dual_slot: "Este plugin no tiene ninguna pantalla disponible a la vez como módulo web y como interfaz nativa"
   no_update_source: "Este plugin no sigue ningún repositorio: indica uno primero"
   check_running: "Ya hay una comprobación de actualizaciones en curso: inténtalo de nuevo en un momento"
   version_installed: "La versión {installed} ya está instalada. Aumenta la versión del plugin para actualizarlo."

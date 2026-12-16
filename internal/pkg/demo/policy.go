@@ -166,6 +166,7 @@ var LockedAdminRPCs = map[string]string{ //nolint:gosec // G101: RPC names with 
 	"/evey.v1.AdminPluginService/PreviewPluginUpdate":          "downloads a caller-supplied URL (SSRF)",
 	"/evey.v1.AdminPluginService/ApplyPluginUpdate":            "installs code",
 	"/evey.v1.AdminPluginService/SetPluginUpdateFollow":        "points a plugin at a repository whose releases then install on their own",
+	"/evey.v1.AdminPluginService/SetPluginUiMode":              "changes how the seeded plugin is drawn for every visitor",
 	"/evey.v1.AdminPluginService/CheckPluginUpdate":            "downloads a release and may install it",
 	"/evey.v1.AdminPluginService/EnablePlugin":                 "starts a process on the host",
 	"/evey.v1.AdminPluginService/DisablePlugin":                "stops the seeded plugin for everyone",

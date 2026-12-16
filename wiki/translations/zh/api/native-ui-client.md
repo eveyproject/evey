@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: e61a859a99e8372463145c130bf1326da0f019d82a9d0f5652f99177d11748b2
 reviewed: true
 ---
 # 在客户端里渲染插件界面 { #rendering-plugin-interfaces-in-a-client }
@@ -30,13 +30,16 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
 ```
 
 列表里是已启用的插件。`sdui` 列出插件用原生界面区填充的插槽；它始终是一个数组。`frontend` 列出的是给沙箱化框架用的网页模块：没有内嵌浏览器的客户端会忽略它。
+
+一个插件可以把同一个插槽同时做成网页模块和原生界面区。这时列表只把这个插槽列一次，列在要绘制的那一类下面：选了原生界面区（由插件作者或管理员选择）就在 `sdui` 里，选了网页模块就在 `frontend` 里。没被选中的那一半在 `held` 下面，同样是这两个数组。只画原生界面区的客户端读取 `sdui` 和 `held.sdui`：这样即使选的是网页模块，它也能显示插件的界面区。两种都能画的客户端读取 `sdui` 和 `frontend`，忽略 `held`。
 
 插槽是应用里的一个位置：
 

@@ -1218,6 +1218,45 @@
         ]
       }
     },
+    "/api/v1/admin/plugins/{pluginId}/ui-mode": {
+      "put": {
+        "summary": "SetPluginUiMode chooses, for one plugin, between the web module and the\nnative surface of the slots it declares both ways (empty: the author's\nchoice).",
+        "operationId": "AdminPluginService_SetPluginUiMode",
+        "responses": {
+          "200": {
+            "description": "A successful response.",
+            "schema": {
+              "$ref": "#/definitions/v1Plugin"
+            }
+          },
+          "default": {
+            "description": "An unexpected error response.",
+            "schema": {
+              "$ref": "#/definitions/rpcStatus"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/AdminPluginServiceSetPluginUiModeBody"
+            }
+          }
+        ],
+        "tags": [
+          "AdminPluginService"
+        ]
+      }
+    },
     "/api/v1/admin/plugins/{pluginId}/update-follow": {
       "put": {
         "summary": "SetPluginUpdateFollow sets the repository a plugin follows for its\nupdates (empty: none) and whether a release installs without an admin.",
@@ -1363,7 +1402,7 @@
       "properties": {
         "url": {
           "type": "string",
-          "title": "scheme://host[:port], no path, no credentials"
+          "title": "scheme://host[:port] and an optional base path (/radarr); no credentials, query or fragment"
         }
       }
     },
@@ -1422,6 +1461,15 @@
         },
         "serverKind": {
           "type": "string"
+        }
+      }
+    },
+    "AdminPluginServiceSetPluginUiModeBody": {
+      "type": "object",
+      "properties": {
+        "uiMode": {
+          "type": "string",
+          "description": "ui_mode: \"native\", \"webview\", or empty to follow the plugin's author."
         }
       }
     },
@@ -2554,6 +2602,36 @@
         },
         "deprecatedApi": {
           "type": "boolean"
+        },
+        "lanRoutes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "lan_routes: the calls the plugin may make on the server of the\nadministrator's network it was granted, \"POST /api/v3/movie\" (manifest\nlan_routes). Every other call is refused."
+        },
+        "sdui": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "$ref": "#/definitions/v1SduiSurface"
+          },
+          "description": "sdui: the slots the plugin fills with a server-driven UI surface, a\ndocument its backend provides and the clients render natively (manifest\nsdui)."
+        },
+        "preferredUi": {
+          "type": "string",
+          "description": "preferred_ui: which of the two the plugin's author wants drawn in a slot\ndeclared both under frontend and under sdui, \"native\" or \"webview\"\n(manifest preferred_ui). Empty: native."
+        },
+        "uiMode": {
+          "type": "string",
+          "description": "ui_mode: the administrator's choice for this plugin, \"native\" or\n\"webview\", which wins over preferred_ui. Empty: the author's choice\nstands."
+        },
+        "dualSlots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "dual_slots: the slots declared both ways, the only ones ui_mode decides.\nEmpty for a plugin that has no such slot."
         }
       }
     },
@@ -2704,6 +2782,10 @@
         },
         "serverKind": {
           "type": "string"
+        },
+        "basePath": {
+          "type": "string",
+          "description": "base_path: the path the tool answers under on its host (\"/radarr\"),\ntyped after the port; empty for the root. Put before every path the\nplugin asks for; the plugin never sees it."
         }
       },
       "description": "PluginLanDestination is a plugin's grant, without its key."
@@ -2748,6 +2830,10 @@
         "error": {
           "type": "string",
           "title": "why it is not reachable, when it is not"
+        },
+        "basePath": {
+          "type": "string",
+          "title": "the path typed after the port (\"/radarr\"), normalized; empty for the root"
         }
       }
     },
@@ -3024,6 +3110,19 @@
         },
         "languageChange": {
           "type": "string"
+        },
+        "lanRoutesAdded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "lan_routes_added / lan_routes_removed: calls on the LAN destination the\nupdate asks for or gives up (\"POST /api/v3/movie\"). An added one sets\nrequires_ack."
+        },
+        "lanRoutesRemoved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },
@@ -3032,6 +3131,15 @@
     },
     "v1RemoveTrustedPublisherResponse": {
       "type": "object"
+    },
+    "v1SduiSurface": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string"
+        }
+      },
+      "description": "SduiSurface is one slot a plugin fills with a server-driven UI surface."
     },
     "v1SecurityFinding": {
       "type": "object",

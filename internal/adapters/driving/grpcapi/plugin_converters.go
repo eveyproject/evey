@@ -62,6 +62,9 @@ func pluginToProto(p *plugin.Plugin) *eveyv1.Plugin {
 	}
 	pb.UpdateSource = p.UpdateSource
 	pb.AutoUpdate = p.AutoUpdate
+	pb.PreferredUi = string(p.PreferredUI)
+	pb.UiMode = string(p.UIMode)
+	pb.DualSlots = p.DualSlots()
 	pb.UpdateState = updateStateToProto(p.UpdateState)
 	return pb
 }

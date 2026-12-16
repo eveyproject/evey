@@ -267,6 +267,8 @@ plugin:
   history_mapping_changed: "Die Zuordnung eines Benutzers hat sich seit der Simulation geändert: simuliere den Import erneut oder schließe diesen Benutzer aus"
   signature_lost: "Dieses Update ist nicht mehr signiert, die installierte Version war es - akzeptieren Sie das unsignierte Update, um es anzuwenden"
   repository_unsupported: "Nur Repository-Links der Form https://github.com/<owner>/<repo> werden unterstützt"
+  ui_mode_invalid: "Der Oberflächenmodus muss nativ, Webview oder die Wahl des Plugin-Autors sein"
+  ui_mode_no_dual_slot: "Dieses Plugin hat keinen Bildschirm, der sowohl als Webmodul als auch als native Oberfläche verfügbar ist"
   no_update_source: "Dieses Plugin folgt keinem Repository - legen Sie zuerst eines fest"
   check_running: "Eine Update-Prüfung läuft bereits - versuchen Sie es gleich noch einmal"
   version_installed: "Version {installed} ist bereits installiert. Erhöhen Sie die Version des Plugins, um es zu aktualisieren."

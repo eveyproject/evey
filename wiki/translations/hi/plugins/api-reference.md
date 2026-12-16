@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -64,7 +64,8 @@ config_schema:               # प्लगइन के कार्ड पर 
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
 | `web_root` | `frontend` खाली न हो तो ज़रूरी; relative, बिना `..`, बिना backslash। `.` प्लगइन का पूरा फ़ोल्डर देता है और सिर्फ़ एक चेतावनी लॉग करता है। |
 | `frontend[]` | `slot` [स्लॉट की सूची](#slots) में होना चाहिए; `src` `web_root` के अंदर होना चाहिए। |
-| `sdui[]` | सिर्फ़ `slot`: वह स्लॉट जिसे प्लगइन फ़्रेम की जगह [नेटिव इंटरफ़ेस](native-ui.md) से भरता है। `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` में से एक; एक ही बार लिखा जाए, और साथ में `frontend` के नीचे नहीं। इसके लिए `entrypoint` चाहिए: थीम इसे घोषित नहीं कर सकती। |
+| `sdui[]` | सिर्फ़ `slot`: वह स्लॉट जिसे प्लगइन फ़्रेम की जगह [नेटिव इंटरफ़ेस](native-ui.md) से भरता है। `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` में से एक; एक ही बार लिखा जाए। स्लॉट `frontend` के नीचे भी हो सकता है: [दोनों में से एक ही बनाया जाता है](native-ui.md#both-in-one-slot)। इसके लिए `entrypoint` चाहिए: थीम इसे घोषित नहीं कर सकती। |
+| `preferred_ui` | `native` या `webview`: `frontend` और `sdui` दोनों के नीचे लिखे स्लॉट में दोनों में से कौन-सा बनाया जाए। न लिखने पर: `native`। एडमिनिस्ट्रेटर हर प्लगइन के लिए अलग फ़ैसला कर सकता है। |
 | `config_schema` | फ़ील्ड के नाम से `{type, label, description, required, default, min, max, options}` तक का map; `label` दिखाया नहीं जाता, पैनल फ़ील्ड को उनकी key से नाम देता है। टाइप: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (`options: [{value, label}]` के साथ)। |
 
 थीम (`kind: theme`) `language`, `entrypoint`, `permissions` या `capabilities` नहीं

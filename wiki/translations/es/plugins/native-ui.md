@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 2d3448467f681ba38c295bc26cc8498b9ef72ad7f22472c64cc7c5951cadefa3
 reviewed: true
 ---
 # Interfaz nativa (interfaz dirigida por el servidor) { #native-interface-server-driven-ui }
@@ -24,7 +24,7 @@ Es la manera de llegar a todas las pantallas con una sola respuesta:
 Elige una superficie nativa para información, imágenes y unos pocos
 controles, también en el televisor; elige un marco para lo que los nodos de
 abajo no pueden dibujar. Un plugin puede declarar las dos cosas, en slots
-distintos.
+distintos o [en el mismo](#both-in-one-slot).
 
 Hay tres plugins completos en el repositorio y, entre los tres, usan todos
 los nodos del esquema:
@@ -58,7 +58,8 @@ sdui:
   perfil) y `admin.plugin.config` (el panel propio del plugin en la
   administración,
   [dibujado solo para administradores](#administration-surfaces)).
-- Un slot aparece una sola vez, y no a la vez bajo `sdui` y bajo `frontend`.
+- Un slot aparece una sola vez bajo `sdui`. También puede aparecer bajo
+  `frontend`: consulta [Las dos cosas en un mismo slot](#both-in-one-slot).
 - Sin paso de compilación y sin `external_fetch` para la interfaz. Un
   `web_root` solo lo necesita un plugin cuyos documentos muestran
   [imágenes](#pictures): es la carpeta desde la que se sirven.
@@ -67,6 +68,39 @@ Una superficie es algo a lo que el administrador da su consentimiento, igual
 que un marco: la pantalla de instalación la lista, y una superficie añadida
 por una actualización espera a un administrador antes de que la actualización
 se aplique.
+
+## Las dos cosas en un mismo slot { #both-in-one-slot }
+
+Un plugin puede llenar el mismo slot de las dos maneras: un módulo web bajo
+`frontend` y una superficie nativa bajo `sdui`. Se dibuja una de las dos,
+nunca ambas.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # el primer servidor que acepta un slot declarado de las dos maneras
+web_root: dist
+preferred_ui: native         # o webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` es la elección del autor para esos slots: `native` (que
+  también se aplica cuando falta) o `webview`. No cambia nada para un slot
+  declarado de una sola manera.
+- El administrador puede decidir otra cosa, plugin por plugin, en la tarjeta
+  del plugin en la administración: la elección del autor, nativa, o el módulo
+  web. Su elección se conserva cuando el plugin se actualiza.
+- Un cliente que no puede dibujar el tipo elegido dibuja el otro. La
+  aplicación web para navegadores de televisor muestra el módulo web incluso
+  en modo nativo; un cliente de terceros sin navegador integrado muestra la
+  superficie nativa incluso en modo webview.
+- Son dos interfaces distintas del mismo backend. Lo que cada una guarda (las
+  `prefs` de un módulo web, los valores de una superficie en el almacén
+  propio del plugin) solo se comparte si el plugin lo comparte.
+- Un servidor anterior rechaza un manifiesto así: indica la versión en
+  `min_evey_version`.
 
 ## Responder a la petición { #answer-the-request }
 
@@ -563,7 +597,8 @@ el servidor y no lo dibuja ningún cliente.
   `/search` y `/settings`, abren la pantalla correspondiente; una ruta más
   profunda de los ajustes no lleva a ninguna parte en el televisor.
 - La aplicación web para navegadores de televisor solo dibuja marcos: un
-  plugin que solo declara superficies nativas no muestra nada ahí.
+  plugin que solo declara superficies nativas no muestra nada ahí. Un slot
+  declarado [de las dos maneras](#both-in-one-slot) muestra ahí su módulo web.
 
 ## Probarlo { #test-it }
 

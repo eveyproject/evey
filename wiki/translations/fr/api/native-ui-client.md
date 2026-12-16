@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: e61a859a99e8372463145c130bf1326da0f019d82a9d0f5652f99177d11748b2
 reviewed: true
 ---
 # Afficher les interfaces des plugins dans un client { #rendering-plugin-interfaces-in-a-client }
@@ -41,7 +41,8 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
@@ -51,6 +52,16 @@ La liste contient les plugins activés. `sdui` nomme les emplacements qu'un
 plugin remplit avec une surface native ; c'est toujours un tableau.
 `frontend` liste des modules web destinés à un cadre isolé : un client sans
 navigateur embarqué l'ignore.
+
+Un plugin peut fournir le même emplacement à la fois en module web et en
+surface native. La liste nomme alors cet emplacement une seule fois, sous le
+type à dessiner : dans `sdui` quand la surface native est choisie (par
+l'auteur du plugin ou par l'administrateur), dans `frontend` quand c'est le
+module web. La moitié laissée de côté se trouve sous `held`, avec les deux
+mêmes tableaux. Un client qui ne dessine que des surfaces natives lit `sdui`
+et `held.sdui` : il affiche alors la surface du plugin même là où le module
+web a été choisi. Un client qui dessine les deux types lit `sdui` et
+`frontend`, et ignore `held`.
 
 Un emplacement est un endroit de l'application :
 

@@ -525,6 +525,8 @@ func (s *InstallerService) buildPluginRecord(existing *plugin.Plugin, sourceHash
 		// The repository it follows is the admin's choice, which the upgrade
 		// keeps (Update never writes it); the record returned says so too.
 		p.UpdateSource, p.UpdateSourceID, p.AutoUpdate, p.UpdateState = existing.UpdateSource, existing.UpdateSourceID, existing.AutoUpdate, existing.UpdateState
+		// So is the UI mode they chose for the slots declared both ways.
+		p.UIMode = existing.UIMode
 	}
 	return p, nil
 }
