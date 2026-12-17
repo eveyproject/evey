@@ -55,6 +55,12 @@ Server image `eveyproject/evey:0.1.24` (also `0.1` and `latest`).
   device with little memory, in a browser without WebGL, or on a device that
   fell behind on the web module. The administrator can choose this
   "Automatic" mode on the plugin's card.
+- **Export a diagnostic** in **Admin → System Health**, on the web and in the
+  Android app: one file to attach to a bug report, with the versions, the
+  host, the calibration, what the graphics card passed or failed, and the
+  last playback and transcoding errors. It is shown before it is saved and
+  holds no title, path, account or address. ffmpeg's raw output, which can
+  name files, is added only when ticked.
 
 ### Changed
 - Plugins written for Node.js run on Node.js 24 in the default and `-nodejs`

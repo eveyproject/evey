@@ -206,6 +206,13 @@ redirect URI वह नहीं है जो कार्ड दिखात�
 सकता है। लॉग में खातों और नेटवर्क पतों के नाम होते हैं: भेजने से पहले उन्हें
 पढ़ लें।
 
+वेब पर या Android ऐप में, **एडमिन → सिस्टम स्वास्थ्य → डायग्नोस्टिक निर्यात करें**
+रिपोर्ट के साथ जोड़ने के लिए एक फ़ाइल बनाता है: संस्करण, होस्ट, कैलिब्रेशन,
+ग्राफ़िक्स कार्ड और प्लेबैक व ट्रांसकोडिंग की हाल की त्रुटियाँ। सहेजने से पहले वह
+दिखाई जाती है, कुछ भी भेजा नहीं जाता, और उसमें कोई शीर्षक, पाथ, खाता या पता नहीं
+होता। ffmpeg का मूल आउटपुट तभी शामिल होता है जब आप उसे चुनें: उस टेक्स्ट में
+फ़ाइलों के नाम हो सकते हैं।
+
 सुरक्षा की कमी सार्वजनिक जगह पर नहीं बताई जाती: **security@eveyproject.org**
 पर लिखें, और उसके बारे में बात करने से पहले उसे ठीक होने का समय दें।
 
@@ -220,6 +227,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->

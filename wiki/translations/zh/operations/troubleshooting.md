@@ -124,6 +124,8 @@ docker exec evey-server evey admin doctor
 
 管理员可以附上那个时间前后的日志（**管理 → 日志与调试**，见[日志](#the-logs)），以及 [`evey admin doctor`](#evey-admin-doctor) 的报告。日志里会出现账户名和网络地址：发送前请先看一遍。
 
+在网页版或 Android 应用里，**管理 → 系统健康 → 导出诊断文件**会生成一个可附在报告里的文件：版本、主机、校准结果、显卡，以及最近的播放和转码错误。保存前会先显示内容，不会发送任何东西，文件里也没有标题、路径、账户或地址。ffmpeg 的原始输出只有在您勾选后才会包含：这段文字可能写有文件名。
+
 安全漏洞不要在公开场合报告：请写信到 **security@eveyproject.org**，并在公开讨论之前留出修复的时间。
 
 <!-- sources
@@ -137,6 +139,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->

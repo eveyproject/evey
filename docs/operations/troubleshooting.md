@@ -202,6 +202,13 @@ Debug**, see [The logs](#the-logs)) and the report of
 [`evey admin doctor`](#evey-admin-doctor). Logs name accounts and network
 addresses: read them before sending.
 
+On the web or in the Android app, **Admin → System Health → Export a
+diagnostic** makes a file to attach to the report: versions, host,
+calibration, graphics card and the last playback and transcoding errors. It is
+shown before it is saved, nothing is sent, and it holds no title, path, account
+or address. ffmpeg's raw output is left out unless you tick it: that text can
+name files.
+
 A security flaw is not reported in a public place: write to
 **security@eveyproject.org**, and give it time to be fixed before talking
 about it.
@@ -217,6 +224,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->

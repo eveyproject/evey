@@ -121,6 +121,7 @@ export * from "./lib/ssoError";
 export * from "./hooks/useSubtitleTrack";
 export * from "./hooks/useSubtitleCue";
 export * from "./hooks/useBriefFlag";
+export * from "./hooks/useDiagnosticReport";
 export * from "./hooks/useTrickplayCues";
 export * from "./lib/subtitleStyle";
 export * from "./lib/searchResultsView";

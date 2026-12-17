@@ -143,6 +143,9 @@ type HTTPServer struct {
 	// ProbeSignals collects the P3 ceiling-hit signal from the serve path; nil = off.
 	ProbeSignals  *apptranscoding.ProbeSignalStore
 	HLSTranscoder domaintranscoding.HLSProcess
+	// FFmpegFailureClass names why an ffmpeg process stopped, for the
+	// diagnostic report. Nil: every failure reads as unknown.
+	FFmpegFailureClass func(exit error, stderr string) domaintranscoding.FailureClass
 	// vod is the HLS pipeline's handler once built (Routes); its resolver is
 	// the one the info surfaces decide with (PlaybackDecider).
 	vod *hlsVODServe
@@ -854,6 +857,7 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 	registerServerSettingsRoutes(mux, s.Cfg, s.CfgStore, s.TokenGen, s.TranscodingSvc, hwModeControllerOf(s.CalibrationSvc), s.LoginRL, s.GlobalRL, s.AdminWriteRL)
 	registerBackgroundTasksRoute(mux, s.TokenGen, s.ActivityCmdSvc)
 	registerSystemMetricsRoute(mux, s.TokenGen)
+	registerDiagnosticRoute(mux, s.TokenGen, s.AdminHeavyRL, s.diagnosticSources())
 	registerUpdateStatusRoute(mux, s.TokenGen, s.UpdateChecker)
 	func() {
 		var cfgSvc *appconfig.Service

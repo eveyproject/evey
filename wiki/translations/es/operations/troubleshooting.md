@@ -230,6 +230,13 @@ el informe de [`evey admin doctor`](#evey-admin-doctor). Los registros
 contienen nombres de cuentas y direcciones de red: léelos antes de
 enviarlos.
 
+En la web o en la app de Android, **Administración → Estado del sistema →
+Exportar un diagnóstico** crea un archivo para adjuntar al informe: versiones,
+host, calibración, tarjeta gráfica y los últimos errores de reproducción y de
+transcodificación. Se muestra antes de guardarlo, no se envía nada, y no
+contiene títulos, rutas, cuentas ni direcciones. La salida sin procesar de
+ffmpeg solo se incluye si la marcas: ese texto puede nombrar archivos.
+
 Un fallo de seguridad no se cuenta en un sitio público: escribe a
 **security@eveyproject.org**, y deja tiempo para que se corrija antes de
 hablar de él.
@@ -245,6 +252,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->
