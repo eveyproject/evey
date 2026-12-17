@@ -7,7 +7,7 @@ import "context"
 // DiagnosisFinding is one diagnosed defect with its remedy, mirroring mkvgo's
 // ops.Finding. Kind is one of: no-index | index-misskeyed | index-sparse |
 // index-stale-tracks | audio-delay | truncated | damaged | trailing-junk |
-// streamed-size.
+// streamed-size | null-padding.
 type DiagnosisFinding struct {
 	Kind    string
 	Detail  string
@@ -153,6 +153,35 @@ func (d *Diagnosis) Damaged() bool {
 		}
 	}
 	return false
+}
+
+// NullPadding reports null bytes between two elements ahead of the first
+// Cluster, left by an element that declares fewer bytes than it holds. No
+// media is lost and a reader that walks the declared sizes plays the file, but
+// one that resynchronizes there can misread its head. A rewrite of the head
+// (the in-place reindex grows the Void they follow over them) clears it.
+func (d *Diagnosis) NullPadding() bool {
+	for _, f := range d.Findings {
+		if f.Kind == "null-padding" {
+			return true
+		}
+	}
+	return false
+}
+
+// ContainerDamage is what a demuxer that does not resynchronize stops on
+// (library.MediaFile.ContainerDamagedBytes): the bytes a resync would skip
+// for a damaged file, at least 1 so an unknown size never reads as clean,
+// and 1 for null padding, which loses nothing but is enough to stop such a
+// demuxer in the head. 0 for a clean file.
+func (d *Diagnosis) ContainerDamage() int64 {
+	switch {
+	case d.Damaged():
+		return max(d.DamagedBytes, 1)
+	case d.NullPadding():
+		return 1
+	}
+	return 0
 }
 
 // MaxAudioDelayMs is the largest audio start delay across the file's tracks

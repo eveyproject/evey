@@ -397,6 +397,11 @@ type SeekStatus struct {
 	// journal). Harmless: any reindex rewrite drops them. Distinct from Damaged
 	// so a whole file is never shown as corrupt just for carrying tail junk.
 	TrailingJunk bool
+	// NullPadding → null bytes between two elements ahead of the first
+	// Cluster. No media is lost, but a demuxer that resynchronizes there can
+	// misread the head, so the file is kept out of direct play
+	// (ContainerDamagedBytes) until a rewrite of its head clears them.
+	NullPadding bool `json:"NullPadding,omitempty"`
 	// AudioShortfallSec > AudioShortfallFlagSec → an audio track ends that far
 	// BEFORE THE VIDEO does (mux defect: silent credits on that track, and -
 	// before the playback-side silence fill - a hard player error at the wall).
@@ -538,7 +543,7 @@ func (st SeekStatus) Verdict() Verdict {
 		return VerdictInformational
 	// A chunked interleave is unplayable everywhere and the re-mux is proven
 	// lossless (same packets per stream): repaired, never waved through.
-	case !st.HasIndex, st.DamagedBytes > 0, st.ResyncRequired, st.WrongContainer, st.BrokenInterleave():
+	case !st.HasIndex, st.DamagedBytes > 0, st.ResyncRequired, st.WrongContainer, st.BrokenInterleave(), st.NullPadding:
 		return VerdictRepairable
 	// An audio track that starts after the picture is NOT a defect, on its own
 	// not even worth a look: it is how a dub gets aligned to a cut, and every
@@ -595,6 +600,7 @@ type ScanResult struct {
 	Damaged          int // count with mid-file corruption (resync-repairable)
 	WrongContainer   int // count that are MP4/MOV mislabelled .mkv (rename/remux, not reindex)
 	TrailingJunk     int // count carrying surplus bytes past the Segment end (harmless, a rewrite drops them)
+	NullPadding      int // count carrying null bytes in the head (no media lost, a rewrite of the head clears them)
 	AudioShort       int // count whose audio ends before the declared duration (re-acquire; playback fills silence)
 	SeekCoarse       int // count rebuilt and still too coarse to seek into (re-encode; no repair can improve them)
 	BrokenInterleave int // count stored as blocks of one track at a time (re-mux by timestamp; unplayable sequentially)

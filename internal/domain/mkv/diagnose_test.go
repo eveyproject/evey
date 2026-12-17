@@ -93,3 +93,26 @@ func TestHasIndexDefect_CuesStale(t *testing.T) {
 		t.Fatal("cues-stale must route the file to a reindex")
 	}
 }
+
+func TestNullPaddingAndContainerDamage(t *testing.T) {
+	padded := &Diagnosis{Findings: []DiagnosisFinding{{Kind: "null-padding"}}}
+	if !padded.NullPadding() || padded.Damaged() {
+		t.Fatal("null padding is its own finding, not damage")
+	}
+	for _, tc := range []struct {
+		name string
+		d    *Diagnosis
+		want int64
+	}{
+		{"clean", &Diagnosis{Healthy: true}, 0},
+		{"trailing junk alone", &Diagnosis{Findings: []DiagnosisFinding{{Kind: "trailing-junk"}}}, 0},
+		{"null padding: no size, never clean", padded, 1},
+		{"damaged, measured", &Diagnosis{Findings: []DiagnosisFinding{{Kind: "damaged"}}, DamagedBytes: 4096}, 4096},
+		{"damaged, unmeasured", &Diagnosis{Findings: []DiagnosisFinding{{Kind: "damaged"}}}, 1},
+		{"damaged and padded: the damage counts", &Diagnosis{Findings: []DiagnosisFinding{{Kind: "null-padding"}, {Kind: "damaged"}}, DamagedBytes: 6}, 6},
+	} {
+		if got := tc.d.ContainerDamage(); got != tc.want {
+			t.Errorf("%s: ContainerDamage = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}

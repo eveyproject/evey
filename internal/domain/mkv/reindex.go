@@ -137,6 +137,12 @@ type ReindexOptions struct {
 	// that loses data (the skipped span). The lost spans are reported in
 	// ReindexResult.DamagedRanges.
 	Resync bool
+
+	// NullPadding rewrites the head of a file carrying null bytes between two
+	// of its elements (Diagnosis.NullPadding) even when its index is usable:
+	// the in-place patch grows the Void they follow over them, a full rewrite
+	// leaves them out. Without it a usable index means there is nothing to do.
+	NullPadding bool
 }
 
 // DamagedRange is one span of the source a Resync repair could not carry over

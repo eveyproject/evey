@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/eveyproject/evey/internal/domain/mkv"
 )
 
 // withHeadJunk copies a fixture whose last element ahead of the first Cluster
@@ -16,6 +18,14 @@ import (
 // and the first Cluster, left by an in-place tag edit.
 func withHeadJunk(t *testing.T, src string, n int) string {
 	t.Helper()
+	return withHeadBytes(t, src, []byte("0000\x00\x00\x00\x00\x00\x00")[:n])
+}
+
+// withHeadBytes is withHeadJunk with the bytes given: null bytes alone are
+// the null padding an element that declares less than it holds leaves.
+func withHeadBytes(t *testing.T, src string, junk []byte) string {
+	t.Helper()
+	n := len(junk)
 	b, err := os.ReadFile(src)
 	require.NoError(t, err)
 	vint := func(p int) (v, l int) {
@@ -60,7 +70,6 @@ func withHeadJunk(t *testing.T, src string, n int) string {
 	require.GreaterOrEqual(t, voidSize, n)
 	b[voidAt+voidIDLen] = byte(0x80 | (voidSize - n))
 	end := voidAt + voidIDLen + voidSizeLen + voidSize
-	junk := []byte("0000\x00\x00\x00\x00\x00\x00")[:n]
 	copy(b[end-n:end], junk)
 	out := filepath.Join(t.TempDir(), "head-junk.mkv")
 	require.NoError(t, os.WriteFile(out, b, 0o600))
@@ -94,4 +103,40 @@ func TestProbeContainerDamage_IgnoresOtherContainers(t *testing.T) {
 	n, err := New().ProbeContainerDamage(t.Context(), p)
 	require.NoError(t, err)
 	require.Zero(t, n)
+}
+
+// Null bytes in the head lose no media, but a demuxer that resynchronizes
+// there can misread the file: it is kept out of direct play like a damaged
+// one, never reported as damage, and the reindex rewrites its head over them
+// once asked to, even though its index is usable.
+func TestNullPadding_KeptFromDirectPlayAndRepairedByTheReindex(t *testing.T) {
+	a := New()
+	clean := filepath.Join("testdata", "two_editions.mkv")
+	for _, mode := range []string{mkv.ModeInPlace, mkv.ModeRewrite} {
+		t.Run(mode, func(t *testing.T) {
+			padded := withHeadBytes(t, clean, make([]byte, 5))
+			d, err := a.Diagnose(t.Context(), padded)
+			require.NoError(t, err)
+			require.True(t, d.NullPadding(), "findings %+v", d.Findings)
+			require.False(t, d.Damaged(), "no media is lost")
+			require.Zero(t, d.DamagedBytes)
+			n, err := a.ProbeContainerDamage(t.Context(), padded)
+			require.NoError(t, err)
+			require.EqualValues(t, 1, n, "kept from direct play")
+
+			res, err := a.ReindexInPlace(t.Context(), padded, mkv.ReindexOptions{Mode: mode})
+			require.NoError(t, err)
+			require.True(t, res.Skipped, "without the flag a usable index means nothing to do")
+
+			res, err = a.ReindexInPlace(t.Context(), padded, mkv.ReindexOptions{Mode: mode, NullPadding: true, DeepVerify: true})
+			require.NoError(t, err)
+			require.False(t, res.Skipped)
+			d, err = a.Diagnose(t.Context(), padded)
+			require.NoError(t, err)
+			require.True(t, d.Healthy, "findings after the repair %+v", d.Findings)
+			n, err = a.ProbeContainerDamage(t.Context(), padded)
+			require.NoError(t, err)
+			require.Zero(t, n, "handed over whole again")
+		})
+	}
 }

@@ -299,7 +299,7 @@ func (a *Adapter) ReindexInPlace(ctx context.Context, path string, opts mkv.Rein
 		if chErr != nil {
 			return mkv.ReindexResult{}, fmt.Errorf("reindex: cue health: %w", chErr)
 		}
-		if ch.Healthy {
+		if ch.Healthy && !opts.NullPadding {
 			return mkv.ReindexResult{Skipped: true}, nil // usable index - nothing to do
 		}
 	}
