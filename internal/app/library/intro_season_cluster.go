@@ -7,6 +7,7 @@ import (
 	"math/bits"
 	"slices"
 	"sort"
+	"strings"
 
 	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
 )
@@ -671,6 +672,8 @@ func (s *IntroDetectionService) clusterSeasonOutcomes(ctx context.Context, paren
 	for fi, fam := range fams.families {
 		s.serveFamily(ctx, cfg, eps, len(candidates), fam, fi, fams.members, paths, out, drops)
 	}
+	// The episodes no family served: their title card may still place the intro.
+	s.servePictureAnchored(ctx, cfg, parentID, candidates, eps, paths, out, drops)
 	outcomes := seasonOutcomes(candidates, fams, out, drops)
 	for _, o := range outcomes {
 		slog.InfoContext(ctx, "intro_detection: season intro outcome",
@@ -713,6 +716,13 @@ func seasonOutcomes(candidates []*domainlibrary.MediaItem, fams seasonFamilies, 
 			} else {
 				o.reason = outcomeNotServedByRun
 			}
+		}
+		// The picture-anchored fallback serves or explains the episodes the
+		// families left out.
+		if h, served := out[id]; served && h.Source == SourcePictureAudio {
+			o.served, o.reason, o.startMs, o.endMs = true, outcomePicture, h.StartMs, h.EndMs
+		} else if r, dropped := drops[id]; dropped && !o.served && strings.HasPrefix(r, "picture_too") {
+			o.reason = r
 		}
 		outcomes = append(outcomes, o)
 	}

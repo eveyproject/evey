@@ -689,6 +689,28 @@ type IntroAudioFingerprintCacheRepository interface {
 	DeleteByAlgoVersionBelow(ctx context.Context, version int16) (int64, error)
 }
 
+// IntroCardFingerprintCacheEntry is the cached title-card fingerprint of one
+// media item: for each keyframe of [0, WindowSec], its time, the fingerprint of
+// the middle of the picture and that middle's standard deviation.
+type IntroCardFingerprintCacheEntry struct {
+	MediaItemID     string
+	FileFingerprint string
+	WindowSec       int
+	AlgoVersion     int16
+	PtsMs           []int64
+	Hashes          []uint64
+	Std             []uint8
+	ExtractedAt     time.Time
+}
+
+// IntroCardFingerprintCacheRepository persists card fingerprints. Same contract
+// as IntroAudioFingerprintCacheRepository: the caller owns invalidation.
+type IntroCardFingerprintCacheRepository interface {
+	Get(ctx context.Context, mediaItemID string) (*IntroCardFingerprintCacheEntry, error)
+	Upsert(ctx context.Context, entry *IntroCardFingerprintCacheEntry) error
+	Delete(ctx context.Context, mediaItemID string) error
+}
+
 // ProbeFilePrefix marks the watcher's own inotify liveness-probe files.
 //
 // It lives in the domain because BOTH sides of the watcher port need it: the
