@@ -38,7 +38,7 @@ const (
 // seasons: two whose intro is a short card, four with a known intro, a show
 // with no intro and one with a content warning).
 const (
-	cardMaxBits    = 16 // a frame matches another within this many of 63 bits
+	cardMaxBits    = 10 // a frame matches another within this many of 63 bits: at 16, ordinary scenes of two episodes matched and were anchored
 	cardRefMaxBits = 10 // a frame recurs in another show only when this close: at 16, any white text on black matched
 	cardMinStd     = 8  // a frame flatter than this (black, a fade) matches everything and is ignored
 	cardMinRunGrid = 8  // shortest shared run: 4 s

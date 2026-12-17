@@ -175,3 +175,42 @@ func TestPictureAudioBounds_NoSharedSoundKeepsTheCard(t *testing.T) {
 		assert.False(t, settled[id], id)
 	}
 }
+
+// cardTestHashEpisode is an episode whose keyframes carry given fingerprints: its
+// own everywhere, and card from atMs for 10 s.
+func cardTestHashEpisode(own uint64, atMs int64, card uint64) cardFrames {
+	r := rand.New(rand.NewPCG(own, own^0x9e3779b97f4a7c15))
+	var cf cardFrames
+	for t := int64(0); t < cardWindowSec*1000; t += 2000 {
+		h := r.Uint64() >> 1
+		if t >= atMs && t < atMs+10_000 {
+			h = card
+		}
+		cf.ptsMs = append(cf.ptsMs, t)
+		cf.hashes = append(cf.hashes, h)
+		cf.informative = append(cf.informative, true)
+	}
+	return cf
+}
+
+// Two scenes that only look alike (the same framing, a dark room) differ by more
+// bits than two copies of a title card: they are not anchored.
+func TestPictureAnchors_ALooseResemblanceIsNotACard(t *testing.T) {
+	const base = uint64(0x2f5a_91c3_7e04_b6d8) >> 1
+	ids := []string{"e1", "e2", "e3", "e4"}
+	episodes := func(bitsPerEpisode int) map[string]cardFrames {
+		frames := map[string]cardFrames{}
+		for i, id := range ids {
+			h := base
+			for b := range bitsPerEpisode {
+				h ^= 1 << uint(i*8+b) // each episode flips its own bits
+			}
+			frames[id] = cardTestHashEpisode(uint64(i+1), 120_000+int64(i)*60_000, h)
+		}
+		return frames
+	}
+	// 7 bits each: any two episodes are 14 bits apart
+	assert.Empty(t, pictureAnchors(episodes(7), ids, nil, cardWindowSec*1000, 660_000))
+	// 3 bits each: 6 bits apart, the same card through two encodes
+	assert.Len(t, pictureAnchors(episodes(3), ids, nil, cardWindowSec*1000, 660_000), 4)
+}
