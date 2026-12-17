@@ -4065,6 +4065,7 @@
   "media.syncplay.createFailed": "Failed to create room",
   "media.syncplay.createRoom": "Create room",
   "media.syncplay.followingHost": "You're synced with the host.",
+  "media.syncplay.guestLeaveHint": "Press Back to leave the room.",
   "media.syncplay.hubTitle": "Listen Together",
   "media.syncplay.invalidCode": "Enter the 6-character room code.",
   "media.syncplay.join": "Join a room",

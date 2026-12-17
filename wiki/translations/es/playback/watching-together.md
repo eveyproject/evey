@@ -1,5 +1,5 @@
 ---
-source_sha: 3d2b54bf5b4c4a5cb6c72f8a61c1f3743012468312a906d2d760e955fd66c17f
+source_sha: 7da81ad77008b4bd86a4ef4fc6f3a16f49db1cdf675f6adb0639519b9d4cb872
 reviewed: true
 ---
 # Ver juntos { #watching-together }
@@ -30,7 +30,7 @@ propio dispositivo, como se explica en
 | --- | --- | --- | --- |
 | Crear una sala | **Ver juntos** en el reproductor | **Ver juntos** en el reproductor | - |
 | Unirse con una cuenta | El enlace de la sala, o el código en **Escuchar juntos** → **Unirse a una sala** | El código en **Escuchar juntos** | El código en **Ajustes** → **Ver juntos** |
-| Unirse sin cuenta | **Ver juntos** en la página de inicio de sesión, con el código | Igual | - |
+| Unirse sin cuenta | **Ver juntos** en la página de inicio de sesión, con el código | Igual | Igual |
 
 Al escribir el código no hace falta ser exacto: da igual usar mayúsculas o
 no, poner espacios, o escribir `O` en lugar de `0`, o `I` o `L` en lugar de

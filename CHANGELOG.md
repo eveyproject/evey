@@ -7,7 +7,15 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Added
+- Android TV: a viewer with no account on the server can join a room from the
+  sign-in screen, with **Watch together** and the room code, as on the web
+  and on the phone. The film follows the host; Back leaves the room.
+
 ### Changed
+- Android TV: the room code is shown as it is typed, and a refused code
+  stays on screen so the wrong character can be found, instead of dots that
+  were emptied on a refusal.
 - In the edit sheet of a season or an episode, identification opens on the
   series and searches by the series name: a season or an episode is
   identified through its series.

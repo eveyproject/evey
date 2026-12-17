@@ -1,5 +1,5 @@
 ---
-source_sha: 3d2b54bf5b4c4a5cb6c72f8a61c1f3743012468312a906d2d760e955fd66c17f
+source_sha: 7da81ad77008b4bd86a4ef4fc6f3a16f49db1cdf675f6adb0639519b9d4cb872
 reviewed: true
 ---
 # Regarder ensemble { #watching-together }
@@ -31,7 +31,7 @@ propre appareil, comme expliqué dans
 | --- | --- | --- | --- |
 | Créer une salle | **Regarder ensemble** dans le lecteur | **Regarder ensemble** dans le lecteur | - |
 | Rejoindre avec un compte | Le lien de la salle, ou le code dans **Écoute partagée** → **Rejoindre une salle** | Le code dans **Écoute partagée** | Le code dans **Paramètres** → **Regarder ensemble** |
-| Rejoindre sans compte | **Regarder ensemble** sur la page de connexion, avec le code | Idem | - |
+| Rejoindre sans compte | **Regarder ensemble** sur la page de connexion, avec le code | Idem | Idem |
 
 Le code est facile à saisir : majuscules ou non, espaces, `O` à la place de
 `0`, `I` ou `L` à la place de `1`, tout est accepté.
