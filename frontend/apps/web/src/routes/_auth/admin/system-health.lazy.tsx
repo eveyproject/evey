@@ -7,6 +7,7 @@ import { SecretsStatusBanner } from "@/features/admin/SecretsReentry";
 import { Spinner } from "@/components/ui/Spinner";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { BackgroundTasksPanel } from "@/features/admin/BackgroundTasksPanel";
+import { DiagnosticExport } from "@/features/admin/DiagnosticExport";
 import { DiskIOList } from "@/features/admin/DiskIO";
 import { SystemTrends } from "@/features/admin/SystemTrends";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
@@ -505,6 +506,7 @@ function SystemHealthPage() {
       <PageHeader
         title={t("admin.systemHealth.title")}
         subtitle={dataUpdatedAt > 0 ? t("admin.systemHealth.autoRefresh", { time: new Date(dataUpdatedAt).toLocaleTimeString() }) : undefined}
+        actions={<DiagnosticExport />}
       />
 
       {isLoading ? (

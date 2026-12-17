@@ -232,6 +232,13 @@ Ein Administrator kann die Protokollzeilen um diesen Zeitpunkt herum beilegen
 den Bericht von [`evey admin doctor`](#evey-admin-doctor). Protokolle nennen
 Konten und Netzwerkadressen: Lesen Sie sie, bevor Sie sie verschicken.
 
+Im Web oder in der Android-App erzeugt **Verwaltung → Systemzustand → Diagnose
+exportieren** eine Datei für die Meldung: Versionen, Host, Kalibrierung,
+Grafikkarte und die letzten Fehler bei Wiedergabe und Transkodierung. Sie wird
+vor dem Speichern angezeigt, nichts wird gesendet, und sie enthält weder Titel
+noch Pfade, Konten oder Adressen. Die Rohausgabe von ffmpeg ist nur dabei, wenn
+Sie sie ankreuzen: Dieser Text kann Dateien nennen.
+
 Eine Sicherheitslücke meldet man nicht an einem öffentlichen Ort: Schreiben
 Sie an **security@eveyproject.org**, und lassen Sie Zeit für die Behebung,
 bevor Sie darüber sprechen.
@@ -247,6 +254,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->

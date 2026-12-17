@@ -15,7 +15,9 @@ import { BackgroundTasksPanel } from "../../../src/components/admin/BackgroundTa
 import { DiskIOList } from "../../../src/components/admin/DiskIO";
 import { SystemTrends } from "../../../src/components/admin/SystemTrends";
 import { formatBytes } from "@evey/api";
-import { videoCapacityTable } from "@evey/client";
+import { DIAGNOSTIC_LOCK_KEY, videoCapacityTable } from "@evey/client";
+import { demoLocks, useDemoStore } from "@evey/store";
+import { DiagnosticExportModal } from "../../../src/components/admin/DiagnosticExportModal";
 
 const HISTORY_SIZE = 30;
 
@@ -66,6 +68,8 @@ export default function SystemHealthScreen() {
   const { t } = useTranslation();
   const [refreshing, setRefreshing] = useState(false);
   const [serverInfoOpen, setServerInfoOpen] = useState(false);
+  const [diagnosticOpen, setDiagnosticOpen] = useState(false);
+  const diagnosticLocked = useDemoStore((s) => demoLocks(s, DIAGNOSTIC_LOCK_KEY));
 
   const { data: dashboard, refetch: refetchDash } = useAdminSystemServiceGetDashboard({
     query: { refetchInterval: 5_000, refetchIntervalInBackground: false },
@@ -487,6 +491,17 @@ export default function SystemHealthScreen() {
           </View>
         )}
       </View>
+
+      <Pressable
+        onPress={() => setDiagnosticOpen(true)}
+        disabled={diagnosticLocked}
+        accessibilityRole="button"
+        style={[styles.diagnosticButton, { borderColor: theme.colors.border, borderRadius: theme.radii.md, opacity: diagnosticLocked ? 0.5 : 1 }]}
+      >
+        <Ionicons name="document-text-outline" size={18} color={theme.colors.text} />
+        <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>{t("admin.systemHealth.diagnostic.button")}</Text>
+      </Pressable>
+      {diagnosticOpen ? <DiagnosticExportModal onClose={() => setDiagnosticOpen(false)} /> : null}
     </ScrollView>
   );
 }
@@ -494,6 +509,7 @@ export default function SystemHealthScreen() {
 const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginTop: 20, marginBottom: 8, marginHorizontal: 16 },
   card: { padding: 16, overflow: "hidden" },
+  diagnosticButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, paddingVertical: 12, marginTop: 20, marginHorizontal: 16 },
   metricRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   progressTrack: { height: 8, borderRadius: 4, marginTop: 6 },
   progressFill: { height: 8, borderRadius: 4 },

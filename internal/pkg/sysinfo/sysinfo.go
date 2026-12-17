@@ -377,14 +377,28 @@ func FFmpegVersion(ffmpegPath string) string {
 // sandbox) - callers should treat empty as "machine identity unknown"
 // and skip the auto-invalidation logic accordingly.
 func CPUSignature() string {
+	model, cores := cpuIdentity()
+	if model == "" && cores == 0 {
+		return ""
+	}
+	h := sha256.Sum256([]byte(model + "|cores=" + strconv.Itoa(cores)))
+	return hex.EncodeToString(h[:16]) // 16 bytes = 32 hex chars, enough for collision-free identity
+}
+
+// CPUModel is the processor's "model name" from /proc/cpuinfo, empty when the
+// kernel does not give one (most ARM boards).
+func CPUModel() string {
+	model, _ := cpuIdentity()
+	return model
+}
+
+func cpuIdentity() (model string, cores int) {
 	f, err := os.Open("/proc/cpuinfo")
 	if err != nil {
-		return ""
+		return "", 0
 	}
 	defer f.Close()
 
-	var model string
-	var cores int
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -397,11 +411,7 @@ func CPUSignature() string {
 			cores++
 		}
 	}
-	if model == "" && cores == 0 {
-		return ""
-	}
-	h := sha256.Sum256([]byte(model + "|cores=" + strconv.Itoa(cores)))
-	return hex.EncodeToString(h[:16]) // 16 bytes = 32 hex chars, enough for collision-free identity
+	return model, cores
 }
 
 // IsWSL reports whether the process runs under the Windows Subsystem for Linux.

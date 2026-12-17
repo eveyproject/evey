@@ -16,4 +16,6 @@ labels: bug
 1.
 2.
 
+**Diagnostic file**: attach the one from Admin → System Health → Export a diagnostic (web or Android app). It holds no title, path, account or address.
+
 **Logs**: relevant lines from `docker logs evey-server` (remove anything private).

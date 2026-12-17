@@ -11,6 +11,12 @@ line - earlier history lives in git.
 - Android TV: a viewer with no account on the server can join a room from the
   sign-in screen, with **Watch together** and the room code, as on the web
   and on the phone. The film follows the host; Back leaves the room.
+- **Export a diagnostic** in **Admin → System Health**, on the web and in the
+  Android app: one file to attach to a bug report, with the versions, the
+  host, the calibration, what the graphics card passed or failed, and the
+  last playback and transcoding errors. It is shown before it is saved and
+  holds no title, path, account or address. ffmpeg's raw output, which can
+  name files, is added only when ticked.
 
 ### Changed
 - Android TV: the room code is shown as it is typed, and a refused code

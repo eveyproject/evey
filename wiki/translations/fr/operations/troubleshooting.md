@@ -230,6 +230,13 @@ Un administrateur peut y ajouter les lignes de log autour de ce moment
 [`evey admin doctor`](#evey-admin-doctor). Les logs nomment des comptes et
 des adresses réseau : relisez-les avant de les envoyer.
 
+Sur le web ou dans l'application Android, **Administration → Santé du système →
+Exporter un diagnostic** produit un fichier à joindre au signalement :
+versions, hôte, calibrage, carte graphique et dernières erreurs de lecture et
+de transcodage. Il s'affiche avant d'être enregistré, rien n'est envoyé, et il
+ne contient ni titre, ni chemin, ni compte, ni adresse. La sortie brute de
+ffmpeg n'y est que si vous la cochez : ce texte peut nommer des fichiers.
+
 Une faille de sécurité ne se signale pas dans un endroit public : écrivez à
 **security@eveyproject.org**, et laissez le temps de la corriger avant d'en
 parler.

@@ -269,6 +269,8 @@ func (h *hlsHandle) run(ctx context.Context) {
 		slog.WarnContext(ctx, "hls: ffmpeg exited with error",
 			slog.String("media_id", h.opts.MediaID),
 			slog.String("session_id", h.opts.SessionID),
+			slog.String("backend", string(h.opts.HWAccel)),
+			slog.String("codec", h.opts.VideoCodec),
 			slog.Any("err", we),
 			slog.String("stderr_tail", h.stderr.String()))
 	}

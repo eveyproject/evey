@@ -1432,6 +1432,16 @@ remoteAccess:
   relayedClientsMessage: "Des requêtes arrivent depuis la passerelle de ce serveur, qui masque la vraie adresse du client. Elles sont acceptées comme locales. C'est normal pour un navigateur ou un reverse proxy installé sur l'hôte lui-même. Sinon, avec Docker, un port publié en IPv6 pour un réseau sans IPv6 laisse passer pour locaux des visiteurs IPv6 venus de n'importe où : publiez-le en \"0.0.0.0:9091:9091\" dans votre fichier compose."
 
 systemHealth:
+  diagnostic:
+    button: "Exporter un diagnostic"
+    title: "Diagnostic pour un rapport de bug"
+    intro: "Rien n'est envoyé : le fichier est enregistré sur cet appareil, et vous le joignez à votre rapport. Il contient la version, l'hôte, le calibrage et les dernières erreurs, sans titres, chemins, noms ni adresses. Voici exactement son contenu."
+    ffmpeg: "Inclure la sortie brute de ffmpeg"
+    ffmpegWarning: "Ce texte peut contenir des chemins de fichiers et des titres. Relisez-le avant d'envoyer le fichier."
+    preview: "Contenu du fichier"
+    save: "Enregistrer le fichier"
+    saved: "Diagnostic enregistré"
+    saveFailed: "Le fichier n'a pas pu être enregistré"
   iowaitSub: "dont {{percent}} % en attente des disques"
   disksSection: "Disques (toute la machine)"
   diskRestLine: "Au repos {{idle}} ms · saturé au-dessus de {{line}} ms"
