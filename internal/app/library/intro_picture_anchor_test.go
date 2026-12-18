@@ -214,3 +214,24 @@ func TestPictureAnchors_ALooseResemblanceIsNotACard(t *testing.T) {
 	// 3 bits each: 6 bits apart, the same card through two encodes
 	assert.Len(t, pictureAnchors(episodes(3), ids, nil, cardWindowSec*1000, 660_000), 4)
 }
+
+// Every episode opens on the same logo, longer than the title: the title further
+// in is still the card the season agrees on.
+func TestPictureAnchors_AnOpeningLogoDoesNotHideTheTitle(t *testing.T) {
+	const logo, title = 3000, 1000
+	at := map[string]int64{"e1": 62_000, "e2": 122_000, "e3": 230_000, "e4": 334_000}
+	frames := map[string]cardFrames{}
+	var ids []string
+	own := uint64(1)
+	for id, ms := range at {
+		frames[id] = cardTestEpisode(own, cardAt{2_000, 8_000, logo}, cardAt{ms, 6_000, title})
+		ids = append(ids, id)
+		own++
+	}
+	anchors := pictureAnchors(frames, ids, nil, cardWindowSec*1000, 0)
+	require.Len(t, anchors, len(at))
+	for id, ms := range at {
+		assert.Equal(t, ms, anchors[id].startMs, id)
+		assert.Equal(t, ms+6_000, anchors[id].endMs, id)
+	}
+}
