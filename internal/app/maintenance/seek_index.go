@@ -493,7 +493,9 @@ type SeekStatus struct {
 //	7: the sound-vs-picture measure (AudioPictureLagSec) on ffmpeg-written and
 //	   retimed files: the same 2026-07-12 remux had also pulled every audio
 //	   track 0.9 s early, which no track-vs-track comparison can see
-const SeekDiagVersion = 7
+//	8: null padding in the head, which a rewrite of the head repairs: a file
+//	   reused from an earlier scan would never be found to carry it
+const SeekDiagVersion = 8
 
 // Verdict is what the health page owes the operator for every file: not a
 // pile of flags, but the ONE answer "does this need doing, or is it just

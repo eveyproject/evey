@@ -338,7 +338,9 @@ type MediaFile struct {
 // Bump to send every file through it again.
 //
 //	1: mkvgo diagnose, damaged findings (head junk counted as well).
-const ContainerCheckVersion = 1
+//	2: null padding (a run of zero bytes where an element should start),
+//	   which mkvgo reads past and a device's demuxer does not.
+const ContainerCheckVersion = 2
 
 // RefusesDirectPlay reports a file no device gets whole: its container is
 // damaged, or a device's demuxer already refused it. The tracks still copy.
