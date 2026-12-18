@@ -50,13 +50,18 @@ type Chromaprinter interface {
 
 // IntroDetectionService orchestrates the two-pass intro detection pipeline.
 type IntroDetectionService struct {
-	segmentRepo       domainlibrary.MediaSegmentRepository
-	trickplayRepo     domainlibrary.TrickplayRepository
-	mediaItems        domainlibrary.MediaItemQueryRepo
-	configRepo        shared.ServerConfigRepository
-	fpCache           domainlibrary.IntroFingerprintCacheRepository
-	audioFPCache      domainlibrary.IntroAudioFingerprintCacheRepository
-	edgeCache         edgeFrameCache // decoded edge windows, reused across a season's dry-runs
+	segmentRepo    domainlibrary.MediaSegmentRepository
+	trickplayRepo  domainlibrary.TrickplayRepository
+	mediaItems     domainlibrary.MediaItemQueryRepo
+	configRepo     shared.ServerConfigRepository
+	fpCache        domainlibrary.IntroFingerprintCacheRepository
+	audioFPCache   domainlibrary.IntroAudioFingerprintCacheRepository
+	edgeCache      edgeFrameCache // decoded edge windows, reused across a season's dry-runs
+	keyframeThumbs KeyframeThumbnailer
+	cardCache      domainlibrary.IntroCardFingerprintCacheRepository
+	cardRefs       cardRefCache
+	// cardRefEpisodes overrides the library sample of other series (tests).
+	cardRefEpisodes   func(ctx context.Context) map[string][]*domainlibrary.MediaItem
 	chapterRepo       domainlibrary.ChapterQueryRepo
 	chromaprinter     Chromaprinter
 	metadataProvider  domainlibrary.IntroMetadataProvider

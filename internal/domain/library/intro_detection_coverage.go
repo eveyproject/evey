@@ -24,6 +24,29 @@ const MinCoveringIntroMs = 5_000
 // 2026-08-06).
 const MinDetectedIntroMs = 12_000
 
+// IntroSourcePictureAudio marks an intro placed by the season's recurring title
+// card and bounded by the audio the episodes share around it.
+const IntroSourcePictureAudio = "picture_audio"
+
+// MinPictureAudioIntroMs is the serving floor of a picture-anchored intro. It
+// sits below MinDetectedIntroMs because two independent witnesses vouch for it
+// (the same picture and the same sound across the season), and the intros it
+// exists for are 10 s title cards that floor would always withhold.
+const MinPictureAudioIntroMs = 8_000
+
+// MinServedIntroMs is the shortest intro of a detector source the server serves.
+// A muxer's chapter is not a detector's guess and keeps the absolute product
+// floor.
+func MinServedIntroMs(source string) int64 {
+	switch source {
+	case "mkv_chapter":
+		return 0
+	case IntroSourcePictureAudio:
+		return MinPictureAudioIntroMs
+	}
+	return MinDetectedIntroMs
+}
+
 // IntroLockedSources are the operator marks the sweep must never overwrite.
 // An episode carrying one is settled whatever the span: the operator decided.
 func IntroLockedSources() []string { return []string{"manual", "manual_propagated"} }
@@ -36,13 +59,17 @@ func IntroLockedSources() []string { return []string{"manual", "manual_propagate
 // else's copy of the media and were measured tens of seconds off, and the
 // last-resort heuristics ("audio", "blackdetect"). Those episodes stay eligible
 // so a file-derived detection can replace what they carry.
-func IntroCoveringSources() []string { return []string{"mkv_chapter", "audio_cluster", "phash"} }
+func IntroCoveringSources() []string {
+	return []string{"mkv_chapter", "audio_cluster", "phash", IntroSourcePictureAudio}
+}
 
 // IntroVersionedSources are the covering sources a DETECTOR computed: their answer
 // changes with the detection algorithm, so they only settle an episode when its last
 // detection attempt ran at the current algorithm version. A bump re-detects them once.
 // An mkv chapter was written by a muxer, not guessed: it stays settled across bumps.
-func IntroVersionedSources() []string { return []string{"audio_cluster", "phash"} }
+func IntroVersionedSources() []string {
+	return []string{"audio_cluster", "phash", IntroSourcePictureAudio}
+}
 
 // IsCommunityIntroSource reports whether the segment came from a community
 // database rather than from this server's own analysis of this file. Community

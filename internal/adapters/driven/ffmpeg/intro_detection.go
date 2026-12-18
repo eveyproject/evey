@@ -35,6 +35,8 @@ type IntroDetector struct {
 	// index (mkvgo, the file's head) before ffprobe reads every packet; ok=false
 	// means it cannot vouch for the track and ffprobe answers.
 	subtitleCues func(ctx context.Context, filePath string) (cues []int64, ok bool)
+	// keyframes, when set, lets KeyframeThumbnails read the keyframes alone.
+	keyframes KeyframeRangeStreamer
 }
 
 func NewIntroDetector(binary, probeBinary string) *IntroDetector {

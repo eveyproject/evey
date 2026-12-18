@@ -27,6 +27,19 @@ func (a *Adapter) WriteKeyframeStream(ctx context.Context, filePath string, ever
 	return stats, err
 }
 
+// WriteKeyframeRange writes every cued keyframe of filePath before endMs as a
+// keyframe-only Matroska to w (the intro detection's title-card pass).
+func (a *Adapter) WriteKeyframeRange(ctx context.Context, filePath string, endMs int64, w io.Writer) (matroska.KeyframeStats, error) {
+	ctx, span := tracing.StartSpan(ctx, "mkvgo.WriteKeyframeRange")
+	defer span.End()
+
+	stats, err := matroska.WriteKeyframeStream(ctx, filePath, matroska.KeyframeSelect{EveryMs: 1, EndMs: endMs}, w)
+	if err != nil {
+		span.RecordError(err)
+	}
+	return stats, err
+}
+
 // CuesMissKeyframes reports whether video keyframes sit uncued in the holes of
 // filePath's index - a header-only walk of the holes alone. A hole the probe
 // cannot conclude on counts as missing: the caller then scans the whole file,

@@ -26,7 +26,7 @@ const (
 // longer exist (the database used to drop them by cascade) at boot and once a
 // day. Detached from the boot path: until a fingerprint has moved, a detection
 // that needs it recomputes it, which is slow but correct.
-func startFingerprintHousekeeping(ctx context.Context, db *sql.DB, r *postgres.Repos, audio *filesystem.AudioFingerprintStore, phash *filesystem.PhashFingerprintStore) {
+func startFingerprintHousekeeping(ctx context.Context, db *sql.DB, r *postgres.Repos, audio *filesystem.AudioFingerprintStore, phash *filesystem.PhashFingerprintStore, card *filesystem.CardFingerprintStore) {
 	go func() {
 		moveAudioFingerprints(ctx, r.IntroAudioFingerprintCache, audio)
 		movePhashFingerprints(ctx, r.IntroFingerprintCache, phash)
@@ -35,6 +35,7 @@ func startFingerprintHousekeeping(ctx context.Context, db *sql.DB, r *postgres.R
 		for {
 			pruneFingerprintOrphans(ctx, db, "audio", audio.MediaItemIDs, audio.Delete)
 			pruneFingerprintOrphans(ctx, db, "phash", phash.MediaItemIDs, phash.Delete)
+			pruneFingerprintOrphans(ctx, db, "card", card.MediaItemIDs, card.Delete)
 			select {
 			case <-ctx.Done():
 				return
