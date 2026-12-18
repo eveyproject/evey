@@ -11,6 +11,7 @@ import { useTheme } from "../providers/ThemeProvider";
 import { useServerUrl } from "../hooks/useServerUrl";
 import { useAuthenticatedImage } from "../hooks/useAuthenticatedImage";
 import { ProgressBar } from "./ProgressBar";
+import { PosterBadges } from "./PosterBadges";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 import { useAuthStore } from "@evey/store";
 
@@ -40,7 +41,7 @@ const POSTER_RATIO = 1.5;
  * through getItemLayout needs that height to be a fact rather than a guess.
  * Left to the platform's default leading for a 13px font, the two lines came out
  * a couple of pixels taller than the cell reserved for them and the year was
- * sliced in half (emulator, 2026-09-05).
+ * sliced in half.
  */
 export const CARD_LINE_HEIGHT = 17;
 /** Gap between the poster and the first caption line. */
@@ -104,6 +105,7 @@ export const MediaCard = React.memo(function MediaCard({ item, onPress, onLongPr
             placeholderContentFit="cover"
           />
         )}
+        <PosterBadges streams={item.streams} rating={item.communityRating} raised={watchPercent != null && watchPercent > 0} />
         {watchPercent != null && watchPercent > 0 && (
           <View style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: 4 }}>
             <ProgressBar percent={watchPercent} />

@@ -13,7 +13,7 @@ function CardImage({ url, fallback }: { url?: string; fallback: ReactNode }) {
 
 // The resolution and HDR badges of a poster: one rendering for the home rows
 // and the library grid, so the two cannot drift apart.
-function TechBadges({ resolution, hdr, raised }: { resolution?: string | null; hdr?: boolean; raised?: boolean }) {
+export function TechBadges({ resolution, hdr, raised }: { resolution?: string | null; hdr?: boolean; raised?: boolean }) {
   if (!resolution && !hdr) return null;
   return (
     <span className={`tech-row ${raised ? "raised" : ""}`}>
