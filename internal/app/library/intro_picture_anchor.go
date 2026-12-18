@@ -185,9 +185,16 @@ type cardRun struct {
 func (r cardRun) length() int { return r.aEnd - r.aStart }
 
 // longestCardRun is the longest diagonal run of matching informative slots
-// between a and b, tolerating cardGapGrid missed slots.
-func longestCardRun(a, b cardGrid) cardRun {
+// between a and b, tolerating cardGapGrid missed slots. A run that starts before
+// minA in a is not a candidate: the logo every episode opens on would otherwise
+// be the longest thing two episodes share, and hide the title further in.
+func longestCardRun(a, b cardGrid, minA int) cardRun {
 	var best cardRun
+	keep := func(start, last, d int) {
+		if start >= minA && last+1-start > best.length() {
+			best = cardRun{aStart: start, aEnd: last + 1, bStart: start + d}
+		}
+	}
 	na, nb := len(a.hashes), len(b.hashes)
 	for d := -na + 1; d < nb; d++ { // b index = a index + d
 		lo := max(0, -d)
@@ -202,28 +209,31 @@ func longestCardRun(a, b cardGrid) cardRun {
 				last = i
 				continue
 			}
-			if start >= 0 && last+1-start > best.length() {
-				best = cardRun{aStart: start, aEnd: last + 1, bStart: start + d}
+			if start >= 0 {
+				keep(start, last, d)
 			}
 			start, last = i, i
 		}
-		if start >= 0 && last+1-start > best.length() {
-			best = cardRun{aStart: start, aEnd: last + 1, bStart: start + d}
+		if start >= 0 {
+			keep(start, last, d)
 		}
 	}
 	return best
 }
 
-// cardWindow is an episode's best card window in grid slots and how many other
-// episodes put it there.
+// cardWindow is an episode's best card window in grid slots, how many other
+// episodes put it there, and for each of them how far into it the same card sits
+// (its time there minus the time here).
 type cardWindow struct {
 	start, end int
 	votes      int
+	voters     map[string]int64
 }
 
 // seasonCardWindows compares every target episode with every other episode of
-// the season and keeps, for each target, the window most of them agree on.
-func seasonCardWindows(grids map[string]cardGrid, targets []string) map[string]cardWindow {
+// the season and keeps, for each target, the window most of them agree on, among
+// the windows that start minStartMs or later in the target.
+func seasonCardWindows(grids map[string]cardGrid, targets []string, minStartMs int64) map[string]cardWindow {
 	ids := make([]string, 0, len(grids))
 	for id := range grids {
 		ids = append(ids, id)
@@ -235,26 +245,34 @@ func seasonCardWindows(grids map[string]cardGrid, targets []string) map[string]c
 		if !ok {
 			continue
 		}
-		var wins [][2]int
+		// first slot whose time is minStartMs or later
+		minSlot := int(max(0, minStartMs-g.baseMs+cardGridMs-1) / cardGridMs)
+		type win struct {
+			start, end int
+			other      string
+			offsetMs   int64
+		}
+		var wins []win
 		for _, o := range ids {
 			if o == t {
 				continue
 			}
-			r := longestCardRun(g, grids[o])
+			r := longestCardRun(g, grids[o], minSlot)
 			if r.length() >= cardMinRunGrid {
-				wins = append(wins, [2]int{r.aStart, r.aEnd})
+				off := grids[o].baseMs + int64(r.bStart)*cardGridMs - (g.baseMs + int64(r.aStart)*cardGridMs)
+				wins = append(wins, win{start: r.aStart, end: r.aEnd, other: o, offsetMs: off})
 			}
 		}
 		var best cardWindow
 		for _, w := range wins {
-			votes := 0
+			voters := map[string]int64{}
 			for _, o := range wins {
-				if overlapAtLeastHalf(w[0], w[1], o[0], o[1]) {
-					votes++
+				if overlapAtLeastHalf(w.start, w.end, o.start, o.end) {
+					voters[o.other] = o.offsetMs
 				}
 			}
-			if votes > best.votes {
-				best = cardWindow{start: w[0], end: w[1], votes: votes}
+			if len(voters) > best.votes {
+				best = cardWindow{start: w.start, end: w.end, votes: len(voters), voters: voters}
 			}
 		}
 		if best.votes > 0 {
@@ -309,7 +327,7 @@ func maskChannelCards(g cardGrid, w cardWindow, ref cardReference) (cardWindow, 
 	if bestE-bestS < cardMinRunGrid {
 		return cardWindow{}, false
 	}
-	return cardWindow{start: w.start + bestS, end: w.start + bestE, votes: w.votes}, true
+	return cardWindow{start: w.start + bestS, end: w.start + bestE, votes: w.votes, voters: w.voters}, true
 }
 
 func episodeHasFrame(cf cardFrames, h uint64) bool {
@@ -321,10 +339,13 @@ func episodeHasFrame(cf cardFrames, h uint64) bool {
 	return false
 }
 
-// cardAnchor is an episode's card window and how many other episodes agree on it.
+// cardAnchor is an episode's card window, how many other episodes agree on it,
+// and where the same card sits in each of them (its time there minus the time
+// here).
 type cardAnchor struct {
 	startMs, endMs int64
 	votes          int
+	voters         map[string]int64
 }
 
 // pictureAnchors returns each target's card window in milliseconds from the
@@ -337,7 +358,7 @@ func pictureAnchors(frames map[string]cardFrames, targets []string, ref cardRefe
 		grids[id] = cf.grid(windowMs)
 	}
 	out := map[string]cardAnchor{}
-	for id, agreed := range seasonCardWindows(grids, targets) {
+	for id, agreed := range seasonCardWindows(grids, targets, cardMinStartMs) {
 		if agreed.votes < cardMinVotes {
 			continue
 		}
@@ -350,7 +371,7 @@ func pictureAnchors(frames map[string]cardFrames, targets []string, ref cardRefe
 		if startMs < cardMinStartMs || (maxStartMs > 0 && startMs > maxStartMs) {
 			continue
 		}
-		out[id] = cardAnchor{startMs: startMs, endMs: base + int64(w.end)*cardGridMs, votes: w.votes}
+		out[id] = cardAnchor{startMs: startMs, endMs: base + int64(w.end)*cardGridMs, votes: w.votes, voters: w.voters}
 	}
 	return out
 }

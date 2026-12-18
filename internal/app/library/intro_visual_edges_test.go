@@ -259,3 +259,27 @@ func TestFrameCorr_IgnoresContrast(t *testing.T) {
 	require.Greater(t, frameCorr(a, dim), 0.99)
 	require.Less(t, frameCorr(a, texturedFrame(r)), 0.2)
 }
+
+// The only anchored episode of a season has no other hint to line up with: it is
+// widened against the episodes that agreed on its card, where the card sits in
+// each of them, and their own windows are left out of the result.
+func TestWidenLoneAnchor_WidensAgainstTheEpisodesThatAgreedOnTheCard(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewSource(41))
+	title := sharedTitle(r, 13)
+	full := map[string][][]byte{
+		"a": timeline(r, 300, 82, title),  // title 82-95
+		"b": timeline(r, 300, 40, title),  // title 40-53
+		"c": timeline(r, 300, 120, title), // title 120-133
+	}
+	det := &fakeDetector{thumbs: func(path string, startSec, durSec, fps float64) [][]byte {
+		f := full[path]
+		lo, hi := int(startSec*fps), min(len(f), int((startSec+durSec)*fps))
+		return f[lo:hi]
+	}}
+	svc := NewIntroDetectionService(&fakeSegmentRepo{}, &fakeTrickplayRepo{}, &fakeMediaItemRepo{}, &fakeConfigRepo{}, det, "/tmp/trickplay")
+	hints := map[string]domainlibrary.MediaSegment{"a": {Type: "intro", StartMs: 86_000, EndMs: 91_000}}
+	anchor := cardAnchor{startMs: 86_000, endMs: 91_000, votes: 2, voters: map[string]int64{"b": -42_000, "c": 38_000}}
+	svc.widenLoneAnchor(context.Background(), "a", anchor, map[string]string{"a": "a", "b": "b", "c": "c"}, hints)
+	require.Equal(t, map[string]domainlibrary.MediaSegment{"a": {Type: "intro", StartMs: 82_000, EndMs: 95_000}}, hints)
+}

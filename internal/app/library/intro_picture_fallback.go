@@ -228,10 +228,13 @@ func (s *IntroDetectionService) servePictureAnchored(ctx context.Context, cfg in
 			widen = append(widen, id)
 		}
 	}
-	if len(widen) > 0 {
+	switch {
+	case len(widen) > 1:
 		sort.Strings(widen)
 		// the pictures only widen here: the card already vouched for the window
 		s.widenHintsByFrames(ctx, widen, paths, hints, false, false)
+	case len(widen) == 1:
+		s.widenLoneAnchor(ctx, widen[0], anchors[widen[0]], paths, hints)
 	}
 	served := 0
 	for _, id := range targets {
@@ -265,6 +268,35 @@ func (s *IntroDetectionService) servePictureAnchored(ctx context.Context, cfg in
 		slog.Int("anchors", len(anchors)),
 		slog.Int("served", served),
 		slog.Duration("took", time.Since(start)))
+}
+
+// loneAnchorRefs bounds the episodes a lone anchor is widened against.
+const loneAnchorRefs = 2
+
+// widenLoneAnchor widens the only anchored episode's hint by the pictures of the
+// episodes that agreed on its card, at the place the card sits in each of them:
+// those episodes have an intro of their own (or none), so no hint of theirs lines
+// up with this one.
+func (s *IntroDetectionService) widenLoneAnchor(ctx context.Context, id string, a cardAnchor, paths map[string]string, hints map[string]domainlibrary.MediaSegment) {
+	h, ok := hints[id]
+	if !ok || len(a.voters) == 0 {
+		return
+	}
+	voters := make([]string, 0, len(a.voters))
+	for o := range a.voters {
+		if paths[o] != "" {
+			voters = append(voters, o)
+		}
+	}
+	sort.Strings(voters)
+	voters = voters[:min(len(voters), loneAnchorRefs)]
+	order := append([]string{id}, voters...)
+	aligned := map[string]domainlibrary.MediaSegment{id: h}
+	for _, o := range voters {
+		aligned[o] = domainlibrary.MediaSegment{Type: h.Type, StartMs: max(0, h.StartMs+a.voters[o]), EndMs: h.EndMs + a.voters[o]}
+	}
+	s.widenHintsByFrames(ctx, order, paths, aligned, false, false)
+	hints[id] = aligned[id]
 }
 
 // pictureAudioBounds widens each anchor to the audio the other anchored episodes
