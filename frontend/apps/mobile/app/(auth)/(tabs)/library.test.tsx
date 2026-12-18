@@ -28,8 +28,9 @@ vi.mock("react-native", () => ({
   StyleSheet: { create: (s: any) => s },
 }));
 
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
 vi.mock("expo-router", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushMock }),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -56,6 +57,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
   // The real rule: which library types have their own screen, and so no
   // media_items count.
   hasMediaItemCount: (await importOriginal<typeof import("@evey/api")>()).hasMediaItemCount,
+  dedicatedRouteFor: (await importOriginal<typeof import("@evey/api")>()).dedicatedRouteFor,
 }));
 
 import LibraryScreen from "./library";
@@ -128,5 +130,32 @@ describe("LibraryScreen - item counts", () => {
     ]);
 
     expect(screen.queryByText(/^common\.item/)).toBeNull();
+  });
+});
+
+// A music or photo library opened the media grid first, which then replaced
+// itself with the dedicated screen while its own push was still animating.
+// react-native-screens on Android throws on that, uncaught, and the app closed:
+// a viewer lost it three times in a row trying to reach Musique. The tap now
+// goes to the dedicated screen directly.
+describe("LibraryScreen - where a tap goes", () => {
+  it.each([
+    ["LIBRARY_TYPE_MUSIC", "/music"],
+    ["LIBRARY_TYPE_PHOTOS", "/photos"],
+    ["LIBRARY_TYPE_MOVIES", "/library/lib-1"],
+    ["LIBRARY_TYPE_SHOWS", "/library/lib-1"],
+  ])("opens a %s library at %s", (type, route) => {
+    librariesState = {
+      data: { libraries: [{ id: "lib-1", name: "Some Library", type }] },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    };
+    render(<LibraryScreen />);
+
+    fireEvent.click(screen.getByText("Some Library"));
+
+    expect(pushMock).toHaveBeenCalledWith(route);
+    expect(pushMock).toHaveBeenCalledTimes(1);
   });
 });

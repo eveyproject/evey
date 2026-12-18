@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Skeleton } from "../../../src/components/Skeleton";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
+import { useLocalSearchParams, useRouter, useNavigation, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
   useLibraryServiceGetLibrary,
@@ -69,6 +69,7 @@ import {
 } from "../../../src/components/library/libraryFilterUtils";
 import { invalidateWatchedState, itemPercent, itemShowsWatched, nextFilterOffset, libraryFilterOptions, showsWatched } from "@evey/client";
 import { POSTER_GRID } from "../../../src/lib/posterGrid";
+import { MOBILE_DEDICATED_ROUTES } from "../../../src/lib/libraryRoute";
 
 const NUM_COLUMNS = POSTER_GRID.columns;
 const SPACING = 8;
@@ -95,9 +96,9 @@ const META_HEIGHT = Math.ceil(CARD_TEXT_GAP + CARD_LINE_HEIGHT * 2 * PixelRatio.
 const ROW_HEIGHT = POSTER_HEIGHT + META_HEIGHT + SPACING;
 const PAGE_SIZE = 30;
 
-// The dedicated screens this app implements, handed to dedicatedRouteFor so a
-// library type is never redirected to a route that does not exist here.
-const MOBILE_DEDICATED_ROUTES = ["/photos", "/music"];
+// How long a music or photo library waits for its push transition to end
+// before leaving for its own screen anyway (see the redirect below).
+const REDIRECT_FALLBACK_MS = 1000;
 
 function libraryKeyExtractor(item: V1MediaItem) {
   return item.id ?? "";
@@ -274,17 +275,35 @@ export default function LibraryDetailScreen() {
 
   // Music and photo libraries are not browsable through this screen at all:
   // their content is not media_items, so ListMediaItems correctly returns zero
-  // rows and the grid renders empty over a full library (production: 3 albums
-  // behind a "0 items" Musique). Web has redirected them to their own screens
-  // since forever; mobile never did. Handled HERE rather than at the tap site
-  // so a deep link or a restored back-stack entry lands right too.
+  // rows and the grid renders empty over a full library (3 albums behind a
+  // "0 items" Musique). A tap on such a library goes straight to its own screen
+  // (libraryHref); this redirect is for a deep link or a restored back-stack
+  // entry that still lands here.
   //
   // replace(), not push(): the empty grid must not stay behind as a back
-  // target.
+  // target. And not before the push that brought us here has finished
+  // animating: replacing a screen mid-transition makes react-native-screens on
+  // Android throw "ScreenStackFragment added into a non-stack container", an
+  // uncaught native exception that closes the app. The timer covers an entry
+  // with no transition at all.
   const dedicated = dedicatedRouteFor(library?.type, MOBILE_DEDICATED_ROUTES);
+  const navigation = useNavigation();
   useEffect(() => {
-    if (dedicated) router.replace(dedicated);
-  }, [dedicated, router]);
+    if (!dedicated) return;
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      router.replace(dedicated as never);
+    };
+    const unsubscribe = navigation.addListener("transitionEnd" as never, go as never);
+    const timer = setTimeout(go, REDIRECT_FALLBACK_MS);
+    return () => {
+      done = true;
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [dedicated, router, navigation]);
 
   // A shows library starts filtered to series-only, a movies library to
   // movies-only - otherwise a shows library's grid mixes series/seasons/
