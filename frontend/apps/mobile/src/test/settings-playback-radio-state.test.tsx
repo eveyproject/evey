@@ -31,7 +31,7 @@ vi.mock("react-native", () => ({
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
 }));
 
-vi.mock("expo-router", () => ({ Stack: { Screen: () => null } }));
+vi.mock("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({ push: vi.fn() }) }));
 
 // The language pickers open a BottomSheet (native deps); stub it to a passthrough
 // so this radio-accessibility test keeps rendering the DOM-only screen.

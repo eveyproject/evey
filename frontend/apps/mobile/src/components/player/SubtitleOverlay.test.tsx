@@ -41,6 +41,7 @@ vi.mock("react-native", () => ({
     }),
   StyleSheet: { create: (s: Record<string, unknown>) => s, absoluteFill: { position: "absolute" } },
   useWindowDimensions: () => ({ width: 400, height: 1000 }),
+  Platform: { OS: "android" },
 }));
 
 import { SubtitleOverlay } from "./SubtitleOverlay";
@@ -225,7 +226,7 @@ describe("SubtitleOverlay, bitmap track", () => {
     await waitFor(() => expect(eveyFetchRawMock).toHaveBeenCalled());
     expect(screen.queryByTestId("subtitle-image")).toBeNull();
   });
-  // A beta tester in direct play, 2026-10-05: /subtitle read the whole 9.9 GB film
+  // A beta tester in direct play: /subtitle read the whole 9.9 GB film
   // before the first line showed; the packager serves the same track in 6 s
   // segments, about a second each.
   it("reads the packager's segments around the playhead, in the film's own time, and never /subtitle", async () => {
@@ -247,5 +248,27 @@ describe("SubtitleOverlay, bitmap track", () => {
     expect((await findByTestId("subtitle-text")).textContent).toBe("Second");
     const urls = eveyFetchRawMock.mock.calls.map(([req]) => (req as { url: string }).url);
     expect(urls.some((u) => u.includes("/subtitle/"))).toBe(false);
+  });
+
+  // A phone held upright is 1000 tall but the picture only 225: sized from the
+  // window, a 200% cue came out at 100px, several lines filling the screen.
+  it("sizes the cue from the picture, not the whole window, when the phone is upright", async () => {
+    eveyFetchRawMock.mockResolvedValue(vttResponse(VTT));
+    const { findByTestId } = render(
+      <SubtitleOverlay mediaId="m-size" subtitleIndex={0} currentTimeSec={2} style={{ ...DEFAULT_SUBTITLE_STYLE, fontSize: 200 }} />,
+    );
+    const text = await findByTestId("subtitle-text");
+    const flat = Object.assign({}, ...JSON.parse(text.getAttribute("data-style") ?? "[]").filter(Boolean));
+    expect(flat.fontSize).toBeCloseTo(22.5);
+  });
+
+  it("draws the cue in the typeface this device picked", async () => {
+    eveyFetchRawMock.mockResolvedValue(vttResponse(VTT));
+    const { findByTestId } = render(
+      <SubtitleOverlay mediaId="m-font" subtitleIndex={0} currentTimeSec={2} style={DEFAULT_SUBTITLE_STYLE} font="serif" />,
+    );
+    const text = await findByTestId("subtitle-text");
+    const flat = Object.assign({}, ...JSON.parse(text.getAttribute("data-style") ?? "[]").filter(Boolean));
+    expect(flat.fontFamily).toBe("serif");
   });
 });

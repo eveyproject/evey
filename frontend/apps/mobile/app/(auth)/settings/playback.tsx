@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, StyleSheet, Switch } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { BottomSheet } from "../../../src/components/BottomSheet";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,7 +13,6 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useActiveProfile } from "../../../src/hooks/useActiveProfile";
-import { SubtitleStyleSection } from "../../../src/components/SubtitleStyleSection";
 import { AUDIO_CHANNELS_OPTIONS, AUDIO_CODEC_OPTIONS, BITRATE_OPTIONS, SUBTITLE_BURN_OPTIONS, VIDEO_CODEC_OPTIONS } from "@evey/client";
 import { STILL_WATCHING_DEFAULT, STILL_WATCHING_PREF_KEY, STILL_WATCHING_STEPS, stillWatchingLimit } from "@evey/client";
 import { DATA_SAVER_LABEL_KEY, DATA_SAVER_LEVELS, dataSaverLabelValues, useDataSaverStore } from "@evey/store";
@@ -74,6 +74,7 @@ type PrefMap = Record<string, string>;
 export default function PlaybackSettingsScreen() {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
+  const router = useRouter();
   const qc = useQueryClient();
 
   const { data: user } = useUserServiceGetCurrentUser();
@@ -534,13 +535,18 @@ export default function PlaybackSettingsScreen() {
           {t("auth.settings.playback.subtitleStyleDesc", "How subtitles look on every device signed in to this profile.")}
         </Text>
       </View>
-      <SubtitleStyleSection
-        preferences={editedProfile?.preferences}
-        // The profile reloads once saved and the section redraws from it; a
-        // failed save is already toasted by the global mutation handler.
-        onSave={(patch) => void savePref(patch).catch(() => undefined)}
-        disabled={!editedProfile}
-      />
+      <View style={s.section}>
+        <Pressable
+          style={s.row}
+          onPress={() => router.push("/settings/subtitles")}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}
+        >
+          <Text style={s.label}>{t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}</Text>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+        </Pressable>
+      </View>
 
       {updatePreference.isPending && (
         <View style={{ padding: theme.spacing.md, alignItems: "center" }}>
