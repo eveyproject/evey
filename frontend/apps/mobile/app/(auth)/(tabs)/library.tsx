@@ -14,6 +14,7 @@ import {
 } from "@evey/api";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../../src/components/LoadFailed";
+import { libraryHref } from "../../../src/lib/libraryRoute";
 import type { V1Library, V1LibraryType } from "@evey/api";
 
 const LIBRARY_TYPE_ICONS: Record<string, string> = {
@@ -81,7 +82,7 @@ export default function LibraryScreen() {
           },
         ]}
         activeOpacity={0.7}
-        onPress={() => router.push(`/library/${item.id}`)}
+        onPress={() => router.push(libraryHref(item.id ?? "", item.type) as never)}
         accessible={true}
         accessibilityLabel={item.name}
         accessibilityRole="button"
