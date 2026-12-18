@@ -34,6 +34,7 @@ import { ScreenState } from "../../../src/components/ScreenState";
 import { FeedCustomizePanel } from "../../../src/components/FeedCustomizePanel";
 import { FocusableCard } from "../../../src/components/FocusableCard";
 import { QualityBadges } from "../../../src/components/QualityBadges";
+import { RatingBadge } from "../../../src/components/RatingBadge";
 import { PluginSlot } from "../../../src/features/plugins/PluginSlot";
 import { CARD_WIDTH_FEATURED, POSTER_RATIO, GRID_GAP, homeWidgetBudget } from "../../../src/lib/tvLayout";
 import { HOME_LIBRARY_ROW_PAGE_SIZE } from "../../../src/lib/homeLibraryRows";
@@ -50,7 +51,7 @@ import { HOME_LISTS_MAX_AGE_MS, refreshHomeLists } from "../../../src/lib/homeFr
 // How long the home waits for its slower rows before showing what it has.
 const HOME_REVEAL_CAP_MS = 2500;
 // Side gutter of a row: the first poster's focus ring and scale need room at
-// the left edge, not a card flush with the title (owner, 2026-09-20).
+// the left edge, not a card flush with the title (owner).
 const HOME_ROW_GUTTER = 32;
 const CARD_WIDTH = CARD_WIDTH_FEATURED;
 const CARD_HEIGHT = CARD_WIDTH * POSTER_RATIO;
@@ -101,7 +102,7 @@ function RowFailure({ onRetry }: { onRetry?: () => void }) {
 // The home screen must hand the TV remote's initial focus to exactly one
 // element: the first row that actually has items, in on-screen order, so the
 // remote is never left with nowhere to go. It used to be the hero's Play
-// button; the hero is gone (owner's call 2026-09-19 - five recently-added
+// button; the hero is gone (owner's call - five recently-added
 // titles sat above the plugin sections, outside the customisation the rest
 // of the home obeys), so the focus opens on real content.
 export function selectHomeFocusTarget(rowHasItems: boolean[]): number | null {
@@ -182,14 +183,7 @@ function MediaCardImpl({
           </View>
         )}
         <QualityBadges streams={item.streams} />
-        {item.communityRating != null && item.communityRating > 0 && (
-          <View style={[styles.ratingBadge, { backgroundColor: theme.colors.warning }]}>
-            <Ionicons name="star" size={12} color={theme.colors.onWarning} />
-            <Text style={[styles.ratingBadgeText, { color: theme.colors.onWarning }]}>
-              {item.communityRating.toFixed(1)}
-            </Text>
-          </View>
-        )}
+        <RatingBadge rating={item.communityRating} />
       </View>
       {watchPercent != null && watchPercent > 0 && (
         <View style={[styles.progressBar, { backgroundColor: theme.colors.border }]}>
@@ -723,7 +717,7 @@ export default function HomeScreen() {
   const isLoading = isTopLoading;
   // The page is REVEALED once, not assembled in front of the viewer: rows
   // that landed one after another, each with its own jank on a television
-  // GPU, read as a slow home (owner, 2026-09-20). The spinner stays until the
+  // GPU, read as a slow home (owner). The spinner stays until the
   // library rows have answered too - or until a short cap, so a slow NAS
   // still gets a page - and the whole home then fades in together.
   const [revealCapPassed, setRevealCapPassed] = useState(false);
@@ -895,7 +889,7 @@ export default function HomeScreen() {
               uri: serverImageUri(serverUrl, sizedServerPath(a.coverArtUrl ? String(a.coverArtUrl) : undefined, TILE_PX), tokenParam),
               // Through the shared helper: the album screen needs the library
               // id too, and a bare id left it with a disabled query - a title
-              // that was the raw id and "no track found" (device, 2026-08-03).
+              // that was the raw id and "no track found" (device).
               href: musicAlbumHref(String(a.id ?? ""), section.libraryId),
             }))}
           />
@@ -1128,7 +1122,7 @@ export default function HomeScreen() {
 // block, a row title, a row of posters, at the sizes the real ones will
 // have, so the fade-in lands the content where the eye already is. A
 // spinner in the middle of a dark screen read as "nothing is happening"
-// (owner, 2026-09-20).
+// (owner).
 function HomeSkeleton() {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -1224,21 +1218,6 @@ const styles = StyleSheet.create({
     height: CARD_HEIGHT,
     overflow: "hidden",
     position: "relative",
-  },
-  ratingBadge: {
-    position: "absolute",
-    bottom: 6,
-    right: 6,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 4,
-  },
-  ratingBadgeText: {
-    fontSize: 12,
-    fontWeight: "700",
   },
   posterPlaceholder: {
     width: CARD_WIDTH,
