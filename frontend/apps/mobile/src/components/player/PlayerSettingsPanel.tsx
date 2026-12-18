@@ -9,7 +9,12 @@ import { useBarGesture } from "../../hooks/useBarGesture";
 import {
   DEFAULT_SUBTITLE_STYLE,
   SUBTITLE_BG_COLORS,
+  SUBTITLE_FONTS,
   SUBTITLE_TEXT_COLORS,
+  bgSwatchPatch,
+  isBgSwatchSelected,
+  nativeSubtitleFontFamily,
+  type SubtitleFont,
   type SubtitleStyle,
 } from "../../lib/subtitleStyle";
 import { formatAudioTrackLabel, tagAudioTrackLabel, qualityRungsFromHeights, trackDisplayName, type QualityLevel } from "@evey/api";
@@ -70,6 +75,10 @@ interface PlayerSettingsPanelProps {
   // onAutoplayNextChange gets no row.
   autoplayNext?: boolean;
   onAutoplayNextChange?: (enabled: boolean) => void;
+  // This device's subtitle typeface: kept apart from subtitleStyle because it
+  // is not synced to the profile. No handler, no font row.
+  subtitleFont?: SubtitleFont;
+  onSubtitleFontChange?: (font: SubtitleFont) => void;
 }
 
 // Shared +/- control for a millisecond resync value: hold-free discrete
@@ -234,6 +243,8 @@ export function PlayerSettingsPanel({
   style,
   autoplayNext,
   onAutoplayNextChange,
+  subtitleFont = "",
+  onSubtitleFontChange,
 }: PlayerSettingsPanelProps) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
@@ -286,7 +297,8 @@ export function PlayerSettingsPanel({
         accessibilityLabel={label}
         accessibilityRole="button"
       >
-        <Text style={[styles.optionLabel, { color: theme.colors.text }]}>{label}</Text>
+        {/* The label keeps its width; a long track name is what gets cut. */}
+        <Text style={[styles.optionLabel, styles.navLabel, { color: theme.colors.text }]} numberOfLines={1}>{label}</Text>
         <View style={styles.navValue}>
           <Text style={[styles.navValueText, { color: theme.colors.textMuted }]} numberOfLines={1}>{value}</Text>
           <Ionicons name="chevron-forward" size={ICON_SIZE.sm} color={theme.colors.textMuted} />
@@ -371,6 +383,14 @@ export function PlayerSettingsPanel({
                 <NavRow label={t("player.settings.subtitles")} value={currentSubLabel} onPress={() => setMenu("subtitles")} />
               </>
             )}
+            {/* Right under the track list: the appearance is what a viewer
+                looks for next, not something to scroll past the rest for. */}
+            {onSubtitleStyleChange && (
+              <>
+                <Divider />
+                <ChevronRow label={t("player.settings.subtitleStyle")} onPress={() => setMenu("subtitle-style")} />
+              </>
+            )}
             <Divider />
             <NavRow label={t("player.settings.speed")} value={currentSpeedLabel} onPress={() => setMenu("speed")} />
             {onAutoplayNextChange && (
@@ -387,12 +407,6 @@ export function PlayerSettingsPanel({
                     trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
                   />
                 </View>
-              </>
-            )}
-            {onSubtitleStyleChange && (
-              <>
-                <Divider />
-                <ChevronRow label={t("player.settings.subtitleStyle")} onPress={() => setMenu("subtitle-style")} />
               </>
             )}
             <Divider />
@@ -492,6 +506,12 @@ export function PlayerSettingsPanel({
                 </Pressable>
               </>
             )}
+            {onSubtitleStyleChange && (
+              <>
+                <Divider />
+                <ChevronRow label={t("player.settings.subtitleStyle")} onPress={() => setMenu("subtitle-style")} />
+              </>
+            )}
           </>
         )}
 
@@ -573,22 +593,23 @@ export function PlayerSettingsPanel({
                 {SUBTITLE_BG_COLORS.map((c) => (
                   <Pressable
                     key={c.labelKey}
-                    onPress={() => onSubtitleStyleChange({
-                      bgColor: c.value,
-                      bgOpacity: c.opacity !== undefined ? c.opacity : subtitleStyle.bgOpacity,
-                    })}
+                    onPress={() => onSubtitleStyleChange(bgSwatchPatch(c, subtitleStyle.bgOpacity))}
                     accessible={true}
                     accessibilityLabel={t(c.labelKey)}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: isBgSwatchSelected(c, subtitleStyle.bgColor, subtitleStyle.bgOpacity) }}
                     style={[
                       subtitleStyleStyles.swatch,
                       subtitleStyleStyles.swatchBordered,
                       {
-                        backgroundColor: c.value,
-                        borderColor: subtitleStyle.bgColor === c.value ? theme.colors.accent : theme.colors.border,
+                        backgroundColor: c.opacity === 0 ? "transparent" : c.value,
+                        borderColor: isBgSwatchSelected(c, subtitleStyle.bgColor, subtitleStyle.bgOpacity) ? theme.colors.accent : theme.colors.border,
+                        borderWidth: isBgSwatchSelected(c, subtitleStyle.bgColor, subtitleStyle.bgOpacity) ? 2 : 1,
                       },
                     ]}
-                  />
+                  >
+                    {c.opacity === 0 && <Ionicons name="close" size={14} color={theme.colors.textMuted} />}
+                  </Pressable>
                 ))}
               </View>
               <HSlider
@@ -599,6 +620,45 @@ export function PlayerSettingsPanel({
                 accessibilityLabel={t("player.subtitleStyle.background")}
               />
             </View>
+            {onSubtitleFontChange && (
+              <View style={subtitleStyleStyles.block}>
+                <Text style={[subtitleStyleStyles.label, { color: theme.colors.textMuted }]}>
+                  {t("player.subtitleStyle.font")}
+                </Text>
+                <View style={subtitleStyleStyles.fontRow}>
+                  {SUBTITLE_FONTS.map((f) => {
+                    const active = subtitleFont === f.value;
+                    return (
+                      <Pressable
+                        key={f.labelKey}
+                        onPress={() => onSubtitleFontChange(f.value)}
+                        accessible={true}
+                        accessibilityLabel={t(f.labelKey)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        style={[
+                          subtitleStyleStyles.fontBtn,
+                          {
+                            backgroundColor: active ? theme.colors.accent : theme.colors.surfaceRaised,
+                            borderColor: theme.colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontSize: FONT_SIZE.xs,
+                            fontFamily: nativeSubtitleFontFamily(f.value),
+                            color: active ? theme.colors.onAccent : theme.colors.text,
+                          }}
+                        >
+                          {t(f.labelKey)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
             <View style={subtitleStyleStyles.block}>
               <Text style={[subtitleStyleStyles.label, { color: theme.colors.textMuted }]}>
                 {t("player.subtitleStyle.position")}
@@ -696,6 +756,20 @@ const subtitleStyleStyles = StyleSheet.create({
   swatchBordered: {
     borderRadius: 4,
     borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fontRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 4,
+  },
+  fontBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   posRow: {
     flexDirection: "row",
@@ -852,9 +926,13 @@ const styles = StyleSheet.create({
     marginLeft: 12,
     flexShrink: 1,
   },
+  navLabel: {
+    flexShrink: 0,
+  },
   navValueText: {
     fontSize: FONT_SIZE.xs,
     maxWidth: 110,
+    flexShrink: 1,
   },
   subHeader: {
     flexDirection: "row",

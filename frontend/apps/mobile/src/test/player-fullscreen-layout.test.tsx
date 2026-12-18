@@ -311,6 +311,8 @@ vi.mock("../lib/subtitleStyle", () => ({
   DEFAULT_SUBTITLE_STYLE: { fontScale: 1 },
   getSubtitleStylePref: vi.fn(() => Promise.resolve(null)),
   saveSubtitleStylePref: vi.fn(),
+  getSubtitleFontPref: vi.fn(() => Promise.resolve("")),
+  saveSubtitleFontPref: vi.fn(),
 }));
 vi.mock("../lib/externalSubtitle", () => ({ pickExternalSubtitle: vi.fn() }));
 
@@ -513,7 +515,7 @@ describe("player at the end of a film", () => {
   // While the stream URL is still negotiated there is no native player, so no
   // listener exists for an empty player's "end" to reach (on Android, expo-video
   // reports a sourceless player as ended at once: beta.80 left every film before
-  // its first byte on it, 2026-10-16).
+  // its first byte on it).
   it("installs no player listener before the stream URL is known", async () => {
     sessionHarness.streamUrl = null;
     playerListeners.clear();

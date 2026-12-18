@@ -30,8 +30,10 @@ vi.mock("react-native", () => ({
 // --- expo-router -------------------------------------------------------------
 vi.mock("../../../src/components/BottomSheet", () => ({ BottomSheet: () => null }));
 
+const routerPush = vi.hoisted(() => vi.fn());
 vi.mock("expo-router", () => ({
   Stack: { Screen: () => null },
+  useRouter: () => ({ push: routerPush }),
 }));
 
 // --- react-i18next -----------------------------------------------------------
@@ -187,5 +189,13 @@ describe("PlaybackSettingsScreen (mobile)", () => {
       expect(screen.queryByText("Allow direct play")).toBeNull();
       expect(screen.queryByText("Allow transcoding")).toBeNull();
     });
+  });
+
+  // The appearance has its own screen now; this one only links to it.
+  it("opens the subtitle appearance screen", () => {
+    routerPush.mockClear();
+    render(<PlaybackSettingsScreen />);
+    fireEvent.click(screen.getByLabelText("Subtitle appearance"));
+    expect(routerPush).toHaveBeenCalledWith("/settings/subtitles");
   });
 });

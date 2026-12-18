@@ -453,6 +453,7 @@ export default function SettingsScreen() {
       <Text style={s.sectionTitle}>{t("auth.settings.tabs.playback")}</Text>
       <View style={s.section}>
         <Pressable style={s.row} onPress={() => router.push("/settings/playback")} accessible={true} accessibilityLabel={t("auth.settings.playback.bitrateTitle")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.playback.bitrateTitle")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        <Pressable style={s.row} onPress={() => router.push("/settings/subtitles")} accessible={true} accessibilityLabel={t("auth.settings.playback.subtitleStyleTitle")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.playback.subtitleStyleTitle")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
       </View>
 
       {/* Notifications */}
