@@ -1,5 +1,5 @@
 ---
-source_sha: 6946ae0a5f2762139bd9cd19346cf6f63103fd62877ac5b2068cebb0153cad26
+source_sha: 616d6311b5c8d1efda021d8505cd119747aef4318999b9b3e951cca2b7468bdf
 reviewed: true
 ---
 # वेब पुश
@@ -57,6 +57,11 @@ Content-Type: application/json
   फ़ील्ड न हो तो जवाब 400 `errors.push.endpoint_and_keys_required` है, और जो
   कुंजी डीकोड न हो उस पर 400 `errors.push.invalid_key_encoding`।
 - `consent` स्वीकार किया जाता है पर पढ़ा नहीं जाता: सब्सक्राइब करना ही सहमति है।
+- `platform` बताता है कि ब्राउज़र न होने पर एंडपॉइंट कहाँ ख़त्म होता है:
+  Apple की पुश सेवा तक जाने वाले रिले के लिए `"apns"`
+  ([नेटिव ऐप](#native-apps)); नहीं तो खाली या `"web"`। कोई और मान होने पर
+  जवाब 400 `errors.push.invalid_platform` है। एंडपॉइंट को फिर रजिस्टर करने पर
+  वह बदल जाता है।
 - **सब्सक्रिप्शन एक प्रोफ़ाइल का होता है।** वह उस सेशन टोकन के खाते और
   प्रोफ़ाइल के लिए सहेजा जाता है जिसने उसे रजिस्टर किया, और सिर्फ़ उसी
   प्रोफ़ाइल की सूचनाएँ पाता है।
@@ -91,7 +96,9 @@ Content-Type: application/json
 **कैसे।** सामग्री सब्सक्रिप्शन के लिए RFC 8291 के अनुसार एन्क्रिप्ट होती है,
 RFC 8188 की `aes128gcm` कोडिंग के साथ: सॉल्ट और सर्वर की एक बार की
 सार्वजनिक कुंजी बॉडी में जाती हैं, हेडर में नहीं। हर संदेश, लंबाई कुछ भी हो,
-4096 बाइट के एक रिकॉर्ड तक भरा (पैड) जाता है। अनुरोध में सर्वर की कुंजी से
+एक रिकॉर्ड तक भरा (पैड) जाता है: 4096 बाइट, या `"platform": "apns"` के साथ
+रजिस्टर हुए सब्सक्रिप्शन के लिए 2048; रिकॉर्ड के लिए बहुत लंबे टेक्स्ट का
+`body` छोटा कर दिया जाता है। अनुरोध में सर्वर की कुंजी से
 साइन किया गया VAPID `Authorization` हेडर (RFC 8292) होता है; उसका सब्जेक्ट
 `VAPID_SUBJECT` है (`mailto:admin@localhost`, जब तक एडमिनिस्ट्रेटर इसे न
 बदले)। सर्वर `TTL: 0` भेजता है और न `Urgency` न `Topic`: पुश सेवा उस डिवाइस
@@ -134,25 +141,32 @@ RFC 8188 की `aes128gcm` कोडिंग के साथ: सॉल्ट
 4. वह हर संदेश को अपनी निजी कुंजी और सीक्रेट से डिक्रिप्ट करता है (RFC 8291,
    `aes128gcm`) और `title` व `body` दिखाता है।
 
-iOS और Android नेटिव ऐप को अपना कोई Web Push एंडपॉइंट नहीं देते: उनकी पुश
-सेवाएँ APNs और FCM हैं। एक रिले दोनों को जोड़ता है। ऐप जो एंडपॉइंट रजिस्टर
-करता है वह रिले का एक URL है जिसमें डिवाइस टोकन होता है; रिले Evey से
-एन्क्रिप्टेड अनुरोध लेता है और बॉडी को जैसी है वैसी APNs या FCM को आगे भेज
-देता है। उसके पास डिवाइस की निजी कुंजी कभी नहीं होती, इसलिए वह सिर्फ़
-सिफ़रटेक्स्ट और हेडर देखता है। क्योंकि Evey सिर्फ़ सार्वजनिक पतों से कनेक्ट
-होता है, रिले किसी सार्वजनिक पते पर पहुँच योग्य होना चाहिए।
+दोनों प्लेटफ़ॉर्म में फ़र्क़ यह है कि एंडपॉइंट कहाँ से आता है।
 
-Mastodon ऐसे दो रिले प्रकाशित करता है:
-APNs के लिए [webpush-apn-relay](https://github.com/mastodon/webpush-apn-relay)
-और FCM के लिए [webpush-fcm-relay](https://github.com/mastodon/webpush-fcm-relay)।
-जैसे प्रकाशित हैं, दोनों पुरानी `aesgcm` कोडिंग की अपेक्षा करते हैं, उसके
-`Crypto-Key` और `Encryption` हेडरों के साथ; Evey `aes128gcm` भेजता है, जिसमें
-इनमें से कोई नहीं होता। APNs रिले का README कहता है कि `aes128gcm` स्वीकार
-करना एक पंक्ति का बदलाव है; FCM रिले दोनों हेडर माँगता है। Evey के लिए रिले को
-`aes128gcm` स्वीकार करना चाहिए, और ऐप को उसे डिक्रिप्ट करना चाहिए। पैडिंग के
-बाद हर संदेश लगभग 4 KB का होता है: जाँच लें कि वह उस सेवा की पेलोड सीमा में
-आता है जिसे रिले आगे भेजता है। `TTL: 0` के साथ, जो रिले TTL को समय-सीमा में
-बदलता है वह APNs या FCM से कहता है: अभी डिलीवर करो या कभी नहीं।
+**Android.** [UnifiedPush](https://unifiedpush.org/developers/intro/) ऐप को
+एक मानक Web Push एंडपॉइंट देता है: ऐप किसी डिस्ट्रीब्यूटर के साथ रजिस्टर करता
+है (उपयोगकर्ता का इंस्टॉल किया पुश ऐप, या ऐप में ही शामिल डिस्ट्रीब्यूटर जो FCM
+से होकर जाता है) और एक एंडपॉइंट URL पाता है, जिसे वह Evey में जैसा है वैसा
+रजिस्टर करता है, बिना `platform` के। UnifiedPush वही `aes128gcm` कोडिंग माँगता
+है जो Evey भेजता है। कुछ डिस्ट्रीब्यूटर रजिस्ट्रेशन पर सर्वर की VAPID कुंजी
+माँगते हैं: उन्हें `GET /api/v1/push/vapid-key` की `publicKey` दें।
+
+**iOS.** Apple ऐप को कोई Web Push एंडपॉइंट नहीं देता, सिर्फ़ APNs, इसलिए एक
+रिले दोनों को जोड़ता है: ऐप जो एंडपॉइंट रजिस्टर करता है वह रिले का URL है जिसमें
+डिवाइस टोकन होता है, और रिले एन्क्रिप्टेड बॉडी को APNs तक एक ऐसी सूचना में भेजता
+है जिसे ऐप का notification service extension डिक्रिप्ट करता है। रिले के पास
+डिवाइस की निजी कुंजी कभी नहीं होती, इसलिए वह सिर्फ़ सिफ़रटेक्स्ट और हेडर देखता
+है, और उसे किसी सार्वजनिक पते पर पहुँच योग्य होना चाहिए। ऐसा एंडपॉइंट
+`"platform": "apns"` के साथ रजिस्टर करें: APNs पेलोड 4 KB तक सीमित है और रिले
+बॉडी को उसमें फ़िट करने के लिए फिर से एन्कोड करता है, इसलिए सर्वर इन संदेशों को
+4096 की जगह 2048 बाइट के रिकॉर्ड तक भरता है। जिस संदेश का टेक्स्ट फ़िट न हो,
+उसका `body` छोटा करके "…" से ख़त्म किया जाता है। `aes128gcm` स्वीकार करने
+वाला ऐसा एक खुला रिले
+[Codeberg पर toot-relay का फ़ोर्क](https://codeberg.org/juandjara/toot-relay)
+है: उसके एंडपॉइंट `/relay-to/<environment>/<device-token>` होते हैं, वह बॉडी
+को base85 में एन्कोड करके APNs पेलोड की `p` कुंजी में रखता है, और `TTL` हेडर
+को APNs की समय-सीमा में बदलता है, इसलिए `TTL: 0` के साथ APNs एक बार कोशिश करता
+है और संदेश को बाद के लिए नहीं रखता।
 
 <!-- sources
 routes and checks: proto/evey/v1/push.proto ; internal/adapters/driving/grpcapi/push_handler.go - RegisterWebPush, isBase64, UpdatePushConsent, GetPushConsent
@@ -161,5 +175,6 @@ keys: cmd/evey/wire_helpers.go - resolveVAPIDKeys ; cmd/evey/wire_services.go ; 
 per profile, upsert on endpoint: internal/adapters/driven/postgres/push_subscription_repo.go - Upsert
 fan-out, 410 prune: internal/app/notification/push.go - persistAndDispatch, sendPush
 payload, encryption, public addresses: internal/adapters/driven/webpush/sender.go - Send ; internal/pkg/ssrf/dialer.go - SafeHTTPClient
+platform and record size: internal/domain/notification/model.go - ParsePushPlatform ; internal/adapters/driven/webpush/sender.go - recordSizeFor, fitPayload
 web client: frontend/apps/web/src/lib/webpush.ts ; frontend/apps/web/public/sw.js
 -->

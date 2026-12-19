@@ -15,6 +15,7 @@ type subEntry struct {
 	endpoint  string
 	p256dh    string
 	auth      string
+	platform  notification.PushPlatform
 }
 
 type FakePushSubscriptionRepository struct {
@@ -27,7 +28,7 @@ func NewFakePushSubscriptionRepository() *FakePushSubscriptionRepository {
 	return &FakePushSubscriptionRepository{}
 }
 
-func (r *FakePushSubscriptionRepository) Upsert(_ context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string) error {
+func (r *FakePushSubscriptionRepository) Upsert(_ context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string, platform notification.PushPlatform) error {
 	if r.Err != nil {
 		return r.Err
 	}
@@ -35,11 +36,11 @@ func (r *FakePushSubscriptionRepository) Upsert(_ context.Context, userID shared
 	defer r.mu.Unlock()
 	for i, e := range r.entries {
 		if e.endpoint == endpoint {
-			r.entries[i] = subEntry{userID: userID, profileID: profileID, endpoint: endpoint, p256dh: p256dh, auth: auth}
+			r.entries[i] = subEntry{userID: userID, profileID: profileID, endpoint: endpoint, p256dh: p256dh, auth: auth, platform: platform}
 			return nil
 		}
 	}
-	r.entries = append(r.entries, subEntry{userID: userID, profileID: profileID, endpoint: endpoint, p256dh: p256dh, auth: auth})
+	r.entries = append(r.entries, subEntry{userID: userID, profileID: profileID, endpoint: endpoint, p256dh: p256dh, auth: auth, platform: platform})
 	return nil
 }
 
@@ -90,6 +91,7 @@ func (r *FakePushSubscriptionRepository) GetByProfile(_ context.Context, profile
 				Endpoint:  e.endpoint,
 				P256dh:    e.p256dh,
 				Auth:      e.auth,
+				Platform:  e.platform,
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			})
@@ -113,6 +115,7 @@ func (r *FakePushSubscriptionRepository) ListByUser(_ context.Context, userID sh
 				Endpoint:  e.endpoint,
 				P256dh:    e.p256dh,
 				Auth:      e.auth,
+				Platform:  e.platform,
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			})

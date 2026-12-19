@@ -312,6 +312,7 @@ push:
   endpoint_and_keys_required: "एक पुश एंडपॉइंट और उसकी कुंजियाँ आवश्यक हैं"
   invalid_key_encoding: "पुश कुंजियाँ सही ढंग से एन्कोड नहीं हैं"
   endpoint_required: "एक पुश एंडपॉइंट आवश्यक है"
+  invalid_platform: "अज्ञात पुश प्लेटफ़ॉर्म - इसे खाली छोड़ें, या \"web\" या \"apns\" इस्तेमाल करें"
 
 webhook:
   invalid_config: "अमान्य वेबहुक कॉन्फ़िगरेशन"

@@ -312,6 +312,7 @@ push:
   endpoint_and_keys_required: "A push endpoint and its keys are required"
   invalid_key_encoding: "The push keys are not validly encoded"
   endpoint_required: "A push endpoint is required"
+  invalid_platform: "Unknown push platform - leave it empty, or use \"web\" or \"apns\""
 
 webhook:
   invalid_config: "Invalid webhook configuration"

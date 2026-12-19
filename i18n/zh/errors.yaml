@@ -312,6 +312,7 @@ push:
   endpoint_and_keys_required: "需要推送端点及其密钥"
   invalid_key_encoding: "推送密钥编码无效"
   endpoint_required: "需要推送端点"
+  invalid_platform: "未知的推送平台 - 请留空，或使用 \"web\" 或 \"apns\""
 
 webhook:
   invalid_config: "Webhook 配置无效"

@@ -166,7 +166,7 @@ func TestCommandService_Start_StopsOnStop(t *testing.T) {
 func TestCommandService_UpsertPushSubscription_NoSubsRepo_NoOp(t *testing.T) {
 	t.Parallel()
 	svc, _, _, _, _ := newTestCmdService(t)
-	err := svc.UpsertPushSubscription(context.Background(), "u1", "p1", "https://e", "k", "a")
+	err := svc.UpsertPushSubscription(context.Background(), "u1", "p1", "https://e", "k", "a", "")
 	assert.NoError(t, err)
 }
 
@@ -182,8 +182,8 @@ func TestCommandService_PushSubscription_WithRepo_RoundTrip(t *testing.T) {
 	svc := appnotification.NewCommandService(repo, settings, analyzer, profileRepo, bus, appnotification.WithPush(push, subs))
 	ctx := context.Background()
 
-	require.NoError(t, svc.UpsertPushSubscription(ctx, "u1", "p1", "https://e1", "k", "a"))
-	require.NoError(t, svc.UpsertPushSubscription(ctx, "u2", "p2", "https://e2", "k", "a"))
+	require.NoError(t, svc.UpsertPushSubscription(ctx, "u1", "p1", "https://e1", "k", "a", ""))
+	require.NoError(t, svc.UpsertPushSubscription(ctx, "u2", "p2", "https://e2", "k", "a", ""))
 	got, err := subs.GetByProfile(ctx, "p1")
 	require.NoError(t, err)
 	assert.Len(t, got, 1)

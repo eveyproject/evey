@@ -312,6 +312,7 @@ push:
   endpoint_and_keys_required: "Se requieren un punto de conexión push y sus claves"
   invalid_key_encoding: "Las claves push no están codificadas correctamente"
   endpoint_required: "Se requiere un punto de conexión push"
+  invalid_platform: "Plataforma push desconocida: déjela vacía o use \"web\" o \"apns\""
 
 webhook:
   invalid_config: "Configuración de webhook no válida"

@@ -20,22 +20,23 @@ func NewPushSubscriptionRepository(db *sql.DB) *PushSubscriptionRepository {
 	return &PushSubscriptionRepository{db: db}
 }
 
-func (r *PushSubscriptionRepository) Upsert(ctx context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string) error {
+func (r *PushSubscriptionRepository) Upsert(ctx context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string, platform notification.PushPlatform) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.push_subscription.Upsert")
 	defer span.End()
 	span.SetAttributes(attribute.String("user.id", string(userID)), attribute.String("profile.id", string(profileID)))
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	_, err := txFromCtx(ctx, r.db).ExecContext(ctx, `
-		INSERT INTO push_subscriptions (user_id, profile_id, endpoint, p256dh, auth, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW())
+		INSERT INTO push_subscriptions (user_id, profile_id, endpoint, p256dh, auth, platform, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW())
 		ON CONFLICT (endpoint) DO UPDATE
 		SET user_id = EXCLUDED.user_id,
 		    profile_id = EXCLUDED.profile_id,
 		    p256dh = EXCLUDED.p256dh,
 		    auth = EXCLUDED.auth,
+		    platform = EXCLUDED.platform,
 		    updated_at = NOW()
-	`, string(userID), string(profileID), endpoint, p256dh, auth)
+	`, string(userID), string(profileID), endpoint, p256dh, auth, string(platform))
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -81,7 +82,7 @@ func (r *PushSubscriptionRepository) GetByProfile(ctx context.Context, profileID
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx, `
-		SELECT id, user_id, profile_id, endpoint, p256dh, auth, created_at, updated_at
+		SELECT id, user_id, profile_id, endpoint, p256dh, auth, platform, created_at, updated_at
 		FROM push_subscriptions WHERE profile_id = $1
 		ORDER BY created_at DESC
 	`, string(profileID))
@@ -107,7 +108,7 @@ func (r *PushSubscriptionRepository) ListByUser(ctx context.Context, userID shar
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx, `
-		SELECT id, user_id, profile_id, endpoint, p256dh, auth, created_at, updated_at
+		SELECT id, user_id, profile_id, endpoint, p256dh, auth, platform, created_at, updated_at
 		FROM push_subscriptions WHERE user_id = $1
 		ORDER BY created_at DESC
 	`, string(userID))
@@ -130,7 +131,7 @@ func scanSubscriptions(rows *sql.Rows) ([]notification.PushSubscription, error) 
 	var out []notification.PushSubscription
 	for rows.Next() {
 		var s notification.PushSubscription
-		if err := rows.Scan(&s.ID, &s.UserID, &s.ProfileID, &s.Endpoint, &s.P256dh, &s.Auth, &s.CreatedAt, &s.UpdatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.UserID, &s.ProfileID, &s.Endpoint, &s.P256dh, &s.Auth, &s.Platform, &s.CreatedAt, &s.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
