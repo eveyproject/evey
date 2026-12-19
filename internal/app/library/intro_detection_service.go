@@ -209,7 +209,9 @@ const currentAudioAlgoVersion int16 = 1
 // v6: real chromaprint rate, cluster window served as found and widened by audio
 // and pictures, ambiguous signatures vetoed by pictures. audio_cluster and phash
 // intros from v5 and older are re-detected once (IntroVersionedSources).
-const introDetectionAlgoVersion = 7
+// v8: a season's recurring title card places the intro the audio could not find,
+// and an opening "Intro" chapter the season's audio overrules is stored as a recap.
+const introDetectionAlgoVersion = 8
 
 // maxIntroDetectionAttempts bounds the backfill's re-decodes of an episode that
 // keeps yielding no usable intro at the same algo version (one retry for the
