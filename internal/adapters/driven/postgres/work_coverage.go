@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/lib/pq"
 
@@ -84,8 +85,8 @@ func trickplayPendingSQL(version string) string {
 // introPendingSQL: no covering intro yet, and attempts left at this
 // algorithm version. $1..$5 are the locked sources, the covering sources, the
 // minimum covering length, the algorithm version and the attempt cap; versioned
-// numbers the placeholder of the versioned sources, whose intro only covers when
-// the last attempt ran at $4 (IS NOT DISTINCT FROM: an episode never attempted has
+// numbers the placeholder of the versioned sources, whose intro (like an opening
+// chapter's) only covers when the last attempt ran at $4 (IS NOT DISTINCT FROM: an episode never attempted has
 // a NULL version, which must read "not current", not an unknown that drops it).
 func introPendingSQL(versioned string) string {
 	return `(
@@ -93,7 +94,9 @@ func introPendingSQL(versioned string) string {
 	     OR NOT (
 	            intro.source = ANY($1)
 	         OR (intro.source = ANY($2) AND intro.end_ms - intro.start_ms >= $3
-	             AND (NOT intro.source = ANY(` + versioned + `) OR att.algo_version IS NOT DISTINCT FROM $4))
+	             AND (NOT (intro.source = ANY(` + versioned + `)
+	                       OR (intro.source = 'mkv_chapter' AND intro.start_ms < ` + strconv.Itoa(library.OpeningChapterMaxStartMs) + `))
+	                  OR att.algo_version IS NOT DISTINCT FROM $4))
 	        )
 	      )
 	  AND (att.media_item_id IS NULL OR att.algo_version <> $4 OR att.attempts < $5)`
