@@ -130,7 +130,7 @@ func TestSduiService_ChecksThePicturesOfADocument(t *testing.T) {
 	assert.JSONEq(t, `[
 		{"type":"image","src":"px.jpg","alt":"","fit":"contain","size":"auto","rev":""},
 		{"type":"video","src":"h264.mp4","poster":"","alt":"","rev":""},
-		{"type":"text","value":"no picture","tone":"default","size":"md"}
+		{"type":"text","value":"no picture","tone":"default","size":"md","weight":"regular"}
 	]`, string(raw))
 }
 
