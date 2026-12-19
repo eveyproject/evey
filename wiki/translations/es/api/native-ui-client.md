@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: b6364bd59fa90ae1cb0a190c94d204a91c290e2868af0a863db4aa8f925d3773
 reviewed: true
 ---
 # Mostrar las interfaces de los plugins en un cliente { #rendering-plugin-interfaces-in-a-client }
@@ -207,7 +207,7 @@ son:
 | `type` | Campos |
 |---|---|
 | `panel` | `title`, `subtitle`: texto. `children`: nodos. |
-| `text` | `value`: texto. `tone`. `size`: `sm`, `md`, `lg` o `xl`. |
+| `text` | `value`: texto. `tone`. `size`: `sm`, `md`, `lg` o `xl`. `weight`: `regular` o `bold`. |
 | `kv` | `pairs`: lista de `{k, v, tone}`. |
 | `table` | `columns`: lista de textos. `rows`: lista de `{cells, tone, to}`. |
 | `statBar` | `items`: lista de `{label, value, max}`; números, `max` al menos 1. |
@@ -215,7 +215,8 @@ son:
 | `button` | `label`: texto. `tone`. `action`: una acción o `null`. |
 | `image` | `src`: la ruta de una imagen. `alt`: texto. `fit`: `contain` o `cover`. `size`: `auto`, `sm`, `md`, `lg` o `fill`. `rev`. |
 | `video` | `src`: la ruta de una imagen, un MP4. `poster`: la ruta de una imagen o vacío. `alt`: texto. `rev`. |
-| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. `layers`: lista de `{anchor, child}`, `child` un nodo. |
+| `overlay` | `src`: la ruta de una imagen, un MP4. `blend`: `screen`. `rev`. |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. `layers`: lista de `{anchor, child}`, `child` un nodo. Las capas que comparten un ancla se colocan una debajo de otra, en su orden. |
 | `input` | `name`, `label`, `placeholder`, `value`, `submit`: texto. `action`: una acción `invoke` o `null`. |
 | `options` | `label`: texto. `items`: lista de `{label, detail, selected, action}`. |
 
@@ -317,6 +318,7 @@ son:
       cierra;
     - un cliente que no reproduce vídeo dibuja `poster` como una imagen, o
       nada.
+    - un **`overlay`** es un segundo bucle dibujado sobre las capas que lo preceden con la mezcla `screen` (el negro desaparece, la luz se suma), recortado al marco y sin mezclar nada fuera de él. Reprodúzcalo y libérelo como el `video`, sin póster; fuera de un marco `layers`, o en un cliente que no sabe mezclar, no dibuje nada. Un documento lleva como mucho uno.
 12. **`input`.** Un campo de texto de una sola línea con su `label`, su
     `placeholder` y su `value` inicial, limitado a 100 caracteres, y un botón
     con la etiqueta `submit` cuando esta no está vacía. Enviarlo (con el
@@ -355,7 +357,7 @@ Un servidor solo sirve la versión pedida en `version`. Un servidor más
 reciente que hable varias versiones sigue respondiendo `version=1` a un
 cliente que la pide.
 
-La versión 1 ya creció así una vez: `image`, `video`, `layers`, `input`,
+La versión 1 ya creció así una vez: `image`, `video`, `overlay`, `layers`, `input`,
 `options` y el `size` de un texto se añadieron después de su primera
 publicación. Un cliente escrito para los siete primeros tipos de nodo dibuja
 su `fallback`, o se los salta, y sigue siendo correcto.

@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: b6364bd59fa90ae1cb0a190c94d204a91c290e2868af0a863db4aa8f925d3773
 reviewed: true
 ---
 # Afficher les interfaces des plugins dans un client { #rendering-plugin-interfaces-in-a-client }
@@ -208,7 +208,7 @@ servis, ce sont :
 | `type` | Champs |
 |---|---|
 | `panel` | `title`, `subtitle` : texte. `children` : nœuds. |
-| `text` | `value` : texte. `tone`. `size` : `sm`, `md`, `lg` ou `xl`. |
+| `text` | `value` : texte. `tone`. `size` : `sm`, `md`, `lg` ou `xl`. `weight` : `regular` ou `bold`. |
 | `kv` | `pairs` : liste de `{k, v, tone}`. |
 | `table` | `columns` : liste de textes. `rows` : liste de `{cells, tone, to}`. |
 | `statBar` | `items` : liste de `{label, value, max}` ; des nombres, `max` au moins 1. |
@@ -216,7 +216,8 @@ servis, ce sont :
 | `button` | `label` : texte. `tone`. `action` : une action ou `null`. |
 | `image` | `src` : le chemin d'une image. `alt` : texte. `fit` : `contain` ou `cover`. `size` : `auto`, `sm`, `md`, `lg` ou `fill`. `rev`. |
 | `video` | `src` : le chemin d'une image, un MP4. `poster` : le chemin d'une image, ou vide. `alt` : texte. `rev`. |
-| `layers` | `ratio` : `16:9`, `21:9`, `32:9`, `4:3`, `3:1` ou `1:1`. `layers` : liste de `{anchor, child}`, `child` étant un seul nœud. |
+| `overlay` | `src` : le chemin d'une image, un MP4. `blend` : `screen`. `rev`. |
+| `layers` | `ratio` : `16:9`, `21:9`, `32:9`, `4:3`, `3:1` ou `1:1`. `layers` : liste de `{anchor, child}`, `child` étant un seul nœud. Les calques qui partagent une ancre se placent l'un sous l'autre, dans leur ordre. |
 | `input` | `name`, `label`, `placeholder`, `value`, `submit` : texte. `action` : une action `invoke` ou `null`. |
 | `options` | `label` : texte. `items` : liste de `{label, detail, selected, action}`. |
 
@@ -321,6 +322,7 @@ servis, ce sont :
       fond depuis l'ouverture de son écran de lecture jusqu'à sa fermeture ;
     - un client qui ne joue aucune vidéo dessine `poster` comme une image,
       ou rien.
+    - un **`overlay`** est une seconde boucle dessinée par-dessus les calques qui le précèdent, en mélange `screen` (le noir disparaît, la lumière s'ajoute), découpée au cadre et sans rien mélanger hors de lui. Lisez-le et libérez-le comme la `video`, sans affiche ; hors d'une zone `layers`, ou dans un client qui ne sait pas mélanger, ne dessinez rien. Un document en porte au plus un.
 12. **`input`.** Un champ de texte d'une seule ligne, avec son `label`, son
     `placeholder` et sa `value` initiale, limité à 100 caractères, et un
     bouton libellé `submit` quand celui-ci n'est pas vide. La validation
@@ -359,7 +361,7 @@ Un serveur ne sert jamais que la version demandée dans `version`. Un serveur
 plus récent qui parle plusieurs versions continue de répondre `version=1` à
 un client qui la demande.
 
-La version 1 a déjà grandi ainsi une fois : `image`, `video`, `layers`,
+La version 1 a déjà grandi ainsi une fois : `image`, `video`, `overlay`, `layers`,
 `input`, `options` et le `size` d'un texte ont été ajoutés après sa première
 publication. Un client écrit pour les sept premiers types de nœuds dessine
 leur `fallback`, ou les saute, et reste correct.

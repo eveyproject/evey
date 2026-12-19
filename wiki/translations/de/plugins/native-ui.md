@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -35,7 +35,7 @@ Knoten des Schemas:
   Panel (`button` und seine drei Aktionen, die Identität des Zuschauers, ein
   Fallback);
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): Bilder und
-  Eingabe (`layers`, `video`, `image`, `input`, `options`), auf dem
+  Eingabe (`layers`, `video`, `overlay`, `image`, `input`, `options`), auf dem
   Startbildschirm, in den Einstellungen jedes Profils und in der
   Administration.
 
@@ -266,7 +266,8 @@ Ein Absatz.
 ```
 
 `size` ist `sm`, `md` (der Standard), `lg` oder `xl`: Stufen der eigenen
-Schriftskala der App, kein Maß.
+Schriftskala der App, kein Maß. `weight` ist `regular` (der Standard)
+oder `bold`.
 
 ### kv { #kv }
 
@@ -370,6 +371,22 @@ Fokus. Ein Dokument trägt **ein** Video; ein zweites wird durch seinen
 ist (den Himmel dieser Stunde), nicht eines pro Zustand: Ein Client lädt
 herunter, was das Dokument nennt, und sonst nichts.
 
+### overlay { #overlay }
+
+Ein kurzes, stummes Video in Schleife, im Modus `screen` über die Ebenen davor gezeichnet: sein Schwarz verschwindet, sein Licht kommt zum Bild hinzu. Regen oder Schnee, allein auf Schwarz aufgenommen, über einen Himmel gelegt.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Feld | Wert |
+|---|---|
+| `src` | Eine MP4-Datei unter dem `web_root` des Plugins, in H.264 kodiert, hell auf Schwarz. |
+| `blend` | `screen`, die einzige Mischung; jeder andere Wert gilt als `screen`. |
+| `rev` | Wie bei einem Bild. |
+
+Es wird nur als Ebene eines `layers`-Rahmens gezeichnet, über dem, was davor kommt, und läuft wie ein `video`: stumm, in Schleife, ohne Vorschaubild. Ein Dokument trägt **ein** Overlay; ein zweites wird durch seinen `fallback` ersetzt. Ein Client, der es nicht kennt, überspringt es: das Bild darunter erscheint, wie es ist. Vom Himmel getrennt dienen dieselben drei Schleifen aus Regen und Schnee jedem Himmel eines Plugins, statt dass jeder Himmel seine eigene trägt.
+
 ### layers { #layers }
 
 Ein Rahmen, dessen Kinder übereinander gezeichnet werden: ein Hintergrund
@@ -389,10 +406,13 @@ und das, was darüber gelesen wird.
 
 | Feld | Wert |
 |---|---|
-| `ratio` | Die Form des Rahmens: `16:9` (der Standard), `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. Seine Breite ist die der Fläche. |
+| `ratio` | Die Form des Rahmens: `16:9` (der Standard), `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. Seine Breite ist die der Fläche. In `home.section` nimmt der Rahmen die Höhe, die die Startseite jedem Plugin dort gibt, auch einem Webmodul, und das Seitenverhältnis gilt nicht. |
 | `layers` | Bis zu 12 Ebenen, die erste zuunterst. |
 | `layers[].anchor` | Wo das Kind sitzt: `fill` (bedeckt den Rahmen), `top-start`, `top`, `top-end`, `start`, `center` (der Standard), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` und `end` folgen der Leserichtung. |
-| `layers[].child` | Ein Knoten: `text`, `image`, `video`, `kv`, `statBar`, `link` oder `button`. |
+| `layers[].child` | Ein Knoten: `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` oder `button`. |
+
+Ebenen mit demselben Anker stehen untereinander, in ihrer Reihenfolge: eine
+Temperatur mit der Stadt darunter sind zwei `top-end`-Ebenen.
 
 Es gibt keine Koordinaten: Ein Anker nennt eine Ecke, eine Kante oder die
 Mitte, und die App hält einen Rand ein. Text über einem Bild wird hell mit
@@ -531,8 +551,8 @@ eine Lücke zu hinterlassen:
 Ein Client, der `gauge` kennt, zeichnet ihn; jeder andere zeichnet den Text.
 Ein Fallback kann selbst einen Fallback tragen.
 
-`image`, `video`, `layers`, `input`, `options` und die `size` eines Textes
-sind nach der ersten Veröffentlichung zu Version 1 hinzugekommen. Eine App
+`image`, `video`, `overlay`, `layers`, `input`, `options`, `size` und `weight` eines
+Textes sowie auf einem Anker gestapelte Ebenen sind nach der ersten Veröffentlichung zu Version 1 hinzugekommen. Eine App
 aus der Zeit davor folgt den Regeln oben: Geben Sie jedem dieser Knoten einen
 `fallback`, wenn die Fläche an dieser Stelle trotzdem etwas sagen muss (die
 Zahlen eines `layers`-Rahmens als `panel`, ein `video` als sein Standbild

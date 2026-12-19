@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
 reviewed: true
 ---
 # 原生界面（服务器驱动的界面） { #native-interface-server-driven-ui }
@@ -22,7 +22,7 @@ reviewed: true
 
 - [`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md)：只读面板（`panel`、`statBar`、`kv`、`table`、`text`、`link`）；
 - [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md)：可交互的面板（`button` 及其三种动作、观看者的身份、一个后备节点）；
-- [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md)：图片和输入（`layers`、`video`、`image`、`input`、`options`），出现在主屏幕、每个个人资料的设置和管理后台里。
+- [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md)：图片和输入（`layers`、`video`、`overlay`、`image`、`input`、`options`），出现在主屏幕、每个个人资料的设置和管理后台里。
 
 ## 声明界面区 { #declare-a-surface }
 
@@ -177,7 +177,7 @@ if (request.slot === "admin.plugin.config") await setConfig("city", value);
 { "type": "text", "value": "Nothing here yet.", "tone": "muted", "size": "md" }
 ```
 
-`size` 是 `sm`、`md`（默认值）、`lg` 或 `xl`：它们是应用自己的字号阶梯上的几档，不是具体的尺寸。
+`size` 是 `sm`、`md`（默认值）、`lg` 或 `xl`：它们是应用自己的字号阶梯上的几档，不是具体的尺寸。`weight` 是 `regular`（默认值）或 `bold`。
 
 ### kv { #kv }
 
@@ -272,6 +272,22 @@ if (request.slot === "admin.plugin.config") await setConfig("city", value);
 
 它始终静音、循环播放，没有控制条，也不占焦点。一份文档只带**一个**视频；第二个会被它的 `fallback` 代替。请指明文档当前状态对应的视频（此刻的天空），而不是每种状态各放一个：客户端只下载文档指明的内容，别的一概不下载。
 
+### overlay { #overlay }
+
+一段简短、无声、循环播放的视频，以 `screen` 方式画在它之前的图层上面：它的黑色消失，它的亮光叠加到画面上。单独在黑底上录制的雨或雪，叠在一片天空上。
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| 字段 | 值 |
+|---|---|
+| `src` | 插件 `web_root` 之下的一个 MP4 文件，H.264 编码，黑底上的亮光。 |
+| `blend` | `screen`，唯一的混合方式；其他任何值都按 `screen` 处理。 |
+| `rev` | 和图片一样。 |
+
+它只作为 `layers` 画框的一个图层绘制，画在它之前的内容上面，播放方式和 `video` 一样：无声、循环、没有海报图。一个文档只带**一个** overlay；第二个会被它的 `fallback` 替换。不认识它的客户端会跳过它：下面的画面照原样显示。和天空分开以后，同样三段雨雪循环可以用于插件的每一片天空，不必每片天空各带一段。
+
 ### layers { #layers }
 
 一个画框，它的子节点一层叠一层地绘制：一个背景，以及在背景上阅读的内容。
@@ -290,10 +306,12 @@ if (request.slot === "admin.plugin.config") await setConfig("city", value);
 
 | 字段 | 值 |
 |---|---|
-| `ratio` | 画框的形状：`16:9`（默认值）、`21:9`、`32:9`、`4:3`、`3:1` 或 `1:1`。它的宽度就是界面区的宽度。 |
+| `ratio` | 画框的形状：`16:9`（默认值）、`21:9`、`32:9`、`4:3`、`3:1` 或 `1:1`。它的宽度就是界面区的宽度。在 `home.section` 中，画框采用主页给那里每个插件（包括网页模块）的高度，比例不再适用。 |
 | `layers` | 最多 12 层，第一层在最下面。 |
 | `layers[].anchor` | 子节点的位置：`fill`（盖满画框）、`top-start`、`top`、`top-end`、`start`、`center`（默认值）、`end`、`bottom-start`、`bottom`、`bottom-end`。`start` 和 `end` 跟随阅读方向。 |
-| `layers[].child` | 一个节点：`text`、`image`、`video`、`kv`、`statBar`、`link` 或 `button`。 |
+| `layers[].child` | 一个节点：`text`、`image`、`video`、`overlay`、`kv`、`statBar`、`link` 或 `button`。 |
+
+共用一个锚点的图层按顺序上下排列：温度下面跟着城市，就是两个 `top-end` 图层。
 
 这里没有坐标：锚点指明的是一个角、一条边或者中心，边距由应用保留。不论主题如何，图片上的文字都画成浅色并带阴影，所以请让文字下面的图片足够暗，保证文字看得清。
 
@@ -392,7 +410,7 @@ web_root: assets          # assets/sky/clear-day.mp4 就是 "sky/clear-day.mp4"
 
 认识 `gauge` 的客户端会把它画出来；其他客户端画那段文本。后备节点自己也可以带后备节点。
 
-`image`、`video`、`layers`、`input`、`options` 以及文本的 `size`，都是在版本 1 首次发布之后才加入的。比它们更早的应用遵循上面的规则：如果界面区在那个位置仍然必须有内容可说，就给这些节点各配一个 `fallback`（`layers` 画框里的数字改用 `panel`，`video` 改用它的静态 `image`）。
+`image`、`video`、`overlay`、`layers`、`input`、`options`、文本的 `size` 和 `weight`，以及叠在同一锚点上的图层，都是在版本 1 首次发布之后才加入的。比它们更早的应用遵循上面的规则：如果界面区在那个位置仍然必须有内容可说，就给这些节点各配一个 `fallback`（`layers` 画框里的数字改用 `panel`，`video` 改用它的静态 `image`）。
 
 较旧的客户端无法承受的改动才会成为版本 2。请求里的 `schema_version` 说明服务器期望哪个版本；请按那个版本回答。声明了其他版本的文档会被服务器拒绝，也不会被任何客户端绘制。
 

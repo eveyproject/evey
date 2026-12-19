@@ -25,6 +25,19 @@ const viewer = { id: "user-1", profile_id: "profile-1" };
 const statsRequest = (libraryId = "", locale = "en") => ({ slot: "home.section", schema_version: 1, surface: "web", locale, context: { media_id: "", library_id: libraryId } });
 const notesRequest = (locale = "en") => ({ slot: "media.detail.sidebar", schema_version: 1, surface: "tv", locale, context: { media_id: "media-1", library_id: "" }, user: viewer });
 
+// fallbacksOf adds the types of the fallbacks a document carries: what a
+// client from before a node draws in its place.
+function fallbacksOf(raw: unknown, into: Set<string>): Set<string> {
+  if (Array.isArray(raw)) for (const v of raw) fallbacksOf(v, into);
+  else if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw)) {
+      if (k === "fallback" && v && typeof v === "object" && typeof (v as { type?: unknown }).type === "string") into.add((v as { type: string }).type);
+      fallbacksOf(v, into);
+    }
+  }
+  return into;
+}
+
 function typesOf(nodes: SduiNode[], into = new Set<string>()): Set<string> {
   for (const node of nodes) {
     into.add(node.type);
@@ -51,18 +64,19 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the example plugins' documents", () => {
   const place = { name: "Paris", admin1: "Île-de-France", country: "France", lat: 48.85, lon: 2.35 };
   const skyDoc = weather?.buildDocument(
     { slot: "home.section", surface: "web", locale: "en" },
-    { place, units: "celsius", nowMs: 0, sunPhoto: null, weather: { time: "T12:00", temperature: 7, feelsLike: 5, windKph: 12, humidity: 80, cloudCover: 10, code: 0, isDay: true, sunrise: "", sunset: "", days: [] } },
+    { place, units: "celsius", nowMs: 0, sunPhoto: null, weather: { time: "T12:00", temperature: 7, feelsLike: 5, windKph: 12, humidity: 80, cloudCover: 10, code: 63, isDay: true, sunrise: "", sunset: "", days: [] } },
   );
   const cityDoc = weather?.buildDocument(
     { slot: "settings.user.appearance", surface: "web", locale: "en" },
     { scope: "profile", place, placeOwn: false, units: "celsius", unitsOwn: false, serverUnits: "celsius", search: { query: "Paris", results: [place], failed: false } },
   );
 
-  it("cover, together, every node type of the schema", () => {
+  it("cover, together, every node type of the schema, a fallback's included", () => {
     const seen = typesOf(sanitizeSduiDocument(statsDoc).nodes);
     typesOf(sanitizeSduiDocument(notesDoc).nodes, seen);
     typesOf(sanitizeSduiDocument(skyDoc).nodes, seen);
     typesOf(sanitizeSduiDocument(cityDoc).nodes, seen);
+    for (const doc of [statsDoc, notesDoc, skyDoc, cityDoc]) fallbacksOf(doc, seen);
     expect([...seen].sort()).toEqual([...SDUI_NODE_TYPES].sort());
   });
 
@@ -92,7 +106,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the example plugins' documents", () => {
     expect(SDUI_NODE_TYPES).not.toContain(raw.type);
     const panel = sanitizeSduiDocument(notesDoc).nodes[0];
     if (panel.type !== "panel") throw new Error("expected a panel");
-    expect(panel.children).toContainEqual({ type: "text", value: "Score: 2 / 2", tone: "muted", size: "md" });
+    expect(panel.children).toContainEqual({ type: "text", value: "Score: 2 / 2", tone: "muted", size: "md", weight: "regular" });
   });
 
   it("the stats panel follows the request's library and locale", () => {

@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: b6364bd59fa90ae1cb0a190c94d204a91c290e2868af0a863db4aa8f925d3773
 reviewed: true
 ---
 # Plugin-Oberflächen in einem Client darstellen { #rendering-plugin-interfaces-in-a-client }
@@ -211,7 +211,7 @@ ausgeliefert werden, sind es:
 | `type` | Felder |
 |---|---|
 | `panel` | `title`, `subtitle`: Text. `children`: Knoten. |
-| `text` | `value`: Text. `tone`. `size`: `sm`, `md`, `lg` oder `xl`. |
+| `text` | `value`: Text. `tone`. `size`: `sm`, `md`, `lg` oder `xl`. `weight`: `regular` oder `bold`. |
 | `kv` | `pairs`: Liste von `{k, v, tone}`. |
 | `table` | `columns`: Liste von Texten. `rows`: Liste von `{cells, tone, to}`. |
 | `statBar` | `items`: Liste von `{label, value, max}`; Zahlen, `max` mindestens 1. |
@@ -219,7 +219,8 @@ ausgeliefert werden, sind es:
 | `button` | `label`: Text. `tone`. `action`: eine Aktion oder `null`. |
 | `image` | `src`: der Pfad eines Bildes. `alt`: Text. `fit`: `contain` oder `cover`. `size`: `auto`, `sm`, `md`, `lg` oder `fill`. `rev`. |
 | `video` | `src`: der Pfad eines Bildes, ein MP4. `poster`: der Pfad eines Bildes oder leer. `alt`: Text. `rev`. |
-| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. `layers`: Liste von `{anchor, child}`, `child` ein Knoten. |
+| `overlay` | `src`: der Pfad eines Bildes, ein MP4. `blend`: `screen`. `rev`. |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. `layers`: Liste von `{anchor, child}`, `child` ein Knoten. Ebenen mit demselben Anker stehen untereinander, in ihrer Reihenfolge. |
 | `input` | `name`, `label`, `placeholder`, `value`, `submit`: Text. `action`: eine `invoke`-Aktion oder `null`. |
 | `options` | `label`: Text. `items`: Liste von `{label, detail, selected, action}`. |
 
@@ -329,6 +330,7 @@ ausgeliefert werden, sind es:
       öffnet, bis er sich schließt;
     - ein Client, der kein Video abspielt, zeichnet `poster` als Bild oder
       nichts.
+    - ein **`overlay`** ist eine zweite Schleife, die mit der Mischung `screen` über die Ebenen davor gezeichnet wird (Schwarz verschwindet, Licht kommt hinzu), auf den Rahmen beschnitten und ohne etwas außerhalb davon zu mischen. Spielen und freigeben wie das `video`, ohne Vorschaubild; außerhalb eines `layers`-Rahmens oder in einem Client, der nicht mischen kann, nichts zeichnen. Ein Dokument enthält höchstens eines.
 12. **`input`.** Ein einzeiliges Textfeld mit seinem `label`, seinem
     `placeholder` und seinem anfänglichen `value`, auf 100 Zeichen begrenzt,
     und eine Schaltfläche mit der Beschriftung `submit`, wenn diese nicht
@@ -371,6 +373,7 @@ wird. Ein neuerer Server, der mehrere Versionen spricht, antwortet einem
 Client, der `version=1` verlangt, weiterhin damit.
 
 Version 1 ist auf diese Weise schon einmal gewachsen: `image`, `video`,
+`overlay`,
 `layers`, `input`, `options` und die `size` eines Textes kamen nach ihrer
 ersten Veröffentlichung hinzu. Ein Client, der für die sieben ersten
 Knotentypen geschrieben wurde, zeichnet deren `fallback` oder überspringt

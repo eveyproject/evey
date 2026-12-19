@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
 reviewed: true
 ---
 # Interfaz nativa (interfaz dirigida por el servidor) { #native-interface-server-driven-ui }
@@ -35,7 +35,7 @@ los nodos del esquema:
   interactivo (`button` y sus tres acciones, la identidad del espectador, una
   alternativa);
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): imágenes y
-  entrada de texto (`layers`, `video`, `image`, `input`, `options`), en la
+  entrada de texto (`layers`, `video`, `overlay`, `image`, `input`, `options`), en la
   pantalla de inicio, en los ajustes de cada perfil y en la administración.
 
 ## Declarar una superficie { #declare-a-surface }
@@ -259,7 +259,8 @@ Un párrafo.
 ```
 
 `size` es `sm`, `md` (el valor por defecto), `lg` o `xl`: escalones de la
-escala tipográfica de la propia aplicación, no una medida.
+escala tipográfica de la propia aplicación, no una medida. `weight` es
+`regular` (el valor por defecto) o `bold`.
 
 ### kv { #kv }
 
@@ -362,6 +363,22 @@ Nombra el vídeo del estado en el que está el documento (el cielo de esta
 hora), no uno por estado: un cliente descarga lo que el documento nombra y
 nada más.
 
+### overlay { #overlay }
+
+Un vídeo corto, mudo y en bucle, dibujado en `screen` sobre las capas que lo preceden: su negro desaparece y su luz se suma a la imagen. Lluvia o nieve grabada sola sobre negro, puesta sobre un cielo.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Campo | Valor |
+|---|---|
+| `src` | Un archivo MP4 bajo el `web_root` del plugin, codificado en H.264, claro sobre negro. |
+| `blend` | `screen`, la única mezcla; cualquier otro valor se lee como `screen`. |
+| `rev` | Como para una imagen. |
+
+Solo se dibuja como capa de un marco `layers`, sobre lo que viene antes, y se reproduce como un `video`: mudo, en bucle, sin póster. Un documento lleva **un** overlay; un segundo se sustituye por su `fallback`. Un cliente que no lo conoce lo omite: la imagen de debajo se ve tal cual. Separados del cielo, los mismos tres bucles de lluvia y nieve sirven a todos los cielos de un plugin, en lugar de que cada cielo lleve el suyo.
+
 ### layers { #layers }
 
 Un recuadro cuyos hijos se dibujan unos encima de otros: un fondo, y lo que
@@ -381,10 +398,13 @@ se lee sobre él.
 
 | Campo | Valor |
 |---|---|
-| `ratio` | La forma del recuadro: `16:9` (el valor por defecto), `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. Su ancho es el de la superficie. |
+| `ratio` | La forma del recuadro: `16:9` (el valor por defecto), `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. Su ancho es el de la superficie. En `home.section` el recuadro toma la altura que el inicio da a cada plugin, también a un módulo web, y la proporción no se aplica. |
 | `layers` | Hasta 12 capas, la primera la más baja. |
 | `layers[].anchor` | Dónde se coloca el hijo: `fill` (cubre el recuadro), `top-start`, `top`, `top-end`, `start`, `center` (el valor por defecto), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` y `end` siguen el sentido de lectura. |
-| `layers[].child` | Un nodo: `text`, `image`, `video`, `kv`, `statBar`, `link` o `button`. |
+| `layers[].child` | Un nodo: `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` o `button`. |
+
+Las capas que comparten un ancla se colocan una debajo de otra, en su orden:
+una temperatura con la ciudad debajo son dos capas `top-end`.
 
 No hay coordenadas: un ancla nombra una esquina, un borde o el centro, y la
 aplicación deja un margen. El texto sobre una imagen se dibuja claro y con
@@ -523,8 +543,8 @@ hueco en los clientes más antiguos:
 Un cliente que conoce `gauge` lo dibuja; cualquier otro dibuja el texto. Una
 alternativa puede llevar su propia alternativa.
 
-`image`, `video`, `layers`, `input`, `options` y el `size` de un texto se
-incorporaron a la versión 1 después de su primera publicación. Una aplicación
+`image`, `video`, `overlay`, `layers`, `input`, `options`, el `size` y el `weight` de
+un texto, y las capas apiladas en un ancla se incorporaron a la versión 1 después de su primera publicación. Una aplicación
 anterior a ellos sigue las reglas de arriba: dale a cada uno de esos nodos un
 `fallback` cuando la superficie tenga que seguir diciendo algo ahí (las
 cifras de un recuadro `layers` como un `panel`, un `video` como su `image`

@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -35,7 +35,7 @@ tous les nœuds du schéma :
   interactif (`button` et ses trois actions, l'identité du spectateur, un
   repli) ;
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md) : des images et
-  de la saisie (`layers`, `video`, `image`, `input`, `options`), sur l'écran
+  de la saisie (`layers`, `video`, `overlay`, `image`, `input`, `options`), sur l'écran
   d'accueil, dans les réglages de chaque profil et dans l'administration.
 
 ## Déclarer une surface { #declare-a-surface }
@@ -262,7 +262,8 @@ Un paragraphe.
 ```
 
 `size` vaut `sm`, `md` (le défaut), `lg` ou `xl` : des crans de l'échelle
-typographique de l'application, pas une mesure.
+typographique de l'application, pas une mesure. `weight` vaut `regular`
+(le défaut) ou `bold`.
 
 ### kv { #kv }
 
@@ -364,6 +365,22 @@ son `fallback`. Nommez la vidéo de l'état dans lequel se trouve le document
 (le ciel de cette heure), pas une vidéo par état : un client télécharge ce
 que le document nomme et rien d'autre.
 
+### overlay { #overlay }
+
+Une courte vidéo muette en boucle, dessinée en `screen` par-dessus les calques qui la précèdent : son noir disparaît et sa lumière s'ajoute à l'image. De la pluie ou de la neige filmée seule sur fond noir, posée sur un ciel.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Champ | Valeur |
+|---|---|
+| `src` | Un fichier MP4 sous le `web_root` du plugin, encodé en H.264, clair sur fond noir. |
+| `blend` | `screen`, le seul mélange ; toute autre valeur se lit `screen`. |
+| `rev` | Comme pour une image. |
+
+Elle n'est dessinée que comme calque d'une zone `layers`, par-dessus ce qui la précède, et se lit comme une `video` : muette, en boucle, sans affiche. Un document porte **un seul** overlay ; un second est remplacé par son `fallback`. Un client qui ne le connaît pas le saute : l'image dessous s'affiche telle quelle. Séparées du ciel, les trois mêmes boucles de pluie et de neige servent tous les ciels d'un plugin, au lieu que chaque ciel porte la sienne.
+
 ### layers { #layers }
 
 Une zone dont les enfants sont dessinés les uns sur les autres : un fond, et
@@ -383,10 +400,13 @@ ce qui se lit par-dessus.
 
 | Champ | Valeur |
 |---|---|
-| `ratio` | La forme de la zone : `16:9` (le défaut), `21:9`, `32:9`, `4:3`, `3:1` ou `1:1`. Sa largeur est celle de la surface. |
+| `ratio` | La forme de la zone : `16:9` (le défaut), `21:9`, `32:9`, `4:3`, `3:1` ou `1:1`. Sa largeur est celle de la surface. Dans `home.section`, la zone prend la hauteur que l'accueil donne à chaque plugin, module web compris, et le ratio ne s'applique pas. |
 | `layers` | Jusqu'à 12 calques, le premier étant le plus bas. |
 | `layers[].anchor` | Où se place l'enfant : `fill` (couvre la zone), `top-start`, `top`, `top-end`, `start`, `center` (le défaut), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` et `end` suivent le sens de lecture. |
-| `layers[].child` | Un seul nœud : `text`, `image`, `video`, `kv`, `statBar`, `link` ou `button`. |
+| `layers[].child` | Un seul nœud : `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` ou `button`. |
+
+Les calques qui partagent une ancre se placent l'un sous l'autre, dans leur
+ordre : une température avec la ville dessous, ce sont deux calques `top-end`.
 
 Il n'y a pas de coordonnées : une ancre nomme un coin, un bord ou le centre,
 et l'application garde une marge. Le texte posé sur une image est dessiné
@@ -525,8 +545,8 @@ laisser un trou chez les clients plus anciens :
 Un client qui connaît `gauge` le dessine ; tout autre dessine le texte. Un
 repli peut porter son propre repli.
 
-`image`, `video`, `layers`, `input`, `options` et le `size` d'un texte ont
-rejoint la version 1 après sa première publication. Une application
+`image`, `video`, `overlay`, `layers`, `input`, `options`, le `size` et le `weight`
+d'un texte, et les calques empilés sur une ancre ont rejoint la version 1 après sa première publication. Une application
 antérieure suit les règles ci-dessus : donnez à chacun de ces nœuds un
 `fallback` quand la surface doit quand même dire quelque chose à cet endroit
 (les chiffres d'une zone `layers` sous forme de `panel`, un `video` sous

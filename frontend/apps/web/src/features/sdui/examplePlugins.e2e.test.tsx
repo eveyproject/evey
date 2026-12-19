@@ -130,28 +130,24 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example in the web app", () => {
     fetchMock.mockImplementation(server.handle);
   });
 
-  it("draws the sky of the moment as a video, the sun over it, and the figures", async () => {
+  it("draws the weather theme's banner: the sky of the moment as a video, the sun, the temperature and the city", async () => {
     const { container } = render(<SduiSurface pluginId="plg-weather" slot="home.section" />, { wrapper: Wrapper });
 
-    expect(await screen.findByText("7 °C")).toBeTruthy();
+    expect(await screen.findByText("7°C")).toBeTruthy();
     const frame = container.querySelector('[data-sdui-node="layers"]') as HTMLElement;
-    expect(frame.style.aspectRatio).toBe("3 / 1");
-    expect(within(frame).getByText("Paris")).toBeTruthy();
-    expect(within(frame).getByText("Clear - Feels like 5°")).toBeTruthy();
-    expect(within(frame).getByText("High 9° - Low 3°")).toBeTruthy();
+    // The home section's band, as high as a web module there (jsdom is 1024 wide).
+    expect(frame.style.height).toBe("280px");
+    expect(within(frame).getByText("PARIS · CLEAR")).toBeTruthy();
 
     await waitFor(() => expect(container.querySelector("video")).not.toBeNull());
     const video = container.querySelector("video")!;
     expect([video.muted, video.loop, video.controls]).toEqual([true, true, false]);
-    await waitFor(() => expect(within(frame).getByAltText("Sun")).toBeTruthy());
-    // The files the page asked the Evey server for: this sky, its poster,
-    // the sun and the day's photo. No other sky, and no other host.
+    // The files the page asked the Evey server for: this sky and its
+    // poster, the sun drawn into it. No other sky, and no other host.
     await waitFor(() =>
       expect(assetsFetched()).toEqual([
         "/api/v1/plugins/plg-weather/assets/sky/clear-day.jpg",
         "/api/v1/plugins/plg-weather/assets/sky/clear-day.mp4",
-        "/api/v1/plugins/plg-weather/assets/sun-photo.jpg?v=bundled",
-        "/api/v1/plugins/plg-weather/assets/sun.png",
       ]),
     );
     expect(server.calls.find((c) => c.url.includes("/sdui/"))!.params).toEqual({ surface: "web", version: 1 });
@@ -160,7 +156,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example in the web app", () => {
   it("mounts beside the other plugins of the home", async () => {
     render(<PluginSlot name="home.section" />, { wrapper: Wrapper });
     expect(await screen.findByText("Library at a glance")).toBeTruthy();
-    expect(await screen.findByText("7 °C")).toBeTruthy();
+    expect(await screen.findByText("7°C")).toBeTruthy();
   });
 
   it("searches a city in the profile's settings, tells the two apart, and keeps the one chosen", async () => {
