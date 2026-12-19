@@ -1028,7 +1028,7 @@ func (s *IntroDetectionService) detectSeasonPass(ctx context.Context, parentID s
 			// coverage (community DBs, last-resort heuristics, sub-5s stubs).
 			settled := false
 			for _, sg := range existing {
-				if sg.Type == "intro" && domainlibrary.IntroDetectionSettled(sg.Source, sg.EndMs-sg.StartMs,
+				if sg.Type == "intro" && domainlibrary.IntroDetectionSettled(sg.Source, sg.StartMs, sg.EndMs-sg.StartMs,
 					attemptVersions[string(ep.ID)] == introDetectionAlgoVersion) {
 					settled = true
 					break

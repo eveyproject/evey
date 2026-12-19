@@ -166,3 +166,38 @@ func TestMediaSegmentRepo_IntroDetectionAttemptVersions(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"attv-a": 6}, got, "the LAST version; never-attempted items are absent")
 }
+
+// An "Intro" chapter that opens the file may be a recap the season's audio
+// overrules, so the work list hands it back once per algorithm version. A chapter
+// later in the file stays settled.
+func TestMediaSegmentRepo_ListSeasonsPendingIntroDetection_OpeningChapter(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+
+	libRepo := postgres.NewLibraryRepository(db)
+	itemRepo := postgres.NewMediaItemRepository(db)
+	segRepo := postgres.NewMediaSegmentRepository(db)
+	ctx := context.Background()
+
+	lib := newTestLibrary("openingchapterlib")
+	require.NoError(t, libRepo.Create(ctx, lib))
+
+	chapterAt := func(id, season string, startMs int64) *library.MediaItem {
+		ep := newTestEpisode(t, itemRepo, ctx, id, lib.ID, season)
+		require.NoError(t, segRepo.Upsert(ctx, &library.MediaSegment{
+			MediaItemID: ep.ID, Type: "intro",
+			StartMs: startMs, EndMs: startMs + 60_000, Source: "mkv_chapter", Confidence: 1.0,
+		}))
+		return ep
+	}
+	chapterAt("opening-never", "season-opening-never", 4_500)
+	older := chapterAt("opening-older", "season-opening-older", 4_500)
+	require.NoError(t, segRepo.RecordIntroDetectionAttempt(ctx, string(older.ID), 5))
+	current := chapterAt("opening-current", "season-opening-current", 4_500)
+	require.NoError(t, segRepo.RecordIntroDetectionAttempt(ctx, string(current.ID), 6))
+	chapterAt("later-never", "season-later-never", library.OpeningChapterMaxStartMs)
+
+	got, err := segRepo.ListSeasonsPendingIntroDetection(ctx, 6, 2, 100, nil)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"season-opening-never", "season-opening-older"}, got)
+}

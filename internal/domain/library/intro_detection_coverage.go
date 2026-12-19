@@ -66,9 +66,21 @@ func IntroCoveringSources() []string {
 // IntroVersionedSources are the covering sources a DETECTOR computed: their answer
 // changes with the detection algorithm, so they only settle an episode when its last
 // detection attempt ran at the current algorithm version. A bump re-detects them once.
-// An mkv chapter was written by a muxer, not guessed: it stays settled across bumps.
+// An mkv chapter was written by a muxer, not guessed: it stays settled across bumps,
+// except an opening chapter (OpeningChapterMaxStartMs).
 func IntroVersionedSources() []string {
 	return []string{"audio_cluster", "phash", IntroSourcePictureAudio}
+}
+
+// OpeningChapterMaxStartMs is how early an "Intro" chapter must start to be an
+// opening chapter. Some releases give that name to the "previously on" that
+// precedes the title, so it is the one chapter the season's audio may overrule,
+// and the one chapter intro a version bump re-detects.
+const OpeningChapterMaxStartMs = 5_000
+
+func introVersioned(source string, startMs int64) bool {
+	return slices.Contains(IntroVersionedSources(), source) ||
+		(source == "mkv_chapter" && startMs < OpeningChapterMaxStartMs)
 }
 
 // IsCommunityIntroSource reports whether the segment came from a community
@@ -95,13 +107,14 @@ func IsCommunityIntroSource(source string) bool {
 // case before reaching here.
 //
 // detectedAtCurrentVersion reports whether the episode's last detection attempt ran at
-// the current algorithm version; it only matters for IntroVersionedSources.
-func IntroDetectionSettled(source string, spanMs int64, detectedAtCurrentVersion bool) bool {
+// the current algorithm version; it only matters for IntroVersionedSources and for
+// an opening chapter (startMs under OpeningChapterMaxStartMs).
+func IntroDetectionSettled(source string, startMs, spanMs int64, detectedAtCurrentVersion bool) bool {
 	if slices.Contains(IntroLockedSources(), source) {
 		return true
 	}
 	if !slices.Contains(IntroCoveringSources(), source) || spanMs < MinCoveringIntroMs {
 		return false
 	}
-	return detectedAtCurrentVersion || !slices.Contains(IntroVersionedSources(), source)
+	return detectedAtCurrentVersion || !introVersioned(source, startMs)
 }

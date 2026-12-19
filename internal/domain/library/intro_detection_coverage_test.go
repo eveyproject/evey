@@ -24,7 +24,7 @@ func TestIntroDetectionSettled(t *testing.T) {
 		{"", 90_000, false},
 	}
 	for _, tc := range cases {
-		if got := IntroDetectionSettled(tc.source, tc.spanMs, true); got != tc.want {
+		if got := IntroDetectionSettled(tc.source, 60_000, tc.spanMs, true); got != tc.want {
 			t.Errorf("%q/%dms: got %v want %v", tc.source, tc.spanMs, got, tc.want)
 		}
 	}
@@ -40,12 +40,12 @@ func TestIntroDetectionSettled(t *testing.T) {
 	}
 	// The lists the SQL is handed must agree with the predicate.
 	for _, s := range IntroLockedSources() {
-		if !IntroDetectionSettled(s, 0, false) {
+		if !IntroDetectionSettled(s, 60_000, 0, false) {
 			t.Errorf("locked source %s must settle at any span", s)
 		}
 	}
 	for _, s := range IntroCoveringSources() {
-		if IsCommunityIntroSource(s) || IntroDetectionSettled(s, MinCoveringIntroMs-1, true) {
+		if IsCommunityIntroSource(s) || IntroDetectionSettled(s, 60_000, MinCoveringIntroMs-1, true) {
 			t.Errorf("covering source %s: file-derived, and needs the span", s)
 		}
 	}
@@ -56,17 +56,23 @@ func TestIntroDetectionSettled(t *testing.T) {
 // computed by the detector, so a bump leaves them alone.
 func TestIntroDetectionSettled_VersionedSourcesNeedTheCurrentVersion(t *testing.T) {
 	for _, s := range IntroVersionedSources() {
-		if IntroDetectionSettled(s, 60_000, false) {
+		if IntroDetectionSettled(s, 60_000, 60_000, false) {
 			t.Errorf("%s detected at an older version must be re-detected", s)
 		}
-		if !IntroDetectionSettled(s, 60_000, true) {
+		if !IntroDetectionSettled(s, 60_000, 60_000, true) {
 			t.Errorf("%s detected at the current version is settled", s)
 		}
 	}
-	if !IntroDetectionSettled("mkv_chapter", 60_000, false) {
+	if !IntroDetectionSettled("mkv_chapter", 60_000, 60_000, false) {
 		t.Error("an authored chapter stays settled across a bump")
 	}
-	if !IntroDetectionSettled("manual", 1_000, false) {
+	if IntroDetectionSettled("mkv_chapter", OpeningChapterMaxStartMs-1, 60_000, false) {
+		t.Error("an opening chapter is checked again after a bump")
+	}
+	if !IntroDetectionSettled("mkv_chapter", OpeningChapterMaxStartMs-1, 60_000, true) {
+		t.Error("an opening chapter checked at the current version is settled")
+	}
+	if !IntroDetectionSettled("manual", 60_000, 1_000, false) {
 		t.Error("an operator mark stays settled across a bump")
 	}
 	for _, s := range IntroVersionedSources() {
