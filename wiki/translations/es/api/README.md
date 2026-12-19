@@ -1,5 +1,5 @@
 ---
-source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
+source_sha: 457d3ed5509f6fcb6982616f657bc0a9b1efc33483d2e9123b67796e78104317
 reviewed: true
 ---
 # API del servidor { #server-api }
@@ -11,6 +11,7 @@ una llamada; los archivos en sí son la referencia.
 | Sección | Contenido |
 |---------|-------------|
 | [Escribir un cliente de reproducción](playback-client.md) | Las llamadas de una reproducción, en orden, para una aplicación que reproduce medios del servidor. |
+| [Web Push](web-push.md) | Suscribir un navegador o una aplicación nativa a las notificaciones de un perfil, lo que envía el servidor y el relé que necesita una aplicación nativa. |
 | [Mostrar las interfaces de los plugins](native-ui-client.md) | Las llamadas y las reglas de dibujo para una aplicación que dibuja las interfaces que los plugins describen como datos. |
 | [API pública](public/README.md) | Lo que puede hacer un usuario conectado: explorar, reproducir, coleccionar, pedir. |
 | [API de administración](admin/README.md) | La administración del servidor: configuración, transcodificación, copias de seguridad, metadatos, usuarios. |

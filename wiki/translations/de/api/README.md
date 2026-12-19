@@ -1,5 +1,5 @@
 ---
-source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
+source_sha: 457d3ed5509f6fcb6982616f657bc0a9b1efc33483d2e9123b67796e78104317
 reviewed: true
 ---
 # Server-API { #server-api }
@@ -11,6 +11,7 @@ ein Aufruf sich ausweist. Die Dateien selbst sind die Referenz.
 | Bereich | Inhalt |
 |---------|-------------|
 | [Einen Wiedergabe-Client schreiben](playback-client.md) | Die Aufrufe einer Wiedergabe der Reihe nach, für eine App, die Medien vom Server abspielt. |
+| [Web Push](web-push.md) | Einen Browser oder eine native App für die Benachrichtigungen eines Profils anmelden, was der Server sendet, und das Relay, das eine native App braucht. |
 | [Plugin-Oberflächen darstellen](native-ui-client.md) | Die Aufrufe und die Darstellungsregeln für eine App, die die Oberflächen zeichnet, die Plugins als Daten beschreiben. |
 | [Öffentliche API](public/README.md) | Was ein angemeldeter Benutzer tun kann: stöbern, abspielen, sammeln, anfragen. |
 | [Admin-API](admin/README.md) | Serververwaltung: Konfiguration, Transkodierung, Sicherungen, Metadaten, Benutzer. |

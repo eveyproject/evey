@@ -1,5 +1,5 @@
 ---
-source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
+source_sha: 457d3ed5509f6fcb6982616f657bc0a9b1efc33483d2e9123b67796e78104317
 reviewed: true
 ---
 # 服务器 API { #server-api }
@@ -10,6 +10,7 @@ reviewed: true
 | 部分 | 内容 |
 |---------|-------------|
 | [编写播放客户端](playback-client.md) | 一次播放按顺序要调用的接口，写给从服务器播放媒体的应用。 |
+| [Web 推送](web-push.md) | 让浏览器或原生应用订阅某个配置文件的通知、服务器发送的内容，以及原生应用需要的中继。 |
 | [渲染插件界面](native-ui-client.md) | 需要调用的接口和渲染规则，写给要把插件以数据描述的界面画出来的应用。 |
 | [公开 API](public/README.md) | 已登录用户能做的事：浏览、播放、收藏、提交请求。 |
 | [管理 API](admin/README.md) | 服务器管理：配置、转码、备份、元数据、用户。 |
