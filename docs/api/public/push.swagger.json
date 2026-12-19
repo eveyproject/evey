@@ -70,7 +70,7 @@
     },
     "/api/v1/push/devices": {
       "get": {
-        "summary": "Deprecated: no replacement. ListDevices backed the profile \"Devices\" tab,\nremoved from web and mobile in 2026-10: native device-token registration\n(the FCM-era RegisterDevice/UnregisterDevice pair) is gone, so the list\ncould only ever be empty. Kept answering an empty list for beta builds\nthat still open the old tab; remove after two server releases (ADR-0004).",
+        "summary": "Deprecated: no replacement. ListDevices backed the profile \"Devices\" tab,\nremoved from web and mobile: native device-token registration\n(the FCM-era RegisterDevice/UnregisterDevice pair) is gone, so the list\ncould only ever be empty. Kept answering an empty list for beta builds\nthat still open the old tab; remove after two server releases (ADR-0004).",
         "operationId": "PushService_ListDevices",
         "responses": {
           "200": {
@@ -327,6 +327,10 @@
         },
         "consent": {
           "type": "boolean"
+        },
+        "platform": {
+          "type": "string",
+          "description": "The push service the endpoint ends at when it is not a browser: \"apns\" for\na relay that forwards to Apple's push service, whose 4 KB payload cap\nmakes the server send a smaller message. Empty or \"web\" otherwise."
         }
       }
     },

@@ -1,5 +1,5 @@
 ---
-source_sha: 6946ae0a5f2762139bd9cd19346cf6f63103fd62877ac5b2068cebb0153cad26
+source_sha: 616d6311b5c8d1efda021d8505cd119747aef4318999b9b3e951cca2b7468bdf
 reviewed: true
 ---
 # Web Push
@@ -57,6 +57,11 @@ La réponse est `{"ok": true}`.
   `errors.push.endpoint_and_keys_required`, une clé qui ne se décode pas 400
   `errors.push.invalid_key_encoding`.
 - `consent` est accepté mais pas lu : s'abonner vaut consentement.
+- `platform` dit où aboutit l'endpoint quand ce n'est pas un navigateur :
+  `"apns"` pour un relais vers le service push d'Apple
+  ([Applications natives](#native-apps)) ; vide ou `"web"` sinon. Toute autre
+  valeur répond 400 `errors.push.invalid_platform`. Réabonner l'endpoint le
+  remplace.
 - **Un abonnement appartient à un profil.** Il est enregistré pour le compte et
   le profil du jeton de session qui l'a créé, et ne reçoit que les
   notifications de ce profil.
@@ -91,8 +96,10 @@ liste de l'application.
 **Comment.** Le contenu est chiffré pour l'abonnement comme le décrit la
 RFC 8291, avec le codage `aes128gcm` de la RFC 8188 : le sel et la clé
 publique à usage unique du serveur voyagent dans le corps, pas dans des
-en-têtes. Chaque message est complété jusqu'à un enregistrement de 4096 octets,
-quelle que soit sa longueur. La requête porte un en-tête `Authorization` VAPID
+en-têtes. Chaque message est complété jusqu'à un enregistrement, quelle que soit sa
+longueur : 4096 octets, ou 2048 pour un abonnement enregistré avec
+`"platform": "apns"` ; un texte trop long pour l'enregistrement voit son
+`body` raccourci. La requête porte un en-tête `Authorization` VAPID
 (RFC 8292) signé avec la clé du serveur ; son sujet est `VAPID_SUBJECT`
 (`mailto:admin@localhost` si l'administrateur ne le règle pas). Le serveur
 envoie `TTL: 0` et ni `Urgency` ni `Topic` : un service push peut jeter un
@@ -137,26 +144,34 @@ Une application native participe au Web Push comme un navigateur :
 4. Elle déchiffre chaque message avec sa clé privée et le secret (RFC 8291,
    `aes128gcm`) et affiche `title` et `body`.
 
-iOS et Android ne donnent pas d'endpoint Web Push à une application native :
-leurs services push sont APNs et FCM. Un relais fait le pont entre les deux.
-L'endpoint que l'application enregistre est une URL du relais qui nomme le
-jeton de l'appareil ; le relais reçoit la requête chiffrée d'Evey et transmet
-le corps tel quel à APNs ou FCM. Il ne détient jamais la clé privée de
-l'appareil, il ne voit donc que du chiffré et les en-têtes. Comme Evey ne se
-connecte qu'à des adresses publiques, le relais doit être joignable sur l'une
-d'elles.
+Ce qui change entre les deux plateformes, c'est l'origine de l'endpoint.
 
-Mastodon publie deux relais de ce genre :
-[webpush-apn-relay](https://github.com/mastodon/webpush-apn-relay) pour APNs et
-[webpush-fcm-relay](https://github.com/mastodon/webpush-fcm-relay) pour FCM.
-Tels que publiés, les deux attendent l'ancien codage `aesgcm`, avec ses
-en-têtes `Crypto-Key` et `Encryption` ; Evey envoie `aes128gcm`, qui n'a ni
-l'un ni l'autre. Le README du relais APNs indique qu'accepter `aes128gcm` tient
-en une ligne ; le relais FCM exige les deux en-têtes. Un relais pour Evey doit
-accepter `aes128gcm`, et l'application doit le déchiffrer. Chaque message pèse
-environ 4 Ko une fois complété : vérifiez qu'il tient dans la limite du service
-vers lequel le relais transmet. Avec `TTL: 0`, un relais qui transforme le TTL
-en échéance demande à APNs ou FCM de livrer tout de suite ou jamais.
+**Android.** [UnifiedPush](https://unifiedpush.org/developers/intro/) donne à
+une application un endpoint Web Push standard : l'application s'inscrit auprès
+d'un distributeur (une application push que l'utilisateur installe, ou un
+distributeur intégré à l'application qui passe par FCM) et reçoit une URL
+d'endpoint, qu'elle enregistre telle quelle chez Evey, sans `platform`.
+UnifiedPush exige le codage `aes128gcm` qu'Evey envoie. Certains
+distributeurs demandent la clé VAPID du serveur à l'inscription : leur donner
+la `publicKey` de `GET /api/v1/push/vapid-key`.
+
+**iOS.** Apple ne donne à une application aucun endpoint Web Push, seulement
+APNs, donc un relais fait le pont : l'endpoint que l'application enregistre est
+une URL du relais qui nomme le jeton de l'appareil, et le relais transmet le
+corps chiffré à APNs dans une notification que déchiffre une extension de
+service de notification de l'application. Le relais ne détient jamais la clé
+privée de l'appareil, il ne voit donc que du chiffré et les en-têtes, et il doit
+être joignable sur une adresse publique. Enregistrer un tel endpoint avec
+`"platform": "apns"` : un contenu APNs est limité à 4 Ko et le relais réencode
+le corps pour l'y faire entrer, donc le serveur complète ces messages jusqu'à
+un enregistrement de 2048 octets au lieu de 4096. Un message dont le texte ne
+tiendrait pas voit son `body` raccourci, terminé par « … ». Un relais ouvert
+de ce genre qui accepte `aes128gcm` est le
+[fork de toot-relay sur Codeberg](https://codeberg.org/juandjara/toot-relay) :
+ses endpoints s'écrivent `/relay-to/<environment>/<device-token>`, il met le
+corps, encodé en base85, dans la clé `p` du contenu APNs, et il transforme
+l'en-tête `TTL` en échéance APNs, donc avec `TTL: 0` APNs essaie une fois et
+ne garde pas le message pour plus tard.
 
 <!-- sources
 routes and checks: proto/evey/v1/push.proto ; internal/adapters/driving/grpcapi/push_handler.go - RegisterWebPush, isBase64, UpdatePushConsent, GetPushConsent
@@ -165,5 +180,6 @@ keys: cmd/evey/wire_helpers.go - resolveVAPIDKeys ; cmd/evey/wire_services.go ; 
 per profile, upsert on endpoint: internal/adapters/driven/postgres/push_subscription_repo.go - Upsert
 fan-out, 410 prune: internal/app/notification/push.go - persistAndDispatch, sendPush
 payload, encryption, public addresses: internal/adapters/driven/webpush/sender.go - Send ; internal/pkg/ssrf/dialer.go - SafeHTTPClient
+platform and record size: internal/domain/notification/model.go - ParsePushPlatform ; internal/adapters/driven/webpush/sender.go - recordSizeFor, fitPayload
 web client: frontend/apps/web/src/lib/webpush.ts ; frontend/apps/web/public/sw.js
 -->

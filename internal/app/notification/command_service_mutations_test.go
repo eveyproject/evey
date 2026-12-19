@@ -129,7 +129,7 @@ func TestNotificationService_PushSendError_LogsWarning(t *testing.T) {
 
 	ctx := context.Background()
 	_ = profileRepo.Create(ctx, &user.Profile{ID: "p1", UserID: "u1", Name: "Alice"})
-	_ = subRepo.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a")
+	_ = subRepo.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a", "")
 
 	svc := appnotification.NewCommandService(repo, settings, analyzer, profileRepo, bus)
 	appnotification.WithPush(pushSender, subRepo)(svc)
@@ -156,7 +156,7 @@ func TestNotificationService_PushGone410_PrunesSubscription(t *testing.T) {
 
 	ctx := context.Background()
 	_ = profileRepo.Create(ctx, &user.Profile{ID: "p1", UserID: "u1", Name: "Alice"})
-	_ = subRepo.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a")
+	_ = subRepo.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a", "")
 
 	svc := appnotification.NewCommandService(repo, settings, analyzer, profileRepo, bus)
 	appnotification.WithPush(pushSender, subRepo)(svc)
@@ -694,7 +694,7 @@ func TestNotif_KillMutant_BatchedEpisodesUsePluralPushTitle(t *testing.T) {
 
 	ctx := context.Background()
 	_ = profileRepo.Create(ctx, &user.Profile{ID: "p1", UserID: "u1", Name: "Alice"})
-	_ = subRepo.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a")
+	_ = subRepo.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a", "")
 
 	svc := appnotification.NewCommandService(repo, settings, analyzer, profileRepo, bus)
 	appnotification.WithPush(pushSender, subRepo)(svc)

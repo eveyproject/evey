@@ -67,13 +67,13 @@ func (s *CommandService) sendPush(ctx context.Context, profileID shared.ProfileI
 	}
 }
 
-func (s *CommandService) UpsertPushSubscription(ctx context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string) error {
+func (s *CommandService) UpsertPushSubscription(ctx context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string, platform notification.PushPlatform) error {
 	ctx, span := tracing.StartSpan(ctx, "app.notification.UpsertPushSubscription")
 	defer span.End()
 	if s.subs == nil {
 		return nil
 	}
-	return s.subs.Upsert(ctx, userID, profileID, endpoint, p256dh, auth)
+	return s.subs.Upsert(ctx, userID, profileID, endpoint, p256dh, auth, platform)
 }
 
 func (s *CommandService) DeletePushByEndpoint(ctx context.Context, userID shared.UserID, endpoint string) error {

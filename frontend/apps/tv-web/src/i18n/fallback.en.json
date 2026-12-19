@@ -3381,6 +3381,7 @@
   "errors.push.endpoint_and_keys_required": "A push endpoint and its keys are required",
   "errors.push.endpoint_required": "A push endpoint is required",
   "errors.push.invalid_key_encoding": "The push keys are not validly encoded",
+  "errors.push.invalid_platform": "Unknown push platform - leave it empty, or use \"web\" or \"apns\"",
   "errors.push.too_many_registrations": "Too many push notification registrations - try again later",
   "errors.rating.invalid_value": "The rating must be -1, 0 or 1",
   "errors.request.already_held": "This title is already in the library",

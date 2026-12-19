@@ -20,6 +20,45 @@ type Sender struct {
 	httpClient      wp.HTTPClient
 }
 
+// fitPayload encodes the message and, when it exceeds max bytes, shortens the
+// body (never the title) until it fits, ending it with an ellipsis.
+func fitPayload(title, body string, data map[string]string, max int) ([]byte, error) {
+	encode := func(b string) ([]byte, error) {
+		payload := map[string]any{"title": title, "body": b}
+		if len(data) > 0 {
+			payload["data"] = data
+		}
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return nil, fmt.Errorf("marshal payload: %w", err)
+		}
+		return raw, nil
+	}
+	raw, err := encode(body)
+	if err != nil || len(raw) <= max {
+		return raw, err
+	}
+	runes := []rune(body)
+	lo, hi := 0, len(runes)
+	var best []byte
+	for lo <= hi {
+		mid := (lo + hi) / 2
+		cand, err := encode(string(runes[:mid]) + "…")
+		if err != nil {
+			return nil, err
+		}
+		if len(cand) <= max {
+			best, lo = cand, mid+1
+		} else {
+			hi = mid - 1
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("webpush payload: title alone exceeds %d bytes", max)
+	}
+	return best, nil
+}
+
 func NewSender(publicKey, privateKey, subject string) *Sender {
 	return &Sender{
 		vapidPublicKey:  publicKey,
@@ -34,17 +73,30 @@ func NewSender(publicKey, privateKey, subject string) *Sender {
 	}
 }
 
+// Every message is padded to one record, so its length says nothing about its
+// content. A relay to APNs puts the whole encrypted body inside an APNs payload,
+// capped at 4 KB and re-encoded on the way (base64 or base85), so a full
+// 4096-byte record no longer fits: those subscriptions get a 2048-byte record.
+const (
+	webRecordSize  = 4096
+	apnsRecordSize = 2048
+	// aes128gcm header (salt 16, record size 4, key length 1, key 65), the
+	// padding delimiter and the authentication tag.
+	recordOverhead = 86 + 1 + 16
+)
+
+func recordSizeFor(p notification.PushPlatform) int {
+	if p == notification.PushPlatformAPNs {
+		return apnsRecordSize
+	}
+	return webRecordSize
+}
+
 func (s *Sender) Send(_ context.Context, sub notification.PushSubscription, title, body string, data map[string]string) error {
-	payload := map[string]any{
-		"title": title,
-		"body":  body,
-	}
-	if len(data) > 0 {
-		payload["data"] = data
-	}
-	raw, err := json.Marshal(payload)
+	recordSize := recordSizeFor(sub.Platform)
+	raw, err := fitPayload(title, body, data, recordSize-recordOverhead)
 	if err != nil {
-		return fmt.Errorf("marshal payload: %w", err)
+		return err
 	}
 
 	wpSub := &wp.Subscription{
@@ -59,6 +111,7 @@ func (s *Sender) Send(_ context.Context, sub notification.PushSubscription, titl
 		VAPIDPublicKey:  s.vapidPublicKey,
 		VAPIDPrivateKey: s.vapidPrivateKey,
 		Subscriber:      s.vapidSubject,
+		RecordSize:      uint32(recordSize),
 	}
 	if s.httpClient != nil {
 		opts.HTTPClient = s.httpClient

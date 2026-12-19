@@ -1,5 +1,5 @@
 ---
-source_sha: 6946ae0a5f2762139bd9cd19346cf6f63103fd62877ac5b2068cebb0153cad26
+source_sha: 616d6311b5c8d1efda021d8505cd119747aef4318999b9b3e951cca2b7468bdf
 reviewed: true
 ---
 # Web Push
@@ -59,6 +59,11 @@ La respuesta es `{"ok": true}`.
   `errors.push.endpoint_and_keys_required`, una clave que no se decodifica
   400 `errors.push.invalid_key_encoding`.
 - `consent` se acepta pero no se lee: suscribirse es el consentimiento.
+- `platform` indica dónde termina el endpoint cuando no es un navegador:
+  `"apns"` para un relé hacia el servicio push de Apple
+  ([Aplicaciones nativas](#native-apps)); vacío o `"web"` en otro caso.
+  Cualquier otro valor responde 400 `errors.push.invalid_platform`. Registrar
+  de nuevo el endpoint lo sustituye.
 - **Una suscripción pertenece a un perfil.** Se guarda para la cuenta y el
   perfil del token de sesión que la registró, y solo recibe las notificaciones
   de ese perfil.
@@ -92,7 +97,9 @@ queda en el registro y la notificación sigue en la lista de la aplicación.
 **Cómo.** El contenido se cifra para la suscripción como describe la RFC 8291,
 con la codificación `aes128gcm` de la RFC 8188: la sal y la clave pública de
 un solo uso del servidor viajan en el cuerpo, no en cabeceras. Cada mensaje se
-rellena hasta un registro de 4096 bytes, sea cual sea su longitud. La petición
+rellena hasta un registro, sea cual sea su longitud: 4096 bytes, o 2048 para
+una suscripción registrada con `"platform": "apns"`; un texto demasiado
+largo para el registro ve su `body` acortado. La petición
 lleva una cabecera `Authorization` VAPID (RFC 8292) firmada con la clave del
 servidor; su sujeto es `VAPID_SUBJECT` (`mailto:admin@localhost` salvo que
 el administrador lo cambie). El servidor envía `TTL: 0` y ni `Urgency` ni
@@ -137,25 +144,33 @@ Una aplicación nativa participa en Web Push como un navegador:
 4. Descifra cada mensaje con su clave privada y el secreto (RFC 8291,
    `aes128gcm`) y muestra `title` y `body`.
 
-iOS y Android no dan a una aplicación nativa un endpoint Web Push propio: sus
-servicios push son APNs y FCM. Un relé hace de puente. El endpoint que
-registra la aplicación es una URL del relé que nombra el token del
-dispositivo; el relé recibe la petición cifrada de Evey y reenvía el cuerpo
-tal cual a APNs o FCM. Nunca tiene la clave privada del dispositivo, así que
-solo ve texto cifrado y las cabeceras. Como Evey solo se conecta a direcciones
-públicas, el relé debe ser accesible en una de ellas.
+Lo que cambia entre las dos plataformas es de dónde sale el endpoint.
 
-Mastodon publica dos relés de este tipo:
-[webpush-apn-relay](https://github.com/mastodon/webpush-apn-relay) para APNs y
-[webpush-fcm-relay](https://github.com/mastodon/webpush-fcm-relay) para FCM. Tal
-como están publicados, ambos esperan la codificación antigua `aesgcm`, con sus
-cabeceras `Crypto-Key` y `Encryption`; Evey envía `aes128gcm`, que no tiene
-ninguna de las dos. El README del relé APNs dice que aceptar `aes128gcm` es
-un cambio de una línea; el relé FCM exige las dos cabeceras. Un relé para Evey
-debe aceptar `aes128gcm`, y la aplicación debe descifrarlo. Cada mensaje pesa
-unos 4 KB con el relleno: compruebe que cabe en el límite de carga del
-servicio al que reenvía el relé. Con `TTL: 0`, un relé que convierte el TTL
-en caducidad pide a APNs o FCM que entreguen ahora o nunca.
+**Android.** [UnifiedPush](https://unifiedpush.org/developers/intro/) da a una
+aplicación un endpoint Web Push estándar: la aplicación se registra en un
+distribuidor (una aplicación push que instala el usuario, o uno integrado en la
+aplicación que pasa por FCM) y recibe una URL de endpoint, que registra tal
+cual en Evey, sin `platform`. UnifiedPush exige la codificación `aes128gcm`
+que envía Evey. Algunos distribuidores piden la clave VAPID del servidor al
+registrarse: deles la `publicKey` de `GET /api/v1/push/vapid-key`.
+
+**iOS.** Apple no da a una aplicación ningún endpoint Web Push, solo APNs, así
+que un relé hace de puente: el endpoint que registra la aplicación es una URL
+del relé que nombra el token del dispositivo, y el relé reenvía el cuerpo
+cifrado a APNs dentro de una notificación que descifra una extensión de
+servicio de notificaciones de la aplicación. El relé nunca tiene la clave
+privada del dispositivo, así que solo ve texto cifrado y las cabeceras, y debe
+ser accesible en una dirección pública. Registre ese endpoint con
+`"platform": "apns"`: una carga APNs está limitada a 4 KB y el relé recodifica
+el cuerpo para que quepa, así que el servidor rellena estos mensajes hasta un
+registro de 2048 bytes en lugar de 4096. Un mensaje cuyo texto no cabría ve su
+`body` acortado, terminado en «…». Un relé abierto de este tipo que acepta
+`aes128gcm` es el
+[fork de toot-relay en Codeberg](https://codeberg.org/juandjara/toot-relay):
+sus endpoints se escriben `/relay-to/<environment>/<device-token>`, pone el
+cuerpo, codificado en base85, en la clave `p` de la carga APNs, y convierte la
+cabecera `TTL` en la caducidad de APNs, así que con `TTL: 0` APNs lo intenta
+una vez y no guarda el mensaje para más tarde.
 
 <!-- sources
 routes and checks: proto/evey/v1/push.proto ; internal/adapters/driving/grpcapi/push_handler.go - RegisterWebPush, isBase64, UpdatePushConsent, GetPushConsent
@@ -164,5 +179,6 @@ keys: cmd/evey/wire_helpers.go - resolveVAPIDKeys ; cmd/evey/wire_services.go ; 
 per profile, upsert on endpoint: internal/adapters/driven/postgres/push_subscription_repo.go - Upsert
 fan-out, 410 prune: internal/app/notification/push.go - persistAndDispatch, sendPush
 payload, encryption, public addresses: internal/adapters/driven/webpush/sender.go - Send ; internal/pkg/ssrf/dialer.go - SafeHTTPClient
+platform and record size: internal/domain/notification/model.go - ParsePushPlatform ; internal/adapters/driven/webpush/sender.go - recordSizeFor, fitPayload
 web client: frontend/apps/web/src/lib/webpush.ts ; frontend/apps/web/public/sw.js
 -->

@@ -1,5 +1,5 @@
 ---
-source_sha: 6946ae0a5f2762139bd9cd19346cf6f63103fd62877ac5b2068cebb0153cad26
+source_sha: 616d6311b5c8d1efda021d8505cd119747aef4318999b9b3e951cca2b7468bdf
 reviewed: true
 ---
 # Web Push
@@ -60,6 +60,11 @@ Die Antwort ist `{"ok": true}`.
   400 `errors.push.invalid_key_encoding`.
 - `consent` wird angenommen, aber nicht gelesen: Die Registrierung ist die
   Zustimmung.
+- `platform` sagt, wo der Endpoint endet, wenn es kein Browser ist:
+  `"apns"` für ein Relay zum Push-Dienst von Apple
+  ([Native Apps](#native-apps)); sonst leer oder `"web"`. Jeder andere Wert
+  ergibt 400 `errors.push.invalid_platform`. Eine erneute Registrierung des
+  Endpoints ersetzt ihn.
 - **Ein Abonnement gehört zu einem Profil.** Es wird für das Konto und das
   Profil des Sitzungstokens gespeichert, das es registriert hat, und erhält nur
   die Benachrichtigungen dieses Profils.
@@ -95,8 +100,10 @@ bleibt in der Liste der App.
 **Wie.** Der Inhalt wird für das Abonnement verschlüsselt, wie RFC 8291 es
 beschreibt, mit der Inhaltskodierung `aes128gcm` aus RFC 8188: Salt und der
 einmalige öffentliche Schlüssel des Servers stehen im Body, nicht in Headern.
-Jede Nachricht wird auf einen Datensatz von 4096 Byte aufgefüllt, egal wie
-lang sie ist. Die Anfrage trägt einen VAPID-`Authorization`-Header (RFC 8292),
+Jede Nachricht wird auf einen Datensatz aufgefüllt, egal wie lang sie ist:
+4096 Byte, oder 2048 für ein mit `"platform": "apns"` registriertes
+Abonnement; bei einem Text, der zu lang für den Datensatz ist, wird `body`
+gekürzt. Die Anfrage trägt einen VAPID-`Authorization`-Header (RFC 8292),
 signiert mit dem Serverschlüssel; sein Subjekt ist `VAPID_SUBJECT`
 (`mailto:admin@localhost`, sofern der Administrator nichts anderes setzt).
 Der Server sendet `TTL: 0` und weder `Urgency` noch `Topic`: Ein Push-Dienst
@@ -142,27 +149,35 @@ Eine native App nimmt an Web Push teil wie ein Browser:
 4. Sie entschlüsselt jede Nachricht mit ihrem privaten Schlüssel und dem
    Geheimnis (RFC 8291, `aes128gcm`) und zeigt `title` und `body` an.
 
-iOS und Android geben einer nativen App keinen eigenen Web-Push-Endpoint: Ihre
-Push-Dienste sind APNs und FCM. Ein Relay verbindet beides. Der Endpoint, den
-die App registriert, ist eine URL des Relays, die das Gerätetoken nennt; das
-Relay empfängt die verschlüsselte Anfrage von Evey und leitet den Body
-unverändert an APNs oder FCM weiter. Es hat nie den privaten Schlüssel des
-Geräts und sieht daher nur Chiffretext und die Header. Weil Evey sich nur mit
-öffentlichen Adressen verbindet, muss das Relay unter einer solchen erreichbar
-sein.
+Was sich zwischen den beiden Plattformen unterscheidet, ist die Herkunft des
+Endpoints.
 
-Mastodon veröffentlicht zwei solche Relays:
-[webpush-apn-relay](https://github.com/mastodon/webpush-apn-relay) für APNs und
-[webpush-fcm-relay](https://github.com/mastodon/webpush-fcm-relay) für FCM. So
-wie veröffentlicht erwarten beide die ältere Kodierung `aesgcm` mit ihren
-Headern `Crypto-Key` und `Encryption`; Evey sendet `aes128gcm`, das keinen
-davon hat. Laut README des APNs-Relays ist die Annahme von `aes128gcm` eine
-Änderung von einer Zeile; das FCM-Relay verlangt die beiden Header. Ein Relay
-für Evey muss `aes128gcm` annehmen, und die App muss es entschlüsseln. Jede
-Nachricht ist aufgefüllt etwa 4 KB groß: Prüfen Sie, ob sie in die
-Nutzlastgrenze des Dienstes passt, an den das Relay weiterleitet. Mit
-`TTL: 0` verlangt ein Relay, das die TTL in ein Ablaufdatum umsetzt, von APNs
-oder FCM: jetzt zustellen oder nie.
+**Android.** [UnifiedPush](https://unifiedpush.org/developers/intro/) gibt einer
+App einen Standard-Web-Push-Endpoint: Die App meldet sich bei einem Distributor
+an (einer Push-App, die der Nutzer installiert, oder einem in die App
+eingebauten, der über FCM läuft) und erhält eine Endpoint-URL, die sie
+unverändert bei Evey registriert, ohne `platform`. UnifiedPush verlangt die
+Kodierung `aes128gcm`, die Evey sendet. Manche Distributoren verlangen bei der
+Anmeldung den VAPID-Schlüssel des Servers: Geben Sie ihnen den `publicKey` aus
+`GET /api/v1/push/vapid-key`.
+
+**iOS.** Apple gibt einer App keinen Web-Push-Endpoint, nur APNs, daher
+verbindet ein Relay beides: Der Endpoint, den die App registriert, ist eine URL
+des Relays, die das Gerätetoken nennt, und das Relay leitet den verschlüsselten
+Body in einer Benachrichtigung an APNs weiter, die eine Notification Service
+Extension der App entschlüsselt. Das Relay hat nie den privaten Schlüssel des
+Geräts, sieht also nur Chiffretext und die Header, und es muss unter einer
+öffentlichen Adresse erreichbar sein. Registrieren Sie einen solchen Endpoint
+mit `"platform": "apns"`: Eine APNs-Nutzlast ist auf 4 KB begrenzt, und das
+Relay kodiert den Body neu, um ihn hineinzubringen, deshalb füllt der Server
+diese Nachrichten auf einen Datensatz von 2048 statt 4096 Byte auf. Bei einer
+Nachricht, deren Text nicht hineinpassen würde, wird `body` gekürzt und endet
+mit „…". Ein offenes Relay dieser Art, das `aes128gcm` annimmt, ist der
+[toot-relay-Fork auf Codeberg](https://codeberg.org/juandjara/toot-relay):
+Seine Endpoints lauten `/relay-to/<environment>/<device-token>`, es legt den
+Body base85-kodiert in den Schlüssel `p` der APNs-Nutzlast und setzt den
+`TTL`-Header in das APNs-Ablaufdatum um, sodass APNs bei `TTL: 0` einmal
+zustellt und die Nachricht nicht für später aufhebt.
 
 <!-- sources
 routes and checks: proto/evey/v1/push.proto ; internal/adapters/driving/grpcapi/push_handler.go - RegisterWebPush, isBase64, UpdatePushConsent, GetPushConsent
@@ -171,5 +186,6 @@ keys: cmd/evey/wire_helpers.go - resolveVAPIDKeys ; cmd/evey/wire_services.go ; 
 per profile, upsert on endpoint: internal/adapters/driven/postgres/push_subscription_repo.go - Upsert
 fan-out, 410 prune: internal/app/notification/push.go - persistAndDispatch, sendPush
 payload, encryption, public addresses: internal/adapters/driven/webpush/sender.go - Send ; internal/pkg/ssrf/dialer.go - SafeHTTPClient
+platform and record size: internal/domain/notification/model.go - ParsePushPlatform ; internal/adapters/driven/webpush/sender.go - recordSizeFor, fitPayload
 web client: frontend/apps/web/src/lib/webpush.ts ; frontend/apps/web/public/sw.js
 -->

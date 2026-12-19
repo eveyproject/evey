@@ -51,6 +51,10 @@ The answer is `{"ok": true}`.
   field answers 400 `errors.push.endpoint_and_keys_required`, a key that does
   not decode 400 `errors.push.invalid_key_encoding`.
 - `consent` is accepted and not read: registering is the consent.
+- `platform` says where the endpoint ends when it is not a browser: `"apns"`
+  for a relay to Apple's push service ([Native apps](#native-apps)); empty or
+  `"web"` otherwise. Any other value answers 400
+  `errors.push.invalid_platform`. Registering the endpoint again replaces it.
 - **A subscription belongs to a profile.** It is saved for the account and the
   profile of the session token that registered it, and it receives that
   profile's notifications only.
@@ -84,7 +88,9 @@ fails is logged and the notification stays in the in-app list.
 **How.** The payload is encrypted for the subscription as RFC 8291 describes,
 with the `aes128gcm` content coding of RFC 8188: the salt and the server's
 one-time public key travel in the body, not in headers. Every message is padded
-to one 4096-byte record, whatever its length. The request carries a VAPID
+to one record, whatever its length: 4096 bytes, or 2048 for a subscription
+registered with `"platform": "apns"`; a text too long for the record has its
+`body` shortened. The request carries a VAPID
 `Authorization` header (RFC 8292) signed with the server key; its subject is
 `VAPID_SUBJECT` (`mailto:admin@localhost` unless the administrator sets it).
 The server sends `TTL: 0` and no `Urgency` or `Topic`: a push service may drop
@@ -124,24 +130,31 @@ A native app takes part in Web Push like a browser does:
 4. It decrypts each message with its private key and the secret (RFC 8291,
    `aes128gcm`) and shows `title` and `body`.
 
-iOS and Android give a native app no Web Push endpoint of its own: their push
-services are APNs and FCM. A relay bridges the two. The endpoint the app
-registers is a URL of the relay that names the device token; the relay
-receives the encrypted request from Evey and forwards the body to APNs or FCM
-as it is. It never holds the device's private key, so it sees only ciphertext
-and the headers. Because Evey connects only to public addresses, the relay
-must be reachable on one.
+What changes between the two platforms is where the endpoint comes from.
 
-Mastodon publishes two such relays:
-[webpush-apn-relay](https://github.com/mastodon/webpush-apn-relay) for APNs and
-[webpush-fcm-relay](https://github.com/mastodon/webpush-fcm-relay) for FCM. As
-published, both expect the older `aesgcm` coding, with its `Crypto-Key` and
-`Encryption` headers; Evey sends `aes128gcm`, which has neither. The APNs
-relay's README says accepting `aes128gcm` is a one-line change; the FCM relay
-requires the two headers. A relay for Evey must accept `aes128gcm`, and the app
-must decrypt it. Every message is about 4 KB once padded: check it fits the
-payload limit of the service the relay forwards to. With `TTL: 0`, a relay that
-turns the TTL into an expiry asks APNs or FCM to deliver now or never.
+**Android.** [UnifiedPush](https://unifiedpush.org/developers/intro/) gives an
+app a standard Web Push endpoint: the app registers with a distributor (a push
+app the user installs, or one embedded in the app that goes through FCM) and
+receives an endpoint URL, which it registers with Evey as it is, without
+`platform`. UnifiedPush requires the `aes128gcm` coding Evey sends. Some
+distributors ask for the server's VAPID key at registration: give them the
+`publicKey` from `GET /api/v1/push/vapid-key`.
+
+**iOS.** Apple gives an app no Web Push endpoint, only APNs, so a relay bridges
+the two: the endpoint the app registers is a URL of the relay that names the
+device token, and the relay forwards the encrypted body to APNs inside a
+notification that a notification service extension of the app decrypts. The
+relay never holds the device's private key, so it sees only ciphertext and the
+headers, and it must be reachable on a public address. Register such an
+endpoint with `"platform": "apns"`: an APNs payload is capped at 4 KB and the
+relay re-encodes the body to fit it in, so the server pads these messages to a
+2048-byte record instead of 4096. A message whose text would not fit has its
+`body` shortened, ending with "…". One open relay of this kind that accepts
+`aes128gcm` is the [toot-relay fork on Codeberg](https://codeberg.org/juandjara/toot-relay):
+its endpoints read `/relay-to/<environment>/<device-token>`, it puts the
+body, base85-encoded, in the `p` key of the APNs payload, and it turns the
+`TTL` header into the APNs expiry, so with `TTL: 0` APNs tries once and does
+not keep the message for later.
 
 <!-- sources
 routes and checks: proto/evey/v1/push.proto ; internal/adapters/driving/grpcapi/push_handler.go - RegisterWebPush, isBase64, UpdatePushConsent, GetPushConsent
@@ -150,5 +163,6 @@ keys: cmd/evey/wire_helpers.go - resolveVAPIDKeys ; cmd/evey/wire_services.go ; 
 per profile, upsert on endpoint: internal/adapters/driven/postgres/push_subscription_repo.go - Upsert
 fan-out, 410 prune: internal/app/notification/push.go - persistAndDispatch, sendPush
 payload, encryption, public addresses: internal/adapters/driven/webpush/sender.go - Send ; internal/pkg/ssrf/dialer.go - SafeHTTPClient
+platform and record size: internal/domain/notification/model.go - ParsePushPlatform ; internal/adapters/driven/webpush/sender.go - recordSizeFor, fitPayload
 web client: frontend/apps/web/src/lib/webpush.ts ; frontend/apps/web/public/sw.js
 -->

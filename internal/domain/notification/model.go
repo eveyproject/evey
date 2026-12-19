@@ -2,6 +2,7 @@ package notification
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -19,8 +20,32 @@ type PushSubscription struct {
 	Endpoint  string
 	P256dh    string
 	Auth      string
+	Platform  PushPlatform
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// PushPlatform names the push service a subscription ends at, when it is not a
+// browser. A relay to APNs carries the encrypted body inside an APNs payload,
+// which is capped at 4 KB and usually re-encoded, so the sender pads those
+// messages to a smaller record.
+type PushPlatform string
+
+const (
+	PushPlatformWeb  PushPlatform = ""
+	PushPlatformAPNs PushPlatform = "apns"
+)
+
+// ParsePushPlatform reads the platform a client declares at registration;
+// empty and "web" mean a browser or any other standard push service.
+func ParsePushPlatform(s string) (PushPlatform, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "web":
+		return PushPlatformWeb, true
+	case "apns":
+		return PushPlatformAPNs, true
+	}
+	return "", false
 }
 
 type Type string
@@ -70,7 +95,7 @@ func (t Type) IsValid() bool {
 // IsAdminOnly returns true for notification types that describe operational
 // or infrastructure events. Their rows are only ever created on ADMIN
 // profiles (the notification event handlers target ListAdminProfiles), and
-// since 2026-08-26 they appear in the owner's regular feed and unread badge
+// they now appear in the owner's regular feed and unread badge
 // like any other row: the old "keep them out of the personal feed, a
 // dedicated endpoint will surface them" design left them unreachable - no
 // client ever called ListAdminNotifications, and media requests sat
