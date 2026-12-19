@@ -8,6 +8,8 @@ Self-hosted media server for movies, TV shows, music, and photos.
 
 [Website](https://eveyproject.org) · [Live demo](https://demo.eveyproject.org) · [Privacy policy](https://eveyproject.org/privacy/) · [Security policy](SECURITY.md)
 
+[![Discord](https://img.shields.io/badge/Discord-join%20the%20server-5865F2?logo=discord&logoColor=white)](https://discord.gg/jabVVZZ2FR)
+
 Status: public beta, versions 0.x.
 
 Brand assets (logo, favicon, social images) live in [`evey-brand/`](evey-brand/) - see its [README](evey-brand/README.md) for usage rules.
