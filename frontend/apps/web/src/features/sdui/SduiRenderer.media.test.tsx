@@ -86,7 +86,7 @@ const sky = {
       layers: [
         { anchor: "fill", child: { type: "video", src: "sky/clear-day.mp4", poster: "sky/clear-day.jpg", alt: "Clear" } },
         { anchor: "top-end", child: { type: "image", src: "sun.png", alt: "Sun", size: "lg" } },
-        { anchor: "start", child: { type: "text", value: "7 °C", size: "xl" } },
+        { anchor: "start", child: { type: "text", value: "7 °C", size: "xl", weight: "regular" } },
         { anchor: "bottom-start", child: { type: "text", value: "Clear", tone: "warn" } },
       ],
     },
@@ -125,6 +125,32 @@ describe("SduiRenderer (web) - pictures", () => {
     await waitFor(() => expect(play).toHaveBeenCalled());
     // The poster stands under it until the first frame.
     expect(container.querySelector('[data-sdui-node="video"] img')).not.toBeNull();
+  });
+
+  it("plays an overlay over the sky in screen, muted and looping, without a poster, and nothing for one outside a picture", async () => {
+    const { container } = renderDoc({
+      nodes: [
+        { type: "layers", ratio: "32:9", layers: [
+          { anchor: "fill", child: { type: "video", src: "sky/rain-day.mp4", poster: "sky/rain-day.jpg" } },
+          { anchor: "fill", child: { type: "overlay", src: "fx/rain.mp4" } },
+        ] },
+      ],
+    });
+    scrollIntoView();
+    const overlay = container.querySelector('[data-sdui-node="overlay"]') as HTMLElement;
+    expect(overlay.className).toContain("mix-blend-screen");
+    await waitFor(() => expect(overlay.querySelector("video")).not.toBeNull());
+    const video = overlay.querySelector("video")!;
+    expect([video.muted, video.loop, video.controls]).toEqual([true, true, false]);
+    expect(overlay.querySelector("img")).toBeNull();
+    await waitFor(() => expect(fetched()).toContain("/api/v1/plugins/plg-1/assets/fx/rain.mp4"));
+    // The frame is isolated: the blend reaches the sky, not the page.
+    expect((container.querySelector('[data-sdui-node="layers"]') as HTMLElement).className).toContain("isolate");
+  });
+
+  it("draws nothing for an overlay outside a picture", () => {
+    const { container } = renderDoc({ nodes: [{ type: "overlay", src: "fx/rain.mp4" }] });
+    expect(container.querySelector('[data-sdui-node="overlay"]')).toBeNull();
   });
 
   it("downloads the one video the document names, and no other", async () => {
@@ -274,6 +300,32 @@ describe("SduiRenderer (web) - layers", () => {
     expect(frame.children[3].className).toContain("justify-end items-start");
   });
 
+  it("gives a frame the height its slot gives a plugin, whatever its ratio", () => {
+    const banded = render(<SduiRenderer doc={sanitizeSduiDocument(sky)} onNavigate={() => undefined} frameHeight={280} />);
+    const frame = banded.container.querySelector('[data-sdui-node="layers"]') as HTMLElement;
+    expect([frame.style.height, frame.style.aspectRatio]).toEqual(["280px", ""]);
+    banded.unmount();
+    const { container } = renderDoc(sky);
+    expect((container.querySelector('[data-sdui-node="layers"]') as HTMLElement).style.height).toBe("");
+  });
+
+  it("stands the layers sharing an anchor one under the other, and draws a bold text bold", () => {
+    const { container } = renderDoc({
+      version: 1,
+      nodes: [{ type: "layers", ratio: "32:9", layers: [
+        { anchor: "fill", child: { type: "image", src: "sky.jpg" } },
+        { anchor: "top-end", child: { type: "text", value: "10°C", size: "xl", weight: "bold" } },
+        { anchor: "top-end", child: { type: "text", value: "PARIS · CLEAR", size: "sm" } },
+      ] }],
+    });
+    const corners = container.querySelectorAll('[data-sdui-anchor="top-end"]');
+    expect(corners).toHaveLength(1);
+    expect([...corners[0].querySelectorAll("p")].map((t) => [t.textContent, t.className.includes("font-semibold")])).toEqual([
+      ["10°C", true],
+      ["PARIS · CLEAR", false],
+    ]);
+  });
+
   it("draws text over a picture light and shadowed, its size and its tone kept", () => {
     renderDoc(sky);
     const temp = screen.getByText("7 °C");
@@ -284,7 +336,7 @@ describe("SduiRenderer (web) - layers", () => {
   });
 
   it("sizes a text outside a picture by the theme", () => {
-    renderDoc({ nodes: [{ type: "text", value: "small", size: "sm" }, { type: "text", value: "plain" }, { type: "text", value: "forged", size: "999px" }] });
+    renderDoc({ nodes: [{ type: "text", value: "small", size: "sm", weight: "regular" }, { type: "text", value: "plain" }, { type: "text", value: "forged", size: "999px" }] });
     expect(screen.getByText("small").className).toContain("text-xs");
     expect(screen.getByText("plain").className).toContain("text-sm");
     expect(screen.getByText("forged").className).toContain("text-sm");

@@ -130,7 +130,7 @@ func TestPluginSdui_Render_200(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
-	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":60,"nodes":[{"type":"text","value":"Hello","tone":"default","size":"md"}]}`, w.Body.String())
+	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":60,"nodes":[{"type":"text","value":"Hello","tone":"default","size":"md","weight":"regular"}]}`, w.Body.String())
 	require.Len(t, stub.renders, 1)
 	assert.Equal(t, appplugin.SduiRequest{
 		PluginID: "plg-1", Slot: "media.detail.sidebar", Surface: "tv", Locale: "fr",
@@ -207,7 +207,7 @@ func TestPluginSdui_Action_200(t *testing.T) {
 		`{"name":"note.save","params":{"stars":"4"}}`)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":0,"nodes":[{"type":"text","value":"Saved","tone":"default","size":"md"}]}`, w.Body.String())
+	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":0,"nodes":[{"type":"text","value":"Saved","tone":"default","size":"md","weight":"regular"}]}`, w.Body.String())
 	require.Len(t, stub.invokes, 1)
 	assert.Equal(t, appplugin.SduiAction{Name: "note.save", Params: map[string]string{"stars": "4"}}, stub.invokes[0])
 	assert.Equal(t, "m-1", stub.renders[0].MediaID)

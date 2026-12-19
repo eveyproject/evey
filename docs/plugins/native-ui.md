@@ -28,7 +28,7 @@ node of the schema:
 - [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md): an interactive
   panel (`button` and its three actions, the viewer's identity, a fallback);
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): pictures and
-  input (`layers`, `video`, `image`, `input`, `options`), on the home screen,
+  input (`layers`, `video`, `overlay`, `image`, `input`, `options`), on the home screen,
   in each profile's settings and in the administration.
 
 ## Declare a surface
@@ -244,7 +244,7 @@ A paragraph.
 ```
 
 `size` is `sm`, `md` (the default), `lg` or `xl`: steps of the app's own
-type scale, not a measure.
+type scale, not a measure. `weight` is `regular` (the default) or `bold`.
 
 ### kv
 
@@ -345,6 +345,29 @@ document carries **one** video; a second one is replaced by its `fallback`.
 Name the video of the state the document is in (the sky of this hour), not
 one per state: a client downloads what the document names and nothing else.
 
+### overlay
+
+A short, silent, looping video drawn over the layers under it in `screen`:
+its black vanishes and its light adds to the picture. Rain or snow recorded
+alone on black, laid over a sky.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Field | Value |
+|---|---|
+| `src` | An MP4 file under the plugin's `web_root`, encoded in H.264, light on black. |
+| `blend` | `screen`, the only blend; any other value reads as `screen`. |
+| `rev` | As for an image. |
+
+It is drawn only as a layer of a `layers` frame, over what comes before it,
+and plays like a `video`: muted, in a loop, without a poster. A document
+carries **one** overlay; a second one is replaced by its `fallback`. A client
+that does not know it skips it: the picture under it shows as it is. Kept
+apart from the sky, the same three loops of rain and snow serve every sky
+of a plugin instead of each sky carrying its own.
+
 ### layers
 
 A frame whose children are drawn over one another: a background, and what is
@@ -364,10 +387,13 @@ read over it.
 
 | Field | Value |
 |---|---|
-| `ratio` | The frame's shape: `16:9` (the default), `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. Its width is the surface's. |
+| `ratio` | The frame's shape: `16:9` (the default), `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. Its width is the surface's. In `home.section` the frame takes the height the home gives every plugin there, a web module's as well, and the ratio does not apply. |
 | `layers` | Up to 12 layers, the first the lowest. |
 | `layers[].anchor` | Where the child sits: `fill` (covers the frame), `top-start`, `top`, `top-end`, `start`, `center` (the default), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` and `end` follow the reading direction. |
-| `layers[].child` | One node: `text`, `image`, `video`, `kv`, `statBar`, `link` or `button`. |
+| `layers[].child` | One node: `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` or `button`. |
+
+Layers that share an anchor stand one under the other, in their order: a
+temperature with the city under it is two `top-end` layers.
 
 There are no coordinates: an anchor names a corner, an edge or the centre,
 and the app keeps a margin. Text over a picture is drawn light with a
@@ -499,8 +525,9 @@ with a hole:
 A client that knows `gauge` draws it; any other draws the text. A fallback
 may carry a fallback of its own.
 
-`image`, `video`, `layers`, `input`, `options` and the `size` of a text
-joined version 1 after its first release. An app from before them follows
+`image`, `video`, `overlay`, `layers`, `input`, `options`, the `size` and the `weight`
+of a text, and layers stacked on one anchor joined version 1 after its first
+release. An app from before them follows
 the rules above: give each of those nodes a `fallback` when the surface must
 still say something there (the figures of a `layers` frame as a `panel`, a
 `video` as its still `image`).

@@ -36,6 +36,7 @@ vi.mock("react-native", () => ({
       onBlur,
     }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } },
+  useWindowDimensions: () => ({ width: 1920, height: 1080 }),
 }));
 // The background video is the app's own player (SduiVideo.test.tsx); here
 // it is a marker carrying what it was asked to play.

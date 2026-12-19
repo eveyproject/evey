@@ -6,12 +6,12 @@
 // be tested without a server.
 //
 // Three surfaces:
-//   home.section               the sky and the figures
+//   home.section               the weather theme's banner
 //   settings.user.appearance   a profile's own city and unit
 //   admin.plugin.config        the server's default city and unit
 //
 // Node types shown here: layers, video, image, text (sizes), panel, kv,
-// statBar, table, input, options, button.
+// input, options, button.
 
 const { STRINGS, CONDITIONS, MOONS } = require("./strings");
 
@@ -83,8 +83,8 @@ function moonPhase(nowMs) {
   return p < 0 ? p + 1 : p;
 }
 
-// moonStep is which of the sixteen pictures of assets/moon shows a phase.
-const moonStep = (phase) => Math.round(phase * 16) % 16;
+// moonStep is which of the eight night skies shows a phase: 0 new, 4 full.
+const moonStep = (phase) => Math.round(phase * 8) % 8;
 // moonName is one of the eight names a phase goes by.
 const moonName = (phase, lang) => MOONS[Math.round(phase * 8) % 8][lang];
 
@@ -148,7 +148,7 @@ function readAction(request) {
   }
 }
 
-const degrees = (n, units) => `${Math.round(n)} ${units === "fahrenheit" ? "°F" : "°C"}`;
+const degrees = (n, units) => `${Math.round(n)}${units === "fahrenheit" ? "°F" : "°C"}`;
 const short = (n) => `${Math.round(n)}°`;
 const percent = (n) => Math.max(0, Math.min(100, Math.round(Number(n) || 0)));
 
@@ -160,11 +160,10 @@ function weekday(date, lang) {
 
 // The home surface.
 //
-//   state: {place, units, weather, nowMs, sunPhoto}
+//   state: {place, units, weather, nowMs}
 //     place     {name, admin1, country, lat, lon}, or null when none is set
 //     weather   null when the forecast could not be read, else what
 //               parseForecast answers, temperatures already in `units`
-//     sunPhoto  {src, rev}: the day's photo of the sun (see main.js)
 function buildHome(request, state) {
   const lang = language(request && request.locale);
   const t = STRINGS[lang];
@@ -172,27 +171,32 @@ function buildHome(request, state) {
   const units = normalizeUnits(state.units);
   const weather = state.weather;
   const title = place ? `${t.title} - ${place.name}` : t.title;
-  // refresh: the client asks for the document again ("sdui.render").
-  const reload = { type: "button", label: t.reload, tone: "muted", action: { type: "refresh" } };
-
   if (!weather) {
     return {
       version: 1,
-      refresh: 300,
-      nodes: [{ type: "panel", title, children: [{ type: "text", value: t.unavailable, tone: "warn" }, reload] }],
+      refresh: 60,
+      nodes: [{ type: "panel", title, children: [{ type: "text", value: t.unavailable, tone: "warn" }] }],
     };
   }
 
   const key = conditionKey(weather.code, weather.isDay);
   const condition = CONDITIONS[key][lang];
   const mood = skyMood(weather.code);
-  const phase = skyPhase(weather);
+  // Twilight after sunset is already the night's sky, with its moon.
+  const phase = weather.isDay === false ? "night" : skyPhase(weather);
   const moon = moonPhase(state.nowMs);
-  const sky = `sky/${mood}-${phase}`;
   const phone = request && request.surface === "mobile";
+  // The sun and the moon are drawn into the sky, behind its clouds, as the
+  // theme draws them: a night sky per phase of the moon. Its size follows
+  // the frame's height, so a phone, whose frame is nearly square, has skies
+  // of its own.
+  const sky = `sky/${phone ? "phone/" : ""}${mood}-${phase === "night" ? `night-${moonStep(moon)}` : phase}`;
+  const alt = phase === "night" ? `${condition} · ${moonName(moon, lang)}` : condition;
 
-  // The sky, and what is read over it. A layer holds one node and says
-  // where it sits in the frame; the first is the lowest.
+  // The weather theme's banner and nothing else: the sky with the sun or the
+  // moon, then the temperature with the city and the sky's name under it in
+  // the top corner. Its shape follows the theme's: a wide band, taller on a
+  // phone.
   const layers = [
     {
       anchor: "fill",
@@ -202,103 +206,41 @@ function buildHome(request, state) {
         type: "video",
         src: `${sky}.mp4`,
         poster: `${sky}.jpg`,
-        alt: condition,
+        alt,
         // A client that plays no video shows the still sky.
-        fallback: { type: "image", src: `${sky}.jpg`, fit: "cover", size: "fill", alt: condition },
+        fallback: { type: "image", src: `${sky}.jpg`, fit: "cover", size: "fill", alt },
       },
     },
   ];
-  // The sun and the moon are seen through a clear sky only.
-  if (mood === "clear") {
-    layers.push(
-      phase === "night"
-        ? { anchor: "top-end", child: { type: "image", src: `moon/${moonStep(moon)}.png`, size: phone ? "md" : "lg", alt: moonName(moon, lang) } }
-        : { anchor: phase === "dusk" ? "end" : "top-end", child: { type: "image", src: "sun.png", size: phone ? "md" : "lg", alt: t.sun } },
-    );
+  // Rain and snow are drawn over the sky in "screen", the same three loops
+  // for every sky and every phase of the moon: kept apart from the skies,
+  // they keep the plugin light. A client that does not know the node skips
+  // it and shows the sky dry.
+  if (mood === "rain" || mood === "snow" || mood === "storm") {
+    layers.push({ anchor: "fill", child: { type: "overlay", src: `fx/${phone ? "phone/" : ""}${mood}.mp4`, blend: "screen" } });
   }
+  const caption = [place ? place.name : t.title, condition].join(" · ").toLocaleUpperCase(lang);
+  // Two layers on one anchor stand one under the other.
   layers.push(
-    { anchor: "top-start", child: { type: "text", value: place ? place.name : t.title, size: "lg" } },
-    { anchor: "start", child: { type: "text", value: degrees(weather.temperature, units), size: "xl" } },
-    { anchor: "bottom-start", child: { type: "text", value: `${condition} - ${t.feels} ${short(weather.feelsLike)}` } },
+    { anchor: "top-end", child: { type: "text", value: degrees(weather.temperature, units), size: "xl", weight: "bold" } },
+    { anchor: "top-end", child: { type: "text", value: caption, size: "sm", weight: "bold" } },
   );
-  if (Number.isFinite(weather.todayMin) && Number.isFinite(weather.todayMax)) {
-    layers.push({ anchor: "bottom-end", child: { type: "text", value: `${t.high} ${short(weather.todayMax)} - ${t.low} ${short(weather.todayMin)}` } });
-  }
-  // A television scrolls to what holds the focus, and nothing else in the
-  // sky does: the refresh button sits in it there, at the top, so that
-  // reaching it brings the whole sky on screen.
-  const tv = Boolean(request) && request.surface === "tv";
-  if (tv) layers.push({ anchor: "top", child: reload });
-
-  // The temperature is read over the sky; the panel holds the rest.
-  const now = [{ k: t.wind, v: `${Math.round(weather.windKph)} km/h` }];
-  if (clock(weather.sunrise)) now.push({ k: t.sunrise, v: clock(weather.sunrise) });
-  if (clock(weather.sunset)) now.push({ k: t.sunset, v: clock(weather.sunset) });
-  now.push({ k: t.moon, v: moonName(moon, lang) });
-
-  const details = {
-    type: "panel",
-    title: t.now,
-    children: [
-      { type: "kv", pairs: now },
-      { type: "statBar", items: [
-        { label: t.humidity, value: percent(weather.humidity), max: 100 },
-        { label: t.clouds, value: percent(weather.cloudCover), max: 100 },
-      ] },
-      ...(tv ? [] : [reload]),
-    ],
-  };
-
-  const nodes = [
-    {
-      type: "layers",
-      ratio: phone ? "16:9" : "3:1",
-      layers,
-      // A client from before the layers shows the figures in a panel.
-      fallback: { type: "panel", title, children: [{ type: "text", value: `${degrees(weather.temperature, units)} - ${condition}`, tone: "accent" }] },
-    },
-    details,
-  ];
-
-  const days = Array.isArray(weather.days) ? weather.days.slice(0, 3) : [];
-  if (days.length > 0) {
-    nodes.push({
-      type: "panel",
-      title: t.next,
-      children: [
-        {
-          type: "table",
-          columns: [t.day, t.sky, t.low, t.high],
-          rows: days.map((d) => ({
-            cells: [weekday(d.date, lang), CONDITIONS[conditionKey(d.code)][lang], degrees(d.min, units), degrees(d.max, units)],
-          })),
-        },
-        { type: "text", value: t.source, tone: "muted" },
-      ],
-    });
-  }
-
-  // The day's photo of the sun: a picture the plugin wrote itself. `rev`
-  // changes with the file, so the client keeps the one it has until then.
-  if (state.sunPhoto && phase !== "night") {
-    nodes.push({
-      type: "panel",
-      title: t.sunToday,
-      children: [
-        { type: "image", src: state.sunPhoto.src, rev: state.sunPhoto.rev, size: "lg", alt: t.sunToday },
-        { type: "text", value: t.sunCredit, tone: "muted", size: "sm" },
-      ],
-    });
-  }
 
   return {
     version: 1,
-    // Side by side where there is room (the web, the television); the
-    // phone stacks.
-    layout: "grid",
-    // The sky does not change by the second: every fifteen minutes.
-    refresh: 900,
-    nodes,
+    // Asked again every two minutes, in the background: the client keeps the
+    // sky on screen and swaps it only when the file changes. The forecast
+    // itself is kept ten minutes on the server, so most asks cost nothing.
+    refresh: 120,
+    nodes: [
+      {
+        type: "layers",
+        ratio: phone ? "4:3" : "32:9",
+        layers,
+        // A client from before the layers shows the figures in a panel.
+        fallback: { type: "panel", title, children: [{ type: "text", value: `${degrees(weather.temperature, units)} - ${condition}`, tone: "accent" }] },
+      },
+    ],
   };
 }
 

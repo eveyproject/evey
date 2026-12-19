@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
-import type { SduiAction, SduiAnchor, SduiDocument, SduiNode, SduiRatio, SduiTextSize, SduiTone } from "@evey/client";
+import { groupLayers, type SduiAction, type SduiAnchor, type SduiDocument, type SduiNode, type SduiRatio, type SduiTextSize, type SduiTone } from "@evey/client";
 import { useOnScreen, useSduiAsset } from "./sduiAssets";
 
 // Renders a sanitized SduiDocument with the web app's own components. The
@@ -33,9 +33,11 @@ interface Handlers {
   /** The address of a picture of the plugin on the Evey server. */
   assetPath: (src: string, rev: string) => string;
   busy: boolean;
+  /** The height the slot gives a plugin: a layers frame takes it, whatever its ratio. */
+  frameHeight?: number;
 }
 
-const textSizeClass: Record<SduiTextSize, string> = { sm: "text-xs", md: "text-sm", lg: "text-xl", xl: "text-5xl font-light leading-none" };
+const textSizeClass: Record<SduiTextSize, string> = { sm: "text-xs", md: "text-sm", lg: "text-xl", xl: "text-5xl leading-none" };
 const imageSizeClass = { auto: "max-w-full h-auto", sm: "w-10 h-10", md: "w-20 h-20", lg: "w-36 h-36", fill: "w-full h-auto" } as const;
 const ratioValue: Record<SduiRatio, string> = { "16:9": "16 / 9", "21:9": "21 / 9", "32:9": "32 / 9", "4:3": "4 / 3", "3:1": "3 / 1", "1:1": "1 / 1" };
 const anchorClass: Record<Exclude<SduiAnchor, "fill">, string> = {
@@ -95,6 +97,29 @@ function VideoView({ node, h, fill }: { node: Extract<SduiNode, { type: "video" 
           tabIndex={-1}
           disablePictureInPicture
         />
+      )}
+    </div>
+  );
+}
+
+// A loop over the layers under it, in "screen": its black vanishes, its
+// light adds to the picture (rain or snow over a sky). Fetched and played
+// like a video, never with a poster: a still frame of rain would hang there.
+function OverlayView({ node, h }: { node: Extract<SduiNode, { type: "overlay" }>; h: Handlers }) {
+  const { ref, visible, seen } = useOnScreen<HTMLDivElement>();
+  const still = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const url = useSduiAsset(h.assetPath(node.src, node.rev), seen && !still);
+  const video = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const el = video.current;
+    if (!el) return;
+    if (visible) void el.play()?.catch(() => undefined);
+    else el.pause();
+  }, [visible, url]);
+  return (
+    <div ref={ref} data-sdui-node="overlay" className="absolute inset-0 overflow-hidden pointer-events-none mix-blend-screen">
+      {url && (
+        <video ref={video} src={url} aria-hidden className="absolute inset-0 w-full h-full object-cover" muted loop playsInline preload="auto" tabIndex={-1} disablePictureInPicture />
       )}
     </div>
   );
@@ -166,17 +191,20 @@ function SduiNodeView({ node, h, fill = false, onPicture = false }: { node: Sdui
       return <ImageView node={node} h={h} fill={fill} bare={onPicture} />;
     case "video":
       return <VideoView node={node} h={h} fill={fill} />;
+    case "overlay":
+      // Only over a picture: anywhere else there is nothing to light up.
+      return onPicture ? <OverlayView node={node} h={h} /> : null;
     case "layers":
       return (
-        <div data-sdui-node="layers" className="relative w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--surface-raised)]" style={{ aspectRatio: ratioValue[node.ratio] }}>
-          {node.layers.map((l, i) =>
-            l.anchor === "fill" ? (
+        <div data-sdui-node="layers" className="relative isolate w-full overflow-hidden rounded-[var(--radius-md)] bg-[var(--surface-raised)]" style={h.frameHeight !== undefined ? { height: h.frameHeight } : { aspectRatio: ratioValue[node.ratio] }}>
+          {groupLayers(node.layers).map((g, i) =>
+            g.anchor === "fill" ? (
               <div key={i} data-sdui-anchor="fill" className="absolute inset-0">
-                <SduiNodeView node={l.child} h={h} fill onPicture />
+                <SduiNodeView node={g.children[0]} h={h} fill onPicture />
               </div>
             ) : (
-              <div key={i} data-sdui-anchor={l.anchor} className={`absolute inset-0 p-3 flex flex-col pointer-events-none [&>*]:pointer-events-auto ${anchorClass[l.anchor]}`}>
-                <SduiNodeView node={l.child} h={h} onPicture />
+              <div key={i} data-sdui-anchor={g.anchor} className={`absolute inset-0 p-3 flex flex-col pointer-events-none [&>*]:pointer-events-auto ${anchorClass[g.anchor]}`}>
+                {g.children.map((c, j) => <SduiNodeView key={j} node={c} h={h} onPicture />)}
               </div>
             ),
           )}
@@ -286,7 +314,7 @@ function SduiNodeView({ node, h, fill = false, onPicture = false }: { node: Sdui
       return (
         <p
           data-sdui-node="text"
-          className={`m-0 ${textSizeClass[node.size]} ${onPicture ? `[text-shadow:0_1px_6px_rgba(0,0,0,0.75)] ${node.tone === "default" ? "text-white" : toneClass[node.tone]}` : `px-3 py-2 ${toneClass[node.tone]}`}`}
+          className={`m-0 ${textSizeClass[node.size]} ${node.weight === "bold" ? "font-semibold" : node.size === "xl" ? "font-light" : ""} ${onPicture ? `[text-shadow:0_1px_6px_rgba(0,0,0,0.75)] ${node.tone === "default" ? "text-white" : toneClass[node.tone]}` : `px-3 py-2 ${toneClass[node.tone]}`}`}
         >
           {node.value}
         </p>
@@ -334,10 +362,12 @@ interface SduiRendererProps {
   assetPath?: (src: string, rev: string) => string;
   /** An action is on its way: buttons are held. */
   busy?: boolean;
+  /** The height the slot gives a plugin, as it gives a web module: a layers frame takes it, whatever its ratio. */
+  frameHeight?: number;
 }
 
-export function SduiRenderer({ doc, onNavigate, onAction, assetPath, busy = false }: SduiRendererProps) {
-  const h: Handlers = { onNavigate, onAction: onAction ?? (() => undefined), assetPath: assetPath ?? (() => ""), busy };
+export function SduiRenderer({ doc, onNavigate, onAction, assetPath, busy = false, frameHeight }: SduiRendererProps) {
+  const h: Handlers = { onNavigate, onAction: onAction ?? (() => undefined), assetPath: assetPath ?? (() => ""), busy, frameHeight };
   if (doc.layout !== "grid") {
     return (
       <div className="flex flex-col gap-3" data-sdui-root aria-busy={busy}>

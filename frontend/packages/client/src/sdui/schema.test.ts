@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import conformance from "./conformance.json";
 import {
+  groupLayers,
   SDUI_LIMITS,
   SDUI_NODE_TYPES,
   SDUI_VERSION,
@@ -53,7 +54,7 @@ describe("SDUI schema - budgets", () => {
   it("gives the budget of an unknown type back", () => {
     const nodes: unknown[] = Array.from({ length: SDUI_LIMITS.maxArray - 1 }, () => ({ type: "hologram" }));
     nodes.push({ type: "text", value: "last" });
-    expect(sanitizeSduiDocument({ nodes }).nodes).toEqual([{ type: "text", value: "last", tone: "default", size: "md" }]);
+    expect(sanitizeSduiDocument({ nodes }).nodes).toEqual([{ type: "text", value: "last", tone: "default", size: "md", weight: "regular" }]);
   });
 
   it("bounds a chain of fallbacks by the nesting depth", () => {
@@ -113,5 +114,24 @@ describe("SDUI schema - helpers", () => {
     expect(sduiHasInteractiveNode(tree([{ type: "panel", children: [{ type: "link", label: "go", to: "/media/a" }] }]))).toBe(true);
     expect(sduiHasInteractiveNode(tree([{ type: "table", rows: [{ cells: ["a"], to: "/media/a" }] }]))).toBe(true);
     expect(sduiHasInteractiveNode(tree([{ type: "button", label: "r", action: { type: "refresh" } }]))).toBe(true);
+  });
+});
+
+describe("SDUI schema - layers sharing an anchor", () => {
+  it("groups them at the first one's place, in their order, and leaves each fill alone", () => {
+    const t = (value: string) => ({ type: "text" as const, value, tone: "default" as const, size: "md" as const, weight: "regular" as const });
+    const groups = groupLayers([
+      { anchor: "fill", child: t("a") },
+      { anchor: "top-end", child: t("b") },
+      { anchor: "start", child: t("c") },
+      { anchor: "top-end", child: t("d") },
+      { anchor: "fill", child: t("e") },
+    ]);
+    expect(groups.map((g) => [g.anchor, g.children.map((c) => (c.type === "text" ? c.value : ""))])).toEqual([
+      ["fill", ["a"]],
+      ["top-end", ["b", "d"]],
+      ["start", ["c"]],
+      ["fill", ["e"]],
+    ]);
   });
 });

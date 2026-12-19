@@ -56,7 +56,7 @@ async function answer(request: { resolve: (v: unknown) => void }, value: unknown
   });
 }
 
-const text = (value: string) => [{ type: "text", value, tone: "default", size: "md" }];
+const text = (value: string) => [{ type: "text", value, tone: "default", size: "md", weight: "regular" }];
 const rate = { type: "invoke", name: "rate", params: {} } as const;
 
 function mount(overrides: Partial<SduiSurfaceOptions> = {}, client = new QueryClient()) {
@@ -88,7 +88,7 @@ describe("useSduiSurface", () => {
       params: { surface: "tv", version: 1, mediaId: "m1" },
       signal: expect.any(AbortSignal),
     });
-    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "Seen twice", tone: "default", size: "md" }]);
+    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "Seen twice", tone: "default", size: "md", weight: "regular" }]);
     expect(result.current.isError).toBe(false);
   });
 
@@ -115,7 +115,7 @@ describe("useSduiSurface", () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.doc).toBeDefined());
     expect(result.current.doc?.nodes).toEqual([
-      { type: "text", value: "fallback", tone: "default", size: "md" },
+      { type: "text", value: "fallback", tone: "default", size: "md", weight: "regular" },
       { type: "link", label: "out", to: "", tone: "default" },
     ]);
   });
@@ -149,7 +149,7 @@ describe("useSduiSurface", () => {
 
     fetchMock.mockResolvedValueOnce(doc("4 stars"));
     act(() => result.current.runAction({ type: "invoke", name: "rate", params: { stars: "4" } }));
-    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "4 stars", tone: "default", size: "md" }]));
+    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "4 stars", tone: "default", size: "md", weight: "regular" }]));
 
     expect(fetchMock).toHaveBeenLastCalledWith({
       url: "/api/v1/plugins/plg-notes/sdui/media.detail.sidebar/actions",
@@ -209,7 +209,7 @@ describe("useSduiSurface", () => {
     act(() => result.current.runAction({ type: "invoke", name: "rate", params: {} }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(result.current.busy).toBe(false));
-    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "0 stars", tone: "default", size: "md" }]);
+    expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "0 stars", tone: "default", size: "md", weight: "regular" }]);
     expect(result.current.isError).toBe(false);
   });
 
@@ -220,7 +220,7 @@ describe("useSduiSurface", () => {
 
     fetchMock.mockResolvedValueOnce(doc("new"));
     act(() => result.current.runAction({ type: "refresh" }));
-    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "new", tone: "default", size: "md" }]));
+    await waitFor(() => expect(result.current.doc?.nodes).toEqual([{ type: "text", value: "new", tone: "default", size: "md", weight: "regular" }]));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0].method).toBe("GET");
   });
