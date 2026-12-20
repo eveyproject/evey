@@ -330,3 +330,33 @@ func TestZipExtract_PreservesContent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "import os\nprint('hello')\n", string(got2))
 }
+
+// A plugin moved to its own uid (basic sandbox) reads its files through the
+// group and others bits: a file a zip stored 0600 must not come out unreadable.
+func TestZipExtract_FilesReadableByThePluginUID(t *testing.T) {
+	dir := t.TempDir()
+	zipPath := filepath.Join(dir, "modes.zip")
+	f, err := os.Create(zipPath)
+	require.NoError(t, err)
+	w := zip.NewWriter(f)
+	for name, mode := range map[string]os.FileMode{"package.json": 0o600, "bin/run": 0o700, "main.js": 0o644, "suid": 0o4755} {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		h.SetMode(mode)
+		fw, err := w.CreateHeader(h)
+		require.NoError(t, err)
+		_, err = fw.Write([]byte("x"))
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+	require.NoError(t, f.Close())
+
+	dest := t.TempDir()
+	require.NoError(t, NewZipInstaller().Extract(zipPath, dest))
+
+	want := map[string]os.FileMode{"package.json": 0o644, "bin/run": 0o755, "main.js": 0o644, "suid": 0o755}
+	for name, mode := range want {
+		fi, err := os.Stat(filepath.Join(dest, name))
+		require.NoError(t, err)
+		assert.Equal(t, mode, fi.Mode()&os.ModePerm|fi.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky), name)
+	}
+}

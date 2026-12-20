@@ -169,6 +169,19 @@ func run(argv []string) int {
 		}
 	}
 
+	// Running under the plugin's own uid: keep the socket reachable by the
+	// server's group and give the plugin a temporary directory of its own.
+	// TMPDIR is not read here: the runner points it at the plugin's directory.
+	if *uidFlag > 0 && os.Getuid() == *uidFlag {
+		dir, err := settleSeparatedPlugin(*uidFlag, "/tmp")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "evey-plugin-launcher: WARNING %v\n", err)
+		} else if len(cfg.rwPaths) > 0 {
+			// Landlock is asked for: let the plugin write its own directory.
+			cfg.rwPaths = append(cfg.rwPaths, dir)
+		}
+	}
+
 	// Resource caps next (best effort; failures are warnings, not fatal).
 	applyRlimits(cfg)
 

@@ -66,6 +66,12 @@ Server image `eveyproject/evey:0.1.24` (also `0.1` and `latest`).
   ellipsis, instead of not being sent.
 
 ### Fixed
+- Plugins run again on a server whose sandbox falls back to `basic` (an old
+  NAS kernel, in Docker): every plugin started, but the server could not
+  reach it, so none answered. A plugin running under its own uid now keeps
+  its socket open to the server's group, writes its temporary files in a
+  folder of its own, and can read every file of its package even when the
+  zip stored one for its owner only.
 - Opening a music or photo library from the **Libraries** screen no longer
   closes the phone app.
 - Subtitles on the phone are sized on the picture, not on the window: held
