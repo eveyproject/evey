@@ -98,6 +98,45 @@ func TestSduiService_UserReachesOnlyAPluginWithAPIUser(t *testing.T) {
 	assert.Equal(t, map[string]any{"id": "u1", "profile_id": "p1"}, (*asks)[0].payload["user"])
 }
 
+// A plugin holding prefs gets a grant on the viewer's prefs: good while it
+// answers, void once it has, and never handed to a plugin without prefs.
+func TestSduiService_ViewerGrantLastsWhileThePluginAnswers(t *testing.T) {
+	grants := plugindomain.NewViewerGrants(time.Now)
+	repo := plgfakes.NewFakePluginRepository()
+	require.NoError(t, repo.Create(context.Background(), sduiPlugin("notes", "prefs")))
+	require.NoError(t, repo.Create(context.Background(), &plugindomain.Plugin{
+		ID: "plain", Name: "plain", Enabled: true, Status: plugindomain.Running,
+		Sdui: []plugindomain.SduiSurface{{Slot: "media.detail.sidebar"}},
+	}))
+	runner := plgfakes.NewFakePluginRunner()
+	var granted string
+	var during [2]string
+	var duringErr error
+	runner.AskFunc = func(_ context.Context, pluginID, _ string, payload map[string]any, _ time.Duration) (plugindomain.Answer, error) {
+		granted, _ = payload["viewer"].(string)
+		if granted != "" {
+			during[0], during[1], duringErr = grants.Resolve(pluginID, granted)
+		}
+		return plugindomain.Answer{Handled: true, JSON: map[string]any{"nodes": []any{}}}, nil
+	}
+	svc := appplugin.NewSduiService(repo, runner, nil).WithViewerGrants(grants)
+
+	_, err := svc.Render(context.Background(), sduiReq)
+	require.NoError(t, err)
+	require.NotEmpty(t, granted)
+	require.NoError(t, duringErr)
+	assert.Equal(t, [2]string{"u1", "p1"}, during)
+	_, _, err = grants.Resolve("notes", granted)
+	assert.ErrorIs(t, err, plugindomain.ErrViewerGrantInvalid, "void once the plugin has answered")
+
+	req := sduiReq
+	req.PluginID = "plain"
+	granted = ""
+	_, err = svc.Render(context.Background(), req)
+	require.NoError(t, err)
+	assert.Empty(t, granted, "no grant without the prefs permission")
+}
+
 func TestSduiService_Invoke_SendsTheAction(t *testing.T) {
 	answer := plugindomain.Answer{Handled: true, JSON: map[string]any{"nodes": []any{map[string]any{"type": "text", "value": "Saved"}}}}
 	svc, asks := sduiFixture(t, sduiPlugin("notes"), answer, nil)

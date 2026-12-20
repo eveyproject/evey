@@ -1,5 +1,5 @@
 ---
-source_sha: 7ef443642634ac6e258ea8cf2e81157eaa8796043a3d832c767626647f181f22
+source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
 reviewed: true
 ---
 # 原生界面（服务器驱动的界面） { #native-interface-server-driven-ui }
@@ -60,7 +60,7 @@ sdui:
 - `preferred_ui` 是作者对这些插槽的选择：`native`（省略时也按它处理）或 `webview`。对只用一种方式声明的插槽没有影响。
 - 管理员可以逐个插件另行决定，在管理界面里该插件的卡片上选择：作者的选择、原生，或网页模块。插件更新后，管理员的选择仍然保留。
 - 画不了所选类型的客户端会画另一种。面向电视浏览器的网页应用在原生模式下也显示网页模块；没有内嵌浏览器的第三方客户端在 webview 模式下也显示原生界面区。
-- 这是同一个后端的两个独立界面。各自保存的内容（网页模块的 `prefs`、界面区存在插件自有存储里的值）只有在插件主动共享时才共享。
+- 这是同一个后端的两个独立界面。当两者都把观看者的值存放在其 `prefs` 里时，这些值就是共享的：网页模块通过 `evey.prefs`，后端通过请求中的 [`viewer`](#answer-the-request) 授权。后端存放在自有存储里的值只属于它自己。
 - 更早的服务器会拒绝这样的清单：请在 `min_evey_version` 里写明版本。
 
 ## 回答请求 { #answer-the-request }
@@ -82,6 +82,7 @@ sdui:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -95,6 +96,7 @@ sdui:
 | `context.media_id` | 屏幕上的影片，在 `media.detail.sidebar` 里有值；其他插槽为空。 |
 | `context.library_id` | 屏幕上的媒体库，在 `library.sidebar` 里有值；其他插槽为空。 |
 | `user` | 观看者的用户 id 和个人资料 id。只有插件拥有 `api.user` 权限时才会出现。 |
+| `viewer` | 对观看者 `prefs` 的一项授权，只有插件拥有 `prefs` 权限时才会出现。把它作为 `viewer` 传给 `GetData`、`SetData`、`DeleteData` 或 `ListDataKeys`，就能读写插件的网页模块为这位观看者保存的值。它不指明任何人，插件一旦作答即失效。 |
 | `action` | 只在 `sdui.action` 里出现：控件的 `name` 和 `params`。[输入框](#input)会把观看者输入的内容加进 `params`，放在它自己的名称下。 |
 
 回答是一个事件响应，带 `handled: true`，文档放在 `result_json` 里：
@@ -132,7 +134,7 @@ OnEvent(call, callback) {
 - 从宿主读取的其他任何内容（列表、搜索、另一个媒体库、动作 `params` 中指明的条目），都不得把单个条目的标题、图片或数据放进文档，除非服务器上的每位观看者都可以看到。整个媒体库的统计数字透露得很少；一份标题列表却会说明某个个人资料被屏蔽了什么。
 - 动作的 `params` 来自客户端。其中的 ID **没有**经过检查：不要拿它去宿主读取并展示结果。
 
-插件**写入**的内容也是如此。`SetData` 和 `SetConfig` 以插件的身份运行：宿主不会询问观看者是否有权修改这个值。属于某位观看者的内容，请存放在用请求的 `user`（它的 `profile_id`）构成的键下；只有来自管理界面区的动作，才写入整个服务器范围的值。
+插件**写入**的内容也是如此。`SetData` 和 `SetConfig` 以插件的身份运行：宿主不会询问观看者是否有权修改这个值。属于某位观看者的内容，请通过请求的 `viewer` 授权存放在其 `prefs` 里（或存放在用请求的 `user` 构成的键下）；只有来自管理界面区的动作，才写入整个服务器范围的值。
 
 ### 管理界面区 { #administration-surfaces }
 

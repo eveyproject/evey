@@ -475,10 +475,10 @@ only, and the whole store is deleted with the plugin.
 
 | Method | Purpose |
 |---|---|
-| `SetData(key, value)` | Create or replace a value. |
-| `GetData(key)` | Returns `value` and `found`. |
-| `DeleteData(key)` | Remove a key. |
-| `ListDataKeys()` | The plugin's keys. |
+| `SetData(key, value, viewer)` | Create or replace a value. |
+| `GetData(key, viewer)` | Returns `value` and `found`. |
+| `DeleteData(key, viewer)` | Remove a key. |
+| `ListDataKeys(viewer)` | The plugin's keys. |
 
 **Never store a secret here.** The data store is kept in clear in the
 database. Put an API key, a password or a token in a `config_schema` field
@@ -487,7 +487,12 @@ those at rest.
 
 This store is global to the plugin. Data **per user** (a preference of the
 person looking at the widget) lives on the interface side, through the
-`prefs` permission below.
+`prefs` permission below. A backend reaches it while it answers a
+[native surface](native-ui.md#answer-the-request): the request's `viewer` grant,
+passed as `viewer` to these four calls, scopes them to that viewer's prefs,
+the same values `evey.prefs` reads. Leave `viewer` empty for the global
+store; a grant that is unknown, lapsed or another plugin's is refused
+(`PERMISSION_DENIED`).
 
 ## Frontend API
 

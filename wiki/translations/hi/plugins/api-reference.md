@@ -1,5 +1,5 @@
 ---
-source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -483,10 +483,10 @@ string हैं जिन्हें सर्वर नहीं पढ़त
 
 | Method | काम |
 |---|---|
-| `SetData(key, value)` | मान बनाना या बदलना। |
-| `GetData(key)` | `value` और `found` लौटाता है। |
-| `DeleteData(key)` | कुंजी हटाना। |
-| `ListDataKeys()` | प्लगइन की कुंजियाँ। |
+| `SetData(key, value, viewer)` | मान बनाना या बदलना। |
+| `GetData(key, viewer)` | `value` और `found` लौटाता है। |
+| `DeleteData(key, viewer)` | कुंजी हटाना। |
+| `ListDataKeys(viewer)` | प्लगइन की कुंजियाँ। |
 
 **यहाँ कभी कोई secret न रखें।** डेटा स्टोर डेटाबेस में बिना एन्क्रिप्शन के रखा
 जाता है। API key, पासवर्ड या token को `config_schema` के ऐसे फ़ील्ड में रखें जो
@@ -495,6 +495,11 @@ secret चिह्नित हो (`type: password`, या `secret: true`): �
 
 यह स्टोर पूरे प्लगइन के लिए एक है। **हर उपयोगकर्ता का** डेटा (विजेट देखने वाले
 व्यक्ति की कोई पसंद) इंटरफ़ेस की तरफ़ रहता है, नीचे दी गई `prefs` अनुमति के ज़रिए।
+बैकएंड इस तक तब पहुँचता है जब वह किसी [नेटिव सरफ़ेस](native-ui.md#answer-the-request)
+का जवाब दे रहा हो: अनुरोध का `viewer` अधिकार, इन चार कॉल को `viewer` के रूप में
+दिया जाए, तो उन्हें उस देखने वाले के `prefs` तक सीमित करता है, वही मान जो
+`evey.prefs` पढ़ता है। ग्लोबल स्टोर के लिए `viewer` ख़ाली छोड़ें; अनजान, ख़त्म हो
+चुका या किसी दूसरे प्लगइन का अधिकार अस्वीकार किया जाता है (`PERMISSION_DENIED`)।
 
 ## Frontend API { #frontend-api }
 

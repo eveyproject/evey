@@ -1,5 +1,5 @@
 ---
-source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -515,10 +515,10 @@ gelöscht.
 
 | Methode | Zweck |
 |---|---|
-| `SetData(key, value)` | Einen Wert anlegen oder ersetzen. |
-| `GetData(key)` | Liefert `value` und `found`. |
-| `DeleteData(key)` | Einen Schlüssel entfernen. |
-| `ListDataKeys()` | Die Schlüssel des Plugins. |
+| `SetData(key, value, viewer)` | Einen Wert anlegen oder ersetzen. |
+| `GetData(key, viewer)` | Liefert `value` und `found`. |
+| `DeleteData(key, viewer)` | Einen Schlüssel entfernen. |
+| `ListDataKeys(viewer)` | Die Schlüssel des Plugins. |
 
 **Niemals ein Geheimnis hier speichern.** Der Datenspeicher liegt im
 Klartext in der Datenbank. Ein API-Schlüssel, ein Passwort oder ein Token
@@ -527,7 +527,13 @@ gehört in ein Feld von `config_schema`, das als geheim markiert ist
 
 Dieser Speicher gilt für das ganze Plugin. Daten **pro Benutzer** (eine
 Einstellung der Person, die das Widget ansieht) liegen auf der Seite der
-Oberfläche, über die Berechtigung `prefs` unten.
+Oberfläche, über die Berechtigung `prefs` unten. Ein Backend erreicht sie,
+während es eine [native Fläche](native-ui.md#answer-the-request) beantwortet:
+Die Berechtigung `viewer` der Anfrage, als `viewer` an diese vier Aufrufe
+übergeben, beschränkt sie auf die `prefs` dieses Zuschauers, dieselben Werte,
+die `evey.prefs` liest. Lassen Sie `viewer` für den globalen Speicher leer;
+eine unbekannte, abgelaufene oder fremde Berechtigung wird abgelehnt
+(`PERMISSION_DENIED`).
 
 ## Frontend-API { #frontend-api }
 

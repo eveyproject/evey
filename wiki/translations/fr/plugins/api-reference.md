@@ -1,5 +1,5 @@
 ---
-source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # Référence de l'API des plugins { #plugin-api-reference }
@@ -508,10 +508,10 @@ le stockage est supprimé avec le plugin.
 
 | Méthode | Rôle |
 |---|---|
-| `SetData(key, value)` | Crée ou remplace une valeur. |
-| `GetData(key)` | Renvoie `value` et `found`. |
-| `DeleteData(key)` | Supprime une clé. |
-| `ListDataKeys()` | Les clés du plugin. |
+| `SetData(key, value, viewer)` | Crée ou remplace une valeur. |
+| `GetData(key, viewer)` | Renvoie `value` et `found`. |
+| `DeleteData(key, viewer)` | Supprime une clé. |
+| `ListDataKeys(viewer)` | Les clés du plugin. |
 
 **Ne jamais y stocker un secret.** Le stockage de données est conservé en
 clair dans la base. Une clé d'API, un mot de passe ou un jeton va dans un
@@ -520,7 +520,12 @@ champ de `config_schema` marqué secret (`type: password`, ou
 
 Ce stockage est global au plugin. Les données **par utilisateur** (une
 préférence de la personne qui regarde le widget) sont gérées côté interface, par
-la permission `prefs` ci-dessous.
+la permission `prefs` ci-dessous. Un backend les atteint pendant qu'il répond à
+une [surface native](native-ui.md#answer-the-request) : l'autorisation `viewer`
+de la requête, passée en `viewer` à ces quatre appels, les limite aux `prefs`
+de ce spectateur, les mêmes valeurs que lit `evey.prefs`. Laissez `viewer` vide
+pour le stockage global ; une autorisation inconnue, expirée ou d'un autre
+plugin est refusée (`PERMISSION_DENIED`).
 
 ## API de l'interface { #frontend-api }
 

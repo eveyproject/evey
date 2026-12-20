@@ -68,10 +68,12 @@ science team; both are in the public domain.
 ## Who may change what
 
 The plugin's calls to Evey run with the plugin's permissions, not the
-viewer's. So the plugin decides: a profile's city and unit are kept under
-that profile's key, and the server's default is written only for an action
-that comes from `admin.plugin.config`, which Evey draws for administrators
-and refuses to anyone else.
+viewer's. So the plugin decides: a profile's city and unit are kept in that
+profile's prefs, reached through the `viewer` grant Evey hands a plugin with
+the `prefs` permission for the request it answers (the keys the weather
+plugin's web module uses, `residence.city` and the others), and the server's
+default is written only for an action that comes from `admin.plugin.config`,
+which Evey draws for administrators and refuses to anyone else.
 
 Package it with `make plugin-zips`, then upload `tests/plugins/sdui-weather.zip`
 from the administration.

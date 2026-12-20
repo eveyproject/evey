@@ -134,7 +134,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the phone", () => {
     fireEvent.click(second);
 
     expect(await screen.findByText("Springfield - Illinois, United States")).toBeTruthy();
-    expect(JSON.parse(server.store.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois" });
+    expect([server.store.get("grant-1/residence.city"), server.store.get("grant-1/residence.region")]).toEqual(["Springfield", "Illinois"]);
     expect(server.config.get("city")).toBe("Paris");
   });
 

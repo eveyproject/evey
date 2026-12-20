@@ -86,9 +86,10 @@ sdui:
   for television browsers shows the web module even in native mode; a
   third-party client with no embedded browser shows the native surface even
   in webview mode.
-- The two are separate interfaces of the same backend. What each one keeps
-  (a web module's `prefs`, a surface's values in the plugin's own store) is
-  shared only if the plugin shares it.
+- The two are separate interfaces of the same backend. A viewer's values are
+  shared when both keep them in the viewer's `prefs`: the web module through
+  `evey.prefs`, the backend through the request's [`viewer`](#answer-the-request)
+  grant. Values the backend keeps in its own store are its own.
 - An earlier server refuses such a manifest: name the version in
   `min_evey_version`.
 
@@ -112,6 +113,7 @@ does for a metadata request:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -125,6 +127,7 @@ does for a metadata request:
 | `context.media_id` | The title on screen, in `media.detail.sidebar`; empty elsewhere. |
 | `context.library_id` | The library on screen, in `library.sidebar`; empty elsewhere. |
 | `user` | The viewer's user and profile ids. Present only when the plugin holds the `api.user` permission. |
+| `viewer` | A grant on the viewer's `prefs`, present only when the plugin holds the `prefs` permission. Passed as `viewer` to `GetData`, `SetData`, `DeleteData` or `ListDataKeys`, it reaches the values the plugin's web module keeps for this viewer. It names no one, and lapses once the plugin has answered. |
 | `action` | Only in `sdui.action`: the `name` and `params` of the control. An [input](#input) adds what the viewer typed to `params`, under its own name. |
 
 The answer is an event response with `handled: true` and the document in
@@ -192,9 +195,10 @@ plugin's responsibility:
 
 The same holds for what a plugin **writes**. `SetData` and `SetConfig` run as
 the plugin: the host does not ask whether the viewer may change the value.
-Keep what belongs to a viewer under a key made from the request's `user`
-(its `profile_id`), and write a server-wide value only for an action that
-comes from an administration surface.
+Keep what belongs to a viewer in the viewer's `prefs`, through the request's
+`viewer` grant (or under a key made from the request's `user`), and write a
+server-wide value only for an action that comes from an administration
+surface.
 
 ### Administration surfaces
 

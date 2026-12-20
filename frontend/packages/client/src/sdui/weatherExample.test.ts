@@ -47,7 +47,7 @@ const PARIS = { name: "Paris", admin1: "Île-de-France", country: "France", lat:
 const FULL_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0) + 14.765 * 24 * 3600 * 1000;
 
 type Slot = "home.section" | "settings.user.appearance" | "admin.plugin.config";
-const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, user: { id: "user-1", profile_id: "profile-1" }, ...extra });
+const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, user: { id: "user-1", profile_id: "profile-1" }, viewer: "grant-profile-1", ...extra });
 
 function flat(nodes: SduiNode[], into: SduiNode[] = []): SduiNode[] {
   for (const node of nodes) {
@@ -64,8 +64,9 @@ function home(code: number, time: string, isDay = 1, extra: Record<string, unkno
   return sanitizeSduiDocument(surface.buildDocument(request("home.section", extra), { place: PARIS, units: "celsius", weather, nowMs: FULL_MOON_MS, sunPhoto: { src: "live/sun.jpg", rev: "t42" }, ...state }));
 }
 
-// A host for backend.js: the settings, the plugin's store and the two
-// sources it reads, in memory.
+// A host for backend.js: the settings, the viewers' prefs and the two
+// sources it reads, in memory. A grant "grant-<profile>" reaches the prefs
+// of that profile, stored here as "<profile>/<key>".
 function host(code = 0, time = "12:00") {
   const config = new Map<string, string>([["city", "Paris"], ["lat", "48.85341"], ["lon", "2.3488"], ["units", "celsius"]]);
   const data = new Map<string, string>();
@@ -74,8 +75,8 @@ function host(code = 0, time = "12:00") {
   const backend = createBackend({
     getConfig: async (key: string) => config.get(key) ?? "",
     setConfig: async (key: string, value: string) => void config.set(key, value),
-    getData: async (key: string) => data.get(key) ?? "",
-    setData: async (key: string, value: string) => void data.set(key, value),
+    getData: async (key: string, viewer: string) => data.get(`${viewer.replace("grant-", "")}/${key}`) ?? "",
+    setData: async (key: string, viewer: string, value: string) => void data.set(`${viewer.replace("grant-", "")}/${key}`, value),
     fetchJson: async (url: string) => {
       fetched.push(url);
       if (url.includes("geocoding-api")) {
@@ -297,7 +298,14 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
     const doc = await h.ask("sdui.action", act("settings.user.appearance", pick.name, pick.params));
 
     expect(find(doc, "kv")[0].pairs).toEqual([{ k: "Your city", v: "Springfield - Illinois, United States", tone: "accent" }]);
-    expect(JSON.parse(h.data.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois", lat: 39.80172 });
+    // Under the keys the weather plugin's web module reads.
+    expect(Object.fromEntries([...h.data].filter(([k]) => k.startsWith("profile-1/")))).toEqual({
+      "profile-1/residence.city": "Springfield",
+      "profile-1/residence.region": "Illinois",
+      "profile-1/residence.country": "United States",
+      "profile-1/residence.lat": "39.80172",
+      "profile-1/residence.lon": "-89.64371",
+    });
     expect(h.config.get("city")).toBe("Paris");
     // The search is over, and the way back to the server's city is offered.
     expect(find(doc, "options")).toHaveLength(1);
@@ -306,7 +314,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
     const mine = await h.ask("sdui.render", request("home.section"));
     expect(JSON.stringify(mine)).toContain("SPRINGFIELD · CLEAR");
     expect(h.fetched.at(-1)).toContain("latitude=39.80172&longitude=-89.64371");
-    const other = await h.ask("sdui.render", request("home.section", { user: { id: "user-1", profile_id: "profile-2" } }));
+    const other = await h.ask("sdui.render", request("home.section", { user: { id: "user-1", profile_id: "profile-2" }, viewer: "grant-profile-2" }));
     expect(JSON.stringify(other)).toContain("PARIS · CLEAR");
 
     const back = await h.ask("sdui.action", act("settings.user.appearance", "city-reset"));
@@ -317,13 +325,13 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
     const h = host();
     let doc = await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }));
     expect(find(doc, "options")[0].items.map((i) => i.selected)).toEqual([false, false, true]);
-    expect(h.data.get("units:profile-1")).toBe("fahrenheit");
+    expect(h.data.get("profile-1/residence.units")).toBe("fahrenheit");
     await h.ask("sdui.render", request("home.section"));
     expect(h.fetched.at(-1)).toContain("temperature_unit=fahrenheit");
 
     doc = await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "default" }));
     expect(find(doc, "options")[0].items.map((i) => i.selected)).toEqual([true, false, false]);
-    expect(h.data.get("units:profile-1")).toBe("");
+    expect(h.data.get("profile-1/residence.units")).toBe("");
   });
 
   it("says so when no city answers, and when the search is down", async () => {
@@ -359,14 +367,32 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - whose choice it i
     await h.ask("sdui.action", act("home.section", "units", { value: "fahrenheit" }));
     expect(JSON.stringify([...h.config])).toBe(before);
     // The home screen takes no choice at all.
-    expect([...h.data.keys()]).toEqual(["place:profile-1"]);
+    expect([...new Set([...h.data.keys()].map((k) => k.split("/")[0]))]).toEqual(["profile-1"]);
+    expect(h.data.has("profile-1/residence.units")).toBe(false);
   });
 
-  it("keeps nothing for a viewer it was not told about", async () => {
+  it("keeps nothing without a grant on the viewer's prefs", async () => {
     const h = host();
-    await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }, { user: undefined }));
-    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }, { user: undefined }));
+    await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }, { viewer: undefined }));
+    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }, { viewer: undefined }));
     expect(h.data.size).toBe(0);
+  });
+
+  it("reads the city the web module saved: a name, and coordinates or none", async () => {
+    const h = host();
+    h.data.set("profile-1/residence.city", "Springfield");
+    h.data.set("profile-1/residence.lat", "39.80172");
+    h.data.set("profile-1/residence.lon", "-89.64371");
+    h.data.set("profile-1/residence.units", "fahrenheit");
+    expect(JSON.stringify(await h.ask("sdui.render", request("home.section")))).toContain("SPRINGFIELD · CLEAR");
+    expect(h.fetched.at(-1)).toContain("latitude=39.80172&longitude=-89.64371");
+    expect(h.fetched.at(-1)).toContain("temperature_unit=fahrenheit");
+
+    // A name typed by hand, with no coordinates: looked up.
+    h.data.set("profile-2/residence.city", "Springfield");
+    const doc = await h.ask("sdui.render", request("home.section", { viewer: "grant-profile-2" }));
+    expect(h.fetched.some((u) => u.includes("geocoding-api") && u.includes("Springfield"))).toBe(true);
+    expect(JSON.stringify(doc)).toContain("SPRINGFIELD · CLEAR");
   });
 
   it("refuses what it did not offer", () => {

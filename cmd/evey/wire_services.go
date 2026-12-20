@@ -39,6 +39,7 @@ import (
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
 	"github.com/eveyproject/evey/internal/config"
 	"github.com/eveyproject/evey/internal/domain/library"
+	plugindomain "github.com/eveyproject/evey/internal/domain/plugin"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	domaintranscoding "github.com/eveyproject/evey/internal/domain/transcoding"
 	eveylogger "github.com/eveyproject/evey/internal/pkg/logger"
@@ -515,6 +516,7 @@ func buildPluginSubsystem(ctx context.Context, infra *infraDeps, rootLog *slog.L
 	permInterceptor := grpcapi.PluginPermissionInterceptor(permChecker)
 	pluginHostSrv := pluginhost.NewHostServer(r.MediaItemQuery, r.Plugin, bus, infra.pluginLogger, permInterceptor).
 		WithDataStore(r.PluginData).
+		WithViewerGrants(plugindomain.NewViewerGrants(time.Now)).
 		WithMediaStreams(r.MediaStream).
 		WithSecretBox(infra.secretBox).
 		WithActivityFunc(pluginIdleMgr.Touch).

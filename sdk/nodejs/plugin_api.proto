@@ -48,6 +48,9 @@ service HostService {
   // Data store - the plugin's own persistent key/value namespace (plugin-global
   // scope). Rows live in plugin_data and are wiped when the plugin is
   // uninstalled. No special permission required: a plugin owns its own data.
+  // With `viewer` (a grant received in an "sdui.render" or "sdui.action"
+  // request, prefs permission), the call reaches the viewer's own scope
+  // instead: the values the plugin's web module keeps for that viewer.
   rpc GetData(GetDataRequest) returns (GetDataResponse);
   rpc SetData(SetDataRequest) returns (SetDataResponse);
   rpc DeleteData(DeleteDataRequest) returns (DeleteDataResponse);
@@ -411,9 +414,13 @@ message SetConfigRequest {
 message SetConfigResponse {}
 
 // --- Data store messages ---
+// viewer: empty for the plugin-global scope, or a viewer grant for that
+// viewer's scope. An unknown, lapsed or foreign grant is refused
+// (PERMISSION_DENIED), never read as the global scope.
 
 message GetDataRequest {
   string key = 1;
+  string viewer = 2;
 }
 
 message GetDataResponse {
@@ -424,17 +431,21 @@ message GetDataResponse {
 message SetDataRequest {
   string key = 1;
   string value = 2;
+  string viewer = 3;
 }
 
 message SetDataResponse {}
 
 message DeleteDataRequest {
   string key = 1;
+  string viewer = 2;
 }
 
 message DeleteDataResponse {}
 
-message ListDataKeysRequest {}
+message ListDataKeysRequest {
+  string viewer = 1;
+}
 
 message ListDataKeysResponse {
   repeated string keys = 1;

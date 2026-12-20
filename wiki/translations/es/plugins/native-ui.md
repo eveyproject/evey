@@ -1,5 +1,5 @@
 ---
-source_sha: 7ef443642634ac6e258ea8cf2e81157eaa8796043a3d832c767626647f181f22
+source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
 reviewed: true
 ---
 # Interfaz nativa (interfaz dirigida por el servidor) { #native-interface-server-driven-ui }
@@ -96,9 +96,11 @@ sdui:
   aplicación web para navegadores de televisor muestra el módulo web incluso
   en modo nativo; un cliente de terceros sin navegador integrado muestra la
   superficie nativa incluso en modo webview.
-- Son dos interfaces distintas del mismo backend. Lo que cada una guarda (las
-  `prefs` de un módulo web, los valores de una superficie en el almacén
-  propio del plugin) solo se comparte si el plugin lo comparte.
+- Son dos interfaces distintas del mismo backend. Los valores de un
+  espectador se comparten cuando las dos los guardan en sus `prefs`: el módulo
+  web con `evey.prefs`, el backend con la autorización
+  [`viewer`](#answer-the-request) de la petición. Lo que el backend guarda en
+  su propio almacén es solo suyo.
 - Un servidor anterior rechaza un manifiesto así: indica la versión en
   `min_evey_version`.
 
@@ -122,6 +124,7 @@ hace con una petición de metadatos:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -135,6 +138,7 @@ hace con una petición de metadatos:
 | `context.media_id` | El título en pantalla, en `media.detail.sidebar`; vacío en los demás. |
 | `context.library_id` | La biblioteca en pantalla, en `library.sidebar`; vacío en los demás. |
 | `user` | Los identificadores del usuario y del perfil que están viendo. Solo está presente cuando el plugin tiene el permiso `api.user`. |
+| `viewer` | Una autorización sobre las `prefs` del espectador, presente solo cuando el plugin tiene el permiso `prefs`. Pasada como `viewer` a `GetData`, `SetData`, `DeleteData` o `ListDataKeys`, alcanza los valores que el módulo web del plugin guarda para ese espectador. No nombra a nadie y caduca en cuanto el plugin ha respondido. |
 | `action` | Solo en `sdui.action`: el `name` y los `params` del control. Un [campo de texto](#input) añade a `params` lo que el espectador ha escrito, bajo su propio nombre. |
 
 La respuesta es una respuesta de evento con `handled: true` y el documento en
@@ -207,9 +211,10 @@ responsabilidad del plugin:
 
 Lo mismo vale para lo que un plugin **escribe**. `SetData` y `SetConfig` se
 ejecutan como el plugin: el host no pregunta si el espectador puede cambiar
-el valor. Guarda lo que pertenece a un espectador bajo una clave hecha con el
-`user` de la petición (su `profile_id`), y escribe un valor de todo el
-servidor solo para una acción que viene de una superficie de administración.
+el valor. Guarda lo que pertenece a un espectador en sus `prefs`, con la
+autorización `viewer` de la petición (o bajo una clave hecha con el `user` de
+la petición), y escribe un valor de todo el servidor solo para una acción que
+viene de una superficie de administración.
 
 ### Superficies de administración { #administration-surfaces }
 

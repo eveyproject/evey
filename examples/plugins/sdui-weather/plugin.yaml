@@ -8,13 +8,17 @@ description: "Example: the weather plugin as native (server-driven UI) surfaces.
 author: Evey
 language: nodejs
 entrypoint: node main.js
-min_evey_version: "0.1.22"
+# 0.1.24: the first server that hands a native surface a grant on the
+# viewer's prefs.
+min_evey_version: "0.1.24"
 # network: the forecast, the city search and the day's photo of the sun are
 # read through the host's brokered Fetch, limited to the hosts of
-# external_fetch. api.user: the request then names the viewer, so each
-# profile keeps its own city and unit.
+# external_fetch. prefs: each profile keeps its own city and unit, in the
+# same prefs the weather plugin's web module uses. api.user: the request
+# names the viewer, so a city search stays that profile's own.
 permissions:
   - network
+  - prefs
   - api.user
 external_fetch:
   - api.open-meteo.com

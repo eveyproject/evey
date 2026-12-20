@@ -1,5 +1,5 @@
 ---
-source_sha: 1215aaf3cc542414876c0ed02327f8ef47bc76440e0ff853ebc29e2f906745fd
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -343,15 +343,15 @@ lan_routes:
 
 | 方法 | 用途 |
 |---|---|
-| `SetData(key, value)` | 创建或替换一个值。 |
-| `GetData(key)` | 返回 `value` 和 `found`。 |
-| `DeleteData(key)` | 删除一个键。 |
-| `ListDataKeys()` | 列出插件的所有键。 |
+| `SetData(key, value, viewer)` | 创建或替换一个值。 |
+| `GetData(key, viewer)` | 返回 `value` 和 `found`。 |
+| `DeleteData(key, viewer)` | 删除一个键。 |
+| `ListDataKeys(viewer)` | 列出插件的所有键。 |
 
 **切勿在这里存放机密。** 数据存储在数据库中以明文保存。API 密钥、密码或令牌应放进
 `config_schema` 中标记为机密的字段（`type: password` 或 `secret: true`）：服务器会加密存储这些字段。
 
-这个存储对整个插件是共用的。**每个用户各自**的数据（比如正在看小组件的那个人的偏好）放在界面这一侧，通过下面的 `prefs` 权限保存。
+这个存储对整个插件是共用的。**每个用户各自**的数据（比如正在看小组件的那个人的偏好）放在界面这一侧，通过下面的 `prefs` 权限保存。后端在响应[原生界面区](native-ui.md#answer-the-request)期间也能访问它：把请求中的 `viewer` 授权作为 `viewer` 传给这四个调用，它们就只作用于这位观看者的 `prefs`，也就是 `evey.prefs` 读取的那些值。全局存储请把 `viewer` 留空；未知、已失效或属于其他插件的授权会被拒绝（`PERMISSION_DENIED`）。
 
 ## 前端 API { #frontend-api }
 

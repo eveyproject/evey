@@ -72,6 +72,7 @@ type HostServer struct {
 	permInterceptor grpc.UnaryServerInterceptor
 	rpcLimiter      *ratelimit.Limiter                // per-plugin HostService RPC rate limit (anti-flood)
 	data            plugindomain.PluginDataRepository // plugin-global key/value store; nil disables the data RPCs
+	viewerGrants    *plugindomain.ViewerGrants        // grants on a viewer's prefs; nil refuses every grant
 	activity        func(pluginID string)             // interaction signal for the idle manager; nil = disabled
 	pluginTexts     library.PluginTextRepository      // metadata plugins' texts; nil disables UpdateMetadata
 	historyImport   historyIngester                   // watch history import; nil disables ImportWatchHistory
@@ -123,6 +124,34 @@ func NewHostServer(
 func (h *HostServer) WithDataStore(repo plugindomain.PluginDataRepository) *HostServer {
 	h.data = repo
 	return h
+}
+
+// WithViewerGrants wires the grants the data RPCs accept in `viewer`: the
+// same store the native surfaces issue them from.
+func (h *HostServer) WithViewerGrants(g *plugindomain.ViewerGrants) *HostServer {
+	h.viewerGrants = g
+	return h
+}
+
+// ViewerGrants is the store WithViewerGrants wired, nil when none.
+func (h *HostServer) ViewerGrants() *plugindomain.ViewerGrants { return h.viewerGrants }
+
+// dataScope is where a data RPC reads and writes: the plugin's global row,
+// or with a viewer grant that viewer's prefs. A grant that does not resolve
+// is refused, never read as the global scope.
+func (h *HostServer) dataScope(ctx context.Context, viewer string) (pluginID, userID, profileID string, err error) {
+	pluginID = pluginIDFromCtx(ctx)
+	if viewer == "" {
+		return pluginID, "", "", nil
+	}
+	if h.viewerGrants == nil {
+		return "", "", "", status.Error(codes.PermissionDenied, plugindomain.ErrViewerGrantInvalid.Error())
+	}
+	userID, profileID, err = h.viewerGrants.Resolve(pluginID, viewer)
+	if err != nil {
+		return "", "", "", status.Error(codes.PermissionDenied, err.Error())
+	}
+	return pluginID, userID, profileID, nil
 }
 
 // WithMediaStreams wires the stream store GetMediaStreams reads. Without it
@@ -717,7 +746,11 @@ func (h *HostServer) GetData(ctx context.Context, req *pluginv1.GetDataRequest) 
 	if h.data == nil {
 		return nil, status.Error(codes.Unimplemented, "data store unavailable")
 	}
-	e, err := h.data.Get(ctx, pluginIDFromCtx(ctx), "", "", req.Key)
+	pluginID, userID, profileID, err := h.dataScope(ctx, req.Viewer)
+	if err != nil {
+		return nil, err
+	}
+	e, err := h.data.Get(ctx, pluginID, userID, profileID, req.Key)
 	if err != nil {
 		if errors.Is(err, shared.ErrNotFound) {
 			return &pluginv1.GetDataResponse{Found: false}, nil
@@ -736,11 +769,14 @@ func (h *HostServer) SetData(ctx context.Context, req *pluginv1.SetDataRequest) 
 	if req.Key == "" {
 		return nil, status.Error(codes.InvalidArgument, "key is required")
 	}
-	pluginID := pluginIDFromCtx(ctx)
-	if err := plugindomain.CheckPluginDataWrite(ctx, h.data, pluginID, "", "", req.Key, req.Value); err != nil {
+	pluginID, userID, profileID, err := h.dataScope(ctx, req.Viewer)
+	if err != nil {
+		return nil, err
+	}
+	if err := plugindomain.CheckPluginDataWrite(ctx, h.data, pluginID, userID, profileID, req.Key, req.Value); err != nil {
 		return nil, dataWriteStatus(err)
 	}
-	if err := h.data.Set(ctx, pluginID, "", "", req.Key, req.Value); err != nil {
+	if err := h.data.Set(ctx, pluginID, userID, profileID, req.Key, req.Value); err != nil {
 		return nil, status.Errorf(codes.Internal, "set data: %v", err)
 	}
 	return &pluginv1.SetDataResponse{}, nil
@@ -763,19 +799,27 @@ func (h *HostServer) DeleteData(ctx context.Context, req *pluginv1.DeleteDataReq
 	if h.data == nil {
 		return nil, status.Error(codes.Unimplemented, "data store unavailable")
 	}
-	if err := h.data.Delete(ctx, pluginIDFromCtx(ctx), "", "", req.Key); err != nil {
+	pluginID, userID, profileID, err := h.dataScope(ctx, req.Viewer)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.data.Delete(ctx, pluginID, userID, profileID, req.Key); err != nil {
 		return nil, status.Errorf(codes.Internal, "delete data: %v", err)
 	}
 	return &pluginv1.DeleteDataResponse{}, nil
 }
 
-func (h *HostServer) ListDataKeys(ctx context.Context, _ *pluginv1.ListDataKeysRequest) (*pluginv1.ListDataKeysResponse, error) {
+func (h *HostServer) ListDataKeys(ctx context.Context, req *pluginv1.ListDataKeysRequest) (*pluginv1.ListDataKeysResponse, error) {
 	ctx, span := tracing.StartSpan(ctx, "pluginhost.ListDataKeys")
 	defer span.End()
 	if h.data == nil {
 		return nil, status.Error(codes.Unimplemented, "data store unavailable")
 	}
-	entries, err := h.data.List(ctx, pluginIDFromCtx(ctx), "", "")
+	pluginID, userID, profileID, err := h.dataScope(ctx, req.Viewer)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := h.data.List(ctx, pluginID, userID, profileID)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "list data: %v", err)
 	}

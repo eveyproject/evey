@@ -178,7 +178,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example in the web app", () => {
 
     fireEvent.click(options[1]);
     expect(await screen.findByText("Springfield - Illinois, United States")).toBeTruthy();
-    expect(JSON.parse(server.store.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois" });
+    expect([server.store.get("grant-1/residence.city"), server.store.get("grant-1/residence.region")]).toEqual(["Springfield", "Illinois"]);
     // The server's default is not this profile's to change.
     expect(server.config.get("city")).toBe("Paris");
     expect(screen.queryByRole("radiogroup", { name: "Choose a city" })).toBeNull();
@@ -192,7 +192,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example in the web app", () => {
 
     fireEvent.click(within(units).getByText("Fahrenheit (°F)"));
     await waitFor(() => expect(within(screen.getByRole("radiogroup", { name: "Temperature unit" })).getAllByRole("radio").map((o) => o.getAttribute("aria-checked"))).toEqual(["false", "false", "true"]));
-    expect(server.store.get("units:profile-1")).toBe("fahrenheit");
+    expect(server.store.get("grant-1/residence.units")).toBe("fahrenheit");
   });
 
   it("sets the server's default city and unit from the administration", async () => {

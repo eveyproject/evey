@@ -15,8 +15,10 @@
  * Whose permissions: every call below runs as the plugin, not as the
  * viewer. The request says who is looking (the `user` of the payload, given
  * with api.user); what that person may change is the plugin's to decide (backend.js).
- * A profile's choices are kept under its own key, and the server's default
- * is written from the admin surface only (surface.js, readAction).
+ * A profile's choices are kept in its prefs, reached through the request's
+ * "viewer" grant (prefs permission): the weather plugin's web module keeps
+ * them there too. The server's default is written from the admin surface
+ * only (surface.js, readAction).
  *
  * The forecast, the city search and the day's photo of the sun are read
  * through the host's brokered Fetch: the plugin has no network of its own,
@@ -92,11 +94,11 @@ const backend = createBackend({
     return res && res.found ? res.value : "";
   },
   setConfig: (key, value) => call("SetConfig", { key, value }),
-  getData: async (key) => {
-    const res = await call("GetData", { key });
+  getData: async (key, viewer) => {
+    const res = await call("GetData", { key, viewer });
     return res && res.found ? res.value : "";
   },
-  setData: (key, value) => call("SetData", { key, value }),
+  setData: (key, viewer, value) => call("SetData", { key, value, viewer }),
   fetchJson: async (url) => JSON.parse((await fetchBytes(url)).toString("utf8")),
   now: () => Date.now(),
   sunPhoto: () => sunPhoto,

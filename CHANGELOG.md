@@ -20,6 +20,10 @@ line - earlier history lives in git.
   administrator chooses otherwise on the plugin's card. An app that cannot
   show the chosen one shows the other, so the web app for television
   browsers keeps the web module.
+- A plugin's native interface reads and writes the same per-profile settings
+  as its web module (`prefs`), so a profile keeps its choices whichever of
+  the two is shown. The plugin gets a short-lived grant for the profile it is
+  drawing for, and only while it answers.
 
 ### Changed
 - Android TV: the room code is shown as it is typed, and a refused code

@@ -72,8 +72,9 @@ export function exampleServer(counts = { movie: 30, series: 10, episode: 60 }, o
   const weatherBackend = weather?.createBackend({
     getConfig: async (key: string) => config.get(key) ?? "",
     setConfig: async (key: string, value: string) => void config.set(key, value),
-    getData: async (key: string) => store.get(key) ?? "",
-    setData: async (key: string, value: string) => void store.set(key, value),
+    // The viewer's prefs, reached through the request's grant.
+    getData: async (key: string, viewer: string) => store.get(`${viewer}/${key}`) ?? "",
+    setData: async (key: string, viewer: string, value: string) => void store.set(`${viewer}/${key}`, value),
     fetchJson: async (url: string) => {
       fetched.push(url);
       return url.includes("geocoding-api") ? CITIES : FORECAST;
@@ -97,6 +98,7 @@ export function exampleServer(counts = { movie: 30, series: 10, episode: 60 }, o
       locale: "en",
       context: { media_id: String(call.params?.mediaId ?? ""), library_id: String(call.params?.libraryId ?? "") },
       user: { id: "user-1", profile_id: "profile-1" },
+      viewer: "grant-1",
       ...(isAction ? { action: { name: call.data?.name, params: call.data?.params ?? {} } } : {}),
     };
     if (pluginId === WEATHER_PLUGIN.id) return sanitizeSduiDocument(await weatherBackend.answer(isAction ? "sdui.action" : "sdui.render", request));
