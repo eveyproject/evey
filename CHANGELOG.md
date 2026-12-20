@@ -53,6 +53,8 @@ line - earlier history lives in git.
   "Automatic" mode on the plugin's card.
 
 ### Changed
+- Plugins written for Node.js run on Node.js 24 in the default and `-nodejs`
+  images, in place of the Node.js 20 of the Debian release.
 - Android TV: the room code is shown as it is typed, and a refused code
   stays on screen so the wrong character can be found, instead of dots that
   were emptied on a refusal.

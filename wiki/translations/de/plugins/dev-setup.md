@@ -1,5 +1,5 @@
 ---
-source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
+source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
 reviewed: true
 ---
 # Ein Plugin schreiben { #writing-a-plugin }
@@ -48,14 +48,16 @@ Was jedes Image einem Plugin bereitstellt, nach `language`:
 | `language` | Images | Interpreter | gRPC aus dem Image | Was das Paket mitbringt |
 |---|---|---|---|---|
 | `python` | Standard, `-nodejs`, `-lean` | Python 3.13 | `grpcio`, `protobuf` | Seinen Code. Der Server kopiert die erzeugten Stubs neben den Einstiegspunkt. |
-| `nodejs` | Standard, `-nodejs` | Node.js 20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, ab 0.1.9 | Seinen Code. Bis 0.1.8 beide gRPC-Module in seinem `node_modules`. |
+| `nodejs` | Standard, `-nodejs` | Node.js 24 ab 0.1.21, 20 bis 0.1.20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, ab 0.1.9 | Seinen Code. Bis 0.1.8 beide gRPC-Module in seinem `node_modules`. |
 | `php` | Standard | PHP 8.4 | keines | Eine gRPC-Implementierung und die damit erzeugten Stubs. |
 | `ruby` | Standard | Ruby 3.3 | keines | Eine gRPC-Implementierung und die damit erzeugten Stubs. |
 | `lua` | Standard | Lua 5.4 | keines | Eine gRPC-Implementierung und die damit erzeugten Stubs. |
 | `bash`, `sh` | alle drei | bash 5.2, dash | keines | Das, was den gRPC-Socket bedient. |
 | `go` | alle drei | keiner, kompiliert | nicht nötig | Eine statische Binärdatei, mit der Berechtigung `native-binary`. |
 
-Die Interpreter und die Python-Module sind die Pakete der Debian-Version, auf
+Node.js ist das offizielle Binary der Langzeit-Support-Linie, die die Tabelle
+nennt, und im Image-Build festgelegt. Die übrigen Interpreter und die
+Python-Module sind die Pakete der Debian-Version, auf
 der das Image gebaut wird; ihre Hauptversionen ändern sich nur mit ihr. Die
 beiden Node.js-Module sind in `docker/plugin-runtime-node/package.json`
 festgelegt. Der Image-Build schlägt fehl, wenn eines davon nicht geladen

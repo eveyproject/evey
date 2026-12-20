@@ -1,5 +1,5 @@
 ---
-source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
+source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -42,14 +42,15 @@ flowchart LR
 | `language` | 镜像 | 解释器 | 镜像提供的 gRPC | 插件包自带的内容 |
 |---|---|---|---|---|
 | `python` | 默认、`-nodejs`、`-lean` | Python 3.13 | `grpcio`、`protobuf` | 自己的代码。服务器会把生成的存根复制到入口文件旁边。 |
-| `nodejs` | 默认、`-nodejs` | Node.js 20 | `@grpc/grpc-js` 1.14.7、`@grpc/proto-loader` 0.8.1，从 0.1.9 起 | 自己的代码。0.1.8 及更早：两个 gRPC 模块放在自己的 `node_modules` 里。 |
+| `nodejs` | 默认、`-nodejs` | 从 0.1.21 起为 Node.js 24，0.1.20 及更早为 20 | `@grpc/grpc-js` 1.14.7、`@grpc/proto-loader` 0.8.1，从 0.1.9 起 | 自己的代码。0.1.8 及更早：两个 gRPC 模块放在自己的 `node_modules` 里。 |
 | `php` | 默认 | PHP 8.4 | 无 | 一个 gRPC 实现以及用它生成的存根。 |
 | `ruby` | 默认 | Ruby 3.3 | 无 | 一个 gRPC 实现以及用它生成的存根。 |
 | `lua` | 默认 | Lua 5.4 | 无 | 一个 gRPC 实现以及用它生成的存根。 |
 | `bash`、`sh` | 全部三个 | bash 5.2、dash | 无 | 负责 gRPC 套接字的程序。 |
 | `go` | 全部三个 | 无，已编译 | 不需要 | 一个静态二进制文件，需要 `native-binary` 权限。 |
 
-解释器和 Python 模块来自镜像所基于的 Debian 版本的软件包，因此它们的主版本只会随该版本变化。
+Node.js 是表中所列长期支持版本线的官方二进制文件，固定在镜像构建中。
+其余解释器和 Python 模块来自镜像所基于的 Debian 版本的软件包，因此它们的主版本只会随该版本变化。
 两个 Node.js 模块固定在 `docker/plugin-runtime-node/package.json` 中。
 其中任何一个无法加载，镜像构建就会失败：镜像发布时一定带有本表承诺的内容。
 

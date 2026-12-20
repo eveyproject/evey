@@ -1,5 +1,5 @@
 ---
-source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
+source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
 reviewed: true
 ---
 # Escribir un plugin { #writing-a-plugin }
@@ -48,14 +48,16 @@ Lo que cada imagen da a un plugin, según `language`:
 | `language` | Imágenes | Intérprete | gRPC aportado por la imagen | Lo que trae el paquete |
 |---|---|---|---|---|
 | `python` | por defecto, `-nodejs`, `-lean` | Python 3.13 | `grpcio`, `protobuf` | Su código. El servidor copia los stubs generados junto al entrypoint. |
-| `nodejs` | por defecto, `-nodejs` | Node.js 20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, desde la 0.1.9 | Su código. Hasta la 0.1.8, los dos módulos gRPC en su `node_modules`. |
+| `nodejs` | por defecto, `-nodejs` | Node.js 24 desde la 0.1.21, 20 hasta la 0.1.20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, desde la 0.1.9 | Su código. Hasta la 0.1.8, los dos módulos gRPC en su `node_modules`. |
 | `php` | por defecto | PHP 8.4 | ninguno | Una implementación gRPC y los stubs que generó. |
 | `ruby` | por defecto | Ruby 3.3 | ninguno | Una implementación gRPC y los stubs que generó. |
 | `lua` | por defecto | Lua 5.4 | ninguno | Una implementación gRPC y los stubs que generó. |
 | `bash`, `sh` | las tres | bash 5.2, dash | ninguno | Lo que atiende el socket gRPC. |
 | `go` | las tres | ninguno, compilado | no hace falta | Un binario estático, con el permiso `native-binary`. |
 
-Los intérpretes y los módulos de Python son los paquetes de la versión de
+Node.js es el binario oficial de la línea con soporte a largo plazo que
+indica la tabla, fijado en la construcción de la imagen. Los demás
+intérpretes y los módulos de Python son los paquetes de la versión de
 Debian sobre la que se construye la imagen, así que sus versiones mayores solo
 cambian con ella. Los dos módulos de Node.js están fijados en
 `docker/plugin-runtime-node/package.json`. La construcción de la imagen falla
