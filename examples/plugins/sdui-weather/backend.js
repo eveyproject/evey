@@ -100,20 +100,32 @@ function createBackend(host) {
     return weather;
   }
 
-  // The last city search of each viewer and surface, so the results are still
-  // there when the document is asked again. Forgotten after five minutes.
+  // The viewer's last city search, so the results are still there when the
+  // document is asked again: kept in the viewer's own prefs, one per
+  // surface, so the plugin never needs to know who is looking. Without a
+  // grant, the results are in the action's answer only. Forgotten after
+  // five minutes.
   const SEARCH_MS = 5 * 60 * 1000;
-  const searches = new Map();
-  const searchKey = (request) => `${request.slot}:${surface.profileOf(request)}`;
-  function lastSearch(request) {
-    const hit = searches.get(searchKey(request));
-    if (!hit || host.now() - hit.at > SEARCH_MS) return null;
+  const searchPref = (request) => `search.${request.slot === surface.SLOT_ADMIN ? "server" : "profile"}`;
+  async function lastSearch(request) {
+    let hit = null;
+    try {
+      hit = JSON.parse((await pref(request, searchPref(request))) || "null");
+    } catch {
+      hit = null;
+    }
+    if (!hit || typeof hit !== "object" || !hit.search || host.now() - Number(hit.at) > SEARCH_MS) return null;
     return hit.search;
   }
+  async function forgetSearch(request) {
+    if (request.viewer && (await pref(request, searchPref(request)))) await setPref(request, searchPref(request), "").catch(() => {});
+  }
+  // The search of an action, answered in that action's document whether or
+  // not it could be kept.
   async function runSearch(request, query) {
     if (!query) {
-      searches.delete(searchKey(request));
-      return;
+      await forgetSearch(request);
+      return null;
     }
     let search;
     try {
@@ -122,12 +134,14 @@ function createBackend(host) {
       host.log("warn", `city search unavailable: ${err.message || err}`);
       search = { query, results: [], failed: true };
     }
-    searches.set(searchKey(request), { at: host.now(), search });
+    if (request.viewer) await setPref(request, searchPref(request), JSON.stringify({ at: host.now(), search })).catch(() => {});
+    return search;
   }
 
   // Applies what an action asks for. The server's default goes to the plugin
   // config, where the administration's own form reads it too; a profile's
   // choice goes to the viewer's prefs, where the web module reads it too.
+  // Returns the search the action ran, if it ran one.
   async function apply(request, action) {
     if (action.kind === "search") return runSearch(request, action.query);
     if (action.scope === "server") {
@@ -137,7 +151,7 @@ function createBackend(host) {
           await host.setConfig(key, value);
         }
         located = null;
-        searches.delete(searchKey(request));
+        await forgetSearch(request);
       } else if (action.kind === "units") {
         await host.setConfig("units", action.value);
       }
@@ -151,7 +165,7 @@ function createBackend(host) {
       for (const [key, value] of [["city", p.name], ["region", p.admin1], ["country", p.country], ["lat", String(p.lat)], ["lon", String(p.lon)]]) {
         await setPref(request, surface.PREF[key], value);
       }
-      searches.delete(searchKey(request));
+      await forgetSearch(request);
     } else if (action.kind === "units") {
       await setPref(request, surface.PREF.units, action.value);
     } else if (action.kind === "units-reset") {
@@ -161,20 +175,22 @@ function createBackend(host) {
 
   // The document for a render, or for an action once it is applied.
   async function answer(eventType, request) {
+    let searched;
     if (eventType === "sdui.action") {
       const action = surface.readAction(request);
-      if (action) await apply(request, action);
+      if (action) searched = await apply(request, action);
     }
+    const search = searched !== undefined ? searched : await lastSearch(request);
 
     if (request.slot === surface.SLOT_ADMIN) {
       const place = await serverPlace().catch(() => null);
       const units = surface.normalizeUnits(await setting("units", "celsius"));
-      return surface.buildDocument(request, { scope: "server", place, units, search: lastSearch(request) });
+      return surface.buildDocument(request, { scope: "server", place, units, search });
     }
 
     const choices = await viewerChoices(request);
     if (request.slot === surface.SLOT_SETTINGS) {
-      return surface.buildDocument(request, { scope: "profile", ...choices, search: lastSearch(request) });
+      return surface.buildDocument(request, { scope: "profile", ...choices, search });
     }
 
     let weather = null;

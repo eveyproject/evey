@@ -47,7 +47,7 @@ const PARIS = { name: "Paris", admin1: "Île-de-France", country: "France", lat:
 const FULL_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0) + 14.765 * 24 * 3600 * 1000;
 
 type Slot = "home.section" | "settings.user.appearance" | "admin.plugin.config";
-const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, user: { id: "user-1", profile_id: "profile-1" }, viewer: "grant-profile-1", ...extra });
+const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, viewer: "grant-profile-1", ...extra });
 
 function flat(nodes: SduiNode[], into: SduiNode[] = []): SduiNode[] {
   for (const node of nodes) {
@@ -299,7 +299,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
 
     expect(find(doc, "kv")[0].pairs).toEqual([{ k: "Your city", v: "Springfield - Illinois, United States", tone: "accent" }]);
     // Under the keys the weather plugin's web module reads.
-    expect(Object.fromEntries([...h.data].filter(([k]) => k.startsWith("profile-1/")))).toEqual({
+    expect(Object.fromEntries([...h.data].filter(([k]) => k.startsWith("profile-1/residence.")))).toEqual({
       "profile-1/residence.city": "Springfield",
       "profile-1/residence.region": "Illinois",
       "profile-1/residence.country": "United States",
@@ -314,7 +314,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
     const mine = await h.ask("sdui.render", request("home.section"));
     expect(JSON.stringify(mine)).toContain("SPRINGFIELD · CLEAR");
     expect(h.fetched.at(-1)).toContain("latitude=39.80172&longitude=-89.64371");
-    const other = await h.ask("sdui.render", request("home.section", { user: { id: "user-1", profile_id: "profile-2" }, viewer: "grant-profile-2" }));
+    const other = await h.ask("sdui.render", request("home.section", { viewer: "grant-profile-2" }));
     expect(JSON.stringify(other)).toContain("PARIS · CLEAR");
 
     const back = await h.ask("sdui.action", act("settings.user.appearance", "city-reset"));
