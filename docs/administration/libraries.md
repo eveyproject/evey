@@ -271,6 +271,17 @@ databases (TheIntroDB, then IntroDB) when they know the title. Otherwise,
 the server works them out by analysing the files. An administrator can
 adjust them by hand for a title, or run the detection again.
 
+The server's own detection reads, in order:
+
+- the file's chapters, when one names the intro. An **Intro**
+  chapter that opens the file is taken as the recap when the season's sound
+  places the intro after it;
+- the sound the episodes of a season share: the music of an intro comes back
+  from one episode to the next;
+- the title card the episodes of a season share, for an episode the sound
+  could not place. A card other series also show, such as a channel's, does
+  not count.
+
 Players show **Skip Intro**, **Skip Recap** and **Skip Credits** buttons by
 default. **Auto-skip intros** (**Admin → Server Config → Libraries**, off
 by default) makes every player skip them on its own.

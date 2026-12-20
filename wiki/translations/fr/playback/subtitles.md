@@ -1,5 +1,5 @@
 ---
-source_sha: 3e387358299a0186e308b2444142abab229d1461e8e4d90ad222fa16e4c4416c
+source_sha: 577aad329786677813fa99e2baa802029002bcbf8fb0b867002b46b90fc2a070
 reviewed: true
 ---
 # Sous-titres { #subtitles }
@@ -91,7 +91,9 @@ mise à jour de MKVGo, la bibliothèque qui l'extrait, retente. Voir
   immédiat.
 - **Style des sous-titres** règle la taille, la couleur du texte, le fond, la
   police, l'ombre et la position des sous-titres texte. Les sous-titres image
-  sont dessinés tels quels.
+  sont dessinés tels quels. Sur le téléphone, il se trouve juste sous
+  **Sous-titres** dans le lecteur, et **Apparence des sous-titres** dans les
+  réglages ouvre les mêmes choix avec un aperçu.
 - **Téléverser un sous-titre…** ajoute un fichier au titre.
 - Avec une clé OpenSubtitles (voir
   [Bibliothèques et métadonnées](../administration/libraries.md#metadata-keys)),

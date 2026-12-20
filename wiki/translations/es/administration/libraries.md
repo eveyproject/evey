@@ -1,5 +1,5 @@
 ---
-source_sha: 86e7840b1b80a6b61743a3e70c8c381db4c066238ad55805ec022e23c6937e19
+source_sha: d5bb5763023188d1ac9191efa7e8ddb466aca2fc2694e3fe4f7b7c54c8a435ca
 reviewed: true
 ---
 # Bibliotecas y metadatos { #libraries-and-metadata }
@@ -303,6 +303,17 @@ de bases de datos comunitarias (TheIntroDB y después IntroDB) cuando
 conocen el título. Si no, el servidor los calcula analizando los archivos.
 Un administrador puede ajustarlos a mano para un título, o volver a lanzar
 la detección.
+
+La detección propia del servidor lee, en este orden:
+
+- los capítulos del archivo, cuando uno nombra la intro. Un capítulo **Intro**
+  que abre el archivo se toma como el resumen cuando el sonido de la temporada
+  sitúa la intro después;
+- el sonido que comparten los episodios de una temporada: la música de una
+  intro vuelve de un episodio a otro;
+- el cartón de título que comparten los episodios de una temporada, para un
+  episodio que el sonido no pudo situar. Un cartón que también muestran otras
+  series, como el de una cadena, no cuenta.
 
 Los reproductores muestran por defecto los botones **Saltar intro**,
 **Saltar resumen** y **Saltar créditos**. **Saltar intros automáticamente**
