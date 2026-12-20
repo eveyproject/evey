@@ -25,9 +25,9 @@ func TestViewerGrants_ResolvesForItsPluginOnly(t *testing.T) {
 	assert.Equal(t, []string{"user-1", "profile-1"}, []string{user, profile})
 
 	_, _, err = g.Resolve("plg-2", token)
-	assert.ErrorIs(t, err, plugin.ErrViewerGrantInvalid, "another plugin cannot use the grant")
+	require.ErrorIs(t, err, plugin.ErrViewerGrantInvalid, "another plugin cannot use the grant")
 	_, _, err = g.Resolve("plg-1", "made-up")
-	assert.ErrorIs(t, err, plugin.ErrViewerGrantInvalid)
+	require.ErrorIs(t, err, plugin.ErrViewerGrantInvalid)
 	_, _, err = g.Resolve("plg-1", "")
 	assert.ErrorIs(t, err, plugin.ErrViewerGrantInvalid)
 }
@@ -43,7 +43,7 @@ func TestViewerGrants_LapsesAfterItsTimeOrOnRevoke(t *testing.T) {
 
 	revoke()
 	_, _, err = g.Resolve("plg-1", revoked)
-	assert.ErrorIs(t, err, plugin.ErrViewerGrantInvalid, "revoked as soon as the plugin has answered")
+	require.ErrorIs(t, err, plugin.ErrViewerGrantInvalid, "revoked as soon as the plugin has answered")
 
 	clock.t = clock.t.Add(10 * time.Second)
 	_, _, err = g.Resolve("plg-1", lapsing)
@@ -53,7 +53,7 @@ func TestViewerGrants_LapsesAfterItsTimeOrOnRevoke(t *testing.T) {
 func TestViewerGrants_NeedAPluginAndAUser(t *testing.T) {
 	g := plugin.NewViewerGrants(time.Now)
 	_, _, err := g.Issue("plg-1", "", "profile-1", time.Second)
-	assert.Error(t, err)
+	require.Error(t, err)
 	_, _, err = g.Issue("", "user-1", "", time.Second)
 	assert.Error(t, err)
 }

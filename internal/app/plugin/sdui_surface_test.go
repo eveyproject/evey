@@ -127,7 +127,7 @@ func TestSduiService_ViewerGrantLastsWhileThePluginAnswers(t *testing.T) {
 	require.NoError(t, duringErr)
 	assert.Equal(t, [2]string{"u1", "p1"}, during)
 	_, _, err = grants.Resolve("notes", granted)
-	assert.ErrorIs(t, err, plugindomain.ErrViewerGrantInvalid, "void once the plugin has answered")
+	require.ErrorIs(t, err, plugindomain.ErrViewerGrantInvalid, "void once the plugin has answered")
 
 	req := sduiReq
 	req.PluginID = "plain"

@@ -158,9 +158,9 @@ func (s *SduiService) ask(ctx context.Context, event string, req SduiRequest, ac
 	if s.grants != nil && req.UserID != "" && slices.Contains(p.Permissions, plugin.PermissionPrefs) {
 		// Good while the plugin answers: revoked as soon as it has, and
 		// bounded by the answer's own deadline should anything hold it.
-		token, revoke, err := s.grants.Issue(p.ID, req.UserID, req.ProfileID, s.timeout+time.Second)
-		if err != nil {
-			return sdui.Document{}, fmt.Errorf("viewer grant: %w", err)
+		token, revoke, grantErr := s.grants.Issue(p.ID, req.UserID, req.ProfileID, s.timeout+time.Second)
+		if grantErr != nil {
+			return sdui.Document{}, fmt.Errorf("viewer grant: %w", grantErr)
 		}
 		defer revoke()
 		payload["viewer"] = token
