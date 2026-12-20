@@ -5,6 +5,7 @@
 //   host.setConfig(key, value)   writes one (the server's default)
 //   host.getData(key, viewer)    a value of the viewer's prefs, "" when none
 //   host.setData(key, viewer, value)  writes one (a profile's choice)
+//   host.deleteData(key, viewer) removes one
 //   host.fetchJson(url)          a JSON answer of one of the external_fetch hosts
 //   host.now()                   the time, in milliseconds
 //   host.sunPhoto()              {src, rev} of the day's photo of the sun
@@ -114,11 +115,16 @@ function createBackend(host) {
     } catch {
       hit = null;
     }
-    if (!hit || typeof hit !== "object" || !hit.search || host.now() - Number(hit.at) > SEARCH_MS) return null;
+    if (!hit) return null;
+    // Unreadable or lapsed: removed, so a search left unfinished is not kept.
+    if (typeof hit !== "object" || !hit.search || host.now() - Number(hit.at) > SEARCH_MS) {
+      await host.deleteData(searchPref(request), request.viewer).catch(() => {});
+      return null;
+    }
     return hit.search;
   }
   async function forgetSearch(request) {
-    if (request.viewer && (await pref(request, searchPref(request)))) await setPref(request, searchPref(request), "").catch(() => {});
+    if (request.viewer && (await pref(request, searchPref(request)))) await host.deleteData(searchPref(request), request.viewer).catch(() => {});
   }
   // The search of an action, answered in that action's document whether or
   // not it could be kept.

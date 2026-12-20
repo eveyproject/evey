@@ -77,6 +77,7 @@ function host(code = 0, time = "12:00") {
     setConfig: async (key: string, value: string) => void config.set(key, value),
     getData: async (key: string, viewer: string) => data.get(`${viewer.replace("grant-", "")}/${key}`) ?? "",
     setData: async (key: string, viewer: string, value: string) => void data.set(`${viewer.replace("grant-", "")}/${key}`, value),
+    deleteData: async (key: string, viewer: string) => void data.delete(`${viewer.replace("grant-", "")}/${key}`),
     fetchJson: async (url: string) => {
       fetched.push(url);
       if (url.includes("geocoding-api")) {
@@ -437,5 +438,22 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - reading its sourc
     // Once: the next render reads the forecast it kept.
     await h.ask("sdui.render", request("home.section"));
     expect(h.fetched).toHaveLength(2);
+  });
+});
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - the kept city search", () => {
+  it("keeps a search in the viewer's prefs, removes it once a city is picked", async () => {
+    const h = host();
+    await h.ask("sdui.action", act("settings.user.appearance", "search", { q: "Springfield" }));
+    expect(h.data.has("profile-1/search.profile")).toBe(true);
+    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Springfield", admin1: "Illinois", country: "United States", lat: "39.80172", lon: "-89.64371" }));
+    expect(h.data.has("profile-1/search.profile")).toBe(false);
+  });
+
+  it("removes a search left unfinished once it has lapsed", async () => {
+    const h = host();
+    h.data.set("profile-1/search.profile", JSON.stringify({ at: FULL_MOON_MS - 10 * 60 * 1000, search: { query: "Springfield", results: [], failed: false } }));
+    await h.ask("sdui.render", request("settings.user.appearance"));
+    expect(h.data.has("profile-1/search.profile")).toBe(false);
   });
 });
