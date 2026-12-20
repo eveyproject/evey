@@ -97,8 +97,11 @@ func extractZipFile(f *zip.File, destDir string, totalBytes *uint64) error {
 	}
 	defer rc.Close()
 
-	// Strip setuid/setgid/sticky bits; keep rwx.
-	mode := f.Mode() & safeFileModeMask
+	// Strip setuid/setgid/sticky bits. A plugin's files hold no secret, and a
+	// plugin moved to its own uid (basic sandbox) reads them through the group
+	// and others bits: every file is readable by all, and an executable stays
+	// executable by all.
+	mode := pluginFileMode(f.Mode())
 	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
 	if err != nil {
 		return fmt.Errorf("create file %s: %w", target, err)
@@ -121,4 +124,14 @@ func extractZipFile(f *zip.File, destDir string, totalBytes *uint64) error {
 	}
 	*totalBytes += uint64(n)
 	return nil
+}
+
+// pluginFileMode is the mode an extracted plugin file gets: rw-r--r--, plus
+// x for all when the zip marks it executable for its owner.
+func pluginFileMode(m os.FileMode) os.FileMode {
+	mode := m&safeFileModeMask | 0o644
+	if m&0o100 != 0 {
+		mode |= 0o111
+	}
+	return mode
 }
