@@ -1,5 +1,5 @@
 ---
-source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # Interfaz nativa (interfaz dirigida por el servidor) { #native-interface-server-driven-ui }
@@ -78,7 +78,7 @@ nunca ambas.
 ```yaml title="plugin.yaml"
 min_evey_version: "0.1.24"   # el primer servidor que acepta un slot declarado de las dos maneras
 web_root: dist
-preferred_ui: native         # o webview
+preferred_ui: native         # o webview, o auto
 frontend:
   - slot: home.section
     src: dist/home.js
@@ -87,11 +87,20 @@ sdui:
 ```
 
 - `preferred_ui` es la elección del autor para esos slots: `native` (que
-  también se aplica cuando falta) o `webview`. No cambia nada para un slot
-  declarado de una sola manera.
+  también se aplica cuando falta), `webview` o `auto`. No cambia nada para un
+  slot declarado de una sola manera.
+- `auto` deja la elección a cada dispositivo. El módulo web se dibuja donde el
+  dispositivo lo soporta, y la superficie nativa en un dispositivo con poca
+  memoria, en un navegador sin WebGL o en un dispositivo que no siguió el
+  ritmo del módulo: el host compara los fotogramas que pide la página del
+  módulo con los que recibe, y una página que recibe menos de la mitad de lo
+  que permite su presupuesto de fotogramas durante diez segundos, o que se
+  congela por su tiempo de cálculo, hace que el dispositivo dibuje el plugin en
+  nativo a partir de entonces. El dispositivo lo olvida al cabo de dos semanas.
+  Un cliente anterior a `auto` dibuja el módulo web.
 - El administrador puede decidir otra cosa, plugin por plugin, en la tarjeta
-  del plugin en la administración: la elección del autor, nativa, o el módulo
-  web. Su elección se conserva cuando el plugin se actualiza.
+  del plugin en la administración: la elección del autor, nativa, el módulo web
+  o automática. Su elección se conserva cuando el plugin se actualiza.
 - Un cliente que no puede dibujar el tipo elegido dibuja el otro. La
   aplicación web para navegadores de televisor muestra el módulo web incluso
   en modo nativo; un cliente de terceros sin navegador integrado muestra la

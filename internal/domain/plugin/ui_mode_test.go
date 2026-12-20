@@ -39,6 +39,8 @@ func TestPlugin_EffectiveUIMode(t *testing.T) {
 		{"the admin overrides towards native", plugin.UIModeWebview, plugin.UIModeNative, plugin.UIModeNative},
 		{"the admin overrides towards the web module", plugin.UIModeNative, plugin.UIModeWebview, plugin.UIModeWebview},
 		{"the admin chooses where the author did not", "", plugin.UIModeWebview, plugin.UIModeWebview},
+		{"the author leaves it to each device", plugin.UIModeAuto, "", plugin.UIModeAuto},
+		{"the admin leaves it to each device", plugin.UIModeNative, plugin.UIModeAuto, plugin.UIModeAuto},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,6 +74,16 @@ func TestPlugin_SplitByUIMode(t *testing.T) {
 		frontend, sdui, heldFrontend, heldSdui := p.SplitByUIMode()
 		assert.Equal(t, []plugin.FrontModule{{Slot: "home.section", Src: "ui/home.js"}, {Slot: "player.overlay", Src: "ui/overlay.js"}}, frontend)
 		assert.Equal(t, []plugin.SduiSurface{{Slot: "library.sidebar"}}, sdui)
+		assert.Empty(t, heldFrontend)
+		assert.Equal(t, []plugin.SduiSurface{{Slot: "home.section"}}, heldSdui)
+	})
+
+	t.Run("auto: the frame is drawn, the surface held for a device that does not hold it", func(t *testing.T) {
+		t.Parallel()
+		p := dualPlugin()
+		p.UIMode = plugin.UIModeAuto
+		frontend, _, heldFrontend, heldSdui := p.SplitByUIMode()
+		assert.Equal(t, []plugin.FrontModule{{Slot: "home.section", Src: "ui/home.js"}, {Slot: "player.overlay", Src: "ui/overlay.js"}}, frontend)
 		assert.Empty(t, heldFrontend)
 		assert.Equal(t, []plugin.SduiSurface{{Slot: "home.section"}}, heldSdui)
 	})

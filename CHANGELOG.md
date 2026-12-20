@@ -24,6 +24,11 @@ line - earlier history lives in git.
   as its web module (`prefs`), so a profile keeps its choices whichever of
   the two is shown. The plugin gets a short-lived grant for the profile it is
   drawing for, and only while it answers.
+- A plugin with both forms may leave the choice to each device: the web
+  module is drawn where the device holds it, and the native interface on a
+  device with little memory, in a browser without WebGL, or on a device that
+  fell behind on the web module. The administrator can choose this
+  "Automatic" mode on the plugin's card.
 
 ### Changed
 - Android TV: the room code is shown as it is typed, and a refused code

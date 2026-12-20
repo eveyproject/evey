@@ -1,5 +1,5 @@
 ---
-source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # 原生界面（服务器驱动的界面） { #native-interface-server-driven-ui }
@@ -49,7 +49,7 @@ sdui:
 ```yaml title="plugin.yaml"
 min_evey_version: "0.1.24"   # 第一个接受两种方式声明同一插槽的服务器版本
 web_root: dist
-preferred_ui: native         # 或 webview
+preferred_ui: native         # 或 webview，或 auto
 frontend:
   - slot: home.section
     src: dist/home.js
@@ -57,8 +57,9 @@ sdui:
   - slot: home.section
 ```
 
-- `preferred_ui` 是作者对这些插槽的选择：`native`（省略时也按它处理）或 `webview`。对只用一种方式声明的插槽没有影响。
-- 管理员可以逐个插件另行决定，在管理界面里该插件的卡片上选择：作者的选择、原生，或网页模块。插件更新后，管理员的选择仍然保留。
+- `preferred_ui` 是作者对这些插槽的选择：`native`（省略时也按它处理）、`webview` 或 `auto`。对只用一种方式声明的插槽没有影响。
+- `auto` 把选择交给每台设备。设备能流畅运行时绘制网页模块；在内存较小的设备上、没有 WebGL 的浏览器里，或在跟不上该模块的设备上，绘制原生界面区：宿主会比较模块页面请求的帧数和实际得到的帧数，若页面连续十秒得到的帧数不到其帧预算允许的一半，或因计算时间过长而被冻结，这台设备此后就以原生方式绘制该插件。设备会在两周后忘记这一判断。早于 `auto` 的客户端绘制网页模块。
+- 管理员可以逐个插件另行决定，在管理界面里该插件的卡片上选择：作者的选择、原生、网页模块或自动。插件更新后，管理员的选择仍然保留。
 - 画不了所选类型的客户端会画另一种。面向电视浏览器的网页应用在原生模式下也显示网页模块；没有内嵌浏览器的第三方客户端在 webview 模式下也显示原生界面区。
 - 这是同一个后端的两个独立界面。当两者都把观看者的值存放在其 `prefs` 里时，这些值就是共享的：网页模块通过 `evey.prefs`，后端通过请求中的 [`viewer`](#answer-the-request) 授权。后端存放在自有存储里的值只属于它自己。
 - 更早的服务器会拒绝这样的清单：请在 `min_evey_version` 里写明版本。

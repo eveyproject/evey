@@ -34,7 +34,7 @@ export function PluginUiMode({ plugin }: { plugin: V1Plugin }) {
 
   if (!plugin.id || !plugin.dualSlots?.length) return null;
   const id = plugin.id;
-  const preferred = plugin.preferredUi === "webview" ? "webview" : "native";
+  const preferred = plugin.preferredUi === "webview" || plugin.preferredUi === "auto" ? plugin.preferredUi : "native";
 
   return (
     <section className="border-t pt-3 mt-1 border-[var(--border)] flex flex-col gap-2" data-testid="plugin-ui-mode">
@@ -50,6 +50,7 @@ export function PluginUiMode({ plugin }: { plugin: V1Plugin }) {
           { value: AUTHOR, label: t("admin.plugin.uiMode.author", { mode: t(`admin.plugin.uiMode.${preferred}`) }), "data-testid": "plugin-ui-mode-author" },
           { value: "native", label: t("admin.plugin.uiMode.native"), "data-testid": "plugin-ui-mode-native" },
           { value: "webview", label: t("admin.plugin.uiMode.webview"), "data-testid": "plugin-ui-mode-webview" },
+          { value: "auto", label: t("admin.plugin.uiMode.auto"), "data-testid": "plugin-ui-mode-auto" },
         ]}
         data-testid="plugin-ui-mode-control"
       />

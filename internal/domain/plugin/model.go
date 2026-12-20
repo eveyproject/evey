@@ -350,7 +350,7 @@ func (m *PluginManifest) Validate() error {
 // plugin then provides both, and one of the two is drawn (EffectiveUIMode).
 func (m *PluginManifest) validateSdui() error {
 	if !m.PreferredUI.Valid() {
-		return fmt.Errorf("manifest: preferred_ui %q is not one of %q, %q", m.PreferredUI, UIModeNative, UIModeWebview)
+		return fmt.Errorf("manifest: preferred_ui %q is not one of %q, %q, %q", m.PreferredUI, UIModeNative, UIModeWebview, UIModeAuto)
 	}
 	if len(m.Sdui) == 0 {
 		return nil
@@ -445,10 +445,17 @@ const (
 	UIModeNative UIMode = "native"
 	// UIModeWebview draws the frontend module, in a frame.
 	UIModeWebview UIMode = "webview"
+	// UIModeAuto draws the frontend module where the device holds it and
+	// the SDUI surface elsewhere: each client decides, from what it knows
+	// of the device and from how the module ran on it. A client that knows
+	// nothing of it draws the frontend module.
+	UIModeAuto UIMode = "auto"
 )
 
-// Valid reports whether m is empty (no choice) or one of the two modes.
-func (m UIMode) Valid() bool { return m == "" || m == UIModeNative || m == UIModeWebview }
+// Valid reports whether m is empty (no choice) or one of the modes.
+func (m UIMode) Valid() bool {
+	return m == "" || m == UIModeNative || m == UIModeWebview || m == UIModeAuto
+}
 
 // DualSlots lists the slots the plugin declares under both frontend and
 // sdui, in the order of the sdui list. Only these have a mode to choose.
@@ -482,14 +489,16 @@ func (p *Plugin) EffectiveUIMode() UIMode {
 
 // SplitByUIMode sorts what the plugin declares into what a client draws and
 // what it holds back. A slot declared once is always drawn. Of a dual slot,
-// the frame is drawn in webview mode and the surface in native mode; the
-// other one is held back, for a client that cannot draw the first.
+// the frame is drawn in webview and auto modes and the surface in native
+// mode; the other one is held back, for a client that cannot draw the first
+// (or, in auto mode, that finds the device does not hold the frame).
 func (p *Plugin) SplitByUIMode() (frontend []FrontModule, sdui []SduiSurface, heldFrontend []FrontModule, heldSdui []SduiSurface) {
 	dual := make(map[string]bool)
 	for _, slot := range p.DualSlots() {
 		dual[slot] = true
 	}
-	webview := p.EffectiveUIMode() == UIModeWebview
+	mode := p.EffectiveUIMode()
+	webview := mode == UIModeWebview || mode == UIModeAuto
 	for _, f := range p.Frontend {
 		if dual[f.Slot] && !webview {
 			heldFrontend = append(heldFrontend, f)

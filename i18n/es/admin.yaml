@@ -440,7 +440,8 @@ plugin:
     author: "Por defecto ({{mode}})"
     native: "Nativa"
     webview: "Módulo web"
-    hint: "Este plugin ofrece algunas de sus pantallas a la vez como módulo web y como interfaz nativa. Elija cuál se muestra. Por defecto se aplica la elección del autor del plugin. Una aplicación que no pueda mostrar la elegida muestra la otra."
+    auto: "Automático"
+    hint: "Este plugin ofrece algunas de sus pantallas a la vez como módulo web y como interfaz nativa. Elija cuál se muestra. Por defecto se aplica la elección del autor del plugin. Automático muestra el módulo web donde el dispositivo lo soporta, y la interfaz nativa en un dispositivo con poca memoria o que no da abasto. Una aplicación que no pueda mostrar la elegida muestra la otra."
     saved: "Modo de interfaz guardado"
     saveFailed: "No se pudo guardar el modo de interfaz"
   autoUpdate:

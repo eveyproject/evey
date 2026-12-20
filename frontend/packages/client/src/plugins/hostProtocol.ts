@@ -159,7 +159,13 @@ export type HostMessage =
   | { type: "rpc"; id: unknown; method: string; args: Record<string, unknown> }
   | { type: "interactive"; value: boolean; count: number }
   | { type: "remote-key"; key: string; handled: boolean }
-  | ({ type: "budget" } & BudgetReport);
+  | ({ type: "budget" } & BudgetReport)
+  /**
+   * The device fell behind on the page (frameBudget.ts): frames per second
+   * asked for, and delivered. A plugin may send it of itself: all it gets is
+   * its native surface drawn instead, where it leaves the choice to devices.
+   */
+  | { type: "saturation"; fps: number; delivered: number };
 
 /**
  * Reads one message off the wire. The iframe posts objects, a WebView posts
@@ -204,6 +210,10 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
     case "budget": {
       const report = parseBudgetReport(m);
       return report ? { type: "budget", ...report } : null;
+    }
+    case "saturation": {
+      const rate = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.min(240, Math.max(0, Math.round(v))) : 0);
+      return { type: "saturation", fps: rate(m.fps), delivered: rate(m.delivered) };
     }
     default:
       return null;

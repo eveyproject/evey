@@ -13,11 +13,11 @@
  *   admin.plugin.config        the server's default city and unit
  *
  * Whose permissions: every call below runs as the plugin, not as the
- * viewer. The request says who is looking (the `user` of the payload, given
- * with api.user); what that person may change is the plugin's to decide (backend.js).
- * A profile's choices are kept in its prefs, reached through the request's
- * "viewer" grant (prefs permission): the weather plugin's web module keeps
- * them there too. The server's default is written from the admin surface
+ * viewer; what the viewer may change is the plugin's to decide (backend.js).
+ * A profile's choices, and its last city search, are kept in its prefs,
+ * reached through the request's "viewer" grant (prefs permission), which
+ * never says who is looking: the weather plugin's web module keeps the
+ * choices there too. The server's default is written from the admin surface
  * only (surface.js, readAction).
  *
  * The forecast, the city search and the day's photo of the sun are read
@@ -99,6 +99,7 @@ const backend = createBackend({
     return res && res.found ? res.value : "";
   },
   setData: (key, viewer, value) => call("SetData", { key, value, viewer }),
+  deleteData: (key, viewer) => call("DeleteData", { key, viewer }),
   fetchJson: async (url) => JSON.parse((await fetchBytes(url)).toString("utf8")),
   now: () => Date.now(),
   sunPhoto: () => sunPhoto,

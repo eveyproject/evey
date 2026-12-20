@@ -75,6 +75,7 @@ export function exampleServer(counts = { movie: 30, series: 10, episode: 60 }, o
     // The viewer's prefs, reached through the request's grant.
     getData: async (key: string, viewer: string) => store.get(`${viewer}/${key}`) ?? "",
     setData: async (key: string, viewer: string, value: string) => void store.set(`${viewer}/${key}`, value),
+    deleteData: async (key: string, viewer: string) => void store.delete(`${viewer}/${key}`),
     fetchJson: async (url: string) => {
       fetched.push(url);
       return url.includes("geocoding-api") ? CITIES : FORECAST;

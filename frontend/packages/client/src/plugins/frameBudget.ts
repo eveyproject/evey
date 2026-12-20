@@ -82,6 +82,12 @@ export const BUDGET_WINDOW_SEC = 5;
  * applies on top of the plugin's own). Over the time budget, it is frozen for
  * a while: animations paused, callbacks queued. Back under the budget for a
  * whole window, everything is handed back.
+ *
+ * Saturation: a page that asks for frames all the time and gets fewer than
+ * half of those its budget allows, two windows in a row, is one this device
+ * does not keep up with; so is one frozen for its time. The script says so
+ * once ({type: "saturation"}), and the host may draw the plugin's native
+ * surface instead (automatic interface mode).
  */
 export function budgetScript(budget: FrameBudget): string {
   return `(function(){
@@ -91,12 +97,18 @@ export function budgetScript(budget: FrameBudget): string {
   var now = function () { return perf && perf.now ? perf.now() : Date.now(); };
   var setT = window.setTimeout.bind(window), setI = window.setInterval.bind(window);
   var raf = window.requestAnimationFrame.bind(window);
-  var post = function (m) {
-    m.type = "budget";
+  var send = function (m) {
     try {
       if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m));
       else if (window.parent && window.parent !== window) window.parent.postMessage(m, "*");
     } catch (e) {}
+  };
+  var post = function (m) { m.type = "budget"; send(m); };
+  var saturated = false, slowWindows = 0, satSamples = [];
+  var saturate = function (fps, got) {
+    if (saturated) return;
+    saturated = true;
+    send({ type: "saturation", fps: Math.round(fps), delivered: Math.round(got) });
   };
   var held = function () { return !!window.__eveyFramesHeld || document.hidden; };
 
@@ -110,7 +122,7 @@ export function budgetScript(budget: FrameBudget): string {
   // frame. Held back, they wait on a timer rather than on every frame, and the
   // frames they waited through still count as asked for: unheld, they would
   // have run in each of them.
-  var pending = [], seq = 0, pumping = false, lastRun = -1e9, asked = 0, waitingSince = 0;
+  var pending = [], seq = 0, pumping = false, lastRun = -1e9, asked = 0, ran = 0, waitingSince = 0;
   var state = "ok", frozenUntil = 0;
   var schedule = function () {
     if (pumping || !pending.length) return;
@@ -126,6 +138,7 @@ export function budgetScript(budget: FrameBudget): string {
     var t = now();
     if (state === "frozen" && t < frozenUntil) { schedule(); return; }
     asked += Math.max(1, Math.round((t - waitingSince) * DISPLAY / 1000));
+    ran++;
     lastRun = t;
     var q = pending; pending = [];
     for (var i = 0; i < q.length; i++) {
@@ -216,7 +229,7 @@ export function budgetScript(budget: FrameBudget): string {
     paused = [];
   };
 
-  var samples = [], lastTick = now(), lastAsked = 0, lastReport = 0, lastAction = "none";
+  var samples = [], lastTick = now(), lastAsked = 0, lastRan = 0, lastReport = 0, lastAction = "none";
   var report = function (action, fps, pct) {
     lastReport = now();
     lastAction = action;
@@ -239,9 +252,11 @@ export function budgetScript(budget: FrameBudget): string {
     lastTick = t;
     var frames = asked - lastAsked;
     lastAsked = asked;
+    var got = ran - lastRan;
+    lastRan = ran;
     var ms = scriptMs;
     scriptMs = 0;
-    if (held() || span <= 0) { samples = []; return; }
+    if (held() || span <= 0) { samples = []; satSamples = []; slowWindows = 0; return; }
     if (state === "frozen") {
       if (t < frozenUntil) return;
       samples = [];
@@ -249,6 +264,18 @@ export function budgetScript(budget: FrameBudget): string {
       return;
     }
     if (state === "throttled") stepDown();
+    // Frames asked for by requestAnimationFrame against frames delivered:
+    // what the page was owed, at most its budget, and what it got.
+    satSamples.push({ asked: frames * 1000 / span, got: got * 1000 / span });
+    if (satSamples.length === WINDOW) {
+      var wanted = 0, gotten = 0;
+      for (var s = 0; s < satSamples.length; s++) { wanted += satSamples[s].asked; gotten += satSamples[s].got; }
+      wanted /= WINDOW; gotten /= WINDOW;
+      var owed = Math.min(wanted, FPS);
+      slowWindows = owed >= Math.min(FPS, 10) && gotten < owed / 2 ? slowWindows + 1 : 0;
+      satSamples = [];
+      if (slowWindows >= 2) saturate(wanted, gotten);
+    }
     var anim = 0, all = animations();
     for (var i = 0; i < all.length; i++) anim = Math.max(anim, rateOf(all[i]));
     samples.push({ fps: Math.max(frames * 1000 / span, anim), pct: ms * 100 / span });
@@ -257,7 +284,7 @@ export function budgetScript(budget: FrameBudget): string {
     var fps = 0, pct = 0;
     for (var j = 0; j < samples.length; j++) { fps += samples[j].fps; pct += samples[j].pct; }
     fps /= samples.length; pct /= samples.length;
-    if (pct > SCRIPT) { setState("frozen", "freeze", fps, pct); samples = []; return; }
+    if (pct > SCRIPT) { setState("frozen", "freeze", fps, pct); samples = []; saturate(fps, 0); return; }
     if (state === "ok" && fps > FPS * 1.2) { setState("throttled", anim > FPS ? "steps" : "raf", fps, pct); samples = []; return; }
     if (state === "throttled" && fps <= FPS) { setState("ok", "none", fps, pct); samples = []; return; }
     if (state !== "ok" && t - lastReport >= SUMMARY_MS) report(lastAction, fps, pct);

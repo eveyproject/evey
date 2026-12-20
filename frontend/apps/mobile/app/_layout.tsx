@@ -13,7 +13,8 @@ import { ErrorBoundary } from "../src/components/ErrorBoundary";
 import { initFetcher } from "../src/lib/fetcher-setup";
 import { getServerUrl, resolveServerUrl } from "../src/lib/server-config";
 import { migrateFromSingleServer, useAuthStore, useServerListStore } from "@evey/store";
-import { persistQueryCache, queryCacheScope, restoreQueryCache } from "@evey/client";
+import { persistQueryCache, queryCacheScope, restoreQueryCache, setAutoUiDeviceProfile } from "@evey/client";
+import { getDeviceProfile } from "@evey/media-caps";
 import { fileQueryStorage } from "@evey/client/native/queryPersistStorage";
 import { applyServerLanguage, initI18n, storeHydrated } from "../src/i18n";
 import { configureAudioSession } from "../src/lib/audio-session";
@@ -26,6 +27,9 @@ setZustandStorage({
   setItem: (name, value) => SecureStore.setItemAsync(name, value),
   removeItem: (name) => SecureStore.deleteItemAsync(name),
 });
+// The device's memory, for the plugins that leave each device to choose
+// between their web module and their native surface.
+setAutoUiDeviceProfile(getDeviceProfile());
 
 // Ceiling on any single network step of the boot sequence. Offline is a
 // supported way to start this app (a downloaded title must play on a plane),

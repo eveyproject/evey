@@ -147,7 +147,8 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the phone", () => {
 
     expect(await screen.findByText("Springfield - Missouri, United States")).toBeTruthy();
     expect(Object.fromEntries(server.config)).toMatchObject({ city: "Springfield", region: "Missouri", lat: "37.21533", lon: "-93.29824" });
-    expect(server.store.size).toBe(0);
+    // The administrator's own city is untouched; the search kept in their prefs is cleared.
+    expect([...server.store].filter(([, v]) => v !== "")).toEqual([]);
 
     fireEvent.click(screen.getByLabelText("Fahrenheit (°F)"));
     await waitFor(() => expect(server.config.get("units")).toBe("fahrenheit"));

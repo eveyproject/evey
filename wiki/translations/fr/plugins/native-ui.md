@@ -1,5 +1,5 @@
 ---
-source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -78,7 +78,7 @@ dessiné, jamais les deux.
 ```yaml title="plugin.yaml"
 min_evey_version: "0.1.24"   # le premier serveur qui accepte un emplacement déclaré des deux façons
 web_root: dist
-preferred_ui: native         # ou webview
+preferred_ui: native         # ou webview, ou auto
 frontend:
   - slot: home.section
     src: dist/home.js
@@ -87,11 +87,20 @@ sdui:
 ```
 
 - `preferred_ui` est le choix de l'auteur pour ces emplacements : `native`
-  (qui s'applique aussi quand il est absent) ou `webview`. Il ne change rien
-  pour un emplacement déclaré d'une seule façon.
+  (qui s'applique aussi quand il est absent), `webview` ou `auto`. Il ne change
+  rien pour un emplacement déclaré d'une seule façon.
+- `auto` laisse le choix à chaque appareil. Le module web est dessiné là où
+  l'appareil le tient, et la surface native sur un appareil qui a peu de
+  mémoire, dans un navigateur sans WebGL, ou sur un appareil qui n'a pas suivi
+  le module : l'hôte compare les images que la page du module demande à celles
+  qu'elle obtient, et une page qui en obtient moins de la moitié de ce que son
+  budget d'images permet pendant dix secondes, ou qui est gelée pour son temps
+  de calcul, fait dessiner le plugin en natif sur cet appareil dès lors.
+  L'appareil l'oublie au bout de deux semaines. Un client antérieur à `auto`
+  dessine le module web.
 - L'administrateur peut en décider autrement, plugin par plugin, sur la carte
-  du plugin dans l'administration : le choix de l'auteur, natif, ou le module
-  web. Son choix est conservé quand le plugin est mis à jour.
+  du plugin dans l'administration : le choix de l'auteur, natif, le module web
+  ou automatique. Son choix est conservé quand le plugin est mis à jour.
 - Un client qui ne sait pas dessiner le type choisi dessine l'autre.
   L'application web pour navigateurs de télévision affiche le module web même
   en mode natif ; un client tiers sans navigateur embarqué affiche la surface
