@@ -139,6 +139,7 @@ export * from "./syncplay/roomQueue";
 
 export * from "./plugins/slotEntries";
 export * from "./plugins/autoUiMode";
+export * from "./plugins/pluginSaturation";
 export * from "./plugins/hostProtocol";
 export * from "./plugins/pluginRpc";
 export * from "./plugins/bridgeScript";

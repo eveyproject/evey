@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { eveyFetch, getAdminPluginServiceListPluginsQueryKey } from "@evey/api";
-import { isPluginSaturated, useAuthStore, usePluginSaturationStore } from "@evey/store";
+import { useAuthStore } from "@evey/store";
 import { applyAutoUiMode, thisDeviceShunsWebModules } from "./autoUiMode";
+import { isPluginSaturated, usePluginSaturation } from "./pluginSaturation";
 
 export interface PluginFrontModule {
   slot: string;
@@ -148,7 +149,7 @@ export function usePluginList() {
   const isAuthenticated = useAuthStore((s) => !!s.accessToken);
   // A plugin left to each device is drawn natively on one that shuns web
   // modules, or that fell behind on this plugin's module.
-  const saturated = usePluginSaturationStore((s) => s.saturated);
+  const saturated = usePluginSaturation();
   const select = useCallback(
     (data: ListPluginsResponse): ListPluginsResponse => {
       if (!data?.plugins?.some((p) => p.uiMode === "auto")) return data;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { toast, useAuthStore, usePluginSaturationStore } from "@evey/store";
+import { toast, useAuthStore } from "@evey/store";
 import { useTranslation } from "react-i18next";
 import { eveyFetch, eveyFetchRaw } from "@evey/api";
 import {
@@ -28,6 +28,7 @@ import { BRIDGE_SCRIPT } from "../plugins/bridgeScript";
 import { budgetScript, frameBudgetFor } from "../plugins/frameBudget";
 import { createBudgetReporter } from "../plugins/budgetReporter";
 import { clientLogger } from "../log";
+import { markPluginSaturated } from "../plugins/pluginSaturation";
 
 const log = clientLogger("plugin");
 
@@ -403,7 +404,7 @@ export function PluginIframe({ pluginId, version, slot, src, externalFetch, cont
           // The device fell behind on this module: a plugin in automatic
           // interface mode is drawn natively here from now on.
           log.warn(`saturation: ${pluginId} ${slot} ${surface}: ${msg.delivered} of ${msg.fps} frames/s`);
-          usePluginSaturationStore.getState().markSaturated(pluginId);
+          markPluginSaturated(pluginId);
           break;
         case "rpc": {
           const id = msg.id;
