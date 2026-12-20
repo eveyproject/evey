@@ -466,14 +466,14 @@ ci-android-patch-gate:
 
 # plugin-runtimes-itest: a plugin run by a runtime added to the image (a .jar
 # by java, a .dll by dotnet) starts through the real runner in each sandbox
-# mode. The gate variant runs it only on a branch that touches what decides
+# mode, and a probe plugin checks every wall of each mode from inside. The gate variant runs it only on a branch that touches what decides
 # that since its fork point with dev; PLUGIN_RUNTIMES=1 forces it. CI runs it
 # on every pull request (job plugin-runtimes).
 PLUGIN_RUNTIMES_PATHS := internal/adapters/driven/pluginrunner cmd/evey-plugin-launcher sandbox \
 	docker/Dockerfile.plugins.example scripts/plugin-runtimes-itest.sh
 
 plugin-runtimes-itest:
-	@echo "→ plugin runtimes: java -jar and dotnet through the runner, per sandbox mode (throwaway image)"
+	@echo "→ plugin runtimes and sandbox isolation: java -jar, dotnet and a probe plugin through the runner, per sandbox mode (throwaway image)"
 	@GO_CI_IMAGE=$(GO_CI_IMAGE) sh scripts/plugin-runtimes-itest.sh
 
 plugin-runtimes-itest-gate:

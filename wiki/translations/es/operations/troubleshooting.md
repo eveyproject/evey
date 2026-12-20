@@ -1,5 +1,5 @@
 ---
-source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
+source_sha: a4b21adc532bfbfc023ebda419e67fe71f8253dd3b4ca95e02e0b10cedbb8f60
 reviewed: true
 ---
 # Solución de problemas { #troubleshooting }
@@ -230,6 +230,17 @@ el informe de [`evey admin doctor`](#evey-admin-doctor). Los registros
 contienen nombres de cuentas y direcciones de red: léelos antes de
 enviarlos.
 
+En la web o en la app de Android, **Administración → Estado del sistema →
+Exportar un diagnóstico** crea un archivo para adjuntar al informe: versiones,
+host, calibración, tarjeta gráfica y los últimos errores de reproducción y de
+transcodificación. El botón está arriba de la página. Se muestra antes de
+salir del dispositivo, no se envía nada por sí solo, y no contiene títulos,
+rutas, cuentas ni direcciones. La salida sin procesar de ffmpeg solo se
+incluye si la activas: ese texto puede nombrar archivos y títulos. En la web,
+**Guardar el archivo** lo descarga. En la app, **Compartir** lo pasa a una
+app de correo o de mensajes, y **Guardar el archivo** pide una carpeta donde
+escribirlo.
+
 Un fallo de seguridad no se cuenta en un sitio público: escribe a
 **security@eveyproject.org**, y deja tiempo para que se corrija antes de
 hablar de él.
@@ -245,6 +256,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->

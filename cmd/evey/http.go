@@ -206,6 +206,7 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		HLSVODCache:        deps.media.hlsVODCache,
 		ProbeSignals:       deps.media.probeSignals,
 		HLSTranscoder:      deps.media.hlsTranscoder,
+		FFmpegFailureClass: ffmpeg.ClassifyHWFailure,
 		AudioOrch:          deps.media.audioOrch,
 		QoESink:            deps.media.qoeSink,
 		DirectPlayRefusals: deps.repos.directPlayRefusals,

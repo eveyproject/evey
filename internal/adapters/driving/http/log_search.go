@@ -51,10 +51,12 @@ type logSearchFilter struct {
 	// matches nothing - the title named no item.
 	MediaIDs  map[string]bool
 	RequestID string
-	Since     time.Time // zero = unbounded
-	Until     time.Time // zero = unbounded
-	Limit     int
-	Offset    int
+	// Msgs, when not nil, is the set of exact messages to keep.
+	Msgs   map[string]bool
+	Since  time.Time // zero = unbounded
+	Until  time.Time // zero = unbounded
+	Limit  int
+	Offset int
 	// HideAccess drops the gRPC access-log lines of RPCs that succeeded
 	// ("grpc unary"/"grpc stream" with status OK). On a live instance they are
 	// four lines in five - heartbeats and dashboard polls - and bury the
@@ -475,6 +477,9 @@ func matchLog(e logSearchEntry, f logSearchFilter) bool {
 		return false
 	}
 	if f.HideAccess && isAccessLog(e) {
+		return false
+	}
+	if f.Msgs != nil && !f.Msgs[e.Msg] {
 		return false
 	}
 	if f.Where != "" && e.Where != f.Where {

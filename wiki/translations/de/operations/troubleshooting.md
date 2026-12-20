@@ -1,5 +1,5 @@
 ---
-source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
+source_sha: a4b21adc532bfbfc023ebda419e67fe71f8253dd3b4ca95e02e0b10cedbb8f60
 reviewed: true
 ---
 # Fehlerbehebung { #troubleshooting }
@@ -232,6 +232,16 @@ Ein Administrator kann die Protokollzeilen um diesen Zeitpunkt herum beilegen
 den Bericht von [`evey admin doctor`](#evey-admin-doctor). Protokolle nennen
 Konten und Netzwerkadressen: Lesen Sie sie, bevor Sie sie verschicken.
 
+Im Web oder in der Android-App erzeugt **Verwaltung → Systemzustand → Diagnose
+exportieren** eine Datei für den Fehlerbericht: Versionen, Host, Kalibrierung,
+Grafikkarte und die letzten Wiedergabe- und Transkodierungsfehler. Die
+Schaltfläche steht oben auf der Seite. Die Datei wird angezeigt, bevor sie
+das Gerät verlässt, nichts wird von selbst gesendet, und sie enthält keine
+Titel, Pfade, Konten oder Adressen. Die Rohausgabe von ffmpeg ist nur dabei,
+wenn Sie sie einschalten: Dieser Text kann Dateien und Titel nennen. Im Web
+lädt **Datei speichern** sie herunter. In der App übergibt **Teilen** sie an
+eine Mail- oder Chat-App, und **Datei speichern** fragt nach einem Ordner.
+
 Eine Sicherheitslücke meldet man nicht an einem öffentlichen Ort: Schreiben
 Sie an **security@eveyproject.org**, und lassen Sie Zeit für die Behebung,
 bevor Sie darüber sprechen.
@@ -247,6 +257,7 @@ posters: internal/app/metadata/command_service_artwork.go (hourly retry) ; i18n 
 rotate-jwt-key ends sessions: cmd/evey/admin.go - endAllSessions
 startup failures: docker/entrypoint.sh ; cache ownership: docker/entrypoint.sh (re-own /cache)
 remote access warning: docs/adr/0026-remote-access-inferred-from-a-published-url.md
+diagnostic: internal/adapters/driving/http/diagnostic_report.go ; i18n admin.systemHealth.diagnostic.*
 reporting: docs/privacy.md (contact@eveyproject.org) ; docs/SECURITY.md (security@eveyproject.org) ; app version: frontend/apps/mobile/app/(auth)/(tabs)/settings.tsx, i18n mobile.settings.appVersion ; server version: cmd/evey/cli.go
 new files row: i18n admin.libraries.scan, scanPartial ; docs/administration/libraries.md (How new files are picked up) ; e-mail row: i18n admin.serverConfig.sendTestEmail
 -->
