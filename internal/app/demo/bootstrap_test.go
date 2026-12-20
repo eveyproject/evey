@@ -579,7 +579,8 @@ func (f *fakePlugins) SetConfigValue(context.Context, string, string, any, int) 
 func (f *fakePlugins) UpdateConfig(context.Context, string, map[string]any) error {
 	return nil
 }
-func (f *fakePlugins) Delete(context.Context, string) error { return nil }
+func (f *fakePlugins) Delete(context.Context, string) error                   { return nil }
+func (f *fakePlugins) SetUIMode(context.Context, string, plugin.UIMode) error { return nil }
 func (f *fakePlugins) SetUpdateFollow(context.Context, string, string, int64, bool) error {
 	return nil
 }
