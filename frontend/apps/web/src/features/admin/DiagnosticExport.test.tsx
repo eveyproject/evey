@@ -49,15 +49,18 @@ describe("DiagnosticExport", () => {
     fireEvent.click(screen.getByText(K + "button"));
     const preview = await screen.findByLabelText(K + "preview");
     expect(preview.textContent).toContain('"includes_ffmpeg_output": false');
+    const shown = preview.textContent;
     fireEvent.click(screen.getByText(K + "save"));
     expect(name).toBe(`evey-diagnostic-0.1.0-${at.slice(0, 10)}.json`);
-    await expect(saved?.text()).resolves.toBe(preview.textContent);
+    await expect(saved?.text()).resolves.toBe(shown);
+    expect(screen.queryByLabelText(K + "preview")).toBeNull();
   });
 
   it("adds ffmpeg's text only when ticked, with the warning", async () => {
     mount();
     fireEvent.click(screen.getByText(K + "button"));
     await screen.findByLabelText(K + "preview");
+    expect(screen.getByText(K + "ffmpegHint")).toBeInTheDocument();
     expect(screen.queryByText(K + "ffmpegWarning")).toBeNull();
     fireEvent.click(screen.getByLabelText(K + "ffmpeg"));
     expect(screen.getByText(K + "ffmpegWarning")).toBeInTheDocument();
@@ -70,6 +73,16 @@ describe("DiagnosticExport", () => {
     fireEvent.click(screen.getByText(K + "button"));
     await screen.findByTestId("fetch-error-state");
     expect(screen.getByText(K + "save").closest("button")).toBeDisabled();
+  });
+
+  it("reads again on retry", async () => {
+    api.fetch.mockRejectedValueOnce(new Error("down"));
+    mount();
+    fireEvent.click(screen.getByText(K + "button"));
+    const failed = await screen.findByTestId("fetch-error-state");
+    fireEvent.click(failed.querySelector("button")!);
+    expect(await screen.findByLabelText(K + "preview")).toBeInTheDocument();
+    expect(api.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("is locked where the demo refuses the route", () => {

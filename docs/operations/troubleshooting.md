@@ -204,10 +204,13 @@ addresses: read them before sending.
 
 On the web or in the Android app, **Admin → System Health → Export a
 diagnostic** makes a file to attach to the report: versions, host,
-calibration, graphics card and the last playback and transcoding errors. It is
-shown before it is saved, nothing is sent, and it holds no title, path, account
-or address. ffmpeg's raw output is left out unless you tick it: that text can
-name files.
+calibration, graphics card and the last playback and transcoding errors. The
+button is at the top of the page. It is shown before it leaves, nothing is
+sent on its own, and it holds no title, path, account or address. ffmpeg's
+raw output is left out unless you turn it on: that text can name files and
+titles. On the web, **Save the file** downloads it. In the app, **Share**
+hands it to a mail or chat app, and **Save the file** asks for a folder to
+write it in.
 
 A security flaw is not reported in a public place: write to
 **security@eveyproject.org**, and give it time to be fixed before talking

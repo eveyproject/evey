@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -57,9 +58,7 @@ var privateValues = []string{
 func diagLogLine(t *testing.T, at time.Time, msg string, fields map[string]any) string {
 	t.Helper()
 	rec := map[string]any{"time": at.Format(time.RFC3339Nano), "level": "WARN", "msg": msg}
-	for k, v := range fields {
-		rec[k] = v
-	}
+	maps.Copy(rec, fields)
 	b, err := json.Marshal(rec)
 	require.NoError(t, err)
 	// searchLogs reads the leading "time" field as slog writes it.
@@ -228,4 +227,59 @@ func TestDiagMediaLookup_DescribesTheFileWithoutNamingIt(t *testing.T) {
 	got := diagMediaLookup(diagLibraryFake{})(t.Context(), "item-42")
 	assert.Equal(t, &diagMedia{Known: true, Container: "matroska,webm", VideoCodec: "hevc", AudioCodec: "eac3", Width: 1920, Height: 1080}, got)
 	assert.Nil(t, diagMediaLookup(diagLibraryFake{err: errors.New("gone")})(t.Context(), "item-42"))
+}
+
+// appendDiagLines adds lines to the planted log, newest last.
+func appendDiagLines(t *testing.T, src diagnosticSources, lines ...string) {
+	t.Helper()
+	logFile := filepath.Join(src.logDir, "evey-"+diagNow.Format(time.DateOnly)+".log")
+	f, err := os.OpenFile(logFile, os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	_, err = f.WriteString(strings.Join(lines, "\n") + "\n")
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	require.NoError(t, os.Chtimes(logFile, diagNow, diagNow))
+}
+
+func TestDiagnostic_KilledTranscodeIsNotBlamedOnTheGPU(t *testing.T) {
+	src := diagTestSources(t)
+	appendDiagLines(t, src, diagLogLine(t, diagNow.Add(-30*time.Second), logTranscodeVideo, map[string]any{
+		"media_id": "item-42", "backend": "vaapi", "err": "signal: killed", "stderr_tail": diagStderr,
+	}))
+	var r diagnosticReport
+	require.NoError(t, json.Unmarshal(getDiagnostic(t, src, "", true).Body.Bytes(), &r))
+	require.Len(t, r.Errors.Transcode, 2)
+	assert.Equal(t, "signal: killed", r.Errors.Transcode[0].Exit)
+	assert.Equal(t, string(domaintranscoding.FailureCancelled), r.Errors.Transcode[0].Class,
+		"the device error in its last words came from being stopped, not from the GPU")
+	assert.Equal(t, string(domaintranscoding.FailureHWInit), r.Errors.Transcode[1].Class)
+}
+
+func TestDiagnostic_ANoisyListDoesNotPushTheOthersOut(t *testing.T) {
+	src := diagTestSources(t)
+	lines := make([]string, 0, diagnosticMaxErrors+20)
+	for i := range diagnosticMaxErrors + 20 {
+		lines = append(lines, diagLogLine(t, diagNow.Add(-time.Duration(30-i%30)*time.Second), logPlaybackError,
+			map[string]any{"media_id": "item-43", "type": "hls_fatal", "details": "bufferStalledError"}))
+	}
+	appendDiagLines(t, src, lines...)
+	var r diagnosticReport
+	require.NoError(t, json.Unmarshal(getDiagnostic(t, src, "", true).Body.Bytes(), &r))
+	assert.Len(t, r.Errors.Playback, diagnosticMaxErrors)
+	assert.Len(t, r.Errors.Transcode, 1)
+	assert.Len(t, r.Hardware.ProbeFailures, 1)
+}
+
+func TestDiagErrorName_KeepsIdentifiersOnly(t *testing.T) {
+	for _, kept := range []string{
+		"bufferAppendError", "fragLoadTimeOut", "bufferNudgeOnStall", "bufferSeekOverHole",
+		"internalException", "ERROR_CODE_DECODING_FAILED", "ERROR_CODE_IO_BAD_HTTP_STATUS",
+	} {
+		assert.Equal(t, kept, diagErrorName(kept))
+	}
+	for _, dropped := range []string{
+		"Stallone", "Installation", "Wholesale", "Terror", "alice_error", "Vacances", "STALLONE", "Error",
+	} {
+		assert.Empty(t, diagErrorName(dropped), dropped)
+	}
 }

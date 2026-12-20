@@ -1,25 +1,40 @@
 import { useState } from "react";
-import { View, Text, Pressable, ActivityIndicator, ScrollView, Modal, Switch } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, ScrollView, Switch, Share } from "react-native";
 import { useTranslation } from "react-i18next";
 import { diagnosticFilename, diagnosticText, useDiagnosticReport } from "@evey/client";
 import { toast } from "@evey/store";
 import { useTheme } from "../../providers/ThemeProvider";
+import { BottomSheet } from "../BottomSheet";
 import { LoadFailed } from "../LoadFailed";
 import { saveDiagnosticFile } from "./diagnosticFile";
 
 // The file to attach to a bug report (web twin: DiagnosticExport). The whole
-// file is shown before it is saved: the administrator sees what leaves.
+// file is shown before it leaves: the administrator sees what is sent.
 export function DiagnosticExportModal({ onClose }: { onClose: () => void }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [withFFmpeg, setWithFFmpeg] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const { data, isError, refetch } = useDiagnosticReport(withFFmpeg);
-  const disabled = !data || isError || saving;
+  const disabled = !data || isError || busy;
+
+  // Share hands the text to a mail or a chat app in one step; Save writes the
+  // file in a folder, to attach from a browser.
+  const share = async () => {
+    if (!data) return;
+    setBusy(true);
+    try {
+      await Share.share({ title: diagnosticFilename(data), message: diagnosticText(data) });
+    } catch {
+      toast.error(t("admin.systemHealth.diagnostic.saveFailed"));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async () => {
     if (!data) return;
-    setSaving(true);
+    setBusy(true);
     try {
       if (await saveDiagnosticFile(diagnosticFilename(data), diagnosticText(data))) {
         toast.success(t("admin.systemHealth.diagnostic.saved"));
@@ -28,35 +43,44 @@ export function DiagnosticExportModal({ onClose }: { onClose: () => void }) {
     } catch {
       toast.error(t("admin.systemHealth.diagnostic.saveFailed"));
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
+  const action = (label: string, onPress: () => void, primary: boolean) => (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      style={{
+        flex: 1, minHeight: 48, justifyContent: "center", alignItems: "center", borderRadius: theme.radii.md,
+        borderWidth: primary ? 0 : 1, borderColor: theme.colors.border,
+        backgroundColor: primary ? theme.colors.accent : "transparent", opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <Text style={{ color: primary ? theme.colors.onAccent : theme.colors.text, fontWeight: "700" }}>{label}</Text>
+    </Pressable>
+  );
+
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={onClose} />
-      <View
-        style={{
-          position: "absolute", left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: 28, maxHeight: "88%", gap: 10,
-          backgroundColor: theme.colors.surface, borderTopLeftRadius: theme.radii.lg, borderTopRightRadius: theme.radii.lg,
-        }}
-      >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: "700", flex: 1 }}>{t("admin.systemHealth.diagnostic.title")}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button">
-            <Text style={{ color: theme.colors.accent, fontWeight: "600" }}>{t("common.close")}</Text>
-          </Pressable>
-        </View>
+    <BottomSheet visible onClose={onClose} title={t("admin.systemHealth.diagnostic.title")}>
+      <View style={{ gap: 10, paddingBottom: 8 }}>
         <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("admin.systemHealth.diagnostic.intro")}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Text style={{ color: theme.colors.text, fontSize: 13, flex: 1 }}>{t("admin.systemHealth.diagnostic.ffmpeg")}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: theme.colors.text, fontSize: 13 }}>{t("admin.systemHealth.diagnostic.ffmpeg")}</Text>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("admin.systemHealth.diagnostic.ffmpegHint")}</Text>
+          </View>
           <Switch value={withFFmpeg} onValueChange={setWithFFmpeg} accessibilityLabel={t("admin.systemHealth.diagnostic.ffmpeg")} />
         </View>
         {withFFmpeg ? (
           <Text style={{ color: theme.colors.warning, fontSize: 12 }}>{t("admin.systemHealth.diagnostic.ffmpegWarning")}</Text>
         ) : null}
         <ScrollView
-          style={{ maxHeight: 320, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radii.md }}
+          nestedScrollEnabled
+          accessibilityLabel={t("admin.systemHealth.diagnostic.preview")}
+          style={{ maxHeight: 260, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radii.md }}
           contentContainerStyle={{ padding: 10 }}
         >
           {isError ? (
@@ -67,15 +91,11 @@ export function DiagnosticExportModal({ onClose }: { onClose: () => void }) {
             <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} />
           )}
         </ScrollView>
-        <Pressable
-          onPress={() => void save()}
-          disabled={disabled}
-          accessibilityRole="button"
-          style={{ backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, paddingVertical: 12, alignItems: "center", opacity: disabled ? 0.5 : 1 }}
-        >
-          <Text style={{ color: theme.colors.onAccent, fontWeight: "700" }}>{t("admin.systemHealth.diagnostic.save")}</Text>
-        </Pressable>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {action(t("admin.systemHealth.diagnostic.share"), () => void share(), false)}
+          {action(t("admin.systemHealth.diagnostic.save"), () => void save(), true)}
+        </View>
       </View>
-    </Modal>
+    </BottomSheet>
   );
 }

@@ -1,5 +1,5 @@
 ---
-source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
+source_sha: a4b21adc532bfbfc023ebda419e67fe71f8253dd3b4ca95e02e0b10cedbb8f60
 reviewed: true
 ---
 # Solución de problemas { #troubleshooting }
@@ -233,9 +233,13 @@ enviarlos.
 En la web o en la app de Android, **Administración → Estado del sistema →
 Exportar un diagnóstico** crea un archivo para adjuntar al informe: versiones,
 host, calibración, tarjeta gráfica y los últimos errores de reproducción y de
-transcodificación. Se muestra antes de guardarlo, no se envía nada, y no
-contiene títulos, rutas, cuentas ni direcciones. La salida sin procesar de
-ffmpeg solo se incluye si la marcas: ese texto puede nombrar archivos.
+transcodificación. El botón está arriba de la página. Se muestra antes de
+salir del dispositivo, no se envía nada por sí solo, y no contiene títulos,
+rutas, cuentas ni direcciones. La salida sin procesar de ffmpeg solo se
+incluye si la activas: ese texto puede nombrar archivos y títulos. En la web,
+**Guardar el archivo** lo descarga. En la app, **Compartir** lo pasa a una
+app de correo o de mensajes, y **Guardar el archivo** pide una carpeta donde
+escribirlo.
 
 Un fallo de seguridad no se cuenta en un sitio público: escribe a
 **security@eveyproject.org**, y deja tiempo para que se corrija antes de

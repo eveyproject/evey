@@ -1,5 +1,5 @@
 ---
-source_sha: 12d40ceea42ec4048785dc0559fa0b9b780670e7ee5f8b7f1bde6bf82609fda7
+source_sha: a4b21adc532bfbfc023ebda419e67fe71f8253dd3b4ca95e02e0b10cedbb8f60
 reviewed: true
 ---
 # Dépannage { #troubleshooting }
@@ -233,9 +233,13 @@ des adresses réseau : relisez-les avant de les envoyer.
 Sur le web ou dans l'application Android, **Administration → Santé du système →
 Exporter un diagnostic** produit un fichier à joindre au signalement :
 versions, hôte, calibrage, carte graphique et dernières erreurs de lecture et
-de transcodage. Il s'affiche avant d'être enregistré, rien n'est envoyé, et il
-ne contient ni titre, ni chemin, ni compte, ni adresse. La sortie brute de
-ffmpeg n'y est que si vous la cochez : ce texte peut nommer des fichiers.
+de transcodage. Le bouton est en haut de la page. Le fichier s'affiche avant
+de partir, rien n'est envoyé tout seul, et il ne contient ni titre, ni chemin,
+ni compte, ni adresse. La sortie brute de ffmpeg n'y est que si vous
+l'activez : ce texte peut nommer des fichiers et des titres. Sur le web,
+**Enregistrer le fichier** le télécharge. Dans l'application, **Partager** le
+confie à une application de messagerie, et **Enregistrer le fichier** demande
+un dossier où l'écrire.
 
 Une faille de sécurité ne se signale pas dans un endroit public : écrivez à
 **security@eveyproject.org**, et laissez le temps de la corriger avant d'en

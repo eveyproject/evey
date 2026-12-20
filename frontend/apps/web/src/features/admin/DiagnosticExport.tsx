@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileDown } from "lucide-react";
 import { DIAGNOSTIC_LOCK_KEY, diagnosticFilename, diagnosticText, useDiagnosticReport } from "@evey/client";
+import { toast } from "@evey/store";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -10,6 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
 import { ICON } from "@/constants/iconSizes";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { downloadFile } from "@/utils/downloadFile";
 
 // The file to attach to a bug report (mobile twin: DiagnosticExportModal). The
 // whole file is shown before it is saved: the administrator sees what leaves.
@@ -34,10 +36,19 @@ function DiagnosticPreview({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [withFFmpeg, setWithFFmpeg] = useState(false);
   const { data, error, isError, refetch } = useDiagnosticReport(withFFmpeg);
+  // Saved once, then closed, as on the phone: a second click cannot save twice.
+  const save = (report: NonNullable<typeof data>) => {
+    downloadFile(diagnosticText(report), diagnosticFilename(report));
+    toast.success(t("admin.systemHealth.diagnostic.saved"));
+    onClose();
+  };
   return (
     <div className="space-y-4">
       <p className="text-sm text-[var(--text-muted)]">{t("admin.systemHealth.diagnostic.intro")}</p>
-      <Checkbox checked={withFFmpeg} onChange={setWithFFmpeg} label={t("admin.systemHealth.diagnostic.ffmpeg")} />
+      <div className="space-y-1">
+        <Checkbox checked={withFFmpeg} onChange={setWithFFmpeg} label={t("admin.systemHealth.diagnostic.ffmpeg")} />
+        <p className="text-xs text-[var(--text-muted)]">{t("admin.systemHealth.diagnostic.ffmpegHint")}</p>
+      </div>
       {withFFmpeg && <Callout variant="warning">{t("admin.systemHealth.diagnostic.ffmpegWarning")}</Callout>}
       {isError ? (
         <FetchErrorState error={error} onRetry={() => void refetch()} />
@@ -54,7 +65,7 @@ function DiagnosticPreview({ onClose }: { onClose: () => void }) {
       )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onClose}>{t("common.close")}</Button>
-        <Button disabled={!data || isError} onClick={() => data && saveJSON(diagnosticText(data), diagnosticFilename(data))}>
+        <Button disabled={!data || isError} onClick={() => data && save(data)}>
           {t("admin.systemHealth.diagnostic.save")}
         </Button>
       </div>
@@ -62,11 +73,3 @@ function DiagnosticPreview({ onClose }: { onClose: () => void }) {
   );
 }
 
-function saveJSON(text: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}

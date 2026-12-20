@@ -32,9 +32,10 @@ export function useDiagnosticReport(withFFmpeg: boolean) {
         url: `/api/v1/admin/system/diagnostic${withFFmpeg ? "?ffmpeg=true" : ""}`,
         method: "GET",
       }),
-    // Each opening reads the server again, and nothing stays behind.
-    staleTime: 0,
-    gcTime: 0,
+    // A report is kept a minute: ticking ffmpeg off and on again, or opening
+    // the panel twice, does not read the server again (a rate-limited route).
+    staleTime: 60_000,
+    gcTime: 60_000,
     refetchOnWindowFocus: false,
   });
 }

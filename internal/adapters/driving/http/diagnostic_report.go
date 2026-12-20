@@ -26,11 +26,9 @@ const diagnosticSchema = 1
 const (
 	// diagnosticWindow is how far back the logs are read.
 	diagnosticWindow = 14 * 24 * time.Hour
-	// diagnosticMaxErrors bounds each error list.
+	// diagnosticMaxErrors bounds each error list. Each list is read on its
+	// own, so one noisy kind does not push the others out.
 	diagnosticMaxErrors = 50
-	// diagnosticScanLimit bounds the matching lines held while sorting them
-	// into lists, so one noisy kind does not starve the others.
-	diagnosticScanLimit = 2000
 )
 
 // The log messages the diagnostic reads.
@@ -42,9 +40,11 @@ const (
 	logRouteReproof   = "benchmark: HW route failed its runtime re-proof"
 )
 
-var diagnosticMsgs = map[string]bool{
-	logPlaybackError: true, logTranscodeVideo: true, logTranscodeAudio: true,
-	logRouteFailed: true, logRouteReproof: true,
+// diagnosticLists are the log messages of each error list.
+var diagnosticLists = []map[string]bool{
+	{logPlaybackError: true},
+	{logTranscodeVideo: true, logTranscodeAudio: true},
+	{logRouteFailed: true, logRouteReproof: true},
 }
 
 type diagnosticReport struct {
@@ -139,9 +139,12 @@ type diagErrors struct {
 	Since time.Time `json:"since"`
 	// LogsRead is false when the log directory could not be read: empty lists
 	// then mean "unknown", not "no error".
-	LogsRead  bool                 `json:"logs_read"`
-	Playback  []diagPlaybackError  `json:"playback"`
-	Transcode []diagTranscodeError `json:"transcode"`
+	LogsRead bool `json:"logs_read"`
+	// LogsTruncated says a list stopped at the read budget before the start
+	// of the window: older errors may be missing from it.
+	LogsTruncated bool                 `json:"logs_truncated"`
+	Playback      []diagPlaybackError  `json:"playback"`
+	Transcode     []diagTranscodeError `json:"transcode"`
 }
 
 type diagPlaybackError struct {
@@ -191,9 +194,13 @@ type diagMedia struct {
 // matches none of them.
 var (
 	diagIdentRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
-	// diagErrorWordRe is what an error identifier contains, so a lone word
-	// that is not one ("Vacances") is not taken for it.
-	diagErrorWordRe   = regexp.MustCompile(`(?i)(error|exception|timeout|stall|exceeded|failed|unsupported|hole|nudge)`)
+	// An error identifier ends on a word that says so, set off as a word of
+	// its own: "bufferAppendError", "fragLoadTimeOut", "ERROR_CODE_DECODING_FAILED".
+	// A lone word that only holds one ("Stallone", "Terror") is not taken.
+	diagErrorWordRe = regexp.MustCompile(`[a-z0-9](Error|Exception|Timeout|TimeOut|Stall|Stalled|Exceeded|Failed|Unsupported|Hole|Nudge)$`)
+	diagErrorCodeRe = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*_(ERROR|EXCEPTION|TIMEOUT|STALL|STALLED|EXCEEDED|FAILED|UNSUPPORTED)(_[A-Z0-9]+)*$|^ERROR(_[A-Z0-9]+)+$`)
+	// A transcode stopped by a signal was killed, whatever its last words.
+	diagKilledRe      = regexp.MustCompile(`^signal: (killed|terminated|interrupt)`)
 	diagDecoderRe     = regexp.MustCompile(`(?i)^(c2|omx)\.[a-z0-9_.-]{1,80}$`)
 	diagMimeRe        = regexp.MustCompile(`^(video|audio|text|application)/[A-Za-z0-9.+-]{1,60}$`)
 	diagCodecsRe      = regexp.MustCompile(`^(avc[13]|hvc1|hev1|dvh[1e]|dva[1v]|av01|vp0?[89]|mp4a|ac-3|ec-3|ac-4|dts[cehlx-]|opus|flac|mp4v|alac|fLaC|Opus)(\.[A-Za-z0-9]{1,12}){0,9}$`)
@@ -209,7 +216,7 @@ var (
 // "ERROR_CODE_DECODING_FAILED") and drops anything else.
 func diagErrorName(s string) string {
 	s = strings.TrimSpace(s)
-	if diagIdentRe.MatchString(s) && diagErrorWordRe.MatchString(s) {
+	if diagIdentRe.MatchString(s) && (diagErrorWordRe.MatchString(s) || diagErrorCodeRe.MatchString(s)) {
 		return s
 	}
 	return ""
@@ -357,13 +364,19 @@ func orEmpty[T any](s []T) []T {
 }
 
 func (s diagnosticSources) fillErrors(r *diagnosticReport, table *diagMediaTable, withFFmpeg bool) {
-	//nolint:exhaustruct_v5 // the zero value of every other filter means "any".
-	res, err := searchLogs(s.logDir, logSearchFilter{Msgs: diagnosticMsgs, Since: r.Errors.Since, Limit: diagnosticScanLimit})
-	if err != nil {
-		return
+	for _, msgs := range diagnosticLists {
+		res, err := searchLogs(s.logDir, logSearchFilter{Msgs: msgs, Since: r.Errors.Since, Limit: diagnosticMaxErrors})
+		if err != nil {
+			return
+		}
+		r.Errors.LogsRead = true
+		r.Errors.LogsTruncated = r.Errors.LogsTruncated || res.Truncated
+		s.sortErrors(r, table, res.Entries, withFFmpeg)
 	}
-	r.Errors.LogsRead = true
-	for _, e := range res.Entries {
+}
+
+func (s diagnosticSources) sortErrors(r *diagnosticReport, table *diagMediaTable, entries []logSearchEntry, withFFmpeg bool) {
+	for _, e := range entries {
 		switch e.Msg {
 		case logPlaybackError:
 			if len(r.Errors.Playback) < diagnosticMaxErrors {
@@ -419,6 +432,11 @@ func diagFormatSupport(s string) string {
 }
 
 func (s diagnosticSources) class(exit, stderr string) string {
+	// The classifier knows a kill only from the process state, which a log
+	// line no longer carries.
+	if diagKilledRe.MatchString(diagExitRe.FindString(exit)) {
+		return string(domaintranscoding.FailureCancelled)
+	}
 	if s.classify == nil {
 		return string(domaintranscoding.FailureUnknown)
 	}
