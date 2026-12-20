@@ -7,6 +7,10 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-20
+
+Server image `eveyproject/evey:0.1.24` (also `0.1` and `latest`).
+
 ### Upgrade notes
 - Migration 000217 records which kind of push service each Web Push
   subscription goes through. Nothing to do.
