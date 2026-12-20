@@ -340,3 +340,32 @@ func TestPluginPublicConfig_NotRunning_404(t *testing.T) {
 		t.Errorf("expected 404 for stopped plugin, got %d", w.Code)
 	}
 }
+
+// In auto mode a dual slot is listed as a web module, with its native
+// surface held and the mode named, so a client may draw the surface on a
+// device that does not hold the module. Other modes name none.
+func TestToPublicPlugin_AutoModeIsNamed(t *testing.T) {
+	t.Parallel()
+	dual := func(mode domainplugin.UIMode) *domainplugin.Plugin {
+		return &domainplugin.Plugin{
+			ID:       "p1",
+			Frontend: []domainplugin.FrontModule{{Slot: "home.section", Src: "dist/index.js"}},
+			Sdui:     []domainplugin.SduiSurface{{Slot: "home.section"}},
+			UIMode:   mode,
+		}
+	}
+	auto := toPublicPlugin(dual(domainplugin.UIModeAuto))
+	if auto.UIMode != "auto" || len(auto.Frontend) != 1 || len(auto.Held.Sdui) != 1 || len(auto.Sdui) != 0 {
+		t.Fatalf("auto: got %+v", auto)
+	}
+	for _, mode := range []domainplugin.UIMode{"", domainplugin.UIModeNative, domainplugin.UIModeWebview} {
+		if got := toPublicPlugin(dual(mode)); got.UIMode != "" {
+			t.Errorf("mode %q: uiMode %q, want none", mode, got.UIMode)
+		}
+	}
+	// A plugin with no dual slot has nothing for a client to decide.
+	single := &domainplugin.Plugin{ID: "p2", Frontend: []domainplugin.FrontModule{{Slot: "home.section", Src: "dist/index.js"}}, PreferredUI: domainplugin.UIModeAuto}
+	if got := toPublicPlugin(single); got.UIMode != "" {
+		t.Errorf("no dual slot: uiMode %q, want none", got.UIMode)
+	}
+}

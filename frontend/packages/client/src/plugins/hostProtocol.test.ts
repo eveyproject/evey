@@ -112,6 +112,8 @@ describe("parseHostMessage", () => {
     expect(parseHostMessage({ type: "resize", height: 0 })).toEqual({ type: "resize", height: 0 });
     expect(parseHostMessage({ type: "interactive", value: true, count: 2 })).toEqual({ type: "interactive", value: true, count: 2 });
     expect(parseHostMessage({ type: "interactive", value: "yes", count: 1 })).toBeNull();
+    expect(parseHostMessage({ type: "saturation", fps: 60.4, delivered: 4.6 })).toEqual({ type: "saturation", fps: 60, delivered: 5 });
+    expect(parseHostMessage({ type: "saturation", fps: "lots", delivered: 1e9 })).toEqual({ type: "saturation", fps: 0, delivered: 240 });
     expect(parseHostMessage({ type: "interactive", value: true })).toBeNull();
     expect(parseHostMessage({ type: "remote-key", key: "ArrowUp", handled: false })).toEqual({ type: "remote-key", key: "ArrowUp", handled: false });
     expect(parseHostMessage({ type: "remote-key", key: "ArrowUp" })).toBeNull();

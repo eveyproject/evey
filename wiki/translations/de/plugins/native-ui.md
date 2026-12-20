@@ -1,5 +1,5 @@
 ---
-source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -79,7 +79,7 @@ von beiden, nie beide.
 ```yaml title="plugin.yaml"
 min_evey_version: "0.1.24"   # der erste Server, der einen doppelt deklarierten Slot annimmt
 web_root: dist
-preferred_ui: native         # oder webview
+preferred_ui: native         # oder webview, oder auto
 frontend:
   - slot: home.section
     src: dist/home.js
@@ -88,11 +88,20 @@ sdui:
 ```
 
 - `preferred_ui` ist die Wahl des Autors für diese Slots: `native` (gilt
-  auch, wenn die Angabe fehlt) oder `webview`. Für einen Slot, der nur auf
-  eine Art deklariert ist, ändert es nichts.
+  auch, wenn die Angabe fehlt), `webview` oder `auto`. Für einen Slot, der
+  nur auf eine Art deklariert ist, ändert es nichts.
+- `auto` überlässt die Wahl jedem Gerät. Das Web-Modul wird dort gezeichnet,
+  wo das Gerät es bewältigt, und die native Fläche auf einem Gerät mit wenig
+  Speicher, in einem Browser ohne WebGL oder auf einem Gerät, das mit dem
+  Modul nicht mitkam: Der Host vergleicht die Bilder, die die Seite des Moduls
+  anfordert, mit denen, die sie erhält, und eine Seite, die zehn Sekunden lang
+  weniger als die Hälfte dessen erhält, was ihr Bildbudget erlaubt, oder die
+  wegen ihrer Rechenzeit eingefroren wird, lässt das Gerät das Plugin von da an
+  nativ zeichnen. Das Gerät vergisst es nach zwei Wochen. Ein Client, der älter
+  ist als `auto`, zeichnet das Web-Modul.
 - Der Administrator kann es für jedes Plugin anders festlegen, auf der Karte
-  des Plugins in der Verwaltung: Wahl des Autors, nativ oder Web-Modul. Seine
-  Wahl bleibt erhalten, wenn das Plugin aktualisiert wird.
+  des Plugins in der Verwaltung: Wahl des Autors, nativ, Web-Modul oder
+  automatisch. Seine Wahl bleibt erhalten, wenn das Plugin aktualisiert wird.
 - Ein Client, der die gewählte Art nicht zeichnen kann, zeichnet die andere.
   Die Web-App für Fernseher-Browser zeigt das Web-Modul auch im nativen
   Modus; ein Drittanbieter-Client ohne eingebetteten Browser zeigt die native

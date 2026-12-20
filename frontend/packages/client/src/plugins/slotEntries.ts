@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { eveyFetch, getAdminPluginServiceListPluginsQueryKey } from "@evey/api";
-import { useAuthStore } from "@evey/store";
+import { isPluginSaturated, useAuthStore, usePluginSaturationStore } from "@evey/store";
+import { applyAutoUiMode, thisDeviceShunsWebModules } from "./autoUiMode";
 
 export interface PluginFrontModule {
   slot: string;
@@ -31,6 +32,11 @@ export interface PluginInfo {
    * out, for a host that cannot draw the chosen kind (SlotFilter.withHeld).
    */
   held?: { frontend?: PluginFrontModule[]; sdui?: PluginSduiSurface[] };
+  /**
+   * "auto": each device decides between the web module and the held native
+   * surface (autoUiMode.ts). Absent otherwise.
+   */
+  uiMode?: string;
   capabilities?: string[];
   // grpc-gateway protojson emits camelCase by default (webRoot, externalFetch)
   // - accept both snake_case and camelCase to stay robust against gateway
@@ -140,7 +146,19 @@ export const PLUGIN_LIST_ERROR_RETRY_MS = 30_000;
 
 export function usePluginList() {
   const isAuthenticated = useAuthStore((s) => !!s.accessToken);
-  return useQuery<ListPluginsResponse>({
+  // A plugin left to each device is drawn natively on one that shuns web
+  // modules, or that fell behind on this plugin's module.
+  const saturated = usePluginSaturationStore((s) => s.saturated);
+  const select = useCallback(
+    (data: ListPluginsResponse): ListPluginsResponse => {
+      if (!data?.plugins?.some((p) => p.uiMode === "auto")) return data;
+      const shuns = thisDeviceShunsWebModules();
+      return { ...data, plugins: applyAutoUiMode(data.plugins ?? [], (id) => shuns || isPluginSaturated(saturated, id)) };
+    },
+    [saturated],
+  );
+  return useQuery<ListPluginsResponse, Error, ListPluginsResponse>({
+    select,
     queryKey: PLUGIN_LIST_QUERY_KEY,
     queryFn: () => eveyFetch<ListPluginsResponse>({ url: "/api/v1/plugins", method: "GET" }),
     staleTime: 60_000,

@@ -52,4 +52,11 @@ describe("PluginUiMode", () => {
     await userEvent.click(screen.getByTestId("plugin-ui-mode-author"));
     expect(setMode).toHaveBeenLastCalledWith({ pluginId: "p1", data: { uiMode: "" } });
   });
+
+  it("offers the automatic choice, and names it when it is the author's", async () => {
+    render(<PluginUiMode plugin={{ id: "p1", dualSlots: ["home.section"], preferredUi: "auto", uiMode: "" }} />, { wrapper: Wrapper });
+    expect(screen.getByTestId("plugin-ui-mode-author")).toHaveTextContent("Default (Automatic)");
+    await userEvent.click(screen.getByTestId("plugin-ui-mode-auto"));
+    expect(setMode).toHaveBeenLastCalledWith({ pluginId: "p1", data: { uiMode: "auto" } });
+  });
 });

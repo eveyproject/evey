@@ -3,7 +3,7 @@ import { View, ActivityIndicator, Text, StyleSheet, InteractionManager } from "r
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useTranslation } from "react-i18next";
 import { eveyFetch, eveyFetchRaw } from "@evey/api";
-import { useAuthStore, toast } from "@evey/store";
+import { useAuthStore, usePluginSaturationStore, toast } from "@evey/store";
 import { BRIDGE_SCRIPT } from "../plugins/bridgeScript";
 import {
   buildConnectSrc,
@@ -526,6 +526,12 @@ export function PluginWebView({
       case "budget":
         onBudget(msg);
         return;
+      case "saturation":
+        // The device fell behind on this module: a plugin in automatic
+        // interface mode is drawn natively here from now on.
+        log.warn(`saturation: ${pluginId} ${slot} ${surface}: ${msg.delivered} of ${msg.fps} frames/s`);
+        usePluginSaturationStore.getState().markSaturated(pluginId);
+        return;
       case "rpc": {
         const id = msg.id;
         rpc.call(msg.method, msg.args)
@@ -534,7 +540,7 @@ export function PluginWebView({
         return;
       }
     }
-  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget, rendererLives, remoteControl]);
+  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget, rendererLives, remoteControl, pluginId, slot]);
 
   const onRenderProcessGone = (e: { nativeEvent?: { didCrash?: boolean } }) => {
     reportRendererGone({ pluginId, version, slot, surface, didCrash: !!e.nativeEvent?.didCrash });

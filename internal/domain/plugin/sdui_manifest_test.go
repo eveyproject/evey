@@ -61,10 +61,10 @@ func TestPluginManifest_Validate_Sdui(t *testing.T) {
 		t.Parallel()
 		m := sduiManifest("home.section")
 		m.PreferredUI = "iframe"
-		require.EqualError(t, m.Validate(), `manifest: preferred_ui "iframe" is not one of "native", "webview"`)
+		require.EqualError(t, m.Validate(), `manifest: preferred_ui "iframe" is not one of "native", "webview", "auto"`)
 		bare := sduiManifest()
 		bare.PreferredUI = "Native"
-		require.EqualError(t, bare.Validate(), `manifest: preferred_ui "Native" is not one of "native", "webview"`)
+		require.EqualError(t, bare.Validate(), `manifest: preferred_ui "Native" is not one of "native", "webview", "auto"`)
 	})
 
 	t.Run("a frame in one slot and a native surface in another is accepted", func(t *testing.T) {

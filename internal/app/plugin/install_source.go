@@ -172,8 +172,8 @@ func (s *InstallerService) SetUpdateFollow(ctx context.Context, pluginID, source
 // declares no slot under both frontend and sdui: there is nothing to choose.
 var ErrNoDualSlot = errors.New("plugin declares no slot both as a web module and as a native surface")
 
-// ErrInvalidUIMode is returned for a UI mode that is neither empty, "native"
-// nor "webview".
+// ErrInvalidUIMode is returned for a UI mode that is neither empty,
+// "native", "webview" nor "auto".
 var ErrInvalidUIMode = errors.New("invalid ui mode")
 
 // SetUIMode is the admin's choice, for one plugin, between the web module

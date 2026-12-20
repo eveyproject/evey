@@ -15,7 +15,8 @@ import { getServerUrl } from "../src/lib/server-config";
 import { applyServerLanguage, initI18n } from "../src/i18n";
 import { refreshAccessTokenIfNeeded } from "../src/lib/auth-refresh";
 import { migrateFromSingleServer, useAuthStore, useServerListStore } from "@evey/store";
-import { persistQueryCache, queryCacheScope, restoreQueryCache } from "@evey/client";
+import { persistQueryCache, queryCacheScope, restoreQueryCache, setAutoUiDeviceProfile } from "@evey/client";
+import { getDeviceProfile } from "@evey/media-caps";
 import { fileQueryStorage } from "@evey/client/native/queryPersistStorage";
 import { configureAudioSession } from "../src/lib/audio-session";
 import { installCrashGuard } from "../src/lib/crashGuard";
@@ -29,6 +30,9 @@ setZustandStorage({
   setItem: (name, value) => SecureStore.setItemAsync(name, value),
   removeItem: (name) => SecureStore.deleteItemAsync(name),
 });
+// The device's memory, for the plugins that leave each device to choose
+// between their web module and their native surface.
+setAutoUiDeviceProfile(getDeviceProfile());
 
 const bootLog = logger("boot");
 

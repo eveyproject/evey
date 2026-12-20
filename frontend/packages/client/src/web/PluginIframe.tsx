@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { toast, useAuthStore } from "@evey/store";
+import { toast, useAuthStore, usePluginSaturationStore } from "@evey/store";
 import { useTranslation } from "react-i18next";
 import { eveyFetch, eveyFetchRaw } from "@evey/api";
 import {
@@ -27,6 +27,9 @@ import {
 import { BRIDGE_SCRIPT } from "../plugins/bridgeScript";
 import { budgetScript, frameBudgetFor } from "../plugins/frameBudget";
 import { createBudgetReporter } from "../plugins/budgetReporter";
+import { clientLogger } from "../log";
+
+const log = clientLogger("plugin");
 
 // The protocol rules live in @evey/client; re-exported so the tests and the
 // callers that grew up here keep their import.
@@ -396,6 +399,12 @@ export function PluginIframe({ pluginId, version, slot, src, externalFetch, cont
         case "budget":
           onBudget(msg);
           break;
+        case "saturation":
+          // The device fell behind on this module: a plugin in automatic
+          // interface mode is drawn natively here from now on.
+          log.warn(`saturation: ${pluginId} ${slot} ${surface}: ${msg.delivered} of ${msg.fps} frames/s`);
+          usePluginSaturationStore.getState().markSaturated(pluginId);
+          break;
         case "rpc": {
           const id = msg.id;
           rpc.call(msg.method, msg.args)
@@ -409,7 +418,7 @@ export function PluginIframe({ pluginId, version, slot, src, externalFetch, cont
         }
       }
     },
-    [pluginConfig, i18n.language, onNavigate, rpc, limitedToast, suggestedHeight, surface, pluginId, onBudget, budget],
+    [pluginConfig, i18n.language, onNavigate, rpc, limitedToast, suggestedHeight, surface, pluginId, slot, onBudget, budget],
   );
 
   useEffect(() => {

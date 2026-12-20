@@ -44,6 +44,10 @@ type publicPlugin struct {
 	// draw (the plugin's UI mode), Held the one left out. A client that
 	// cannot draw the chosen kind draws the held one instead.
 	Held publicHeld `json:"held"`
+	// UIMode is "auto" when the client decides, device by device: Frontend
+	// carries the web module, and a client that finds the device does not
+	// hold it draws the held native surface instead. Empty otherwise.
+	UIMode string `json:"uiMode,omitempty"`
 }
 
 // publicSduiSurface is one slot of a plugin's "sdui" list.
@@ -82,7 +86,12 @@ func toPublicPlugin(p *domainplugin.Plugin) publicPlugin {
 	// UI mode chooses: a client that knows nothing of modes draws one of the
 	// two, never both.
 	frontend, sdui, heldFrontend, heldSdui := p.SplitByUIMode()
+	var uiMode string
+	if len(heldSdui) > 0 && p.EffectiveUIMode() == domainplugin.UIModeAuto {
+		uiMode = string(domainplugin.UIModeAuto)
+	}
 	return publicPlugin{
+		UIMode:          uiMode,
 		Sdui:            publicSduiSurfaces(sdui),
 		Held:            publicHeld{Frontend: publicFrontModules(heldFrontend), Sdui: publicSduiSurfaces(heldSdui)},
 		HostPermissions: domainplugin.GrantedHostPermissions(p.Permissions),
