@@ -1,8 +1,11 @@
 // A front plugin draws inside the app's own window: every frame its page
 // produces is one the app has to compose again, and its scripts run on a
-// thread the app shares. The host gives each plugin a budget, a share of the
-// display rate and of the time, measures the page against it all the time it
-// is shown, and holds a plugin that goes over back to its budget.
+// thread the app shares. The host gives each plugin a budget, a frame rate
+// and a share of the time, measures the page against it all the time it is
+// shown, and holds a plugin that goes over back to its budget. The frame rate
+// is the one an animation still reads as smooth at: what protects the app
+// while the viewer moves is the frame hold (window.__eveyFramesHeld), not a
+// low rate at rest.
 //
 // The measure and the hold live in a script the host installs in the page
 // before the plugin's bundle (BUDGET_SCRIPT). It reports to the host only
@@ -17,17 +20,19 @@ export interface FrameBudget {
   scriptPct: number;
 }
 
-/** The display rate the shares are taken from. */
+/** The display rate the frames asked for are counted at. */
 const DISPLAY_FPS = 60;
 
+/** The frame rate a plugin is held to at rest: half the display rate. */
+export const REST_FPS = DISPLAY_FPS / 2;
+
 /**
- * The budget of a surface. A television set runs the app on a modest chip
- * and composes a large window: a tenth of the display rate there, a quarter
- * on a phone or in a browser.
+ * The budget of a surface. The frame rate is the same everywhere; a
+ * television set runs the app on a modest chip, so a plugin's scripts get a
+ * tenth of the time there, a quarter on a phone or in a browser.
  */
 export function frameBudgetFor(surface: string): FrameBudget {
-  const share = surface === "tv" ? 0.1 : 0.25;
-  return { fps: Math.round(DISPLAY_FPS * share), scriptPct: Math.round(share * 100) };
+  return { fps: REST_FPS, scriptPct: surface === "tv" ? 10 : 25 };
 }
 
 export type BudgetState = "ok" | "throttled" | "frozen";
@@ -74,7 +79,9 @@ export const BUDGET_WINDOW_SEC = 5;
  *   one in steps(n) at n steps per iteration);
  * - time: what its requestAnimationFrame, setTimeout and setInterval
  *   callbacks took.
- * Nothing is measured while the host holds the page or the page is hidden.
+ * Nothing is measured while the host holds the page, the page is hidden, or
+ * its frame is scrolled out of view (a browser slows the frames of a frame
+ * nobody sees, which is not the device falling behind).
  *
  * Over the frame budget, the page is throttled: its requestAnimationFrame
  * callbacks run at the budget's rate, and each animation faster than the
@@ -110,7 +117,16 @@ export function budgetScript(budget: FrameBudget): string {
     saturated = true;
     send({ type: "saturation", fps: Math.round(fps), delivered: Math.round(got) });
   };
-  var held = function () { return !!window.__eveyFramesHeld || document.hidden; };
+  // Out of view: a frame's root intersects the top window's viewport.
+  var offscreen = false;
+  try {
+    if (window.IntersectionObserver) {
+      new window.IntersectionObserver(function (es) {
+        if (es.length) offscreen = !es[es.length - 1].isIntersecting;
+      }).observe(document.documentElement);
+    }
+  } catch (e) {}
+  var held = function () { return !!window.__eveyFramesHeld || document.hidden || offscreen; };
 
   var scriptMs = 0;
   var timed = function (fn, self, args) {

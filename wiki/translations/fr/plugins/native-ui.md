@@ -1,5 +1,5 @@
 ---
-source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
+source_sha: 4e7639fac4ca74f58b243bc6d7182e1ca72933a3c19d06d250107b8908a91154
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -89,15 +89,17 @@ sdui:
 - `preferred_ui` est le choix de l'auteur pour ces emplacements : `native`
   (qui s'applique aussi quand il est absent), `webview` ou `auto`. Il ne change
   rien pour un emplacement déclaré d'une seule façon.
-- `auto` laisse le choix à chaque appareil. Le module web est dessiné là où
-  l'appareil le tient, et la surface native sur un appareil qui a peu de
-  mémoire, dans un navigateur sans WebGL, ou sur un appareil qui n'a pas suivi
-  le module : l'hôte compare les images que la page du module demande à celles
-  qu'elle obtient, et une page qui en obtient moins de la moitié de ce que son
+- `auto` laisse le choix à chaque appareil. Une télévision dessine la surface
+  native. Ailleurs, le module web est dessiné là où l'appareil le tient, et la
+  surface native sur un appareil qui a peu de mémoire, dans un navigateur sans
+  WebGL, ou sur un appareil qui n'a pas suivi le module : l'hôte compare les
+  images que la page du module demande à celles qu'elle obtient tant qu'elle
+  est visible, et une page qui en obtient moins de la moitié de ce que son
   budget d'images permet pendant dix secondes, ou qui est gelée pour son temps
-  de calcul, fait dessiner le plugin en natif sur cet appareil dès lors.
-  L'appareil l'oublie au bout de deux semaines. Un client antérieur à `auto`
-  dessine le module web.
+  de calcul, fait dessiner le plugin en natif sur cet appareil, pendant un jour
+  la première fois et pendant deux semaines si cela se reproduit. Ce qu'un
+  appareil dessine, et pourquoi, est écrit dans le journal du plugin quand cela
+  change. Un client antérieur à `auto` dessine le module web.
 - L'administrateur peut en décider autrement, plugin par plugin, sur la carte
   du plugin dans l'administration : le choix de l'auteur, natif, le module web
   ou automatique. Son choix est conservé quand le plugin est mis à jour.
