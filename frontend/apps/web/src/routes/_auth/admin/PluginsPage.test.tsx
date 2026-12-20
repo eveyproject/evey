@@ -32,6 +32,7 @@ vi.mock("@evey/api", () => ({
   useAdminPluginServiceUpdatePluginConfig: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useAdminPluginServiceSetPluginUpdateFollow: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useAdminPluginServiceCheckPluginUpdate: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useAdminPluginServiceSetPluginUiMode: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useAdminPluginServiceGetPluginLogs: vi.fn(() => ({ data: undefined, isLoading: false })),
   useAdminPluginServiceGetPluginResourceLimits: vi.fn(() => ({ data: undefined, isLoading: false })),
   useAdminPluginServiceUpdatePluginResourceLimits: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
