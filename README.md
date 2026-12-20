@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="evey-brand/social/readme-hero.png" alt="Evey" width="800">
+  <img src="evey-brand/social/readme-hero.png" alt="EVEY" width="800">
 </p>
 
-# Evey
+# EVEY
 
 Self-hosted media server for movies, TV shows, music, and photos.
 
@@ -75,7 +75,7 @@ builds.
 
 ## HTTPS
 
-Evey serves plain HTTP on 9091. Put your reverse proxy in front (Nginx Proxy
+EVEY serves plain HTTP on 9091. Put your reverse proxy in front (Nginx Proxy
 Manager, Traefik, Nginx, Caddy): [docs/reverse-proxy.md](docs/reverse-proxy.md)
 has the settings for each, and a bundled Caddy block that obtains a Let's
 Encrypt certificate for you if you have no proxy yet.
@@ -108,22 +108,42 @@ Android and Android TV apps connect to your server URL. A TV without Android TV 
 
 ## Features
 
-- Adaptive HLS transcoding with [hardware acceleration](docs/administration/hardware-acceleration.md) (VAAPI, NVENC, QSV)
-- Android & Android TV apps (Expo/React Native), and a TV browser client under `/tv`
+**Playback**
+- [Direct play, remux or transcode](docs/playback/how-playback-is-decided.md), chosen per device and explained in the player's Stream info panel
+- Adaptive HLS transcoding with [hardware acceleration](docs/administration/hardware-acceleration.md) (VAAPI, NVENC, QSV, Rockchip RKMPP)
+- [HDR and Dolby Vision](docs/playback/hdr.md) kept for the screens that take them, tone-mapped to SDR for the others
+- [Subtitles](docs/playback/subtitles.md): text and picture formats (PGS, VobSub, DVB), drawn by the player
+- Skip Intro, Recap and Credits, then the next episode
+- [Casting](docs/playback/casting.md) to a Chromecast, and Play on, to move playback to another of your devices
+- [SyncPlay](docs/playback/watching-together.md) - watch or listen together in sync; a guest joins a film with a code, without an account
+- Trickplay (seek thumbnails)
+
+**Library**
+- Movies, TV shows, music and photos, with collections and playlists
 - Full-text search powered by Meilisearch
 - Multi-language metadata (TMDB/OMDb) + 6 UI languages (EN, FR, DE, ES, ZH, HI)
+- [Media requests](docs/getting-started/watching.md#asking-for-a-title) - users ask for a title, administrators answer
+- [Media Health](docs/runbooks/media-health.md) - finds and repairs MKV/WebM files that seek badly
+
+**Apps & accounts**
+- [Android & Android TV apps](docs/getting-started/apps.md) (Expo/React Native), and a TV browser client under `/tv`
+- Downloads in the Android phone app, to watch without a connection
+- Multi-profile with [parental controls](docs/administration/users.md)
 - [SSO/OIDC](docs/oidc.md) - Keycloak, Authentik, Google, anything OIDC-compliant
-- [Email notifications](docs/notifications.md) + password recovery
+- Share links to a title, with an expiry and an optional view limit
+
+**Administration & integrations**
+- [Email and browser notifications](docs/notifications.md) + password recovery by email
 - [Automatic backups](docs/backups.md)
+- [Monitoring](docs/operations/monitoring.md) - live sessions, system trends, searchable logs, streaming quality, Prometheus metrics
+- [Automations](docs/administration/automations.md) - an event sends a request to one of your tools
+- [Webhooks and scoped API keys](docs/webhooks-api-keys.md) for external integrations
 - [Plugins & themes](docs/plugins.md) - multi-layer isolation (static analysis, Landlock or bubblewrap confinement, seccomp syscall filter, UID drop on the basic sandbox)
-- Multi-profile with parental controls
-- SyncPlay - watch together in sync
-- Webhooks for external integrations
-- Trickplay (seek thumbnails)
+- [Watch history import](docs/plugins.md#import-watch-history-from-jellyfin-or-plex) from Jellyfin or Plex, with the Switcher plugin
 
 ## Plugins & Themes
 
-You can extend Evey with plugins: themes, metadata providers, UI widgets. They run with multi-layer isolation (static analysis at install, Landlock or bubblewrap confinement, seccomp syscall filter, UID drop on the basic sandbox). Each layer has known limits - **always review third-party plugins before installing them**. See [docs/SECURITY.md](docs/SECURITY.md) for the full model and its limits.
+You can extend EVEY with plugins: themes, metadata providers, UI widgets. They run with multi-layer isolation (static analysis at install, Landlock or bubblewrap confinement, seccomp syscall filter, UID drop on the basic sandbox). Each layer has known limits - **always review third-party plugins before installing them**. See [docs/SECURITY.md](docs/SECURITY.md) for the full model and its limits.
 
 Quick CSS theme:
 ```yaml
@@ -146,6 +166,7 @@ Official plugins and themes, each in its own repository. Paste the repository li
 | [Weather](https://github.com/eveyproject/evey-plugin-weather) | Plugin - the local weather on the home page |
 | [Marquee](https://github.com/eveyproject/evey-plugin-marquee) | Plugin - a poster wall built from your library, with a roulette |
 | [Librarian](https://github.com/eveyproject/evey-plugin-librarian) | Plugin - probable duplicates and films missing from a saga, read-only |
+| [Switcher](https://github.com/eveyproject/evey-plugin-switcher) | Plugin - imports the watch history of a Jellyfin or a Plex server |
 | [CShell](https://github.com/eveyproject/evey-theme-cshell) | Theme - a terminal look |
 | [Dark Blue](https://github.com/eveyproject/evey-theme-dark-blue) | Theme - dark blue colours |
 | [evey-plugin-template](https://github.com/eveyproject/evey-plugin-template) | A repository to start your own plugin from |
@@ -155,7 +176,7 @@ Official plugins and themes, each in its own repository. Paste the repository li
 The UI ships in 6 languages (EN, FR, DE, ES, ZH, HI), with English as the source
 and fallback; media metadata language is configured separately. The interface
 honors `prefers-reduced-motion`, labels its controls, and the player is
-keyboard-driven - but Evey has **not** been formally audited for accessibility
+keyboard-driven - but EVEY has **not** been formally audited for accessibility
 and isn't screen-reader tested end to end. For the honest details (how i18n
 works, how to add a language, and the a11y gaps that remain), see
 [docs/i18n-accessibility.md](docs/i18n-accessibility.md).
@@ -185,5 +206,5 @@ different terms, contact the author.
 Contributing means accepting [CLA.md](CLA.md) once - keeping the commercial
 option needs the right to relicense. You keep the copyright on your work.
 
-The Evey name and logo are not covered by the AGPL: a fork is welcome to the
+The EVEY name and logo are not covered by the AGPL: a fork is welcome to the
 code, not to the name.

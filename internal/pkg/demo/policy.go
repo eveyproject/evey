@@ -428,6 +428,7 @@ var LockedRoutes = map[string]string{ //nolint:gosec // G101: RPC and route name
 	"GET /api/v1/admin/logs/search":             "host logs carry the addresses of other guests",
 	"GET /api/v1/admin/logs/media":              "the media filter of the log search, locked with it",
 	"GET /api/v1/admin/logs/stream":             "host logs, live, with the addresses of other guests",
+	"GET /api/v1/admin/system/diagnostic":       "reads the host logs: the playback errors of other guests, and ffmpeg's own text on demand",
 	"GET /api/v1/admin/backups/{id}":            "downloads the database dump - every hash and every setting",
 	"GET /api/v1/admin/network-info":            "discloses the host's interfaces and addresses",
 	"GET /api/v1/admin/load-test/peer":          "discloses the proxy's address on the host's network",
@@ -583,12 +584,13 @@ var ExtendedStaysLockedRPCs = map[string]string{ //nolint:gosec // G101: RPC nam
 
 // ExtendedStaysLockedRoutes is ExtendedStaysLockedRPCs for HTTP patterns.
 var ExtendedStaysLockedRoutes = map[string]string{ //nolint:gosec // G101: route names with their reasons, no credential
-	"GET /api/v1/admin/logs":         "host logs carry the addresses of other guests",
-	"GET /api/v1/admin/logs/search":  "host logs carry the addresses of other guests",
-	"GET /api/v1/admin/logs/media":   "the media filter of the log search, locked with it",
-	"GET /api/v1/admin/logs/stream":  "host logs, live, with the addresses of other guests",
-	"GET /api/v1/admin/network-info": "discloses the host's interfaces and addresses",
-	"GET /metrics":                   "process and host telemetry",
+	"GET /api/v1/admin/logs":              "host logs carry the addresses of other guests",
+	"GET /api/v1/admin/logs/search":       "host logs carry the addresses of other guests",
+	"GET /api/v1/admin/logs/media":        "the media filter of the log search, locked with it",
+	"GET /api/v1/admin/logs/stream":       "host logs, live, with the addresses of other guests",
+	"GET /api/v1/admin/system/diagnostic": "reads the host logs: the playback errors of other guests, and ffmpeg's own text on demand",
+	"GET /api/v1/admin/network-info":      "discloses the host's interfaces and addresses",
+	"GET /metrics":                        "process and host telemetry",
 
 	"POST /api/v1/admin/backups/restore":     "replaces the database: bricks the instance until the nightly reset",
 	"POST /api/v1/admin/plugins/preview":     "analyses a caller-supplied bundle",

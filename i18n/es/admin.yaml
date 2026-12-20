@@ -1442,6 +1442,18 @@ remoteAccess:
   relayedClientsMessage: "Llegan solicitudes desde la propia puerta de enlace de este servidor, que oculta la dirección real del cliente. Se aceptan como locales. Es lo esperado para un navegador o un proxy inverso en el propio host. Si no, con Docker, un puerto publicado en IPv6 para una red sin IPv6 deja pasar como locales a visitantes IPv6 de cualquier lugar: publícalo como \"0.0.0.0:9091:9091\" en tu archivo compose."
 
 systemHealth:
+  diagnostic:
+    button: "Exportar un diagnóstico"
+    title: "Diagnóstico para un informe de error"
+    intro: "No se envía nada: el archivo se guarda en este dispositivo y tú lo adjuntas a tu informe. Contiene la versión, el host, la calibración y los últimos errores, sin títulos, rutas, nombres ni direcciones. Abajo se muestra exactamente su contenido."
+    ffmpeg: "Incluir la salida sin procesar de ffmpeg"
+    ffmpegWarning: "Este texto puede contener rutas de archivos y títulos. Léelo antes de enviar el archivo."
+    ffmpegHint: "Ayuda con un problema de transcodificación. Puede contener rutas de archivos y títulos."
+    preview: "Contenido del archivo"
+    save: "Guardar el archivo"
+    share: "Compartir"
+    saved: "Diagnóstico guardado"
+    saveFailed: "No se pudo guardar el archivo"
   iowaitSub: "de los cuales {{percent}} % esperando a los discos"
   disksSection: "Discos (toda la máquina)"
   diskRestLine: "En reposo {{idle}} ms · saturado por encima de {{line}} ms"
