@@ -16,7 +16,7 @@ COPY dotnet/ .
 RUN dotnet publish -c Release -o /out
 
 FROM ${BASE}
-RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap openjdk-21-jre-headless \
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap libcap2-bin openjdk-21-jre-headless \
     && curl -fsSL https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb -o /tmp/ms.deb \
     && dpkg -i /tmp/ms.deb && rm /tmp/ms.deb \
     && apt-get update && apt-get install -y --no-install-recommends dotnet-runtime-8.0 \

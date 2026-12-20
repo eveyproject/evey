@@ -155,5 +155,6 @@ auto resolution and probes: internal/adapters/driven/pluginrunner/runner_landloc
 defaults: internal/config/config.go (EVEY_PLUGINS_SANDBOX_MODE, EVEY_PLUGINS_UID_SEPARATION, EVEY_PLUGINS_MEMORY_MB, _PIDS_MAX, _DISK_MAX_MB, _CPU_NICE)
 restart on mode change: internal/app/plugin/runtime_service.go - RestartRunningPlugins
 image: Dockerfile (setcap cap_setuid+ep /evey-plugin-launcher, no procps) ; docker-compose.yml (no security_opt)
+walls checked from inside, per mode and without Landlock: internal/adapters/driven/pluginrunner/runner_isolation_test.go - TestSandboxIsolation (testdata/isolation/probe, testdata/isolation/no-landlock.json, scripts/plugin-runtimes-itest.sh)
 labels: i18n/en/admin.yaml - plugins.security.title, probeLandlock, probeLauncher, probeBubblewrap, plugins.resourceLimits.title, resourceLimits.sandboxMode
 -->

@@ -177,7 +177,7 @@ jobs:
       - name: generate proto
         run: buf generate
 
-      - name: java -jar and dotnet plugins through the runner
+      - name: java -jar and dotnet plugins through the runner, and the sandbox walls from inside
         run: make plugin-runtimes-itest
 
   frontend:
