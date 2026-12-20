@@ -84,7 +84,7 @@ func TestNotificationService_RequestAnsweredPushSpeaksTheRequesterLanguage(t *te
 	_ = profileRepo.Create(ctx, &user.Profile{ID: "p-admin", UserID: "u-admin", Name: "Root", Locale: "en"})
 	_ = profileRepo.Create(ctx, &user.Profile{ID: "p-bob", UserID: "u-bob", Name: "Bob", Locale: "fr"})
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	require.NoError(t, subs.Upsert(ctx, "u-bob", "p-bob", "https://push.invalid/bob", "k", "a"))
+	require.NoError(t, subs.Upsert(ctx, "u-bob", "p-bob", "https://push.invalid/bob", "k", "a", ""))
 	sender := notiffakes.NewFakePushSender()
 	bus := sharedfakes.NewFakeEventBus()
 

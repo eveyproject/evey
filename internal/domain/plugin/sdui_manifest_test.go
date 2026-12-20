@@ -46,12 +46,25 @@ func TestPluginManifest_Validate_Sdui(t *testing.T) {
 		require.EqualError(t, m.Validate(), `manifest: sdui slot "home.section" declared twice`)
 	})
 
-	t.Run("a slot under both frontend and sdui is refused", func(t *testing.T) {
+	t.Run("a slot under both frontend and sdui is accepted, with or without a preferred mode", func(t *testing.T) {
+		t.Parallel()
+		for _, preferred := range []plugin.UIMode{"", plugin.UIModeNative, plugin.UIModeWebview} {
+			m := sduiManifest("home.section")
+			m.WebRoot = "ui"
+			m.Frontend = []plugin.FrontModule{{Slot: "home.section", Src: "ui/front.js"}}
+			m.PreferredUI = preferred
+			require.NoError(t, m.Validate(), preferred)
+		}
+	})
+
+	t.Run("an unknown preferred mode is refused, sdui or not", func(t *testing.T) {
 		t.Parallel()
 		m := sduiManifest("home.section")
-		m.WebRoot = "ui"
-		m.Frontend = []plugin.FrontModule{{Slot: "home.section", Src: "ui/front.js"}}
-		require.EqualError(t, m.Validate(), `manifest: slot "home.section" is declared under both frontend and sdui`)
+		m.PreferredUI = "iframe"
+		require.EqualError(t, m.Validate(), `manifest: preferred_ui "iframe" is not one of "native", "webview", "auto"`)
+		bare := sduiManifest()
+		bare.PreferredUI = "Native"
+		require.EqualError(t, bare.Validate(), `manifest: preferred_ui "Native" is not one of "native", "webview", "auto"`)
 	})
 
 	t.Run("a frame in one slot and a native surface in another is accepted", func(t *testing.T) {

@@ -49,6 +49,12 @@ WORKDIR /runtime
 COPY docker/plugin-runtime-node/package.json docker/plugin-runtime-node/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
+# ── Stage 2d: the Node.js interpreter of the plugin runtimes ──
+# The upstream binary of the current LTS line, for the target arch: the Debian
+# release packages an older line. Built on the same Debian release as the
+# runtime stage, so it links against the libraries that stage already carries.
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS plugin-runtime-node-bin
+
 # ── Stage 3: Build frontend ──
 # Output is static JS/CSS/HTML - identical on every target arch, so build it
 # natively (see the gomod stage note on $BUILDPLATFORM).
@@ -318,18 +324,20 @@ RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-reco
 # top of the stage it forced the whole apt layer to rebuild per variant.
 ARG RUNTIMES=full
 RUN --mount=type=bind,from=plugin-runtime-node,source=/runtime/node_modules,target=/mnt/plugin-runtime-node \
+    --mount=type=bind,from=plugin-runtime-node-bin,source=/usr/local/bin,target=/mnt/plugin-runtime-node-bin \
     python3 -c "import grpc, google.protobuf" \
     && case "$RUNTIMES" in \
       lean) ;; \
       nodejs|full) \
-        apt-get update \
-        && apt-get install -y --no-install-recommends nodejs \
-        && ([ -e /usr/bin/node ] || ln -sf /usr/bin/nodejs /usr/bin/node) \
+        install -m 0755 /mnt/plugin-runtime-node-bin/node /usr/local/bin/node \
+        && ln -sf /usr/local/bin/node /usr/bin/node \
+        && node --version | grep -q '^v24\.' \
         && mkdir -p /usr/local/lib/node_modules \
         && cp -R /mnt/plugin-runtime-node/. /usr/local/lib/node_modules/ \
         && NODE_PATH=/usr/local/lib/node_modules node -e "require('@grpc/grpc-js'); require('@grpc/proto-loader')" \
         && if [ "$RUNTIMES" = "full" ]; then \
-             apt-get install -y --no-install-recommends php-cli ruby lua5.4 \
+             apt-get update \
+             && apt-get install -y --no-install-recommends php-cli ruby lua5.4 \
              && ([ -e /usr/bin/lua ] || ln -sf /usr/bin/lua5.4 /usr/bin/lua) \
              && php --version >/dev/null && ruby --version >/dev/null && lua -v >/dev/null; \
            fi \

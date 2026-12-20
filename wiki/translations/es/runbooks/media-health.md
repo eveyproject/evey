@@ -1,5 +1,5 @@
 ---
-source_sha: 2d677b2de1c1a6140bd283bfe1cbb4a7dbbdb3ea064e613504edca0070eee1c7
+source_sha: 92433dc9c525ca12b885f794f5b4fb327ec2dad5350ce1b0b1831d6ded4b63c8
 reviewed: true
 ---
 # Salud de medios { #media-health }
@@ -49,6 +49,11 @@ archivo se reproduce correctamente, no hay nada que hacer.
   en lugar de ir juntos. Ningún reproductor pasa del primer bloque. **Volver
   a intercalar las pistas** las reescribe juntas sin volver a codificar, y
   comprueba que no falta ningún paquete antes de sustituir el archivo.
+- **Bytes nulos en la cabecera**: ceros que quedan donde debería empezar un
+  elemento, antes de la primera imagen. No se pierde nada, pero algunos
+  dispositivos dejan de leer el archivo ahí, así que no se reproduce
+  directamente y el servidor envía sus pistas en su lugar. La reparación
+  reescribe la cabecera en el sitio y cubre los ceros.
 
 ### Info { #info }
 

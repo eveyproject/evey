@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # Interfaz nativa (interfaz dirigida por el servidor) { #native-interface-server-driven-ui }
@@ -24,7 +24,7 @@ Es la manera de llegar a todas las pantallas con una sola respuesta:
 Elige una superficie nativa para información, imágenes y unos pocos
 controles, también en el televisor; elige un marco para lo que los nodos de
 abajo no pueden dibujar. Un plugin puede declarar las dos cosas, en slots
-distintos.
+distintos o [en el mismo](#both-in-one-slot).
 
 Hay tres plugins completos en el repositorio y, entre los tres, usan todos
 los nodos del esquema:
@@ -35,7 +35,7 @@ los nodos del esquema:
   interactivo (`button` y sus tres acciones, la identidad del espectador, una
   alternativa);
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): imágenes y
-  entrada de texto (`layers`, `video`, `image`, `input`, `options`), en la
+  entrada de texto (`layers`, `video`, `overlay`, `image`, `input`, `options`), en la
   pantalla de inicio, en los ajustes de cada perfil y en la administración.
 
 ## Declarar una superficie { #declare-a-surface }
@@ -58,7 +58,8 @@ sdui:
   perfil) y `admin.plugin.config` (el panel propio del plugin en la
   administración,
   [dibujado solo para administradores](#administration-surfaces)).
-- Un slot aparece una sola vez, y no a la vez bajo `sdui` y bajo `frontend`.
+- Un slot aparece una sola vez bajo `sdui`. También puede aparecer bajo
+  `frontend`: consulta [Las dos cosas en un mismo slot](#both-in-one-slot).
 - Sin paso de compilación y sin `external_fetch` para la interfaz. Un
   `web_root` solo lo necesita un plugin cuyos documentos muestran
   [imágenes](#pictures): es la carpeta desde la que se sirven.
@@ -67,6 +68,50 @@ Una superficie es algo a lo que el administrador da su consentimiento, igual
 que un marco: la pantalla de instalación la lista, y una superficie añadida
 por una actualización espera a un administrador antes de que la actualización
 se aplique.
+
+## Las dos cosas en un mismo slot { #both-in-one-slot }
+
+Un plugin puede llenar el mismo slot de las dos maneras: un módulo web bajo
+`frontend` y una superficie nativa bajo `sdui`. Se dibuja una de las dos,
+nunca ambas.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # el primer servidor que acepta un slot declarado de las dos maneras
+web_root: dist
+preferred_ui: native         # o webview, o auto
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` es la elección del autor para esos slots: `native` (que
+  también se aplica cuando falta), `webview` o `auto`. No cambia nada para un
+  slot declarado de una sola manera.
+- `auto` deja la elección a cada dispositivo. El módulo web se dibuja donde el
+  dispositivo lo soporta, y la superficie nativa en un dispositivo con poca
+  memoria, en un navegador sin WebGL o en un dispositivo que no siguió el
+  ritmo del módulo: el host compara los fotogramas que pide la página del
+  módulo con los que recibe, y una página que recibe menos de la mitad de lo
+  que permite su presupuesto de fotogramas durante diez segundos, o que se
+  congela por su tiempo de cálculo, hace que el dispositivo dibuje el plugin en
+  nativo a partir de entonces. El dispositivo lo olvida al cabo de dos semanas.
+  Un cliente anterior a `auto` dibuja el módulo web.
+- El administrador puede decidir otra cosa, plugin por plugin, en la tarjeta
+  del plugin en la administración: la elección del autor, nativa, el módulo web
+  o automática. Su elección se conserva cuando el plugin se actualiza.
+- Un cliente que no puede dibujar el tipo elegido dibuja el otro. La
+  aplicación web para navegadores de televisor muestra el módulo web incluso
+  en modo nativo; un cliente de terceros sin navegador integrado muestra la
+  superficie nativa incluso en modo webview.
+- Son dos interfaces distintas del mismo backend. Los valores de un
+  espectador se comparten cuando las dos los guardan en sus `prefs`: el módulo
+  web con `evey.prefs`, el backend con la autorización
+  [`viewer`](#answer-the-request) de la petición. Lo que el backend guarda en
+  su propio almacén es solo suyo.
+- Un servidor anterior rechaza un manifiesto así: indica la versión en
+  `min_evey_version`.
 
 ## Responder a la petición { #answer-the-request }
 
@@ -88,6 +133,7 @@ hace con una petición de metadatos:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -101,6 +147,7 @@ hace con una petición de metadatos:
 | `context.media_id` | El título en pantalla, en `media.detail.sidebar`; vacío en los demás. |
 | `context.library_id` | La biblioteca en pantalla, en `library.sidebar`; vacío en los demás. |
 | `user` | Los identificadores del usuario y del perfil que están viendo. Solo está presente cuando el plugin tiene el permiso `api.user`. |
+| `viewer` | Una autorización sobre las `prefs` del espectador, presente solo cuando el plugin tiene el permiso `prefs`. Pasada como `viewer` a `GetData`, `SetData`, `DeleteData` o `ListDataKeys`, alcanza los valores que el módulo web del plugin guarda para ese espectador. No nombra a nadie y caduca en cuanto el plugin ha respondido. |
 | `action` | Solo en `sdui.action`: el `name` y los `params` del control. Un [campo de texto](#input) añade a `params` lo que el espectador ha escrito, bajo su propio nombre. |
 
 La respuesta es una respuesta de evento con `handled: true` y el documento en
@@ -173,9 +220,10 @@ responsabilidad del plugin:
 
 Lo mismo vale para lo que un plugin **escribe**. `SetData` y `SetConfig` se
 ejecutan como el plugin: el host no pregunta si el espectador puede cambiar
-el valor. Guarda lo que pertenece a un espectador bajo una clave hecha con el
-`user` de la petición (su `profile_id`), y escribe un valor de todo el
-servidor solo para una acción que viene de una superficie de administración.
+el valor. Guarda lo que pertenece a un espectador en sus `prefs`, con la
+autorización `viewer` de la petición (o bajo una clave hecha con el `user` de
+la petición), y escribe un valor de todo el servidor solo para una acción que
+viene de una superficie de administración.
 
 ### Superficies de administración { #administration-surfaces }
 
@@ -259,7 +307,8 @@ Un párrafo.
 ```
 
 `size` es `sm`, `md` (el valor por defecto), `lg` o `xl`: escalones de la
-escala tipográfica de la propia aplicación, no una medida.
+escala tipográfica de la propia aplicación, no una medida. `weight` es
+`regular` (el valor por defecto) o `bold`.
 
 ### kv { #kv }
 
@@ -362,6 +411,22 @@ Nombra el vídeo del estado en el que está el documento (el cielo de esta
 hora), no uno por estado: un cliente descarga lo que el documento nombra y
 nada más.
 
+### overlay { #overlay }
+
+Un vídeo corto, mudo y en bucle, dibujado en `screen` sobre las capas que lo preceden: su negro desaparece y su luz se suma a la imagen. Lluvia o nieve grabada sola sobre negro, puesta sobre un cielo.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Campo | Valor |
+|---|---|
+| `src` | Un archivo MP4 bajo el `web_root` del plugin, codificado en H.264, claro sobre negro. |
+| `blend` | `screen`, la única mezcla; cualquier otro valor se lee como `screen`. |
+| `rev` | Como para una imagen. |
+
+Solo se dibuja como capa de un marco `layers`, sobre lo que viene antes, y se reproduce como un `video`: mudo, en bucle, sin póster. Un documento lleva **un** overlay; un segundo se sustituye por su `fallback`. Un cliente que no lo conoce lo omite: la imagen de debajo se ve tal cual. Separados del cielo, los mismos tres bucles de lluvia y nieve sirven a todos los cielos de un plugin, en lugar de que cada cielo lleve el suyo.
+
 ### layers { #layers }
 
 Un recuadro cuyos hijos se dibujan unos encima de otros: un fondo, y lo que
@@ -381,10 +446,13 @@ se lee sobre él.
 
 | Campo | Valor |
 |---|---|
-| `ratio` | La forma del recuadro: `16:9` (el valor por defecto), `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. Su ancho es el de la superficie. |
+| `ratio` | La forma del recuadro: `16:9` (el valor por defecto), `21:9`, `32:9`, `4:3`, `3:1` o `1:1`. Su ancho es el de la superficie. En `home.section` el recuadro toma la altura que el inicio da a cada plugin, también a un módulo web, y la proporción no se aplica. |
 | `layers` | Hasta 12 capas, la primera la más baja. |
 | `layers[].anchor` | Dónde se coloca el hijo: `fill` (cubre el recuadro), `top-start`, `top`, `top-end`, `start`, `center` (el valor por defecto), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` y `end` siguen el sentido de lectura. |
-| `layers[].child` | Un nodo: `text`, `image`, `video`, `kv`, `statBar`, `link` o `button`. |
+| `layers[].child` | Un nodo: `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` o `button`. |
+
+Las capas que comparten un ancla se colocan una debajo de otra, en su orden:
+una temperatura con la ciudad debajo son dos capas `top-end`.
 
 No hay coordenadas: un ancla nombra una esquina, un borde o el centro, y la
 aplicación deja un margen. El texto sobre una imagen se dibuja claro y con
@@ -523,8 +591,8 @@ hueco en los clientes más antiguos:
 Un cliente que conoce `gauge` lo dibuja; cualquier otro dibuja el texto. Una
 alternativa puede llevar su propia alternativa.
 
-`image`, `video`, `layers`, `input`, `options` y el `size` de un texto se
-incorporaron a la versión 1 después de su primera publicación. Una aplicación
+`image`, `video`, `overlay`, `layers`, `input`, `options`, el `size` y el `weight` de
+un texto, y las capas apiladas en un ancla se incorporaron a la versión 1 después de su primera publicación. Una aplicación
 anterior a ellos sigue las reglas de arriba: dale a cada uno de esos nodos un
 `fallback` cuando la superficie tenga que seguir diciendo algo ahí (las
 cifras de un recuadro `layers` como un `panel`, un `video` como su `image`
@@ -563,7 +631,8 @@ el servidor y no lo dibuja ningún cliente.
   `/search` y `/settings`, abren la pantalla correspondiente; una ruta más
   profunda de los ajustes no lleva a ninguna parte en el televisor.
 - La aplicación web para navegadores de televisor solo dibuja marcos: un
-  plugin que solo declara superficies nativas no muestra nada ahí.
+  plugin que solo declara superficies nativas no muestra nada ahí. Un slot
+  declarado [de las dos maneras](#both-in-one-slot) muestra ahí su módulo web.
 
 ## Probarlo { #test-it }
 

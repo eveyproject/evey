@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Skeleton } from "../../../src/components/Skeleton";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
+import { useLocalSearchParams, useRouter, useNavigation, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
   useLibraryServiceGetLibrary,
@@ -67,8 +67,9 @@ import {
   selectableMediaIds,
   SORT_OPTIONS,
 } from "../../../src/components/library/libraryFilterUtils";
-import { videoStream, isHdrStream, resolutionLabel, invalidateWatchedState, itemPercent, itemShowsWatched, nextFilterOffset, libraryFilterOptions, showsWatched } from "@evey/client";
+import { invalidateWatchedState, itemPercent, itemShowsWatched, nextFilterOffset, libraryFilterOptions, showsWatched } from "@evey/client";
 import { POSTER_GRID } from "../../../src/lib/posterGrid";
+import { MOBILE_DEDICATED_ROUTES } from "../../../src/lib/libraryRoute";
 
 const NUM_COLUMNS = POSTER_GRID.columns;
 const SPACING = 8;
@@ -85,7 +86,7 @@ const POSTER_HEIGHT = CARD_WIDTH * 1.5;
 // it is the component that draws those two lines, and it now pins their
 // lineHeight so the total is arithmetic instead of whatever leading the platform
 // chose. Guessed at 34, it was a couple of pixels short and the cell's clip cut
-// the year in half (emulator, 2026-09-05).
+// the year in half.
 //
 // The two lines grow with the system font size: React Native scales a
 // lineHeight with it, as it does the font. Counted at 1, a phone on a larger
@@ -95,9 +96,9 @@ const META_HEIGHT = Math.ceil(CARD_TEXT_GAP + CARD_LINE_HEIGHT * 2 * PixelRatio.
 const ROW_HEIGHT = POSTER_HEIGHT + META_HEIGHT + SPACING;
 const PAGE_SIZE = 30;
 
-// The dedicated screens this app implements, handed to dedicatedRouteFor so a
-// library type is never redirected to a route that does not exist here.
-const MOBILE_DEDICATED_ROUTES = ["/photos", "/music"];
+// How long a music or photo library waits for its push transition to end
+// before leaving for its own screen anyway (see the redirect below).
+const REDIRECT_FALLBACK_MS = 1000;
 
 function libraryKeyExtractor(item: V1MediaItem) {
   return item.id ?? "";
@@ -274,17 +275,35 @@ export default function LibraryDetailScreen() {
 
   // Music and photo libraries are not browsable through this screen at all:
   // their content is not media_items, so ListMediaItems correctly returns zero
-  // rows and the grid renders empty over a full library (production: 3 albums
-  // behind a "0 items" Musique). Web has redirected them to their own screens
-  // since forever; mobile never did. Handled HERE rather than at the tap site
-  // so a deep link or a restored back-stack entry lands right too.
+  // rows and the grid renders empty over a full library (3 albums behind a
+  // "0 items" Musique). A tap on such a library goes straight to its own screen
+  // (libraryHref); this redirect is for a deep link or a restored back-stack
+  // entry that still lands here.
   //
   // replace(), not push(): the empty grid must not stay behind as a back
-  // target.
+  // target. And not before the push that brought us here has finished
+  // animating: replacing a screen mid-transition makes react-native-screens on
+  // Android throw "ScreenStackFragment added into a non-stack container", an
+  // uncaught native exception that closes the app. The timer covers an entry
+  // with no transition at all.
   const dedicated = dedicatedRouteFor(library?.type, MOBILE_DEDICATED_ROUTES);
+  const navigation = useNavigation();
   useEffect(() => {
-    if (dedicated) router.replace(dedicated);
-  }, [dedicated, router]);
+    if (!dedicated) return;
+    let done = false;
+    const go = () => {
+      if (done) return;
+      done = true;
+      router.replace(dedicated as never);
+    };
+    const unsubscribe = navigation.addListener("transitionEnd" as never, go as never);
+    const timer = setTimeout(go, REDIRECT_FALLBACK_MS);
+    return () => {
+      done = true;
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [dedicated, router, navigation]);
 
   // A shows library starts filtered to series-only, a movies library to
   // movies-only - otherwise a shows library's grid mixes series/seasons/
@@ -390,8 +409,8 @@ export default function LibraryDetailScreen() {
     query: { enabled: !!libraryId && showFilters },
   });
   // ONLY the genres the library actually contains. A hardcoded English list
-  // used to be merged in here - the same one removed from web on 2026-09-04 and
-  // left behind on mobile. Providers return genres in the SERVER's language, so
+  // used to be merged in here - the same one removed from web and left behind
+  // on mobile. Providers return genres in the SERVER's language, so
   // a French library listed "Action, Adventure, Animation, Aventure, Comedy,
   // Comédie..." - every genre twice, in two languages. Worse, the English chips
   // that were not also a real genre matched nothing at all: half the filter
@@ -663,11 +682,6 @@ export default function LibraryDetailScreen() {
       const isSelected = bulkMode && selected.has(item.id ?? "");
       const watched = itemShowsWatched(item, watchedMap);
       const watchPercent = item.id ? itemPercent(item, percentMap) : undefined;
-      const hasProgress = watchPercent != null && watchPercent > 0;
-      const vStream = videoStream(item.streams);
-      const resLabel = resolutionLabel(vStream);
-      const hdr = isHdrStream(vStream);
-      const rating = item.communityRating ?? 0;
       // MediaCard renders its own Pressable + a marginRight: theme.spacing.sm
       // (== SPACING here) on its outer box, so its `width` prop must be
       // narrowed by that amount for the card's total footprint to still
@@ -682,44 +696,6 @@ export default function LibraryDetailScreen() {
               watchPercent={watchPercent}
               watched={watched}
             />
-            {/* Badge layer sized to the POSTER, not to the cell. Anchored to the
-                cell they were `bottom: 6` of poster + title + year, so the
-                quality chip rendered under the artwork, in the gap before the
-                next row - "the quality is between 2 thumbnails" (user).
-                Clipping the cell alone would not have fixed it: it would have
-                hidden them instead. */}
-            <View
-              style={{ position: "absolute", top: 0, left: 0, width: CARD_WIDTH, height: POSTER_HEIGHT }}
-              pointerEvents="none"
-            >
-              {rating > 0 && (
-                <View
-                  style={[
-                    styles.techBadge,
-                    { bottom: hasProgress ? 14 : 6, right: 6, backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.sm },
-                  ]}
-                >
-                  <Ionicons name="star" size={10} color={theme.colors.warning} />
-                  <Text style={[styles.techBadgeText, { color: theme.colors.text }]}>
-                    {rating.toFixed(1)}
-                  </Text>
-                </View>
-              )}
-              {(resLabel || hdr) && (
-                <View style={[styles.techBadgeRow, { bottom: hasProgress ? 14 : 6, left: 6 }]}>
-                  {resLabel && (
-                    <View style={[styles.techBadge, { position: "relative", backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.sm }]}>
-                      <Text style={[styles.techBadgeText, { color: theme.colors.text }]}>{resLabel}</Text>
-                    </View>
-                  )}
-                  {hdr && (
-                    <View style={[styles.techBadge, { position: "relative", backgroundColor: theme.colors.accent, borderRadius: theme.radii.sm }]}>
-                      <Text style={[styles.techBadgeText, { color: theme.colors.onAccent }]}>HDR</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </View>
             {isSelected && (
               <View style={styles.selectCheckmark} pointerEvents="none">
                 <Ionicons name="checkmark-circle" size={22} color={theme.colors.accent} />
@@ -1258,16 +1234,6 @@ const styles = StyleSheet.create({
   listThumb: { width: 48, height: 72, marginRight: 12 },
   listInfo: { flex: 1 },
   selectCheckmark: { position: "absolute", top: 6, left: 6, zIndex: 1 },
-  techBadge: {
-    position: "absolute",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-  },
-  techBadgeText: { fontSize: 10, fontWeight: "700" },
-  techBadgeRow: { position: "absolute", flexDirection: "row", gap: 4 },
   bulkBar: { paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
   bulkBarTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   bulkBtn: { alignItems: "center", gap: 2 },

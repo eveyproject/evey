@@ -44,6 +44,7 @@ type fakeReindexer struct {
 	// re-diagnoses the file - the hook a test needs to make the fake diagnoser
 	// answer differently once the file has actually been repaired.
 	onReindexed func(path string)
+	opts        map[string]mkv.ReindexOptions // the options of each successful rewrite
 }
 
 func (f *fakeReindexer) HasSeekIndex(_ context.Context, p string) (bool, error) {
@@ -70,6 +71,10 @@ func (f *fakeReindexer) ReindexInPlace(_ context.Context, p string, opts mkv.Rei
 	}
 	f.mu.Lock()
 	f.reindexed = append(f.reindexed, p)
+	if f.opts == nil {
+		f.opts = map[string]mkv.ReindexOptions{}
+	}
+	f.opts[p] = opts
 	if f.hasBackup == nil {
 		f.hasBackup = map[string]bool{}
 	}

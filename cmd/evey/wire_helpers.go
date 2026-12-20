@@ -211,6 +211,15 @@ func (k trickplayKeyframes) WriteKeyframeStream(ctx context.Context, filePath st
 	}, err
 }
 
+// WriteKeyframeRange is WriteKeyframeStream over every cued keyframe before endMs.
+func (k trickplayKeyframes) WriteKeyframeRange(ctx context.Context, filePath string, endMs int64, w io.Writer) (ffmpeg.KeyframeStreamStats, error) {
+	s, err := k.a.WriteKeyframeRange(ctx, filePath, endMs, w)
+	if errors.Is(err, matroska.ErrNoKeyframeIndex) || errors.Is(err, matroska.ErrNoVideo) || errors.Is(err, matroska.ErrUnsupportedCodec) {
+		err = fmt.Errorf("%w: %w", ffmpeg.ErrKeyframesUnavailable, err)
+	}
+	return ffmpeg.KeyframeStreamStats{Samples: s.Samples, PtsMs: s.PtsMs, Skipped: s.Skipped, BytesRead: s.BytesRead + s.MetaBytesRead, MedianCueGapMs: s.MedianCueGapMs}, err
+}
+
 func (k trickplayKeyframes) CuesMissKeyframes(ctx context.Context, filePath string) (bool, error) {
 	return k.a.CuesMissKeyframes(ctx, filePath)
 }

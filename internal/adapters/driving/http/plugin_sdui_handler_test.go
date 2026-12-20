@@ -130,7 +130,7 @@ func TestPluginSdui_Render_200(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
-	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":60,"nodes":[{"type":"text","value":"Hello","tone":"default","size":"md"}]}`, w.Body.String())
+	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":60,"nodes":[{"type":"text","value":"Hello","tone":"default","size":"md","weight":"regular"}]}`, w.Body.String())
 	require.Len(t, stub.renders, 1)
 	assert.Equal(t, appplugin.SduiRequest{
 		PluginID: "plg-1", Slot: "media.detail.sidebar", Surface: "tv", Locale: "fr",
@@ -207,7 +207,7 @@ func TestPluginSdui_Action_200(t *testing.T) {
 		`{"name":"note.save","params":{"stars":"4"}}`)
 
 	require.Equal(t, http.StatusOK, w.Code)
-	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":0,"nodes":[{"type":"text","value":"Saved","tone":"default","size":"md"}]}`, w.Body.String())
+	assert.JSONEq(t, `{"version":1,"layout":"stack","refresh":0,"nodes":[{"type":"text","value":"Saved","tone":"default","size":"md","weight":"regular"}]}`, w.Body.String())
 	require.Len(t, stub.invokes, 1)
 	assert.Equal(t, appplugin.SduiAction{Name: "note.save", Params: map[string]string{"stars": "4"}}, stub.invokes[0])
 	assert.Equal(t, "m-1", stub.renders[0].MediaID)
@@ -315,6 +315,68 @@ func TestPluginPublicList_SduiSurfaces(t *testing.T) {
 		got[p.ID] = string(raw)
 	}
 	assert.Equal(t, map[string]string{"native-1": `[{"slot":"home.section"}]`, "weather-1": `[]`}, got)
+}
+
+// A slot declared both as a web module and as a native surface is listed
+// once, under the kind the plugin's UI mode chooses, and the other one under
+// "held": a client that knows nothing of modes draws one of the two, and one
+// that cannot draw the chosen kind still finds the other.
+func TestPluginPublicList_DualSlotListedOnceByUIMode(t *testing.T) {
+	type listed struct {
+		Frontend []json.RawMessage `json:"frontend"`
+		Sdui     []json.RawMessage `json:"sdui"`
+		Held     struct {
+			Frontend []json.RawMessage `json:"frontend"`
+			Sdui     []json.RawMessage `json:"sdui"`
+		} `json:"held"`
+	}
+	const frame, surface = `[{"slot":"home.section","src":"dist/index.js"}]`, `[{"slot":"home.section"}]`
+	cases := []struct {
+		name             string
+		preferred, admin domainplugin.UIMode
+		frontend, sdui   string
+		heldFrontend     string
+		heldSdui         string
+	}{
+		{"nobody chose: native", "", "", `[]`, surface, frame, `[]`},
+		{"the author prefers the web module", domainplugin.UIModeWebview, "", frame, `[]`, `[]`, surface},
+		{"the admin overrides the author", domainplugin.UIModeWebview, domainplugin.UIModeNative, `[]`, surface, frame, `[]`},
+		{"the admin chooses the web module", "", domainplugin.UIModeWebview, frame, `[]`, `[]`, surface},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := pluginfakes.NewFakePluginRepository()
+			dual := runningPlugin()
+			dual.Frontend = []domainplugin.FrontModule{{Slot: "home.section", Src: "dist/index.js"}}
+			dual.Sdui = []domainplugin.SduiSurface{{Slot: "home.section"}}
+			dual.PreferredUI, dual.UIMode = tc.preferred, tc.admin
+			require.NoError(t, repo.Create(t.Context(), dual))
+
+			mux, _, userToken := newPluginPublicTestMux(t, repo)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/plugins", nil)
+			req.Header.Set("Authorization", "Bearer "+userToken)
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			require.Equal(t, http.StatusOK, w.Code)
+
+			var resp struct {
+				Plugins []listed `json:"plugins"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+			require.Len(t, resp.Plugins, 1)
+			raw := func(v []json.RawMessage) string {
+				require.NotNil(t, v, "a list is never null")
+				b, err := json.Marshal(v)
+				require.NoError(t, err)
+				return string(b)
+			}
+			got := resp.Plugins[0]
+			assert.Equal(t, tc.frontend, raw(got.Frontend), "frontend")
+			assert.Equal(t, tc.sdui, raw(got.Sdui), "sdui")
+			assert.Equal(t, tc.heldFrontend, raw(got.Held.Frontend), "held.frontend")
+			assert.Equal(t, tc.heldSdui, raw(got.Held.Sdui), "held.sdui")
+		})
+	}
 }
 
 // A plugin reads the host with its own permissions, so the context a viewer

@@ -7,7 +7,7 @@ import { join } from "node:path";
 // So every constant that feeds ROW_HEIGHT has to describe what is actually
 // drawn, and the cell has to be unable to grow past it.
 //
-// Two ways that broke at once, both live on 2026-09-05:
+// Two ways that broke at once, both live in production:
 //
 //   - POSTER_HEIGHT was ITEM_WIDTH * 1.5, but MediaCard carries a marginRight
 //     of SPACING on its own box, so the poster it draws is (ITEM_WIDTH -
@@ -17,10 +17,15 @@ import { join } from "node:path";
 //     under the artwork, in the gap before the next row. "La qualité est entre 2
 //     vignettes."
 //
+// The badges have since moved into MediaCard itself, inside the poster box,
+// so every poster of the app carries them (the home rows and the media pages
+// had none): the grid must not draw a second set of its own.
+//
 // Read as source rather than rendered: these are layout constants and an
 // absolute-position anchor, and a jsdom FlatList measures nothing.
 
 const LIBRARY = join(__dirname, "..", "..", "app", "(auth)", "library", "[libraryId].tsx");
+const CARD = join(__dirname, "..", "components", "MediaCard.tsx");
 
 function source(): string {
   return readFileSync(LIBRARY, "utf8");
@@ -54,7 +59,7 @@ describe("library grid geometry", () => {
   // The caption height must come from the component that DRAWS the caption.
   // Guessed at 34 here, it was two pixels short of the two lines MediaCard
   // renders, and the cell's own clip sliced the year in half - a fix that
-  // introduced a defect of its own (emulator, 2026-09-05).
+  // introduced a defect of its own (emulator).
   it("takes the caption's parts from MediaCard instead of guessing them", () => {
     const src = source();
     expect(src).toMatch(/import \{ MediaCard, CARD_TEXT_GAP, CARD_LINE_HEIGHT \}/);
@@ -88,12 +93,13 @@ describe("library grid geometry", () => {
     expect(source()).toMatch(/height: POSTER_HEIGHT \+ META_HEIGHT, overflow: "hidden"/);
   });
 
-  it("anchors the badge layer to the poster, not to the cell", () => {
-    const src = source();
+  it("anchors the badges to the poster, not to the cell", () => {
+    const card = readFileSync(CARD, "utf8");
     expect(
-      src,
-      "the badges must live in a layer the size of the POSTER; anchored to the cell they land " +
+      card,
+      "the badges must live inside the poster box; anchored to the cell they land " +
         "below the artwork, between two thumbnails",
-    ).toMatch(/position: "absolute", top: 0, left: 0, width: CARD_WIDTH, height: POSTER_HEIGHT/);
+    ).toMatch(/height: cardHeight,[\s\S]*<PosterBadges[\s\S]*<\/View>\s*<Text/);
+    expect(source(), "the grid draws no second set of badges over MediaCard's").not.toMatch(/techBadge|resolutionLabel\(/);
   });
 });

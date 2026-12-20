@@ -1,5 +1,5 @@
 ---
-source_sha: 3d2b54bf5b4c4a5cb6c72f8a61c1f3743012468312a906d2d760e955fd66c17f
+source_sha: 7da81ad77008b4bd86a4ef4fc6f3a16f49db1cdf675f6adb0639519b9d4cb872
 reviewed: true
 ---
 # Zusammen schauen { #watching-together }
@@ -30,7 +30,7 @@ Gerät passt, wie in
 | --- | --- | --- | --- |
 | Raum eröffnen | **Zusammen schauen** im Player | **Zusammen schauen** im Player | - |
 | Mit Konto beitreten | Der Link des Raums oder der Code unter **Gemeinsam hören** → **Raum beitreten** | Der Code unter **Gemeinsam hören** | Der Code unter **Einstellungen** → **Zusammen schauen** |
-| Ohne Konto beitreten | **Gemeinsam ansehen** auf der Anmeldeseite, mit dem Code | Genauso | - |
+| Ohne Konto beitreten | **Gemeinsam ansehen** auf der Anmeldeseite, mit dem Code | Genauso | Genauso |
 
 Beim Eintippen des Codes ist Evey tolerant: Groß- oder Kleinschreibung,
 Leerzeichen, `O` statt `0` oder `I` oder `L` statt `1` werden alle

@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
 import { useGridColumns, DEEP_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useLibraryServiceSearchMedia, IN_LIBRARY_SEARCH_LIMIT } from "@evey/api";
@@ -10,6 +9,8 @@ import { useTheme } from "../../../src/providers/ThemeProvider";
 import { FocusableCard } from "../../../src/components/FocusableCard";
 import { artworkPx, artworkUrl } from "../../../src/lib/artwork";
 import { PosterImage } from "../../../src/components/PosterImage";
+import { QualityBadges } from "../../../src/components/QualityBadges";
+import { RatingBadge } from "../../../src/components/RatingBadge";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { genreTranslationKey } from "../../../src/lib/genres";
@@ -65,7 +66,6 @@ export default function GenreDetailScreen() {
     ({ item, index }: { item: V1MediaItem; index: number }) => {
       const posterUri = item.id ? artworkUrl(serverUrl, item.id, "poster", artworkPx(CARD_WIDTH), item) : undefined;
       const blurhash = (item.artwork ?? []).find((a) => a.type === "ARTWORK_TYPE_PRIMARY")?.blurhash;
-      const rating = item.communityRating ?? 0;
       return (
         <FocusableCard
           onPress={() => router.push(`/media/${item.id}`)}
@@ -81,15 +81,8 @@ export default function GenreDetailScreen() {
             ) : (
               <Text style={{ color: theme.colors.textMuted, fontSize: 17 }}>?</Text>
             )}
-            {rating > 0 && (
-              <View
-                style={[styles.ratingBadge, { backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.sm }]}
-                pointerEvents="none"
-              >
-                <Ionicons name="star" size={11} color={theme.colors.warning} />
-                <Text style={[styles.ratingText, { color: theme.colors.text }]}>{rating.toFixed(1)}</Text>
-              </View>
-            )}
+            <QualityBadges streams={item.streams} />
+            <RatingBadge rating={item.communityRating} />
           </View>
           <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={2}>
             {item.title}
@@ -165,16 +158,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   title: { fontSize: 15, fontWeight: "500", marginTop: 8, textAlign: "center" },
-  ratingBadge: {
-    position: "absolute",
-    bottom: 6,
-    right: 6,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  ratingText: { fontSize: 11, fontWeight: "700" },
   emptyAction: { paddingHorizontal: 24, paddingVertical: 10 },
 });

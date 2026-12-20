@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # Referencia de la API de plugins { #plugin-api-reference }
@@ -65,7 +65,8 @@ config_schema:               # los campos del panel Config de la tarjeta del plu
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` o `notification.sender`; todo lo demás se rechaza. Un tema no puede declarar ninguna. |
 | `web_root` | Obligatorio si `frontend` no está vacío; relativo, sin `..` ni barra invertida. `.` sirve toda la carpeta del plugin y solo anota un aviso. |
 | `frontend[]` | `slot` tiene que estar en la [lista de slots](#slots); `src` tiene que estar dentro de `web_root`. |
-| `sdui[]` | Solo `slot`: un slot que el plugin llena con una [interfaz nativa](native-ui.md) en lugar de un marco. Uno de `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; aparece una sola vez, y no también bajo `frontend`. Necesita un `entrypoint`: un tema no puede declarar ninguno. |
+| `sdui[]` | Solo `slot`: un slot que el plugin llena con una [interfaz nativa](native-ui.md) en lugar de un marco. Uno de `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; aparece una sola vez. Un slot puede estar también bajo `frontend`: [se dibuja una de las dos cosas](native-ui.md#both-in-one-slot). Necesita un `entrypoint`: un tema no puede declarar ninguno. |
+| `preferred_ui` | `native` o `webview`: cuál de las dos cosas se dibuja en un slot que aparece bajo `frontend` y bajo `sdui`. Si falta: `native`. El administrador puede decidir otra cosa para cada plugin. |
 | `config_schema` | Un mapa de nombre de campo a `{type, label, description, required, default, min, max, options}`; `label` no se muestra, el panel rotula los campos con su clave. Tipos: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (con `options: [{value, label}]`). |
 
 Un tema (`kind: theme`) no debe declarar `language`, `entrypoint`,
@@ -507,10 +508,10 @@ se borra con el plugin.
 
 | Método | Para qué |
 |---|---|
-| `SetData(key, value)` | Crear o sustituir un valor. |
-| `GetData(key)` | Devuelve `value` y `found`. |
-| `DeleteData(key)` | Quitar una clave. |
-| `ListDataKeys()` | Las claves del plugin. |
+| `SetData(key, value, viewer)` | Crear o sustituir un valor. |
+| `GetData(key, viewer)` | Devuelve `value` y `found`. |
+| `DeleteData(key, viewer)` | Quitar una clave. |
+| `ListDataKeys(viewer)` | Las claves del plugin. |
 
 **Nunca guarde un secreto aquí.** El almacén de datos se guarda en claro en
 la base de datos. Una clave de API, una contraseña o un token van en un
@@ -519,7 +520,12 @@ campo de `config_schema` marcado como secreto (`type: password`, o
 
 Este almacén es global para el plugin. Los datos **por usuario** (una
 preferencia de la persona que mira el widget) se guardan del lado de la interfaz,
-con el permiso `prefs` que se explica más abajo.
+con el permiso `prefs` que se explica más abajo. Un backend los alcanza mientras
+responde a una [superficie nativa](native-ui.md#answer-the-request): la
+autorización `viewer` de la petición, pasada como `viewer` a estas cuatro
+llamadas, las limita a las `prefs` de ese espectador, los mismos valores que lee
+`evey.prefs`. Deja `viewer` vacío para el almacén global; una autorización
+desconocida, caducada o de otro plugin se rechaza (`PERMISSION_DENIED`).
 
 ## API de la interfaz { #frontend-api }
 

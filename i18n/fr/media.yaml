@@ -503,6 +503,7 @@ syncplay:
   members: membres
   sharedTrack: Piste partagée
   followingHost: "Vous êtes synchronisé avec l'hôte."
+  guestLeaveHint: "Appuyez sur Retour pour quitter la salle."
   noTracks: Aucun titre trouvé
   notMusicRoom: "Cette salle n'est pas une salle musicale."
   orPlaylist: "Ou choisir une playlist"

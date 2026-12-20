@@ -895,6 +895,51 @@ func TestHostDataStore_Bounded(t *testing.T) {
 	require.NoError(t, err, "the cap is per plugin")
 }
 
+// With a viewer grant the data RPCs reach that viewer's prefs, the row a
+// web module's bridge writes, and nothing else; a grant that does not
+// resolve is refused, never read as the plugin's global row.
+func TestHostDataStore_ViewerGrant(t *testing.T) {
+	repo := newFakeDataRepo()
+	grants := plugindomain.NewViewerGrants(time.Now)
+	h := newTestHostServer().WithDataStore(repo).WithViewerGrants(grants)
+	ctx := ctxWithPluginID("plg-1")
+	code := func(err error) codes.Code { st, _ := status.FromError(err); return st.Code() }
+	require.NoError(t, repo.Set(context.Background(), "plg-1", "user-1", "profile-1", "city", "Brest"))
+	require.NoError(t, repo.Set(context.Background(), "plg-1", "", "", "city", "Paris"))
+
+	viewer, revoke, err := grants.Issue("plg-1", "user-1", "profile-1", time.Minute)
+	require.NoError(t, err)
+	got, err := h.GetData(ctx, &pluginv1.GetDataRequest{Key: "city", Viewer: viewer})
+	require.NoError(t, err)
+	assert.Equal(t, "Brest", got.Value, "the viewer's prefs")
+	got, err = h.GetData(ctx, &pluginv1.GetDataRequest{Key: "city"})
+	require.NoError(t, err)
+	assert.Equal(t, "Paris", got.Value, "without a grant, the plugin's own row")
+
+	_, err = h.SetData(ctx, &pluginv1.SetDataRequest{Key: "units", Value: "fahrenheit", Viewer: viewer})
+	require.NoError(t, err)
+	e, err := repo.Get(context.Background(), "plg-1", "user-1", "profile-1", "units")
+	require.NoError(t, err)
+	assert.Equal(t, "fahrenheit", e.Value)
+	keys, err := h.ListDataKeys(ctx, &pluginv1.ListDataKeysRequest{Viewer: viewer})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"city", "units"}, keys.Keys)
+	_, err = h.DeleteData(ctx, &pluginv1.DeleteDataRequest{Key: "units", Viewer: viewer})
+	require.NoError(t, err)
+
+	_, err = h.GetData(ctxWithPluginID("plg-2"), &pluginv1.GetDataRequest{Key: "city", Viewer: viewer})
+	assert.Equal(t, codes.PermissionDenied, code(err), "another plugin's grant")
+	_, err = h.SetData(ctx, &pluginv1.SetDataRequest{Key: "city", Value: "x", Viewer: "made-up"})
+	assert.Equal(t, codes.PermissionDenied, code(err), "an unknown grant")
+	revoke()
+	_, err = h.GetData(ctx, &pluginv1.GetDataRequest{Key: "city", Viewer: viewer})
+	assert.Equal(t, codes.PermissionDenied, code(err), "a revoked grant")
+	_, err = newTestHostServer().WithDataStore(repo).GetData(ctx, &pluginv1.GetDataRequest{Key: "city", Viewer: viewer})
+	assert.Equal(t, codes.PermissionDenied, code(err), "a server without grants")
+	got, _ = h.GetData(ctx, &pluginv1.GetDataRequest{Key: "city"})
+	assert.Equal(t, "Paris", got.Value, "the global row is untouched")
+}
+
 func TestHostDataStore_Unimplemented(t *testing.T) {
 	h := newTestHostServer() // no data store wired
 	_, err := h.GetData(ctxWithPluginID("plg-1"), &pluginv1.GetDataRequest{Key: "k"})

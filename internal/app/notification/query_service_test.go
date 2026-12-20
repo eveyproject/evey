@@ -26,7 +26,7 @@ func mustCreate(t *testing.T, repo notification.Repository, profileID, id string
 
 // Admin-only rows are only ever CREATED on admin profiles (the event handlers
 // target them via ListAdminProfiles), so hiding them from the owner's feed
-// hid them from everyone: in prod (2026-08-26) media requests piled up for
+// hid them from everyone: in prod, media requests piled up for
 // weeks without the operator ever being paged - no badge, no dropdown entry,
 // and no client calls the dedicated ListAdminNotifications endpoint. The feed
 // must therefore INCLUDE them; ListAdminOnly stays as a filtered view.
@@ -146,9 +146,9 @@ func TestQueryService_ListPushSubscriptions_WithSubs_FiltersByUser(t *testing.T)
 	repo := notiffakes.NewFakeNotificationRepository()
 	settings := notiffakes.NewFakeSettingsRepository()
 	subsRepo := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subsRepo.Upsert(context.Background(), "u1", "p1", "https://push/u1-a", "k1", "a1")
-	_ = subsRepo.Upsert(context.Background(), "u1", "p1", "https://push/u1-b", "k2", "a2")
-	_ = subsRepo.Upsert(context.Background(), "u2", "p2", "https://push/u2-a", "k3", "a3")
+	_ = subsRepo.Upsert(context.Background(), "u1", "p1", "https://push/u1-a", "k1", "a1", "")
+	_ = subsRepo.Upsert(context.Background(), "u1", "p1", "https://push/u1-b", "k2", "a2", "")
+	_ = subsRepo.Upsert(context.Background(), "u2", "p2", "https://push/u2-a", "k3", "a3", "")
 
 	qs := appnotification.NewQueryService(repo, settings, appnotification.WithPushSubs(subsRepo))
 

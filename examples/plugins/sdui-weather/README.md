@@ -1,7 +1,8 @@
 # sdui-weather
 
-The weather plugin as native surfaces: the sky of the moment, the current
-conditions and the next three days on the home screen, a city search for
+The weather plugin as native surfaces: the weather theme's banner on the
+home screen (the sky of the moment with the sun or the moon, the temperature
+and the city), a city search for
 each profile in the settings, and the server's default city in the
 administration. Every screen is drawn by the client's own components. It is
 the counterpart of the
@@ -12,20 +13,19 @@ draws the same three screens in web modules.
 | --- | --- | --- |
 | Drawn by | web modules in the plugin frame | the client's own components |
 | Television | not shown | shown, driven with the remote |
-| Sky | drawn live by a shader | a short video, one per condition and moment of the day |
-| Sun and moon | photos placed by the shader | images placed by a layer, the moon in its phase |
+| Sky | drawn live by a shader | a short loop recorded from that shader, one per condition and moment of the day |
+| Sun and moon | photos placed by the shader | the same, recorded into the sky: a night sky per phase of the moon |
+| Rain and snow | drawn by the shader | recorded from it alone, laid over the sky in "screen" |
 | City | each profile searches its own | the same: a text field and a list of results |
 | Server default | the administrator's page | the same, in `admin.plugin.config` |
 | Forecast | read by the browser | read by the plugin through the host's `Fetch` |
 
-Node types used: `layers`, `video`, `image`, `text` (with sizes), `panel`,
-`kv`, `statBar`, `table`, `input`, `options`, `button` (the `invoke` and
-`refresh` actions).
+Node types used: `layers`, `video`, `overlay` (the rain and the snow), `image`, `text` (with sizes and weights, two layers stacked on one anchor), `panel`,
+`kv`, `input`, `options`, `button` (the `invoke` action).
 
-On a television the page scrolls to the control that holds the focus, so
-the refresh button sits inside the sky frame when the request says
-`surface: "tv"`: the remote lands on the sky, not under it. On the web and
-the phone it stays in the details panel.
+Every client draws the banner alone, as the weather theme does, with no
+control in it: the document asks to be fetched again every two minutes, and
+the client keeps the sky on screen until the file it names changes.
 
 Files:
 
@@ -37,11 +37,16 @@ Files:
 - `main.js`: reads the settings, the forecast and the search, keeps each
   profile's city and unit, writes the server's default, and answers the
   `sdui.render` and `sdui.action` events.
-- `assets/`: the pictures. `sky/<mood>-<phase>.mp4` are the eighteen sky
-  loops (six conditions, three moments of the day) with their posters,
-  `moon/` the sixteen phases, `sun.png` the sun. `live/sun.jpg` is written
-  by the plugin itself: the day's photo of the sun.
-- `tools/make_assets.py`: draws and encodes `assets/` again. Not needed to
+- `assets/`: the pictures. `sky/<mood>-<day|dusk>.mp4` and
+  `sky/<mood>-night-<0..7>.mp4` are the sky loops, the sun or the moon in one
+  of its eight phases drawn into them, each with its poster; `sky/phone/`
+  holds the same skies in the shape of a phone's frame. The skies are dry:
+  `fx/rain.mp4`, `fx/snow.mp4` and `fx/storm.mp4` (and `fx/phone/`) are the
+  rain and the snow alone on black, laid over any sky in "screen". `live/sun.jpg` is
+  written by the plugin itself: the day's photo of the sun.
+- `tools/sky/record.sh`: records the sky loops from the weather theme's own
+  renderer, given a checkout of `evey-plugin-weather`, so the clouds, the
+  rain, the snow, the sun and the moon are the theme's. Not needed to
   install the plugin.
 
 ## The pictures
@@ -63,10 +68,12 @@ science team; both are in the public domain.
 ## Who may change what
 
 The plugin's calls to Evey run with the plugin's permissions, not the
-viewer's. So the plugin decides: a profile's city and unit are kept under
-that profile's key, and the server's default is written only for an action
-that comes from `admin.plugin.config`, which Evey draws for administrators
-and refuses to anyone else.
+viewer's. So the plugin decides: a profile's city and unit are kept in that
+profile's prefs, reached through the `viewer` grant Evey hands a plugin with
+the `prefs` permission for the request it answers (the keys the weather
+plugin's web module uses, `residence.city` and the others), and the server's
+default is written only for an action that comes from `admin.plugin.config`,
+which Evey draws for administrators and refuses to anyone else.
 
 Package it with `make plugin-zips`, then upload `tests/plugins/sdui-weather.zip`
 from the administration.

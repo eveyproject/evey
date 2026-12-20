@@ -38,7 +38,9 @@ function animation(duration: number, easing = "linear", keyframeEasing = "linear
   return a;
 }
 
-function page(budget: FrameBudget) {
+// frameMs: how often the device delivers a display frame; a slow one
+// delivers fewer than the display rate.
+function page(budget: FrameBudget, frameMs = 1000 / 60) {
   let t = 0;
   let seq = 0;
   const timers: { id: number; at: number; every: number; fn: () => void }[] = [];
@@ -65,7 +67,7 @@ function page(budget: FrameBudget) {
     createElement: () => ({ textContent: "", parentNode: null }),
   };
   new Function("window", "document", "console", budgetScript(budget))(win, doc, { warn: () => {} });
-  const frame = 1000 / 60;
+  const frame = frameMs;
   let nextFrame = frame;
   const advance = (ms: number) => {
     const end = t + ms;
@@ -175,7 +177,9 @@ describe("budgetScript", () => {
     expect(drift.playState).toBe("paused");
 
     p.advance(10_500);
-    expect(p.posts[1]).toMatchObject({ state: "throttled", action: "steps" });
+    const budget = p.posts.filter((m) => m.type === "budget");
+    expect(budget[1]).toMatchObject({ state: "throttled", action: "steps" });
+    expect(p.posts.filter((m) => m.type === "saturation")).toHaveLength(1);
     expect(p.styles).toHaveLength(0);
     expect(drift.playState).toBe("running");
   });
@@ -233,3 +237,49 @@ describe("createBudgetReporter", () => {
     }
   });
 });
+
+describe("budgetScript saturation", () => {
+  const WEB = frameBudgetFor("web");
+  const loopOn = (p: ReturnType<typeof page>) => {
+    const raf = p.win.requestAnimationFrame as (cb: () => void) => void;
+    const loop = () => raf(loop);
+    raf(loop);
+  };
+  const saturations = (p: ReturnType<typeof page>) => p.posts.filter((m) => m.type === "saturation");
+
+  it("says once that a device delivering under half the frames owed, two windows in a row, falls behind", () => {
+    const p = page(WEB, 200);
+    loopOn(p);
+    p.advance(9000);
+    expect(saturations(p)).toHaveLength(0);
+    p.advance(2000);
+    expect(saturations(p)).toEqual([expect.objectContaining({ type: "saturation", delivered: 5 })]);
+    p.advance(30000);
+    expect(saturations(p)).toHaveLength(1);
+  });
+
+  it("says nothing of a device that keeps up, a throttled page included", () => {
+    const p = page(WEB);
+    loopOn(p);
+    p.advance(30000);
+    expect(p.posts.some((m) => m.type === "budget" && m.state === "throttled")).toBe(true);
+    expect(saturations(p)).toHaveLength(0);
+  });
+
+  it("says nothing of a page that asks for no frames, however slow the device", () => {
+    const p = page(WEB, 200);
+    p.advance(30000);
+    expect(saturations(p)).toHaveLength(0);
+  });
+
+  it("counts a page frozen for its time as one the device does not keep up with", () => {
+    const p = page(WEB);
+    const raf = p.win.requestAnimationFrame as (cb: () => void) => void;
+    const heavy = () => { p.spend(12); raf(heavy); };
+    raf(heavy);
+    p.advance(6000);
+    expect(p.posts.some((m) => m.type === "budget" && m.state === "frozen")).toBe(true);
+    expect(saturations(p)).toHaveLength(1);
+  });
+});
+

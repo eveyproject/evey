@@ -462,7 +462,7 @@ func (s *SeekIndexService) StartRepairLibrary(_ context.Context, libraryID strin
 				}
 			}
 		}
-		var idx, resync, containers, chunked []string
+		var idx, resync, containers, chunked, padded []string
 		touched := map[string]bool{}
 		for _, it := range scan.Items {
 			switch {
@@ -474,6 +474,9 @@ func (s *SeekIndexService) StartRepairLibrary(_ context.Context, libraryID strin
 				touched[it.Path] = true
 			case s.reinterleaver != nil && it.BrokenInterleave():
 				chunked = append(chunked, it.Path)
+				touched[it.Path] = true
+			case needsRepadding(it):
+				padded = append(padded, it.Path)
 				touched[it.Path] = true
 			}
 		}
@@ -494,7 +497,7 @@ func (s *SeekIndexService) StartRepairLibrary(_ context.Context, libraryID strin
 				}
 			}
 		}
-		s.setPhase(PhaseProcessing, len(idx)+len(resync)+len(containers)+len(chunked))
+		s.setPhase(PhaseProcessing, len(idx)+len(resync)+len(containers)+len(chunked)+len(padded))
 		// One rolling window shared across the phases: index and audio
 		// backups roll and drain together, so declining backups leaves NONE
 		// on the volume (the audio backups used to survive the drain). The
@@ -518,6 +521,18 @@ func (s *SeekIndexService) StartRepairLibrary(_ context.Context, libraryID strin
 				return s.reinterleaveStep(bg, path, rb)
 			})
 		}
+		// Null padding in the head: the index is usable, so only the flag
+		// makes the reindex rewrite it. Lossless, never the resync that drops
+		// bytes, with the same backups as the index group.
+		if len(padded) > 0 {
+			strict := run
+			strict.Resync = false
+			padOpts := reindexOptionsFor(strict)
+			padOpts.NullPadding = true
+			s.processFiles(bg, JobReindex, padded, func(bg context.Context, path string) (bool, error) {
+				return s.reindexStep(bg, path, padOpts, rb)
+			})
+		}
 		s.drainRollingBackups(bg, rb)
 		s.finish(nil)
 	}()
@@ -539,15 +554,22 @@ func needsResyncForDamage(it SeekStatus) bool {
 	return it.HasIndex && it.DamagedBytes > 0
 }
 
+// needsRepadding picks the files whose only repair is a rewrite of the head
+// over its null padding: an incomplete download waits for its source.
+func needsRepadding(it SeekStatus) bool {
+	return it.NullPadding && !it.Truncated
+}
+
 // repairAllCandidates is every file the "repair all" job will REWRITE - the
 // set the backup space preflight must size.
 func repairAllCandidates(items []SeekStatus, resync, resyncDamaged bool) []SeekStatus {
 	out := reindexCandidates(items, resync)
-	if resyncDamaged {
-		for _, it := range items {
-			if !needsReindex(it, resync) && needsResyncForDamage(it) {
-				out = append(out, it)
-			}
+	for _, it := range items {
+		if needsReindex(it, resync) {
+			continue
+		}
+		if resyncDamaged && needsResyncForDamage(it) || needsRepadding(it) {
+			out = append(out, it)
 		}
 	}
 	return out
@@ -557,8 +579,11 @@ func repairAllCandidates(items []SeekStatus, resync, resyncDamaged bool) []SeekS
 // The media lookup happens synchronously so unknown IDs fail fast. See
 // StartReindexLibrary for the mode semantics.
 func (s *SeekIndexService) StartReindexMedia(ctx context.Context, mediaID string, run ReindexRunOptions) error {
-	opts := reindexOptionsFor(run)
 	return s.startSingle(ctx, JobReindex, mediaID, func(bg context.Context, path string) (bool, error) {
+		opts := reindexOptionsFor(run)
+		if st, ok := s.statusOf(path); ok && needsRepadding(st) && !opts.Resync {
+			opts.NullPadding = true
+		}
 		res, err := s.reindexer.ReindexInPlace(bg, path, opts)
 		if err != nil {
 			return false, err

@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: be54388cf2e9c3521e5121bb0517534de8fd019074cb36d6fc5217798f3c25f3
 reviewed: true
 ---
 # 在客户端里渲染插件界面 { #rendering-plugin-interfaces-in-a-client }
@@ -30,13 +30,16 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
 ```
 
 列表里是已启用的插件。`sdui` 列出插件用原生界面区填充的插槽；它始终是一个数组。`frontend` 列出的是给沙箱化框架用的网页模块：没有内嵌浏览器的客户端会忽略它。
+
+一个插件可以把同一个插槽同时做成网页模块和原生界面区。这时列表只把这个插槽列一次，列在要绘制的那一类下面：选了原生界面区（由插件作者或管理员选择）就在 `sdui` 里，选了网页模块就在 `frontend` 里。没被选中的那一半在 `held` 下面，同样是这两个数组。只画原生界面区的客户端读取 `sdui` 和 `held.sdui`：这样即使选的是网页模块，它也能显示插件的界面区。两种都能画的客户端读取 `sdui` 和 `frontend`，忽略 `held`。
 
 插槽是应用里的一个位置：
 
@@ -163,7 +166,7 @@ Authorization: Bearer <accessToken>
 | `type` | 字段 |
 |---|---|
 | `panel` | `title`、`subtitle`：文本。`children`：节点。 |
-| `text` | `value`：文本。`tone`。`size`：`sm`、`md`、`lg` 或 `xl`。 |
+| `text` | `value`：文本。`tone`。`size`：`sm`、`md`、`lg` 或 `xl`。`weight`：`regular` 或 `bold`。 |
 | `kv` | `pairs`：`{k, v, tone}` 的列表。 |
 | `table` | `columns`：文本的列表。`rows`：`{cells, tone, to}` 的列表。 |
 | `statBar` | `items`：`{label, value, max}` 的列表；都是数字，`max` 至少为 1。 |
@@ -171,7 +174,8 @@ Authorization: Bearer <accessToken>
 | `button` | `label`：文本。`tone`。`action`：一个动作或 `null`。 |
 | `image` | `src`：图片的路径。`alt`：文本。`fit`：`contain` 或 `cover`。`size`：`auto`、`sm`、`md`、`lg` 或 `fill`。`rev`。 |
 | `video` | `src`：图片的路径，一个 MP4。`poster`：图片的路径或为空。`alt`：文本。`rev`。 |
-| `layers` | `ratio`：`16:9`、`21:9`、`32:9`、`4:3`、`3:1` 或 `1:1`。`layers`：`{anchor, child}` 的列表，`child` 是一个节点。 |
+| `overlay` | `src`：图片的路径，一个 MP4。`blend`：`screen`。`rev`。 |
+| `layers` | `ratio`：`16:9`、`21:9`、`32:9`、`4:3`、`3:1` 或 `1:1`。`layers`：`{anchor, child}` 的列表，`child` 是一个节点。共用一个锚点的图层按顺序上下排列。 |
 | `input` | `name`、`label`、`placeholder`、`value`、`submit`：文本。`action`：一个 `invoke` 动作或 `null`。 |
 | `options` | `label`：文本。`items`：`{label, detail, selected, action}` 的列表。 |
 
@@ -202,6 +206,7 @@ Authorization: Bearer <accessToken>
     - 界面区离开屏幕或者另一个屏幕来到前台时，停止播放并**释放它的解码器**；
     - 在只有一个硬件视频解码器的设备上（大多数电视），请在您的播放器打开影片**之前**释放它，影片播放期间也不要启动背景视频。官方电视应用从播放器界面打开的那一刻起，直到它关闭为止，会暂停所有背景视频；
     - 不播放视频的客户端把 `poster` 画成图片，或者什么都不画。
+    - **`overlay`** 是第二段循环，以 `screen` 混合方式画在它之前的图层上面（黑色消失，亮光叠加），裁剪到画框之内，不与画框外的任何东西混合。像 `video` 一样播放和释放它，但没有海报图；在 `layers` 画框之外，或者在不会混合的客户端里，什么都不画。一个文档最多带一个。
 12. **`input`。** 一个单行文本框，带有它的 `label`、`placeholder` 和初始 `value`，限制为 100 个字符；`submit` 不为空时，还有一个以它为标签的按钮。提交（按下按钮，或者键盘自己的按键）会发送 `action`，输入的文本加在它的 `params` 里，放在 `name` 之下。`action` 为 `null` 时，文本框画成禁用状态。新文档到达并带有另一个 `value` 时，显示新的那个。在电视上，文本框是一个焦点停靠点：按 OK 打开屏幕键盘，提交按钮是下一个停靠点。
 13. **`options`。** 一个从中选定一行的列表：把 `label` 画成它的标题，每一项画成一行，`detail` 放在它的下面或旁边，并标出 `selected` 为 true 的项。每个带动作的项都是一个控件（在电视上是一个焦点停靠点）；选中它就执行动作。对屏幕阅读器，请把它呈现为一个单选组。
 
@@ -222,7 +227,7 @@ Authorization: Bearer <accessToken>
 
 服务器只会提供 `version` 里要求的那个版本。支持多个版本的更新的服务器，对要求 `version=1` 的客户端仍然按版本 1 回答。
 
-版本 1 已经这样增长过一次：`image`、`video`、`layers`、`input`、`options` 以及文本的 `size`，都是在它首次发布之后加入的。按最初七种节点类型编写的客户端会绘制它们的 `fallback`，或者跳过它们，结果依然正确。
+版本 1 已经这样增长过一次：`image`、`video`、`overlay`、`layers`、`input`、`options` 以及文本的 `size`，都是在它首次发布之后加入的。按最初七种节点类型编写的客户端会绘制它们的 `fallback`，或者跳过它们，结果依然正确。
 
 ## 一致性向量 { #conformance-vectors }
 

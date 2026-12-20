@@ -104,7 +104,7 @@ func (s *IntroDetectionService) runPipeline(ctx context.Context, item *domainlib
 	// MKV chapters first: authoritative when the uploader labelled them
 	// ("Intro" / "Opening" / "Generique" / "Previously" …) - they were encoded
 	// into THIS file.
-	add(s.chapterPass(ctx, item), "mkv_chapter_match")
+	add(openingChapterAsRecap(s.chapterPass(ctx, item), hint), "mkv_chapter_match")
 
 	// ---- intro-only passes: each runs only while the intro is still missing ----
 
@@ -452,6 +452,32 @@ func (s *IntroDetectionService) refineIntroEndsBySubtitle(ctx context.Context, f
 		}
 	}
 	return segs
+}
+
+// openingChapterAsRecap retypes an intro chapter that opens the file as a recap
+// when the season hint starts after it ends: some releases label the
+// "previously on" that precedes the title "Intro". A chapter the hint overlaps,
+// or one that starts later in the file, is left alone.
+func openingChapterAsRecap(segs []domainlibrary.MediaSegment, hint *domainlibrary.MediaSegment) []domainlibrary.MediaSegment {
+	if hint == nil {
+		return segs
+	}
+	hasRecap := false
+	for _, seg := range segs {
+		hasRecap = hasRecap || seg.Type == "recap"
+	}
+	out := make([]domainlibrary.MediaSegment, 0, len(segs))
+	for _, seg := range segs {
+		if seg.Type == "intro" && seg.StartMs < domainlibrary.OpeningChapterMaxStartMs && hint.StartMs >= seg.EndMs {
+			if hasRecap {
+				continue
+			}
+			seg.Type = "recap"
+			hasRecap = true
+		}
+		out = append(out, seg)
+	}
+	return out
 }
 
 // chapterPass looks for Matroska chapters whose title matches a known

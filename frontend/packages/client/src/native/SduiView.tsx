@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactElement, type ReactNode } from "react";
-import { Image, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
-import type { SduiAction, SduiAnchor, SduiDocument, SduiNode, SduiRatio, SduiTextSize, SduiTone } from "../sdui/schema";
+import { Image, Platform, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from "react-native";
+import { groupLayers, type SduiAction, type SduiAnchor, type SduiDocument, type SduiNode, type SduiRatio, type SduiTextSize, type SduiTone } from "../sdui/schema";
 
 // The React Native renderer of a sanitized SduiDocument, shared by the phone
 // and the television. It draws with plain View and Text: nothing a plugin
@@ -84,6 +84,11 @@ export interface SduiViewProps {
    * side (a television). Off, a grid is stacked like any other document.
    */
   wide?: boolean;
+  /**
+   * The height the slot gives a plugin, as it gives a web module (the home
+   * section's band): a layers frame takes it, whatever its ratio.
+   */
+  frameHeight?: number;
 }
 
 type Ctx = Omit<SduiViewProps, "doc" | "wide">;
@@ -201,17 +206,31 @@ function NodeView({ node, ctx, fill = false, onPicture = false }: { node: SduiNo
           })}
         </View>
       );
+    case "overlay":
+      // A loop in "screen" over the layers under it: its black vanishes, its
+      // light adds to the picture (rain or snow over a sky). The app's own
+      // player plays it, so it frees its decoder with the other loops; never
+      // with a poster, a still frame of rain would hang there. Only over a
+      // picture: anywhere else there is nothing to light up. Android blends a
+      // view with what lies under it from Android 10 on; before, the loop's
+      // black would cover the picture whole, so the picture shows alone.
+      if (!onPicture || !blendsViews()) return null;
+      return (
+        <View testID="sdui-overlay" pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlay]}>
+          {ctx.renderVideo({ source: ctx.resolveAsset(node.src, node.rev), poster: null, alt: "", style: StyleSheet.absoluteFill })}
+        </View>
+      );
     case "layers":
       return (
-        <View testID="sdui-layers" style={[styles.layers, { aspectRatio: RATIO[node.ratio], backgroundColor: colors.surfaceRaised }]}>
-          {node.layers.map((l, i) =>
-            l.anchor === "fill" ? (
+        <View testID="sdui-layers" style={[styles.layers, ctx.frameHeight !== undefined ? { height: ctx.frameHeight } : { aspectRatio: RATIO[node.ratio] }, { backgroundColor: colors.surfaceRaised }]}>
+          {groupLayers(node.layers).map((g, i) =>
+            g.anchor === "fill" ? (
               <View key={i} style={StyleSheet.absoluteFill}>
-                <NodeView node={l.child} ctx={ctx} fill onPicture />
+                <NodeView node={g.children[0]} ctx={ctx} fill onPicture />
               </View>
             ) : (
-              <View key={i} pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.layer, ANCHOR[l.anchor]]}>
-                <NodeView node={l.child} ctx={ctx} onPicture />
+              <View key={i} pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.layer, ANCHOR[g.anchor]]}>
+                {g.children.map((c, j) => <NodeView key={j} node={c} ctx={ctx} onPicture />)}
               </View>
             ),
           )}
@@ -344,6 +363,7 @@ function NodeView({ node, ctx, fill = false, onPicture = false }: { node: SduiNo
             styles.text,
             { color: onPicture && node.tone === "default" ? PICTURE_TEXT : toneColor(node.tone, colors), fontSize: fontSizes.body * TEXT_SCALE[node.size] },
             node.size === "xl" && styles.textDisplay,
+            node.weight === "bold" && styles.textBold,
             onPicture && styles.textOnPicture,
           ]}
         >
@@ -427,14 +447,22 @@ const GRID_COLUMNS = 3;
 // a bright sky.
 const PICTURE_TEXT = "#ffffff";
 
+// Whether this system draws a view's mixBlendMode: Android only from API 29.
+function blendsViews(): boolean {
+  return Platform.OS !== "android" || Number(Platform.Version) >= 29;
+}
+
 const styles = StyleSheet.create({
   imageAuto: { alignSelf: "stretch", height: 160 },
   imageWide: { alignSelf: "stretch", aspectRatio: 16 / 9 },
   imageInset: { marginHorizontal: 12, marginVertical: 8 },
   videoBox: { alignSelf: "stretch", aspectRatio: 16 / 9, overflow: "hidden" },
-  layers: { alignSelf: "stretch", borderRadius: 12, overflow: "hidden" },
+  // isolate: an overlay's blend reaches the layers under it, not the screen.
+  layers: { alignSelf: "stretch", borderRadius: 12, overflow: "hidden", isolation: "isolate" },
   layer: { padding: 12 },
   textDisplay: { fontWeight: "300" },
+  textBold: { fontWeight: "600" },
+  overlay: { mixBlendMode: "screen" },
   textOnPicture: { paddingHorizontal: 0, paddingVertical: 0, textShadowColor: "rgba(0,0,0,0.75)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
   input: { borderWidth: 2, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 },
   inputSubmit: { alignItems: "flex-start" },

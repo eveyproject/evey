@@ -3,7 +3,7 @@ import { render, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 
 vi.mock("react-native", () => ({
-  View: ({ children, ...p }: any) => React.createElement("div", p, children),
+  View: ({ children, testID }: any) => React.createElement("div", { "data-testid": testID }, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   Pressable: ({ children, onPress, accessibilityLabel, ...p }: any) =>
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
@@ -57,19 +57,52 @@ describe("SyncplayJoinScreen", () => {
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/(auth)/player/mi-1?roomId=room-1"));
   });
 
-  it("shows a clear error and resets the code on an unknown/expired code, without navigating", async () => {
+  it("shows each character as it is typed", () => {
+    const { getByLabelText, getByTestId } = render(<SyncplayJoinScreen />);
+    expect(getByTestId("syncplay-code").textContent).toBe("");
+    pressKeys(getByLabelText, "A7");
+    expect(getByTestId("syncplay-code").textContent).toBe("A7");
+    fireEvent.click(getByLabelText("Delete"));
+    expect(getByTestId("syncplay-code").textContent).toBe("A");
+  });
+
+  it("keeps a refused code on screen with a clear error, without navigating", async () => {
     joinMock.mockRejectedValueOnce(new Error("room not found"));
-    const { getByLabelText, findByText } = render(<SyncplayJoinScreen />);
+    const { getByLabelText, getByTestId, findByText } = render(<SyncplayJoinScreen />);
 
     pressKeys(getByLabelText, "000000");
 
     await findByText("Could not join - check the code.");
     expect(replaceMock).not.toHaveBeenCalled();
+    // The viewer can read what was sent and find the wrong character.
+    expect(getByTestId("syncplay-code").textContent).toBe("000000");
+  });
 
-    // State is not corrupted: the dots are back to empty, a new
-    // attempt can be typed immediately.
+  it("starts a new code with the first character typed after a refusal", async () => {
+    joinMock.mockRejectedValueOnce(new Error("room not found"));
+    joinMock.mockResolvedValueOnce({ roomId: "room-2", mediaId: "mi-2" });
+    const { getByLabelText, getByTestId, findByText } = render(<SyncplayJoinScreen />);
+    pressKeys(getByLabelText, "000000");
+    await findByText("Could not join - check the code.");
+
     pressKeys(getByLabelText, "1");
-    expect(getByLabelText("Delete")).toBeTruthy(); // keypad is still usable
+    expect(getByTestId("syncplay-code").textContent).toBe("1");
+    pressKeys(getByLabelText, "23456");
+    await waitFor(() => expect(joinMock).toHaveBeenLastCalledWith("123456"));
+    await waitFor(() => expect(replaceMock).toHaveBeenCalledWith("/(auth)/player/mi-2?roomId=room-2"));
+  });
+
+  it("corrects a refused code from its end with the delete key", async () => {
+    joinMock.mockRejectedValueOnce(new Error("room not found"));
+    joinMock.mockResolvedValueOnce({ roomId: "room-3", mediaId: "mi-3" });
+    const { getByLabelText, getByTestId, findByText } = render(<SyncplayJoinScreen />);
+    pressKeys(getByLabelText, "AB12C0");
+    await findByText("Could not join - check the code.");
+
+    fireEvent.click(getByLabelText("Delete"));
+    expect(getByTestId("syncplay-code").textContent).toBe("AB12C");
+    pressKeys(getByLabelText, "D");
+    await waitFor(() => expect(joinMock).toHaveBeenLastCalledWith("AB12CD"));
   });
 
   it("deletes the last character on the delete key", async () => {

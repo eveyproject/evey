@@ -1,10 +1,10 @@
 ---
-source_sha: 949637a94314890c65667ac6d43d7cfbebb240e912e62304559100227afcfd85
+source_sha: 4ba2c3fd1d7a2aac23fd6325052fe6333c50e02fb0ae20364169cd1d3ebcadf0
 reviewed: true
 ---
 # 编写播放客户端 { #writing-a-playback-client }
 
-本页写给不读服务器代码、要编写从 Evey 服务器播放媒体的应用的人：手机或电视应用、同时连接多台服务器的客户端、脚本。它按调用发生的顺序走完一次播放，然后列出客户端必须处理的错误。
+本页写给不读服务器代码、要编写从 Evey 服务器播放媒体的应用的人：手机或电视应用、同时连接多台服务器的客户端、脚本。它按调用发生的顺序走完一次播放，列出客户端必须处理的错误，然后是一个完整客户端还要调用的其余接口。
 
 描述这些调用的 OpenAPI 文件有两组：
 
@@ -326,9 +326,89 @@ sleep 6
 curl -s "$SERVER/api/v1/playback/$MEDIA/progress" -H "$AUTH" | jq '{positionMs, durationMs}'
 ```
 
+## 完整客户端的其余部分 { #the-rest-of-a-complete-client }
+
+上面的流程播放一个条目。一个日常使用的应用还要在没有键盘时登录、填充主页、记录观看状态、离线下载、播放音乐和照片，并与账户的其他设备通信。由 gRPC 定义生成的路由在[公开 API](public/README.md) 的文件中描述；手写的路由在这里描述，因为没有 OpenAPI 文件涵盖它们。
+
+### 无密码登录 { #signing-in-without-a-password }
+
+**Quick Connect** 把电视与一台已登录的设备配对：
+
+1. 电视调用 `POST /api/v1/auth/quick-connect/initiate?secretAware=true`（这是查询参数，不是请求体；需要长会话时加上 `X-Persistent-Session: true`）。响应包含 `code`、`secret` 和 `expiresAt`（两分钟后）。电视以大写显示 `code` 的最后六个字符。
+2. 用户在已登录的设备上输入它们：`POST /api/v1/auth/quick-connect/authorize`，请求体 `{"code": "K7Q2MX"}`。儿童配置文件或受家长控制的配置文件会被拒绝（403 `errors.auth.profiles_need_non_kids`）；未知或已过期的代码返回 404 `errors.user.invalid_expired_code`。
+3. 电视在 `X-Quick-Connect-Secret` 头（或 `?secret=`）中带上 secret 来取回令牌：要么轮询 `GET /api/v1/auth/quick-connect/{code}`，批准前返回 `{"authorized": false}`，之后返回一次 `{"authorized": true, "auth": {"accessToken": "...", "refreshToken": "..."}}`；要么打开事件流 `GET /api/v1/auth/quick-connect/{code}/events`，它发送一行 `data:`：`{"event": "authorized", "accessToken": ..., "refreshToken": ...}`、`{"event": "expired"}` 或 `{"event": "error"}`。
+
+新会话以账户的默认配置文件行事。退出登录是 `POST /api/v1/auth/logout`，请求体 `{"refreshToken": "..."}`，结束该设备的会话；`GET /api/v1/users/me` 返回已登录的用户。
+
+### 主页 { #the-home-screen }
+
+`GET /api/v1/feeds/config` 列出配置文件显示的行，带 `feedType`、`enabled`、`displayOrder` 和 `maxItems`（管理员的默认值与配置文件的选择合并后的结果）。有几行在 `/api/v1/feeds/` 下有自己的路由（`recently-added`、`recommended`、`similar/{mediaItemId}`、`resume-playback`、`next-episode`），返回 `{"items": [...]}`；其余的（`most_popular`、`collections`、`library:<id>`、`plugin:<id>`）在那里没有路由。官方应用的"继续观看"行是 `GET /api/v1/playback/resume`（[第 7 步](#7-open-the-session-report-progress)），其中也包含正在追的剧集的下一集；`GET /api/v1/playback/next-up` 已停用，返回空列表。剧集的播放按钮请求 `GET /api/v1/playback/series/{seriesId}/play-target`：如果上次播放的一集未看完就是它，否则是下一集，否则是第一集。
+
+### 浏览与观看状态 { #browsing-and-watch-state }
+
+这些都在 OpenAPI 文件中：搜索（`GET /api/v1/media/search`）、筛选（`GET /api/v1/media/filter`，以及用于获取某个媒体库取值的 `/libraries/{id}/filter-facets` 和 `/libraries/{id}/genres`）、带季的剧集（`GET /api/v1/media/{id}/series-aggregate`）、人物、合集、收藏、点赞与点踩（`/media/{id}/rate`）、播放列表和媒体请求。观看状态：`POST /api/v1/playback/{mediaItemId}/watched` 和 `/unwatched`，历史在 `GET /api/v1/playback/history`，`DELETE /api/v1/playback/history` 会清除该配置文件的全部进度。`GET /api/v1/playback-settings` 给出管理员选定的跳转按钮时长（`skipForwardSeconds`、`skipBackwardSeconds`）。
+
+### 来自提供方的字幕 { #subtitles-from-a-provider }
+
+观众可以从服务器的字幕提供方获取字幕并添加到某个条目，供所有观看者使用：
+
+- `GET /api/v1/media/{id}/subtitles/search?language=fr`：`{"results": [{"fileId", "fileName", "language", "format", "rating"}]}`；
+- `POST /api/v1/media/{id}/subtitles/download`，请求体 `{"fileId": 123, "language": "fr", "format": "srt"}`：返回 201 和保存的字幕；
+- `GET /api/v1/media/{id}/subtitles`：以这种方式添加的字幕。
+
+删除字幕（`DELETE /api/v1/media/{id}/subtitles/{subtitleId}`）仅限管理员。
+
+### 离线下载 { #offline-downloads }
+
+下面每个路由都使用该条目的流令牌（第 5 步），并拒绝一起观看的访客令牌。
+
+- **原样文件：** `GET /api/v1/media/{id}/download?token=...`，支持字节范围。
+- **设备能播放其音频的副本**（视频和字幕复制，音频重新编码为立体声 AAC）：`POST /api/v1/media/{id}/compat-download?renderable=aac,mp3` 启动它并返回 `{"status", "error", "permille"}`。`status` 为 `unnecessary`（文件已有 `renderable` 中的音轨）、`preparing`（202）、`ready`、`failed` 或 `absent`。轮询 `GET /api/v1/media/{id}/compat-download/status`，然后下载 `GET /api/v1/media/{id}/compat-download`（未就绪时返回 409 和状态）。
+- **更轻的 720p 副本，分段：** `GET /api/v1/media/{id}/reduced-download/plan` 在不启动任何任务的情况下说明副本是否值得做（`available`）、服务器是否推荐（`offer`）、其 `estimatedBytes`，以及每段 `sliceSec` 秒的段数 `slices`。`POST /api/v1/media/{id}/reduced-download` 启动它；状态中增加 `slicesReady`、`slices` 和 `durationMs`，`status` 也可能是 `interrupted`（再次 POST 以继续）。按顺序获取 `GET .../reduced-download/slice/{n}`：409 表示尚未生成，410 表示已释放，获取第 n 段会释放它之前的各段。这些段是 Matroska 文件，需在设备上按顺序拼接；拼接后文件的时长必须设为 `durationMs`。完成后用 `DELETE .../reduced-download` 释放服务器。
+
+这两种副本只在能生成它们的服务器上存在；否则路由返回 404，表示"不要提供"。合集、播放列表、曲目和专辑用各自的令牌下载：`POST /api/v1/download-token/{id}` 返回 `{"token": "..."}`，只对该 id 有效，然后 `GET /api/v1/collections/{id}/download?token=...`（或 `/playlists/{id}/download`、`/music/tracks/{id}/download`、`/music/albums/download?libraryId=...&albumId=...`，使用为 `albumId` 签发的令牌）。
+
+### 音乐与照片 { #music-and-photos }
+
+列表在 `music.swagger.json` 和 `photo.swagger.json` 中。曲目作为文件播放，支持字节范围：`GET /api/v1/music/tracks/{id}/stream`。由于音频播放器和图片视图常常无法设置请求头，少数路由接受 `?token=` 形式的会话令牌，且仅限 GET：曲目流、曲目和专辑封面、`GET /api/v1/photos/{id}/serve`（`?w=` 指定宽度，`?fmt=webp`）、配置文件头像、条目图片和 `GET /api/v1/media/{id}/snapshot`。其他所有路由都拒绝 URL 中的会话令牌。
+
+`POST /api/v1/music/tracks/{id}/played` 为配置文件记一次播放。曲目播放期间，大约每十秒调用一次 `POST /api/v1/music/nowplaying`，请求体 `{"sessionId", "trackId", "deviceName", "positionMs", "isPaused"}`（结束时加 `"stopped": true`），会在管理员的"正在播放"面板中显示它；响应中的 `remoteCommand`（`pause`、`stop` 等）是来自该面板的指令。`GET /api/v1/music/nowplaying/{sessionId}/command` 最多等待 25 秒获取一条指令。
+
+### 配置文件 { #profiles }
+
+配置文件通过 `user.swagger.json` 创建、编辑和删除。头像以 `multipart/form-data` 上传，字段 `avatar`，最大 5 MB 的图片：`POST /api/v1/profiles/{profileId}/avatar`。配置文件的家长控制设置在 `GET` 和 `PUT /api/v1/profiles/{id}/parental`，其时段在 `PUT /api/v1/profiles/{id}/schedule`。
+
+### 通知 { #notifications }
+
+应用内的通知列表、未读数和各配置文件的设置在 `notification.swagger.json` 中。服务器不会推流这些内容：请轮询 `GET /api/v1/notifications/unread-count`。要在应用关闭时收到通知，请让设备订阅 [Web 推送](web-push.md)。
+
+### 一起观看 { #watch-together }
+
+房间通过 `syncplay.swagger.json` 创建和加入（`POST /api/v1/syncplay/rooms`，以及带房间码的 `POST /api/v1/syncplay/join`）。没有账户的人用 `POST /api/v1/syncplay/join-code` 和 `{"code": "..."}` 加入，返回 `{"token", "roomId", "mediaId", "mediaType", "code"}`：`token` 是仅针对该条目的流令牌，仅用于视频房间（音乐房间返回 409），且不能下载。
+
+播放通过 WebSocket `/api/v1/syncplay/rooms/{roomId}/ws` 保持同步。令牌放在 `Authorization: Bearer` 中；WebSocket 无法设置请求头时，作为子协议 `Bearer.<token>` 传递：已加入房间的成员的会话令牌，或访客的令牌。消息为 JSON，最大 8 KiB。
+
+- 服务器先发送 `{"type": "state", "playing", "positionMs"}`（实时位置），然后是 `member_joined`、`member_left`、`host_changed` 以及其他人的命令。
+- `play`、`pause` 和 `seek`（带 `positionMs`）只听从房主。任何成员都可以发送带自身位置的 `resync`，让整个房间跳到那里并播放，或发送 `catch_up`，只向请求者返回 `state`。`next`、`prev` 和 `setIndex`（`trackIndex`）由房主移动音乐房间的队列。
+- 定期发送 `{"type": "ping"}`：发送 ping 的客户端在静默 90 秒后被断开，从不发送的在 5 分钟后被断开。
+
+### 设备间遥控 { #remote-control-between-devices }
+
+账户中的每个应用都可以在 `/api/v1/devices/ws` 保持一个 WebSocket（令牌规则相同），以接收账户其他设备的命令。它的第一帧须在 10 秒内发送：
+
+```json
+{"type": "register", "deviceId": "a stable id per install", "name": "Living room TV", "deviceType": "tv"}
+```
+
+`deviceType` 为 `tv`、`mobile` 或 `web`；`"listenOnly": true` 注册一个只接收设置变更、永远不会作为目标提供的设备。之后设备会收到 `{"type": "loadAndPlay", "mediaId", "positionMs"}`、`play`、`pause`、`seek`（`positionMs`），以及在服务器上保存的某项设置在别处被修改时收到 `{"type": "settingsChanged", "scope": "profile" | "homeLayout", "profileId"}`。服务器会关闭静默 120 秒的套接字；官方应用大约每 45 秒发送一次 `{"type": "ping"}`。每个账户最多 50 台设备。
+
+要控制某台设备：`GET /api/v1/devices` 列出当前已连接的目标（`{"devices": [{"id", "name", "type", "connectedAt"}]}`），`POST /api/v1/devices/{id}/command` 发送上述命令之一（该设备已断开时返回 404）。
+
+应用在前台时调用 `POST /api/v1/presence/heartbeat`，会在管理员面板中显示用户在线。
+
 ## 本 API 尚未涵盖的内容 { #what-this-api-does-not-cover-yet }
 
-在另一台设备上控制播放（用手机暂停电视）目前通过官方应用专用的路由完成。第三方客户端只在其运行的设备上播放。
+通过服务器的单点登录（OpenID Connect）登录时，会回到官方应用自己的地址（`evey://oidc-callback`）：第三方应用无法完成这一流程，应使用密码或 Quick Connect 登录。`/api/v1/client-updates/` 下的在线更新只服务于官方应用。
 
 <!-- sources
 login, refresh, profile switch, PIN proof: internal/app/user/auth.go - RefreshToken ; internal/adapters/driving/http/auth_handler.go - verifyPIN, writePINResult ; proto/evey/v1/user.proto - RefreshTokenRequest
@@ -342,6 +422,15 @@ HLS dispatch, stale rendition: internal/adapters/driving/http/transcode_handler_
 shed codes: internal/adapters/driving/http/transcode_vod_admission.go - writeShed ; internal/pkg/ratelimit/limiter.go - RefuseStreaming
 session: internal/adapters/driving/grpcapi/playback_handler.go - StartStream, StopStream ; internal/app/playback/command_service.go - StopStream, EndStaleSessions, reportProgress, MinAutoResumeDurationMs ; internal/domain/playback/model.go - MinResumeRailPosition ; internal/adapters/driven/postgres/watch_progress_repo.go - GetResumeItems ; internal/app/playback/watch_progress_buffer.go
 closed profile on the gateway: internal/adapters/driving/grpcapi/interceptors/profile_hours.go
+quick connect: internal/adapters/driving/grpcapi/user_handler_quickconnect.go ; internal/adapters/driving/http/quickconnect_sse.go ; internal/adapters/driven/postgres/quick_connect_repo.go - GetByShortCode
+home rails: internal/adapters/driving/grpcapi/feed_handler.go ; internal/adapters/driving/grpcapi/playback_handler.go - GetNextUp ; proto/evey/v1/playback.proto - GetSeriesPlayTarget
+provider subtitles: internal/adapters/driving/http/subtitle_handler.go
+offline: internal/adapters/driving/http/compat_download_handler.go ; internal/adapters/driving/http/reduced_download_handler.go ; internal/adapters/driving/http/download_token.go ; internal/pkg/reduceddl/reduceddl.go
+session token in the URL: internal/adapters/driving/http/helpers.go - jwtQueryRoutes
+music: internal/adapters/driving/http/music_handler.go ; avatar: internal/adapters/driving/http/avatar_handler.go
+watch together: internal/adapters/driving/http/syncplay_handler.go - syncplayJoinByCodeHandler, extractWSToken ; internal/app/syncplay/hub.go - HandleCommand, ConnectMember
+remote control: internal/adapters/driving/http/devices_handler.go ; internal/app/syncplay/device_registry.go ; internal/domain/syncplay/device.go ; frontend/packages/client/src/lib/deviceRegistrationCore.ts - PING_INTERVAL_MS
+sso app flow: internal/adapters/driving/http/oidc_app_flow.go - oidcAppRedirect
 play method vs track decisions: internal/app/transcoding/decision.go - applySiblingAudioUndecodable
 410 on the packaged path: internal/adapters/driving/http/transcode_ondemand.go
 spec conformance: internal/contractguard/streaming_spec_test.go

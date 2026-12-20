@@ -17,6 +17,7 @@ import {
 } from "../plugins/hostProtocol";
 import { ADMIN_CONFIG_SLOT, createPluginRpc } from "../plugins/pluginRpc";
 import { slotHidesErrors } from "../plugins/slotEntries";
+import { markPluginSaturated } from "../plugins/pluginSaturation";
 import { budgetScript, frameBudgetFor } from "../plugins/frameBudget";
 import { createBudgetReporter, reportRendererGone } from "../plugins/budgetReporter";
 import { clientLogger } from "../log";
@@ -526,6 +527,12 @@ export function PluginWebView({
       case "budget":
         onBudget(msg);
         return;
+      case "saturation":
+        // The device fell behind on this module: a plugin in automatic
+        // interface mode is drawn natively here from now on.
+        log.warn(`saturation: ${pluginId} ${slot} ${surface}: ${msg.delivered} of ${msg.fps} frames/s`);
+        markPluginSaturated(pluginId);
+        return;
       case "rpc": {
         const id = msg.id;
         rpc.call(msg.method, msg.args)
@@ -534,7 +541,7 @@ export function PluginWebView({
         return;
       }
     }
-  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget, rendererLives, remoteControl]);
+  }, [context, pluginConfig, i18n.language, isLightTheme, surface, suggestedHeight, viewportHeight, onNavigate, limitedToast, rpc, post, onRemoteControls, onRemoteKeyResult, onBudget, rendererLives, remoteControl, pluginId, slot]);
 
   const onRenderProcessGone = (e: { nativeEvent?: { didCrash?: boolean } }) => {
     reportRendererGone({ pluginId, version, slot, surface, didCrash: !!e.nativeEvent?.didCrash });

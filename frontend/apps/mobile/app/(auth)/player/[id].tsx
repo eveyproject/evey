@@ -109,8 +109,11 @@ import { useSettledGeometry } from "../../../src/components/player/useSettledGeo
 import { SubtitleOverlay } from "../../../src/components/player/SubtitleOverlay";
 import {
   DEFAULT_SUBTITLE_STYLE,
+  getSubtitleFontPref,
   getSubtitleStylePref,
+  saveSubtitleFontPref,
   saveSubtitleStylePref,
+  type SubtitleFont,
   type SubtitleStyle,
 } from "../../../src/lib/subtitleStyle";
 import { pickExternalSubtitle } from "../../../src/lib/externalSubtitle";
@@ -331,7 +334,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   // its closure would be frozen, the ref always stays up to date.
   const settingsOpenRef = useRef(false);
   // Armed by SkipIntroOverlay while the credits countdown runs: the hardware
-  // Back then keeps watching instead of leaving the player (prod 2026-10-15).
+  // Back then keeps watching instead of leaving the player.
   const cancelCountdownRef = useRef<(() => void) | null>(null);
   useEffect(() => { settingsOpenRef.current = settingsOpen; }, [settingsOpen]);
   // One recovery per media: a dead stream token is worth one silent retry, a
@@ -384,6 +387,19 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
       if (!cancelled && saved && !profileSubtitleStyleRef.current) setSubtitleStyle(saved);
     });
     return () => { cancelled = true; };
+  }, []);
+  // The typeface stays on this device (see SubtitleFont).
+  const [subtitleFont, setSubtitleFont] = useState<SubtitleFont>("");
+  useEffect(() => {
+    let cancelled = false;
+    void getSubtitleFontPref().then((font) => {
+      if (!cancelled) setSubtitleFont(font);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const handleSubtitleFontChange = useCallback((font: SubtitleFont) => {
+    setSubtitleFont(font);
+    void saveSubtitleFontPref(font);
   }, []);
 
   // Client-picked external subtitle file (upload): purely client-side, same
@@ -1246,7 +1262,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
 
   // The navigation bar stays hidden for the whole player: brought back with
   // the controls, a tablet's taskbar covered the bottom of the picture and
-  // the bar was laid out twice (Android 14 tablet, 2026-10-04). A swipe from
+  // the bar was laid out twice (Android 14 tablet). A swipe from
   // the edge still reveals it; hiding again here covers that and a return
   // from the background.
   useEffect(() => {
@@ -1352,8 +1368,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
     // final report carry position 0 - and the server keeps the FRESHEST write,
     // so leaving the player erased the resume point it had just saved. The
     // try/catch below already covers the released-player case (the reason the
-    // guard existed). The TV player reports the same way, with the incident
-    // that proved it dated 2026-08-03.
+    // guard existed). The TV player reports the same way.
     // While casting, the local player sits paused/muted (see useCastSession's
     // muteLocalPlayer) - reporting ITS position froze progress mid-cast and
     // made resume/"watched" wrong. The receiver's own position is the only
@@ -1820,6 +1835,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
           currentTimeSec={currentTime}
           offsetMs={subtitleOffsetMs}
           style={subtitleStyle}
+          font={subtitleFont}
           externalCues={externalSubtitle?.cues ?? null}
         />
 
@@ -1982,6 +1998,8 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
                 audioOffsetAvailable={audioOffsetAvailable}
                 subtitleStyle={subtitleStyle}
                 onSubtitleStyleChange={handleSubtitleStyleChange}
+                subtitleFont={subtitleFont}
+                onSubtitleFontChange={handleSubtitleFontChange}
                 subtitleOffsetMs={subtitleOffsetMs}
                 onSubtitleOffsetChange={setSubtitleOffsetMs}
                 externalSubtitleName={externalSubtitle?.name ?? null}

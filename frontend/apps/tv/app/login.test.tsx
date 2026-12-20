@@ -134,6 +134,22 @@ describe("tv login screen - a session the server may still honour", () => {
 // Once a server is chosen this screen is the root: the remote's BACK key
 // used to leave the app for the Android home, and a viewer who picked the
 // wrong server from the LAN scan (a dev box, 2026-09-19) had no way back.
+// A viewer invited to a room has no account to sign in with: the login
+// screen is the only one they can reach, so the way in is offered there.
+describe("tv login screen - guest way into a room", () => {
+  it("opens the room code screen", () => {
+    render(<Login />);
+    fireEvent.click(screen.getByRole("button", { name: "auth.login.guestJoinTrigger" }));
+    expect(router.push).toHaveBeenCalledWith("/watch-together");
+  });
+
+  it("leaves the remote's first focus on Quick Connect", () => {
+    render(<Login />);
+    expect(screen.getByRole("button", { name: "auth.login.guestJoinTrigger" }).getAttribute("data-focus")).toBe("false");
+    expect(screen.getByRole("button", { name: "auth.settings.quickConnect.title" }).getAttribute("data-focus")).toBe("true");
+  });
+});
+
 describe("tv login screen - back to the server screen", () => {
   it("offers a change-server action that forgets the URL, drops the cache and goes to the server screen", async () => {
     render(React.createElement(Login));

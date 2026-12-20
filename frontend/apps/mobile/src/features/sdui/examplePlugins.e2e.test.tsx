@@ -28,6 +28,7 @@ vi.mock("react-native", () => ({
       onBlur,
     }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
 }));
 // The background video is the app's own player (SduiVideo.test.tsx); here
 // it is a marker carrying what it was asked to play.
@@ -106,22 +107,20 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the phone", () => {
     fetchMock.mockImplementation(server.handle);
   });
 
-  it("plays the sky of the moment behind the figures, in a taller frame", async () => {
+  it("plays the sky of the moment behind the weather theme's banner, in a taller frame", async () => {
     render(<SduiSurface pluginId="plg-weather" slot="home.section" />, { wrapper: Wrapper });
 
-    expect(await screen.findByText("7 °C")).toBeTruthy();
-    expect(screen.getByText("Paris")).toBeTruthy();
+    expect(await screen.findByText("7°C")).toBeTruthy();
+    expect(screen.getByText("PARIS · CLEAR")).toBeTruthy();
     expect(server.calls[0].params).toEqual({ surface: "mobile", version: 1 });
 
     const videos = screen.getAllByTestId("sdui-video-player");
     expect(videos).toHaveLength(1);
-    expect(videos[0].getAttribute("data-src")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/clear-day.mp4");
-    expect(videos[0].getAttribute("data-poster")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/clear-day.jpg");
+    expect(videos[0].getAttribute("data-src")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/phone/clear-day.mp4");
+    expect(videos[0].getAttribute("data-poster")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/phone/clear-day.jpg");
     expect(videos[0].getAttribute("data-auth")).toBe("Bearer token");
-    expect(screen.getAllByTestId("sdui-image").map((i) => i.getAttribute("src"))).toEqual([
-      "http://evey.test/api/v1/plugins/plg-weather/assets/sun.png",
-      "http://evey.test/api/v1/plugins/plg-weather/assets/sun-photo.jpg?v=bundled",
-    ]);
+    // The sun is in the sky: no picture over it.
+    expect(screen.queryAllByTestId("sdui-image")).toHaveLength(0);
   });
 
   it("searches a city in the profile's settings and keeps the one chosen", async () => {
@@ -135,7 +134,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the phone", () => {
     fireEvent.click(second);
 
     expect(await screen.findByText("Springfield - Illinois, United States")).toBeTruthy();
-    expect(JSON.parse(server.store.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois" });
+    expect([server.store.get("grant-1/residence.city"), server.store.get("grant-1/residence.region")]).toEqual(["Springfield", "Illinois"]);
     expect(server.config.get("city")).toBe("Paris");
   });
 
@@ -148,7 +147,8 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the phone", () => {
 
     expect(await screen.findByText("Springfield - Missouri, United States")).toBeTruthy();
     expect(Object.fromEntries(server.config)).toMatchObject({ city: "Springfield", region: "Missouri", lat: "37.21533", lon: "-93.29824" });
-    expect(server.store.size).toBe(0);
+    // The administrator's own city is untouched; the search kept in their prefs is cleared.
+    expect([...server.store].filter(([, v]) => v !== "")).toEqual([]);
 
     fireEvent.click(screen.getByLabelText("Fahrenheit (°F)"));
     await waitFor(() => expect(server.config.get("units")).toBe("fahrenheit"));

@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # 原生界面（服务器驱动的界面） { #native-interface-server-driven-ui }
@@ -16,13 +16,13 @@ reviewed: true
 | 第三方客户端 | 需要内嵌浏览器 | 用自己的控件来画 |
 | 自由度 | 网页能做的一切 | 只有下面这些节点 |
 
-展示信息、图片和少量控件用原生界面区，电视上也一样；下面这些节点画不出来的东西用框架。一个插件可以两种都声明，放在不同的插槽里。
+展示信息、图片和少量控件用原生界面区，电视上也一样；下面这些节点画不出来的东西用框架。一个插件可以两种都声明，放在不同的插槽里，或者[放在同一个插槽里](#both-in-one-slot)。
 
 仓库里有三个完整的插件，它们合起来用到了模式里的每一种节点：
 
 - [`sdui-library-stats`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-library-stats/README.md)：只读面板（`panel`、`statBar`、`kv`、`table`、`text`、`link`）；
 - [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md)：可交互的面板（`button` 及其三种动作、观看者的身份、一个后备节点）；
-- [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md)：图片和输入（`layers`、`video`、`image`、`input`、`options`），出现在主屏幕、每个个人资料的设置和管理后台里。
+- [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md)：图片和输入（`layers`、`video`、`overlay`、`image`、`input`、`options`），出现在主屏幕、每个个人资料的设置和管理后台里。
 
 ## 声明界面区 { #declare-a-surface }
 
@@ -37,10 +37,32 @@ sdui:
 
 - 原生界面区需要后端（带 `entrypoint` 的 `kind: plugin`）：文档来自插件的进程。主题不能声明界面区。
 - 原生界面区可以填充的插槽是 `home.section`、`home.hero`、`library.sidebar`、`media.detail.sidebar`、`sidebar.bottom`、`settings.user.appearance`（插件在每个个人资料的设置里的页面）和 `admin.plugin.config`（插件在管理后台里自己的面板，[只为管理员绘制](#administration-surfaces)）。
-- 一个插槽只列一次，并且不能同时出现在 `sdui` 和 `frontend` 下。
+- 一个插槽在 `sdui` 下只列一次。它也可以同时列在 `frontend` 下：见[同一个插槽两种都声明](#both-in-one-slot)。
 - 界面不需要构建步骤，也不需要 `external_fetch`。只有文档里要显示[图片](#pictures)的插件才需要 `web_root`：图片就是从这个文件夹提供的。
 
 界面区和框架一样，需要管理员同意：安装界面会把它列出来，更新新增的界面区要等管理员确认之后，更新才会应用。
+
+## 同一个插槽两种都声明 { #both-in-one-slot }
+
+一个插件可以用两种方式填充同一个插槽：`frontend` 下的网页模块和 `sdui` 下的原生界面区。两者只画其中一个，不会同时画。
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # 第一个接受两种方式声明同一插槽的服务器版本
+web_root: dist
+preferred_ui: native         # 或 webview，或 auto
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` 是作者对这些插槽的选择：`native`（省略时也按它处理）、`webview` 或 `auto`。对只用一种方式声明的插槽没有影响。
+- `auto` 把选择交给每台设备。设备能流畅运行时绘制网页模块；在内存较小的设备上、没有 WebGL 的浏览器里，或在跟不上该模块的设备上，绘制原生界面区：宿主会比较模块页面请求的帧数和实际得到的帧数，若页面连续十秒得到的帧数不到其帧预算允许的一半，或因计算时间过长而被冻结，这台设备此后就以原生方式绘制该插件。设备会在两周后忘记这一判断。早于 `auto` 的客户端绘制网页模块。
+- 管理员可以逐个插件另行决定，在管理界面里该插件的卡片上选择：作者的选择、原生、网页模块或自动。插件更新后，管理员的选择仍然保留。
+- 画不了所选类型的客户端会画另一种。面向电视浏览器的网页应用在原生模式下也显示网页模块；没有内嵌浏览器的第三方客户端在 webview 模式下也显示原生界面区。
+- 这是同一个后端的两个独立界面。当两者都把观看者的值存放在其 `prefs` 里时，这些值就是共享的：网页模块通过 `evey.prefs`，后端通过请求中的 [`viewer`](#answer-the-request) 授权。后端存放在自有存储里的值只属于它自己。
+- 更早的服务器会拒绝这样的清单：请在 `min_evey_version` 里写明版本。
 
 ## 回答请求 { #answer-the-request }
 
@@ -61,6 +83,7 @@ sdui:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -74,6 +97,7 @@ sdui:
 | `context.media_id` | 屏幕上的影片，在 `media.detail.sidebar` 里有值；其他插槽为空。 |
 | `context.library_id` | 屏幕上的媒体库，在 `library.sidebar` 里有值；其他插槽为空。 |
 | `user` | 观看者的用户 id 和个人资料 id。只有插件拥有 `api.user` 权限时才会出现。 |
+| `viewer` | 对观看者 `prefs` 的一项授权，只有插件拥有 `prefs` 权限时才会出现。把它作为 `viewer` 传给 `GetData`、`SetData`、`DeleteData` 或 `ListDataKeys`，就能读写插件的网页模块为这位观看者保存的值。它不指明任何人，插件一旦作答即失效。 |
 | `action` | 只在 `sdui.action` 里出现：控件的 `name` 和 `params`。[输入框](#input)会把观看者输入的内容加进 `params`，放在它自己的名称下。 |
 
 回答是一个事件响应，带 `handled: true`，文档放在 `result_json` 里：
@@ -111,7 +135,7 @@ OnEvent(call, callback) {
 - 从宿主读取的其他任何内容（列表、搜索、另一个媒体库、动作 `params` 中指明的条目），都不得把单个条目的标题、图片或数据放进文档，除非服务器上的每位观看者都可以看到。整个媒体库的统计数字透露得很少；一份标题列表却会说明某个个人资料被屏蔽了什么。
 - 动作的 `params` 来自客户端。其中的 ID **没有**经过检查：不要拿它去宿主读取并展示结果。
 
-插件**写入**的内容也是如此。`SetData` 和 `SetConfig` 以插件的身份运行：宿主不会询问观看者是否有权修改这个值。属于某位观看者的内容，请存放在用请求的 `user`（它的 `profile_id`）构成的键下；只有来自管理界面区的动作，才写入整个服务器范围的值。
+插件**写入**的内容也是如此。`SetData` 和 `SetConfig` 以插件的身份运行：宿主不会询问观看者是否有权修改这个值。属于某位观看者的内容，请通过请求的 `viewer` 授权存放在其 `prefs` 里（或存放在用请求的 `user` 构成的键下）；只有来自管理界面区的动作，才写入整个服务器范围的值。
 
 ### 管理界面区 { #administration-surfaces }
 
@@ -177,7 +201,7 @@ if (request.slot === "admin.plugin.config") await setConfig("city", value);
 { "type": "text", "value": "Nothing here yet.", "tone": "muted", "size": "md" }
 ```
 
-`size` 是 `sm`、`md`（默认值）、`lg` 或 `xl`：它们是应用自己的字号阶梯上的几档，不是具体的尺寸。
+`size` 是 `sm`、`md`（默认值）、`lg` 或 `xl`：它们是应用自己的字号阶梯上的几档，不是具体的尺寸。`weight` 是 `regular`（默认值）或 `bold`。
 
 ### kv { #kv }
 
@@ -272,6 +296,22 @@ if (request.slot === "admin.plugin.config") await setConfig("city", value);
 
 它始终静音、循环播放，没有控制条，也不占焦点。一份文档只带**一个**视频；第二个会被它的 `fallback` 代替。请指明文档当前状态对应的视频（此刻的天空），而不是每种状态各放一个：客户端只下载文档指明的内容，别的一概不下载。
 
+### overlay { #overlay }
+
+一段简短、无声、循环播放的视频，以 `screen` 方式画在它之前的图层上面：它的黑色消失，它的亮光叠加到画面上。单独在黑底上录制的雨或雪，叠在一片天空上。
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| 字段 | 值 |
+|---|---|
+| `src` | 插件 `web_root` 之下的一个 MP4 文件，H.264 编码，黑底上的亮光。 |
+| `blend` | `screen`，唯一的混合方式；其他任何值都按 `screen` 处理。 |
+| `rev` | 和图片一样。 |
+
+它只作为 `layers` 画框的一个图层绘制，画在它之前的内容上面，播放方式和 `video` 一样：无声、循环、没有海报图。一个文档只带**一个** overlay；第二个会被它的 `fallback` 替换。不认识它的客户端会跳过它：下面的画面照原样显示。和天空分开以后，同样三段雨雪循环可以用于插件的每一片天空，不必每片天空各带一段。
+
 ### layers { #layers }
 
 一个画框，它的子节点一层叠一层地绘制：一个背景，以及在背景上阅读的内容。
@@ -290,10 +330,12 @@ if (request.slot === "admin.plugin.config") await setConfig("city", value);
 
 | 字段 | 值 |
 |---|---|
-| `ratio` | 画框的形状：`16:9`（默认值）、`21:9`、`32:9`、`4:3`、`3:1` 或 `1:1`。它的宽度就是界面区的宽度。 |
+| `ratio` | 画框的形状：`16:9`（默认值）、`21:9`、`32:9`、`4:3`、`3:1` 或 `1:1`。它的宽度就是界面区的宽度。在 `home.section` 中，画框采用主页给那里每个插件（包括网页模块）的高度，比例不再适用。 |
 | `layers` | 最多 12 层，第一层在最下面。 |
 | `layers[].anchor` | 子节点的位置：`fill`（盖满画框）、`top-start`、`top`、`top-end`、`start`、`center`（默认值）、`end`、`bottom-start`、`bottom`、`bottom-end`。`start` 和 `end` 跟随阅读方向。 |
-| `layers[].child` | 一个节点：`text`、`image`、`video`、`kv`、`statBar`、`link` 或 `button`。 |
+| `layers[].child` | 一个节点：`text`、`image`、`video`、`overlay`、`kv`、`statBar`、`link` 或 `button`。 |
+
+共用一个锚点的图层按顺序上下排列：温度下面跟着城市，就是两个 `top-end` 图层。
 
 这里没有坐标：锚点指明的是一个角、一条边或者中心，边距由应用保留。不论主题如何，图片上的文字都画成浅色并带阴影，所以请让文字下面的图片足够暗，保证文字看得清。
 
@@ -392,7 +434,7 @@ web_root: assets          # assets/sky/clear-day.mp4 就是 "sky/clear-day.mp4"
 
 认识 `gauge` 的客户端会把它画出来；其他客户端画那段文本。后备节点自己也可以带后备节点。
 
-`image`、`video`、`layers`、`input`、`options` 以及文本的 `size`，都是在版本 1 首次发布之后才加入的。比它们更早的应用遵循上面的规则：如果界面区在那个位置仍然必须有内容可说，就给这些节点各配一个 `fallback`（`layers` 画框里的数字改用 `panel`，`video` 改用它的静态 `image`）。
+`image`、`video`、`overlay`、`layers`、`input`、`options`、文本的 `size` 和 `weight`，以及叠在同一锚点上的图层，都是在版本 1 首次发布之后才加入的。比它们更早的应用遵循上面的规则：如果界面区在那个位置仍然必须有内容可说，就给这些节点各配一个 `fallback`（`layers` 画框里的数字改用 `panel`，`video` 改用它的静态 `image`）。
 
 较旧的客户端无法承受的改动才会成为版本 2。请求里的 `schema_version` 说明服务器期望哪个版本；请按那个版本回答。声明了其他版本的文档会被服务器拒绝，也不会被任何客户端绘制。
 
@@ -401,7 +443,7 @@ web_root: assets          # assets/sky/clear-day.mp4 就是 "sky/clear-day.mp4"
 - **网页**：`grid` 布局把面板并排放置，`layers` 画框独占一行。链接和行是真正的链接（需要时可以在新标签页里打开）。视频在它的界面区滚动进入视野时才获取，离开视野就暂停；在系统里要求减少动态效果的观看者看到的是封面图。
 - **手机**：节点上下堆叠，控件是触摸目标，屏幕阅读器会读出每个控件的标签。视频只在它所在的屏幕位于前台、并且它的界面区在视野内时播放。
 - **电视**：`grid` 布局最多把三个节点并排放置，`layers` 画框独占一行；其他文档都上下堆叠。每个链接、每个可导航的行、每个按钮、每个选项和每个输入框都是遥控器的一个停靠点，顺序与文档一致；没有控件的文档完全不占焦点。页面只会滚动到持有焦点的控件，不会滚动到别的任何东西：里面没有控件的画框可能一直留在屏幕之外，所以必须让人看到的内容里请放一个控件（天气示例在 `surface` 为 `tv` 时，会把它的刷新按钮移到天空里）。在输入框上按 OK 会打开屏幕键盘，键盘上的搜索键负责发送文本。控件要少，标签要短。视频只在它所在的屏幕位于前台时占用设备的视频解码器：影片开始之前解码器就会被交还，这期间由封面图顶替。`/media`、`/library` 和 `/player` 之下的目标，以及 `/home`、`/search`、`/settings`，会打开对应的界面；更深的设置路径在电视上哪里也去不了。
-- 面向电视浏览器的网页应用只绘制框架：只声明了原生界面区的插件在那里什么都不显示。
+- 面向电视浏览器的网页应用只绘制框架：只声明了原生界面区的插件在那里什么都不显示。[两种方式都声明](#both-in-one-slot)的插槽在那里显示它的网页模块。
 
 ## 测试 { #test-it }
 

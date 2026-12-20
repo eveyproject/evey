@@ -18,7 +18,7 @@ import {
   getRatingServiceGetMyThumbRatingQueryKey,
   WATCH_HISTORY_OVERLAY_LIMIT,
 } from "@evey/api";
-import type { V1MediaItem, V1MediaPerson, V1Trailer } from "@evey/api";
+import type { V1MediaItem, V1MediaPerson, V1MediaStream, V1Trailer } from "@evey/api";
 import { useMutation } from "@tanstack/react-query";
 import { useAuthStore, useDemoStore, toast } from "@evey/store";
 import { useTranslation } from "react-i18next";
@@ -33,6 +33,8 @@ import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { artworkPx, artworkUrl, tmdbProfileSized } from "../../../src/lib/artwork";
 import { FocusableCard } from "../../../src/components/FocusableCard";
+import { QualityBadges } from "../../../src/components/QualityBadges";
+import { RatingBadge } from "../../../src/components/RatingBadge";
 import { AddToPlaylistSheet } from "../../../src/components/AddToPlaylistSheet";
 import { useParentalGate } from "../../../src/hooks/useParentalGate";
 import { ParentalPINModal } from "../../../src/components/ParentalPINModal";
@@ -48,10 +50,10 @@ import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 // Sized so the action row lands ON the screen. At 420 the backdrop pushed
 // "Reprendre" to y=1027 of a 1080 panel: the viewer arrived on a media page
 // whose focused primary button was cut in half, before overscan even had its
-// say (measured on the living-room box, 2026-09-19).
+// say (measured on a living-room box).
 const HERO_HEIGHT = 300;
 // Android TV renders at 1080p whatever the panel: a hero backdrop wider than
-// the screen is decoded then downscaled for nothing (audit perf 2026-08-25).
+// the screen is decoded then downscaled for nothing (performance audit).
 const HERO_BACKDROP_WIDTH = 1920;
 const POSTER_WIDTH = CARD_WIDTH_FEATURED;
 // 16:9 still next to the episode text. Wide enough to read at three metres,
@@ -124,6 +126,8 @@ function useSetThumbRating(mediaId: string | undefined) {
   });
 }
 
+type ShelfItem = { id: string; title?: string; streams?: V1MediaStream[]; communityRating?: number };
+
 // A horizontal shelf of poster cards, used by "similar titles". Kept local:
 // the home screen's row is tuned for its own card size and focus rules.
 const PosterShelf = memo(function PosterShelf({
@@ -133,7 +137,7 @@ const PosterShelf = memo(function PosterShelf({
   authHeaders,
 }: {
   title: string;
-  items: { id: string; title?: string }[];
+  items: ShelfItem[];
   serverUrl: string;
   authHeaders?: { Authorization: string };
 }) {
@@ -142,7 +146,7 @@ const PosterShelf = memo(function PosterShelf({
   const w = CARD_WIDTH_GRID;
   const h = w * POSTER_RATIO;
   const renderItem = useCallback(
-    ({ item }: { item: { id: string; title?: string } }) => (
+    ({ item }: { item: ShelfItem }) => (
       <FocusableCard
         onPress={() => router.push(`/media/${item.id}`)}
         onFocus={() => prefetchOnFocus(item.id)}
@@ -150,11 +154,17 @@ const PosterShelf = memo(function PosterShelf({
         style={{ width: w }}
         accessibilityLabel={item.title}
       >
-        <Image
-          source={{ uri: artworkUrl(serverUrl, item.id, "poster", artworkPx(w)), headers: authHeaders }}
-          style={{ width: w, height: h, borderRadius: theme.radii.sm, backgroundColor: theme.colors.surface }}
-          contentFit="cover"
-        />
+        <View style={{ width: w, height: h }}>
+          <Image
+            source={{ uri: artworkUrl(serverUrl, item.id, "poster", artworkPx(w)), headers: authHeaders }}
+            style={{ width: w, height: h, borderRadius: theme.radii.sm, backgroundColor: theme.colors.surface }}
+            contentFit="cover"
+          />
+          {/* The badges of every other poster: a similar title is weighed on
+              the same facts as a home card. */}
+          <QualityBadges streams={item.streams} />
+          <RatingBadge rating={item.communityRating} />
+        </View>
         <Text style={{ color: theme.colors.text, fontSize: 15, marginTop: 8 }} numberOfLines={1}>
           {item.title}
         </Text>
@@ -183,7 +193,7 @@ function posterKey(it: { id: string }) {
 }
 
 // "More like this": the server's list or no shelf. A same-genre fallback
-// filled it with titles sharing one catch-all genre (2026-10-01).
+// filled it with titles sharing one catch-all genre.
 const SimilarShelf = memo(function SimilarShelf({
   item,
   serverUrl,

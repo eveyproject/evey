@@ -3,7 +3,8 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import React from "react";
 
 vi.mock("react-native", () => ({
-  View: ({ children }: any) => React.createElement("div", null, children),
+  View: ({ children, testID }: any) => React.createElement("div", { "data-testid": testID }, children),
+  StyleSheet: { create: (s: any) => s },
   Text: ({ children }: any) => React.createElement("span", null, children),
   Pressable: ({ children, onPress, accessibilityLabel }: any) => React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
   Dimensions: { get: () => ({ width: 400, height: 800 }) },
@@ -13,9 +14,9 @@ vi.mock("expo-image", () => ({
 }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: ({ name }: any) => React.createElement("i", { "data-icon": name }) }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
-vi.mock("@evey/api", () => ({ displayTitle: (item: { title?: string; seriesTitle?: string }) => (item.seriesTitle ? `${item.seriesTitle} - ${item.title}` : item.title ?? "") }));
+vi.mock("@evey/api", async (importOriginal) => ({ resolutionTier: (await importOriginal<typeof import("@evey/api")>()).resolutionTier, displayTitle: (item: { title?: string; seriesTitle?: string }) => (item.seriesTitle ? `${item.seriesTitle} - ${item.title}` : item.title ?? "") }));
 vi.mock("../providers/ThemeProvider", () => ({
-  useTheme: () => ({ colors: { surface: "#111", text: "#fff", textMuted: "#888", success: "#0a0", onSuccess: "#000" }, spacing: { sm: 8 }, radii: { md: 8 } }),
+  useTheme: () => ({ colors: { surface: "#111", text: "#fff", textMuted: "#888", success: "#0a0", onSuccess: "#000" }, spacing: { sm: 8 }, radii: { md: 8, sm: 4 } }),
 }));
 vi.mock("../hooks/useServerUrl", () => ({ useServerUrl: () => "http://evey.local" }));
 vi.mock("../hooks/useAuthenticatedImage", () => ({ useAuthenticatedImage: (uri?: string) => (uri ? { uri, headers: { Authorization: "Bearer tok" } } : null) }));
@@ -74,5 +75,32 @@ describe("MediaCard", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// The home rows and the media pages showed bare posters while the web card
+// carries the community rating and the resolution/HDR chip: the badges now
+// live in the card itself, so every poster of the app shows the same facts.
+describe("MediaCard badges", () => {
+  const UHD_HDR = [{ type: "MEDIA_STREAM_TYPE_VIDEO", width: 3840, height: 2160, colorTransfer: "smpte2084" }];
+
+  it("shows the rating and the 4K / HDR chip off the title's own data", () => {
+    render(<MediaCard item={{ id: "m1", title: "Film", communityRating: 7.36, streams: UHD_HDR } as any} />);
+    expect(screen.getByTestId("rating-badge").textContent).toContain("7.4");
+    const chip = screen.getByTestId("quality-badges");
+    expect(chip.textContent).toBe("4KHDR");
+  });
+
+  it("names HLG, and shows a lone resolution without an HDR segment", () => {
+    const { rerender } = render(<MediaCard item={{ id: "m1", title: "Film", streams: [{ ...UHD_HDR[0], colorTransfer: "arib-std-b67" }] } as any} />);
+    expect(screen.getByTestId("quality-badges").textContent).toBe("4KHLG");
+    rerender(<MediaCard item={{ id: "m1", title: "Film", streams: [{ type: "MEDIA_STREAM_TYPE_VIDEO", width: 1920, height: 1080 }] } as any} />);
+    expect(screen.getByTestId("quality-badges").textContent).toBe("1080p");
+  });
+
+  it("shows neither for an unrated title without a known video stream", () => {
+    render(<MediaCard item={{ id: "m1", title: "Film", communityRating: 0 } as any} />);
+    expect(screen.queryByTestId("rating-badge")).toBeNull();
+    expect(screen.queryByTestId("quality-badges")).toBeNull();
   });
 });

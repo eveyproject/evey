@@ -41,6 +41,10 @@ needs doing.
   of side by side. No player gets past the first block. **Re-mux the tracks**
   rewrites them side by side without re-encoding and checks that every packet
   made it before replacing the file.
+- **Null bytes in the head**: zeros left where an element should start, before
+  the first picture. Nothing is lost, but some devices stop reading the file
+  there, so it is kept from direct play and the server sends its tracks
+  instead. The repair rewrites the head in place and covers the zeros.
 
 ### Info
 

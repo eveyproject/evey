@@ -48,6 +48,9 @@ import {
   useParentalGate,
   useToggleFavorite,
   resumableMs,
+  resolutionLabel,
+  videoStream,
+  isHdrStream,
 } from "@evey/client";
 import { FocusRoot } from "../tv/focus";
 import { Pressable } from "../components/ui";
@@ -57,6 +60,7 @@ import { AddToPlaylistSheet } from "../components/AddToPlaylistSheet";
 import { ParentalPINModal } from "../components/ParentalPINModal";
 import { navigate, replace } from "../app/router";
 import { posterSrc } from "../lib/media";
+import { TechBadges } from "../components/cards";
 import { PluginSlot } from "../plugins/PluginSlot";
 
 // Sized so the action row lands on the screen (Android, measured on the box).
@@ -116,7 +120,9 @@ function PeopleShelf({ title, people, crew }: { title: string; people: V1MediaPe
   );
 }
 
-function PosterShelf({ title, items }: { title: string; items: { id: string; title?: string }[] }) {
+type ShelfItem = { id: string; title?: string; streams?: V1MediaStream[]; communityRating?: number };
+
+function PosterShelf({ title, items }: { title: string; items: ShelfItem[] }) {
   if (items.length === 0) return null;
   const w = CARD_WIDTH_GRID / 10;
   return (
@@ -126,6 +132,12 @@ function PosterShelf({ title, items }: { title: string; items: { id: string; tit
           <Pressable key={it.id} className="tv-card shelf-card" label={it.title} onPress={() => navigate({ name: "media", mediaId: it.id })}>
             <span className="poster" style={{ width: `${w}rem`, height: `${w * POSTER_RATIO}rem` }}>
               <img src={posterSrc(it.id, "poster", CARD_WIDTH_GRID * 2)} alt="" loading="lazy" />
+              {/* The badges of every other poster: a similar title is weighed
+                  on the same facts as a home card. */}
+              {it.communityRating != null && it.communityRating > 0 ? (
+                <span className="rating-badge"><Icon name="star" size={12} />{it.communityRating.toFixed(1)}</span>
+              ) : null}
+              <TechBadges resolution={resolutionLabel(videoStream(it.streams))} hdr={isHdrStream(videoStream(it.streams))} />
             </span>
             <span className="shelf-label" style={{ width: `${w}rem` }}>{it.title}</span>
           </Pressable>
@@ -136,7 +148,7 @@ function PosterShelf({ title, items }: { title: string; items: { id: string; tit
 }
 
 // "More like this": the server's list or no shelf. A same-genre fallback
-// filled it with titles sharing one catch-all genre (2026-10-01).
+// filled it with titles sharing one catch-all genre.
 function SimilarShelf({ item }: { item: V1MediaItem }) {
   const { t } = useTranslation();
   const { data: similar } = useFeedServiceSimilarItems(item.id ?? "");

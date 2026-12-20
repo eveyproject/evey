@@ -39,6 +39,7 @@ const (
 	MaxAssetPath = 200 // characters of an image's or a video's "src"
 	MaxInput     = 100 // Unicode code points of an input's value
 	MaxVideos    = 1   // "video" nodes per document: the one of the current state
+	MaxOverlays  = 1   // "overlay" nodes per document: rain or snow over that video
 
 	// MaxVideoBytes and MaxImageBytes bound the file behind a "video" and an
 	// "image". The server measures the file before it sends the document; a
@@ -81,13 +82,14 @@ func Empty() Document {
 
 // NodeTypes lists every node type of the schema, in the order the reference
 // documents them.
-var NodeTypes = []string{"panel", "text", "kv", "table", "statBar", "link", "button", "image", "video", "layers", "input", "options"}
+var NodeTypes = []string{"panel", "text", "kv", "table", "statBar", "link", "button", "image", "video", "overlay", "layers", "input", "options"}
 
 // layerTypes are the node types one layer of a "layers" node may hold: what
 // reads over a picture. Containers and controls that take text do not.
-var layerTypes = map[string]bool{"text": true, "image": true, "video": true, "kv": true, "statBar": true, "link": true, "button": true}
+var layerTypes = map[string]bool{"text": true, "image": true, "video": true, "overlay": true, "kv": true, "statBar": true, "link": true, "button": true}
 
 // Anchors lists where a layer sits in its "layers" node; "fill" covers it.
+// Layers sharing an anchor stand one under the other, in their order.
 var Anchors = []string{"fill", "top-start", "top", "top-end", "start", "center", "end", "bottom-start", "bottom", "bottom-end"}
 
 // Ratios lists the shapes a "layers" node may take, width to height.
@@ -181,9 +183,10 @@ func SanitizeWith(input any, check AssetCheck) Document {
 
 // sanitizer carries what one document's walk counts.
 type sanitizer struct {
-	budget int // nodes kept so far
-	videos int // "video" nodes kept so far
-	check  AssetCheck
+	budget   int // nodes kept so far
+	videos   int // "video" nodes kept so far
+	overlays int // "overlay" nodes kept so far
+	check    AssetCheck
 }
 
 // asset is SafeAsset followed by the file check, when there is one.
@@ -242,6 +245,19 @@ func (s *sanitizer) node(input any, depth int) Node {
 		}
 		s.videos++
 		return Node{"type": "video", "src": src, "poster": s.asset(n["poster"], AssetImage), "alt": text(n["alt"]), "rev": rev(n["rev"])}
+	case "overlay":
+		// A loop drawn over the layers under it in "screen": its black
+		// vanishes, its light adds to the picture. A client that does not
+		// know it skips it, rather than draw a black frame over the sky.
+		src := ""
+		if s.overlays < MaxOverlays {
+			src = s.asset(n["src"], AssetVideo)
+		}
+		if src == "" {
+			return s.replace(n, depth)
+		}
+		s.overlays++
+		return Node{"type": "overlay", "src": src, "blend": enum(n["blend"], "screen"), "rev": rev(n["rev"])}
 	case "layers":
 		layers := []map[string]any{}
 		if depth < MaxDepth {
@@ -293,7 +309,7 @@ func (s *sanitizer) node(input any, depth int) Node {
 		}
 		return Node{"type": "kv", "pairs": pairs}
 	case "text":
-		return Node{"type": "text", "value": text(n["value"]), "tone": tone(n["tone"]), "size": enum(n["size"], "md", "sm", "lg", "xl")}
+		return Node{"type": "text", "value": text(n["value"]), "tone": tone(n["tone"]), "size": enum(n["size"], "md", "sm", "lg", "xl"), "weight": enum(n["weight"], "regular", "bold")}
 	case "link":
 		return Node{"type": "link", "label": text(n["label"]), "to": SafePath(n["to"]), "tone": tone(n["tone"])}
 	case "button":

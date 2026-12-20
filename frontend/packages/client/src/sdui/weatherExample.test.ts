@@ -47,7 +47,7 @@ const PARIS = { name: "Paris", admin1: "Île-de-France", country: "France", lat:
 const FULL_MOON_MS = Date.UTC(2000, 0, 6, 18, 14, 0) + 14.765 * 24 * 3600 * 1000;
 
 type Slot = "home.section" | "settings.user.appearance" | "admin.plugin.config";
-const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, user: { id: "user-1", profile_id: "profile-1" }, ...extra });
+const request = (slot: Slot, extra: Record<string, unknown> = {}) => ({ slot, schema_version: 1, surface: "tv", locale: "en", context: { media_id: "", library_id: "" }, viewer: "grant-profile-1", ...extra });
 
 function flat(nodes: SduiNode[], into: SduiNode[] = []): SduiNode[] {
   for (const node of nodes) {
@@ -64,8 +64,9 @@ function home(code: number, time: string, isDay = 1, extra: Record<string, unkno
   return sanitizeSduiDocument(surface.buildDocument(request("home.section", extra), { place: PARIS, units: "celsius", weather, nowMs: FULL_MOON_MS, sunPhoto: { src: "live/sun.jpg", rev: "t42" }, ...state }));
 }
 
-// A host for backend.js: the settings, the plugin's store and the two
-// sources it reads, in memory.
+// A host for backend.js: the settings, the viewers' prefs and the two
+// sources it reads, in memory. A grant "grant-<profile>" reaches the prefs
+// of that profile, stored here as "<profile>/<key>".
 function host(code = 0, time = "12:00") {
   const config = new Map<string, string>([["city", "Paris"], ["lat", "48.85341"], ["lon", "2.3488"], ["units", "celsius"]]);
   const data = new Map<string, string>();
@@ -74,8 +75,9 @@ function host(code = 0, time = "12:00") {
   const backend = createBackend({
     getConfig: async (key: string) => config.get(key) ?? "",
     setConfig: async (key: string, value: string) => void config.set(key, value),
-    getData: async (key: string) => data.get(key) ?? "",
-    setData: async (key: string, value: string) => void data.set(key, value),
+    getData: async (key: string, viewer: string) => data.get(`${viewer.replace("grant-", "")}/${key}`) ?? "",
+    setData: async (key: string, viewer: string, value: string) => void data.set(`${viewer.replace("grant-", "")}/${key}`, value),
+    deleteData: async (key: string, viewer: string) => void data.delete(`${viewer.replace("grant-", "")}/${key}`),
     fetchJson: async (url: string) => {
       fetched.push(url);
       if (url.includes("geocoding-api")) {
@@ -94,39 +96,39 @@ function host(code = 0, time = "12:00") {
 const act = (slot: Slot, name: string, params: Record<string, string> = {}, extra: Record<string, unknown> = {}) => request(slot, { action: { name, params }, ...extra });
 
 describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - home", () => {
-  it("draws the sky as one video with its poster, and the figures over it", () => {
+  it("draws the weather theme's banner: the sky as one video, the temperature with the city under it", () => {
     const doc = home(0, "12:00", 1, { surface: "web" });
     const [frame] = find(doc, "layers");
-    expect(frame.ratio).toBe("3:1");
+    expect(frame.ratio).toBe("32:9");
     expect(frame.layers[0]).toEqual({ anchor: "fill", child: { type: "video", src: "sky/clear-day.mp4", poster: "sky/clear-day.jpg", alt: "Clear", rev: "" } });
-    expect(frame.layers.map((l) => l.anchor)).toEqual(["fill", "top-end", "top-start", "start", "bottom-start", "bottom-end"]);
-    expect(frame.layers.slice(2).map((l) => (l.child.type === "text" ? [l.child.value, l.child.size] : null))).toEqual([
-      ["Paris", "lg"],
-      ["7 °C", "xl"],
-      ["Clear - Feels like 5°", "md"],
-      ["High 9° - Low 3°", "md"],
+    expect(frame.layers.map((l) => l.anchor)).toEqual(["fill", "top-end", "top-end"]);
+    expect(frame.layers.slice(1).map((l) => (l.child.type === "text" ? [l.child.value, l.child.size, l.child.weight] : null))).toEqual([
+      ["7°C", "xl", "bold"],
+      ["PARIS · CLEAR", "sm", "bold"],
     ]);
     expect(sduiFindVideo(doc.nodes)?.src).toBe("sky/clear-day.mp4");
-    expect(doc.refresh).toBe(900);
+    expect(doc.refresh).toBe(120);
   });
 
-  it("names one video only, the one of the sky right now", () => {
-    for (const [code, time, isDay] of [[0, "12:00", 1], [63, "07:40", 1], [73, "23:10", 0], [95, "15:00", 1]] as const) {
+  it("names one video only, the one of the sky right now, and one overlay at most", () => {
+    for (const [code, time, isDay, overlays] of [[0, "12:00", 1, 0], [63, "07:40", 1, 1], [73, "23:10", 0, 1], [95, "15:00", 1, 1]] as const) {
       const doc = home(code, time, isDay);
       expect(find(doc, "video")).toHaveLength(1);
-      expect(JSON.stringify(doc).match(/\.mp4/g)).toHaveLength(1);
+      expect(find(doc, "overlay")).toHaveLength(overlays);
+      expect(JSON.stringify(doc).match(/\.mp4/g)).toHaveLength(1 + overlays);
     }
   });
 
   it.each([
     [0, "12:00", 1, "clear-day"],
     [2, "07:10", 1, "clear-dusk"], // within three quarters of an hour of sunrise
-    [1, "18:50", 0, "clear-dusk"], // and of sunset
-    [0, "23:10", 0, "clear-night"],
+    [1, "18:20", 1, "clear-dusk"], // and of sunset
+    [1, "18:50", 0, "clear-night-4"], // once it has set, the night's, the full moon in it
+    [0, "23:10", 0, "clear-night-4"],
     [3, "12:00", 1, "cloudy-day"],
     [45, "12:00", 1, "fog-day"],
     [63, "12:00", 1, "rain-day"],
-    [81, "23:10", 0, "rain-night"],
+    [81, "23:10", 0, "rain-night-4"],
     [73, "12:00", 1, "snow-day"],
     [57, "12:00", 1, "snow-day"],
     [96, "12:00", 1, "storm-day"],
@@ -135,69 +137,78 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - home", () => {
     expect(sduiFindVideo(home(code, time, isDay).nodes)?.src).toBe(`sky/${sky}.mp4`);
   });
 
-  it("places the sun by day, lower at dusk, and the moon in its phase at night", () => {
-    const body = (doc: SduiDocument) => find(doc, "layers")[0].layers.find((l) => l.child.type === "image");
-    expect(body(home(0, "12:00"))).toEqual({ anchor: "top-end", child: { type: "image", src: "sun.png", alt: "Sun", fit: "contain", size: "lg", rev: "" } });
-    expect(body(home(0, "18:20"))?.anchor).toBe("end");
-    expect(body(home(0, "23:10", 0))).toEqual({ anchor: "top-end", child: { type: "image", src: "moon/8.png", alt: "Full moon", fit: "contain", size: "lg", rev: "" } });
-    // Neither is seen through an overcast sky.
-    expect(body(home(3, "12:00"))).toBeUndefined();
-    expect(body(home(63, "23:10", 0))).toBeUndefined();
+  it("draws the sun and the moon into the sky, behind its clouds, and names the moon", () => {
+    const night = home(63, "23:10", 0);
+    expect(find(night, "image").filter((i) => i.src.endsWith(".png"))).toHaveLength(0);
+    expect(find(night, "video")[0]).toMatchObject({ src: "sky/rain-night-4.mp4", alt: "Rain · Full moon" });
+    expect(find(home(0, "12:00"), "video")[0].alt).toBe("Clear");
   });
 
-  it("follows the moon through its sixteen pictures", () => {
+  it("lays the rain or the snow over the sky in screen, and nothing over a dry one", () => {
+    const over = (code: number, extra?: Record<string, unknown>) => find(home(code, "12:00", 1, extra), "layers")[0].layers.filter((l) => l.child.type === "overlay");
+    expect(over(63)).toEqual([{ anchor: "fill", child: { type: "overlay", src: "fx/rain.mp4", blend: "screen", rev: "" } }]);
+    expect(over(73)[0].child).toMatchObject({ src: "fx/snow.mp4" });
+    expect(over(95)[0].child).toMatchObject({ src: "fx/storm.mp4" });
+    expect(over(63, { surface: "mobile" })[0].child).toMatchObject({ src: "fx/phone/rain.mp4" });
+    for (const dry of [0, 3, 45]) expect(over(dry)).toHaveLength(0);
+    // The sky under it is the dry one: the same clouds, without rain.
+    expect(sduiFindVideo(home(63, "12:00").nodes)?.src).toBe("sky/rain-day.mp4");
+  });
+
+  it("gives a phone the skies of its own frame's shape", () => {
+    expect(sduiFindVideo(home(0, "12:00", 1, { surface: "mobile" }).nodes)?.src).toBe("sky/phone/clear-day.mp4");
+    expect(sduiFindVideo(home(3, "23:10", 0, { surface: "mobile" }).nodes)?.src).toBe("sky/phone/cloudy-night-4.mp4");
+    expect(sduiFindVideo(home(3, "23:10", 0, { surface: "tv" }).nodes)?.src).toBe("sky/cloudy-night-4.mp4");
+  });
+
+  it("follows the moon through its eight night skies", () => {
     const day = 24 * 3600 * 1000;
     const newMoon = Date.UTC(2000, 0, 6, 18, 14, 0);
     expect(surface.moonStep(surface.moonPhase(newMoon))).toBe(0);
-    expect(surface.moonStep(surface.moonPhase(newMoon + 7.4 * day))).toBe(4);
-    expect(surface.moonStep(surface.moonPhase(newMoon + 14.765 * day))).toBe(8);
+    expect(surface.moonStep(surface.moonPhase(newMoon + 7.4 * day))).toBe(2);
+    expect(surface.moonStep(surface.moonPhase(newMoon + 14.765 * day))).toBe(4);
     expect(surface.moonStep(surface.moonPhase(newMoon + 29.4 * day))).toBe(0);
-    expect(surface.moonStep(surface.moonPhase(newMoon - 7.4 * day))).toBe(12);
+    expect(surface.moonStep(surface.moonPhase(newMoon - 7.4 * day))).toBe(6);
   });
 
-  it("shows the day's photo of the sun with its revision, by day only", () => {
-    expect(find(home(0, "12:00"), "image").find((i) => i.src === "live/sun.jpg")).toMatchObject({ rev: "t42", size: "lg" });
-    expect(find(home(0, "23:10", 0), "image").some((i) => i.src === "live/sun.jpg")).toBe(false);
+  it("draws the banner alone, as the weather theme does: no panel, table or photo under it", () => {
+    for (const surfaceName of ["web", "mobile", "tv"]) {
+      const doc = home(0, "12:00", 1, { surface: surfaceName });
+      expect(doc.nodes.map((n) => n.type)).toEqual(["layers"]);
+      for (const type of ["panel", "kv", "statBar", "table"] as const) expect(find(doc, type)).toHaveLength(0);
+      expect(find(doc, "image").some((i) => i.src === "live/sun.jpg")).toBe(false);
+    }
   });
 
-  it("puts the refresh button in the sky on a television, where the focus is what scrolls the page", () => {
-    const buttons = (doc: SduiDocument, inSky: boolean) => {
-      const frame = find(doc, "layers")[0];
-      const sky = frame.layers.filter((l) => l.child.type === "button").map((l) => l.anchor);
-      return inSky ? sky : find(doc, "button").length - sky.length;
-    };
-    const tv = home(0, "12:00", 1, { surface: "tv" });
-    expect(buttons(tv, true)).toEqual(["top"]);
-    expect(buttons(tv, false)).toBe(0);
-    const web = home(0, "12:00", 1, { surface: "web" });
-    expect(buttons(web, true)).toEqual([]);
-    expect(buttons(web, false)).toBe(1);
+  it("draws no control in the banner, on any client: the document refreshes itself", () => {
+    for (const surface of ["web", "mobile", "tv"]) {
+      expect(find(home(0, "12:00", 1, { surface }), "button")).toHaveLength(0);
+      expect(find(home(0, "12:00", 1, { surface }, { weather: null }), "button")).toHaveLength(0);
+    }
   });
 
-  it("frames the sky taller on a phone, with smaller bodies", () => {
-    const doc = home(0, "12:00", 1, { surface: "mobile" });
-    expect(find(doc, "layers")[0].ratio).toBe("16:9");
-    expect(find(doc, "image")[0].size).toBe("md");
+  it("frames the sky taller on a phone", () => {
+    expect(find(home(0, "12:00", 1, { surface: "mobile" }), "layers")[0].ratio).toBe("4:3");
   });
 
   it("gives a client from before the new nodes something to draw", () => {
     const raw = surface.buildDocument(request("home.section"), { place: PARIS, units: "celsius", weather: surface.parseForecast(forecast(0, "12:00")), nowMs: FULL_MOON_MS, sunPhoto: null });
-    expect(raw.nodes[0].fallback).toMatchObject({ type: "panel", children: [{ type: "text", value: "7 °C - Clear" }] });
+    expect(raw.nodes[0].fallback).toMatchObject({ type: "panel", children: [{ type: "text", value: "7°C - Clear" }] });
     expect(raw.nodes[0].layers[0].child.fallback).toMatchObject({ type: "image", src: "sky/clear-day.jpg", fit: "cover" });
   });
 
   it("speaks the viewer's language, English otherwise", () => {
-    expect(JSON.stringify(home(0, "12:00", 1, { locale: "fr-CA" }))).toContain("Ciel dégagé");
-    expect(JSON.stringify(home(0, "12:00", 1, { locale: "de" }))).toContain("Sonnenaufgang");
-    expect(JSON.stringify(home(0, "12:00", 1, { locale: "es" }))).toContain("Despejado");
-    expect(JSON.stringify(home(0, "12:00", 1, { locale: "ja" }))).toContain("Feels like");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "fr-CA" }))).toContain("PARIS · CIEL DÉGAGÉ");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "de" }))).toContain("PARIS · KLAR");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "es" }))).toContain("PARIS · DESPEJADO");
+    expect(JSON.stringify(home(0, "12:00", 1, { locale: "ja" }))).toContain("PARIS · CLEAR");
   });
 
   it("says so when the forecast could not be read, and asks again sooner", () => {
     const doc = home(0, "12:00", 1, {}, { weather: null });
     expect(find(doc, "layers")).toHaveLength(0);
     expect(find(doc, "text")[0].tone).toBe("warn");
-    expect(doc.refresh).toBe(300);
+    expect(doc.refresh).toBe(60);
   });
 
   it("passes validation whole", () => {
@@ -211,28 +222,37 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - home", () => {
 
 describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - its pictures", () => {
   const MOODS = ["clear", "cloudy", "fog", "rain", "snow", "storm"];
-  const PHASES = ["day", "dusk", "night"];
 
-  it("ships every sky a document can name, each under the limit of a video", () => {
-    for (const mood of MOODS) {
-      for (const phase of PHASES) {
-        const video = resolve(ASSETS, "sky", `${mood}-${phase}.mp4`);
+  const SKIES = MOODS.flatMap((mood) => [`${mood}-day`, `${mood}-dusk`, ...Array.from({ length: 8 }, (_, k) => `${mood}-night-${k}`)]);
+
+  it("ships every sky a document can name, wide and in a phone's shape, each under the limit of a video", () => {
+    for (const dir of ["sky", "sky/phone"]) {
+      for (const sky of SKIES) {
+        const video = resolve(ASSETS, dir, `${sky}.mp4`);
         expect(existsSync(video), video).toBe(true);
         expect(statSync(video).size).toBeLessThanOrEqual(SDUI_LIMITS.maxVideoBytes);
-        // Light on purpose: a loop is a background, not a film.
-        expect(statSync(video).size).toBeLessThan(600 * 1024);
-        expect(statSync(resolve(ASSETS, "sky", `${mood}-${phase}.jpg`)).size).toBeLessThanOrEqual(SDUI_LIMITS.maxImageBytes);
+        // Light on purpose: a loop is a background, not a film, and the
+        // rain and the snow are laid over it apart.
+        expect(statSync(video).size, video).toBeLessThan(320 * 1024);
+        expect(statSync(resolve(ASSETS, dir, `${sky}.jpg`)).size).toBeLessThanOrEqual(SDUI_LIMITS.maxImageBytes);
       }
     }
-    expect(readdirSync(resolve(ASSETS, "sky"))).toHaveLength(MOODS.length * PHASES.length * 2);
+    expect(readdirSync(resolve(ASSETS, "sky")).filter((f) => f !== "phone")).toHaveLength(SKIES.length * 2);
+    expect(readdirSync(resolve(ASSETS, "sky/phone"))).toHaveLength(SKIES.length * 2);
   });
 
-  it("ships the sun, its photo and the sixteen moons, each under the limit of an image", () => {
-    const files = ["sun.png", "sun-photo.jpg", ...Array.from({ length: 16 }, (_, i) => `moon/${i}.png`)];
-    for (const file of files) {
-      expect(existsSync(resolve(ASSETS, file)), file).toBe(true);
-      expect(statSync(resolve(ASSETS, file)).size).toBeLessThanOrEqual(SDUI_LIMITS.maxImageBytes);
+  it("ships the rain, the snow and the storm's rain, wide and in a phone's shape, each under the limit of a video", () => {
+    for (const dir of ["fx", "fx/phone"]) {
+      for (const fx of ["rain", "snow", "storm"]) {
+        const video = resolve(ASSETS, dir, `${fx}.mp4`);
+        expect(existsSync(video), video).toBe(true);
+        expect(statSync(video).size, video).toBeLessThan(1024 * 1024);
+      }
     }
+  });
+
+  it("ships the photo of the sun under the limit of an image", () => {
+    expect(statSync(resolve(ASSETS, "sun-photo.jpg")).size).toBeLessThanOrEqual(SDUI_LIMITS.maxImageBytes);
   });
 });
 
@@ -279,17 +299,24 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
     const doc = await h.ask("sdui.action", act("settings.user.appearance", pick.name, pick.params));
 
     expect(find(doc, "kv")[0].pairs).toEqual([{ k: "Your city", v: "Springfield - Illinois, United States", tone: "accent" }]);
-    expect(JSON.parse(h.data.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois", lat: 39.80172 });
+    // Under the keys the weather plugin's web module reads.
+    expect(Object.fromEntries([...h.data].filter(([k]) => k.startsWith("profile-1/residence.")))).toEqual({
+      "profile-1/residence.city": "Springfield",
+      "profile-1/residence.region": "Illinois",
+      "profile-1/residence.country": "United States",
+      "profile-1/residence.lat": "39.80172",
+      "profile-1/residence.lon": "-89.64371",
+    });
     expect(h.config.get("city")).toBe("Paris");
     // The search is over, and the way back to the server's city is offered.
     expect(find(doc, "options")).toHaveLength(1);
     expect(find(doc, "button").map((b) => b.label)).toEqual(["Use the server's default city"]);
 
     const mine = await h.ask("sdui.render", request("home.section"));
-    expect(JSON.stringify(mine)).toContain("Springfield");
+    expect(JSON.stringify(mine)).toContain("SPRINGFIELD · CLEAR");
     expect(h.fetched.at(-1)).toContain("latitude=39.80172&longitude=-89.64371");
-    const other = await h.ask("sdui.render", request("home.section", { user: { id: "user-1", profile_id: "profile-2" } }));
-    expect(JSON.stringify(other)).toContain("Paris");
+    const other = await h.ask("sdui.render", request("home.section", { viewer: "grant-profile-2" }));
+    expect(JSON.stringify(other)).toContain("PARIS · CLEAR");
 
     const back = await h.ask("sdui.action", act("settings.user.appearance", "city-reset"));
     expect(find(back, "kv")[0].pairs[0].v).toBe("Paris");
@@ -299,13 +326,13 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - choosing a city",
     const h = host();
     let doc = await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }));
     expect(find(doc, "options")[0].items.map((i) => i.selected)).toEqual([false, false, true]);
-    expect(h.data.get("units:profile-1")).toBe("fahrenheit");
+    expect(h.data.get("profile-1/residence.units")).toBe("fahrenheit");
     await h.ask("sdui.render", request("home.section"));
     expect(h.fetched.at(-1)).toContain("temperature_unit=fahrenheit");
 
     doc = await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "default" }));
     expect(find(doc, "options")[0].items.map((i) => i.selected)).toEqual([true, false, false]);
-    expect(h.data.get("units:profile-1")).toBe("");
+    expect(h.data.get("profile-1/residence.units")).toBe("");
   });
 
   it("says so when no city answers, and when the search is down", async () => {
@@ -341,14 +368,32 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - whose choice it i
     await h.ask("sdui.action", act("home.section", "units", { value: "fahrenheit" }));
     expect(JSON.stringify([...h.config])).toBe(before);
     // The home screen takes no choice at all.
-    expect([...h.data.keys()]).toEqual(["place:profile-1"]);
+    expect([...new Set([...h.data.keys()].map((k) => k.split("/")[0]))]).toEqual(["profile-1"]);
+    expect(h.data.has("profile-1/residence.units")).toBe(false);
   });
 
-  it("keeps nothing for a viewer it was not told about", async () => {
+  it("keeps nothing without a grant on the viewer's prefs", async () => {
     const h = host();
-    await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }, { user: undefined }));
-    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }, { user: undefined }));
+    await h.ask("sdui.action", act("settings.user.appearance", "units", { value: "fahrenheit" }, { viewer: undefined }));
+    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Lyon", lat: "45.7485", lon: "4.8467" }, { viewer: undefined }));
     expect(h.data.size).toBe(0);
+  });
+
+  it("reads the city the web module saved: a name, and coordinates or none", async () => {
+    const h = host();
+    h.data.set("profile-1/residence.city", "Springfield");
+    h.data.set("profile-1/residence.lat", "39.80172");
+    h.data.set("profile-1/residence.lon", "-89.64371");
+    h.data.set("profile-1/residence.units", "fahrenheit");
+    expect(JSON.stringify(await h.ask("sdui.render", request("home.section")))).toContain("SPRINGFIELD · CLEAR");
+    expect(h.fetched.at(-1)).toContain("latitude=39.80172&longitude=-89.64371");
+    expect(h.fetched.at(-1)).toContain("temperature_unit=fahrenheit");
+
+    // A name typed by hand, with no coordinates: looked up.
+    h.data.set("profile-2/residence.city", "Springfield");
+    const doc = await h.ask("sdui.render", request("home.section", { viewer: "grant-profile-2" }));
+    expect(h.fetched.some((u) => u.includes("geocoding-api") && u.includes("Springfield"))).toBe(true);
+    expect(JSON.stringify(doc)).toContain("SPRINGFIELD · CLEAR");
   });
 
   it("refuses what it did not offer", () => {
@@ -389,9 +434,26 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - reading its sourc
     const doc = await h.ask("sdui.render", request("home.section"));
     expect(h.fetched[0]).toContain("geocoding-api.open-meteo.com");
     expect(h.fetched[1]).toContain("latitude=37.21533");
-    expect(JSON.stringify(doc)).toContain("Springfield");
+    expect(JSON.stringify(doc)).toContain("SPRINGFIELD · CLEAR");
     // Once: the next render reads the forecast it kept.
     await h.ask("sdui.render", request("home.section"));
     expect(h.fetched).toHaveLength(2);
+  });
+});
+
+describe.skipIf(!EXAMPLES_ON_DISK)("the sdui-weather example - the kept city search", () => {
+  it("keeps a search in the viewer's prefs, removes it once a city is picked", async () => {
+    const h = host();
+    await h.ask("sdui.action", act("settings.user.appearance", "search", { q: "Springfield" }));
+    expect(h.data.has("profile-1/search.profile")).toBe(true);
+    await h.ask("sdui.action", act("settings.user.appearance", "city", { name: "Springfield", admin1: "Illinois", country: "United States", lat: "39.80172", lon: "-89.64371" }));
+    expect(h.data.has("profile-1/search.profile")).toBe(false);
+  });
+
+  it("removes a search left unfinished once it has lapsed", async () => {
+    const h = host();
+    h.data.set("profile-1/search.profile", JSON.stringify({ at: FULL_MOON_MS - 10 * 60 * 1000, search: { query: "Springfield", results: [], failed: false } }));
+    await h.ask("sdui.render", request("settings.user.appearance"));
+    expect(h.data.has("profile-1/search.profile")).toBe(false);
   });
 });

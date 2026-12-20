@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import React from "react";
 
 // Shuffle play parity with web: with no local (client-only) filter active,
@@ -72,12 +72,27 @@ vi.mock("react-i18next", () => ({
 }));
 
 // --- expo-router ---------------------------------------------------------------------
-const { pushMock, replaceMock, LIBRARY_ID } = vi.hoisted(() => ({ pushMock: vi.fn(), replaceMock: vi.fn(), LIBRARY_ID: "lib-1" }));
+const { pushMock, replaceMock, LIBRARY_ID, navListeners, navigation } = vi.hoisted(() => {
+  const navListeners = new Map<string, Set<() => void>>();
+  const navigation = {
+    addListener: (event: string, cb: () => void) => {
+      if (!navListeners.has(event)) navListeners.set(event, new Set());
+      navListeners.get(event)!.add(cb);
+      return () => navListeners.get(event)?.delete(cb);
+    },
+  };
+  return { pushMock: vi.fn(), replaceMock: vi.fn(), LIBRARY_ID: "lib-1", navListeners, navigation };
+});
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ libraryId: LIBRARY_ID }),
   useRouter: () => ({ push: pushMock, replace: replaceMock }),
+  useNavigation: () => navigation,
   Stack: { Screen: () => null },
 }));
+
+function endTransition() {
+  for (const cb of navListeners.get("transitionEnd") ?? []) cb();
+}
 
 // --- ThemeProvider -------------------------------------------------------------------
 vi.mock("../providers/ThemeProvider", () => ({
@@ -183,7 +198,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
 import LibraryDetailScreen from "../../app/(auth)/library/[libraryId]";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-// The screen mounts a PluginSlot (slot-parity work, 2026-08-03) whose
+// The screen mounts a PluginSlot (slot-parity work) whose
 // installed-plugins lookup is a raw useQuery: the tree needs the client the
 // real app provides.
 function renderScreen() {
@@ -197,6 +212,7 @@ function renderScreen() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  navListeners.clear();
   // Default: an untyped library, i.e. one browsed through this screen. The
   // dedicated-library tests below override the type.
   getLibraryMock.mockReturnValue({ data: { id: LIBRARY_ID, name: "My Library" } });
@@ -276,7 +292,7 @@ describe("LibraryDetailScreen shuffle", () => {
   });
 });
 
-// The 2026-07-28 report: "bibliothèque > Musique" opened an empty grid while
+// The original report: "bibliothèque > Musique" opened an empty grid while
 // production held 3 albums. Music tracks are not media_items, so the endpoint
 // this screen queries correctly answers zero rows - the screen simply must not
 // be the one showing them. Web has redirected these types since forever;
@@ -290,9 +306,32 @@ describe("LibraryDetailScreen dedicated libraries", () => {
 
     renderScreen();
 
+    // Not while the push that opened the screen is still animating: replacing
+    // it then is what react-native-screens on Android throws on, and the app
+    // closed (three times in a row for a viewer opening Musique).
+    expect(replaceMock).not.toHaveBeenCalled();
+    act(() => endTransition());
+
     // replace, not push: the empty grid must not remain as a back target.
     await waitFor(() => expect(replaceMock).toHaveBeenCalledWith(route));
+    expect(replaceMock).toHaveBeenCalledTimes(1);
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("still leaves when no transition ends, after a short wait", async () => {
+    vi.useFakeTimers();
+    try {
+      getLibraryMock.mockReturnValue({ data: { id: LIBRARY_ID, name: "My Library", type: "LIBRARY_TYPE_MUSIC" } });
+
+      renderScreen();
+      expect(replaceMock).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(1000); });
+
+      expect(replaceMock).toHaveBeenCalledWith("/music");
+      expect(replaceMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(["LIBRARY_TYPE_MOVIES", "LIBRARY_TYPE_SHOWS", undefined])(

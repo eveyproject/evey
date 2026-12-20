@@ -1,5 +1,5 @@
 ---
-source_sha: 86e7840b1b80a6b61743a3e70c8c381db4c066238ad55805ec022e23c6937e19
+source_sha: d5bb5763023188d1ac9191efa7e8ddb466aca2fc2694e3fe4f7b7c54c8a435ca
 reviewed: true
 ---
 # Bibliotheken und Metadaten { #libraries-and-metadata }
@@ -314,6 +314,17 @@ Community-Datenbanken (TheIntroDB, dann IntroDB), wenn diese den Titel kennen.
 Sonst ermittelt der Server sie, indem er die Dateien analysiert. Ein
 Administrator kann sie für einen Titel von Hand anpassen oder die Erkennung neu
 starten.
+
+Die eigene Erkennung des Servers liest der Reihe nach:
+
+- die Kapitel der Datei, wenn eines das Intro benennt. Ein **Intro**-Kapitel
+  am Anfang der Datei gilt als Rückblick, wenn der Ton der Staffel das Intro
+  danach einordnet;
+- den Ton, den die Folgen einer Staffel gemeinsam haben: Die Musik eines
+  Intros kehrt von Folge zu Folge wieder;
+- die Titelkarte, die die Folgen einer Staffel gemeinsam haben, für eine
+  Folge, die der Ton nicht einordnen konnte. Eine Karte, die auch andere
+  Serien zeigen, etwa die eines Senders, zählt nicht.
 
 Die Player zeigen standardmäßig die Schaltflächen **Intro überspringen**,
 **Rückblick überspringen** und **Abspann überspringen**. **Intros automatisch

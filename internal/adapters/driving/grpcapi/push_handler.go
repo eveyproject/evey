@@ -7,6 +7,7 @@ import (
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	appnotification "github.com/eveyproject/evey/internal/app/notification"
+	"github.com/eveyproject/evey/internal/domain/notification"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
 	"github.com/eveyproject/evey/internal/pkg/ratelimit"
@@ -61,7 +62,11 @@ func (h *webPushHandler) RegisterWebPush(ctx context.Context, req *eveyv1.Regist
 	if !isBase64(req.Keys.P256Dh) || !isBase64(req.Keys.Auth) {
 		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.push.invalid_key_encoding")
 	}
-	if err := h.notifCmd.UpsertPushSubscription(ctx, shared.UserID(claims.UserID), shared.ProfileID(claims.ProfileID), req.Endpoint, req.Keys.P256Dh, req.Keys.Auth); err != nil {
+	platform, ok := notification.ParsePushPlatform(req.Platform)
+	if !ok {
+		return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.push.invalid_platform")
+	}
+	if err := h.notifCmd.UpsertPushSubscription(ctx, shared.UserID(claims.UserID), shared.ProfileID(claims.ProfileID), req.Endpoint, req.Keys.P256Dh, req.Keys.Auth, platform); err != nil {
 		return nil, internalError(ctx, "push: register web push", err)
 	}
 	return &eveyv1.RegisterWebPushResponse{Ok: true}, nil

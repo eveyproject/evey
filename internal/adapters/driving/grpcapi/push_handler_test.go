@@ -7,6 +7,7 @@ import (
 
 	eveyv1 "github.com/eveyproject/evey/gen/evey/v1"
 	appnotification "github.com/eveyproject/evey/internal/app/notification"
+	"github.com/eveyproject/evey/internal/domain/notification"
 	notiffakes "github.com/eveyproject/evey/internal/domain/notification/fakes"
 	sharedfakes "github.com/eveyproject/evey/internal/domain/shared/fakes"
 	userfakes "github.com/eveyproject/evey/internal/domain/user/fakes"
@@ -75,6 +76,36 @@ func TestListDevices_AuthenticatedReturnsEmpty(t *testing.T) {
 	}
 	if len(resp.Devices) != 0 {
 		t.Errorf("Devices = %d, want 0 (empty stub)", len(resp.Devices))
+	}
+}
+
+func TestRegisterWebPush_Platform(t *testing.T) {
+	t.Parallel()
+	subs := notiffakes.NewFakePushSubscriptionRepository()
+	h := newTestPushHandler(subs)
+	ctx := ctxWithClaims("u1", "p1", false)
+	keys := &eveyv1.WebPushKeys{P256Dh: "a2V5", Auth: "YXV0aA"}
+	if _, err := h.RegisterWebPush(ctx, &eveyv1.RegisterWebPushRequest{Endpoint: "https://relay.example/a", Keys: keys, Platform: "APNs"}); err != nil {
+		t.Fatalf("register apns: %v", err)
+	}
+	if _, err := h.RegisterWebPush(ctx, &eveyv1.RegisterWebPushRequest{Endpoint: "https://push.example/b", Keys: keys}); err != nil {
+		t.Fatalf("register web: %v", err)
+	}
+	_, err := h.RegisterWebPush(ctx, &eveyv1.RegisterWebPushRequest{Endpoint: "https://push.example/c", Keys: keys, Platform: "fcm"})
+	if got := codeOf(t, err); got != codes.InvalidArgument {
+		t.Errorf("unknown platform: code = %v, want InvalidArgument", got)
+	}
+	got := map[string]notification.PushPlatform{}
+	list, _ := subs.GetByProfile(context.Background(), "p1")
+	for _, s := range list {
+		got[s.Endpoint] = s.Platform
+	}
+	want := map[string]notification.PushPlatform{
+		"https://relay.example/a": notification.PushPlatformAPNs,
+		"https://push.example/b":  notification.PushPlatformWeb,
+	}
+	if len(got) != len(want) || got["https://relay.example/a"] != want["https://relay.example/a"] || got["https://push.example/b"] != want["https://push.example/b"] {
+		t.Errorf("platforms = %v, want %v", got, want)
 	}
 }
 
@@ -227,7 +258,7 @@ func TestUnregisterWebPush_EmptyEndpoint(t *testing.T) {
 func TestUnregisterWebPush_OwnershipScopedByUserID(t *testing.T) {
 	t.Parallel()
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subs.Upsert(context.Background(), "owner", "pOwner", "https://shared-unreg", "p", "a")
+	_ = subs.Upsert(context.Background(), "owner", "pOwner", "https://shared-unreg", "p", "a", "")
 	h := newTestPushHandler(subs)
 
 	ctx := ctxWithClaims("attacker", "pAtt", false)
@@ -247,7 +278,7 @@ func TestUnregisterWebPush_OwnershipScopedByUserID(t *testing.T) {
 func TestDeleteWebPushSubscription_OwnershipScopedByUserID(t *testing.T) {
 	t.Parallel()
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subs.Upsert(context.Background(), "owner", "pOwner", "https://shared", "p", "a")
+	_ = subs.Upsert(context.Background(), "owner", "pOwner", "https://shared", "p", "a", "")
 	h := newTestPushHandler(subs)
 
 	// Attacker with different userID tries to delete owner's subscription.
@@ -269,7 +300,7 @@ func TestDeleteWebPushSubscription_OwnershipScopedByUserID(t *testing.T) {
 func TestDeleteWebPushSubscription_OwnerCanDelete(t *testing.T) {
 	t.Parallel()
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subs.Upsert(context.Background(), "u1", "p1", "https://mine", "p", "a")
+	_ = subs.Upsert(context.Background(), "u1", "p1", "https://mine", "p", "a", "")
 	h := newTestPushHandler(subs)
 	ctx := ctxWithClaims("u1", "p1", false)
 
@@ -296,8 +327,8 @@ func TestDeleteWebPushSubscription_EmptyEndpoint(t *testing.T) {
 func TestListWebPushSubscriptions_ScopedByUser(t *testing.T) {
 	t.Parallel()
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subs.Upsert(context.Background(), "u1", "p1", "https://a", "p", "a")
-	_ = subs.Upsert(context.Background(), "u2", "p2", "https://b", "p", "a")
+	_ = subs.Upsert(context.Background(), "u1", "p1", "https://a", "p", "a", "")
+	_ = subs.Upsert(context.Background(), "u2", "p2", "https://b", "p", "a", "")
 	h := newTestPushHandler(subs)
 	ctx := ctxWithClaims("u1", "p1", false)
 
@@ -313,7 +344,7 @@ func TestListWebPushSubscriptions_ScopedByUser(t *testing.T) {
 func TestGetPushConsent_TrueWhenSubsExist(t *testing.T) {
 	t.Parallel()
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subs.Upsert(context.Background(), "u1", "p1", "https://a", "p", "a")
+	_ = subs.Upsert(context.Background(), "u1", "p1", "https://a", "p", "a", "")
 	h := newTestPushHandler(subs)
 	ctx := ctxWithClaims("u1", "p1", false)
 
@@ -329,8 +360,8 @@ func TestGetPushConsent_TrueWhenSubsExist(t *testing.T) {
 func TestUpdatePushConsent_RevokeDeletesAll(t *testing.T) {
 	t.Parallel()
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	_ = subs.Upsert(context.Background(), "u1", "p1", "https://a", "p", "a")
-	_ = subs.Upsert(context.Background(), "u1", "p1", "https://b", "p", "a")
+	_ = subs.Upsert(context.Background(), "u1", "p1", "https://a", "p", "a", "")
+	_ = subs.Upsert(context.Background(), "u1", "p1", "https://b", "p", "a", "")
 	h := newTestPushHandler(subs)
 	ctx := ctxWithClaims("u1", "p1", false)
 

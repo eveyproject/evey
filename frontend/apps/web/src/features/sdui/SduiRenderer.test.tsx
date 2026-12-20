@@ -24,6 +24,7 @@ const everyNode = {
       type: "layers",
       layers: [
         { anchor: "fill", child: { type: "video", src: "sky/clear-day.mp4", poster: "sky/clear-day.jpg" } },
+        { anchor: "fill", child: { type: "overlay", src: "fx/rain.mp4" } },
         { anchor: "top-end", child: { type: "image", src: "sun.png", alt: "Sun" } },
       ],
     },

@@ -127,3 +127,33 @@ describe("server-driven UI surfaces of a slot", () => {
     expect(pluginFillsSlot({}, "home.section")).toBe(false);
   });
 });
+
+describe("a slot declared both as a web module and as a native surface", () => {
+  // What the server lists: the kind the plugin's UI mode chooses in
+  // `frontend` or `sdui`, the other one under `held`.
+  const nativeMode = { id: "dual", name: "Dual", webRoot: "dist", frontend: [], sdui: [{ slot: "home.section" }], held: { frontend: [{ slot: "home.section", src: "dist/home.js" }], sdui: [] } };
+  const webviewMode = { id: "dual", name: "Dual", webRoot: "dist", frontend: [{ slot: "home.section", src: "dist/home.js" }], sdui: [], held: { frontend: [], sdui: [{ slot: "home.section" }] } };
+
+  it("is drawn once: natively in native mode, as a frame in webview mode", async () => {
+    const { resolveSduiEntries, resolveSlotEntries } = await import("./slotEntries");
+    expect(resolveSlotEntries([nativeMode], "home.section")).toEqual([]);
+    expect(resolveSduiEntries([nativeMode], "home.section").map((e) => e.pluginId)).toEqual(["dual"]);
+    expect(resolveSlotEntries([webviewMode], "home.section").map((e) => e.entryPath)).toEqual(["home.js"]);
+    expect(resolveSduiEntries([webviewMode], "home.section")).toEqual([]);
+  });
+
+  it("keeps its web module on a host that draws frames only, whatever the mode", async () => {
+    const { resolveSlotEntries } = await import("./slotEntries");
+    expect(resolveSlotEntries([nativeMode], "home.section", { withHeld: true }).map((e) => e.entryPath)).toEqual(["home.js"]);
+    // Not twice when the frame is already the chosen kind.
+    expect(resolveSlotEntries([webviewMode], "home.section", { withHeld: true }).map((e) => e.entryPath)).toEqual(["home.js"]);
+    // A held module of another slot is not pulled in.
+    expect(resolveSlotEntries([nativeMode], "home.hero", { withHeld: true })).toEqual([]);
+  });
+
+  it("counts as filling the slot in both modes", async () => {
+    const { pluginFillsSlot } = await import("./slotEntries");
+    expect(pluginFillsSlot(nativeMode, "home.section")).toBe(true);
+    expect(pluginFillsSlot(webviewMode, "home.section")).toBe(true);
+  });
+});

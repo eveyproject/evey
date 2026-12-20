@@ -72,6 +72,7 @@ const { LIBRARY_ID } = vi.hoisted(() => ({ LIBRARY_ID: "lib-1" }));
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ libraryId: LIBRARY_ID }),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useNavigation: () => ({ addListener: () => () => {} }),
   Stack: { Screen: () => null },
 }));
 

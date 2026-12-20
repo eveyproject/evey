@@ -635,7 +635,7 @@ func (r *fakeSegmentRepo) pendingSeasons(algoVersion, maxAttempts, limit int, ex
 			settled := false
 			for _, sg := range r.replay(ep) {
 				a, attempted := r.attempts[string(ep)]
-				if sg.Type == "intro" && domainlibrary.IntroDetectionSettled(sg.Source, sg.EndMs-sg.StartMs, attempted && a.version == algoVersion) {
+				if sg.Type == "intro" && domainlibrary.IntroDetectionSettled(sg.Source, sg.StartMs, sg.EndMs-sg.StartMs, attempted && a.version == algoVersion) {
 					settled = true
 					break
 				}

@@ -7,6 +7,7 @@ import { diskBundleCache } from "@evey/client/native/pluginBundleCache";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useServerUrl } from "../../hooks/useServerUrl";
 import { SduiSurface } from "../sdui/SduiSurface";
+import { suggestedSlotHeight } from "./slotHeight";
 import { FONT_SIZE } from "@evey/theme";
 
 // The host (WebView, bridge, RPC, protocol rules) is @evey/client's; what is
@@ -18,10 +19,7 @@ export type { SlotEntry } from "@evey/client";
 // The height the host recommends for a slot on this surface. A plugin that
 // never calls evey.resize() opens at it, so every home widget lands the same
 // size without knowing where it runs; a plugin with an opinion still resizes.
-export function suggestedSlotHeight(slot: string, viewportWidth: number): number | undefined {
-  if (slot !== "home.section") return undefined;
-  return viewportWidth < 420 ? 216 : viewportWidth < 700 ? 248 : 280;
-}
+export { suggestedSlotHeight } from "./slotHeight";
 
 interface PluginSlotProps {
   /** Slot name declared in the plugin manifest (e.g. "home.section"). */

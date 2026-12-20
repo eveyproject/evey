@@ -39,6 +39,15 @@ type publicPlugin struct {
 	// a client asks GET /api/v1/plugins/{id}/sdui/{slot} for each and renders
 	// the document itself.
 	Sdui []publicSduiSurface `json:"sdui"`
+	// Held is the other half of the slots the plugin declares both as a web
+	// module and as a native surface: Frontend and Sdui carry the one to
+	// draw (the plugin's UI mode), Held the one left out. A client that
+	// cannot draw the chosen kind draws the held one instead.
+	Held publicHeld `json:"held"`
+	// UIMode is "auto" when the client decides, device by device: Frontend
+	// carries the web module, and a client that finds the device does not
+	// hold it draws the held native surface instead. Empty otherwise.
+	UIMode string `json:"uiMode,omitempty"`
 }
 
 // publicSduiSurface is one slot of a plugin's "sdui" list.
@@ -46,28 +55,52 @@ type publicSduiSurface struct {
 	Slot string `json:"slot"`
 }
 
-func toPublicPlugin(p *domainplugin.Plugin) publicPlugin {
-	mods := make([]publicFrontModule, 0, len(p.Frontend))
-	for _, f := range p.Frontend {
-		mods = append(mods, publicFrontModule{Slot: f.Slot, Src: f.Src})
+// publicHeld is what a plugin's UI mode leaves out of its dual slots.
+type publicHeld struct {
+	Frontend []publicFrontModule `json:"frontend"`
+	Sdui     []publicSduiSurface `json:"sdui"`
+}
+
+func publicFrontModules(mods []domainplugin.FrontModule) []publicFrontModule {
+	out := make([]publicFrontModule, 0, len(mods))
+	for _, f := range mods {
+		out = append(out, publicFrontModule{Slot: f.Slot, Src: f.Src})
 	}
+	return out
+}
+
+func publicSduiSurfaces(surfaces []domainplugin.SduiSurface) []publicSduiSurface {
+	out := make([]publicSduiSurface, 0, len(surfaces))
+	for _, s := range surfaces {
+		out = append(out, publicSduiSurface{Slot: s.Slot})
+	}
+	return out
+}
+
+func toPublicPlugin(p *domainplugin.Plugin) publicPlugin {
 	ef := p.ExternalFetch
 	if ef == nil {
 		ef = []string{}
 	}
-	surfaces := make([]publicSduiSurface, 0, len(p.Sdui))
-	for _, s := range p.Sdui {
-		surfaces = append(surfaces, publicSduiSurface{Slot: s.Slot})
+	// A slot declared both ways is listed once, under the kind the plugin's
+	// UI mode chooses: a client that knows nothing of modes draws one of the
+	// two, never both.
+	frontend, sdui, heldFrontend, heldSdui := p.SplitByUIMode()
+	var uiMode string
+	if len(heldSdui) > 0 && p.EffectiveUIMode() == domainplugin.UIModeAuto {
+		uiMode = string(domainplugin.UIModeAuto)
 	}
 	return publicPlugin{
-		Sdui:            surfaces,
+		UIMode:          uiMode,
+		Sdui:            publicSduiSurfaces(sdui),
+		Held:            publicHeld{Frontend: publicFrontModules(heldFrontend), Sdui: publicSduiSurfaces(heldSdui)},
 		HostPermissions: domainplugin.GrantedHostPermissions(p.Permissions),
 		ID:              p.ID,
 		Name:            p.Name,
 		Version:         p.Version,
 		Kind:            string(p.Kind),
 		WebRoot:         p.WebRoot,
-		Frontend:        mods,
+		Frontend:        publicFrontModules(frontend),
 		ExternalFetch:   ef,
 	}
 }

@@ -1,24 +1,29 @@
+import { useEffect, useState } from "react";
 import { View, Text, Pressable, Switch, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import {
-  DEFAULT_SUBTITLE_STYLE,
   SUBTITLE_BG_COLORS,
-  SUBTITLE_STYLE_PREF_KEY,
+  SUBTITLE_FONTS,
   SUBTITLE_TEXT_COLORS,
-  parseSubtitleStylePref,
+  bgSwatchPatch,
+  getSubtitleFontPref,
+  isBgSwatchSelected,
+  nativeSubtitleFontFamily,
+  saveSubtitleFontPref,
   subtitleBgRgba,
+  type SubtitleFont,
   type SubtitleStyle,
-} from "@evey/client";
+} from "../lib/subtitleStyle";
 import { useTheme } from "../providers/ThemeProvider";
 
 // The sizes a tap can pick; the player's own slider covers the same range.
 const SIZES = [75, 100, 125, 150, 200] as const;
 
 interface Props {
-  /** The running profile's preferences. */
-  preferences: Record<string, string> | undefined;
-  /** Saves a preference patch on the profile; the screen owns the request. */
-  onSave: (patch: Record<string, string>) => void;
+  /** The running profile's appearance (the defaults when it never chose). */
+  style: SubtitleStyle;
+  /** Saves a change on the profile; the screen owns the request. */
+  onChange: (patch: Partial<SubtitleStyle>) => void;
   disabled?: boolean;
 }
 
@@ -27,12 +32,22 @@ interface Props {
  * player's own menu writes, so it can be set without starting a title and
  * follows the viewer to every device.
  */
-export function SubtitleStyleSection({ preferences, onSave, disabled }: Props) {
+export function SubtitleStyleSection({ style, onChange: save, disabled }: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const style = parseSubtitleStylePref(preferences) ?? DEFAULT_SUBTITLE_STYLE;
-  const save = (patch: Partial<SubtitleStyle>) =>
-    onSave({ [SUBTITLE_STYLE_PREF_KEY]: JSON.stringify({ ...style, ...patch }) });
+  // The typeface is this phone's own (see SubtitleFont), read and kept here.
+  const [font, setFont] = useState<SubtitleFont>("");
+  useEffect(() => {
+    let cancelled = false;
+    void getSubtitleFontPref().then((f) => {
+      if (!cancelled) setFont(f);
+    });
+    return () => { cancelled = true; };
+  }, []);
+  const pickFont = (f: SubtitleFont) => {
+    setFont(f);
+    void saveSubtitleFontPref(f);
+  };
 
   const title = (text: string) => (
     <Text style={[styles.groupTitle, { color: theme.colors.textMuted }]}>{text}</Text>
@@ -68,6 +83,7 @@ export function SubtitleStyleSection({ preferences, onSave, disabled }: Props) {
           style={{
             color: style.color,
             fontSize: 16 * (style.fontSize / 100),
+            fontFamily: nativeSubtitleFontFamily(font),
             backgroundColor: subtitleBgRgba(style.bgColor, style.bgOpacity),
             paddingHorizontal: 8,
             paddingVertical: 2,
@@ -92,8 +108,8 @@ export function SubtitleStyleSection({ preferences, onSave, disabled }: Props) {
           chip(
             `b-${c.labelKey}`,
             t(c.labelKey),
-            c.opacity === 0 ? style.bgOpacity === 0 : style.bgColor === c.value && style.bgOpacity > 0,
-            () => save({ bgColor: c.value, bgOpacity: c.opacity === 0 ? 0 : style.bgOpacity || 75 }),
+            isBgSwatchSelected(c, style.bgColor, style.bgOpacity),
+            () => save(bgSwatchPatch(c, style.bgOpacity)),
             c.opacity === 0 ? "transparent" : c.value,
           ),
         )}
@@ -102,6 +118,11 @@ export function SubtitleStyleSection({ preferences, onSave, disabled }: Props) {
       {title(t("player.subtitleStyle.size", "Size"))}
       <View style={styles.chips}>
         {SIZES.map((size) => chip(`s-${size}`, `${size} %`, style.fontSize === size, () => save({ fontSize: size })))}
+      </View>
+
+      {title(t("player.subtitleStyle.font", "Font"))}
+      <View style={styles.chips}>
+        {SUBTITLE_FONTS.map((f) => chip(`f-${f.value || "default"}`, t(f.labelKey), font === f.value, () => pickFont(f.value)))}
       </View>
 
       {title(t("player.subtitleStyle.position", "Position"))}

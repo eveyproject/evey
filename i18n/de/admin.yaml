@@ -435,6 +435,15 @@ plugin:
   update: "Aus Quelle aktualisieren …"
   previewUpdate: Vorschau
   updateSourceLabel: "Quelle: https-Link zum ZIP oder zum Repository"
+  uiMode:
+    title: "Oberfläche"
+    author: "Standard ({{mode}})"
+    native: "Nativ"
+    webview: "Webmodul"
+    auto: "Automatisch"
+    hint: "Dieses Plugin stellt einige seiner Bildschirme sowohl als Webmodul als auch als native Oberfläche bereit. Wählen Sie, welche angezeigt wird. Standard ist die Wahl des Plugin-Autors. Automatisch zeigt das Webmodul dort, wo das Gerät es bewältigt, und die native Oberfläche auf einem Gerät mit wenig Speicher oder einem, das nicht mitkommt. Eine App, die die gewählte nicht darstellen kann, zeigt die andere."
+    saved: "Oberflächenmodus gespeichert"
+    saveFailed: "Der Oberflächenmodus konnte nicht gespeichert werden"
   autoUpdate:
     title: "Updates"
     repository: "Repository"

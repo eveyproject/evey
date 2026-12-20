@@ -267,6 +267,8 @@ plugin:
   history_mapping_changed: "L'association d'un utilisateur a changé depuis la simulation : relancez la simulation ou excluez cet utilisateur"
   signature_lost: "Cette mise à jour n'est plus signée alors que la version installée l'était - acceptez la mise à jour non signée pour l'appliquer"
   repository_unsupported: "Seuls les liens de dépôt https://github.com/<owner>/<repo> sont pris en charge"
+  ui_mode_invalid: "Le mode d'interface doit être natif, webview, ou laissé au choix de l'auteur du plugin"
+  ui_mode_no_dual_slot: "Ce plugin n'a aucun écran disponible à la fois en module web et en interface native"
   no_update_source: "Ce plugin ne suit aucun dépôt - renseignez-en un d'abord"
   check_running: "Une vérification des mises à jour est déjà en cours - réessayez dans un instant"
   version_installed: "La version {installed} est déjà installée. Augmentez la version du plugin pour le mettre à jour."
@@ -312,6 +314,7 @@ push:
   endpoint_and_keys_required: "Un point de terminaison push et ses clés sont requis"
   invalid_key_encoding: "Les clés push ne sont pas correctement encodées"
   endpoint_required: "Un point de terminaison push est requis"
+  invalid_platform: "Plateforme push inconnue - laissez-la vide, ou utilisez \"web\" ou \"apns\""
 
 webhook:
   invalid_config: "Configuration de webhook non valide"

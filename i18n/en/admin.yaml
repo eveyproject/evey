@@ -435,6 +435,15 @@ plugin:
   update: "Update from source…"
   previewUpdate: Preview
   updateSourceLabel: "Source: https link to the ZIP, or the repository link"
+  uiMode:
+    title: "Interface"
+    author: "Default ({{mode}})"
+    native: "Native"
+    webview: "Web module"
+    auto: "Automatic"
+    hint: "This plugin provides some of its screens both as a web module and as a native interface. Choose which one is drawn. The default is the plugin author's choice. Automatic draws the web module where the device holds it, and the native interface on a device with little memory or one that falls behind. An app that cannot draw the chosen one shows the other."
+    saved: "Interface mode saved"
+    saveFailed: "Failed to save the interface mode"
   autoUpdate:
     title: "Updates"
     repository: "Repository"

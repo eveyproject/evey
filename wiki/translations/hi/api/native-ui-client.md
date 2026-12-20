@@ -1,5 +1,5 @@
 ---
-source_sha: bcf5f5dd49e3236c7e761aeaca0ffbc7845080625899aea5c1b8e7d5ad2755f5
+source_sha: be54388cf2e9c3521e5121bb0517534de8fd019074cb36d6fc5217798f3c25f3
 reviewed: true
 ---
 # क्लाइंट में प्लगइन इंटरफ़ेस दिखाना { #rendering-plugin-interfaces-in-a-client }
@@ -39,7 +39,8 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
@@ -49,6 +50,15 @@ GET /api/v1/plugins
 प्लगइन नेटिव सरफ़ेस से भरता है; यह हमेशा एक array होता है। `frontend` सैंडबॉक्स
 वाले फ़्रेम के लिए वेब मॉड्यूल गिनाता है: बिना एम्बेडेड ब्राउज़र वाला क्लाइंट
 उसे अनदेखा करता है।
+
+एक प्लगइन एक ही स्लॉट वेब मॉड्यूल और नेटिव सरफ़ेस, दोनों रूपों में दे सकता
+है। तब सूची उस स्लॉट का नाम एक ही बार देती है, उस प्रकार के नीचे जिसे बनाना
+है: `sdui` में जब नेटिव सरफ़ेस चुना गया हो (प्लगइन के लेखक या एडमिनिस्ट्रेटर
+द्वारा), `frontend` में जब वेब मॉड्यूल चुना गया हो। छोड़ा गया आधा हिस्सा `held`
+के नीचे होता है, उन्हीं दो arrays के साथ। जो क्लाइंट सिर्फ़ नेटिव सरफ़ेस बनाता
+है वह `sdui` और `held.sdui` पढ़ता है: इस तरह वह प्लगइन का सरफ़ेस वहाँ भी
+दिखाता है जहाँ वेब मॉड्यूल चुना गया था। जो क्लाइंट दोनों प्रकार बनाता है वह
+`sdui` और `frontend` पढ़ता है, और `held` को अनदेखा करता है।
 
 स्लॉट ऐप में एक जगह है:
 
@@ -200,7 +210,7 @@ Authorization: Bearer <accessToken>
 | `type` | फ़ील्ड |
 |---|---|
 | `panel` | `title`, `subtitle`: टेक्स्ट। `children`: नोड। |
-| `text` | `value`: टेक्स्ट। `tone`। `size`: `sm`, `md`, `lg` या `xl`। |
+| `text` | `value`: टेक्स्ट। `tone`। `size`: `sm`, `md`, `lg` या `xl`। `weight`: `regular` या `bold`। |
 | `kv` | `pairs`: `{k, v, tone}` की सूची। |
 | `table` | `columns`: टेक्स्ट की सूची। `rows`: `{cells, tone, to}` की सूची। |
 | `statBar` | `items`: `{label, value, max}` की सूची; संख्याएँ, `max` कम से कम 1। |
@@ -208,7 +218,8 @@ Authorization: Bearer <accessToken>
 | `button` | `label`: टेक्स्ट। `tone`। `action`: एक कार्रवाई या `null`। |
 | `image` | `src`: तस्वीर का पथ। `alt`: टेक्स्ट। `fit`: `contain` या `cover`। `size`: `auto`, `sm`, `md`, `lg` या `fill`। `rev`। |
 | `video` | `src`: तस्वीर का पथ, एक MP4। `poster`: तस्वीर का पथ या ख़ाली। `alt`: टेक्स्ट। `rev`। |
-| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` या `1:1`। `layers`: `{anchor, child}` की सूची, `child` एक नोड। |
+| `overlay` | `src`: तस्वीर का पथ, एक MP4। `blend`: `screen`। `rev`। |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` या `1:1`। `layers`: `{anchor, child}` की सूची, `child` एक नोड। एक ही एंकर वाली लेयर अपने क्रम में एक के नीचे एक रखी जाती हैं। |
 | `input` | `name`, `label`, `placeholder`, `value`, `submit`: टेक्स्ट। `action`: एक `invoke` कार्रवाई या `null`। |
 | `options` | `label`: टेक्स्ट। `items`: `{label, detail, selected, action}` की सूची। |
 
@@ -304,6 +315,7 @@ Authorization: Bearer <accessToken>
       है;
     - जो क्लाइंट कोई वीडियो नहीं चलाता वह `poster` को तस्वीर की तरह बनाता
       है, या कुछ नहीं।
+    - **`overlay`** एक दूसरा लूप है जो अपने से पहले की परतों के ऊपर `screen` मिश्रण से बनता है (काला गायब होता है, रोशनी जुड़ती है), फ़्रेम तक काटा हुआ और उसके बाहर कुछ नहीं मिलाता। इसे `video` की तरह चलाएँ और छोड़ें, बिना पोस्टर के; `layers` फ़्रेम के बाहर, या ऐसे क्लाइंट में जो मिला नहीं सकता, कुछ न बनाएँ। एक दस्तावेज़ में ज़्यादा से ज़्यादा एक होता है।
 12. **`input`।** एक पंक्ति का टेक्स्ट फ़ील्ड, अपने `label`, `placeholder` और
     शुरुआती `value` के साथ, 100 कैरेक्टर तक सीमित, और `submit` लेबल वाला एक
     बटन जब वह ख़ाली न हो। भेजना (बटन से, या कीबोर्ड की अपनी कुंजी से)
@@ -340,7 +352,7 @@ Authorization: Bearer <accessToken>
 सर्वर सिर्फ़ वही संस्करण देता है जो `version` में माँगा गया है। कई संस्करण
 बोलने वाला नया सर्वर `version=1` माँगने वाले क्लाइंट को वही देता रहता है।
 
-संस्करण 1 एक बार इसी तरह बढ़ चुका है: `image`, `video`, `layers`, `input`,
+संस्करण 1 एक बार इसी तरह बढ़ चुका है: `image`, `video`, `overlay`, `layers`, `input`,
 `options` और टेक्स्ट का `size` उसकी पहली रिलीज़ के बाद जोड़े गए। पहले सात
 नोड टाइप के हिसाब से लिखा गया क्लाइंट उनका `fallback` बनाता है, या उन्हें
 छोड़ देता है, और सही बना रहता है।

@@ -55,7 +55,7 @@ theme:
     - search.share
     - toc.follow
   palette:
-    # The brand red, in the exact pair validated for AA contrast on 2026-09-08
+    # The brand red, in the exact pair validated for AA contrast
     # (see frontend/packages/theme/src/themeVars.ts). Raw #DC2626 fails 4.5:1
     # on the dark surfaces, which is why light and dark carry different reds.
     - media: "(prefers-color-scheme: light)"
@@ -175,6 +175,7 @@ plugins:
             Webhooks and API keys: Webhooks et clés d'API
             Server API: API du serveur
             Writing a playback client: Écrire un client de lecture
+            Web Push: Web Push
             Rendering plugin interfaces: Afficher les interfaces des plugins
             Public API: API publique
             Admin API: API d'administration
@@ -251,6 +252,7 @@ plugins:
             Webhooks and API keys: Webhooks und API-Schlüssel
             Server API: Server-API
             Writing a playback client: Einen Wiedergabe-Client schreiben
+            Web Push: Web Push
             Rendering plugin interfaces: Plugin-Oberflächen darstellen
             Public API: Öffentliche API
             Admin API: Admin-API
@@ -327,6 +329,7 @@ plugins:
             Webhooks and API keys: Webhooks y claves de API
             Server API: API del servidor
             Writing a playback client: Escribir un cliente de reproducción
+            Web Push: Web Push
             Rendering plugin interfaces: Mostrar las interfaces de los plugins
             Public API: API pública
             Admin API: API de administración
@@ -403,6 +406,7 @@ plugins:
             Webhooks and API keys: वेबहुक और API keys
             Server API: सर्वर API
             Writing a playback client: प्लेबैक क्लाइंट लिखना
+            Web Push: वेब पुश
             Rendering plugin interfaces: प्लगइन इंटरफ़ेस दिखाना
             Public API: पब्लिक API
             Admin API: एडमिन API
@@ -479,6 +483,7 @@ plugins:
             Webhooks and API keys: Webhook 与 API 密钥
             Server API: 服务器 API
             Writing a playback client: 编写播放客户端
+            Web Push: Web 推送
             Rendering plugin interfaces: 渲染插件界面
             Public API: 公开 API
             Admin API: 管理 API
@@ -608,6 +613,7 @@ nav:
       - Server API:
           - api/README.md
           - Writing a playback client: api/playback-client.md
+          - Web Push: api/web-push.md
           - Rendering plugin interfaces: api/native-ui-client.md
           - Public API: api/public/README.md
           - Admin API: api/admin/README.md

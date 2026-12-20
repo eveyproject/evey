@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { sduiAssetPath, slotHidesErrors, useSduiSurface } from "@evey/client";
@@ -9,6 +9,7 @@ import { useTheme } from "../../providers/ThemeProvider";
 import { useServerUrl } from "../../hooks/useServerUrl";
 import { useAuthHeaders } from "../../hooks/useAuthenticatedImage";
 import { SduiVideo } from "./SduiVideo";
+import { suggestedSlotHeight } from "../plugins/slotHeight";
 
 // A plugin's server-driven UI surface on the phone: the document its backend
 // answers, drawn with the app's own views. No WebView, no plugin script.
@@ -44,6 +45,7 @@ interface SduiSurfaceProps {
 export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const { width: windowWidth } = useWindowDimensions();
   const serverUrl = useServerUrl();
   const authHeaders = useAuthHeaders();
   // A picture of the plugin: a file on the Evey server, fetched as the viewer.
@@ -79,6 +81,7 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
         onAction={runAction}
         resolveAsset={resolveAsset}
         renderVideo={(props) => <SduiVideo {...props} />}
+        frameHeight={suggestedSlotHeight(slot, windowWidth)}
         renderPressable={(props) => <SduiPressable {...props} />}
       />
       {/* The last document stays; one quiet line says what did not happen. */}

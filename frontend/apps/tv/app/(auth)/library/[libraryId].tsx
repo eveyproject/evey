@@ -30,6 +30,7 @@ import { toast } from "@evey/store";
 import { buildWatchProgressMaps, itemShowsWatched, itemPercent, videoStream, isHdrStream, resolutionLabel } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { QualityBadges } from "../../../src/components/QualityBadges";
+import { RatingBadge } from "../../../src/components/RatingBadge";
 import { FocusableCard } from "../../../src/components/FocusableCard";
 import { artworkPx, artworkUrl } from "../../../src/lib/artwork";
 import { PosterImage } from "../../../src/components/PosterImage";
@@ -208,7 +209,6 @@ const LibraryGridCard = memo(function LibraryGridCard({
   // other grids, so the image cache serves it.
   const posterUri = item.id ? artworkUrl(serverUrl, item.id, "poster", artworkPx(CARD_WIDTH), item) : undefined;
   const blurhash = (item.artwork ?? []).find((a) => a.type === "ARTWORK_TYPE_PRIMARY")?.blurhash;
-  const rating = item.communityRating ?? 0;
   const hasProgress = percent != null && percent > 0;
   return (
     <FocusableCard
@@ -226,18 +226,7 @@ const LibraryGridCard = memo(function LibraryGridCard({
           <Text style={{ color: theme.colors.textMuted, fontSize: 17 }}>?</Text>
         )}
 
-        {rating > 0 && (
-          <View
-            style={[
-              styles.techBadge,
-              { bottom: hasProgress ? 14 : 6, right: 6, backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.sm },
-            ]}
-            pointerEvents="none"
-          >
-            <Ionicons name="star" size={11} color={theme.colors.warning} />
-            <Text style={[styles.techBadgeText, { color: theme.colors.text }]} numberOfLines={1}>{rating.toFixed(1)}</Text>
-          </View>
-        )}
+        <RatingBadge rating={item.communityRating} bottom={hasProgress ? 14 : 6} />
 
         <QualityBadges streams={item.streams} bottom={hasProgress ? 14 : 6} />
 
@@ -814,15 +803,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   title: { fontSize: 15, lineHeight: TITLE_LINE_HEIGHT, fontWeight: "500", marginTop: TITLE_GAP, textAlign: "center", alignSelf: "stretch" },
-  techBadge: {
-    position: "absolute",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  techBadgeText: { fontSize: 11, fontWeight: "700", flexShrink: 1 },
   watchedBadge: {
     position: "absolute",
     top: 6,

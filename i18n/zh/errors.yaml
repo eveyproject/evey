@@ -267,6 +267,8 @@ plugin:
   history_mapping_changed: "自模拟以来某个用户的关联已更改：请重新模拟导入，或排除该用户"
   signature_lost: "此更新不再签名，而已安装的版本是签名的 - 请接受未签名的更新后再应用"
   repository_unsupported: "仅支持 https://github.com/<owner>/<repo> 形式的仓库链接"
+  ui_mode_invalid: "界面模式必须为原生、网页视图，或交由插件作者决定"
+  ui_mode_no_dual_slot: "此插件没有同时提供网页模块和原生界面的页面"
   no_update_source: "此插件未关联任何仓库，请先设置一个"
   check_running: "已有更新检查正在进行，请稍后再试"
   version_installed: "版本 {installed} 已安装。请提高插件的版本号以更新它。"
@@ -312,6 +314,7 @@ push:
   endpoint_and_keys_required: "需要推送端点及其密钥"
   invalid_key_encoding: "推送密钥编码无效"
   endpoint_required: "需要推送端点"
+  invalid_platform: "未知的推送平台 - 请留空，或使用 \"web\" 或 \"apns\""
 
 webhook:
   invalid_config: "Webhook 配置无效"

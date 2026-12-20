@@ -37,7 +37,8 @@ func (a *Adapter) Diagnose(ctx context.Context, path string) (*mkv.Diagnosis, er
 // ProbeContainerDamage counts the bytes of the container a demuxer that does
 // not resynchronize stops on (see library.MediaFile.ContainerDamagedBytes):
 // 0 for a clean file and for any non-Matroska one. A damaged finding whose
-// size is unknown counts as 1, never as clean.
+// size is unknown counts as 1, never as clean, and so does null padding in
+// the head (mkv.Diagnosis.ContainerDamage).
 func (a *Adapter) ProbeContainerDamage(ctx context.Context, path string) (int64, error) {
 	if !IsEBMLContainer(path) {
 		return 0, nil
@@ -46,10 +47,7 @@ func (a *Adapter) ProbeContainerDamage(ctx context.Context, path string) (int64,
 	if err != nil {
 		return 0, err
 	}
-	if d.Damaged() {
-		return max(d.DamagedBytes, 1), nil
-	}
-	return 0, nil
+	return d.ContainerDamage(), nil
 }
 
 // mapDiagnosis distils mkvgo's triage into the domain Diagnosis. Pure - unit

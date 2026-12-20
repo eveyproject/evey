@@ -1,5 +1,5 @@
 ---
-source_sha: 949637a94314890c65667ac6d43d7cfbebb240e912e62304559100227afcfd85
+source_sha: 4ba2c3fd1d7a2aac23fd6325052fe6333c50e02fb0ae20364169cd1d3ebcadf0
 reviewed: true
 ---
 # Escribir un cliente de reproducción { #writing-a-playback-client }
@@ -7,8 +7,8 @@ reviewed: true
 Esta página es para quien escribe una aplicación que reproduce medios de un
 servidor Evey sin leer el código del servidor: una aplicación de móvil o de
 televisión, un cliente que habla con varios servidores, un script. Recorre una
-reproducción en el orden en que ocurren las llamadas y luego enumera los
-errores que un cliente debe tratar.
+reproducción en el orden en que ocurren las llamadas, enumera los errores que
+un cliente debe tratar y luego el resto de lo que llama un cliente completo.
 
 Dos grupos de archivos OpenAPI describen las llamadas:
 
@@ -480,11 +480,227 @@ sleep 6
 curl -s "$SERVER/api/v1/playback/$MEDIA/progress" -H "$AUTH" | jq '{positionMs, durationMs}'
 ```
 
+## El resto de un cliente completo { #the-rest-of-a-complete-client }
+
+El recorrido reproduce un título. Una aplicación de uso diario también inicia
+sesión sin teclado, llena una pantalla de inicio, lleva el estado de
+visionado, descarga para ver sin conexión, reproduce música y fotos, y habla
+con los demás dispositivos de la cuenta. Las rutas generadas a partir de las
+definiciones gRPC se describen en los archivos de la
+[API pública](public/README.md); las escritas a mano se describen aquí, porque
+ningún archivo OpenAPI las cubre.
+
+### Iniciar sesión sin contraseña { #signing-in-without-a-password }
+
+**Quick Connect** empareja una televisión con un dispositivo que ya tiene la
+sesión iniciada:
+
+1. La televisión llama a `POST /api/v1/auth/quick-connect/initiate?secretAware=true`
+   (un parámetro de consulta, no un cuerpo; añadir `X-Persistent-Session: true`
+   para una sesión larga). La respuesta trae `code`, `secret` y `expiresAt`,
+   dos minutos después. Muestra los seis últimos caracteres de `code`, en
+   mayúsculas.
+2. En el dispositivo con sesión, el usuario los escribe:
+   `POST /api/v1/auth/quick-connect/authorize` con `{"code": "K7Q2MX"}`. Un
+   perfil infantil, o con control parental, se rechaza (403
+   `errors.auth.profiles_need_non_kids`); un código desconocido o caducado
+   responde 404 `errors.user.invalid_expired_code`.
+3. La televisión recoge sus tokens enviando el secreto en la cabecera
+   `X-Quick-Connect-Secret` (o `?secret=`): o bien consulta
+   `GET /api/v1/auth/quick-connect/{code}`, que responde `{"authorized": false}`
+   hasta la aprobación y luego una sola vez
+   `{"authorized": true, "auth": {"accessToken": "...", "refreshToken": "..."}}`;
+   o bien abre el flujo de eventos `GET /api/v1/auth/quick-connect/{code}/events`,
+   que envía una línea `data:`, `{"event": "authorized", "accessToken": ...,
+   "refreshToken": ...}`, `{"event": "expired"}` o `{"event": "error"}`.
+
+La nueva sesión actúa con el perfil predeterminado de la cuenta. Cerrar sesión
+es `POST /api/v1/auth/logout` con `{"refreshToken": "..."}`, que termina la
+sesión de ese dispositivo; `GET /api/v1/users/me` devuelve el usuario
+conectado.
+
+### La pantalla de inicio { #the-home-screen }
+
+`GET /api/v1/feeds/config` lista las filas que muestra el perfil, con
+`feedType`, `enabled`, `displayOrder` y `maxItems` (los valores por defecto
+del administrador combinados con las elecciones del perfil). Varias filas
+tienen una ruta propia bajo `/api/v1/feeds/` (`recently-added`,
+`recommended`, `similar/{mediaItemId}`, `resume-playback`, `next-episode`),
+que responde `{"items": [...]}`; las demás (`most_popular`, `collections`,
+`library:<id>`, `plugin:<id>`) no la tienen ahí. La fila «seguir viendo» de
+las aplicaciones oficiales es `GET /api/v1/playback/resume`
+([paso 7](#7-open-the-session-report-progress)), que también lleva el
+siguiente episodio de una serie en curso; `GET /api/v1/playback/next-up` está
+retirada y responde una lista vacía. El botón Reproducir de una serie pide
+`GET /api/v1/playback/series/{seriesId}/play-target`: el último episodio
+reproducido si no está terminado, si no el siguiente, si no el primero.
+
+### Explorar y estado de visionado { #browsing-and-watch-state }
+
+Todo está en los archivos OpenAPI: la búsqueda (`GET /api/v1/media/search`),
+los filtros (`GET /api/v1/media/filter`, con `/libraries/{id}/filter-facets` y
+`/libraries/{id}/genres` para los valores que contiene una biblioteca), una
+serie con sus temporadas (`GET /api/v1/media/{id}/series-aggregate`), las
+personas, las colecciones, los favoritos, el pulgar arriba o abajo
+(`/media/{id}/rate`), las listas de reproducción y las peticiones de medios. El
+estado de visionado: `POST /api/v1/playback/{mediaItemId}/watched` y
+`/unwatched`, el historial en `GET /api/v1/playback/history`, y
+`DELETE /api/v1/playback/history`, que borra todo el progreso del perfil.
+`GET /api/v1/playback-settings` da la duración de los botones de salto que
+eligió el administrador (`skipForwardSeconds`, `skipBackwardSeconds`).
+
+### Subtítulos de un proveedor { #subtitles-from-a-provider }
+
+Un espectador puede buscar un subtítulo en el proveedor de subtítulos del
+servidor y añadirlo a un título, para todos los que lo vean:
+
+- `GET /api/v1/media/{id}/subtitles/search?language=fr`:
+  `{"results": [{"fileId", "fileName", "language", "format", "rating"}]}`;
+- `POST /api/v1/media/{id}/subtitles/download` con
+  `{"fileId": 123, "language": "fr", "format": "srt"}`: 201 con el subtítulo
+  guardado;
+- `GET /api/v1/media/{id}/subtitles`: los subtítulos añadidos así.
+
+Quitar uno (`DELETE /api/v1/media/{id}/subtitles/{subtitleId}`) queda para el
+administrador.
+
+### Descargas sin conexión { #offline-downloads }
+
+Cada ruta de abajo lleva el token de flujo del título (paso 5) y rechaza el
+token de un invitado de visionado compartido.
+
+- **El archivo tal cual:** `GET /api/v1/media/{id}/download?token=...`, con
+  rangos de bytes.
+- **Una copia cuyo audio el dispositivo puede reproducir** (vídeo y
+  subtítulos copiados, audio recodificado a AAC estéreo):
+  `POST /api/v1/media/{id}/compat-download?renderable=aac,mp3` la inicia y
+  responde `{"status", "error", "permille"}`. `status` es `unnecessary` (el
+  archivo ya tiene una pista de audio entre `renderable`), `preparing` (202),
+  `ready`, `failed` o `absent`. Consultar
+  `GET /api/v1/media/{id}/compat-download/status` y luego descargar
+  `GET /api/v1/media/{id}/compat-download` (409 con el estado mientras no está
+  lista).
+- **Una copia 720p más ligera, en tramos:**
+  `GET /api/v1/media/{id}/reduced-download/plan` dice, sin iniciar nada, si
+  merece la pena una copia (`available`), si el servidor la recomienda
+  (`offer`), sus `estimatedBytes` y su número de tramos `slices` de
+  `sliceSec` segundos. `POST /api/v1/media/{id}/reduced-download` la inicia;
+  el estado añade `slicesReady`, `slices` y `durationMs`, y `status` también
+  puede ser `interrupted` (repetir el POST para reanudar). Pedir
+  `GET .../reduced-download/slice/{n}` en orden: 409 significa aún no
+  producido, 410 ya liberado, y pedir el tramo n libera los anteriores. Los
+  tramos son archivos Matroska que se unen en orden en el dispositivo; la
+  duración del archivo unido debe fijarse en `durationMs`.
+  `DELETE .../reduced-download` libera el servidor al terminar.
+
+Estas dos copias solo existen en un servidor capaz de producirlas; si no, las
+rutas responden 404, que significa «no ofrecer». Las colecciones, listas,
+pistas y álbumes se descargan con un token propio:
+`POST /api/v1/download-token/{id}` devuelve `{"token": "..."}`, válido solo
+para ese id, y luego `GET /api/v1/collections/{id}/download?token=...` (o
+`/playlists/{id}/download`, `/music/tracks/{id}/download`,
+`/music/albums/download?libraryId=...&albumId=...`, con el token emitido para
+el `albumId`).
+
+### Música y fotos { #music-and-photos }
+
+Las listas están en `music.swagger.json` y `photo.swagger.json`. Una pista se
+reproduce como archivo, con rangos de bytes:
+`GET /api/v1/music/tracks/{id}/stream`. Como los reproductores de audio y las
+vistas de imagen a menudo no pueden poner cabeceras, algunas rutas aceptan el
+token de sesión como `?token=`, solo en GET: el flujo de la pista, la
+carátula de la pista y del álbum, `GET /api/v1/photos/{id}/serve` (`?w=` para
+un ancho, `?fmt=webp`), el avatar del perfil, las imágenes del título y
+`GET /api/v1/media/{id}/snapshot`. Todas las demás rutas rechazan un token de
+sesión en la URL.
+
+`POST /api/v1/music/tracks/{id}/played` cuenta una escucha para el perfil.
+Mientras suena una pista, `POST /api/v1/music/nowplaying` cada diez segundos
+más o menos, con `{"sessionId", "trackId", "deviceName", "positionMs",
+"isPaused"}` (y `"stopped": true` al final), la muestra en el panel «En
+reproducción» del administrador; el `remoteCommand` de la respuesta (`pause`,
+`stop`, ...) es una orden de ese panel.
+`GET /api/v1/music/nowplaying/{sessionId}/command` espera una hasta 25
+segundos.
+
+### Perfiles { #profiles }
+
+Los perfiles se crean, editan y borran con `user.swagger.json`. El avatar se
+sube como `multipart/form-data`, campo `avatar`, una imagen de 5 MB como
+máximo: `POST /api/v1/profiles/{profileId}/avatar`. Los ajustes parentales de
+un perfil están en `GET` y `PUT /api/v1/profiles/{id}/parental`, sus horarios
+en `PUT /api/v1/profiles/{id}/schedule`.
+
+### Notificaciones { #notifications }
+
+La lista de la aplicación, su número de no leídas y los ajustes por perfil
+están en `notification.swagger.json`. El servidor no las emite en directo:
+consultar `GET /api/v1/notifications/unread-count`. Para recibir avisos con la
+aplicación cerrada, suscribir el dispositivo a [Web Push](web-push.md).
+
+### Ver juntos { #watch-together }
+
+Una sala se crea y se une con `syncplay.swagger.json`
+(`POST /api/v1/syncplay/rooms`, `POST /api/v1/syncplay/join` con el código de
+la sala). Alguien sin cuenta se une con `POST /api/v1/syncplay/join-code` y
+`{"code": "..."}`, que responde `{"token", "roomId", "mediaId", "mediaType",
+"code"}`: `token` es un token de flujo solo para ese título, solo para salas de
+vídeo (409 para una sala de música), que no puede descargar.
+
+La reproducción se mantiene sincronizada por un WebSocket,
+`/api/v1/syncplay/rooms/{roomId}/ws`. El token va en `Authorization: Bearer`
+o, donde un WebSocket no puede poner cabeceras, como subprotocolo
+`Bearer.<token>`: el token de sesión de un miembro que se unió a la sala, o el
+token del invitado. Los mensajes son JSON, de 8 KiB como máximo.
+
+- El servidor envía primero `{"type": "state", "playing", "positionMs"}` (la
+  posición en directo), luego `member_joined`, `member_left`, `host_changed`
+  y los comandos de los demás.
+- `play`, `pause` y `seek` (con `positionMs`) solo se obedecen si vienen del
+  anfitrión. Cualquier miembro puede enviar `resync` con su posición, que pone
+  ahí a toda la sala, reproduciendo, o `catch_up`, que responde `state` solo
+  a quien lo pide. `next`, `prev` y `setIndex` (`trackIndex`) mueven la cola
+  de una sala de música, desde el anfitrión.
+- Enviar `{"type": "ping"}` con regularidad: un cliente que hace ping se corta
+  tras 90 segundos de silencio, uno que nunca lo hace tras 5 minutos.
+
+### Control remoto entre dispositivos { #remote-control-between-devices }
+
+Cada aplicación de la cuenta puede mantener un WebSocket en
+`/api/v1/devices/ws` (mismas reglas de token) para recibir comandos de los
+demás dispositivos de la cuenta. Su primera trama, en los 10 primeros
+segundos:
+
+```json
+{"type": "register", "deviceId": "a stable id per install", "name": "Living room TV", "deviceType": "tv"}
+```
+
+`deviceType` es `tv`, `mobile` o `web`; `"listenOnly": true` registra un
+dispositivo que oye los cambios de ajustes pero nunca se ofrece como destino.
+El dispositivo recibe después `{"type": "loadAndPlay", "mediaId",
+"positionMs"}`, `play`, `pause`, `seek` (`positionMs`), y
+`{"type": "settingsChanged", "scope": "profile" | "homeLayout", "profileId"}`
+cuando un ajuste guardado en el servidor cambió en otro sitio. El servidor
+cierra un socket callado durante 120 segundos; las aplicaciones oficiales
+envían `{"type": "ping"}` cada 45 segundos más o menos. Una cuenta admite como
+máximo 50 dispositivos.
+
+Para controlar uno: `GET /api/v1/devices` lista los destinos conectados en ese
+momento (`{"devices": [{"id", "name", "type", "connectedAt"}]}`), y
+`POST /api/v1/devices/{id}/command` envía uno de los comandos de arriba (404
+cuando ese dispositivo ya no está conectado).
+
+`POST /api/v1/presence/heartbeat` mientras la aplicación está en primer plano
+muestra al usuario como conectado en el panel del administrador.
+
 ## Lo que esta API aún no cubre { #what-this-api-does-not-cover-yet }
 
-Controlar una reproducción en otro dispositivo (pausar la televisión desde el
-móvil) pasa hoy por rutas reservadas a las aplicaciones oficiales. Un cliente
-de terceros reproduce en el dispositivo en el que se ejecuta.
+El inicio de sesión mediante el inicio de sesión único del servidor (OpenID
+Connect) vuelve a la dirección propia de las aplicaciones oficiales
+(`evey://oidc-callback`): una aplicación de terceros no puede completarlo, e
+inicia sesión con contraseña o con Quick Connect. Las actualizaciones a
+distancia bajo `/api/v1/client-updates/` solo sirven a las aplicaciones
+oficiales.
 
 <!-- sources
 login, refresh, profile switch, PIN proof: internal/app/user/auth.go - RefreshToken ; internal/adapters/driving/http/auth_handler.go - verifyPIN, writePINResult ; proto/evey/v1/user.proto - RefreshTokenRequest
@@ -498,6 +714,15 @@ HLS dispatch, stale rendition: internal/adapters/driving/http/transcode_handler_
 shed codes: internal/adapters/driving/http/transcode_vod_admission.go - writeShed ; internal/pkg/ratelimit/limiter.go - RefuseStreaming
 session: internal/adapters/driving/grpcapi/playback_handler.go - StartStream, StopStream ; internal/app/playback/command_service.go - StopStream, EndStaleSessions, reportProgress, MinAutoResumeDurationMs ; internal/domain/playback/model.go - MinResumeRailPosition ; internal/adapters/driven/postgres/watch_progress_repo.go - GetResumeItems ; internal/app/playback/watch_progress_buffer.go
 closed profile on the gateway: internal/adapters/driving/grpcapi/interceptors/profile_hours.go
+quick connect: internal/adapters/driving/grpcapi/user_handler_quickconnect.go ; internal/adapters/driving/http/quickconnect_sse.go ; internal/adapters/driven/postgres/quick_connect_repo.go - GetByShortCode
+home rails: internal/adapters/driving/grpcapi/feed_handler.go ; internal/adapters/driving/grpcapi/playback_handler.go - GetNextUp ; proto/evey/v1/playback.proto - GetSeriesPlayTarget
+provider subtitles: internal/adapters/driving/http/subtitle_handler.go
+offline: internal/adapters/driving/http/compat_download_handler.go ; internal/adapters/driving/http/reduced_download_handler.go ; internal/adapters/driving/http/download_token.go ; internal/pkg/reduceddl/reduceddl.go
+session token in the URL: internal/adapters/driving/http/helpers.go - jwtQueryRoutes
+music: internal/adapters/driving/http/music_handler.go ; avatar: internal/adapters/driving/http/avatar_handler.go
+watch together: internal/adapters/driving/http/syncplay_handler.go - syncplayJoinByCodeHandler, extractWSToken ; internal/app/syncplay/hub.go - HandleCommand, ConnectMember
+remote control: internal/adapters/driving/http/devices_handler.go ; internal/app/syncplay/device_registry.go ; internal/domain/syncplay/device.go ; frontend/packages/client/src/lib/deviceRegistrationCore.ts - PING_INTERVAL_MS
+sso app flow: internal/adapters/driving/http/oidc_app_flow.go - oidcAppRedirect
 play method vs track decisions: internal/app/transcoding/decision.go - applySiblingAudioUndecodable
 410 on the packaged path: internal/adapters/driving/http/transcode_ondemand.go
 spec conformance: internal/contractguard/streaming_spec_test.go

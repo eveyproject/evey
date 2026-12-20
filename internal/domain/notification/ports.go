@@ -8,7 +8,7 @@ import (
 )
 
 type PushSubscriptionRepository interface {
-	Upsert(ctx context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string) error
+	Upsert(ctx context.Context, userID shared.UserID, profileID shared.ProfileID, endpoint, p256dh, auth string, platform PushPlatform) error
 	DeleteByEndpoint(ctx context.Context, userID shared.UserID, endpoint string) error
 	DeleteByUser(ctx context.Context, userID shared.UserID) error
 	GetByProfile(ctx context.Context, profileID shared.ProfileID) ([]PushSubscription, error)

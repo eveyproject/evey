@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { sduiAssetPath, slotHidesErrors, useSduiSurface } from "@evey/client";
+import { suggestedSlotHeight } from "@evey/client/web";
 import { SduiRenderer } from "./SduiRenderer";
 
 interface SduiSurfaceProps {
@@ -36,7 +37,14 @@ export function SduiSurface({ pluginId, slot, context }: SduiSurfaceProps) {
   if (!doc || doc.nodes.length === 0) return null;
   return (
     <div data-testid="sdui-surface" data-plugin-id={pluginId} data-slot={slot}>
-      <SduiRenderer doc={doc} onNavigate={follow} onAction={runAction} assetPath={(src, rev) => sduiAssetPath(pluginId, src, rev)} busy={busy} />
+      <SduiRenderer
+        doc={doc}
+        onNavigate={follow}
+        onAction={runAction}
+        assetPath={(src, rev) => sduiAssetPath(pluginId, src, rev)}
+        busy={busy}
+        frameHeight={suggestedSlotHeight(slot, window.innerWidth)}
+      />
       {/* The last document stays; one quiet line says what did not happen. */}
       {notice && (
         <p role="status" className="text-xs text-[var(--text-muted)] px-3 pt-1" data-testid="sdui-surface-notice" data-notice={notice}>

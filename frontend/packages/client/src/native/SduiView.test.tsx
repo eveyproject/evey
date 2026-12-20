@@ -9,7 +9,9 @@ function flat(style: unknown): Record<string, unknown> {
 
 // DOM doubles of the two primitives the renderer draws with. Anything else
 // it imported from react-native would be undefined here and fail the render.
+const platform = vi.hoisted(() => ({ OS: "android", Version: 36 as number }));
 vi.mock("react-native", () => ({
+  Platform: platform,
   View: ({ children, testID, style, accessibilityRole, accessibilityLabel, accessibilityValue }: any) =>
     React.createElement(
       "div",
@@ -22,9 +24,11 @@ vi.mock("react-native", () => ({
         "data-width": flat(style).width,
         "data-opacity": flat(style).opacity,
         "data-ratio": flat(style).aspectRatio,
+        "data-height": flat(style).height,
         "data-justify": flat(style).justifyContent,
         "data-align": flat(style).alignItems,
         "data-fill": flat(style).position === "absolute" ? "yes" : undefined,
+        "data-blend": flat(style).mixBlendMode,
       },
       children,
     ),
@@ -42,7 +46,7 @@ vi.mock("react-native", () => ({
       onKeyDown: (e: any) => (e.key === "Enter" ? onSubmitEditing?.() : undefined),
     }),
   Text: ({ children, testID, style, accessibilityRole }: any) =>
-    React.createElement("span", { "data-testid": testID, role: accessibilityRole === "header" ? "heading" : undefined, "data-color": flat(style).color, "data-size": flat(style).fontSize }, children),
+    React.createElement("span", { "data-testid": testID, role: accessibilityRole === "header" ? "heading" : undefined, "data-color": flat(style).color, "data-size": flat(style).fontSize, "data-weight": flat(style).fontWeight }, children),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } },
 }));
 
@@ -75,7 +79,7 @@ function video({ source, poster, alt }: SduiVideoProps) {
 }
 const resolveAsset = (src: string, rev: string) => ({ uri: `http://evey.test/assets/${src}${rev ? `?v=${rev}` : ""}`, headers: { Authorization: "Bearer token" } });
 
-function mount(input: unknown, busy = false, wide = false) {
+function mount(input: unknown, busy = false, wide = false, frameHeight?: number) {
   const onNavigate = vi.fn<(to: string) => void>();
   const onAction = vi.fn<(action: SduiAction | null, values?: Record<string, string>) => void>();
   const view = render(
@@ -90,6 +94,7 @@ function mount(input: unknown, busy = false, wide = false) {
       renderVideo={video}
       renderPressable={pressable}
       wide={wide}
+      frameHeight={frameHeight}
     />,
   );
   return { ...view, onNavigate, onAction };
@@ -215,7 +220,7 @@ const sky = {
       layers: [
         { anchor: "fill", child: { type: "video", src: "sky/clear-day.mp4", poster: "sky/clear-day.jpg", alt: "Clear" } },
         { anchor: "top-end", child: { type: "image", src: "sun.png", alt: "Sun", size: "lg" } },
-        { anchor: "start", child: { type: "text", value: "7 °C", size: "xl" } },
+        { anchor: "start", child: { type: "text", value: "7 °C", size: "xl", weight: "regular" } },
         { anchor: "bottom-start", child: { type: "text", value: "Clear", tone: "warn" } },
       ],
     },
@@ -230,6 +235,40 @@ describe("SduiView - pictures and layers", () => {
     expect(player.getAttribute("data-poster")).toBe("http://evey.test/assets/sky/clear-day.jpg");
     expect(player.getAttribute("data-auth")).toBe("Bearer token");
     expect(player.getAttribute("aria-label")).toBe("Clear");
+  });
+
+  it("hands an overlay to the app's player in screen, without a poster, and draws none outside a picture", () => {
+    mount({ nodes: [
+      { type: "layers", ratio: "32:9", layers: [
+        { anchor: "fill", child: { type: "video", src: "sky/rain-day.mp4", poster: "sky/rain-day.jpg" } },
+        { anchor: "fill", child: { type: "overlay", src: "fx/rain.mp4" } },
+      ] },
+    ] });
+    const overlay = screen.getByTestId("sdui-overlay");
+    expect(overlay.getAttribute("data-blend")).toBe("screen");
+    const player = overlay.querySelector('[data-testid="app-video"]')!;
+    expect([player.getAttribute("data-src"), player.getAttribute("data-poster")]).toEqual(["http://evey.test/assets/fx/rain.mp4", null]);
+  });
+
+  it("draws no overlay on an Android that cannot blend a view, the picture shows alone", () => {
+    platform.Version = 28;
+    try {
+      mount({
+        nodes: [{ type: "layers", ratio: "32:9", layers: [
+          { anchor: "fill", child: { type: "video", src: "sky/rain-day.mp4", poster: "sky/rain-day.jpg" } },
+          { anchor: "fill", child: { type: "overlay", src: "fx/rain.mp4" } },
+        ] }],
+      });
+      expect(screen.queryByTestId("sdui-overlay")).toBeNull();
+      expect(screen.getAllByTestId("app-video")).toHaveLength(1);
+    } finally {
+      platform.Version = 36;
+    }
+  });
+
+  it("draws nothing for an overlay outside a picture", () => {
+    mount({ nodes: [{ type: "overlay", src: "fx/rain.mp4" }] });
+    expect(screen.queryByTestId("sdui-overlay")).toBeNull();
   });
 
   it("draws an image from the Evey server as the viewer, never from an address", () => {
@@ -260,6 +299,12 @@ describe("SduiView - pictures and layers", () => {
     expect(screen.getByTestId("sdui-video").getAttribute("data-fill")).toBe("yes");
   });
 
+  it("gives a frame the height its slot gives a plugin, whatever its ratio", () => {
+    mount(sky, false, false, 216);
+    const frame = screen.getByTestId("sdui-layers");
+    expect([frame.getAttribute("data-height"), frame.getAttribute("data-ratio")]).toEqual(["216", null]);
+  });
+
   it("places each layer by its anchor", () => {
     mount(sky);
     const layers = [...screen.getByTestId("sdui-layers").children].slice(1);
@@ -267,6 +312,20 @@ describe("SduiView - pictures and layers", () => {
       ["flex-start", "flex-end"], // top-end
       ["center", "flex-start"], // start
       ["flex-end", "flex-start"], // bottom-start
+    ]);
+  });
+
+  it("stands the layers sharing an anchor one under the other, and draws a bold text bold", () => {
+    mount({ version: 1, nodes: [{ type: "layers", ratio: "32:9", layers: [
+      { anchor: "fill", child: { type: "image", src: "sky.jpg" } },
+      { anchor: "top-end", child: { type: "text", value: "10°C", size: "xl", weight: "bold" } },
+      { anchor: "top-end", child: { type: "text", value: "PARIS · CLEAR", size: "sm" } },
+    ] }] });
+    const corners = [...screen.getByTestId("sdui-layers").children].slice(1);
+    expect(corners).toHaveLength(1);
+    expect([...corners[0].children].map((t) => [t.textContent, t.getAttribute("data-weight")])).toEqual([
+      ["10°C", "600"],
+      ["PARIS · CLEAR", null],
     ]);
   });
 
@@ -279,7 +338,7 @@ describe("SduiView - pictures and layers", () => {
   });
 
   it("sizes a text by the app's font, a forged size ignored", () => {
-    mount({ nodes: [{ type: "text", value: "small", size: "sm" }, { type: "text", value: "large", size: "lg" }, { type: "text", value: "forged", size: "999px" }] });
+    mount({ nodes: [{ type: "text", value: "small", size: "sm", weight: "regular" }, { type: "text", value: "large", size: "lg", weight: "regular" }, { type: "text", value: "forged", size: "999px" }] });
     expect(Number(screen.getByText("small").getAttribute("data-size"))).toBeCloseTo(15.3);
     expect(Number(screen.getByText("large").getAttribute("data-size"))).toBe(27);
     expect(Number(screen.getByText("forged").getAttribute("data-size"))).toBe(18);

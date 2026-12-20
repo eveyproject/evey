@@ -32,6 +32,9 @@ export type { SyncPlayMember as SyncplayMember, SyncPlayState as SyncplayState }
 export interface UseSyncplayOptions {
   /** The server the room lives on: each client resolves its own. */
   serverUrl: string;
+  // A guest let in by a room code holds no account: the room socket is
+  // authenticated with the stream token scoped to the room's media.
+  guestToken?: string;
   // Reads the player's current position at the instant an incoming message
   // is handled, so a sub-second drift only applies the play/pause transition
   // (reconcilePosition, ../lib/syncplayReconcile.ts).

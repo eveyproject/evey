@@ -384,7 +384,8 @@ func (s *SeekIndexService) diagnose(ctx context.Context, path string, st *SeekSt
 		st.MissingTailBytes = d.MissingTailBytes
 		st.DamagedBytes = d.DamagedBytes
 		st.TrailingJunk = d.TrailingJunk()
-		s.recordContainerDamage(ctx, path, d.DamagedBytes, d.Damaged())
+		st.NullPadding = d.NullPadding()
+		s.recordContainerDamage(ctx, path, d.ContainerDamage())
 		// How far before the VIDEO's end the audio content stops (mkvgo
 		// TrackEnds). Meaningless for a wrong-container file (its Matroska
 		// duration is not one) and redundant for a truncated one (the WHOLE
@@ -442,17 +443,12 @@ func (s *SeekIndexService) probeInterleave(ctx context.Context, path string, st 
 }
 
 // recordContainerDamage pushes the diagnosis to the catalog, 0 included: a
-// resynced or re-acquired file is handed over whole again. A damaged finding
-// whose size is unknown counts as 1, never as clean. Only logged on failure:
-// the next scan records again.
-func (s *SeekIndexService) recordContainerDamage(ctx context.Context, path string, damagedBytes int64, damaged bool) {
+// resynced, repadded or re-acquired file is handed over whole again. The
+// amount is mkv.Diagnosis.ContainerDamage. Only logged on failure: the next
+// scan records again.
+func (s *SeekIndexService) recordContainerDamage(ctx context.Context, path string, damagedBytes int64) {
 	if s.damageRec == nil {
 		return
-	}
-	if damaged {
-		damagedBytes = max(damagedBytes, 1)
-	} else {
-		damagedBytes = 0
 	}
 	if err := s.damageRec.SetContainerDamage(ctx, path, damagedBytes); err != nil {
 		s.logger.Warn("seek-index scan: container damage not recorded",
@@ -540,6 +536,9 @@ func addToRollups(res *ScanResult, st SeekStatus) {
 	if st.TrailingJunk {
 		res.TrailingJunk++
 	}
+	if st.NullPadding {
+		res.NullPadding++
+	}
 	if st.AudioShortfallSec > AudioShortfallFlagSec {
 		res.AudioShort++
 	}
@@ -566,7 +565,7 @@ func addToRollups(res *ScanResult, st SeekStatus) {
 func recomputeRollups(res *ScanResult) {
 	res.MissingIndex, res.WithBackup, res.AudioDelayed = 0, 0, 0
 	res.Truncated, res.Damaged, res.WrongContainer = 0, 0, 0
-	res.TrailingJunk, res.AudioShort, res.SeekCoarse = 0, 0, 0
+	res.TrailingJunk, res.AudioShort, res.SeekCoarse, res.NullPadding = 0, 0, 0, 0
 	res.BrokenInterleave, res.AudioPictureOff, res.Unreadable = 0, 0, 0
 	res.Repairable, res.Informational, res.Acked = 0, 0, 0
 	for _, it := range res.Items {
@@ -625,7 +624,7 @@ func (s *SeekIndexService) noteReindexed(ctx context.Context, path string, hasBa
 		}
 		if !ok {
 			st.HasIndex, st.IndexSparse, st.IndexSparseDetail = true, false, ""
-			st.DamagedBytes, st.Truncated, st.TrailingJunk = 0, false, false
+			st.DamagedBytes, st.Truncated, st.TrailingJunk, st.NullPadding = 0, false, false, false
 			st.ResyncRequired = false
 			return
 		}
@@ -638,7 +637,7 @@ func (s *SeekIndexService) noteReindexed(ctx context.Context, path string, hasBa
 		st.PictureMissing = fresh.PictureMissing
 		st.WrongContainer = fresh.WrongContainer
 		st.Truncated, st.MissingTailBytes = fresh.Truncated, fresh.MissingTailBytes
-		st.DamagedBytes, st.TrailingJunk = fresh.DamagedBytes, fresh.TrailingJunk
+		st.DamagedBytes, st.TrailingJunk, st.NullPadding = fresh.DamagedBytes, fresh.TrailingJunk, fresh.NullPadding
 		st.AudioDelaySec = fresh.AudioDelaySec
 	})
 }

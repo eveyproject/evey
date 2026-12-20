@@ -36,7 +36,8 @@ GET /api/v1/plugins
       "frontend": [],
       "externalFetch": [],
       "hostPermissions": [],
-      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ]
+      "sdui": [ { "slot": "home.section" }, { "slot": "library.sidebar" } ],
+      "held": { "frontend": [], "sdui": [] }
     }
   ]
 }
@@ -45,6 +46,15 @@ GET /api/v1/plugins
 The list holds the enabled plugins. `sdui` names the slots a plugin fills
 with a native surface; it is always an array. `frontend` lists web modules
 for a sandboxed frame: a client without an embedded browser ignores it.
+
+A plugin may provide the same slot both as a web module and as a native
+surface. The list then names that slot once, under the kind to draw: in
+`sdui` when the native surface is chosen (by the plugin's author or by the
+administrator), in `frontend` when the web module is. The half left out is
+under `held`, with the same two arrays. A client that draws native surfaces
+only reads `sdui` and `held.sdui`: it then shows the plugin's surface even
+where the web module was chosen. A client that draws both kinds reads
+`sdui` and `frontend`, and ignores `held`.
 
 A slot is a place in the app:
 
@@ -195,7 +205,7 @@ Version 1 has twelve node types. Their fields are described in the
 | `type` | Fields |
 |---|---|
 | `panel` | `title`, `subtitle`: text. `children`: nodes. |
-| `text` | `value`: text. `tone`. `size`: `sm`, `md`, `lg` or `xl`. |
+| `text` | `value`: text. `tone`. `size`: `sm`, `md`, `lg` or `xl`. `weight`: `regular` or `bold`. |
 | `kv` | `pairs`: list of `{k, v, tone}`. |
 | `table` | `columns`: list of text. `rows`: list of `{cells, tone, to}`. |
 | `statBar` | `items`: list of `{label, value, max}`; numbers, `max` at least 1. |
@@ -203,7 +213,8 @@ Version 1 has twelve node types. Their fields are described in the
 | `button` | `label`: text. `tone`. `action`: an action or `null`. |
 | `image` | `src`: a picture's path. `alt`: text. `fit`: `contain` or `cover`. `size`: `auto`, `sm`, `md`, `lg` or `fill`. `rev`. |
 | `video` | `src`: a picture's path, an MP4. `poster`: a picture's path or empty. `alt`: text. `rev`. |
-| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. `layers`: list of `{anchor, child}`, `child` one node. |
+| `overlay` | `src`: a picture's path, an MP4. `blend`: `screen`. `rev`. |
+| `layers` | `ratio`: `16:9`, `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. `layers`: list of `{anchor, child}`, `child` one node. Layers sharing an anchor stand one under the other, in their order. |
 | `input` | `name`, `label`, `placeholder`, `value`, `submit`: text. `action`: an `invoke` action or `null`. |
 | `options` | `label`: text. `items`: list of `{label, detail, selected, action}`. |
 
@@ -297,6 +308,11 @@ Version 1 has twelve node types. Their fields are described in the
       holds every background video from the moment its player screen opens
       until it closes;
     - a client that plays no video draws `poster` as an image, or nothing.
+    - an **`overlay`** is a second loop drawn over the layers before it with
+      the `screen` blend (black vanishes, light adds), clipped to the frame
+      and blending with nothing outside it. Play and release it like the
+      `video`, with no poster; outside a `layers` frame, or in a client
+      that cannot blend, draw nothing. A document holds at most one.
 12. **`input`.** A single-line text field with its `label`, `placeholder`
     and initial `value`, limited to 100 characters, and a button labelled
     `submit` when it is not empty. Submitting (the button, or the
@@ -333,7 +349,7 @@ A server only ever serves the version asked for in `version`. A newer server
 that speaks several versions keeps answering `version=1` to a client that
 asks for it.
 
-Version 1 grew this way once already: `image`, `video`, `layers`, `input`,
+Version 1 grew this way once already: `image`, `video`, `overlay`, `layers`, `input`,
 `options` and the `size` of a text were added after its first release. A
 client written against the seven first node types draws their `fallback`,
 or skips them, and stays correct.

@@ -1,5 +1,5 @@
 ---
-source_sha: 17f2c5c8af05cffa983cb31710453450f28fd913bfda66dbf68e6003d20e08a1
+source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -24,7 +24,8 @@ So erreicht eine einzige Antwort jeden Bildschirm:
 Wählen Sie eine native Fläche für Informationen, Bilder und ein paar
 Bedienelemente, auch auf dem Fernseher; wählen Sie einen Frame für das, was
 die Knoten unten nicht zeichnen können. Ein Plugin kann beides deklarieren,
-in verschiedenen Slots.
+in verschiedenen Slots oder
+[im selben](#both-in-one-slot).
 
 Drei vollständige Plugins liegen im Repository und nutzen zusammen jeden
 Knoten des Schemas:
@@ -35,7 +36,7 @@ Knoten des Schemas:
   Panel (`button` und seine drei Aktionen, die Identität des Zuschauers, ein
   Fallback);
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): Bilder und
-  Eingabe (`layers`, `video`, `image`, `input`, `options`), auf dem
+  Eingabe (`layers`, `video`, `overlay`, `image`, `input`, `options`), auf dem
   Startbildschirm, in den Einstellungen jedes Profils und in der
   Administration.
 
@@ -59,8 +60,8 @@ sdui:
   jedes Profils) und `admin.plugin.config` (das eigene Panel des Plugins in
   der Administration,
   [nur für Administratoren gezeichnet](#administration-surfaces)).
-- Ein Slot wird nur einmal aufgeführt, und nicht zugleich unter `sdui` und
-  `frontend`.
+- Ein Slot wird unter `sdui` nur einmal aufgeführt. Er darf zusätzlich unter
+  `frontend` stehen: siehe [Beides in einem Slot](#both-in-one-slot).
 - Kein Build-Schritt und kein `external_fetch` für die Oberfläche. Ein
   `web_root` braucht nur ein Plugin, dessen Dokumente [Bilder](#pictures)
   zeigen: Es ist der Ordner, aus dem sie ausgeliefert werden.
@@ -68,6 +69,50 @@ sdui:
 Einer Fläche stimmt der Administrator zu, wie einem Frame: Der
 Installationsbildschirm führt sie auf, und eine Fläche, die ein Update
 hinzufügt, wartet auf einen Administrator, bevor das Update angewendet wird.
+
+## Beides in einem Slot { #both-in-one-slot }
+
+Ein Plugin kann denselben Slot auf beide Arten füllen: mit einem Web-Modul
+unter `frontend` und einer nativen Fläche unter `sdui`. Gezeichnet wird eines
+von beiden, nie beide.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # der erste Server, der einen doppelt deklarierten Slot annimmt
+web_root: dist
+preferred_ui: native         # oder webview, oder auto
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` ist die Wahl des Autors für diese Slots: `native` (gilt
+  auch, wenn die Angabe fehlt), `webview` oder `auto`. Für einen Slot, der
+  nur auf eine Art deklariert ist, ändert es nichts.
+- `auto` überlässt die Wahl jedem Gerät. Das Web-Modul wird dort gezeichnet,
+  wo das Gerät es bewältigt, und die native Fläche auf einem Gerät mit wenig
+  Speicher, in einem Browser ohne WebGL oder auf einem Gerät, das mit dem
+  Modul nicht mitkam: Der Host vergleicht die Bilder, die die Seite des Moduls
+  anfordert, mit denen, die sie erhält, und eine Seite, die zehn Sekunden lang
+  weniger als die Hälfte dessen erhält, was ihr Bildbudget erlaubt, oder die
+  wegen ihrer Rechenzeit eingefroren wird, lässt das Gerät das Plugin von da an
+  nativ zeichnen. Das Gerät vergisst es nach zwei Wochen. Ein Client, der älter
+  ist als `auto`, zeichnet das Web-Modul.
+- Der Administrator kann es für jedes Plugin anders festlegen, auf der Karte
+  des Plugins in der Verwaltung: Wahl des Autors, nativ, Web-Modul oder
+  automatisch. Seine Wahl bleibt erhalten, wenn das Plugin aktualisiert wird.
+- Ein Client, der die gewählte Art nicht zeichnen kann, zeichnet die andere.
+  Die Web-App für Fernseher-Browser zeigt das Web-Modul auch im nativen
+  Modus; ein Drittanbieter-Client ohne eingebetteten Browser zeigt die native
+  Fläche auch im Webview-Modus.
+- Es sind zwei getrennte Oberflächen desselben Backends. Die Werte eines
+  Zuschauers werden geteilt, wenn beide sie in seinen `prefs` speichern: das
+  Web-Modul über `evey.prefs`, das Backend über die Berechtigung
+  [`viewer`](#answer-the-request) der Anfrage. Was das Backend in seinem
+  eigenen Speicher ablegt, gehört ihm allein.
+- Ein älterer Server lehnt ein solches Manifest ab: Geben Sie die Version in
+  `min_evey_version` an.
 
 ## Die Anfrage beantworten { #answer-the-request }
 
@@ -89,6 +134,7 @@ Antwort, wie bei einer Metadaten-Anfrage:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -102,6 +148,7 @@ Antwort, wie bei einer Metadaten-Anfrage:
 | `context.media_id` | Der Titel auf dem Bildschirm, in `media.detail.sidebar`; sonst leer. |
 | `context.library_id` | Die Bibliothek auf dem Bildschirm, in `library.sidebar`; sonst leer. |
 | `user` | Die Benutzer- und Profil-ID des Zuschauers. Nur vorhanden, wenn das Plugin die Berechtigung `api.user` hält. |
+| `viewer` | Eine Berechtigung auf die `prefs` des Zuschauers, nur vorhanden, wenn das Plugin die Berechtigung `prefs` hat. Als `viewer` an `GetData`, `SetData`, `DeleteData` oder `ListDataKeys` übergeben, erreicht sie die Werte, die das Web-Modul des Plugins für diesen Zuschauer speichert. Sie nennt niemanden und verfällt, sobald das Plugin geantwortet hat. |
 | `action` | Nur in `sdui.action`: `name` und `params` des Bedienelements. Ein [Eingabefeld](#input) fügt `params` unter seinem eigenen Namen hinzu, was der Zuschauer getippt hat. |
 
 Die Antwort ist eine Ereignisantwort mit `handled: true` und dem Dokument in
@@ -176,10 +223,10 @@ Verantwortung des Plugins:
 
 Dasselbe gilt für das, was ein Plugin **schreibt**. `SetData` und `SetConfig`
 laufen als das Plugin: Der Host fragt nicht, ob der Zuschauer den Wert ändern
-darf. Legen Sie, was einem Zuschauer gehört, unter einem Schlüssel ab, der
-aus dem `user` der Anfrage gebildet ist (seiner `profile_id`), und schreiben
-Sie einen serverweiten Wert nur für eine Aktion, die von einer
-Administrationsfläche kommt.
+darf. Legen Sie, was einem Zuschauer gehört, in seinen `prefs` ab, über die
+Berechtigung `viewer` der Anfrage (oder unter einem Schlüssel, der aus dem
+`user` der Anfrage gebildet ist), und schreiben Sie einen serverweiten Wert
+nur für eine Aktion, die von einer Administrationsfläche kommt.
 
 ### Administrationsflächen { #administration-surfaces }
 
@@ -266,7 +313,8 @@ Ein Absatz.
 ```
 
 `size` ist `sm`, `md` (der Standard), `lg` oder `xl`: Stufen der eigenen
-Schriftskala der App, kein Maß.
+Schriftskala der App, kein Maß. `weight` ist `regular` (der Standard)
+oder `bold`.
 
 ### kv { #kv }
 
@@ -370,6 +418,22 @@ Fokus. Ein Dokument trägt **ein** Video; ein zweites wird durch seinen
 ist (den Himmel dieser Stunde), nicht eines pro Zustand: Ein Client lädt
 herunter, was das Dokument nennt, und sonst nichts.
 
+### overlay { #overlay }
+
+Ein kurzes, stummes Video in Schleife, im Modus `screen` über die Ebenen davor gezeichnet: sein Schwarz verschwindet, sein Licht kommt zum Bild hinzu. Regen oder Schnee, allein auf Schwarz aufgenommen, über einen Himmel gelegt.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Feld | Wert |
+|---|---|
+| `src` | Eine MP4-Datei unter dem `web_root` des Plugins, in H.264 kodiert, hell auf Schwarz. |
+| `blend` | `screen`, die einzige Mischung; jeder andere Wert gilt als `screen`. |
+| `rev` | Wie bei einem Bild. |
+
+Es wird nur als Ebene eines `layers`-Rahmens gezeichnet, über dem, was davor kommt, und läuft wie ein `video`: stumm, in Schleife, ohne Vorschaubild. Ein Dokument trägt **ein** Overlay; ein zweites wird durch seinen `fallback` ersetzt. Ein Client, der es nicht kennt, überspringt es: das Bild darunter erscheint, wie es ist. Vom Himmel getrennt dienen dieselben drei Schleifen aus Regen und Schnee jedem Himmel eines Plugins, statt dass jeder Himmel seine eigene trägt.
+
 ### layers { #layers }
 
 Ein Rahmen, dessen Kinder übereinander gezeichnet werden: ein Hintergrund
@@ -389,10 +453,13 @@ und das, was darüber gelesen wird.
 
 | Feld | Wert |
 |---|---|
-| `ratio` | Die Form des Rahmens: `16:9` (der Standard), `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. Seine Breite ist die der Fläche. |
+| `ratio` | Die Form des Rahmens: `16:9` (der Standard), `21:9`, `32:9`, `4:3`, `3:1` oder `1:1`. Seine Breite ist die der Fläche. In `home.section` nimmt der Rahmen die Höhe, die die Startseite jedem Plugin dort gibt, auch einem Webmodul, und das Seitenverhältnis gilt nicht. |
 | `layers` | Bis zu 12 Ebenen, die erste zuunterst. |
 | `layers[].anchor` | Wo das Kind sitzt: `fill` (bedeckt den Rahmen), `top-start`, `top`, `top-end`, `start`, `center` (der Standard), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` und `end` folgen der Leserichtung. |
-| `layers[].child` | Ein Knoten: `text`, `image`, `video`, `kv`, `statBar`, `link` oder `button`. |
+| `layers[].child` | Ein Knoten: `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` oder `button`. |
+
+Ebenen mit demselben Anker stehen untereinander, in ihrer Reihenfolge: eine
+Temperatur mit der Stadt darunter sind zwei `top-end`-Ebenen.
 
 Es gibt keine Koordinaten: Ein Anker nennt eine Ecke, eine Kante oder die
 Mitte, und die App hält einen Rand ein. Text über einem Bild wird hell mit
@@ -531,8 +598,8 @@ eine Lücke zu hinterlassen:
 Ein Client, der `gauge` kennt, zeichnet ihn; jeder andere zeichnet den Text.
 Ein Fallback kann selbst einen Fallback tragen.
 
-`image`, `video`, `layers`, `input`, `options` und die `size` eines Textes
-sind nach der ersten Veröffentlichung zu Version 1 hinzugekommen. Eine App
+`image`, `video`, `overlay`, `layers`, `input`, `options`, `size` und `weight` eines
+Textes sowie auf einem Anker gestapelte Ebenen sind nach der ersten Veröffentlichung zu Version 1 hinzugekommen. Eine App
 aus der Zeit davor folgt den Regeln oben: Geben Sie jedem dieser Knoten einen
 `fallback`, wenn die Fläche an dieser Stelle trotzdem etwas sagen muss (die
 Zahlen eines `layers`-Rahmens als `panel`, ein `video` als sein Standbild
@@ -574,7 +641,8 @@ angibt, wird vom Server abgelehnt und von keinem Client gezeichnet.
   und `/settings` öffnen den passenden Bildschirm; ein tieferer Pfad der
   Einstellungen führt auf dem Fernseher nirgendwohin.
 - Die Web-App für Fernseher-Browser zeichnet nur Frames: Ein Plugin, das nur
-  native Flächen deklariert, zeigt dort nichts.
+  native Flächen deklariert, zeigt dort nichts. Ein
+  [doppelt deklarierter](#both-in-one-slot) Slot zeigt dort sein Web-Modul.
 
 ## Testen { #test-it }
 

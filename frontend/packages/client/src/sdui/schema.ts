@@ -33,6 +33,8 @@ const TONES: readonly SduiTone[] = ["default", "accent", "ok", "warn", "muted"];
 
 export type SduiTextSize = "sm" | "md" | "lg" | "xl";
 const TEXT_SIZES: readonly SduiTextSize[] = ["md", "sm", "lg", "xl"];
+export type SduiTextWeight = "regular" | "bold";
+const TEXT_WEIGHTS: readonly SduiTextWeight[] = ["regular", "bold"];
 
 export type SduiImageFit = "contain" | "cover";
 const IMAGE_FITS: readonly SduiImageFit[] = ["contain", "cover"];
@@ -61,16 +63,39 @@ export type SduiAction =
 type SduiInvoke = Extract<SduiAction, { type: "invoke" }>;
 
 /** A muted, looping picture without controls: an H.264 MP4 of the plugin, `poster` shown until it plays. */
+/**
+ * A muted loop drawn in "screen" over the layers under it, rain or snow over
+ * a sky: its black vanishes and its light adds to the picture. Drawn only as
+ * a layer of a "layers" node.
+ */
+export interface SduiOverlayNode { type: "overlay"; src: string; blend: SduiBlend; rev: string }
+export type SduiBlend = "screen";
+const BLENDS: readonly SduiBlend[] = ["screen"];
 export interface SduiVideoNode { type: "video"; src: string; poster: string; alt: string; rev: string }
 export interface SduiImageNode { type: "image"; src: string; alt: string; fit: SduiImageFit; size: SduiImageSize; rev: string }
-export interface SduiTextNode { type: "text"; value: string; tone: SduiTone; size: SduiTextSize }
+export interface SduiTextNode { type: "text"; value: string; tone: SduiTone; size: SduiTextSize; weight: SduiTextWeight }
 export interface SduiLayer { anchor: SduiAnchor; child: SduiNode }
+/**
+ * The layers of a "layers" node by where they sit: those sharing an anchor
+ * stand one under the other, in their order, at the first one's place. A
+ * "fill" layer stays on its own.
+ */
+export function groupLayers(layers: readonly SduiLayer[]): { anchor: SduiAnchor; children: SduiNode[] }[] {
+  const groups: { anchor: SduiAnchor; children: SduiNode[] }[] = [];
+  for (const l of layers) {
+    const same = l.anchor === "fill" ? undefined : groups.find((g) => g.anchor === l.anchor);
+    if (same) same.children.push(l.child);
+    else groups.push({ anchor: l.anchor, children: [l.child] });
+  }
+  return groups;
+}
 export interface SduiOption { label: string; detail: string; selected: boolean; action: SduiAction | null }
 
 export type SduiNode =
   | { type: "panel"; title: string; subtitle: string; children: SduiNode[] }
   | SduiImageNode
   | SduiVideoNode
+  | SduiOverlayNode
   | { type: "layers"; ratio: SduiRatio; layers: SduiLayer[] }
   // The typed value is sent as the parameter `name` of `action`, with the action's own params.
   | { type: "input"; name: string; label: string; placeholder: string; value: string; submit: string; action: SduiInvoke | null }
@@ -85,11 +110,11 @@ export type SduiNode =
 export type SduiNodeType = SduiNode["type"];
 
 /** Every node type of schema version 1, in the order the reference lists them. */
-export const SDUI_NODE_TYPES: readonly SduiNodeType[] = ["panel", "text", "kv", "table", "statBar", "link", "button", "image", "video", "layers", "input", "options"];
+export const SDUI_NODE_TYPES: readonly SduiNodeType[] = ["panel", "text", "kv", "table", "statBar", "link", "button", "image", "video", "overlay", "layers", "input", "options"];
 
 // What one layer may hold: what reads over a picture. Containers and
 // controls that take text do not.
-const LAYER_TYPES: readonly SduiNodeType[] = ["text", "image", "video", "kv", "statBar", "link", "button"];
+const LAYER_TYPES: readonly SduiNodeType[] = ["text", "image", "video", "overlay", "kv", "statBar", "link", "button"];
 
 export interface SduiDocument {
   version: 1;
@@ -113,6 +138,7 @@ export const SDUI_LIMITS = {
   maxAssetPath: 200, // characters of an image's or a video's "src"
   maxInput: 100, // Unicode code points of an input's value
   maxVideos: 1, // "video" nodes per document: the one of the current state
+  maxOverlays: 1, // "overlay" nodes per document: rain or snow over that video
   maxVideoBytes: 3 * 1024 * 1024, // the file behind a "video"; the server measures it
   maxImageBytes: 2 * 1024 * 1024, // the file behind an "image"; the server measures it
 } as const;
@@ -233,7 +259,7 @@ function action(v: unknown): SduiAction | null {
   }
 }
 
-interface Budget { nodes: number; videos: number }
+interface Budget { nodes: number; videos: number; overlays: number }
 
 // Gives up on a node this renderer cannot draw (an unknown type, a picture
 // that is refused): its node budget is reclaimed, and the fallback the
@@ -270,6 +296,12 @@ function sanitizeNode(input: unknown, depth: number, budget: Budget): SduiNode |
       if (src === "") return replace(n, depth, budget);
       budget.videos++;
       return { type: "video", src, poster: sduiSafeAsset(n.poster, "image"), alt: str(n.alt), rev: rev(n.rev) };
+    }
+    case "overlay": {
+      const src = budget.overlays < SDUI_LIMITS.maxOverlays ? sduiSafeAsset(n.src, "video") : "";
+      if (src === "") return replace(n, depth, budget);
+      budget.overlays++;
+      return { type: "overlay", src, blend: oneOf(n.blend, BLENDS, "screen"), rev: rev(n.rev) };
     }
     case "layers": {
       const layers: SduiLayer[] = [];
@@ -333,7 +365,7 @@ function sanitizeNode(input: unknown, depth: number, budget: Budget): SduiNode |
         }),
       };
     case "text":
-      return { type: "text", value: str(n.value), tone: tone(n.tone), size: oneOf(n.size, TEXT_SIZES, "md") };
+      return { type: "text", value: str(n.value), tone: tone(n.tone), size: oneOf(n.size, TEXT_SIZES, "md"), weight: oneOf(n.weight, TEXT_WEIGHTS, "regular") };
     case "link":
       return { type: "link", label: str(n.label), to: sduiSafePath(n.to), tone: tone(n.tone) };
     case "button":
@@ -365,7 +397,7 @@ export function sanitizeSduiDocument(input: unknown): SduiDocument {
   const root = obj(input);
   if (!isSupportedSduiVersion(root)) return { version: 1, layout: "stack", refresh: 0, nodes: [] };
   const doc: SduiDocument = { version: 1, layout: root.layout === "grid" ? "grid" : "stack", refresh: refresh(root.refresh), nodes: [] };
-  const budget: Budget = { nodes: 0, videos: 0 };
+  const budget: Budget = { nodes: 0, videos: 0, overlays: 0 };
   for (const node of arr(root.nodes)) {
     const sn = sanitizeNode(node, 0, budget);
     if (sn) doc.nodes.push(sn);

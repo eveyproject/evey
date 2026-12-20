@@ -1,5 +1,5 @@
 ---
-source_sha: 98c012c5b9b82a53914515c35d39e88444ae684419c9e01c4fb11f4ef08ecdfa
+source_sha: 457d3ed5509f6fcb6982616f657bc0a9b1efc33483d2e9123b67796e78104317
 reviewed: true
 ---
 # API du serveur { #server-api }
@@ -11,6 +11,7 @@ s'authentifie ; les fichiers eux-mêmes sont la référence.
 | Partie | Contenu |
 |---------|-------------|
 | [Écrire un client de lecture](playback-client.md) | Les appels d'une lecture, dans l'ordre, pour une application qui lit des médias du serveur. |
+| [Web Push](web-push.md) | Abonner un navigateur ou une application native aux notifications d'un profil, ce que le serveur envoie, et le relais dont une application native a besoin. |
 | [Afficher les interfaces des plugins](native-ui-client.md) | Les appels et les règles de rendu pour une application qui dessine les interfaces que les plugins décrivent sous forme de données. |
 | [API publique](public/README.md) | Ce qu'un utilisateur connecté peut faire : parcourir, lire, collectionner, demander. |
 | [API d'administration](admin/README.md) | L'administration du serveur : configuration, transcodage, sauvegardes, métadonnées, utilisateurs. |

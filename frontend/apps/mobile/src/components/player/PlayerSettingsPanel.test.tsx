@@ -33,6 +33,7 @@ vi.mock("react-native", () => ({
     React.createElement("div", { "data-style": JSON.stringify(style) }, children as React.ReactNode),
   StyleSheet: { create: (s: Record<string, unknown>) => s, hairlineWidth: 1 },
   useWindowDimensions: () => ({ width: 400, height: 800 }),
+  Platform: { OS: "android" },
 }));
 
 vi.mock("@expo/vector-icons", () => ({
@@ -396,3 +397,62 @@ describe("PlayerSettingsPanel - track selection", () => {
   });
 });
 
+describe("PlayerSettingsPanel - finding and using the subtitle appearance", () => {
+  const streams = [{ index: 0, language: "fre", title: "French" }] as never[];
+  const labels = (root: HTMLElement) => Array.from(root.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"));
+
+  // Buried under the quality ladder, autoplay and the rest, the entry went unseen.
+  it("puts Subtitle Style right under Subtitles in the main menu", () => {
+    const { container } = render(
+      <PlayerSettingsPanel {...baseProps} subtitleStreams={streams} onSubtitleStyleChange={vi.fn()} />,
+    );
+    const order = labels(container);
+    expect(order.indexOf("Subtitle Style")).toBe(order.indexOf("Subtitles") + 1);
+  });
+
+  it("also opens the appearance from the subtitle track list", () => {
+    const { getByLabelText, queryByLabelText } = render(
+      <PlayerSettingsPanel {...baseProps} subtitleStreams={streams} onSubtitleStyleChange={vi.fn()} />,
+    );
+    fireEvent.click(getByLabelText("Subtitles"));
+    fireEvent.click(getByLabelText("Subtitle Style"));
+    expect(queryByLabelText("Black")).toBeTruthy();
+  });
+
+  // "None" and "Black" share a colour: both used to show as picked.
+  it("marks only None when the background is fully transparent", () => {
+    const { getByLabelText } = render(
+      <PlayerSettingsPanel {...baseProps} onSubtitleStyleChange={vi.fn()} subtitleStyle={{ ...DEFAULT_SUBTITLE_STYLE, bgColor: "#000000", bgOpacity: 0 }} />,
+    );
+    fireEvent.click(getByLabelText("Subtitle Style"));
+    const border = (label: string) => JSON.parse(getByLabelText(label).getAttribute("data-style") ?? "[]")[2].borderColor;
+    expect(border("None")).toBe("#818cf8");
+    expect(border("Black")).not.toBe("#818cf8");
+  });
+
+  it("a colour picked after None brings the background back", () => {
+    const onSubtitleStyleChange = vi.fn();
+    const { getByLabelText } = render(
+      <PlayerSettingsPanel {...baseProps} onSubtitleStyleChange={onSubtitleStyleChange} subtitleStyle={{ ...DEFAULT_SUBTITLE_STYLE, bgOpacity: 0 }} />,
+    );
+    fireEvent.click(getByLabelText("Subtitle Style"));
+    fireEvent.click(getByLabelText("Navy"));
+    expect(onSubtitleStyleChange).toHaveBeenCalledWith({ bgColor: "#1e3a5f", bgOpacity: 75 });
+  });
+
+  it("offers the typefaces and reports the one picked", () => {
+    const onSubtitleFontChange = vi.fn();
+    const { getByLabelText } = render(
+      <PlayerSettingsPanel {...baseProps} onSubtitleStyleChange={vi.fn()} subtitleFont="" onSubtitleFontChange={onSubtitleFontChange} />,
+    );
+    fireEvent.click(getByLabelText("Subtitle Style"));
+    fireEvent.click(getByLabelText("player.fonts.serif"));
+    expect(onSubtitleFontChange).toHaveBeenCalledWith("serif");
+  });
+
+  it("shows no typeface row without a handler", () => {
+    const { getByLabelText, queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} onSubtitleStyleChange={vi.fn()} />);
+    fireEvent.click(getByLabelText("Subtitle Style"));
+    expect(queryByLabelText("player.fonts.serif")).toBeNull();
+  });
+});

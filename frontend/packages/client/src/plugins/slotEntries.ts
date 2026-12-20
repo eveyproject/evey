@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { eveyFetch, getAdminPluginServiceListPluginsQueryKey } from "@evey/api";
 import { useAuthStore } from "@evey/store";
+import { applyAutoUiMode, thisDeviceShunsWebModules } from "./autoUiMode";
+import { isPluginSaturated, usePluginSaturation } from "./pluginSaturation";
 
 export interface PluginFrontModule {
   slot: string;
@@ -24,6 +26,18 @@ export interface PluginInfo {
   frontend?: PluginFrontModule[];
   /** Slots drawn natively from a document the plugin's backend provides, with no frame. */
   sdui?: PluginSduiSurface[];
+  /**
+   * The other half of the slots the plugin declares both as a web module and
+   * as a native surface. `frontend` and `sdui` carry the one the plugin's UI
+   * mode chooses, so a slot is never drawn twice; `held` carries the one left
+   * out, for a host that cannot draw the chosen kind (SlotFilter.withHeld).
+   */
+  held?: { frontend?: PluginFrontModule[]; sdui?: PluginSduiSurface[] };
+  /**
+   * "auto": each device decides between the web module and the held native
+   * surface (autoUiMode.ts). Absent otherwise.
+   */
+  uiMode?: string;
   capabilities?: string[];
   // grpc-gateway protojson emits camelCase by default (webRoot, externalFetch)
   // - accept both snake_case and camelCase to stay robust against gateway
@@ -64,6 +78,12 @@ export interface SlotFilter {
   pluginId?: string;
   /** Skip these plugins (the home renders them elsewhere, at their own position). */
   excludeRegistered?: Set<string>;
+  /**
+   * Also list the web modules the plugin's UI mode holds back in favour of a
+   * native surface. For a host that draws frames only: without it, a slot
+   * declared both ways and set to native would show nothing there.
+   */
+  withHeld?: boolean;
 }
 
 /** The query every plugin surface shares (home rows, slots, the customise panel). */
@@ -127,7 +147,19 @@ export const PLUGIN_LIST_ERROR_RETRY_MS = 30_000;
 
 export function usePluginList() {
   const isAuthenticated = useAuthStore((s) => !!s.accessToken);
-  return useQuery<ListPluginsResponse>({
+  // A plugin left to each device is drawn natively on one that shuns web
+  // modules, or that fell behind on this plugin's module.
+  const saturated = usePluginSaturation();
+  const select = useCallback(
+    (data: ListPluginsResponse): ListPluginsResponse => {
+      if (!data?.plugins?.some((p) => p.uiMode === "auto")) return data;
+      const shuns = thisDeviceShunsWebModules();
+      return { ...data, plugins: applyAutoUiMode(data.plugins ?? [], (id) => shuns || isPluginSaturated(saturated, id)) };
+    },
+    [saturated],
+  );
+  return useQuery<ListPluginsResponse, Error, ListPluginsResponse>({
+    select,
     queryKey: PLUGIN_LIST_QUERY_KEY,
     queryFn: () => eveyFetch<ListPluginsResponse>({ url: "/api/v1/plugins", method: "GET" }),
     staleTime: 60_000,
@@ -176,7 +208,8 @@ export function resolveSlotEntries(plugins: PluginInfo[] | undefined, slot: stri
     if (filter.excludeRegistered?.has(p.id)) continue;
     const webRoot = p.webRoot ?? p.web_root ?? "";
     const externalFetch = p.externalFetch ?? p.external_fetch ?? [];
-    for (const mod of p.frontend ?? []) {
+    const modules = filter.withHeld ? [...(p.frontend ?? []), ...(p.held?.frontend ?? [])] : (p.frontend ?? []);
+    for (const mod of modules) {
       if (mod.slot !== slot) continue;
       entries.push({ pluginId: p.id, name: p.name || p.id, version: p.version, entryPath: entryPathFor(mod.src, webRoot), externalFetch, hostPermissions: p.hostPermissions ?? [] });
     }

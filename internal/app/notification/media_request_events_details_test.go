@@ -17,7 +17,7 @@ import (
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
 )
 
-// Seen on 2026-10-07 in a French UI: "New media request: Some Movie" over
+// Seen in a French UI: "New media request: Some Movie" over
 // "movie", and "Status: approved - ..." for the answer. The stored row keeps
 // its English title and machine message for older clients, but now carries the
 // SUBJECT so a current client words the sentence itself; and the push - the
@@ -68,8 +68,8 @@ func TestNotificationService_MediaRequestPushBodyIsLocalised(t *testing.T) {
 	_ = profileRepo.Create(ctx, admin)
 	_ = profileRepo.Create(ctx, &user.Profile{ID: "p-bob", UserID: "u-bob", Name: "Bob", Locale: "fr"})
 	subs := notiffakes.NewFakePushSubscriptionRepository()
-	require.NoError(t, subs.Upsert(ctx, "u-admin", "p-admin", "https://push.invalid/admin", "k", "a"))
-	require.NoError(t, subs.Upsert(ctx, "u-bob", "p-bob", "https://push.invalid/bob", "k", "a"))
+	require.NoError(t, subs.Upsert(ctx, "u-admin", "p-admin", "https://push.invalid/admin", "k", "a", ""))
+	require.NoError(t, subs.Upsert(ctx, "u-bob", "p-bob", "https://push.invalid/bob", "k", "a", ""))
 	sender := notiffakes.NewFakePushSender()
 	bus := sharedfakes.NewFakeEventBus()
 

@@ -4,7 +4,14 @@ import { View, Text, StyleSheet, Image, useWindowDimensions } from "react-native
 import type { SubtitleCue } from "@evey/api";
 import { useSubtitleCue } from "@evey/client";
 
-import { subtitleBgRgba, subtitleCueFontSizePx, type SubtitleStyle } from "../../lib/subtitleStyle";
+import {
+  nativeSubtitleFontFamily,
+  subtitleBgRgba,
+  subtitleCueFontSizePx,
+  subtitleReferenceHeight,
+  type SubtitleFont,
+  type SubtitleStyle,
+} from "../../lib/subtitleStyle";
 
 interface SubtitleOverlayProps {
   mediaId: string;
@@ -21,12 +28,14 @@ interface SubtitleOverlayProps {
   // PlayerSettingsPanel): when present, rendered instead of - and with
   // priority over - any server subtitleIndex track, with no network fetch.
   externalCues?: SubtitleCue[] | null;
+  // This device's typeface (not part of the profile's style).
+  font?: SubtitleFont;
 }
 
 // The fetch, the offset and the active-cue lookup (text or bitmap) live in
 // @evey/client's useSubtitleCue, shared with the two televisions; only the
 // painting below is this platform's.
-function SubtitleOverlayImpl({ mediaId, subtitleIndex, currentTimeSec, offsetMs = 0, style, externalCues = null }: SubtitleOverlayProps) {
+function SubtitleOverlayImpl({ mediaId, subtitleIndex, currentTimeSec, offsetMs = 0, style, externalCues = null, font = "" }: SubtitleOverlayProps) {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const { preparing, text, pgs } = useSubtitleCue(mediaId, subtitleIndex, { currentTimeSec, offsetMs, externalCues });
   const { t } = useTranslation();
@@ -61,7 +70,8 @@ function SubtitleOverlayImpl({ mediaId, subtitleIndex, currentTimeSec, offsetMs 
   }
 
   if (text === null) return null;
-  const fontSize = subtitleCueFontSizePx(windowHeight, style.fontSize);
+  const fontSize = subtitleCueFontSizePx(subtitleReferenceHeight(windowWidth, windowHeight), style.fontSize);
+  const fontFamily = nativeSubtitleFontFamily(font);
 
   return (
     <View
@@ -75,6 +85,7 @@ function SubtitleOverlayImpl({ mediaId, subtitleIndex, currentTimeSec, offsetMs 
             color: style.color,
             backgroundColor: subtitleBgRgba(style.bgColor, style.bgOpacity),
             ...(fontSize > 0 ? { fontSize } : null),
+            ...(fontFamily ? { fontFamily } : null),
           },
           style.shadow ? styles.shadow : null,
         ]}

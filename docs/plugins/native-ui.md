@@ -18,7 +18,8 @@ This is the way to reach every screen with one answer:
 
 Choose a native surface for information, pictures and a few controls, the
 television included; choose a frame for what the nodes below cannot draw. A
-plugin may declare both, in different slots.
+plugin may declare both, in different slots or
+[in the same one](#both-in-one-slot).
 
 Three complete plugins are in the repository, and together they use every
 node of the schema:
@@ -28,7 +29,7 @@ node of the schema:
 - [`sdui-watch-notes`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-watch-notes/README.md): an interactive
   panel (`button` and its three actions, the viewer's identity, a fallback);
 - [`sdui-weather`](https://github.com/eveyproject/evey/blob/master/examples/plugins/sdui-weather/README.md): pictures and
-  input (`layers`, `video`, `image`, `input`, `options`), on the home screen,
+  input (`layers`, `video`, `overlay`, `image`, `input`, `options`), on the home screen,
   in each profile's settings and in the administration.
 
 ## Declare a surface
@@ -49,7 +50,8 @@ sdui:
   `settings.user.appearance` (the plugin's page in each profile's settings)
   and `admin.plugin.config` (the plugin's own panel in the administration,
   [drawn for administrators only](#administration-surfaces)).
-- A slot is listed once, and not under both `sdui` and `frontend`.
+- A slot is listed once under `sdui`. It may be listed under `frontend` too:
+  see [Both in one slot](#both-in-one-slot).
 - No build step, and no `external_fetch` for the interface. A `web_root` is
   needed only by a plugin whose documents show [pictures](#pictures): it is
   the folder they are served from.
@@ -57,6 +59,47 @@ sdui:
 A surface is something the administrator consents to, like a frame: the
 install screen lists it, and a surface added by an update waits for an
 administrator before the update is applied.
+
+## Both in one slot
+
+A plugin may fill the same slot both ways: a web module under `frontend` and
+a native surface under `sdui`. One of the two is drawn, never both.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # the first server that accepts a slot declared both ways
+web_root: dist
+preferred_ui: native         # or webview, or auto
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` is the author's choice for those slots: `native` (also what
+  applies when it is left out), `webview` or `auto`. It changes nothing for a
+  slot declared one way only.
+- `auto` leaves the choice to each device. The web module is drawn where the
+  device holds it, and the native surface on a device with little memory,
+  in a browser without WebGL, or on a device that fell behind on the module:
+  the host measures the frames the module's page asks for against those it
+  gets, and a page that gets fewer than half of what its frame budget allows
+  for ten seconds, or that is frozen for its time, makes the device draw the
+  plugin natively from then on. The device forgets it after two weeks. A
+  client that predates `auto` draws the web module.
+- The administrator may choose otherwise, plugin by plugin, on the plugin's
+  card in the administration: the author's choice, native, the web module,
+  or automatic. Their choice is kept when the plugin is updated.
+- A client that cannot draw the chosen kind draws the other one. The web app
+  for television browsers shows the web module even in native mode; a
+  third-party client with no embedded browser shows the native surface even
+  in webview mode.
+- The two are separate interfaces of the same backend. A viewer's values are
+  shared when both keep them in the viewer's `prefs`: the web module through
+  `evey.prefs`, the backend through the request's [`viewer`](#answer-the-request)
+  grant. Values the backend keeps in its own store are its own.
+- An earlier server refuses such a manifest: name the version in
+  `min_evey_version`.
 
 ## Answer the request
 
@@ -78,6 +121,7 @@ does for a metadata request:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -91,6 +135,7 @@ does for a metadata request:
 | `context.media_id` | The title on screen, in `media.detail.sidebar`; empty elsewhere. |
 | `context.library_id` | The library on screen, in `library.sidebar`; empty elsewhere. |
 | `user` | The viewer's user and profile ids. Present only when the plugin holds the `api.user` permission. |
+| `viewer` | A grant on the viewer's `prefs`, present only when the plugin holds the `prefs` permission. Passed as `viewer` to `GetData`, `SetData`, `DeleteData` or `ListDataKeys`, it reaches the values the plugin's web module keeps for this viewer. It names no one, and lapses once the plugin has answered. |
 | `action` | Only in `sdui.action`: the `name` and `params` of the control. An [input](#input) adds what the viewer typed to `params`, under its own name. |
 
 The answer is an event response with `handled: true` and the document in
@@ -158,9 +203,10 @@ plugin's responsibility:
 
 The same holds for what a plugin **writes**. `SetData` and `SetConfig` run as
 the plugin: the host does not ask whether the viewer may change the value.
-Keep what belongs to a viewer under a key made from the request's `user`
-(its `profile_id`), and write a server-wide value only for an action that
-comes from an administration surface.
+Keep what belongs to a viewer in the viewer's `prefs`, through the request's
+`viewer` grant (or under a key made from the request's `user`), and write a
+server-wide value only for an action that comes from an administration
+surface.
 
 ### Administration surfaces
 
@@ -244,7 +290,7 @@ A paragraph.
 ```
 
 `size` is `sm`, `md` (the default), `lg` or `xl`: steps of the app's own
-type scale, not a measure.
+type scale, not a measure. `weight` is `regular` (the default) or `bold`.
 
 ### kv
 
@@ -345,6 +391,29 @@ document carries **one** video; a second one is replaced by its `fallback`.
 Name the video of the state the document is in (the sky of this hour), not
 one per state: a client downloads what the document names and nothing else.
 
+### overlay
+
+A short, silent, looping video drawn over the layers under it in `screen`:
+its black vanishes and its light adds to the picture. Rain or snow recorded
+alone on black, laid over a sky.
+
+```json
+{ "type": "overlay", "src": "fx/rain.mp4", "blend": "screen" }
+```
+
+| Field | Value |
+|---|---|
+| `src` | An MP4 file under the plugin's `web_root`, encoded in H.264, light on black. |
+| `blend` | `screen`, the only blend; any other value reads as `screen`. |
+| `rev` | As for an image. |
+
+It is drawn only as a layer of a `layers` frame, over what comes before it,
+and plays like a `video`: muted, in a loop, without a poster. A document
+carries **one** overlay; a second one is replaced by its `fallback`. A client
+that does not know it skips it: the picture under it shows as it is. Kept
+apart from the sky, the same three loops of rain and snow serve every sky
+of a plugin instead of each sky carrying its own.
+
 ### layers
 
 A frame whose children are drawn over one another: a background, and what is
@@ -364,10 +433,13 @@ read over it.
 
 | Field | Value |
 |---|---|
-| `ratio` | The frame's shape: `16:9` (the default), `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. Its width is the surface's. |
+| `ratio` | The frame's shape: `16:9` (the default), `21:9`, `32:9`, `4:3`, `3:1` or `1:1`. Its width is the surface's. In `home.section` the frame takes the height the home gives every plugin there, a web module's as well, and the ratio does not apply. |
 | `layers` | Up to 12 layers, the first the lowest. |
 | `layers[].anchor` | Where the child sits: `fill` (covers the frame), `top-start`, `top`, `top-end`, `start`, `center` (the default), `end`, `bottom-start`, `bottom`, `bottom-end`. `start` and `end` follow the reading direction. |
-| `layers[].child` | One node: `text`, `image`, `video`, `kv`, `statBar`, `link` or `button`. |
+| `layers[].child` | One node: `text`, `image`, `video`, `overlay`, `kv`, `statBar`, `link` or `button`. |
+
+Layers that share an anchor stand one under the other, in their order: a
+temperature with the city under it is two `top-end` layers.
 
 There are no coordinates: an anchor names a corner, an edge or the centre,
 and the app keeps a margin. Text over a picture is drawn light with a
@@ -499,8 +571,9 @@ with a hole:
 A client that knows `gauge` draws it; any other draws the text. A fallback
 may carry a fallback of its own.
 
-`image`, `video`, `layers`, `input`, `options` and the `size` of a text
-joined version 1 after its first release. An app from before them follows
+`image`, `video`, `overlay`, `layers`, `input`, `options`, the `size` and the `weight`
+of a text, and layers stacked on one anchor joined version 1 after its first
+release. An app from before them follows
 the rules above: give each of those nodes a `fallback` when the surface must
 still say something there (the figures of a `layers` frame as a `panel`, a
 `video` as its still `image`).
@@ -536,7 +609,8 @@ and drawn by no client.
   open the matching screen; a deeper settings path goes nowhere on the
   television.
 - The web app for television browsers draws frames only: a plugin that
-  declares only native surfaces shows nothing there.
+  declares only native surfaces shows nothing there. A slot declared
+  [both ways](#both-in-one-slot) shows its web module there.
 
 ## Test it
 

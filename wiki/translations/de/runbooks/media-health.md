@@ -1,5 +1,5 @@
 ---
-source_sha: 2d677b2de1c1a6140bd283bfe1cbb4a7dbbdb3ea064e613504edca0070eee1c7
+source_sha: 92433dc9c525ca12b885f794f5b4fb327ec2dad5350ce1b0b1831d6ded4b63c8
 reviewed: true
 ---
 # Medienzustand { #media-health }
@@ -50,6 +50,11 @@ falsch sein: Läuft die Datei korrekt, ist nichts zu tun.
   statt beides nebeneinander. Kein Player kommt über den ersten Block hinaus.
   **Spuren neu verschachteln** schreibt sie ohne Neukodierung nebeneinander
   und prüft, dass jedes Paket angekommen ist, bevor die Datei ersetzt wird.
+- **Nullbytes im Kopf**: Nullen dort, wo ein Element beginnen sollte, vor dem
+  ersten Bild. Es geht nichts verloren, aber manche Geräte hören an dieser
+  Stelle auf, die Datei zu lesen. Deshalb wird sie nicht direkt abgespielt,
+  und der Server schickt stattdessen ihre Spuren. Die Reparatur schreibt den
+  Kopf an Ort und Stelle neu und überdeckt die Nullen.
 
 ### Info { #info }
 

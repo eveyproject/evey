@@ -415,8 +415,9 @@ func (s *QueryService) GetSegments(ctx context.Context, mediaItemID string) ([]*
 		// positives; the next one up is 18 015 ms and is a true positive. The
 		// safe margin is [10 001, 18 014] ms - 12 000 sits in the middle.
 		// An mkv chapter is exempt: a muxer wrote it, no detector guessed it,
-		// and it keeps the absolute 5s floor above.
-		if sg.Type == "intro" && sg.Source != "mkv_chapter" && sg.EndMs-sg.StartMs < library.MinDetectedIntroMs {
+		// and it keeps the absolute 5s floor above. A picture-anchored intro has
+		// its own lower floor (library.MinServedIntroMs).
+		if sg.Type == "intro" && sg.EndMs-sg.StartMs < library.MinServedIntroMs(sg.Source) {
 			continue
 		}
 		if minConf > 0 && sg.Confidence < minConf {

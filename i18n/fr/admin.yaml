@@ -434,6 +434,15 @@ plugin:
   update: "Mettre à jour depuis la source…"
   previewUpdate: Aperçu
   updateSourceLabel: "Source : lien https du ZIP ou du dépôt"
+  uiMode:
+    title: "Interface"
+    author: "Par défaut ({{mode}})"
+    native: "Native"
+    webview: "Module web"
+    auto: "Automatique"
+    hint: "Ce plugin fournit certains de ses écrans à la fois en module web et en interface native. Choisissez lequel est affiché. Par défaut, c'est le choix de l'auteur du plugin. Automatique affiche le module web là où l'appareil le tient, et l'interface native sur un appareil qui a peu de mémoire ou qui n'arrive pas à suivre. Une application qui ne peut pas afficher celui choisi montre l'autre."
+    saved: "Mode d'interface enregistré"
+    saveFailed: "Échec de l'enregistrement du mode d'interface"
   autoUpdate:
     title: "Mises à jour"
     repository: "Dépôt"

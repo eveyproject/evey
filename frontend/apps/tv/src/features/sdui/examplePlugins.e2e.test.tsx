@@ -26,6 +26,7 @@ vi.mock("react-native", () => ({
       onBlur,
     }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } },
+  useWindowDimensions: () => ({ width: 1920, height: 1080 }),
 }));
 // The background video is the app's own player (SduiVideo.test.tsx); here
 // it is a marker carrying what it was asked to play.
@@ -124,12 +125,11 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the television", () =
     fetchMock.mockImplementation(server.handle);
   });
 
-  it("plays the sky of the moment behind the figures, the sun in its corner", async () => {
+  it("plays the sky of the moment behind the weather theme's banner", async () => {
     render(<SduiSurface pluginId="plg-weather" slot="home.section" />, { wrapper: Wrapper });
 
-    expect(await screen.findByText("7 °C")).toBeTruthy();
-    expect(screen.getByText("Paris")).toBeTruthy();
-    expect(screen.getByText("Clear - Feels like 5°")).toBeTruthy();
+    expect(await screen.findByText("7°C")).toBeTruthy();
+    expect(screen.getByText("PARIS · CLEAR")).toBeTruthy();
     expect(server.calls[0].params).toEqual({ surface: "tv", version: 1 });
 
     // One video, the sky right now, asked from the Evey server as the viewer.
@@ -139,13 +139,10 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the television", () =
     expect(videos[0].getAttribute("data-poster")).toBe("http://evey.test/api/v1/plugins/plg-weather/assets/sky/clear-day.jpg");
     expect(videos[0].getAttribute("data-auth")).toBe("Bearer token");
 
-    const pictures = screen.getAllByTestId("sdui-image").map((i) => [i.getAttribute("src"), i.getAttribute("alt")]);
-    expect(pictures).toEqual([
-      ["http://evey.test/api/v1/plugins/plg-weather/assets/sun.png", "Sun"],
-      ["http://evey.test/api/v1/plugins/plg-weather/assets/sun-photo.jpg?v=bundled", "The sun today"],
-    ]);
-    // The sky takes no stop from the remote: the only one is the refresh.
-    expect(stops()).toEqual(["Refresh"]);
+    // The sun is in the sky: no picture over it.
+    expect(screen.queryAllByTestId("sdui-image")).toHaveLength(0);
+    // The banner takes no stop from the remote: it refreshes on its own.
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 
   it("types a city with the remote, walks the results and keeps the one chosen", async () => {
@@ -183,7 +180,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the television", () =
     fireEvent.click(screen.getByLabelText("Springfield, Illinois, United States"));
 
     expect(await screen.findByText("Springfield - Illinois, United States")).toBeTruthy();
-    expect(JSON.parse(server.store.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois" });
+    expect([server.store.get("grant-1/residence.city"), server.store.get("grant-1/residence.region")]).toEqual(["Springfield", "Illinois"]);
     expect(server.config.get("city")).toBe("Paris");
     expect(stops()).toEqual(["Search", "Use the server's default city", "Server default, Celsius (°C)", "Celsius (°C)", "Fahrenheit (°F)"]);
   });
@@ -196,6 +193,6 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the television", () =
     await screen.findByLabelText("Springfield, Missouri, United States");
 
     fireEvent.click(screen.getByLabelText("Fahrenheit (°F)"));
-    await waitFor(() => expect(server.store.get("units:profile-1")).toBe("fahrenheit"));
+    await waitFor(() => expect(server.store.get("grant-1/residence.units")).toBe("fahrenheit"));
   });
 });

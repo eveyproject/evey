@@ -56,7 +56,14 @@ type Plugin struct {
 	// Sdui are the slots the plugin fills with a server-driven UI surface:
 	// its backend answers "sdui.render" with a document the clients render
 	// natively (internal/domain/sdui).
-	Sdui         []SduiSurface
+	Sdui []SduiSurface
+	// PreferredUI is the manifest's preferred_ui: which of the two the
+	// author wants drawn in a slot declared under both frontend and sdui.
+	// Empty: the native surface.
+	PreferredUI UIMode
+	// UIMode is the administrator's choice for this plugin, which wins over
+	// PreferredUI. Empty: the author's choice stands.
+	UIMode       UIMode
 	ConfigSchema map[string]any
 	Config       map[string]any
 	SourceHash   string
@@ -205,6 +212,7 @@ func NewPluginFromManifest(id, sourceHash string, manifest *PluginManifest) (*Pl
 		ConfigSchema:  manifest.ConfigSchema,
 		Frontend:      manifest.Frontend,
 		Sdui:          manifest.Sdui,
+		PreferredUI:   manifest.PreferredUI,
 		ExternalFetch: NormalizeExternalFetch(manifest.ExternalFetch),
 		LanRoutes:     lanRoutes,
 		Config:        make(map[string]any),
@@ -338,18 +346,17 @@ func (m *PluginManifest) Validate() error {
 }
 
 // validateSdui checks the sdui list: a backend to answer, slots that take a
-// native surface, each once, and none a frame of the same plugin fills too
-// (a client would not know which of the two to draw).
+// native surface, each once. A slot may be declared under frontend too: the
+// plugin then provides both, and one of the two is drawn (EffectiveUIMode).
 func (m *PluginManifest) validateSdui() error {
+	if !m.PreferredUI.Valid() {
+		return fmt.Errorf("manifest: preferred_ui %q is not one of %q, %q, %q", m.PreferredUI, UIModeNative, UIModeWebview, UIModeAuto)
+	}
 	if len(m.Sdui) == 0 {
 		return nil
 	}
 	if m.Kind != KindPlugin {
 		return errors.New("manifest: sdui needs a backend (kind: plugin)")
-	}
-	framed := make(map[string]bool, len(m.Frontend))
-	for _, f := range m.Frontend {
-		framed[f.Slot] = true
 	}
 	seen := make(map[string]bool, len(m.Sdui))
 	for _, s := range m.Sdui {
@@ -358,8 +365,6 @@ func (m *PluginManifest) validateSdui() error {
 			return fmt.Errorf("manifest: sdui slot %q not allowed", s.Slot)
 		case seen[s.Slot]:
 			return fmt.Errorf("manifest: sdui slot %q declared twice", s.Slot)
-		case framed[s.Slot]:
-			return fmt.Errorf("manifest: slot %q is declared under both frontend and sdui", s.Slot)
 		}
 		seen[s.Slot] = true
 	}
@@ -432,6 +437,85 @@ func SlotNames(frontend []FrontModule, sdui []SduiSurface) []string {
 	return names
 }
 
+// UIMode names one of the two ways a plugin's slot is drawn.
+type UIMode string
+
+const (
+	// UIModeNative draws the SDUI surface, with the client's own components.
+	UIModeNative UIMode = "native"
+	// UIModeWebview draws the frontend module, in a frame.
+	UIModeWebview UIMode = "webview"
+	// UIModeAuto draws the frontend module where the device holds it and
+	// the SDUI surface elsewhere: each client decides, from what it knows
+	// of the device and from how the module ran on it. A client that knows
+	// nothing of it draws the frontend module.
+	UIModeAuto UIMode = "auto"
+)
+
+// Valid reports whether m is empty (no choice) or one of the modes.
+func (m UIMode) Valid() bool {
+	return m == "" || m == UIModeNative || m == UIModeWebview || m == UIModeAuto
+}
+
+// DualSlots lists the slots the plugin declares under both frontend and
+// sdui, in the order of the sdui list. Only these have a mode to choose.
+func (p *Plugin) DualSlots() []string {
+	framed := make(map[string]bool, len(p.Frontend))
+	for _, f := range p.Frontend {
+		framed[f.Slot] = true
+	}
+	var dual []string
+	for _, s := range p.Sdui {
+		if framed[s.Slot] {
+			dual = append(dual, s.Slot)
+		}
+	}
+	return dual
+}
+
+// EffectiveUIMode is the mode drawn in the plugin's dual slots: the
+// administrator's choice, else the author's, else the native surface, which
+// every client can draw.
+func (p *Plugin) EffectiveUIMode() UIMode {
+	switch {
+	case p.UIMode != "":
+		return p.UIMode
+	case p.PreferredUI != "":
+		return p.PreferredUI
+	default:
+		return UIModeNative
+	}
+}
+
+// SplitByUIMode sorts what the plugin declares into what a client draws and
+// what it holds back. A slot declared once is always drawn. Of a dual slot,
+// the frame is drawn in webview and auto modes and the surface in native
+// mode; the other one is held back, for a client that cannot draw the first
+// (or, in auto mode, that finds the device does not hold the frame).
+func (p *Plugin) SplitByUIMode() (frontend []FrontModule, sdui []SduiSurface, heldFrontend []FrontModule, heldSdui []SduiSurface) {
+	dual := make(map[string]bool)
+	for _, slot := range p.DualSlots() {
+		dual[slot] = true
+	}
+	mode := p.EffectiveUIMode()
+	webview := mode == UIModeWebview || mode == UIModeAuto
+	for _, f := range p.Frontend {
+		if dual[f.Slot] && !webview {
+			heldFrontend = append(heldFrontend, f)
+			continue
+		}
+		frontend = append(frontend, f)
+	}
+	for _, s := range p.Sdui {
+		if dual[s.Slot] && webview {
+			heldSdui = append(heldSdui, s)
+			continue
+		}
+		sdui = append(sdui, s)
+	}
+	return frontend, sdui, heldFrontend, heldSdui
+}
+
 type PluginManifest struct {
 	Name           string         `yaml:"name"`
 	DisplayName    DisplayName    `yaml:"display_name"`
@@ -448,7 +532,10 @@ type PluginManifest struct {
 	ConfigSchema   map[string]any `yaml:"config_schema"`
 	Frontend       []FrontModule  `yaml:"frontend"`
 	Sdui           []SduiSurface  `yaml:"sdui"`
-	ExternalFetch  []string       `yaml:"external_fetch"`
+	// PreferredUI: "native" or "webview", for the slots declared under both
+	// frontend and sdui.
+	PreferredUI   UIMode   `yaml:"preferred_ui"`
+	ExternalFetch []string `yaml:"external_fetch"`
 	// LanRoutes: what the plugin calls on its LAN destination, "POST /api/v3/movie".
 	LanRoutes []string `yaml:"lan_routes"`
 }
