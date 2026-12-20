@@ -118,6 +118,16 @@ service AdminPluginService {
     };
   }
 
+  // SetPluginUiMode chooses, for one plugin, between the web module and the
+  // native surface of the slots it declares both ways (empty: the author's
+  // choice).
+  rpc SetPluginUiMode(SetPluginUiModeRequest) returns (Plugin) {
+    option (google.api.http) = {
+      put: "/api/v1/admin/plugins/{plugin_id}/ui-mode"
+      body: "*"
+    };
+  }
+
   // CheckPluginUpdate reads the followed repository's latest release now and
   // acts on it as the hourly check would.
   rpc CheckPluginUpdate(CheckPluginUpdateRequest) returns (Plugin) {
@@ -429,6 +439,17 @@ message Plugin {
   // document its backend provides and the clients render natively (manifest
   // sdui).
   repeated SduiSurface sdui = 28;
+  // preferred_ui: which of the two the plugin's author wants drawn in a slot
+  // declared both under frontend and under sdui, "native" or "webview"
+  // (manifest preferred_ui). Empty: native.
+  string preferred_ui = 29;
+  // ui_mode: the administrator's choice for this plugin, "native" or
+  // "webview", which wins over preferred_ui. Empty: the author's choice
+  // stands.
+  string ui_mode = 30;
+  // dual_slots: the slots declared both ways, the only ones ui_mode decides.
+  // Empty for a plugin that has no such slot.
+  repeated string dual_slots = 31;
 }
 
 // PluginUpdateState is the last look at a followed repository.
@@ -613,6 +634,12 @@ message SetPluginUpdateFollowRequest {
   string plugin_id = 1;
   string update_source = 2;
   bool auto_update = 3;
+}
+
+message SetPluginUiModeRequest {
+  string plugin_id = 1;
+  // ui_mode: "native", "webview", or empty to follow the plugin's author.
+  string ui_mode = 2;
 }
 
 message CheckPluginUpdateRequest {

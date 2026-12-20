@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # 插件 API 参考 { #plugin-api-reference }
@@ -61,7 +61,8 @@ config_schema:               # 插件卡片上“配置”面板里的字段
 | `capabilities` | `metadata.provider`、`request.fulfiller`、`media.read`、`media.write`、`webhook.receiver` 或 `notification.sender`；其他值都会被拒绝。主题不能声明任何能力。 |
 | `web_root` | `frontend` 不为空时必填；必须是相对路径，不能含 `..`，不能含反斜杠。写 `.` 会把整个插件目录都提供出去，只会记录一条警告。 |
 | `frontend[]` | `slot` 必须在[插槽列表](#slots)里；`src` 必须位于 `web_root` 之下。 |
-| `sdui[]` | 只有 `slot`：插件用[原生界面](native-ui.md)而不是框架来填充的插槽。只能是 `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` 之一；每个插槽只列一次，并且不能同时出现在 `frontend` 下。需要 `entrypoint`：主题不能声明。 |
+| `sdui[]` | 只有 `slot`：插件用[原生界面](native-ui.md)而不是框架来填充的插槽。只能是 `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` 之一；每个插槽只列一次。插槽也可以同时列在 `frontend` 下：[两者只画其中一个](native-ui.md#both-in-one-slot)。需要 `entrypoint`：主题不能声明。 |
+| `preferred_ui` | `native` 或 `webview`：同时列在 `frontend` 和 `sdui` 下的插槽画哪一种。省略时为 `native`。管理员可以逐个插件另行决定。 |
 | `config_schema` | 字段名到 `{type, label, description, required, default, min, max, options}` 的映射；`label` 不会显示，面板用键名作为字段标签。类型：`string`、`text`、`password`、`boolean`、`integer`、`number`、`select`（配合 `options: [{value, label}]`）。 |
 
 主题（`kind: theme`）不能声明 `language`、`entrypoint`、`permissions` 或 `capabilities`；它的格式见[主题](../themes.md)。
@@ -342,15 +343,15 @@ lan_routes:
 
 | 方法 | 用途 |
 |---|---|
-| `SetData(key, value)` | 创建或替换一个值。 |
-| `GetData(key)` | 返回 `value` 和 `found`。 |
-| `DeleteData(key)` | 删除一个键。 |
-| `ListDataKeys()` | 列出插件的所有键。 |
+| `SetData(key, value, viewer)` | 创建或替换一个值。 |
+| `GetData(key, viewer)` | 返回 `value` 和 `found`。 |
+| `DeleteData(key, viewer)` | 删除一个键。 |
+| `ListDataKeys(viewer)` | 列出插件的所有键。 |
 
 **切勿在这里存放机密。** 数据存储在数据库中以明文保存。API 密钥、密码或令牌应放进
 `config_schema` 中标记为机密的字段（`type: password` 或 `secret: true`）：服务器会加密存储这些字段。
 
-这个存储对整个插件是共用的。**每个用户各自**的数据（比如正在看小组件的那个人的偏好）放在界面这一侧，通过下面的 `prefs` 权限保存。
+这个存储对整个插件是共用的。**每个用户各自**的数据（比如正在看小组件的那个人的偏好）放在界面这一侧，通过下面的 `prefs` 权限保存。后端在响应[原生界面区](native-ui.md#answer-the-request)期间也能访问它：把请求中的 `viewer` 授权作为 `viewer` 传给这四个调用，它们就只作用于这位观看者的 `prefs`，也就是 `evey.prefs` 读取的那些值。全局存储请把 `viewer` 留空；未知、已失效或属于其他插件的授权会被拒绝（`PERMISSION_DENIED`）。
 
 ## 前端 API { #frontend-api }
 

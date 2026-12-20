@@ -167,3 +167,31 @@ func (s *InstallerService) SetUpdateFollow(ctx context.Context, pluginID, source
 	}
 	return s.plugins.GetByID(ctx, pluginID)
 }
+
+// ErrNoDualSlot is returned when a UI mode is chosen for a plugin that
+// declares no slot under both frontend and sdui: there is nothing to choose.
+var ErrNoDualSlot = errors.New("plugin declares no slot both as a web module and as a native surface")
+
+// ErrInvalidUIMode is returned for a UI mode that is neither empty, "native"
+// nor "webview".
+var ErrInvalidUIMode = errors.New("invalid ui mode")
+
+// SetUIMode is the admin's choice, for one plugin, between the web module
+// and the native surface of the slots it declares both ways. Empty gives the
+// choice back to the plugin's author (preferred_ui).
+func (s *InstallerService) SetUIMode(ctx context.Context, pluginID string, mode plugin.UIMode) (*plugin.Plugin, error) {
+	if !mode.Valid() {
+		return nil, ErrInvalidUIMode
+	}
+	stored, err := s.plugins.GetByID(ctx, pluginID)
+	if err != nil {
+		return nil, ErrPluginNotFound
+	}
+	if mode != "" && len(stored.DualSlots()) == 0 {
+		return nil, ErrNoDualSlot
+	}
+	if err := s.plugins.SetUIMode(ctx, pluginID, mode); err != nil {
+		return nil, err
+	}
+	return s.plugins.GetByID(ctx, pluginID)
+}

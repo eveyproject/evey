@@ -99,8 +99,17 @@ function profileOf(request) {
   const user = request && request.user;
   return user && user.id ? String(user.profile_id || user.id) : "";
 }
-const unitsKey = (request) => (profileOf(request) ? `units:${profileOf(request)}` : "");
-const placeKey = (request) => (profileOf(request) ? `place:${profileOf(request)}` : "");
+// The keys of a profile's choices in its prefs: the weather plugin's web
+// module keeps them under the same names, so either one reads what the other
+// wrote. region and country are this one's own: the web module leaves them be.
+const PREF = {
+  city: "residence.city",
+  region: "residence.region",
+  country: "residence.country",
+  lat: "residence.lat",
+  lon: "residence.lon",
+  units: "residence.units",
+};
 
 // normalizePlace keeps a place that can be forecast: a name and coordinates
 // on the globe. Anything else is null.
@@ -406,8 +415,7 @@ module.exports = {
   normalizePlace,
   placeLabel,
   profileOf,
-  unitsKey,
-  placeKey,
+  PREF,
   conditionKey,
   skyMood,
   skyPhase,

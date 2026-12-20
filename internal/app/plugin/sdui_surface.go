@@ -14,6 +14,7 @@ package plugin
 //	 "surface": "web"|"mobile"|"tv"|"other", "locale": "fr",
 //	 "context": {"media_id": "...", "library_id": "..."}  (the keys the slot has),
 //	 "user": {"id": "...", "profile_id": "..."}           (only with the api.user permission),
+//	 "viewer": "..."                                      (only with the prefs permission),
 //	 "action": {"name": "...", "params": {"k": "v"}}}     (sdui.action only)
 //
 // Answer (handled true): result_json is the document,
@@ -22,6 +23,11 @@ package plugin
 //
 // which sdui.Sanitize normalizes before any client sees it. handled false, or
 // an answer without a document, is a surface with nothing to show.
+//
+// "viewer" is a grant on the viewer's prefs (plugin.ViewerGrants): named in
+// GetData, SetData, DeleteData or ListDataKeys, it reaches the values the
+// plugin's web module keeps for this viewer. It says nothing of who the
+// viewer is, and lapses once the plugin has answered.
 
 import (
 	"context"
@@ -96,6 +102,7 @@ type SduiService struct {
 	waker   pluginWaker
 	timeout time.Duration
 	assets  SduiAssets
+	grants  *plugin.ViewerGrants
 }
 
 // SduiAssets measures the file behind a picture of a document: kind is
@@ -110,6 +117,14 @@ type SduiAssets interface {
 // before it sends the document. Without it every well-formed path passes.
 func (s *SduiService) WithAssets(assets SduiAssets) *SduiService {
 	s.assets = assets
+	return s
+}
+
+// WithViewerGrants makes the service hand a plugin holding the prefs
+// permission a grant on the viewer's prefs with each request. Without it no
+// grant is given.
+func (s *SduiService) WithViewerGrants(grants *plugin.ViewerGrants) *SduiService {
+	s.grants = grants
 	return s
 }
 
@@ -139,7 +154,18 @@ func (s *SduiService) ask(ctx context.Context, event string, req SduiRequest, ac
 		s.waker.EnsureStarted(ctx, p.ID)
 		s.waker.Touch(p.ID)
 	}
-	answer, err := s.runner.Ask(ctx, p.ID, event, sduiPayload(p, req, action), s.timeout)
+	payload := sduiPayload(p, req, action)
+	if s.grants != nil && req.UserID != "" && slices.Contains(p.Permissions, plugin.PermissionPrefs) {
+		// Good while the plugin answers: revoked as soon as it has, and
+		// bounded by the answer's own deadline should anything hold it.
+		token, revoke, grantErr := s.grants.Issue(p.ID, req.UserID, req.ProfileID, s.timeout+time.Second)
+		if grantErr != nil {
+			return sdui.Document{}, fmt.Errorf("viewer grant: %w", grantErr)
+		}
+		defer revoke()
+		payload["viewer"] = token
+	}
+	answer, err := s.runner.Ask(ctx, p.ID, event, payload, s.timeout)
 	if err != nil {
 		return sdui.Document{}, fmt.Errorf("%w: %w", ErrSduiNoAnswer, err)
 	}

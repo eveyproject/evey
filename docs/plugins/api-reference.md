@@ -60,7 +60,8 @@ config_schema:               # the fields of the Config panel on the plugin's ca
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` or `notification.sender`; anything else is refused. A theme may declare none. |
 | `web_root` | Required when `frontend` is non-empty; relative, no `..`, no backslash. `.` serves the whole plugin directory and only logs a warning. |
 | `frontend[]` | `slot` must be in the [slot list](#slots); `src` must be under `web_root`. |
-| `sdui[]` | `slot` only: a slot the plugin fills with a [native interface](native-ui.md) instead of a frame. One of `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; listed once, and not also under `frontend`. Needs an `entrypoint`: a theme cannot declare one. |
+| `sdui[]` | `slot` only: a slot the plugin fills with a [native interface](native-ui.md) instead of a frame. One of `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; listed once. A slot may be under `frontend` too: [one of the two is drawn](native-ui.md#both-in-one-slot). Needs an `entrypoint`: a theme cannot declare one. |
+| `preferred_ui` | `native` or `webview`: which of the two is drawn in a slot listed under both `frontend` and `sdui`. Left out: `native`. The administrator may choose otherwise for each plugin. |
 | `config_schema` | A map of field name to `{type, label, description, required, default, min, max, options}`; `label` is not rendered, the panel labels fields by key. Types: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (with `options: [{value, label}]`). |
 
 A theme (`kind: theme`) must not declare `language`, `entrypoint`,
@@ -474,10 +475,10 @@ only, and the whole store is deleted with the plugin.
 
 | Method | Purpose |
 |---|---|
-| `SetData(key, value)` | Create or replace a value. |
-| `GetData(key)` | Returns `value` and `found`. |
-| `DeleteData(key)` | Remove a key. |
-| `ListDataKeys()` | The plugin's keys. |
+| `SetData(key, value, viewer)` | Create or replace a value. |
+| `GetData(key, viewer)` | Returns `value` and `found`. |
+| `DeleteData(key, viewer)` | Remove a key. |
+| `ListDataKeys(viewer)` | The plugin's keys. |
 
 **Never store a secret here.** The data store is kept in clear in the
 database. Put an API key, a password or a token in a `config_schema` field
@@ -486,7 +487,12 @@ those at rest.
 
 This store is global to the plugin. Data **per user** (a preference of the
 person looking at the widget) lives on the interface side, through the
-`prefs` permission below.
+`prefs` permission below. A backend reaches it while it answers a
+[native surface](native-ui.md#answer-the-request): the request's `viewer` grant,
+passed as `viewer` to these four calls, scopes them to that viewer's prefs,
+the same values `evey.prefs` reads. Leave `viewer` empty for the global
+store; a grant that is unknown, lapsed or another plugin's is refused
+(`PERMISSION_DENIED`).
 
 ## Frontend API
 

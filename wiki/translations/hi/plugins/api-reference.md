@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # प्लगइन API संदर्भ { #plugin-api-reference }
@@ -64,7 +64,8 @@ config_schema:               # प्लगइन के कार्ड पर 
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` या `notification.sender`; बाकी सब मना है। थीम कोई क्षमता नहीं बता सकती। |
 | `web_root` | `frontend` खाली न हो तो ज़रूरी; relative, बिना `..`, बिना backslash। `.` प्लगइन का पूरा फ़ोल्डर देता है और सिर्फ़ एक चेतावनी लॉग करता है। |
 | `frontend[]` | `slot` [स्लॉट की सूची](#slots) में होना चाहिए; `src` `web_root` के अंदर होना चाहिए। |
-| `sdui[]` | सिर्फ़ `slot`: वह स्लॉट जिसे प्लगइन फ़्रेम की जगह [नेटिव इंटरफ़ेस](native-ui.md) से भरता है। `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` में से एक; एक ही बार लिखा जाए, और साथ में `frontend` के नीचे नहीं। इसके लिए `entrypoint` चाहिए: थीम इसे घोषित नहीं कर सकती। |
+| `sdui[]` | सिर्फ़ `slot`: वह स्लॉट जिसे प्लगइन फ़्रेम की जगह [नेटिव इंटरफ़ेस](native-ui.md) से भरता है। `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom` में से एक; एक ही बार लिखा जाए। स्लॉट `frontend` के नीचे भी हो सकता है: [दोनों में से एक ही बनाया जाता है](native-ui.md#both-in-one-slot)। इसके लिए `entrypoint` चाहिए: थीम इसे घोषित नहीं कर सकती। |
+| `preferred_ui` | `native` या `webview`: `frontend` और `sdui` दोनों के नीचे लिखे स्लॉट में दोनों में से कौन-सा बनाया जाए। न लिखने पर: `native`। एडमिनिस्ट्रेटर हर प्लगइन के लिए अलग फ़ैसला कर सकता है। |
 | `config_schema` | फ़ील्ड के नाम से `{type, label, description, required, default, min, max, options}` तक का map; `label` दिखाया नहीं जाता, पैनल फ़ील्ड को उनकी key से नाम देता है। टाइप: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (`options: [{value, label}]` के साथ)। |
 
 थीम (`kind: theme`) `language`, `entrypoint`, `permissions` या `capabilities` नहीं
@@ -482,10 +483,10 @@ string हैं जिन्हें सर्वर नहीं पढ़त
 
 | Method | काम |
 |---|---|
-| `SetData(key, value)` | मान बनाना या बदलना। |
-| `GetData(key)` | `value` और `found` लौटाता है। |
-| `DeleteData(key)` | कुंजी हटाना। |
-| `ListDataKeys()` | प्लगइन की कुंजियाँ। |
+| `SetData(key, value, viewer)` | मान बनाना या बदलना। |
+| `GetData(key, viewer)` | `value` और `found` लौटाता है। |
+| `DeleteData(key, viewer)` | कुंजी हटाना। |
+| `ListDataKeys(viewer)` | प्लगइन की कुंजियाँ। |
 
 **यहाँ कभी कोई secret न रखें।** डेटा स्टोर डेटाबेस में बिना एन्क्रिप्शन के रखा
 जाता है। API key, पासवर्ड या token को `config_schema` के ऐसे फ़ील्ड में रखें जो
@@ -494,6 +495,11 @@ secret चिह्नित हो (`type: password`, या `secret: true`): �
 
 यह स्टोर पूरे प्लगइन के लिए एक है। **हर उपयोगकर्ता का** डेटा (विजेट देखने वाले
 व्यक्ति की कोई पसंद) इंटरफ़ेस की तरफ़ रहता है, नीचे दी गई `prefs` अनुमति के ज़रिए।
+बैकएंड इस तक तब पहुँचता है जब वह किसी [नेटिव सरफ़ेस](native-ui.md#answer-the-request)
+का जवाब दे रहा हो: अनुरोध का `viewer` अधिकार, इन चार कॉल को `viewer` के रूप में
+दिया जाए, तो उन्हें उस देखने वाले के `prefs` तक सीमित करता है, वही मान जो
+`evey.prefs` पढ़ता है। ग्लोबल स्टोर के लिए `viewer` ख़ाली छोड़ें; अनजान, ख़त्म हो
+चुका या किसी दूसरे प्लगइन का अधिकार अस्वीकार किया जाता है (`PERMISSION_DENIED`)।
 
 ## Frontend API { #frontend-api }
 

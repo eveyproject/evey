@@ -95,6 +95,8 @@ func (r *FakePluginRepository) Update(_ context.Context, p *plugin.Plugin) error
 	}
 	// Like the SQL: Update never writes the update follow-up columns.
 	p.UpdateSource, p.UpdateSourceID, p.AutoUpdate, p.UpdateState = old.UpdateSource, old.UpdateSourceID, old.AutoUpdate, old.UpdateState
+	// Nor the admin's choice of UI mode.
+	p.UIMode = old.UIMode
 	r.items[p.ID] = p
 	return nil
 }
@@ -111,6 +113,21 @@ func (r *FakePluginRepository) SetUpdateFollow(_ context.Context, id, source str
 		return ErrNotFound
 	}
 	p.UpdateSource, p.UpdateSourceID, p.AutoUpdate = source, sourceID, autoUpdate
+	return nil
+}
+
+// SetUIMode writes ONLY the admin's choice of UI mode.
+func (r *FakePluginRepository) SetUIMode(_ context.Context, id string, mode plugin.UIMode) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.items[id]
+	if !ok {
+		return ErrNotFound
+	}
+	p.UIMode = mode
 	return nil
 }
 

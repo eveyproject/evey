@@ -18,7 +18,8 @@ This is the way to reach every screen with one answer:
 
 Choose a native surface for information, pictures and a few controls, the
 television included; choose a frame for what the nodes below cannot draw. A
-plugin may declare both, in different slots.
+plugin may declare both, in different slots or
+[in the same one](#both-in-one-slot).
 
 Three complete plugins are in the repository, and together they use every
 node of the schema:
@@ -49,7 +50,8 @@ sdui:
   `settings.user.appearance` (the plugin's page in each profile's settings)
   and `admin.plugin.config` (the plugin's own panel in the administration,
   [drawn for administrators only](#administration-surfaces)).
-- A slot is listed once, and not under both `sdui` and `frontend`.
+- A slot is listed once under `sdui`. It may be listed under `frontend` too:
+  see [Both in one slot](#both-in-one-slot).
 - No build step, and no `external_fetch` for the interface. A `web_root` is
   needed only by a plugin whose documents show [pictures](#pictures): it is
   the folder they are served from.
@@ -57,6 +59,39 @@ sdui:
 A surface is something the administrator consents to, like a frame: the
 install screen lists it, and a surface added by an update waits for an
 administrator before the update is applied.
+
+## Both in one slot
+
+A plugin may fill the same slot both ways: a web module under `frontend` and
+a native surface under `sdui`. One of the two is drawn, never both.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # the first server that accepts a slot declared both ways
+web_root: dist
+preferred_ui: native         # or webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` is the author's choice for those slots: `native` (also what
+  applies when it is left out) or `webview`. It changes nothing for a slot
+  declared one way only.
+- The administrator may choose otherwise, plugin by plugin, on the plugin's
+  card in the administration: the author's choice, native, or the web
+  module. Their choice is kept when the plugin is updated.
+- A client that cannot draw the chosen kind draws the other one. The web app
+  for television browsers shows the web module even in native mode; a
+  third-party client with no embedded browser shows the native surface even
+  in webview mode.
+- The two are separate interfaces of the same backend. A viewer's values are
+  shared when both keep them in the viewer's `prefs`: the web module through
+  `evey.prefs`, the backend through the request's [`viewer`](#answer-the-request)
+  grant. Values the backend keeps in its own store are its own.
+- An earlier server refuses such a manifest: name the version in
+  `min_evey_version`.
 
 ## Answer the request
 
@@ -78,6 +113,7 @@ does for a metadata request:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -91,6 +127,7 @@ does for a metadata request:
 | `context.media_id` | The title on screen, in `media.detail.sidebar`; empty elsewhere. |
 | `context.library_id` | The library on screen, in `library.sidebar`; empty elsewhere. |
 | `user` | The viewer's user and profile ids. Present only when the plugin holds the `api.user` permission. |
+| `viewer` | A grant on the viewer's `prefs`, present only when the plugin holds the `prefs` permission. Passed as `viewer` to `GetData`, `SetData`, `DeleteData` or `ListDataKeys`, it reaches the values the plugin's web module keeps for this viewer. It names no one, and lapses once the plugin has answered. |
 | `action` | Only in `sdui.action`: the `name` and `params` of the control. An [input](#input) adds what the viewer typed to `params`, under its own name. |
 
 The answer is an event response with `handled: true` and the document in
@@ -158,9 +195,10 @@ plugin's responsibility:
 
 The same holds for what a plugin **writes**. `SetData` and `SetConfig` run as
 the plugin: the host does not ask whether the viewer may change the value.
-Keep what belongs to a viewer under a key made from the request's `user`
-(its `profile_id`), and write a server-wide value only for an action that
-comes from an administration surface.
+Keep what belongs to a viewer in the viewer's `prefs`, through the request's
+`viewer` grant (or under a key made from the request's `user`), and write a
+server-wide value only for an action that comes from an administration
+surface.
 
 ### Administration surfaces
 
@@ -563,7 +601,8 @@ and drawn by no client.
   open the matching screen; a deeper settings path goes nowhere on the
   television.
 - The web app for television browsers draws frames only: a plugin that
-  declares only native surfaces shows nothing there.
+  declares only native surfaces shows nothing there. A slot declared
+  [both ways](#both-in-one-slot) shows its web module there.
 
 ## Test it
 

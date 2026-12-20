@@ -435,6 +435,14 @@ plugin:
   update: "Actualizar desde origen…"
   previewUpdate: Vista previa
   updateSourceLabel: "Origen: enlace https al ZIP o al repositorio"
+  uiMode:
+    title: "Interfaz"
+    author: "Por defecto ({{mode}})"
+    native: "Nativa"
+    webview: "Módulo web"
+    hint: "Este plugin ofrece algunas de sus pantallas a la vez como módulo web y como interfaz nativa. Elija cuál se muestra. Por defecto se aplica la elección del autor del plugin. Una aplicación que no pueda mostrar la elegida muestra la otra."
+    saved: "Modo de interfaz guardado"
+    saveFailed: "No se pudo guardar el modo de interfaz"
   autoUpdate:
     title: "Actualizaciones"
     repository: "Repositorio"

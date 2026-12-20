@@ -1,5 +1,5 @@
 ---
-source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
+source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
 reviewed: true
 ---
 # Interface native (interface pilotée par le serveur) { #native-interface-server-driven-ui }
@@ -24,7 +24,8 @@ C'est le moyen d'atteindre tous les écrans avec une seule réponse :
 Choisissez une surface native pour de l'information, des images et quelques
 commandes, télévision comprise ; choisissez un cadre pour ce que les nœuds
 ci-dessous ne savent pas dessiner. Un plugin peut déclarer les deux, dans des
-emplacements différents.
+emplacements différents ou
+[dans le même](#both-in-one-slot).
 
 Trois plugins complets se trouvent dans le dépôt et, à eux trois, utilisent
 tous les nœuds du schéma :
@@ -58,8 +59,8 @@ sdui:
   profil) et `admin.plugin.config` (le panneau propre au plugin dans
   l'administration,
   [dessiné pour les seuls administrateurs](#administration-surfaces)).
-- Un emplacement est listé une seule fois, et pas à la fois sous `sdui` et
-  sous `frontend`.
+- Un emplacement est listé une seule fois sous `sdui`. Il peut aussi être
+  listé sous `frontend` : voir [Les deux dans un même emplacement](#both-in-one-slot).
 - Pas d'étape de build, et pas d'`external_fetch` pour l'interface. Un
   `web_root` n'est nécessaire qu'à un plugin dont les documents montrent des
   [images](#pictures) : c'est le dossier depuis lequel elles sont servies.
@@ -67,6 +68,41 @@ sdui:
 Une surface est une chose à laquelle l'administrateur consent, comme un
 cadre : l'écran d'installation la liste, et une surface ajoutée par une mise à
 jour attend un administrateur avant que la mise à jour soit appliquée.
+
+## Les deux dans un même emplacement { #both-in-one-slot }
+
+Un plugin peut remplir le même emplacement des deux façons : un module web
+sous `frontend` et une surface native sous `sdui`. Un seul des deux est
+dessiné, jamais les deux.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # le premier serveur qui accepte un emplacement déclaré des deux façons
+web_root: dist
+preferred_ui: native         # ou webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` est le choix de l'auteur pour ces emplacements : `native`
+  (qui s'applique aussi quand il est absent) ou `webview`. Il ne change rien
+  pour un emplacement déclaré d'une seule façon.
+- L'administrateur peut en décider autrement, plugin par plugin, sur la carte
+  du plugin dans l'administration : le choix de l'auteur, natif, ou le module
+  web. Son choix est conservé quand le plugin est mis à jour.
+- Un client qui ne sait pas dessiner le type choisi dessine l'autre.
+  L'application web pour navigateurs de télévision affiche le module web même
+  en mode natif ; un client tiers sans navigateur embarqué affiche la surface
+  native même en mode webview.
+- Ce sont deux interfaces distinctes du même backend. Les valeurs d'un
+  spectateur sont partagées quand les deux les gardent dans ses `prefs` : le
+  module web par `evey.prefs`, le backend par l'autorisation
+  [`viewer`](#answer-the-request) de la requête. Ce que le backend garde dans
+  son propre stockage reste à lui.
+- Un serveur plus ancien refuse un tel manifeste : indiquez la version dans
+  `min_evey_version`.
 
 ## Répondre à la requête { #answer-the-request }
 
@@ -88,6 +124,7 @@ pour une requête de métadonnées :
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -101,6 +138,7 @@ pour une requête de métadonnées :
 | `context.media_id` | Le titre à l'écran, dans `media.detail.sidebar` ; vide ailleurs. |
 | `context.library_id` | La bibliothèque à l'écran, dans `library.sidebar` ; vide ailleurs. |
 | `user` | Les identifiants de l'utilisateur et du profil qui regardent. Présent seulement quand le plugin détient la permission `api.user`. |
+| `viewer` | Une autorisation sur les `prefs` du spectateur, présente seulement quand le plugin détient la permission `prefs`. Passée en `viewer` à `GetData`, `SetData`, `DeleteData` ou `ListDataKeys`, elle atteint les valeurs que le module web du plugin garde pour ce spectateur. Elle ne nomme personne et expire dès que le plugin a répondu. |
 | `action` | Seulement dans `sdui.action` : le `name` et les `params` de la commande. Un [champ de saisie](#input) ajoute à `params` ce que le spectateur a tapé, sous son propre nom. |
 
 La réponse est une réponse d'événement avec `handled: true` et le document
@@ -174,10 +212,10 @@ responsabilité du plugin :
 
 Il en va de même pour ce qu'un plugin **écrit**. `SetData` et `SetConfig`
 s'exécutent en tant que plugin : l'hôte ne demande pas si le spectateur a le
-droit de changer la valeur. Rangez ce qui appartient à un spectateur sous une
-clé faite à partir du `user` de la requête (son `profile_id`), et n'écrivez
-une valeur commune à tout le serveur que pour une action qui vient d'une
-surface d'administration.
+droit de changer la valeur. Rangez ce qui appartient à un spectateur dans ses
+`prefs`, par l'autorisation `viewer` de la requête (ou sous une clé faite à
+partir du `user` de la requête), et n'écrivez une valeur commune à tout le
+serveur que pour une action qui vient d'une surface d'administration.
 
 ### Surfaces d'administration { #administration-surfaces }
 
@@ -585,7 +623,9 @@ refusé par le serveur et n'est dessiné par aucun client.
   que `/home`, `/search` et `/settings`, ouvrent l'écran correspondant ; un
   chemin plus profond des réglages ne mène nulle part sur la télévision.
 - L'application web pour navigateurs de télévision ne dessine que les cadres :
-  un plugin qui ne déclare que des surfaces natives n'y affiche rien.
+  un plugin qui ne déclare que des surfaces natives n'y affiche rien. Un
+  emplacement déclaré [des deux façons](#both-in-one-slot) y affiche son
+  module web.
 
 ## Le tester { #test-it }
 

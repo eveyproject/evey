@@ -7,10 +7,23 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Upgrade notes
+- Migration 000218 adds two columns to the plugin table. Nothing to do.
+
 ### Added
 - Android TV: a viewer with no account on the server can join a room from the
   sign-in screen, with **Watch together** and the room code, as on the web
   and on the phone. The film follows the host; Back leaves the room.
+- A plugin can provide the same screen both as a web module and as a native
+  interface. One of the two is shown: the one the plugin's author prefers
+  (`preferred_ui` in the manifest, native when left out), unless the
+  administrator chooses otherwise on the plugin's card. An app that cannot
+  show the chosen one shows the other, so the web app for television
+  browsers keeps the web module.
+- A plugin's native interface reads and writes the same per-profile settings
+  as its web module (`prefs`), so a profile keeps its choices whichever of
+  the two is shown. The plugin gets a short-lived grant for the profile it is
+  drawing for, and only while it answers.
 
 ### Changed
 - Android TV: the room code is shown as it is typed, and a refused code

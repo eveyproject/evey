@@ -1,5 +1,5 @@
 ---
-source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
+source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -24,7 +24,8 @@ So erreicht eine einzige Antwort jeden Bildschirm:
 Wählen Sie eine native Fläche für Informationen, Bilder und ein paar
 Bedienelemente, auch auf dem Fernseher; wählen Sie einen Frame für das, was
 die Knoten unten nicht zeichnen können. Ein Plugin kann beides deklarieren,
-in verschiedenen Slots.
+in verschiedenen Slots oder
+[im selben](#both-in-one-slot).
 
 Drei vollständige Plugins liegen im Repository und nutzen zusammen jeden
 Knoten des Schemas:
@@ -59,8 +60,8 @@ sdui:
   jedes Profils) und `admin.plugin.config` (das eigene Panel des Plugins in
   der Administration,
   [nur für Administratoren gezeichnet](#administration-surfaces)).
-- Ein Slot wird nur einmal aufgeführt, und nicht zugleich unter `sdui` und
-  `frontend`.
+- Ein Slot wird unter `sdui` nur einmal aufgeführt. Er darf zusätzlich unter
+  `frontend` stehen: siehe [Beides in einem Slot](#both-in-one-slot).
 - Kein Build-Schritt und kein `external_fetch` für die Oberfläche. Ein
   `web_root` braucht nur ein Plugin, dessen Dokumente [Bilder](#pictures)
   zeigen: Es ist der Ordner, aus dem sie ausgeliefert werden.
@@ -68,6 +69,41 @@ sdui:
 Einer Fläche stimmt der Administrator zu, wie einem Frame: Der
 Installationsbildschirm führt sie auf, und eine Fläche, die ein Update
 hinzufügt, wartet auf einen Administrator, bevor das Update angewendet wird.
+
+## Beides in einem Slot { #both-in-one-slot }
+
+Ein Plugin kann denselben Slot auf beide Arten füllen: mit einem Web-Modul
+unter `frontend` und einer nativen Fläche unter `sdui`. Gezeichnet wird eines
+von beiden, nie beide.
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # der erste Server, der einen doppelt deklarierten Slot annimmt
+web_root: dist
+preferred_ui: native         # oder webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` ist die Wahl des Autors für diese Slots: `native` (gilt
+  auch, wenn die Angabe fehlt) oder `webview`. Für einen Slot, der nur auf
+  eine Art deklariert ist, ändert es nichts.
+- Der Administrator kann es für jedes Plugin anders festlegen, auf der Karte
+  des Plugins in der Verwaltung: Wahl des Autors, nativ oder Web-Modul. Seine
+  Wahl bleibt erhalten, wenn das Plugin aktualisiert wird.
+- Ein Client, der die gewählte Art nicht zeichnen kann, zeichnet die andere.
+  Die Web-App für Fernseher-Browser zeigt das Web-Modul auch im nativen
+  Modus; ein Drittanbieter-Client ohne eingebetteten Browser zeigt die native
+  Fläche auch im Webview-Modus.
+- Es sind zwei getrennte Oberflächen desselben Backends. Die Werte eines
+  Zuschauers werden geteilt, wenn beide sie in seinen `prefs` speichern: das
+  Web-Modul über `evey.prefs`, das Backend über die Berechtigung
+  [`viewer`](#answer-the-request) der Anfrage. Was das Backend in seinem
+  eigenen Speicher ablegt, gehört ihm allein.
+- Ein älterer Server lehnt ein solches Manifest ab: Geben Sie die Version in
+  `min_evey_version` an.
 
 ## Die Anfrage beantworten { #answer-the-request }
 
@@ -89,6 +125,7 @@ Antwort, wie bei einer Metadaten-Anfrage:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -102,6 +139,7 @@ Antwort, wie bei einer Metadaten-Anfrage:
 | `context.media_id` | Der Titel auf dem Bildschirm, in `media.detail.sidebar`; sonst leer. |
 | `context.library_id` | Die Bibliothek auf dem Bildschirm, in `library.sidebar`; sonst leer. |
 | `user` | Die Benutzer- und Profil-ID des Zuschauers. Nur vorhanden, wenn das Plugin die Berechtigung `api.user` hält. |
+| `viewer` | Eine Berechtigung auf die `prefs` des Zuschauers, nur vorhanden, wenn das Plugin die Berechtigung `prefs` hat. Als `viewer` an `GetData`, `SetData`, `DeleteData` oder `ListDataKeys` übergeben, erreicht sie die Werte, die das Web-Modul des Plugins für diesen Zuschauer speichert. Sie nennt niemanden und verfällt, sobald das Plugin geantwortet hat. |
 | `action` | Nur in `sdui.action`: `name` und `params` des Bedienelements. Ein [Eingabefeld](#input) fügt `params` unter seinem eigenen Namen hinzu, was der Zuschauer getippt hat. |
 
 Die Antwort ist eine Ereignisantwort mit `handled: true` und dem Dokument in
@@ -176,10 +214,10 @@ Verantwortung des Plugins:
 
 Dasselbe gilt für das, was ein Plugin **schreibt**. `SetData` und `SetConfig`
 laufen als das Plugin: Der Host fragt nicht, ob der Zuschauer den Wert ändern
-darf. Legen Sie, was einem Zuschauer gehört, unter einem Schlüssel ab, der
-aus dem `user` der Anfrage gebildet ist (seiner `profile_id`), und schreiben
-Sie einen serverweiten Wert nur für eine Aktion, die von einer
-Administrationsfläche kommt.
+darf. Legen Sie, was einem Zuschauer gehört, in seinen `prefs` ab, über die
+Berechtigung `viewer` der Anfrage (oder unter einem Schlüssel, der aus dem
+`user` der Anfrage gebildet ist), und schreiben Sie einen serverweiten Wert
+nur für eine Aktion, die von einer Administrationsfläche kommt.
 
 ### Administrationsflächen { #administration-surfaces }
 
@@ -594,7 +632,8 @@ angibt, wird vom Server abgelehnt und von keinem Client gezeichnet.
   und `/settings` öffnen den passenden Bildschirm; ein tieferer Pfad der
   Einstellungen führt auf dem Fernseher nirgendwohin.
 - Die Web-App für Fernseher-Browser zeichnet nur Frames: Ein Plugin, das nur
-  native Flächen deklariert, zeigt dort nichts.
+  native Flächen deklariert, zeigt dort nichts. Ein
+  [doppelt deklarierter](#both-in-one-slot) Slot zeigt dort sein Web-Modul.
 
 ## Testen { #test-it }
 

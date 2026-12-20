@@ -1,5 +1,5 @@
 ---
-source_sha: 911302ccac004fb0477d670141133142599366682b37e11d91ea6fdfbfeaeaa2
+source_sha: c592cf09fc2823032c92833b5ab73b51f04b26001843184b6dd0deb9a1612fa6
 reviewed: true
 ---
 # 原生界面（服务器驱动的界面） { #native-interface-server-driven-ui }
@@ -16,7 +16,7 @@ reviewed: true
 | 第三方客户端 | 需要内嵌浏览器 | 用自己的控件来画 |
 | 自由度 | 网页能做的一切 | 只有下面这些节点 |
 
-展示信息、图片和少量控件用原生界面区，电视上也一样；下面这些节点画不出来的东西用框架。一个插件可以两种都声明，放在不同的插槽里。
+展示信息、图片和少量控件用原生界面区，电视上也一样；下面这些节点画不出来的东西用框架。一个插件可以两种都声明，放在不同的插槽里，或者[放在同一个插槽里](#both-in-one-slot)。
 
 仓库里有三个完整的插件，它们合起来用到了模式里的每一种节点：
 
@@ -37,10 +37,31 @@ sdui:
 
 - 原生界面区需要后端（带 `entrypoint` 的 `kind: plugin`）：文档来自插件的进程。主题不能声明界面区。
 - 原生界面区可以填充的插槽是 `home.section`、`home.hero`、`library.sidebar`、`media.detail.sidebar`、`sidebar.bottom`、`settings.user.appearance`（插件在每个个人资料的设置里的页面）和 `admin.plugin.config`（插件在管理后台里自己的面板，[只为管理员绘制](#administration-surfaces)）。
-- 一个插槽只列一次，并且不能同时出现在 `sdui` 和 `frontend` 下。
+- 一个插槽在 `sdui` 下只列一次。它也可以同时列在 `frontend` 下：见[同一个插槽两种都声明](#both-in-one-slot)。
 - 界面不需要构建步骤，也不需要 `external_fetch`。只有文档里要显示[图片](#pictures)的插件才需要 `web_root`：图片就是从这个文件夹提供的。
 
 界面区和框架一样，需要管理员同意：安装界面会把它列出来，更新新增的界面区要等管理员确认之后，更新才会应用。
+
+## 同一个插槽两种都声明 { #both-in-one-slot }
+
+一个插件可以用两种方式填充同一个插槽：`frontend` 下的网页模块和 `sdui` 下的原生界面区。两者只画其中一个，不会同时画。
+
+```yaml title="plugin.yaml"
+min_evey_version: "0.1.24"   # 第一个接受两种方式声明同一插槽的服务器版本
+web_root: dist
+preferred_ui: native         # 或 webview
+frontend:
+  - slot: home.section
+    src: dist/home.js
+sdui:
+  - slot: home.section
+```
+
+- `preferred_ui` 是作者对这些插槽的选择：`native`（省略时也按它处理）或 `webview`。对只用一种方式声明的插槽没有影响。
+- 管理员可以逐个插件另行决定，在管理界面里该插件的卡片上选择：作者的选择、原生，或网页模块。插件更新后，管理员的选择仍然保留。
+- 画不了所选类型的客户端会画另一种。面向电视浏览器的网页应用在原生模式下也显示网页模块；没有内嵌浏览器的第三方客户端在 webview 模式下也显示原生界面区。
+- 这是同一个后端的两个独立界面。当两者都把观看者的值存放在其 `prefs` 里时，这些值就是共享的：网页模块通过 `evey.prefs`，后端通过请求中的 [`viewer`](#answer-the-request) 授权。后端存放在自有存储里的值只属于它自己。
+- 更早的服务器会拒绝这样的清单：请在 `min_evey_version` 里写明版本。
 
 ## 回答请求 { #answer-the-request }
 
@@ -61,6 +82,7 @@ sdui:
   "locale": "fr",
   "context": { "media_id": "0196f0c2-7d3e-7c55-9a41-2f7f6f1f8a10", "library_id": "" },
   "user": { "id": "0196e9aa-10b2-7e0f-8e0b-51c1c1a6f3d2", "profile_id": "0196e9aa-2c44-7b1a-b0d3-9c2f0e1d4a77" },
+  "viewer": "q3J0Yk1uV2s4dE5aR2hMc1pvQ2VjVzNyX2x0bUNkR0E",
   "action": { "name": "verdict", "params": { "value": "like" } }
 }
 ```
@@ -74,6 +96,7 @@ sdui:
 | `context.media_id` | 屏幕上的影片，在 `media.detail.sidebar` 里有值；其他插槽为空。 |
 | `context.library_id` | 屏幕上的媒体库，在 `library.sidebar` 里有值；其他插槽为空。 |
 | `user` | 观看者的用户 id 和个人资料 id。只有插件拥有 `api.user` 权限时才会出现。 |
+| `viewer` | 对观看者 `prefs` 的一项授权，只有插件拥有 `prefs` 权限时才会出现。把它作为 `viewer` 传给 `GetData`、`SetData`、`DeleteData` 或 `ListDataKeys`，就能读写插件的网页模块为这位观看者保存的值。它不指明任何人，插件一旦作答即失效。 |
 | `action` | 只在 `sdui.action` 里出现：控件的 `name` 和 `params`。[输入框](#input)会把观看者输入的内容加进 `params`，放在它自己的名称下。 |
 
 回答是一个事件响应，带 `handled: true`，文档放在 `result_json` 里：
@@ -111,7 +134,7 @@ OnEvent(call, callback) {
 - 从宿主读取的其他任何内容（列表、搜索、另一个媒体库、动作 `params` 中指明的条目），都不得把单个条目的标题、图片或数据放进文档，除非服务器上的每位观看者都可以看到。整个媒体库的统计数字透露得很少；一份标题列表却会说明某个个人资料被屏蔽了什么。
 - 动作的 `params` 来自客户端。其中的 ID **没有**经过检查：不要拿它去宿主读取并展示结果。
 
-插件**写入**的内容也是如此。`SetData` 和 `SetConfig` 以插件的身份运行：宿主不会询问观看者是否有权修改这个值。属于某位观看者的内容，请存放在用请求的 `user`（它的 `profile_id`）构成的键下；只有来自管理界面区的动作，才写入整个服务器范围的值。
+插件**写入**的内容也是如此。`SetData` 和 `SetConfig` 以插件的身份运行：宿主不会询问观看者是否有权修改这个值。属于某位观看者的内容，请通过请求的 `viewer` 授权存放在其 `prefs` 里（或存放在用请求的 `user` 构成的键下）；只有来自管理界面区的动作，才写入整个服务器范围的值。
 
 ### 管理界面区 { #administration-surfaces }
 
@@ -419,7 +442,7 @@ web_root: assets          # assets/sky/clear-day.mp4 就是 "sky/clear-day.mp4"
 - **网页**：`grid` 布局把面板并排放置，`layers` 画框独占一行。链接和行是真正的链接（需要时可以在新标签页里打开）。视频在它的界面区滚动进入视野时才获取，离开视野就暂停；在系统里要求减少动态效果的观看者看到的是封面图。
 - **手机**：节点上下堆叠，控件是触摸目标，屏幕阅读器会读出每个控件的标签。视频只在它所在的屏幕位于前台、并且它的界面区在视野内时播放。
 - **电视**：`grid` 布局最多把三个节点并排放置，`layers` 画框独占一行；其他文档都上下堆叠。每个链接、每个可导航的行、每个按钮、每个选项和每个输入框都是遥控器的一个停靠点，顺序与文档一致；没有控件的文档完全不占焦点。页面只会滚动到持有焦点的控件，不会滚动到别的任何东西：里面没有控件的画框可能一直留在屏幕之外，所以必须让人看到的内容里请放一个控件（天气示例在 `surface` 为 `tv` 时，会把它的刷新按钮移到天空里）。在输入框上按 OK 会打开屏幕键盘，键盘上的搜索键负责发送文本。控件要少，标签要短。视频只在它所在的屏幕位于前台时占用设备的视频解码器：影片开始之前解码器就会被交还，这期间由封面图顶替。`/media`、`/library` 和 `/player` 之下的目标，以及 `/home`、`/search`、`/settings`，会打开对应的界面；更深的设置路径在电视上哪里也去不了。
-- 面向电视浏览器的网页应用只绘制框架：只声明了原生界面区的插件在那里什么都不显示。
+- 面向电视浏览器的网页应用只绘制框架：只声明了原生界面区的插件在那里什么都不显示。[两种方式都声明](#both-in-one-slot)的插槽在那里显示它的网页模块。
 
 ## 测试 { #test-it }
 

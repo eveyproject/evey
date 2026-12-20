@@ -23,7 +23,9 @@ export function PluginSlot({ name, context, pluginId, excludeRegistered }: {
 }) {
   const { t } = useTranslation();
   const { data, isError } = usePluginList();
-  const matches = resolveSlotEntries(data?.plugins, name, { pluginId, excludeRegistered });
+  // This app draws frames only: a slot a plugin also declares as a native
+  // surface keeps its web module here, whatever the plugin's UI mode.
+  const matches = resolveSlotEntries(data?.plugins, name, { pluginId, excludeRegistered, withHeld: true });
 
   // A failed plugin list must not pose as "no plugins here".
   if (isError) return <p className="muted">{t("admin.plugin.frontLoadError")}</p>;

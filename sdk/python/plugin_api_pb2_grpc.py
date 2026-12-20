@@ -411,6 +411,9 @@ class HostServiceServicer(object):
         """Data store - the plugin's own persistent key/value namespace (plugin-global
         scope). Rows live in plugin_data and are wiped when the plugin is
         uninstalled. No special permission required: a plugin owns its own data.
+        With `viewer` (a grant received in an "sdui.render" or "sdui.action"
+        request, prefs permission), the call reaches the viewer's own scope
+        instead: the values the plugin's web module keeps for that viewer.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

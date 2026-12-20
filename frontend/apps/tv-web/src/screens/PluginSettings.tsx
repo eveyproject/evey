@@ -9,7 +9,7 @@ import { PluginSlot } from "../plugins/PluginSlot";
 export function PluginSettingsScreen({ pluginId }: { pluginId: string }) {
   const { t } = useTranslation();
   const { data } = usePluginList();
-  const entry = resolveSlotEntries(data?.plugins, "settings.user.appearance", { pluginId })[0];
+  const entry = resolveSlotEntries(data?.plugins, "settings.user.appearance", { pluginId, withHeld: true })[0];
   const name = (data?.plugins ?? []).find((p) => p.id === pluginId)?.name;
   if (data && !entry) {
     return (

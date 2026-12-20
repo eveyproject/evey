@@ -1,5 +1,5 @@
 ---
-source_sha: 706f5ab265984a198cd03622f11a9a4e80684a3c913b22b3eca79f69b461a229
+source_sha: 22e91622186c8b53d74dd246c9af8771e898caa1896aa44dfd29517748bae909
 reviewed: true
 ---
 # Plugin-API-Referenz { #plugin-api-reference }
@@ -65,7 +65,8 @@ config_schema:               # die Felder des Bereichs Konfiguration auf der Kar
 | `capabilities` | `metadata.provider`, `request.fulfiller`, `media.read`, `media.write`, `webhook.receiver` oder `notification.sender`; alles andere wird abgelehnt. Ein Theme darf keine angeben. |
 | `web_root` | Pflicht, wenn `frontend` nicht leer ist; relativ, kein `..`, kein Backslash. `.` liefert das ganze Plugin-Verzeichnis aus und schreibt nur eine Warnung ins Protokoll. |
 | `frontend[]` | `slot` muss in der [Liste der Slots](#slots) stehen; `src` muss unter `web_root` liegen. |
-| `sdui[]` | Nur `slot`: ein Slot, den das Plugin mit einer [nativen Oberfläche](native-ui.md) statt mit einem Frame füllt. Einer von `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; nur einmal aufgeführt und nicht zusätzlich unter `frontend`. Braucht einen `entrypoint`: Ein Theme kann keinen deklarieren. |
+| `sdui[]` | Nur `slot`: ein Slot, den das Plugin mit einer [nativen Oberfläche](native-ui.md) statt mit einem Frame füllt. Einer von `home.section`, `home.hero`, `library.sidebar`, `media.detail.sidebar`, `sidebar.bottom`; nur einmal aufgeführt. Ein Slot darf zusätzlich unter `frontend` stehen: [gezeichnet wird eines von beiden](native-ui.md#both-in-one-slot). Braucht einen `entrypoint`: Ein Theme kann keinen deklarieren. |
+| `preferred_ui` | `native` oder `webview`: welches von beiden in einem Slot gezeichnet wird, der unter `frontend` und unter `sdui` steht. Ohne Angabe: `native`. Der Administrator kann es für jedes Plugin anders festlegen. |
 | `config_schema` | Eine Zuordnung von Feldname zu `{type, label, description, required, default, min, max, options}`; `label` wird nicht angezeigt, das Panel beschriftet Felder mit dem Schlüssel. Typen: `string`, `text`, `password`, `boolean`, `integer`, `number`, `select` (mit `options: [{value, label}]`). |
 
 Ein Theme (`kind: theme`) darf `language`, `entrypoint`, `permissions` oder
@@ -514,10 +515,10 @@ gelöscht.
 
 | Methode | Zweck |
 |---|---|
-| `SetData(key, value)` | Einen Wert anlegen oder ersetzen. |
-| `GetData(key)` | Liefert `value` und `found`. |
-| `DeleteData(key)` | Einen Schlüssel entfernen. |
-| `ListDataKeys()` | Die Schlüssel des Plugins. |
+| `SetData(key, value, viewer)` | Einen Wert anlegen oder ersetzen. |
+| `GetData(key, viewer)` | Liefert `value` und `found`. |
+| `DeleteData(key, viewer)` | Einen Schlüssel entfernen. |
+| `ListDataKeys(viewer)` | Die Schlüssel des Plugins. |
 
 **Niemals ein Geheimnis hier speichern.** Der Datenspeicher liegt im
 Klartext in der Datenbank. Ein API-Schlüssel, ein Passwort oder ein Token
@@ -526,7 +527,13 @@ gehört in ein Feld von `config_schema`, das als geheim markiert ist
 
 Dieser Speicher gilt für das ganze Plugin. Daten **pro Benutzer** (eine
 Einstellung der Person, die das Widget ansieht) liegen auf der Seite der
-Oberfläche, über die Berechtigung `prefs` unten.
+Oberfläche, über die Berechtigung `prefs` unten. Ein Backend erreicht sie,
+während es eine [native Fläche](native-ui.md#answer-the-request) beantwortet:
+Die Berechtigung `viewer` der Anfrage, als `viewer` an diese vier Aufrufe
+übergeben, beschränkt sie auf die `prefs` dieses Zuschauers, dieselben Werte,
+die `evey.prefs` liest. Lassen Sie `viewer` für den globalen Speicher leer;
+eine unbekannte, abgelaufene oder fremde Berechtigung wird abgelehnt
+(`PERMISSION_DENIED`).
 
 ## Frontend-API { #frontend-api }
 

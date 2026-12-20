@@ -3,8 +3,8 @@
 //
 //   host.getConfig(key)          a setting of config_schema, "" when unset
 //   host.setConfig(key, value)   writes one (the server's default)
-//   host.getData(key)            a value of the plugin's own store, "" when none
-//   host.setData(key, value)     writes one (a profile's choice)
+//   host.getData(key, viewer)    a value of the viewer's prefs, "" when none
+//   host.setData(key, viewer, value)  writes one (a profile's choice)
 //   host.fetchJson(url)          a JSON answer of one of the external_fetch hosts
 //   host.now()                   the time, in milliseconds
 //   host.sunPhoto()              {src, rev} of the day's photo of the sun
@@ -22,12 +22,15 @@ function createBackend(host) {
     return value !== "" && value != null ? String(value) : fallback;
   }
 
-  // A value of the plugin's own store, or "" when there is none.
-  async function stored(key) {
-    if (!key) return "";
-    const value = await host.getData(key).catch(() => "");
+  // A value of the viewer's prefs, or "" when there is none. The request's
+  // "viewer" is the grant Evey gives a plugin holding the prefs permission:
+  // these are the very prefs the weather plugin's web module keeps.
+  async function pref(request, key) {
+    if (!request.viewer) return "";
+    const value = await host.getData(key, request.viewer).catch(() => "");
     return value == null ? "" : String(value);
   }
+  const setPref = (request, key, value) => host.setData(key, request.viewer, value);
 
   // The server's default city: the settings, their coordinates looked up once
   // when the administrator typed a name and no coordinates.
@@ -45,17 +48,35 @@ function createBackend(host) {
     return located;
   }
 
+  // A profile's own city, as the web module keeps it: a name, and the
+  // coordinates the city picker found (none for a name typed by hand, which
+  // is looked up).
+  const lookedUp = new Map();
+  async function ownPlace(request) {
+    const name = (await pref(request, surface.PREF.city)).trim();
+    if (!name) return null;
+    const place = surface.normalizePlace({
+      name,
+      admin1: await pref(request, surface.PREF.region),
+      country: await pref(request, surface.PREF.country),
+      lat: await pref(request, surface.PREF.lat),
+      lon: await pref(request, surface.PREF.lon),
+    });
+    if (place) return place;
+    if (!lookedUp.has(name)) {
+      const first = surface.parseGeocode(await host.fetchJson(surface.geocodeUrl(name, "en")))[0];
+      if (!first) return null;
+      lookedUp.set(name, { ...first, name });
+    }
+    return lookedUp.get(name);
+  }
+
   // What is in force for the viewer: their own city and unit, else the
   // server's.
   async function viewerChoices(request) {
     const serverUnits = surface.normalizeUnits(await setting("units", "celsius"));
-    let own = null;
-    try {
-      own = surface.normalizePlace(JSON.parse((await stored(surface.placeKey(request))) || "null"));
-    } catch {
-      own = null;
-    }
-    const ownUnits = await stored(surface.unitsKey(request));
+    const own = await ownPlace(request).catch(() => null);
+    const ownUnits = await pref(request, surface.PREF.units);
     const unitsOwn = surface.normalizeUnits(ownUnits, "") === ownUnits && ownUnits !== "";
     return {
       place: own || (await serverPlace().catch(() => null)),
@@ -106,7 +127,7 @@ function createBackend(host) {
 
   // Applies what an action asks for. The server's default goes to the plugin
   // config, where the administration's own form reads it too; a profile's
-  // choice goes to the plugin's data store, under the profile's key.
+  // choice goes to the viewer's prefs, where the web module reads it too.
   async function apply(request, action) {
     if (action.kind === "search") return runSearch(request, action.query);
     if (action.scope === "server") {
@@ -122,17 +143,19 @@ function createBackend(host) {
       }
       return;
     }
-    // A profile's own choice needs to know whose it is.
-    if (!surface.profileOf(request)) return;
-    if (action.kind === "city") {
-      await host.setData(surface.placeKey(request), JSON.stringify(action.place));
+    // A profile's own choice is written through the viewer's grant: without
+    // one there is no profile to write to.
+    if (!request.viewer) return;
+    if (action.kind === "city" || action.kind === "city-reset") {
+      const p = action.kind === "city" ? action.place : { name: "", admin1: "", country: "", lat: "", lon: "" };
+      for (const [key, value] of [["city", p.name], ["region", p.admin1], ["country", p.country], ["lat", String(p.lat)], ["lon", String(p.lon)]]) {
+        await setPref(request, surface.PREF[key], value);
+      }
       searches.delete(searchKey(request));
-    } else if (action.kind === "city-reset") {
-      await host.setData(surface.placeKey(request), "");
     } else if (action.kind === "units") {
-      await host.setData(surface.unitsKey(request), action.value);
+      await setPref(request, surface.PREF.units, action.value);
     } else if (action.kind === "units-reset") {
-      await host.setData(surface.unitsKey(request), "");
+      await setPref(request, surface.PREF.units, "");
     }
   }
 

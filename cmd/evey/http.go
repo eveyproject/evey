@@ -363,7 +363,7 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		SubtitleProviderRL: subtitleProviderRL,
 		PlayerEventRL:      playerEventRL,
 		PluginReportRL:     pluginReportRL,
-		PluginSdui:         appplugin.NewSduiService(deps.repos.pluginRepo, deps.pluginRunner, deps.engagement.pluginIdleMgr).WithAssets(appplugin.NewSduiAssetDir("/data/plugins")),
+		PluginSdui:         appplugin.NewSduiService(deps.repos.pluginRepo, deps.pluginRunner, deps.engagement.pluginIdleMgr).WithAssets(appplugin.NewSduiAssetDir("/data/plugins")).WithViewerGrants(deps.engagement.pluginHostServer.ViewerGrants()),
 		PluginSduiRL:       pluginSduiRL,
 		PluginLogger:       deps.pluginLogger,
 		AdminWriteRL:       adminWriteRL,

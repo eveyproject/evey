@@ -180,7 +180,7 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the television", () =
     fireEvent.click(screen.getByLabelText("Springfield, Illinois, United States"));
 
     expect(await screen.findByText("Springfield - Illinois, United States")).toBeTruthy();
-    expect(JSON.parse(server.store.get("place:profile-1") ?? "null")).toMatchObject({ name: "Springfield", admin1: "Illinois" });
+    expect([server.store.get("grant-1/residence.city"), server.store.get("grant-1/residence.region")]).toEqual(["Springfield", "Illinois"]);
     expect(server.config.get("city")).toBe("Paris");
     expect(stops()).toEqual(["Search", "Use the server's default city", "Server default, Celsius (°C)", "Celsius (°C)", "Fahrenheit (°F)"]);
   });
@@ -193,6 +193,6 @@ describe.skipIf(!EXAMPLES_ON_DISK)("the weather example on the television", () =
     await screen.findByLabelText("Springfield, Missouri, United States");
 
     fireEvent.click(screen.getByLabelText("Fahrenheit (°F)"));
-    await waitFor(() => expect(server.store.get("units:profile-1")).toBe("fahrenheit"));
+    await waitFor(() => expect(server.store.get("grant-1/residence.units")).toBe("fahrenheit"));
   });
 });
