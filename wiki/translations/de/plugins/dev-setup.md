@@ -1,5 +1,5 @@
 ---
-source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
+source_sha: 348cedd76f2222d6a6f0948061dd9023e684d2d01be9be145e828b535ca73a3c
 reviewed: true
 ---
 # Ein Plugin schreiben { #writing-a-plugin }
@@ -48,7 +48,7 @@ Was jedes Image einem Plugin bereitstellt, nach `language`:
 | `language` | Images | Interpreter | gRPC aus dem Image | Was das Paket mitbringt |
 |---|---|---|---|---|
 | `python` | Standard, `-nodejs`, `-lean` | Python 3.13 | `grpcio`, `protobuf` | Seinen Code. Der Server kopiert die erzeugten Stubs neben den Einstiegspunkt. |
-| `nodejs` | Standard, `-nodejs` | Node.js 24 ab 0.1.21, 20 bis 0.1.20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, ab 0.1.9 | Seinen Code. Bis 0.1.8 beide gRPC-Module in seinem `node_modules`. |
+| `nodejs` | Standard, `-nodejs` | Node.js 24 ab 0.1.24, 20 bis 0.1.23 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, ab 0.1.9 | Seinen Code. Bis 0.1.8 beide gRPC-Module in seinem `node_modules`. |
 | `php` | Standard | PHP 8.4 | keines | Eine gRPC-Implementierung und die damit erzeugten Stubs. |
 | `ruby` | Standard | Ruby 3.3 | keines | Eine gRPC-Implementierung und die damit erzeugten Stubs. |
 | `lua` | Standard | Lua 5.4 | keines | Eine gRPC-Implementierung und die damit erzeugten Stubs. |

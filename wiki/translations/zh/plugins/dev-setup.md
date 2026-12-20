@@ -1,5 +1,5 @@
 ---
-source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
+source_sha: 348cedd76f2222d6a6f0948061dd9023e684d2d01be9be145e828b535ca73a3c
 reviewed: true
 ---
 # 编写插件 { #writing-a-plugin }
@@ -42,7 +42,7 @@ flowchart LR
 | `language` | 镜像 | 解释器 | 镜像提供的 gRPC | 插件包自带的内容 |
 |---|---|---|---|---|
 | `python` | 默认、`-nodejs`、`-lean` | Python 3.13 | `grpcio`、`protobuf` | 自己的代码。服务器会把生成的存根复制到入口文件旁边。 |
-| `nodejs` | 默认、`-nodejs` | 从 0.1.21 起为 Node.js 24，0.1.20 及更早为 20 | `@grpc/grpc-js` 1.14.7、`@grpc/proto-loader` 0.8.1，从 0.1.9 起 | 自己的代码。0.1.8 及更早：两个 gRPC 模块放在自己的 `node_modules` 里。 |
+| `nodejs` | 默认、`-nodejs` | 从 0.1.24 起为 Node.js 24，0.1.23 及更早为 20 | `@grpc/grpc-js` 1.14.7、`@grpc/proto-loader` 0.8.1，从 0.1.9 起 | 自己的代码。0.1.8 及更早：两个 gRPC 模块放在自己的 `node_modules` 里。 |
 | `php` | 默认 | PHP 8.4 | 无 | 一个 gRPC 实现以及用它生成的存根。 |
 | `ruby` | 默认 | Ruby 3.3 | 无 | 一个 gRPC 实现以及用它生成的存根。 |
 | `lua` | 默认 | Lua 5.4 | 无 | 一个 gRPC 实现以及用它生成的存根。 |

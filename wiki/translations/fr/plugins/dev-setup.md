@@ -1,5 +1,5 @@
 ---
-source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
+source_sha: 348cedd76f2222d6a6f0948061dd9023e684d2d01be9be145e828b535ca73a3c
 reviewed: true
 ---
 # Écrire un plugin { #writing-a-plugin }
@@ -48,7 +48,7 @@ Ce que chaque image fournit à un plugin, selon `language` :
 | `language` | Images | Interpréteur | gRPC fourni par l'image | Ce que le paquet apporte |
 |---|---|---|---|---|
 | `python` | par défaut, `-nodejs`, `-lean` | Python 3.13 | `grpcio`, `protobuf` | Son code. Le serveur copie les stubs générés à côté du point d'entrée. |
-| `nodejs` | par défaut, `-nodejs` | Node.js 24 à partir de la 0.1.21, 20 jusqu'à la 0.1.20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, à partir de la 0.1.9 | Son code. Jusqu'à la 0.1.8, les deux modules gRPC dans son `node_modules`. |
+| `nodejs` | par défaut, `-nodejs` | Node.js 24 à partir de la 0.1.24, 20 jusqu'à la 0.1.23 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, à partir de la 0.1.9 | Son code. Jusqu'à la 0.1.8, les deux modules gRPC dans son `node_modules`. |
 | `php` | par défaut | PHP 8.4 | aucun | Une implémentation gRPC et les stubs qu'elle a générés. |
 | `ruby` | par défaut | Ruby 3.3 | aucun | Une implémentation gRPC et les stubs qu'elle a générés. |
 | `lua` | par défaut | Lua 5.4 | aucun | Une implémentation gRPC et les stubs qu'elle a générés. |

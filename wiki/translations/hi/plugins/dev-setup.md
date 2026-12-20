@@ -1,5 +1,5 @@
 ---
-source_sha: 1ba94e93b001bb986bbda6b0c6069f0e0f0665adfd526577dbdacba71a65053e
+source_sha: 348cedd76f2222d6a6f0948061dd9023e684d2d01be9be145e828b535ca73a3c
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -47,7 +47,7 @@ gRPC सर्विस देता है और दूसरे socket पर
 | `language` | इमेज | interpreter | इमेज से मिलने वाला gRPC | पैकेज क्या लाता है |
 |---|---|---|---|---|
 | `python` | डिफ़ॉल्ट, `-nodejs`, `-lean` | Python 3.13 | `grpcio`, `protobuf` | अपना कोड। सर्वर जनरेट किए हुए stub entrypoint के बगल में कॉपी करता है। |
-| `nodejs` | डिफ़ॉल्ट, `-nodejs` | 0.1.21 से Node.js 24, 0.1.20 तक 20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, 0.1.9 से | अपना कोड। 0.1.8 तक, दोनों gRPC मॉड्यूल अपने `node_modules` में। |
+| `nodejs` | डिफ़ॉल्ट, `-nodejs` | 0.1.24 से Node.js 24, 0.1.23 तक 20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, 0.1.9 से | अपना कोड। 0.1.8 तक, दोनों gRPC मॉड्यूल अपने `node_modules` में। |
 | `php` | डिफ़ॉल्ट | PHP 8.4 | कोई नहीं | एक gRPC implementation और उससे बने stub। |
 | `ruby` | डिफ़ॉल्ट | Ruby 3.3 | कोई नहीं | एक gRPC implementation और उससे बने stub। |
 | `lua` | डिफ़ॉल्ट | Lua 5.4 | कोई नहीं | एक gRPC implementation और उससे बने stub। |
