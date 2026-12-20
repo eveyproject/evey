@@ -1,5 +1,5 @@
 ---
-source_sha: 3e387358299a0186e308b2444142abab229d1461e8e4d90ad222fa16e4c4416c
+source_sha: 577aad329786677813fa99e2baa802029002bcbf8fb0b867002b46b90fc2a070
 reviewed: true
 ---
 # Untertitel { #subtitles }
@@ -90,7 +90,9 @@ wann gelesen wird.
   laufenden Titel (positive Werte zeigen sie später). Das wirkt sofort.
 - **Untertitel-Stil** stellt Größe, Textfarbe, Hintergrund, Schrift, Schatten
   und Position von Text-Untertiteln ein. Bild-Untertitel werden unverändert
-  dargestellt.
+  dargestellt. Auf dem Telefon steht er direkt unter **Untertitel** im Player,
+  und **Aussehen der Untertitel** in den Einstellungen öffnet dieselben
+  Optionen mit einer Vorschau.
 - **Untertitel hochladen…** fügt dem Titel eine Datei hinzu.
 - Mit einem OpenSubtitles-Schlüssel (siehe [Bibliotheken und Metadaten](../administration/libraries.md#metadata-keys))
   kann die Server-API nach einem Untertitel suchen, den die Datei nicht

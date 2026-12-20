@@ -8,9 +8,31 @@ line - earlier history lives in git.
 ## [Unreleased]
 
 ### Upgrade notes
+- Migration 000217 records which kind of push service each Web Push
+  subscription goes through. Nothing to do.
 - Migration 000218 adds two columns to the plugin table. Nothing to do.
+- Intro detection moves to version 8: intros the server found on its own are
+  detected again once, in the background, and episodes left without an
+  intro get a new attempt.
+- The next media-health scan reads the whole library once more, to find the
+  files whose head carries null padding.
 
 ### Added
+- Intro detection gets a second try on the picture: an episode the audio
+  could not place is matched on the title card the other episodes of its
+  season share, and the intro is set around it.
+- The phone gives subtitles their own appearance settings, one tap away:
+  **Subtitle style** sits under **Subtitles** in the player, and **Subtitle
+  appearance** in the settings opens a screen with a preview. A typeface can
+  be chosen (sans-serif, serif, monospace), kept on the device.
+- Every poster on the phone and on Android TV carries the rating and the
+  4K / HDR chip, as on the web: home rows, grids, genre pages and similar
+  titles.
+- Web Push: a subscription can say it is relayed to Apple's push service
+  (`platform: "apns"` on `POST /api/v1/push/web/register`). Its messages are
+  sent in a smaller record, so they fit through the relay to an iPhone.
+- The API documentation covers what a complete third-party client needs,
+  Web Push included.
 - Android TV: a viewer with no account on the server can join a room from the
   sign-in screen, with **Watch together** and the room code, as on the web
   and on the phone. The film follows the host; Back leaves the room.
@@ -34,6 +56,31 @@ line - earlier history lives in git.
 - Android TV: the room code is shown as it is typed, and a refused code
   stays on screen so the wrong character can be found, instead of dots that
   were emptied on a refusal.
+- A Web Push message too long for its record is shortened and ends with an
+  ellipsis, instead of not being sent.
+
+### Fixed
+- Opening a music or photo library from the **Libraries** screen no longer
+  closes the phone app.
+- Subtitles on the phone are sized on the picture, not on the window: held
+  upright, they were several times too large. A subtitle background picked
+  after **None** shows again.
+- A file whose head carries null padding is no longer sent to direct play,
+  where the device stopped on it before reading a track: the server remuxes
+  it. **Admin → Media Health** lists it, and **Repair all** rewrites the head
+  in place.
+- An **Intro** chapter that opens the file is taken as the recap when the
+  season's audio places the intro after it, so the real intro is offered.
+
+### Security
+- vite 7.3.8 in the web apps and dompurify 3.5, past the development server
+  and template bypass advisories.
+
+## [0.1.23] - 2026-12-15
+
+Server image `eveyproject/evey:0.1.23` (also `0.1` and `latest`).
+
+### Changed
 - In the edit sheet of a season or an episode, identification opens on the
   series and searches by the series name: a season or an episode is
   identified through its series.

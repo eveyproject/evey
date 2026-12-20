@@ -1,5 +1,5 @@
 ---
-source_sha: 86e7840b1b80a6b61743a3e70c8c381db4c066238ad55805ec022e23c6937e19
+source_sha: d5bb5763023188d1ac9191efa7e8ddb466aca2fc2694e3fe4f7b7c54c8a435ca
 reviewed: true
 ---
 # Bibliothèques et métadonnées { #libraries-and-metadata }
@@ -312,6 +312,17 @@ moments viennent de bases communautaires (TheIntroDB, puis IntroDB) quand
 elles connaissent le titre. Sinon, le serveur les trouve en analysant les
 fichiers. Un administrateur peut les ajuster à la main pour un titre, ou
 relancer la détection.
+
+La détection propre au serveur lit, dans l'ordre :
+
+- les chapitres du fichier, quand l'un d'eux nomme l'intro. Un chapitre
+  **Intro** qui ouvre le fichier est pris pour le résumé quand le son de la
+  saison place l'intro après lui ;
+- le son que partagent les épisodes d'une saison : la musique d'une intro
+  revient d'un épisode à l'autre ;
+- le carton-titre que partagent les épisodes d'une saison, pour un épisode que
+  le son n'a pas pu placer. Un carton que d'autres séries montrent aussi,
+  comme celui d'une chaîne, ne compte pas.
 
 Par défaut, les lecteurs affichent les boutons **Passer l'intro**, **Passer
 le résumé** et **Passer le générique**. **Saut automatique des intros**

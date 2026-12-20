@@ -1,5 +1,5 @@
 ---
-source_sha: 2d677b2de1c1a6140bd283bfe1cbb4a7dbbdb3ea064e613504edca0070eee1c7
+source_sha: 92433dc9c525ca12b885f794f5b4fb327ec2dad5350ce1b0b1831d6ded4b63c8
 reviewed: true
 ---
 # Santé des médias { #media-health }
@@ -49,6 +49,11 @@ fichier se lit correctement, il n'y a rien à faire.
   au lieu d'être côte à côte. Aucun lecteur ne dépasse le premier bloc.
   **Ré-entrelacer les pistes** les réécrit côte à côte sans réencodage et vérifie
   que chaque paquet a été conservé avant de remplacer le fichier.
+- **Octets nuls en tête** : des zéros laissés là où un élément devrait
+  commencer, avant la première image. Rien n'est perdu, mais certains
+  appareils s'arrêtent de lire le fichier à cet endroit : il est donc écarté
+  de la lecture directe et le serveur envoie ses pistes à la place. La
+  réparation réécrit l'en-tête sur place et recouvre les zéros.
 
 ### Info { #info }
 

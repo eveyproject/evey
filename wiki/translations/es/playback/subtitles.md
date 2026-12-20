@@ -1,5 +1,5 @@
 ---
-source_sha: 3e387358299a0186e308b2444142abab229d1461e8e4d90ad222fa16e4c4416c
+source_sha: 577aad329786677813fa99e2baa802029002bcbf8fb0b867002b46b90fc2a070
 reviewed: true
 ---
 # Subtítulos { #subtitles }
@@ -91,7 +91,9 @@ cuándo.
   aplica al momento.
 - **Estilo de subtítulos** define el tamaño, el color del texto, el fondo, la
   fuente, la sombra y la posición de los subtítulos de texto. Los subtítulos
-  de imagen se dibujan tal cual.
+  de imagen se dibujan tal cual. En el teléfono está justo debajo de
+  **Subtítulos** en el reproductor, y **Aspecto de los subtítulos** en los
+  ajustes abre las mismas opciones con una vista previa.
 - **Subir subtítulo…** añade un archivo para el título.
 - Con una clave de OpenSubtitles (consulta [Bibliotecas y metadatos](../administration/libraries.md#metadata-keys)),
   la API del servidor puede buscar y descargar un subtítulo que el archivo no

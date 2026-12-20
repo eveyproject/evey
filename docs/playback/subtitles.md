@@ -79,7 +79,9 @@ library that extracts it, tries again. See
 - **Subtitle sync** in the player shifts the subtitles for the current title
   (positive values show them later). It applies at once.
 - **Subtitle Style** sets the size, text colour, background, font, shadow and
-  position of text subtitles. Picture subtitles are drawn as they are.
+  position of text subtitles. Picture subtitles are drawn as they are. On the
+  phone it sits right under **Subtitles** in the player, and **Subtitle
+  appearance** in the settings opens the same choices with a preview.
 - **Upload subtitle…** adds a file for the title.
 - With an OpenSubtitles key (see [Libraries and metadata](../administration/libraries.md#metadata-keys)),
   the server API can search for and download a subtitle the file does not carry
