@@ -1,5 +1,5 @@
 ---
-source_sha: 8d0d9a807836be2c5a3bf1d3445603ffa1cbb130076a02184f21812bef82b869
+source_sha: 348cedd76f2222d6a6f0948061dd9023e684d2d01be9be145e828b535ca73a3c
 reviewed: true
 ---
 # प्लगइन लिखना { #writing-a-plugin }
@@ -47,14 +47,15 @@ gRPC सर्विस देता है और दूसरे socket पर
 | `language` | इमेज | interpreter | इमेज से मिलने वाला gRPC | पैकेज क्या लाता है |
 |---|---|---|---|---|
 | `python` | डिफ़ॉल्ट, `-nodejs`, `-lean` | Python 3.13 | `grpcio`, `protobuf` | अपना कोड। सर्वर जनरेट किए हुए stub entrypoint के बगल में कॉपी करता है। |
-| `nodejs` | डिफ़ॉल्ट, `-nodejs` | Node.js 20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, 0.1.9 से | अपना कोड। 0.1.8 तक, दोनों gRPC मॉड्यूल अपने `node_modules` में। |
+| `nodejs` | डिफ़ॉल्ट, `-nodejs` | 0.1.24 से Node.js 24, 0.1.23 तक 20 | `@grpc/grpc-js` 1.14.7, `@grpc/proto-loader` 0.8.1, 0.1.9 से | अपना कोड। 0.1.8 तक, दोनों gRPC मॉड्यूल अपने `node_modules` में। |
 | `php` | डिफ़ॉल्ट | PHP 8.4 | कोई नहीं | एक gRPC implementation और उससे बने stub। |
 | `ruby` | डिफ़ॉल्ट | Ruby 3.3 | कोई नहीं | एक gRPC implementation और उससे बने stub। |
 | `lua` | डिफ़ॉल्ट | Lua 5.4 | कोई नहीं | एक gRPC implementation और उससे बने stub। |
 | `bash`, `sh` | तीनों | bash 5.2, dash | कोई नहीं | जो भी gRPC socket को सर्व करे। |
 | `go` | तीनों | कोई नहीं, compiled | ज़रूरी नहीं | एक static binary, `native-binary` अनुमति के साथ। |
 
-interpreter और Python मॉड्यूल उस Debian रिलीज़ के पैकेज हैं जिस पर इमेज बनती है, इसलिए उनके
+Node.js तालिका में लिखी long-term support लाइन की आधिकारिक बाइनरी है, जो इमेज के build में पिन की गई है।
+बाकी interpreter और Python मॉड्यूल उस Debian रिलीज़ के पैकेज हैं जिस पर इमेज बनती है, इसलिए उनके
 major वर्ज़न सिर्फ़ उसी रिलीज़ के साथ बदलते हैं। Node.js के दोनों मॉड्यूल
 `docker/plugin-runtime-node/package.json` में पिन किए गए हैं। इनमें से कोई भी लोड न हो तो
 इमेज का build फ़ेल हो जाता है, इसलिए कोई इमेज इस तालिका के वादे के बिना बाहर नहीं आती।
