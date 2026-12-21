@@ -35,7 +35,9 @@ async function login(browser) {
     });
   });
   const page = await ctx.newPage();
-  await page.goto(BASE + "/login");
+  // ?manual=true: the demo signs its visitors in by itself and leaves the
+  // login page before the form shows.
+  await page.goto(BASE + "/login?manual=true");
   await page.fill("#username", USER);
   await page.fill("#password", PASS);
   await page.keyboard.press("Enter");
