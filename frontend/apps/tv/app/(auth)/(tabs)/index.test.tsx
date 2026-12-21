@@ -263,10 +263,16 @@ describe("homeTopOffset (the page while the focus sits on the first row)", () =>
   it("stays on the first pixel while the row fits whole on screen", () => {
     expect(homeTopOffset({ y: 330, height: 380 }, 1080)).toBe(0);
   });
+  it("does not scroll the widget above to show the empty margin under the row", () => {
+    // A TV with the weather banner: the row's box (title, posters, then 32 of
+    // margin) ends 9 past the viewport, its posters 23 inside it.
+    expect(homeTopOffset({ y: 175, height: 398.75 }, 588.75)).toBe(0);
+  });
   it("scrolls just enough for the row's bottom to show under two widgets", () => {
-    // Two 320 px widgets above a 380 px row on a 1080 px panel: the row ends
-    // at 1024 + 24 of room, past the panel, so the page moves by the overflow.
-    expect(homeTopOffset({ y: 644, height: 380 }, 900)).toBe(644 + 380 + 24 - 900);
+    // Two 320 px widgets above a 380 px row on a 1080 px panel: the row's
+    // posters end at 1024 - 32 of margin + 24 of room, past the panel, so the
+    // page moves by the overflow.
+    expect(homeTopOffset({ y: 644, height: 380 }, 900)).toBe(644 + 380 - 32 + 24 - 900);
   });
   it("keeps 0 while a size is still unknown", () => {
     expect(homeTopOffset(undefined, 900)).toBe(0);
