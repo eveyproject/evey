@@ -46,6 +46,7 @@ type shape struct {
 // member over HTTP, so their shape is written down.
 var zipped = map[string]shape{
 	"movies/Big Buck Bunny (2008).mp4": {3840, 2160, 634.5},
+	"movies/Sintel (2010).mkv":         {1920, 818, 888},
 }
 
 var videoExt = map[string]bool{".mp4": true, ".mkv": true, ".webm": true, ".ogv": true, ".mov": true}
