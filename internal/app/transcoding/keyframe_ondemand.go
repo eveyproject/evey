@@ -206,27 +206,29 @@ func (k *KeyframeOnDemand) TryIndex(ctx context.Context, mediaID, filePath strin
 
 	done := make(chan bool, 1)
 	go func() {
+		ok := false
 		defer func() {
 			// A panic in the prober/store must not crash the whole server (this
 			// runs during live playback negotiation). Recover, unblock the waiter.
 			if r := recover(); r != nil {
+				ok = false
 				k.logger.Error("keyframe on-demand: panic in detached probe",
 					slog.Any("panic", r), slog.String("media_id", mediaID))
-				select {
-				case done <- false:
-				default:
-				}
 			}
 			<-k.sem
 			k.mu.Lock()
 			delete(k.inflight, mediaID)
 			k.mu.Unlock()
+			// The waiter hears the result once the claim is released: a
+			// negotiation that asks again right after is not told "busy" by
+			// the probe that just answered it.
+			done <- ok
 		}()
 		// Detached from the request context on purpose: a probe that outlives
 		// the negotiation must still finish and persist for the NEXT playback.
 		bg, cancel := context.WithTimeout(context.Background(), keyframeOnDemandHardCap)
 		defer cancel()
-		done <- k.index(bg, mediaID, filePath, prober, indexOnly)
+		ok = k.index(bg, mediaID, filePath, prober, indexOnly)
 	}()
 
 	select {
