@@ -15,7 +15,8 @@ const maxZipMemberBytes = 4 << 30
 
 // extractZipMember writes the named member of the archive at zipPath to dest,
 // through a .part file like a plain download. The member is matched on its
-// base name: the Blender masters ship as a single file at the archive root.
+// base name: the Blender masters ship as a single file, at the archive root
+// or under the folders of the download site.
 func extractZipMember(zipPath, member, dest string) (err error) {
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
