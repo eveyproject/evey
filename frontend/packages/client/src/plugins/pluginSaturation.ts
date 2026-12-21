@@ -3,15 +3,30 @@
 // with its native surface here from then on (autoUiMode.ts). A property of
 // the device, like the data saver: kept in the app's local storage, never in
 // a profile. Forgotten after a while, so a device that got faster (an update,
-// a lighter plugin) is tried again.
+// a lighter plugin) is tried again: after a day the first time, since one
+// bad moment (a phone saving its battery, a busy start) is not the device;
+// for longer when it falls behind again.
 
 import { useSyncExternalStore } from "react";
 import { getZustandStorage } from "@evey/store";
 
+/** How long a first mark holds. */
+export const SATURATION_FIRST_MS = 24 * 60 * 60 * 1000;
+/** How long a mark holds on a device that fell behind before, and how long that is remembered. */
 export const SATURATION_MEMORY_MS = 14 * 24 * 60 * 60 * 1000;
-const STORAGE_KEY = "evey-plugin-saturation";
+// v2: each mark is the time it holds until, with the time it was made.
+const STORAGE_KEY = "evey-plugin-saturation-v2";
 
+interface Kept {
+  /** When each plugin's mark stops holding. */
+  until: Record<string, number>;
+  /** When the device last fell behind on each plugin. */
+  last: Record<string, number>;
+}
+
+/** The marks: for each plugin, the time its mark holds until. */
 let marks: Readonly<Record<string, number>> = {};
+let last: Record<string, number> = {};
 let loaded = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
@@ -31,30 +46,38 @@ async function load(): Promise<void> {
   loaded = true;
   try {
     const raw = await storage()?.getItem(STORAGE_KEY);
-    const stored = raw ? (JSON.parse(raw) as unknown) : null;
+    const stored = raw ? (JSON.parse(raw) as Partial<Kept> | null) : null;
     if (!stored || typeof stored !== "object") return;
-    const next: Record<string, number> = {};
-    for (const [id, at] of Object.entries(stored as Record<string, unknown>)) if (typeof at === "number") next[id] = at;
-    marks = { ...next, ...marks };
+    const numbers = (o: unknown) => {
+      const out: Record<string, number> = {};
+      if (o && typeof o === "object") for (const [id, at] of Object.entries(o)) if (typeof at === "number") out[id] = at;
+      return out;
+    };
+    marks = { ...numbers(stored.until), ...marks };
+    last = { ...numbers(stored.last), ...last };
     emit();
   } catch {
     // Nothing kept, or unreadable: the device tries the modules again.
   }
 }
 
-/** Whether the device fell behind on this plugin's module lately. */
+/** Whether the device fell behind on this plugin's module lately: its mark still holds. */
 export function isPluginSaturated(saturated: Readonly<Record<string, number>>, pluginId: string, now = Date.now()): boolean {
-  const at = saturated[pluginId];
-  return typeof at === "number" && now - at < SATURATION_MEMORY_MS;
+  const until = saturated[pluginId];
+  return typeof until === "number" && now < until;
 }
 
 /** Remembers that the device fell behind on this plugin's module. */
 export function markPluginSaturated(pluginId: string, at = Date.now()): void {
   if (!pluginId || isPluginSaturated(marks, pluginId, at)) return;
-  marks = { ...marks, [pluginId]: at };
+  const before = last[pluginId];
+  const again = typeof before === "number" && at - before < SATURATION_MEMORY_MS;
+  marks = { ...marks, [pluginId]: at + (again ? SATURATION_MEMORY_MS : SATURATION_FIRST_MS) };
+  last = { ...last, [pluginId]: at };
   emit();
   try {
-    void storage()?.setItem(STORAGE_KEY, JSON.stringify(marks));
+    const kept: Kept = { until: { ...marks }, last };
+    void storage()?.setItem(STORAGE_KEY, JSON.stringify(kept));
   } catch {
     // Kept for this session only.
   }
@@ -76,5 +99,6 @@ export function usePluginSaturation(): Readonly<Record<string, number>> {
 /** Test seam: forget every mark, kept or not. */
 export function resetPluginSaturationForTests(): void {
   marks = {};
+  last = {};
   loaded = false;
 }

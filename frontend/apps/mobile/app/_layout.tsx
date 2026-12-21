@@ -13,7 +13,9 @@ import { ErrorBoundary } from "../src/components/ErrorBoundary";
 import { initFetcher } from "../src/lib/fetcher-setup";
 import { getServerUrl, resolveServerUrl } from "../src/lib/server-config";
 import { migrateFromSingleServer, useAuthStore, useServerListStore } from "@evey/store";
-import { persistQueryCache, queryCacheScope, restoreQueryCache, setAutoUiDeviceProfile } from "@evey/client";
+import Constants from "expo-constants";
+import { runningUpdateId } from "../src/lib/clientUpdates";
+import { persistQueryCache, queryCacheScope, restoreQueryCache, jsBundleVersion, setAutoUiDeviceProfile, setUiChoiceHost } from "@evey/client";
 import { getDeviceProfile } from "@evey/media-caps";
 import { fileQueryStorage } from "@evey/client/native/queryPersistStorage";
 import { applyServerLanguage, initI18n, storeHydrated } from "../src/i18n";
@@ -30,6 +32,8 @@ setZustandStorage({
 // The device's memory, for the plugins that leave each device to choose
 // between their web module and their native surface.
 setAutoUiDeviceProfile(getDeviceProfile());
+// What this app is, for the report of what it draws for those plugins.
+setUiChoiceHost({ surface: "mobile", jsVersion: jsBundleVersion(Constants.expoConfig?.version, runningUpdateId) });
 
 // Ceiling on any single network step of the boot sequence. Offline is a
 // supported way to start this app (a downloaded title must play on a plane),

@@ -1,5 +1,5 @@
 ---
-source_sha: 1f38821a6a5715f8ab38b69b64daf4bee1f887637b722fea2266d52a8d655e96
+source_sha: 4e7639fac4ca74f58b243bc6d7182e1ca72933a3c19d06d250107b8908a91154
 reviewed: true
 ---
 # Native Oberfläche (servergesteuerte UI) { #native-interface-server-driven-ui }
@@ -90,15 +90,18 @@ sdui:
 - `preferred_ui` ist die Wahl des Autors für diese Slots: `native` (gilt
   auch, wenn die Angabe fehlt), `webview` oder `auto`. Für einen Slot, der
   nur auf eine Art deklariert ist, ändert es nichts.
-- `auto` überlässt die Wahl jedem Gerät. Das Web-Modul wird dort gezeichnet,
-  wo das Gerät es bewältigt, und die native Fläche auf einem Gerät mit wenig
-  Speicher, in einem Browser ohne WebGL oder auf einem Gerät, das mit dem
-  Modul nicht mitkam: Der Host vergleicht die Bilder, die die Seite des Moduls
-  anfordert, mit denen, die sie erhält, und eine Seite, die zehn Sekunden lang
+- `auto` überlässt die Wahl jedem Gerät. Ein Fernseher zeichnet die native
+  Fläche. Sonst wird das Web-Modul dort gezeichnet, wo das Gerät es bewältigt,
+  und die native Fläche auf einem Gerät mit wenig Speicher, in einem Browser
+  ohne WebGL oder auf einem Gerät, das mit dem Modul nicht mitkam: Der Host
+  vergleicht die Bilder, die die Seite des Moduls anfordert, mit denen, die
+  sie erhält, solange sie sichtbar ist, und eine Seite, die zehn Sekunden lang
   weniger als die Hälfte dessen erhält, was ihr Bildbudget erlaubt, oder die
-  wegen ihrer Rechenzeit eingefroren wird, lässt das Gerät das Plugin von da an
-  nativ zeichnen. Das Gerät vergisst es nach zwei Wochen. Ein Client, der älter
-  ist als `auto`, zeichnet das Web-Modul.
+  wegen ihrer Rechenzeit eingefroren wird, lässt das Gerät das Plugin nativ
+  zeichnen, beim ersten Mal einen Tag lang und zwei Wochen lang, wenn es
+  wieder geschieht. Was ein Gerät zeichnet und warum, wird ins Protokoll des
+  Plugins geschrieben, wenn es sich ändert. Ein Client, der älter ist als
+  `auto`, zeichnet das Web-Modul.
 - Der Administrator kann es für jedes Plugin anders festlegen, auf der Karte
   des Plugins in der Verwaltung: Wahl des Autors, nativ, Web-Modul oder
   automatisch. Seine Wahl bleibt erhalten, wenn das Plugin aktualisiert wird.

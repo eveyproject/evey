@@ -4,6 +4,7 @@ import { eveyFetch, getAdminPluginServiceListPluginsQueryKey } from "@evey/api";
 import { useAuthStore } from "@evey/store";
 import { applyAutoUiMode, thisDeviceShunsWebModules } from "./autoUiMode";
 import { isPluginSaturated, usePluginSaturation } from "./pluginSaturation";
+import { reportUiChoices } from "./uiChoiceReporter";
 
 export interface PluginFrontModule {
   slot: string;
@@ -158,7 +159,7 @@ export function usePluginList() {
     },
     [saturated],
   );
-  return useQuery<ListPluginsResponse, Error, ListPluginsResponse>({
+  const query = useQuery<ListPluginsResponse, Error, ListPluginsResponse>({
     select,
     queryKey: PLUGIN_LIST_QUERY_KEY,
     queryFn: () => eveyFetch<ListPluginsResponse>({ url: "/api/v1/plugins", method: "GET" }),
@@ -169,6 +170,13 @@ export function usePluginList() {
     // on a screen that stays open, such as the player.
     refetchInterval: (query) => (query.state.status === "error" ? PLUGIN_LIST_ERROR_RETRY_MS : false),
   });
+  // What this device draws for the plugins left to it, said to the server
+  // when it changes (uiChoiceReporter.ts).
+  const drawn = query.data?.plugins;
+  useEffect(() => {
+    if (drawn) void reportUiChoices(drawn);
+  }, [drawn]);
+  return query;
 }
 
 // Slots drawn over a playing video. A failure there, of the list or of a

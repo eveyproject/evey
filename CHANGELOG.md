@@ -7,6 +7,21 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Changed
+- A plugin's web module is no longer held to a few frames a second: it may
+  draw thirty a second at rest, on every device, so an animated one reads as
+  smooth. It rests while the viewer moves instead: while the remote is in
+  use on a television, as before, and now while the home scrolls on a phone.
+- A television draws the native surface of a plugin left to each device
+  (automatic interface mode), whatever its memory: no page in the home of a
+  set. The administrator may still choose the web module on the plugin's card.
+- A device that falls behind on a plugin's web module draws its native
+  surface for a day the first time, and for two weeks when it happens again.
+  A page scrolled out of view no longer counts as falling behind.
+- The plugin's log says what each device draws for a plugin left to it, the
+  web module or the native surface, why, and the app version it runs, once
+  and when it changes.
+
 ## [0.1.24] - 2026-12-20
 
 Server image `eveyproject/evey:0.1.24` (also `0.1` and `latest`).

@@ -9,6 +9,7 @@ import { useServerUrl } from "../../hooks/useServerUrl";
 import { SduiSurface } from "../sdui/SduiSurface";
 import { suggestedSlotHeight } from "./slotHeight";
 import { FONT_SIZE } from "@evey/theme";
+import { useScrollActive } from "../../lib/scrollActivity";
 
 // The host (WebView, bridge, RPC, protocol rules) is @evey/client's; what is
 // this app's is below: the phone's slot height,
@@ -67,8 +68,11 @@ function PluginSlotEntry({ slot, entry, context, onConfigSaved }: { slot: string
   const theme = useTheme();
   const serverUrl = useServerUrl();
   const { width: windowWidth } = useWindowDimensions();
+  // The page rests while its screen scrolls, and moves again once it stops.
+  const scrolling = useScrollActive();
   return (
     <PluginWebView
+      framesHeld={scrolling}
       pluginId={entry.pluginId}
       version={entry.version}
       slot={slot}

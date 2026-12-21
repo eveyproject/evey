@@ -6,6 +6,8 @@ package httpapi
 // overruns its frame or script budget. That happens in the client, so the
 // server would never know. The host posts one report per state change and it
 // lands in the plugin's own log file, where the admin plugin card shows it.
+// So does what a device draws for a plugin left to it (kind "ui"): its web
+// module or its native surface, and why, said once and when it changes.
 //
 // Telemetry door: authenticated, rate-limited at the route, body capped,
 // every field validated against a closed set or a numeric range.
@@ -31,6 +33,11 @@ var (
 	pluginReportSurfaces  = map[string]bool{"tv": true, "mobile": true, "web": true}
 	pluginReportStates    = map[string]bool{"throttled": true, "frozen": true, "ok": true}
 	pluginReportActions   = map[string]bool{"steps": true, "raf": true, "freeze": true, "none": true}
+	pluginReportUIs       = map[string]bool{"web": true, "native": true}
+	// Why a device draws what it draws: its kind, its means, what it
+	// measured, nothing against the module, or a host that draws frames only.
+	pluginReportUIReasons = map[string]bool{"tv": true, "memory": true, "webgl": true, "saturation": true, "capable": true, "host": true}
+	pluginReportJSRe      = regexp.MustCompile(`^[0-9A-Za-z.+_-]{0,64}$`)
 )
 
 type pluginClientReport struct {
@@ -48,6 +55,11 @@ type pluginClientReport struct {
 	// DidCrash is a renderer_gone report's only field: the page's browser
 	// engine crashed (true) or the system killed it for memory (false).
 	DidCrash *bool `json:"didCrash"`
+	// A ui report: what the device draws for the plugin, why, and the
+	// app's JavaScript bundle.
+	UI        string `json:"ui"`
+	Reason    string `json:"reason"`
+	JSVersion string `json:"jsVersion"`
 }
 
 func inRange(v *float64, lo, hi float64) bool {
@@ -61,6 +73,13 @@ func (b *pluginClientReport) valid() bool {
 			pluginReportSlotRe.MatchString(b.Slot) &&
 			pluginReportVersionRe.MatchString(b.Version) &&
 			b.DidCrash != nil
+	}
+	if b.Kind == "ui" {
+		return pluginReportSurfaces[b.Surface] &&
+			pluginReportVersionRe.MatchString(b.Version) &&
+			pluginReportUIs[b.UI] &&
+			pluginReportUIReasons[b.Reason] &&
+			pluginReportJSRe.MatchString(b.JSVersion)
 	}
 	return b.Kind == "budget" &&
 		pluginReportSurfaces[b.Surface] &&
@@ -117,6 +136,20 @@ func registerPluginClientReportRoute(mux *http.ServeMux, tokenGen domainuser.Tok
 				slog.String("slot", body.Slot),
 				slog.String("version", body.Version),
 				slog.Bool("did_crash", *body.DidCrash),
+				slog.String("user_id", userID))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if body.Kind == "ui" {
+			plog.WriteLog(pluginID, fmt.Sprintf("[INFO] client ui: surface=%s version=%s ui=%s reason=%s js=%s user=%s",
+				body.Surface, body.Version, body.UI, body.Reason, body.JSVersion, userID))
+			slog.InfoContext(ctx, "plugin client ui",
+				slog.String("plugin_id", pluginID),
+				slog.String("surface", body.Surface),
+				slog.String("version", body.Version),
+				slog.String("ui", body.UI),
+				slog.String("reason", body.Reason),
+				slog.String("js_version", body.JSVersion),
 				slog.String("user_id", userID))
 			w.WriteHeader(http.StatusNoContent)
 			return

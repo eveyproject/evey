@@ -15,7 +15,9 @@ import { getServerUrl } from "../src/lib/server-config";
 import { applyServerLanguage, initI18n } from "../src/i18n";
 import { refreshAccessTokenIfNeeded } from "../src/lib/auth-refresh";
 import { migrateFromSingleServer, useAuthStore, useServerListStore } from "@evey/store";
-import { persistQueryCache, queryCacheScope, restoreQueryCache, setAutoUiDeviceProfile } from "@evey/client";
+import appConfig from "../app.json";
+import { runningUpdateId } from "../src/lib/clientUpdates";
+import { persistQueryCache, queryCacheScope, restoreQueryCache, jsBundleVersion, setAutoUiDeviceProfile, setUiChoiceHost } from "@evey/client";
 import { getDeviceProfile } from "@evey/media-caps";
 import { fileQueryStorage } from "@evey/client/native/queryPersistStorage";
 import { configureAudioSession } from "../src/lib/audio-session";
@@ -32,7 +34,9 @@ setZustandStorage({
 });
 // The device's memory, for the plugins that leave each device to choose
 // between their web module and their native surface.
-setAutoUiDeviceProfile(getDeviceProfile());
+setAutoUiDeviceProfile(getDeviceProfile(), { tv: true });
+// What this app is, for the report of what it draws for those plugins.
+setUiChoiceHost({ surface: "tv", jsVersion: jsBundleVersion(appConfig.expo.version, runningUpdateId) });
 
 const bootLog = logger("boot");
 

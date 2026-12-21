@@ -183,3 +183,41 @@ func TestPluginClientReport_RendererGone(t *testing.T) {
 		}
 	}
 }
+
+const validUIReportBody = `{"kind":"ui","surface":"tv","version":"1.2.0","ui":"native","reason":"tv","jsVersion":"0.2.14+74e2080c"}`
+
+func TestPluginClientReport_UIChoiceWritesLine(t *testing.T) {
+	mux, plog, token := newClientReportMux(t)
+	w := postReport(mux, "weather-1", token, validUIReportBody)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("want 204, got %d: %s", w.Code, w.Body.String())
+	}
+	want := "[INFO] client ui: surface=tv version=1.2.0 ui=native reason=tv js=0.2.14+74e2080c user=user-1"
+	if len(plog.lines) != 1 || plog.ids[0] != "weather-1" || plog.lines[0] != want {
+		t.Fatalf("unexpected log: ids=%v lines=%q", plog.ids, plog.lines)
+	}
+}
+
+func TestPluginClientReport_UIChoiceInvalid400(t *testing.T) {
+	rep := func(old, new string) string { return strings.Replace(validUIReportBody, old, new, 1) }
+	cases := map[string]string{
+		"surface":    rep(`"surface":"tv"`, `"surface":"fridge"`),
+		"ui":         rep(`"ui":"native"`, `"ui":"both"`),
+		"ui missing": rep(`"ui":"native",`, ``),
+		"reason":     rep(`"reason":"tv"`, `"reason":"because"`),
+		"js charset": rep(`0.2.14+74e2080c`, `0.2.14 74e2`),
+		"js long":    rep(`0.2.14+74e2080c`, strings.Repeat("a", 65)),
+		"version":    rep(`1.2.0`, `1.2 0`),
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			mux, plog, token := newClientReportMux(t)
+			if w := postReport(mux, "weather-1", token, body); w.Code != http.StatusBadRequest {
+				t.Fatalf("want 400, got %d", w.Code)
+			}
+			if len(plog.lines) != 0 {
+				t.Fatalf("an invalid report reached the log: %q", plog.lines)
+			}
+		})
+	}
+}
