@@ -375,7 +375,9 @@ func (h *compatServe) handleServe(w http.ResponseWriter, r *http.Request) {
 		}
 		// The Matroska variant stays the source of the MP4: keep it as fresh.
 		now := time.Now()
-		_ = os.Chtimes(outPath, now, now)
+		if err := os.Chtimes(outPath, now, now); err != nil {
+			slog.WarnContext(ctx, "compat-download: could not refresh the cached remux", slog.String("media_id", mediaID), slog.Any("err", err))
+		}
 		outPath, ext, contentType = mp4Path, ".mp4", "video/mp4"
 	}
 	f, err := os.Open(outPath)
