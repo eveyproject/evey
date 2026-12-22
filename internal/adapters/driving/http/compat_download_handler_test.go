@@ -306,3 +306,42 @@ func TestCompatDownload_GuardsMirrorTheRawDownload(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, w.Code)
 	assert.EqualValues(t, 0, tr.calls.Load())
 }
+
+// A player that opens no Matroska asks for the same variant as MP4: it is
+// repackaged once from the ready file, and refused where nothing repackages.
+func TestCompatDownload_ServesTheVariantAsMP4(t *testing.T) {
+	tr := &fakeCompatTranscoder{payload: []byte("compat-mkv-bytes")}
+	h := newTestCompatServe(t, tr, allowAll())
+	const mp4URL = "/api/v1/media/m1/compat-download?container=mp4"
+
+	w := doCompatRequest(h.handlePrepare, http.MethodPost, "/api/v1/media/m1/compat-download", false)
+	assert.Equal(t, http.StatusAccepted, w.Code)
+	waitCompatStatus(t, h, "ready")
+
+	w = doCompatRequest(h.handleServe, http.MethodGet, mp4URL, false)
+	assert.Equal(t, http.StatusUnsupportedMediaType, w.Code)
+
+	rmx := &fakeRemuxer{canRemux: true, payload: []byte("compat-mp4-bytes")}
+	h.remuxer = rmx
+	for range 2 {
+		w = doCompatRequest(h.handleServe, http.MethodGet, mp4URL, false)
+		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, "compat-mp4-bytes", w.Body.String())
+		assert.Equal(t, "video/mp4", w.Header().Get("Content-Type"))
+		assert.Contains(t, w.Header().Get("Content-Disposition"), ".mp4")
+	}
+	assert.Equal(t, 1, rmx.remuxCalls())
+
+	// The Matroska form is untouched.
+	w = doCompatRequest(h.handleServe, http.MethodGet, "/api/v1/media/m1/compat-download", false)
+	assert.Equal(t, "compat-mkv-bytes", w.Body.String())
+
+	// A failed repackaging leaves nothing behind to serve.
+	failing := newTestCompatServe(t, tr, allowAll())
+	failing.remuxer = &fakeRemuxer{canRemux: true, err: errors.New("boom")}
+	w = doCompatRequest(failing.handlePrepare, http.MethodPost, "/api/v1/media/m1/compat-download", false)
+	assert.Equal(t, http.StatusAccepted, w.Code)
+	waitCompatStatus(t, failing, "ready")
+	w = doCompatRequest(failing.handleServe, http.MethodGet, mp4URL, false)
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}

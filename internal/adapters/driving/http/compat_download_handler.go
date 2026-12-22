@@ -88,10 +88,13 @@ type compatServe struct {
 	parental      ParentalChecker
 	libLister     LibraryLister
 	transcoder    CompatTranscoder
-	cacheDir      string // <transcoding cache>/compat
-	baseURL       string
-	group         singleflight.Group
-	sem           chan struct{} // production slots, see compatMaxConcurrentProductions
+	// remuxer repackages a ready variant as MP4 for a player that opens no
+	// Matroska (?container=mp4). Nil: that form is refused.
+	remuxer  Remuxer
+	cacheDir string // <transcoding cache>/compat
+	baseURL  string
+	group    singleflight.Group
+	sem      chan struct{} // production slots, see compatMaxConcurrentProductions
 
 	mu       sync.Mutex
 	jobs     map[string]*compatJob // keyed by outPath
@@ -199,7 +202,7 @@ func (h *compatServe) resolve(w http.ResponseWriter, r *http.Request) (mediaID, 
 	if fingerprint == "" {
 		// The path is the library record's, never the request's: gosec's G703
 		// taint started naming this line once a Range header reached a
-		// streamed segment writer elsewhere in the package (2026-10-10).
+		// streamed segment writer elsewhere in the package.
 		if fi, statErr := os.Stat(item.File.Path); statErr == nil { //nolint:gosec // library path, see above
 			fingerprint = fmt.Sprintf("%d-%d", fi.Size(), fi.ModTime().UnixNano())
 		}
@@ -355,6 +358,28 @@ func (h *compatServe) handleServe(w http.ResponseWriter, r *http.Request) {
 		writeCompatStatus(w, http.StatusConflict, st, errMsg, permille)
 		return
 	}
+	ext, contentType := ".mkv", "application/octet-stream"
+	if r.URL.Query().Get("container") == "mp4" {
+		if h.remuxer == nil {
+			span.SetStatus(codes.Error, "mp4 form unavailable")
+			http.Error(w, `{"message":"unsupported container"}`, http.StatusUnsupportedMediaType)
+			return
+		}
+		mp4Path := strings.TrimSuffix(outPath, ".mkv") + ".mp4"
+		if err := h.ensureMP4(ctx, outPath, mp4Path); err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, "mp4 repackaging failed")
+			slog.ErrorContext(ctx, "compat-download: mp4 repackaging failed", slog.String("media_id", mediaID), slog.Any("err", err))
+			http.Error(w, `{"message":"error"}`, http.StatusInternalServerError)
+			return
+		}
+		// The Matroska variant stays the source of the MP4: keep it as fresh.
+		now := time.Now()
+		if err := os.Chtimes(outPath, now, now); err != nil {
+			slog.WarnContext(ctx, "compat-download: could not refresh the cached remux", slog.String("media_id", mediaID), slog.Any("err", err))
+		}
+		outPath, ext, contentType = mp4Path, ".mp4", "video/mp4"
+	}
 	f, err := os.Open(outPath)
 	if err != nil {
 		span.RecordError(err)
@@ -378,12 +403,12 @@ func (h *compatServe) handleServe(w http.ResponseWriter, r *http.Request) {
 	_ = os.Chtimes(outPath, now, now)
 
 	item, err := h.libSvc.GetMediaItem(r.Context(), mediaID)
-	name := mediaID + ".mkv"
+	name := mediaID + ext
 	if err == nil && item.Title != "" {
-		name = sanitizeFilename(item.Title) + ".mkv"
+		name = sanitizeFilename(item.Title) + ext
 	}
 	setCORSHeaders(w, r, h.baseURL)
-	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 	slog.InfoContext(r.Context(), "download served",
 		slog.String("component", "download"),
@@ -394,4 +419,31 @@ func (h *compatServe) handleServe(w http.ResponseWriter, r *http.Request) {
 		slog.String("range", r.Header.Get("Range")),
 		slog.String("client_ip", ratelimit.ClientIP(r)))
 	http.ServeContent(w, r, name, fi.ModTime(), f)
+}
+
+// ensureMP4 repackages the ready Matroska variant as MP4, once: concurrent
+// requests share one run, and a client that leaves does not abort it for the
+// others. The file is written aside and renamed, so a half-written MP4 is
+// never served.
+func (h *compatServe) ensureMP4(ctx context.Context, mkvPath, mp4Path string) error {
+	if fi, err := os.Stat(mp4Path); err == nil && fi.Size() > 0 { //nolint:gosec // a hashed name under our cache dir, see compatCacheName
+		return nil
+	}
+	_, err, _ := h.group.Do(mp4Path, func() (any, error) {
+		if fi, statErr := os.Stat(mp4Path); statErr == nil && fi.Size() > 0 { //nolint:gosec // as above
+			return nil, nil
+		}
+		tmp := mp4Path + ".tmp"
+		bestEffortRemove(tmp)
+		if err := h.remuxer.RemuxToMP4(context.WithoutCancel(ctx), mkvPath, tmp); err != nil {
+			bestEffortRemove(tmp)
+			return nil, err
+		}
+		if err := os.Rename(tmp, mp4Path); err != nil {
+			bestEffortRemove(tmp)
+			return nil, err
+		}
+		return nil, nil
+	})
+	return err
 }
