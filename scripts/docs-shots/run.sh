@@ -11,7 +11,7 @@
 # a stand-in (scripts/docs-shots/standins), so the bootstrap downloads a few
 # hundred megabytes instead of the whole demo. Results: <workdir>/webp/*.webp
 # and <workdir>/webp/changed.txt. Needs docker, go, node (npm ci in tests/e2e,
-# a Playwright chromium) and python3 with Pillow.
+# Google Chrome) and python3 with Pillow.
 set -euo pipefail
 
 work=${1:?usage: run.sh <workdir> [name ...]}

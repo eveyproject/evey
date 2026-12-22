@@ -160,7 +160,9 @@ async function attempt(name, fn) {
     await fn();
   } catch (err) {
     failed.push(name);
-    console.error(`FAILED ${name}: ${String(err.message || err).split("\n")[0]}`);
+    // The whole message: Playwright's call log names the element it waited
+    // for and what kept it from acting.
+    console.error(`FAILED ${name}: ${String(err.message || err)}`);
   }
 }
 
@@ -180,7 +182,9 @@ async function waitIdle(page) {
   console.log("demo idle");
 }
 
-const browser = await chromium.launch({ args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
+// Google Chrome, not Playwright's Chromium: the demo's films are H.264, which
+// that Chromium build does not decode, so the player would stop on an error.
+const browser = await chromium.launch({ channel: "chrome", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
 try {
   const admin = await login(browser);
   await waitIdle(admin);
@@ -209,7 +213,7 @@ try {
 
     // Sprite Fright starts alone: with no other playback its keyframes are
     // indexed on demand when the published image has not yet, so it is
-    // remuxed. Transcoded, it would be H.264, which this Chromium cannot play.
+    // remuxed.
     const spriteView = await watch(browser, "invite@demo.invalid", sprite, 160);
     if (wanted("player-stream-info")) {
       await wakeControls(spriteView);
