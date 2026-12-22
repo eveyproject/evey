@@ -71,8 +71,8 @@ func TestEnableLeadTracks(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := enableLeadTracks(path); err != nil {
-				t.Fatalf("enableLeadTracks: %v", err)
+			if leadErr := enableLeadTracks(path); leadErr != nil {
+				t.Fatalf("enableLeadTracks: %v", leadErr)
 			}
 			got := trackFlags(t, path)
 			if string(got) != string(tc.want) {
