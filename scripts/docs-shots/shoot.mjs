@@ -211,16 +211,17 @@ try {
       await shot(admin, "showcase-media");
     }
 
-    // Sprite Fright starts alone: with no other playback its keyframes are
-    // indexed on demand when the published image has not yet, so it is
-    // remuxed.
-    const spriteView = await watch(browser, "invite@demo.invalid", sprite, 160);
+    // The stream panel is shown for a remux: Tears of Steel is a Matroska, which
+    // a browser cannot open as it is. It plays alone and is closed before the
+    // two viewers of the dashboard start.
     if (wanted("player-stream-info")) {
-      await wakeControls(spriteView);
-      await spriteView.getByRole("button", { name: /stream info/i }).first().click();
-      await spriteView.waitForTimeout(1500);
+      const tears = await mediaId(admin, "Tears of Steel");
+      const tearsView = await watch(browser, "invite@demo.invalid", tears, 160);
+      await wakeControls(tearsView);
+      await tearsView.getByRole("button", { name: /stream info/i }).first().click();
+      await tearsView.waitForTimeout(1500);
       // The panel, with as much of the picture to its left as it is wide.
-      const clip = await spriteView.evaluate(() => {
+      const clip = await tearsView.evaluate(() => {
         const leaf = [...document.querySelectorAll("body *")].find((e) => e.children.length === 0 && e.textContent.trim() === "Method");
         let n = leaf;
         while (n && n.getBoundingClientRect().height < 400) n = n.parentElement;
@@ -228,9 +229,11 @@ try {
         const x = Math.max(0, r.left - r.width);
         return { x, y: Math.max(0, r.top - 100), width: r.right + 16 - x, height: Math.min(window.innerHeight, r.bottom + 16) - Math.max(0, r.top - 100) };
       });
-      await shot(spriteView, "player-stream-info", clip);
-      await spriteView.keyboard.press("Escape");
+      await shot(tearsView, "player-stream-info", clip);
+      await tearsView.context().close();
     }
+
+    const spriteView = await watch(browser, "invite@demo.invalid", sprite, 160);
 
     const springView = await watch(browser, "famille@demo.invalid", spring, 160);
     if (wanted("showcase-player")) {
@@ -244,7 +247,10 @@ try {
       // The dashboard refreshes every 3 s and the Active streams tile lags the
       // cards: wait until both films show before the shot.
       for (let i = 0; i < 30; i++) {
-        const playing = await admin.evaluate(() => document.body.innerText.includes("Sprite Fright") && document.body.innerText.includes("Spring"));
+        const playing = await admin.evaluate(() => {
+          const text = document.body.innerText;
+          return text.includes("Sprite Fright") && text.includes("Spring") && !text.includes("Tears of Steel");
+        });
         if (playing) break;
         await admin.waitForTimeout(3000);
       }
