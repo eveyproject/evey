@@ -41,7 +41,10 @@ import (
 // v5 (mkvgo 0.49): the tkhd carries the source's display rotation and an Opus
 // track its pre-skip as an edit list; a v4 file plays a phone video sideways
 // and its Opus 6.5 ms late.
-const remuxCacheFormat = "remux-v5"
+// v6: a source that flags no default track came out with its video or audio
+// track disabled, a black picture or silence on Apple players; a v5 file may
+// be one.
+const remuxCacheFormat = "remux-v6"
 
 // remuxCacheName derives a collision-free, traversal-proof cache filename from
 // the item identity, the cache-format version, and the SOURCE FINGERPRINT
