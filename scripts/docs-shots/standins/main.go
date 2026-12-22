@@ -32,8 +32,9 @@ import (
 // now playing cards, the stream info panel): the bootstrap downloads them for
 // real.
 var kept = map[string]bool{
-	"movies/Spring (2019).mp4":        true,
-	"movies/Sprite Fright (2021).mp4": true,
+	"movies/Spring (2019).mp4":         true,
+	"movies/Sprite Fright (2021).mp4":  true,
+	"movies/Tears of Steel (2012).mkv": true,
 }
 
 // shape is what a stand-in copies from the real file.
