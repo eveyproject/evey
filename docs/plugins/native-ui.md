@@ -79,14 +79,16 @@ sdui:
 - `preferred_ui` is the author's choice for those slots: `native` (also what
   applies when it is left out), `webview` or `auto`. It changes nothing for a
   slot declared one way only.
-- `auto` leaves the choice to each device. The web module is drawn where the
-  device holds it, and the native surface on a device with little memory,
-  in a browser without WebGL, or on a device that fell behind on the module:
-  the host measures the frames the module's page asks for against those it
-  gets, and a page that gets fewer than half of what its frame budget allows
-  for ten seconds, or that is frozen for its time, makes the device draw the
-  plugin natively from then on. The device forgets it after two weeks. A
-  client that predates `auto` draws the web module.
+- `auto` leaves the choice to each device. A television draws the native
+  surface. Elsewhere the web module is drawn where the device holds it, and
+  the native surface on a device with little memory, in a browser without
+  WebGL, or on a device that fell behind on the module: the host measures the
+  frames the module's page asks for against those it gets while the page is
+  in view, and a page that gets fewer than half of what its frame budget
+  allows for ten seconds, or that is frozen for its time, makes the device
+  draw the plugin natively, for a day the first time and for two weeks when
+  it happens again. What a device draws, and why, is written to the plugin's
+  log when it changes. A client that predates `auto` draws the web module.
 - The administrator may choose otherwise, plugin by plugin, on the plugin's
   card in the administration: the author's choice, native, the web module,
   or automatic. Their choice is kept when the plugin is updated.

@@ -32,8 +32,9 @@ import (
 // now playing cards, the stream info panel): the bootstrap downloads them for
 // real.
 var kept = map[string]bool{
-	"movies/Spring (2019).mp4":        true,
-	"movies/Sprite Fright (2021).mp4": true,
+	"movies/Spring (2019).mp4":         true,
+	"movies/Sprite Fright (2021).mp4":  true,
+	"movies/Tears of Steel (2012).mkv": true,
 }
 
 // shape is what a stand-in copies from the real file.
@@ -46,6 +47,7 @@ type shape struct {
 // member over HTTP, so their shape is written down.
 var zipped = map[string]shape{
 	"movies/Big Buck Bunny (2008).mp4": {3840, 2160, 634.5},
+	"movies/Sintel (2010).mkv":         {1920, 818, 888},
 }
 
 var videoExt = map[string]bool{".mp4": true, ".mkv": true, ".webm": true, ".ogv": true, ".mov": true}

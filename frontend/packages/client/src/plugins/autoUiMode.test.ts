@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { applyAutoUiMode, deviceShunsWebModules, resetDeviceTraitsForTests, setAutoUiDeviceProfile, thisDeviceShunsWebModules } from "./autoUiMode";
+import { applyAutoUiMode, deviceShunReason, deviceShunsWebModules, thisDeviceShunReason, resetDeviceTraitsForTests, setAutoUiDeviceProfile, thisDeviceShunsWebModules } from "./autoUiMode";
 import type { PluginInfo } from "./slotEntries";
 
 const profile = (totalMb: number, lowRam = false) => ({ lowRam, totalMb, memoryClassMb: 256, liteMode: "auto" as const });
@@ -25,6 +25,22 @@ describe("deviceShunsWebModules", () => {
     expect(deviceShunsWebModules({ profile: null, browserMemoryGb: 2, webgl: true })).toBe(true);
     expect(deviceShunsWebModules({ profile: null, browserMemoryGb: 8, webgl: false })).toBe(true);
     expect(deviceShunsWebModules({ profile: null, browserMemoryGb: 8, webgl: true })).toBe(false);
+  });
+
+  it("shuns them on a television, whatever its memory", () => {
+    expect(deviceShunReason({ profile: profile(8192), tv: true })).toBe("tv");
+    setAutoUiDeviceProfile(profile(8192), { tv: true });
+    expect(thisDeviceShunsWebModules()).toBe(true);
+    expect(thisDeviceShunReason()).toBe("tv");
+    setAutoUiDeviceProfile(profile(8192));
+    expect(thisDeviceShunReason()).not.toBe("tv");
+  });
+
+  it("says why", () => {
+    expect(deviceShunReason({ profile: profile(2048) })).toBe("memory");
+    expect(deviceShunReason({ profile: null, browserMemoryGb: 2, webgl: true })).toBe("memory");
+    expect(deviceShunReason({ profile: null, webgl: false })).toBe("webgl");
+    expect(deviceShunReason({ profile: null, webgl: true })).toBeNull();
   });
 
   it("tries them where nothing is known", () => {

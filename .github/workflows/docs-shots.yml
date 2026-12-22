@@ -44,7 +44,7 @@ jobs:
       - name: tools
         run: |
           npm ci --prefix tests/e2e
-          (cd tests/e2e && npx playwright install --with-deps chromium)
+          command -v google-chrome >/dev/null || (cd tests/e2e && npx playwright install chrome)
           pip install Pillow==11.3.0
       - name: screenshots
         env:

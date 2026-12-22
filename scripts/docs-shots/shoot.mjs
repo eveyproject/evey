@@ -35,7 +35,9 @@ async function login(browser) {
     });
   });
   const page = await ctx.newPage();
-  await page.goto(BASE + "/login");
+  // ?manual=true: the demo signs its visitors in by itself and leaves the
+  // login page before the form shows.
+  await page.goto(BASE + "/login?manual=true");
   await page.fill("#username", USER);
   await page.fill("#password", PASS);
   await page.keyboard.press("Enter");
@@ -158,7 +160,9 @@ async function attempt(name, fn) {
     await fn();
   } catch (err) {
     failed.push(name);
-    console.error(`FAILED ${name}: ${String(err.message || err).split("\n")[0]}`);
+    // The whole message: Playwright's call log names the element it waited
+    // for and what kept it from acting.
+    console.error(`FAILED ${name}: ${String(err.message || err)}`);
   }
 }
 
@@ -178,7 +182,9 @@ async function waitIdle(page) {
   console.log("demo idle");
 }
 
-const browser = await chromium.launch({ args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
+// Google Chrome, not Playwright's Chromium: the demo's films are H.264, which
+// that Chromium build does not decode, so the player would stop on an error.
+const browser = await chromium.launch({ channel: "chrome", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"] });
 try {
   const admin = await login(browser);
   await waitIdle(admin);
@@ -205,16 +211,17 @@ try {
       await shot(admin, "showcase-media");
     }
 
-    // Sprite Fright starts alone: with no other playback its keyframes are
-    // indexed on demand when the published image has not yet, so it is
-    // remuxed. Transcoded, it would be H.264, which this Chromium cannot play.
-    const spriteView = await watch(browser, "invite@demo.invalid", sprite, 160);
+    // The stream panel is shown for a remux: Tears of Steel is a Matroska, which
+    // a browser cannot open as it is. It plays alone and is closed before the
+    // two viewers of the dashboard start.
     if (wanted("player-stream-info")) {
-      await wakeControls(spriteView);
-      await spriteView.getByRole("button", { name: /stream info/i }).first().click();
-      await spriteView.waitForTimeout(1500);
+      const tears = await mediaId(admin, "Tears of Steel");
+      const tearsView = await watch(browser, "invite@demo.invalid", tears, 160);
+      await wakeControls(tearsView);
+      await tearsView.getByRole("button", { name: /stream info/i }).first().click();
+      await tearsView.waitForTimeout(1500);
       // The panel, with as much of the picture to its left as it is wide.
-      const clip = await spriteView.evaluate(() => {
+      const clip = await tearsView.evaluate(() => {
         const leaf = [...document.querySelectorAll("body *")].find((e) => e.children.length === 0 && e.textContent.trim() === "Method");
         let n = leaf;
         while (n && n.getBoundingClientRect().height < 400) n = n.parentElement;
@@ -222,9 +229,11 @@ try {
         const x = Math.max(0, r.left - r.width);
         return { x, y: Math.max(0, r.top - 100), width: r.right + 16 - x, height: Math.min(window.innerHeight, r.bottom + 16) - Math.max(0, r.top - 100) };
       });
-      await shot(spriteView, "player-stream-info", clip);
-      await spriteView.keyboard.press("Escape");
+      await shot(tearsView, "player-stream-info", clip);
+      await tearsView.context().close();
     }
+
+    const spriteView = await watch(browser, "invite@demo.invalid", sprite, 160);
 
     const springView = await watch(browser, "famille@demo.invalid", spring, 160);
     if (wanted("showcase-player")) {
@@ -238,7 +247,10 @@ try {
       // The dashboard refreshes every 3 s and the Active streams tile lags the
       // cards: wait until both films show before the shot.
       for (let i = 0; i < 30; i++) {
-        const playing = await admin.evaluate(() => document.body.innerText.includes("Sprite Fright") && document.body.innerText.includes("Spring"));
+        const playing = await admin.evaluate(() => {
+          const text = document.body.innerText;
+          return text.includes("Sprite Fright") && text.includes("Spring") && !text.includes("Tears of Steel");
+        });
         if (playing) break;
         await admin.waitForTimeout(3000);
       }

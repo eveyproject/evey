@@ -112,10 +112,13 @@ export function selectHomeFocusTarget(rowHasItems: boolean[]): number | null {
 
 // Where the home stands while the focus sits on its first row: as high as
 // it goes (0) while that row still fits whole on screen, else just low enough
-// for the row's bottom, posters included, to show. Unknown sizes keep 0.
+// for the row's bottom, posters included, to show. The row's box carries the
+// empty margin under it: that margin need not show, the posters do. Unknown
+// sizes keep 0.
 export function homeTopOffset(row: { y: number; height: number } | undefined, viewportHeight: number): number {
   if (!row || viewportHeight <= 0) return 0;
-  return Math.max(0, Math.ceil(row.y + row.height + FIRST_ROW_BOTTOM_ROOM - viewportHeight));
+  const shownBottom = row.y + row.height - ROW_TRAILING_MARGIN + FIRST_ROW_BOTTOM_ROOM;
+  return Math.max(0, Math.ceil(shownBottom - viewportHeight));
 }
 
 function MediaCardImpl({
@@ -363,6 +366,8 @@ const HOME_FIRST_SECTIONS = 3;
 // Room kept under the focused first row when the page scrolls to show it
 // whole: the focused card grows a little past its box.
 const FIRST_ROW_BOTTOM_ROOM = 24;
+// The space under each home row, inside the box the page measures.
+const ROW_TRAILING_MARGIN = 32;
 // A feed row's size when the admin set none (and its request size, at least).
 const HOME_ROW_DEFAULT_SIZE = 20;
 
@@ -1157,7 +1162,7 @@ function HomeSkeleton() {
 
 const styles = StyleSheet.create({
   rowContainer: {
-    marginBottom: 32,
+    marginBottom: ROW_TRAILING_MARGIN,
   },
   rowTitle: {
     fontSize: 24,

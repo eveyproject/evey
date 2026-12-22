@@ -278,7 +278,7 @@ var Manifest = []MediaFile{
 	// Sintel carries the trailing bytes Media health shows (Spring, which
 	// carried them, is an MP4 now and the flaw is a Matroska one).
 	{Path: "movies/Sintel (2010).mkv", Defect: DefectTrailingBytes, Build: &Build{
-		Inputs: []BuildInput{{URL: "https://download.blender.org/demo/movies/Sintel.2010.1080p.mkv", Ext: ".mkv"}},
+		Inputs: []BuildInput{{URL: "https://download.blender.org/demo/movies/Sintel.2010.1080p.mkv.zip", ZipMember: "Sintel.2010.1080p.mkv", Ext: ".mkv"}},
 		Args: []string{
 			"-map", "0", "-map", "0:a:0", "-c", "copy",
 			"-c:a:1", "aac", "-ac:a:1", "2", "-b:a:1", "192k",

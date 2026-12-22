@@ -13,6 +13,9 @@ import { logger } from "./log";
 
 const log = logger("update");
 
+/** The update this launch runs; null on the bundle the app shipped with. */
+export const runningUpdateId: string | null = isEmbeddedLaunch ? null : updateId;
+
 /** expo-updates and the keystore, bound for the shared update logic. */
 export const clientUpdateBinding: ClientUpdateBinding = {
   updates: {

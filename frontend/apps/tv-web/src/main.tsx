@@ -11,6 +11,7 @@ import {
   queryCacheScope,
   followSettingsChanges,
   restoreQueryCache,
+  setUiChoiceHost,
 } from "@evey/client";
 import { initTvNavigation, useTvKeys } from "./tv/focus";
 import { initPointerHiding } from "./tv/pointer";
@@ -60,6 +61,10 @@ import { readChoice, shouldAskWhichClient, shouldGoToWebClient } from "./lib/cli
 import { ClientChoice } from "./components/ClientChoice";
 import { useDeviceRegistration, usePresenceHeartbeat } from "@evey/client/web";
 import "./styles.css";
+
+// This app draws frames only: it takes the web module back where a plugin is
+// left to each device, and says so in the report of what it draws.
+setUiChoiceHost({ surface: "tv", nativeSurfaces: false });
 
 // A viewer who already answered "the web one" is sent there with no word;
 // the question itself is asked on screen by <ClientChoice/>. There is no

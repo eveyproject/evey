@@ -4,11 +4,13 @@
 // (PluginInfo.uiMode "auto"), and the device draws the native surface
 // instead when it does not hold the module:
 //
-// - before trying: a device with little memory (the platform's own flag, or
-//   under MIN_TOTAL_MB), or a browser with no WebGL;
+// - before trying: a television (a set composes a large window on a modest
+//   chip, and a page on its home is one more thing the system may kill), a
+//   device with little memory (the platform's own flag, or under
+//   MIN_TOTAL_MB), or a browser with no WebGL;
 // - after trying: a module whose page fell behind on this device (the frame
 //   budget's saturation report), remembered for a while
-//   (@evey/store usePluginSaturationStore).
+//   (pluginSaturation.ts).
 //
 // A host that cannot draw native surfaces (the television browser app)
 // takes the held module back (SlotFilter.withHeld): nothing else to do.
@@ -27,26 +29,39 @@ export interface DeviceTraits {
   browserMemoryGb?: number;
   /** Whether a browser can make a WebGL context; undefined off a browser. */
   webgl?: boolean;
+  /** The television app. */
+  tv?: boolean;
+}
+
+/** Why a device does not try a web module in automatic mode. */
+export type ShunReason = "tv" | "memory" | "webgl";
+
+/** Why the device should not even try a web module in automatic mode; null when it should. */
+export function deviceShunReason(traits: DeviceTraits): ShunReason | null {
+  if (traits.tv) return "tv";
+  const p = traits.profile;
+  if (p && (p.lowRam || (p.totalMb > 0 && p.totalMb < MIN_TOTAL_MB))) return "memory";
+  if (typeof traits.browserMemoryGb === "number" && traits.browserMemoryGb > 0 && traits.browserMemoryGb * 1024 < MIN_TOTAL_MB) return "memory";
+  return traits.webgl === false ? "webgl" : null;
 }
 
 /** Whether the device should not even try a web module in automatic mode. */
 export function deviceShunsWebModules(traits: DeviceTraits): boolean {
-  const p = traits.profile;
-  if (p && (p.lowRam || (p.totalMb > 0 && p.totalMb < MIN_TOTAL_MB))) return true;
-  if (typeof traits.browserMemoryGb === "number" && traits.browserMemoryGb > 0 && traits.browserMemoryGb * 1024 < MIN_TOTAL_MB) return true;
-  return traits.webgl === false;
+  return deviceShunReason(traits) !== null;
 }
 
 let traits: DeviceTraits | undefined;
 let appProfile: DeviceProfile | null = null;
+let appIsTv = false;
 
 /**
  * The phone or television app hands its device profile over at start
  * (@evey/media-caps getDeviceProfile): this entry stays free of native
- * modules, for the web.
+ * modules, for the web. The television app says it is one.
  */
-export function setAutoUiDeviceProfile(profile: DeviceProfile | null): void {
+export function setAutoUiDeviceProfile(profile: DeviceProfile | null, opts?: { tv?: boolean }): void {
   appProfile = profile;
+  appIsTv = !!opts?.tv;
   traits = undefined;
 }
 
@@ -64,13 +79,18 @@ function readTraits(): DeviceTraits {
       webgl = false;
     }
   }
-  traits = { profile, browserMemoryGb: browser ? nav?.deviceMemory : undefined, webgl };
+  traits = { profile, browserMemoryGb: browser ? nav?.deviceMemory : undefined, webgl, tv: appIsTv };
   return traits;
 }
 
 /** This device's verdict before any module is tried, read once. */
 export function thisDeviceShunsWebModules(): boolean {
   return deviceShunsWebModules(readTraits());
+}
+
+/** Why this device does not try web modules; null when it does. */
+export function thisDeviceShunReason(): ShunReason | null {
+  return deviceShunReason(readTraits());
 }
 
 /** Test seam: forget what was read about the device. */

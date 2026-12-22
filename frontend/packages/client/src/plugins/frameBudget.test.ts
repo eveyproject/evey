@@ -46,6 +46,7 @@ function page(budget: FrameBudget, frameMs = 1000 / 60) {
   const timers: { id: number; at: number; every: number; fn: () => void }[] = [];
   let frames: ((ts: number) => void)[] = [];
   const posts: Record<string, unknown>[] = [];
+  let seen: (es: { isIntersecting: boolean }[]) => void = () => {};
   const anims: FakeAnimation[] = [];
   const styles: { textContent: string; parentNode: unknown }[] = [];
   const head = {
@@ -58,6 +59,11 @@ function page(budget: FrameBudget, frameMs = 1000 / 60) {
     setInterval: (fn: () => void, ms = 0) => { timers.push({ id: ++seq, at: t + ms, every: ms, fn }); return seq; },
     requestAnimationFrame: (cb: (ts: number) => void) => { frames.push(cb); return frames.length; },
     ReactNativeWebView: { postMessage: (s: string) => posts.push(JSON.parse(s)) },
+    // The browser's word on whether the frame is in view (inView below).
+    IntersectionObserver: function (this: unknown, cb: (es: { isIntersecting: boolean }[]) => void) {
+      seen = cb;
+      return { observe: () => {} };
+    },
   };
   const doc = {
     hidden: false,
@@ -90,16 +96,18 @@ function page(budget: FrameBudget, frameMs = 1000 / 60) {
     }
     t = end;
   };
-  return { win, doc, posts, anims, styles, advance, now: () => t, spend: (ms: number) => { t += ms; } };
+  return { win, doc, posts, anims, styles, advance, now: () => t, spend: (ms: number) => { t += ms; }, inView: (v: boolean) => seen([{ isIntersecting: v }]) };
 }
 
-const TV = frameBudgetFor("tv");
+// A tight budget for the mechanism's own tests: the numbers below are read
+// against it, whatever the surfaces are given.
+const TV: FrameBudget = { fps: 6, scriptPct: 10 };
 
 describe("frameBudgetFor", () => {
-  it("gives a television a tenth of the display rate and of the time, a phone or a browser a quarter", () => {
-    expect(frameBudgetFor("tv")).toEqual({ fps: 6, scriptPct: 10 });
-    expect(frameBudgetFor("mobile")).toEqual({ fps: 15, scriptPct: 25 });
-    expect(frameBudgetFor("web")).toEqual({ fps: 15, scriptPct: 25 });
+  it("holds every surface to half the display rate, a rate an animation still reads as smooth at", () => {
+    expect(frameBudgetFor("tv")).toEqual({ fps: 30, scriptPct: 10 });
+    expect(frameBudgetFor("mobile")).toEqual({ fps: 30, scriptPct: 25 });
+    expect(frameBudgetFor("web")).toEqual({ fps: 30, scriptPct: 25 });
   });
 });
 
@@ -264,6 +272,17 @@ describe("budgetScript saturation", () => {
     p.advance(30000);
     expect(p.posts.some((m) => m.type === "budget" && m.state === "throttled")).toBe(true);
     expect(saturations(p)).toHaveLength(0);
+  });
+
+  it("says nothing of a frame scrolled out of view, whose frames the browser slows", () => {
+    const p = page(WEB, 200);
+    loopOn(p);
+    p.inView(false);
+    p.advance(30000);
+    expect(saturations(p)).toHaveLength(0);
+    p.inView(true);
+    p.advance(11000);
+    expect(saturations(p)).toHaveLength(1);
   });
 
   it("says nothing of a page that asks for no frames, however slow the device", () => {

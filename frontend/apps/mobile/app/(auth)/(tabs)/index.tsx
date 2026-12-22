@@ -38,6 +38,7 @@ import { filterUnwatched, useWatchedMap } from "../../../src/hooks/useWatchedMap
 import { useCollections } from "../../../src/api/collections";
 import { useMostPopular } from "../../../src/hooks/usePopular";
 import { CollectionRow } from "../../../src/components/CollectionRow";
+import { noteScrollActivity } from "../../../src/lib/scrollActivity";
 import { PluginSlot } from "../../../src/features/plugins/PluginSlot";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
@@ -675,6 +676,10 @@ export default function HomeScreen() {
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingBottom: theme.spacing.xl }}
+        // A plugin's page on this screen holds its frames while it scrolls.
+        onScrollBeginDrag={noteScrollActivity}
+        onScroll={noteScrollActivity}
+        scrollEventThrottle={100}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
       >
         <View style={{ paddingTop: theme.spacing.md }}>
