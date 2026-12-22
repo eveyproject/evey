@@ -708,7 +708,7 @@ export default function LibraryDetailScreen() {
               behavior since it's the deeper view. Placed last (topmost in
               paint order) so it alone captures touches for this cell. */}
           <Pressable
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             onPress={() => bulkMode ? toggleSelect(item.id ?? "") : router.push(`/media/${item.id}`)}
             onLongPress={() => !bulkMode && handleLongPress(item.id ?? "")}
             accessibilityRole="button"
@@ -1065,7 +1065,7 @@ export default function LibraryDetailScreen() {
                     color={theme.colors.accent}
                     style={{ marginVertical: 16 }}
                   />
-                ) : null
+                ) : undefined
               }
               ListEmptyComponent={
                 <View style={styles.center}>
@@ -1099,7 +1099,7 @@ export default function LibraryDetailScreen() {
                     color={theme.colors.accent}
                     style={{ marginVertical: 16 }}
                   />
-                ) : null
+                ) : undefined
               }
               ListEmptyComponent={
                 <View style={styles.center}>

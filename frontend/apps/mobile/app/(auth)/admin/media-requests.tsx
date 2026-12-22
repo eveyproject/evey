@@ -219,7 +219,7 @@ function QueueTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
       onRefresh={refetch}
       onEndReached={handleEndReached}
       onEndReachedThreshold={0.5}
-      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 12 }} color={theme.colors.accent} /> : null}
+      ListFooterComponent={isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: 12 }} color={theme.colors.accent} /> : undefined}
       ListHeaderComponent={
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           {STATUS_FILTERS.map((f) => (
@@ -243,7 +243,7 @@ function QueueTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
         </View>
       }
       ListEmptyComponent={
-        isLoading ? null : isError ? (
+        isLoading ? undefined : isError ? (
           <LoadFailed onRetry={() => void refetch()} />
         ) : (
           <View style={{ alignItems: "center", paddingTop: 40 }}>
@@ -552,7 +552,7 @@ const styles = StyleSheet.create({
   noteInput: { paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, minHeight: 40, textAlignVertical: "top" },
   actionBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: "center" },
   modeChip: { paddingHorizontal: 10, paddingVertical: 6 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
   sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32, maxHeight: "80%" },
   userRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
 });

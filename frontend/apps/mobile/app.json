@@ -22,7 +22,10 @@
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
-        ]
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
       }
     },
     "android": {
@@ -42,6 +45,7 @@
     "plugins": [
       "./plugins/withCleartextTraffic",
       "./plugins/withCastMediaNotification",
+      "./plugins/withClientUpdatesIos",
       "expo-router",
       [
         "expo-video",
@@ -61,7 +65,8 @@
       [
         "react-native-google-cast",
         {
-          "receiverApplicationId": "D36A449B"
+          "receiverApplicationId": "D36A449B",
+          "iosReceiverAppId": "D36A449B"
         }
       ],
       "./plugins/withCastConnectSender",

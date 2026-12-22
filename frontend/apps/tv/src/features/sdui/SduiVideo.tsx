@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Dimensions, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Dimensions, StyleSheet, View, type StyleProp, type ViewStyle, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect } from "expo-router";
 import { createVideoPlayer, VideoView, type VideoPlayer } from "expo-video";
@@ -21,7 +21,7 @@ const VISIBILITY_POLL_MS = 750;
 // Whether the view intersects the window. A surface below the fold of a
 // long home screen must not fetch its video until it is scrolled to.
 function useOnScreen(active: boolean) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
   const [onScreen, setOnScreen] = useState(false);
   const measure = useCallback(() => {
     ref.current?.measureInWindow((x, y, width, height) => {

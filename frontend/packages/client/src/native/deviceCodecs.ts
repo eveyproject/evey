@@ -290,6 +290,7 @@ async function probe(): Promise<void> {
   try {
     const shared = await getDisplayHdrTypes();
     if (shared) {
+      log.info(`display hdr=${shared.join(",") || "none"}`);
       hdrSupported = displaySupportsHdr(shared);
       dolbyVisionSupported = displaySupportsDolbyVision(shared);
       return;

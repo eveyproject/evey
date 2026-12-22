@@ -271,7 +271,7 @@ export function SmartRulesEditor({ visible, onClose, rules, onSave, availableFie
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject },
+  backdrop: { ...StyleSheet.absoluteFill },
   sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32 },
   title: { fontSize: FONT_SIZE.lg, fontWeight: "700", marginBottom: 16 },
   ruleRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },

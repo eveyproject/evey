@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -99,7 +99,7 @@ export default function AdminServerConfigScreen() {
   const qc = useQueryClient();
   const ops = useConfigEntryOps();
   const [section, setSection] = useState<ServerConfigSectionId>("general");
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
 
   // A new section starts at its top, not at the depth the last one was read
   // to; the tab row stays pinned above it.

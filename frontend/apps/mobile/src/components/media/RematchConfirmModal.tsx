@@ -22,10 +22,10 @@ export function RematchConfirmModal({
   const s = styles;
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => !pending && onClose()}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => { if (!pending) onClose(); }}>
       <View style={[s.backdrop, { backgroundColor: theme.colors.overlay }]}>
         <Pressable
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           onPress={() => !pending && onClose()}
           accessible={true}
           accessibilityLabel={t("common.close", "Close")}

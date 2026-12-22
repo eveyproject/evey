@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { LayoutChangeEvent, ScrollView, ViewStyle } from "react-native";
+import type { LayoutChangeEvent, ViewStyle, ScrollViewInstance } from "react-native";
 
 const GAP = 24;
 const LEAVE_DELAY_MS = 150;
@@ -9,7 +9,7 @@ const LEAVE_DELAY_MS = 150;
 // While a field is being edited the form is laid out from the top and scrolled
 // until its first field sits under the top edge, clear of any keyboard.
 export function useFieldAboveKeyboard(editing: boolean) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [active, setActive] = useState(false);
   const [viewport, setViewport] = useState(0);
   const [fieldTop, setFieldTop] = useState(0);

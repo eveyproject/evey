@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../../providers/ThemeProvider";
 
@@ -23,7 +23,7 @@ interface SectionTabsProps {
 // (with a peek of its neighbour, so the row reads as scrollable).
 export function SectionTabs({ label, tabs, value, onChange, testID }: SectionTabsProps) {
   const theme = useTheme();
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const spans = useRef<Record<string, { x: number; width: number }>>({});
 
   useEffect(() => {

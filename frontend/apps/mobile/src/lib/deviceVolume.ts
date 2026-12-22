@@ -10,10 +10,24 @@ interface DeviceVolumeNative {
 // comes out of the speaker, and one bridge is one place to look. Absent on iOS
 // and on any build predating the methods - callers must check
 // hasDeviceVolumeControl() and fall back to the player element's own volume.
+function appleNative(): DeviceVolumeNative | undefined {
+  try {
+    // Required here: expo-modules-core needs the native runtime at load.
+    const core = require("expo-modules-core") as {
+      requireOptionalNativeModule<T>(name: string): T | null;
+    };
+    return core.requireOptionalNativeModule<DeviceVolumeNative>("EveyDeviceVolume") ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const native: DeviceVolumeNative | undefined =
   Platform.OS === "android"
     ? (NativeModules.AudioBoost as DeviceVolumeNative | undefined)
-    : undefined;
+    : Platform.OS === "ios"
+      ? appleNative()
+      : undefined;
 
 export function hasDeviceVolumeControl(): boolean {
   return typeof native?.setDeviceVolume === "function";
@@ -46,8 +60,7 @@ let cachedSteps: number | null | undefined;
  * Hardware step count of the media stream (commonly 15), or null when the
  * bridge cannot say (older native build, iOS). Feeds volumePolicy's smooth
  * split: the device moves per hardware step, the player element fades the
- * remainder, and adjusting the volume stops sounding like a staircase
- * (user report, 2026-08-31).
+ * remainder, and adjusting the volume stops sounding like a staircase.
  */
 export async function readDeviceVolumeSteps(): Promise<number | null> {
   if (cachedSteps !== undefined) return cachedSteps;

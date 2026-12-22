@@ -20,6 +20,7 @@ interface Check {
 }
 interface Unsigned {
   bundleDir: string;
+  platform: string;
   runtimeVersion: string;
   commit: string;
   commitSeconds: number;
@@ -132,7 +133,7 @@ describe("checkUnsignedBundle", () => {
       fs.writeFileSync(path.join(dir, "commit"), `${COMMIT}\n`);
       bend(manifest, dir);
       fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
-      return lib.checkUnsignedBundle({ bundleDir: dir, runtimeVersion: RUNTIME, commit: COMMIT, commitSeconds: SECONDS, ...input });
+      return lib.checkUnsignedBundle({ bundleDir: dir, platform: "android", runtimeVersion: RUNTIME, commit: COMMIT, commitSeconds: SECONDS, ...input });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -180,6 +181,11 @@ describe("checkUnsignedBundle", () => {
   it("refuses an asset address that leaves the bundle", () => {
     expect(check((m) => ((m.launchAsset as { url: string }).url = "https://elsewhere.example/app.hbc"))).toMatch(/may name/);
     expect(check((m) => ((m.launchAsset as { url: string }).url = `assets/android/${RUNTIME}/../x.hbc`))).toMatch(/may name/);
+  });
+
+  it("refuses a bundle whose assets are named for another platform", () => {
+    expect(check(() => undefined, { platform: "ios" })).toMatch(/may name/);
+    expect(check(() => undefined, { platform: "web" })).toMatch(/not a platform/);
   });
 
   it("refuses manifest fields that steer the apps", () => {

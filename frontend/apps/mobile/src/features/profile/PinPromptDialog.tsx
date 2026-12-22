@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, StyleSheet, type TextInputInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { apiErrorMessage } from "@evey/api";
 import { verifyParentalPin } from "@evey/client";
@@ -29,7 +29,7 @@ export function PinPromptDialog({ target, fallback, onCancel, onVerified }: Prop
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     setPin("");

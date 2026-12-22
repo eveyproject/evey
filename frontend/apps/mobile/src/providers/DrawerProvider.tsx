@@ -1,10 +1,10 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from "react";
-import { AccessibilityInfo, Animated, type View } from "react-native";
+import { AccessibilityInfo, Animated, type ViewInstance } from "react-native";
 
 interface DrawerContextValue {
   isOpen: boolean;
   /** Pass the control that opened the drawer so a dismiss can hand the focus back to it. */
-  open: (trigger?: View | null) => void;
+  open: (trigger?: ViewInstance | null) => void;
   /** Close on the way to another screen: the focus belongs to that screen. */
   close: () => void;
   /** Close without navigating (Escape, Back, backdrop): the focus returns to the trigger. */
@@ -18,7 +18,7 @@ const DrawerContext = createContext<DrawerContextValue | null>(null);
 export function DrawerProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
   const translateX = useRef(new Animated.Value(-280)).current;
-  const triggerRef = useRef<View | null>(null);
+  const triggerRef = useRef<ViewInstance | null>(null);
 
   // Stop any in-flight spring on unmount so a rapidly-mounted next provider
   // doesn't inherit half a transition or fire callbacks against a torn-down
@@ -27,7 +27,7 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
     return () => translateX.stopAnimation();
   }, [translateX]);
 
-  const open = useCallback((trigger?: View | null) => {
+  const open = useCallback((trigger?: ViewInstance | null) => {
     triggerRef.current = trigger ?? null;
     setIsOpen(true);
     Animated.spring(translateX, {

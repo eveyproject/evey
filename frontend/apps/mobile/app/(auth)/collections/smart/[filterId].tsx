@@ -187,7 +187,7 @@ export default function SmartFilterScreen() {
               <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginLeft: SPACING, marginBottom: SPACING }}>
                 {t("common.item", { count: data.total ?? items.length })}
               </Text>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.center}>

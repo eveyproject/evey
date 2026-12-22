@@ -19,7 +19,7 @@ import { getDeviceProfile } from "@evey/media-caps";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ScreenOrientation from "expo-screen-orientation";
 import * as NavigationBar from "expo-navigation-bar";
-import { setAudioBoost, releaseAudioBoost, hasAudioBoost } from "../../../src/lib/audioBoost";
+import { setAudioBoost, releaseAudioBoost, canBoostSource } from "../../../src/lib/audioBoost";
 import { openingPlayerBrightness, releasePlayerBrightness, setPlayerBrightness } from "../../../src/lib/playerBrightness";
 import { useMusicQueueStore } from "../../../src/stores/musicQueue";
 import { resumeNudger } from "../../../src/lib/resumeNudge";
@@ -937,7 +937,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   // The level the device is REALLY on (written back by the bridge, or read).
   const deviceNowRef = useRef<number | null>(null);
   const lastVolumeTouchRef = useRef(0);
-  const maxVolume = hasAudioBoost() ? 2 : 1;
+  const maxVolume = canBoostSource(videoSource?.uri) ? 2 : 1;
 
   // The player element's share of the level (volumePolicy.playerTrim).
   const applyPlayerTrim = useCallback((level: number) => {

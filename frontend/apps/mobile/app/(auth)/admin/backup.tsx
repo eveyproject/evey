@@ -396,7 +396,7 @@ export default function AdminBackupScreen() {
           </View>
         }
         ListEmptyComponent={
-          isLoading ? null : isError ? (
+          isLoading ? undefined : isError ? (
             <LoadFailed onRetry={() => void refetch()} />
           ) : (
             <View style={{ alignItems: "center", paddingTop: 60 }}>

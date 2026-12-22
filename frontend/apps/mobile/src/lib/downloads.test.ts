@@ -116,6 +116,7 @@ vi.mock("./notificationPermission", () => ({
   ensureNotificationPermission: ensureNotificationPermissionMock,
 }));
 
+import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 const fsMock = FileSystem as unknown as Record<string, ReturnType<typeof vi.fn>>;
 
@@ -1379,6 +1380,81 @@ describe("server compat download", () => {
 // eac3-only episode downloaded raw, skipped every net and played silent
 // (2026-08-03, Special ops lioness S03E01). The codecs now come from the item
 // detail whenever a video caller has none.
+describe("apple remuxed download", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    (Platform as { OS: string }).OS = "ios";
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+  });
+  afterEach(() => {
+    (Platform as { OS: string }).OS = "android";
+    vi.unstubAllGlobals();
+    deviceCodecs.value = ["aac", "mp3", "opus", "flac"];
+    eveyFetchMock.mockReset();
+    eveyFetchMock.mockResolvedValue({ token: "stream-tok-123", mediaId: "m3" });
+  });
+
+  function compatReady() {
+    eveyFetchMock.mockImplementation(async ({ url }: { url: string }) =>
+      url.includes("/compat-download") ? { status: "ready" } : { token: "stream-tok-123" });
+  }
+  function answer(type: string) {
+    return { ok: true, status: 206, headers: { get: () => type } };
+  }
+
+  async function begun(id: string, opts?: Parameters<typeof startDownload>[3]) {
+    const p = startDownload(id, "Film", undefined, opts);
+    p.catch(() => undefined);
+    await vi.waitFor(() => expect(createDownloadTaskMock).toHaveBeenCalledWith(expect.objectContaining({ id })));
+    return createDownloadTaskMock.mock.calls.map((c) => c[0] as { id: string; url: string; destination: string }).find((c) => c.id === id)!;
+  }
+
+  it("downloads the remuxed MP4 of a Matroska source", async () => {
+    fetchMock.mockResolvedValue({ ok: true, status: 206 });
+    const call = await begun("ap1", { formatHint: "mkv", audioCodecs: ["aac"] });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://evey.test/api/v1/media/ap1/remux.mp4?token=stream-tok-123",
+      expect.objectContaining({ headers: { Range: "bytes=0-0" } }),
+    );
+    expect(call.url).toBe("https://evey.test/api/v1/media/ap1/remux.mp4?token=stream-tok-123");
+    expect(call.destination.endsWith(".mp4")).toBe(true);
+  });
+
+  it("downloads the source when the server refuses the remux", async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 415 });
+    const call = await begun("ap2", { formatHint: "mp4", audioCodecs: ["aac"] });
+    expect(call.url).toBe("https://evey.test/api/v1/media/ap2/download?token=stream-tok-123");
+    expect(call.destination.endsWith(".mp4")).toBe(true);
+  });
+
+  it("takes the compat variant as MP4 when no track is renderable", async () => {
+    deviceCodecs.value = ["aac"];
+    compatReady();
+    fetchMock.mockResolvedValue(answer("video/mp4"));
+    const call = await begun("ap3", { formatHint: "mkv", audioCodecs: ["dts"] });
+    expect(call.url).toBe("https://evey.test/api/v1/media/ap3/compat-download?container=mp4&token=stream-tok-123");
+    expect(call.destination.endsWith(".mp4")).toBe(true);
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/remux.mp4"))).toBe(false);
+  });
+
+  it("falls back to the remux when the server only has the Matroska variant", async () => {
+    deviceCodecs.value = ["aac"];
+    compatReady();
+    fetchMock.mockImplementation(async (url: string) =>
+      url.includes("compat-download") ? answer("application/octet-stream") : answer("video/mp4"));
+    const call = await begun("ap5", { formatHint: "mkv", audioCodecs: ["dts"] });
+    expect(call.url).toBe("https://evey.test/api/v1/media/ap5/remux.mp4?token=stream-tok-123");
+    expect(call.destination.endsWith(".mp4")).toBe(true);
+  });
+
+  it("leaves a music track on its own endpoint", async () => {
+    const call = await begun("ap4", { kind: "audio", downloadPath: "/api/v1/music/tracks/ap4/download", tokenUrl: "/api/v1/download-token/ap4" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(call.url).toContain("/api/v1/music/tracks/ap4/download");
+  });
+});
+
 describe("source codec fallback", () => {
   function fetchByUrl(routes: Record<string, () => unknown>) {
     eveyFetchMock.mockImplementation(async ({ url }: { url: string }) => {

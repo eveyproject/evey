@@ -14,6 +14,7 @@
 // slice instead of the film, and the server's disk footprint is only the tail
 // we have not picked up yet.
 
+import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { createDownloadTask, completeHandler, directories } from "@kesha-antonov/react-native-background-downloader";
 import { eveyFetch } from "@evey/api";
@@ -146,14 +147,16 @@ export async function startReducedDownload(
     }
 
     throwIfCancelled(job);
-    const joined = `${dir}/joined.mkv`;
+    // The Apple build of the join writes MP4, the one container its player opens.
+    const ext = Platform.OS === "ios" ? "mp4" : "mkv";
+    const joined = `${dir}/joined.${ext}`;
     await joinDownloadSlices(dir, job.slices, joined, durationMs, (p) => {
       if (p.stage === "join") notifyDownloadProgress(mediaItemId, 0.9 + (p.permille / 1000) * 0.1);
     }, title, audioPassNotificationTitle());
 
     // Publish where the user (and VLC) can reach it, then let the staging dir
     // go. The move is the last irreversible step on purpose.
-    const dest = await resolveDownloadDest(title, mediaItemId, "mkv");
+    const dest = await resolveDownloadDest(title, mediaItemId, ext);
     if (!(await moveMediaFile(joined, dest))) {
       await FileSystem.moveAsync({ from: toFileUri(joined), to: toFileUri(dest) });
     }

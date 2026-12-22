@@ -77,7 +77,7 @@ export function ArtworkPicker({ mediaItemId }: { mediaItemId: string }) {
                 <Image
                   source={{ uri: a.url }}
                   placeholder={a.blurhash ? { blurhash: a.blurhash } : undefined}
-                  style={StyleSheet.absoluteFillObject}
+                  style={StyleSheet.absoluteFill}
                   contentFit="cover"
                 />
               </Pressable>
@@ -109,7 +109,7 @@ export function ArtworkPicker({ mediaItemId }: { mediaItemId: string }) {
                 <Image
                   source={{ uri: a.url }}
                   placeholder={a.blurhash ? { blurhash: a.blurhash } : undefined}
-                  style={StyleSheet.absoluteFillObject}
+                  style={StyleSheet.absoluteFill}
                   contentFit="cover"
                 />
               </Pressable>

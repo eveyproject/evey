@@ -163,9 +163,9 @@ function PlayHistoryTab({ watcher }: { watcher: Watcher }) {
       }}
       onEndReached={loadMore}
       onEndReachedThreshold={0.5}
-      ListFooterComponent={hasMore ? <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} /> : null}
+      ListFooterComponent={hasMore ? <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} /> : undefined}
       ListEmptyComponent={
-        isLoading ? null : isError ? (
+        isLoading ? undefined : isError ? (
           <LoadFailed onRetry={() => void refetch()} />
         ) : (
           <View style={{ alignItems: "center", paddingTop: 60 }}>
@@ -258,9 +258,9 @@ function AuditLogTab({ watcher }: { watcher: Watcher }) {
       }}
       onEndReached={loadMore}
       onEndReachedThreshold={0.5}
-      ListFooterComponent={hasMore ? <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} /> : null}
+      ListFooterComponent={hasMore ? <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} /> : undefined}
       ListEmptyComponent={
-        isLoading ? null : isError ? (
+        isLoading ? undefined : isError ? (
           <LoadFailed onRetry={() => void refetch()} />
         ) : (
           <View style={{ alignItems: "center", paddingTop: 60 }}>

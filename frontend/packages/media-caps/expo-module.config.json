@@ -1,6 +1,17 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android",
+    "apple"
+  ],
   "android": {
-    "modules": ["com.evey.mediacaps.EveyMediaCapsModule"]
+    "modules": [
+      "com.evey.mediacaps.EveyMediaCapsModule"
+    ]
+  },
+  "apple": {
+    "modules": [
+      "EveyMediaCapsModule",
+      "EveyDeviceVolumeModule"
+    ]
   }
 }

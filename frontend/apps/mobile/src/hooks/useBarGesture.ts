@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import type { GestureResponderEvent, LayoutChangeEvent, View } from "react-native";
+import type { GestureResponderEvent, LayoutChangeEvent, ViewInstance } from "react-native";
 
 /**
  * Touch handling for a horizontal bar: the finger as a 0-1 fraction of it.
@@ -9,7 +9,7 @@ import type { GestureResponderEvent, LayoutChangeEvent, View } from "react-nativ
  * stage's pan responder asks for every horizontal drag past 16 dp.
  */
 export function useBarGesture(onFraction: (fraction: number) => void) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ViewInstance>(null);
   const pageXRef = useRef(0);
   const widthRef = useRef(0);
   const onFractionRef = useRef(onFraction);

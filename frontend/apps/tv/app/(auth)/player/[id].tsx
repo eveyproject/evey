@@ -8,7 +8,7 @@ import {
   subtitleBurnMode,
 } from "@evey/api";
 import type { V1PlayedState, V1ServedLeg } from "@evey/api";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet, useWindowDimensions, useTVEventHandler, BackHandler, findNodeHandle } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, StyleSheet, useWindowDimensions, useTVEventHandler, BackHandler, findNodeHandle, type ViewInstance } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { VideoView } from "expo-video";
 import { useSourcedVideoPlayer } from "@evey/client/native/useSourcedVideoPlayer";
@@ -190,13 +190,13 @@ export default function PlayerScreen() {
   // the screen deliberately has no other focusable while the bar is closed,
   // which left the whole player deaf (remote AND pointer) on real hardware.
   const [surfaceFocused, setSurfaceFocused] = useState(false);
-  const surfaceRef = useRef<View>(null);
-  const playButtonRef = useRef<View>(null);
-  const rewindButtonRef = useRef<View>(null);
-  const forwardButtonRef = useRef<View>(null);
-  const settingsButtonRef = useRef<View>(null);
-  const speedButtonRef = useRef<View>(null);
-  const timelineRef = useRef<View>(null);
+  const surfaceRef = useRef<ViewInstance>(null);
+  const playButtonRef = useRef<ViewInstance>(null);
+  const rewindButtonRef = useRef<ViewInstance>(null);
+  const forwardButtonRef = useRef<ViewInstance>(null);
+  const settingsButtonRef = useRef<ViewInstance>(null);
+  const speedButtonRef = useRef<ViewInstance>(null);
+  const timelineRef = useRef<ViewInstance>(null);
   const barRefs = useMemo(() => ({
     rewind: rewindButtonRef,
     play: playButtonRef,
@@ -663,7 +663,7 @@ export default function PlayerScreen() {
   // a `?roomId=` param - see app/(auth)/syncplay/index.tsx and
   // src/hooks/useSyncplay.ts for the join flow and the host-authority rule.
   const [syncplayBadgeFocused, setSyncplayBadgeFocused] = useState(false);
-  const syncplayBadgeRef = useRef<View>(null);
+  const syncplayBadgeRef = useRef<ViewInstance>(null);
   // UP asks for the badge; the request waits for the controls to be on screen,
   // since a first UP over a bare picture has to mount the top bar first.
   const [wantBadgeFocus, setWantBadgeFocus] = useState(false);
@@ -1960,7 +1960,7 @@ const styles = StyleSheet.create({
   },
   video: {},
   bufferingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.15)",
@@ -1970,7 +1970,7 @@ const styles = StyleSheet.create({
   // (owner); the title and the timeline carry their own fades
   // (PlayerScrim) instead, and the image between them stays the image.
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "space-between",
   },
   topBar: {

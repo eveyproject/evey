@@ -1,8 +1,8 @@
 diff --git a/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt b/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt
-index ac27fc3..ecdde34 100644
+index 3b3e503..aa557b3 100644
 --- a/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt
 +++ b/android/src/main/java/expo/modules/updates/EnabledUpdatesController.kt
-@@ -62,6 +62,11 @@ class EnabledUpdatesController(
+@@ -60,6 +60,11 @@ class EnabledUpdatesController(
    private var updatesConfiguration: UpdatesConfiguration,
    override val updatesDirectory: File
  ) : IUpdatesController, UpdatesInterface {
@@ -14,7 +14,7 @@ index ac27fc3..ecdde34 100644
    /** Keep the activity for [RelaunchProcedure] to relaunch the app. */
    private var weakActivity: WeakReference<Activity>? = null
    private val logger = UpdatesLogger(context.filesDir)
-@@ -132,7 +137,9 @@ class EnabledUpdatesController(
+@@ -130,7 +135,9 @@ class EnabledUpdatesController(
        }
  
        override fun onRequestRelaunch(shouldRunReaper: Boolean, callback: LauncherCallback) {
@@ -25,7 +25,7 @@ index ac27fc3..ecdde34 100644
        }
      },
      controllerScope
-@@ -193,7 +200,7 @@ class EnabledUpdatesController(
+@@ -187,7 +194,7 @@ class EnabledUpdatesController(
      stateMachine.queueExecution(startupProcedure)
    }
  
@@ -34,7 +34,7 @@ index ac27fc3..ecdde34 100644
      val procedure = RelaunchProcedure(
        context,
        weakActivity,
-@@ -208,7 +215,8 @@ class EnabledUpdatesController(
+@@ -202,7 +209,8 @@ class EnabledUpdatesController(
        shouldRunReaper = shouldRunReaper,
        reloadScreenManager = reloadScreenManager,
        callback,
@@ -44,7 +44,7 @@ index ac27fc3..ecdde34 100644
      )
      stateMachine.queueExecution(procedure)
    }
-diff --git a/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt b/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt
+diff --git a/expo-updates/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt b/android/src/main/java/expo/modules/updates/EveyReleaseFloor.kt
 new file mode 100644
 index 0000000..83d8979
 --- /dev/null
@@ -175,16 +175,16 @@ index 0000000..83d8979
 +  fun certificateCheckTime(): Date = Date(maxOf(System.currentTimeMillis(), current()))
 +}
 diff --git a/android/src/main/java/expo/modules/updates/codesigning/CertificateChain.kt b/android/src/main/java/expo/modules/updates/codesigning/CertificateChain.kt
-index a19a151..8c9f706 100644
+index 5ebfd90..e370f66 100644
 --- a/android/src/main/java/expo/modules/updates/codesigning/CertificateChain.kt
 +++ b/android/src/main/java/expo/modules/updates/codesigning/CertificateChain.kt
 @@ -1,5 +1,6 @@
  package expo.modules.updates.codesigning
  
 +import expo.modules.updates.EveyReleaseFloor
- import org.bouncycastle.asn1.ASN1Primitive
- import org.bouncycastle.asn1.DEROctetString
  import java.security.cert.CertificateException
+ import java.security.cert.CertificateFactory
+ import java.security.cert.X509Certificate
 @@ -48,7 +49,9 @@ class CertificateChain(private val certificateStrings: List<String>) {
          CertificateFactory.getInstance("X.509")
            .generateCertificate(certificateString.byteInputStream()) as X509Certificate
@@ -197,7 +197,7 @@ index a19a151..8c9f706 100644
      }
  
 diff --git a/android/src/main/java/expo/modules/updates/codesigning/CodeSigningConfiguration.kt b/android/src/main/java/expo/modules/updates/codesigning/CodeSigningConfiguration.kt
-index 9b8bd4d..db0a4d0 100644
+index be46b7c..aa7b97d 100644
 --- a/android/src/main/java/expo/modules/updates/codesigning/CodeSigningConfiguration.kt
 +++ b/android/src/main/java/expo/modules/updates/codesigning/CodeSigningConfiguration.kt
 @@ -5,8 +5,11 @@ import android.util.Log
@@ -227,10 +227,10 @@ index 9b8bd4d..db0a4d0 100644
 +    }
 +
      return SignatureValidationResult(
-       if (isValid) ValidationResult.VALID else ValidationResult.INVALID,
-       certificateChain.codeSigningCertificate.expoProjectInformation()
+       if (isValid) {
+         ValidationResult.VALID
 diff --git a/android/src/main/java/expo/modules/updates/db/dao/UpdateDao.kt b/android/src/main/java/expo/modules/updates/db/dao/UpdateDao.kt
-index 2d9e075..bb22437 100644
+index 8852853..779e39c 100644
 --- a/android/src/main/java/expo/modules/updates/db/dao/UpdateDao.kt
 +++ b/android/src/main/java/expo/modules/updates/db/dao/UpdateDao.kt
 @@ -1,5 +1,6 @@
@@ -240,7 +240,7 @@ index 2d9e075..bb22437 100644
  import androidx.room.*
  import expo.modules.updates.db.entity.AssetEntity
  import expo.modules.updates.db.entity.UpdateEntity
-@@ -78,6 +79,31 @@ abstract class UpdateDao {
+@@ -82,6 +83,31 @@ abstract class UpdateDao {
    @Query("UPDATE updates SET scope_key = :newScopeKey WHERE id = :id;")
    abstract fun _setUpdateScopeKeyInternal(id: UUID, newScopeKey: String)
  
@@ -272,7 +272,7 @@ index 2d9e075..bb22437 100644
    fun setUpdateCommitTime(update: UpdateEntity, commitTime: Date) {
      update.commitTime = commitTime
      setUpdateCommitTimeInternal(update.id, commitTime)
-@@ -127,6 +153,17 @@ abstract class UpdateDao {
+@@ -131,6 +157,17 @@ abstract class UpdateDao {
    @Query("UPDATE updates SET failed_launch_count = failed_launch_count + 1 WHERE id = :id;")
    abstract fun incrementFailedLaunchCountInternal(id: UUID)
  
@@ -324,10 +324,10 @@ index 2c06897..346dc6f 100644
      } else if (!hasContentAppeared) {
        delegate.markFailedLaunchForLaunchedUpdate()
 diff --git a/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt b/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
-index 12baa4d..afedb07 100644
+index d111bbb..492ea7b 100644
 --- a/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
 +++ b/android/src/main/java/expo/modules/updates/loader/FileDownloader.kt
-@@ -497,8 +497,11 @@ class FileDownloader(
+@@ -498,8 +498,11 @@ class FileDownloader(
      val responseHeaders = response.headers
      val responseHeaderData = ResponseHeaderData(
        protocolVersionRaw = responseHeaders["expo-protocol-version"],
@@ -341,7 +341,7 @@ index 12baa4d..afedb07 100644
      )
      val responseBody = response.body
  
-@@ -567,7 +570,8 @@ class FileDownloader(
+@@ -568,7 +571,8 @@ class FileDownloader(
                  if (contentDispositionName != null) {
                    when (contentDispositionName) {
                      "manifest" -> manifestPartBodyAndHeaders = Pair(body.readUtf8(), headers)
@@ -351,7 +351,7 @@ index 12baa4d..afedb07 100644
                      "certificate_chain" -> certificateChainString = body.readUtf8()
                      "directive" -> directivePartBodyAndHeaders = Pair(body.readUtf8(), headers)
                    }
-@@ -643,6 +647,10 @@ class FileDownloader(
+@@ -644,6 +648,10 @@ class FileDownloader(
      directiveResponsePartInfo: ResponsePartInfo,
      certificateChainFromManifestResponse: String?
    ): UpdateResponsePart.DirectiveUpdateResponsePart {
@@ -362,15 +362,15 @@ index 12baa4d..afedb07 100644
      val body = directiveResponsePartInfo.body
  
      // check code signing if code signing is configured
-@@ -834,7 +842,6 @@ class FileDownloader(
+@@ -897,7 +905,6 @@ class FileDownloader(
      .header("Expo-Protocol-Version", "1")
      .header("Expo-API-Version", "1")
      .header("Expo-Updates-Environment", "BARE")
 -    .header("EAS-Client-ID", easClientID)
      .apply {
-       val shouldRequestPatch = allowPatch && assetEntity.isLaunchAsset && configuration.enableBsdiffPatchSupport
+       val shouldRequestPatch = allowPatch && assetEntity.isLaunchAsset && configuration.enableBsdiffPatchSupport && assetEntity.expectedHash != null
        val currentId = extraHeaders.optString(EXPO_CURRENT_UPDATE_ID_HEADER, "")
-@@ -946,7 +953,6 @@ class FileDownloader(
+@@ -1013,7 +1020,6 @@ class FileDownloader(
        .header("Expo-API-Version", "1")
        .header("Expo-Updates-Environment", "BARE")
        .header("Expo-JSON-Error", "true")
@@ -378,7 +378,7 @@ index 12baa4d..afedb07 100644
        .apply {
          val runtimeVersion = configuration.runtimeVersionRaw
          if (!runtimeVersion.isNullOrEmpty()) {
-@@ -954,16 +960,9 @@ class FileDownloader(
+@@ -1021,16 +1027,9 @@ class FileDownloader(
          }
        }
        .apply {
@@ -399,7 +399,7 @@ index 12baa4d..afedb07 100644
        .apply {
          for ((key, value) in configuration.requestHeaders) {
 diff --git a/android/src/main/java/expo/modules/updates/loader/Loader.kt b/android/src/main/java/expo/modules/updates/loader/Loader.kt
-index be2a19f..9f945c9 100644
+index eb828c0..f444583 100644
 --- a/android/src/main/java/expo/modules/updates/loader/Loader.kt
 +++ b/android/src/main/java/expo/modules/updates/loader/Loader.kt
 @@ -166,6 +166,13 @@ abstract class Loader protected constructor(
@@ -416,7 +416,7 @@ index be2a19f..9f945c9 100644
      // A READY update with no launch asset is not actually ready. Fall through to
      // downloadAllAssets so its assets are re-registered instead of staying broken forever.
      if (existingUpdateEntity != null && existingUpdateEntity.status == UpdateStatus.READY &&
-@@ -250,6 +257,7 @@ abstract class Loader protected constructor(
+@@ -254,6 +261,7 @@ abstract class Loader protected constructor(
      try {
        database.withTransaction {
          if (insertUpdateEntityOnFinish) {
@@ -464,10 +464,10 @@ index 0684630..97f6e27 100644
            .let {
              UpdateFactory.getEmbeddedUpdate(it, configuration)
 diff --git a/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt b/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
-index cfe31ec..66fb8ab 100644
+index f44bb15..9772637 100644
 --- a/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
 +++ b/android/src/main/java/expo/modules/updates/manifest/ExpoUpdatesUpdate.kt
-@@ -42,6 +42,16 @@ class ExpoUpdatesUpdate private constructor(
+@@ -43,6 +43,16 @@ class ExpoUpdatesUpdate private constructor(
      }
    }
  
@@ -484,7 +484,7 @@ index cfe31ec..66fb8ab 100644
    private val assetHeaders: Map<String, JSONObject> by lazy {
      val assetRequestHeadersJSON = (extensions ?: JSONObject()).getNullable<JSONObject>("assetRequestHeaders")
      assetRequestHeadersJSON?.let { it.keys().asSequence().associateWith { key -> it.require(key) } } ?: mapOf()
-@@ -56,7 +66,7 @@ class ExpoUpdatesUpdate private constructor(
+@@ -57,7 +67,7 @@ class ExpoUpdatesUpdate private constructor(
            // the fileExtension is not necessary for the launch asset and EAS servers will not include it.
            launchAsset.getNullable("fileExtension")
          ).apply {
@@ -493,7 +493,7 @@ index cfe31ec..66fb8ab 100644
            extraRequestHeaders = assetHeaders[launchAsset.getString("key")]
            isLaunchAsset = true
            embeddedAssetFilename = EmbeddedLoader.BUNDLE_FILENAME
-@@ -75,7 +85,7 @@ class ExpoUpdatesUpdate private constructor(
+@@ -76,7 +86,7 @@ class ExpoUpdatesUpdate private constructor(
                assetObject.getString("key"),
                assetObject.getString("fileExtension")
              ).apply {
@@ -502,7 +502,7 @@ index cfe31ec..66fb8ab 100644
                extraRequestHeaders = assetHeaders[assetObject.getString("key")]
                embeddedAssetFilename = assetObject.getNullable("embeddedAssetFilename")
                expectedHash = assetObject.getNullable("hash")
-@@ -120,7 +130,15 @@ class ExpoUpdatesUpdate private constructor(
+@@ -124,7 +134,15 @@ class ExpoUpdatesUpdate private constructor(
          requestHeaders = configuration.requestHeaders
        )
  
@@ -519,7 +519,7 @@ index cfe31ec..66fb8ab 100644
          if (!UpdatesUtils.isSafeFilename(filename)) {
            throw IOException(
 diff --git a/android/src/main/java/expo/modules/updates/procedures/CheckForUpdateProcedure.kt b/android/src/main/java/expo/modules/updates/procedures/CheckForUpdateProcedure.kt
-index 38953f0..c3f90b2 100644
+index 6dd0f6f..93a606e 100644
 --- a/android/src/main/java/expo/modules/updates/procedures/CheckForUpdateProcedure.kt
 +++ b/android/src/main/java/expo/modules/updates/procedures/CheckForUpdateProcedure.kt
 @@ -2,6 +2,7 @@ package expo.modules.updates.procedures
@@ -529,7 +529,7 @@ index 38953f0..c3f90b2 100644
 +import expo.modules.updates.EveyReleaseFloor
  import expo.modules.updates.IUpdatesController
  import expo.modules.updates.UpdatesConfiguration
- import expo.modules.updates.db.DatabaseHolder
+ import expo.modules.updates.db.UpdatesDatabase
 @@ -137,6 +138,14 @@ class CheckForUpdateProcedure(
        return
      }
@@ -546,7 +546,7 @@ index 38953f0..c3f90b2 100644
        // this shouldn't ever happen, but if we don't have anything to compare
        // the new manifest to, let the user know an update is available
 diff --git a/android/src/main/java/expo/modules/updates/procedures/RelaunchProcedure.kt b/android/src/main/java/expo/modules/updates/procedures/RelaunchProcedure.kt
-index 5011fc6..29a1a3c 100644
+index 724e5c7..2bfabe4 100644
 --- a/android/src/main/java/expo/modules/updates/procedures/RelaunchProcedure.kt
 +++ b/android/src/main/java/expo/modules/updates/procedures/RelaunchProcedure.kt
 @@ -2,6 +2,7 @@ package expo.modules.updates.procedures
@@ -555,8 +555,8 @@ index 5011fc6..29a1a3c 100644
  import android.content.Context
 +import android.content.Intent
  import expo.modules.updates.UpdatesConfiguration
- import expo.modules.updates.db.DatabaseHolder
  import expo.modules.updates.db.Reaper
+ import expo.modules.updates.db.UpdatesDatabase
 @@ -35,7 +36,8 @@ class RelaunchProcedure(
    private val shouldRunReaper: Boolean,
    private val reloadScreenManager: ReloadScreenManager?,
@@ -596,18 +596,18 @@ index 5011fc6..29a1a3c 100644
      }
  
 diff --git a/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt b/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt
-index 365958f..e560204 100644
+index ecf0c02..a3353e5 100644
 --- a/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt
 +++ b/android/src/main/java/expo/modules/updates/procedures/StartupProcedure.kt
-@@ -2,6 +2,7 @@ package expo.modules.updates.procedures
- 
+@@ -3,6 +3,7 @@ package expo.modules.updates.procedures
  import android.content.Context
  import com.facebook.react.devsupport.interfaces.DevSupportManager
+ import expo.modules.core.logging.localizedMessageWithCauseLocalizedMessage
 +import expo.modules.updates.EveyReleaseFloor
  import expo.modules.updates.UpdatesConfiguration
- import expo.modules.updates.db.DatabaseHolder
- import expo.modules.updates.db.entity.AssetEntity
-@@ -294,6 +295,16 @@ class StartupProcedure(
+ import expo.modules.updates.db.BuildData
+ import expo.modules.updates.db.UpdatesDatabase
+@@ -299,6 +300,16 @@ class StartupProcedure(
          }
        }
  
@@ -617,17 +617,17 @@ index 365958f..e560204 100644
 +        }
 +        procedureScope.launch {
 +          val launchedUpdate = launchedUpdate ?: return@launch
-+          databaseHolder.withDatabase { it.updateDao().markUpdateUnlaunchable(launchedUpdate) }
++          database.updateDao().markUpdateUnlaunchable(launchedUpdate)
 +        }
 +      }
 +
        override fun markSuccessfulLaunchForLaunchedUpdate() {
          if (emergencyLaunchException != null) {
            return
-@@ -301,6 +312,8 @@ class StartupProcedure(
+@@ -306,6 +317,8 @@ class StartupProcedure(
          procedureScope.launch {
            val launchedUpdate = launchedUpdate ?: return@launch
-           databaseHolder.withDatabase { it.updateDao().incrementSuccessfulLaunchCount(launchedUpdate) }
+           database.updateDao().incrementSuccessfulLaunchCount(launchedUpdate)
 +          // Evey: a served release that rendered becomes the oldest one accepted.
 +          EveyReleaseFloor.raiseTo(launchedUpdate)
          }
@@ -678,3 +678,606 @@ index 77a0a08..e869f4e 100644
      // if the new update doesn't pass its own manifest filters, we shouldn't load it
      if (!SelectionPolicies.matchesFilters(newUpdate, filters)) {
        return false
+diff --git a/ios/EXUpdates/AppLoader/AppLoader.swift b/ios/EXUpdates/AppLoader/AppLoader.swift
+index edd73ba..32d3a7a 100644
+--- a/ios/EXUpdates/AppLoader/AppLoader.swift
++++ b/ios/EXUpdates/AppLoader/AppLoader.swift
+@@ -186,6 +186,16 @@ open class AppLoader: NSObject {
+         self.logger.warn(message: "AppLoader: Loaded an update with the same ID but a different scopeKey than one we already have on disk. This is a server error. Overwriting the scopeKey and loading the existing update.")
+       }
+ 
++      // Evey: the same release served from another address is the same update.
++      if let existingUpdate = existingUpdate,
++        existingUpdate.url != self.config.updateUrl || existingUpdate.requestHeaders != self.config.requestHeaders {
++        do {
++          try self.database.setUpdateSource(url: self.config.updateUrl, requestHeaders: self.config.requestHeaders, onUpdate: existingUpdate)
++        } catch {
++          self.logger.warn(message: "AppLoader: could not record the address that served the update: \(error.localizedDescription)")
++        }
++      }
++
+       if let existingUpdate = existingUpdate,
+         existingUpdate.status == .StatusReady {
+         self.successBlock.let { it in
+@@ -208,6 +218,7 @@ open class AppLoader: NSObject {
+         // no update already exists with this ID, so we need to insert it and download everything.
+         self.updateResponseContainingManifest = updateResponse
+         do {
++          try self.database.deleteOtherUpdates(at: updateManifest)
+           try self.database.addUpdate(updateManifest, config: self.config)
+         } catch {
+           self.finish(withError: UpdatesError.appLoaderUnknownError(cause: error))
+diff --git a/ios/EXUpdates/AppLoader/EmbeddedAppLoader.swift b/ios/EXUpdates/AppLoader/EmbeddedAppLoader.swift
+index 8b6d882..2a9394e 100644
+--- a/ios/EXUpdates/AppLoader/EmbeddedAppLoader.swift
++++ b/ios/EXUpdates/AppLoader/EmbeddedAppLoader.swift
+@@ -132,7 +132,15 @@ public final class EmbeddedAppLoader: AppLoader {
+     var mutableManifest = manifestDictionary
+     // automatically verify embedded manifest since it was already codesigned
+     mutableManifest["isVerified"] = true
++    // Evey: the built-in code is as old as its commit, not as the moment it
++    // was compiled. Dated by the build, it would outrank every release
++    // published from a commit made before that build, the release of its own
++    // commit first.
++    if let builtFrom = EveyReleaseFloor.builtFrom {
++      mutableManifest["commitTime"] = NSNumber(value: builtFrom)
++    }
+     let update = Update.update(withRawEmbeddedManifest: mutableManifest, config: config, database: database)
++    EveyReleaseFloor.setBuiltIn(update.updateId)
+     embeddedManifestInternal = update
+     return update
+   }
+@@ -179,6 +187,7 @@ public final class EmbeddedAppLoader: AppLoader {
+       do {
+         let existingUpdate = try? self.database.update(withId: embeddedManifest.updateId, config: self.config)
+         if existingUpdate == nil {
++          try self.database.deleteOtherUpdates(at: embeddedManifest)
+           try self.database.addUpdate(embeddedManifest, config: self.config)
+         }
+         // Mark finished (keep = 1) so the reaper retains it; it stays StatusEmbedded since copying is off.
+diff --git a/ios/EXUpdates/AppLoader/FileDownloader.swift b/ios/EXUpdates/AppLoader/FileDownloader.swift
+index 00684d5..ed906be 100644
+--- a/ios/EXUpdates/AppLoader/FileDownloader.swift
++++ b/ios/EXUpdates/AppLoader/FileDownloader.swift
+@@ -461,7 +461,6 @@ public final class FileDownloader {
+     request.setValue("1", forHTTPHeaderField: "Expo-Protocol-Version")
+     request.setValue("1", forHTTPHeaderField: "Expo-API-Version")
+     request.setValue("BARE", forHTTPHeaderField: "Expo-Updates-Environment")
+-    request.setValue(EASClientID.uuid().uuidString, forHTTPHeaderField: "EAS-Client-ID")
+     request.setValue(config.runtimeVersion, forHTTPHeaderField: "Expo-Runtime-Version")
+ 
+     for (key, value) in config.requestHeaders {
+@@ -478,16 +477,12 @@ public final class FileDownloader {
+     request.setValue("1", forHTTPHeaderField: "Expo-Protocol-Version")
+     request.setValue("1", forHTTPHeaderField: "Expo-API-Version")
+     request.setValue("BARE", forHTTPHeaderField: "Expo-Updates-Environment")
+-    request.setValue(EASClientID.uuid().uuidString, forHTTPHeaderField: "EAS-Client-ID")
+     request.setValue("true", forHTTPHeaderField: "Expo-JSON-Error")
+     request.setValue(config.runtimeVersion, forHTTPHeaderField: "Expo-Runtime-Version")
+ 
+-    if let previousFatalError = ErrorRecovery.consumeErrorLog(logger: logger) {
+-      // some servers can have max length restrictions for headers,
+-      // so we restrict the length of the string to 1024 characters --
+-      // this should satisfy the requirements of most servers
+-      request.setValue(previousFatalError.truncate(toMaxLength: 1024), forHTTPHeaderField: "Expo-Fatal-Error")
+-    }
++    // Evey: the log is cleared but not sent. It is the text of a crash that
++    // may have happened while connected to another server.
++    _ = ErrorRecovery.consumeErrorLog(logger: logger)
+ 
+     for (key, value) in config.requestHeaders {
+       request.setValue(value, forHTTPHeaderField: key)
+@@ -744,8 +739,11 @@ public final class FileDownloader {
+   ) {
+     let responseHeaderData = ResponseHeaderData(
+       protocolVersionRaw: httpResponse.value(forHTTPHeaderField: "expo-protocol-version"),
+-      serverDefinedHeadersRaw: httpResponse.value(forHTTPHeaderField: "expo-server-defined-headers"),
+-      manifestFiltersRaw: httpResponse.value(forHTTPHeaderField: "expo-manifest-filters")
++      // Evey: neither header is signed. Filters would let a server choose
++      // among stored releases, and server-defined headers are stored and sent
++      // back to whichever server is asked next.
++      serverDefinedHeadersRaw: nil,
++      manifestFiltersRaw: nil
+     )
+ 
+     if httpResponse.statusCode == 204 || data == nil {
+@@ -851,7 +849,8 @@ public final class FileDownloader {
+               directivePartHeadersAndData = (headers, content)
+             }
+           case FileDownloader.MultipartExtensionsPartName:
+-            extensionsData = content
++            // Evey: unsigned, and only carries request headers for assets.
++            break
+           case FileDownloader.MultipartCertificateChainPartName:
+             certificateChainStringData = content
+           default:
+@@ -901,8 +900,11 @@ public final class FileDownloader {
+ 
+     let responseHeaderData = ResponseHeaderData(
+       protocolVersionRaw: httpResponse.value(forHTTPHeaderField: "expo-protocol-version"),
+-      serverDefinedHeadersRaw: httpResponse.value(forHTTPHeaderField: "expo-server-defined-headers"),
+-      manifestFiltersRaw: httpResponse.value(forHTTPHeaderField: "expo-manifest-filters")
++      // Evey: neither header is signed. Filters would let a server choose
++      // among stored releases, and server-defined headers are stored and sent
++      // back to whichever server is asked next.
++      serverDefinedHeadersRaw: nil,
++      manifestFiltersRaw: nil
+     )
+ 
+     let manifestResponseInfo = manifestPartHeadersAndData.let { it in
+@@ -987,6 +989,14 @@ public final class FileDownloader {
+     successBlock: @escaping ParseDirectiveSuccessBlock,
+     errorBlock: @escaping ParseDirectiveErrorBlock
+   ) {
++    // Evey: an instance only ever serves releases.
++    if config.codeSigningConfiguration != nil {
++      let cause = UpdatesError.fileDownloaderDirectiveParseFailed(cause: EveyUpdateRefused(reason: "Directives are not accepted"))
++      self.logger.error(cause: cause, code: .unknown)
++      errorBlock(cause)
++      return
++    }
++
+     // check code signing if code signing is configured
+     // 1. verify the code signing signature (throw if invalid)
+     // 2. then, if the code signing certificate is only valid for a particular project, verify that the manifest
+diff --git a/ios/EXUpdates/CodeSigning/CertificateChain.swift b/ios/EXUpdates/CodeSigning/CertificateChain.swift
+index d11f72e..2d08d67 100644
+--- a/ios/EXUpdates/CodeSigning/CertificateChain.swift
++++ b/ios/EXUpdates/CodeSigning/CertificateChain.swift
+@@ -73,7 +73,9 @@ internal final class CertificateChain {
+ 
+     let x509Certificate = try X509Certificate(der: certificateDataDer)
+ 
+-    guard x509Certificate.checkValidity() else {
++    // Evey: not the device clock alone, which can be set back to revive an
++    // expired certificate.
++    guard x509Certificate.checkValidity(EveyReleaseFloor.certificateCheckTime()) else {
+       throw CodeSigningError.CertificateValidityError
+     }
+ 
+@@ -153,6 +155,8 @@ private extension Array where Element == Certificate {
+     let trust = try SecTrust.create(certificates: secCertificates, policy: SecPolicyCreateBasicX509())
+     try trust.setAnchorCertificates([anchorSecCert])
+     try trust.disableNetwork()
++    // Evey: the chain is evaluated at the time its certificates are checked at.
++    SecTrustSetVerifyDate(trust, EveyReleaseFloor.certificateCheckTime() as CFDate)
+     try trust.evaluate()
+ 
+     if count > 1 {
+diff --git a/ios/EXUpdates/CodeSigning/CodeSigningConfiguration.swift b/ios/EXUpdates/CodeSigning/CodeSigningConfiguration.swift
+index c67d04c..79e2c90 100644
+--- a/ios/EXUpdates/CodeSigning/CodeSigningConfiguration.swift
++++ b/ios/EXUpdates/CodeSigning/CodeSigningConfiguration.swift
+@@ -115,7 +115,7 @@ public final class CodeSigningConfiguration: NSObject {
+     // specify what algorithm should be used in the chain case. One approach may be that in the case of
+     // chains served alongside the manifest we fork the behavior to trust the `info.algorithm` while keeping
+     // `metadata.algorithm` for the embedded case.
+-    let (secCertificate, _) = try certificateChain.codeSigningCertificate()
++    let (secCertificate, x509SigningCertificate) = try certificateChain.codeSigningCertificate()
+ 
+     guard let publicKey = secCertificate.publicKey else {
+       throw CodeSigningError.CertificateMissingPublicKeyError
+@@ -126,6 +126,17 @@ public final class CodeSigningConfiguration: NSObject {
+     }
+ 
+     let isValid = try self.verifyRSASHA256SignedData(signedData: signedData, signatureData: signatureData, publicKey: publicKey)
++
++    // Evey: a release is never dated after the expiry of the certificate
++    // that signed it. A leaked signing key then cannot date a release beyond
++    // its own expiry and hold the release floor up there for good.
++    if isValid {
++      guard let createdAt = EveyReleaseFloor.createdAt(inSignedBody: signedData),
++        let notAfter = x509SigningCertificate.notAfter,
++        createdAt <= notAfter else {
++        throw CodeSigningError.CertificateValidityError
++      }
++    }
+     return SignatureValidationResult(
+       validationResult: isValid ? ValidationResult.valid : ValidationResult.invalid,
+       expoProjectInformation: try certificateChain.codeSigningCertificate().1.expoProjectInformation()
+diff --git a/ios/EXUpdates/Database/UpdatesDatabase.swift b/ios/EXUpdates/Database/UpdatesDatabase.swift
+index 7e5fb88..05b17cb 100644
+--- a/ios/EXUpdates/Database/UpdatesDatabase.swift
++++ b/ios/EXUpdates/Database/UpdatesDatabase.swift
+@@ -345,6 +345,36 @@ public final class UpdatesDatabase: NSObject {
+     _ = try execute(sql: updateSql, withArgs: [update.failedLaunchCount, update.updateId])
+   }
+ 
++  // Evey: an update with a successful launch on record stays launchable
++  // whatever fails later. Dropping one for good clears that record too.
++  public func markUpdateUnlaunchable(_ update: Update) throws {
++    update.successfulLaunchCount = 0
++    update.failedLaunchCount += 1
++    let updateSql = "UPDATE updates SET successful_launch_count = 0, failed_launch_count = failed_launch_count + 1 WHERE id = ?1;"
++    _ = try execute(sql: updateSql, withArgs: [update.updateId])
++  }
++
++  // Evey: one release is served under several addresses (the same instance
++  // on the local network and from outside, or two instances on one version).
++  // The row follows the address that served it last.
++  public func setUpdateSource(url: URL, requestHeaders: [String: String], onUpdate update: Update) throws {
++    update.url = url
++    update.requestHeaders = requestHeaders
++    let updateSql = "UPDATE updates SET url = ?1, headers = ?2 WHERE id = ?3;"
++    _ = try execute(sql: updateSql, withArgs: [url.absoluteString, Self.encodeRequestHeaders(requestHeaders), update.updateId])
++  }
++
++  // Evey: two builds of one commit carry two built-in updates with the same
++  // date, and one scope stores a single update per date. The one left by the
++  // build this app replaced makes room.
++  public func deleteOtherUpdates(at update: Update) throws {
++    guard let scopeKey = update.scopeKey else {
++      return
++    }
++    let deleteSql = "DELETE FROM updates WHERE scope_key = ?1 AND commit_time = ?2 AND id != ?3;"
++    _ = try execute(sql: deleteSql, withArgs: [scopeKey, update.commitTime, update.updateId])
++  }
++
+   public func setScopeKey(_ scopeKey: String, onUpdate update: Update) throws {
+     let updateSql = "UPDATE updates SET scope_key = ?1 WHERE id = ?2;"
+     _ = try execute(sql: updateSql, withArgs: [scopeKey, update.updateId])
+diff --git a/ios/EXUpdates/ErrorRecovery.swift b/ios/EXUpdates/ErrorRecovery.swift
+index c554369..f7cefd2 100644
+--- a/ios/EXUpdates/ErrorRecovery.swift
++++ b/ios/EXUpdates/ErrorRecovery.swift
+@@ -24,6 +24,7 @@ internal protocol ErrorRecoveryDelegate: AnyObject {
+   func loadRemoteUpdate()
+ 
+   func markFailedLaunchForLaunchedUpdate()
++  func dropLaunchedUpdate()
+   func markSuccessfulLaunchForLaunchedUpdate()
+ 
+   func throwException(_ exception: NSException)
+@@ -156,7 +157,15 @@ public final class ErrorRecovery: NSObject {
+     errorRecoveryQueue.async {
+       self.encounteredErrors.append(encounteredError)
+ 
+-      if let launchedUpdate = self.delegate?.launchedUpdate(),
++      // Evey: the app's crash-loop guard asks for a rollback by throwing this
++      // marker before anything renders. Honour it whatever the update's launch
++      // history: an update that started fine and then dies on every launch has
++      // a successful launch on record and would otherwise never be dropped.
++      let rollbackRequested = !self.rctContentHasAppeared &&
++        ErrorRecovery.text(of: encounteredError).contains("EVEY_CLIENT_UPDATE_ROLLBACK")
++      if rollbackRequested {
++        self.delegate?.dropLaunchedUpdate()
++      } else if let launchedUpdate = self.delegate?.launchedUpdate(),
+         launchedUpdate.successfulLaunchCount > 0 {
+         self.pipeline.remove(.launchCached)
+       } else if !self.rctContentHasAppeared {
+@@ -170,6 +179,16 @@ public final class ErrorRecovery: NSObject {
+     }
+   }
+ 
++  private static func text(of errorOrException: Any) -> String {
++    if let exception = errorOrException as? NSException {
++      return "\(exception.name.rawValue) \(exception.reason ?? "")"
++    }
++    if let error = errorOrException as? NSError {
++      return "\(error.localizedDescription) \(error.localizedFailureReason ?? "")"
++    }
++    return ""
++  }
++
+   private func runNextTask() {
+     dispatchPrecondition(condition: .onQueue(errorRecoveryQueue))
+     let nextTask = pipeline.first!
+diff --git a/ios/EXUpdates/EveyReleaseFloor.swift b/ios/EXUpdates/EveyReleaseFloor.swift
+new file mode 100644
+index 0000000..a1b72cc
+--- /dev/null
++++ b/ios/EXUpdates/EveyReleaseFloor.swift
+@@ -0,0 +1,160 @@
++import Foundation
++
++/**
++ * Evey: the oldest release this device still accepts from a server.
++ *
++ * A signature proves an update was published by the project, not that it is
++ * recent: without a floor, any server could hand out an old signed release and
++ * bring back a bug that was fixed since. The floor is the newer of the release
++ * the app was built from and the newest served release that rendered here, and
++ * it only goes up. The code built into the app is not subject to it.
++ *
++ * Values are the release time in milliseconds, the manifest's signed
++ * `createdAt`.
++ *
++ * Nothing here may leave the app refusing every update for good: a store
++ * build cannot be fixed by an update it refuses. Every input that is not a
++ * signature falls back to a finite, known-past time. Only the signature
++ * checks themselves refuse.
++ */
++internal enum EveyReleaseFloor {
++  private static let defaultsKey = "evey.client-updates.floor"
++  static let builtFromKey = "EveyClientUpdateFloor"
++
++  private static let lock = NSLock()
++  private static var builtInId: UUID?
++
++  /**
++   * The release time of the code this app was built from: the commit time the
++   * build records in Expo.plist, or, in a build that lost that record, the
++   * time the built-in manifest was generated, a few minutes after the commit.
++   */
++  static let builtFrom: Int64? = recordedCommitTime() ?? embeddedManifestTime()
++
++  private static func recordedCommitTime() -> Int64? {
++    guard let path = Bundle.main.path(forResource: "Expo", ofType: "plist"),
++      let plist = NSDictionary(contentsOfFile: path) else {
++      return nil
++    }
++    let time: Int64?
++    if let text = plist[builtFromKey] as? String {
++      time = Int64(text)
++    } else {
++      time = (plist[builtFromKey] as? NSNumber)?.int64Value
++    }
++    guard let time = time, time > 0 else {
++      return nil
++    }
++    return time
++  }
++
++  private static func embeddedManifestTime() -> Int64? {
++    var path: String?
++    if let resourceUrl = Bundle(for: EmbeddedAppLoader.self).resourceURL,
++      let bundle = Bundle(url: resourceUrl.appendingPathComponent("EXUpdates.bundle")) {
++      path = bundle.path(forResource: EmbeddedAppLoader.EXUpdatesEmbeddedManifestName, ofType: EmbeddedAppLoader.EXUpdatesEmbeddedManifestType)
++    }
++    path = path ?? Bundle.main.path(forResource: EmbeddedAppLoader.EXUpdatesEmbeddedManifestName, ofType: EmbeddedAppLoader.EXUpdatesEmbeddedManifestType)
++    guard let path = path,
++      let data = FileManager.default.contents(atPath: path),
++      let manifest = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
++      let time = (manifest["commitTime"] as? NSNumber)?.int64Value,
++      time > 0 else {
++      return nil
++    }
++    NSLog("EveyReleaseFloor: %@ missing from Expo.plist, dated by the built-in manifest", builtFromKey)
++    return time
++  }
++
++  private static func reached() -> Int64 {
++    return (UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber)?.int64Value ?? 0
++  }
++
++  static func current() -> Int64 {
++    lock.lock()
++    defer { lock.unlock() }
++    guard let builtFrom = builtFrom else {
++      // No date at all: the signature still decides, the floor is only what
++      // this device already ran.
++      return reached()
++    }
++    return max(builtFrom, reached())
++  }
++
++  private static func time(of update: Update) -> Int64 {
++    return Int64((update.commitTime.timeIntervalSince1970 * 1000).rounded())
++  }
++
++  static func admits(_ update: Update) -> Bool {
++    return time(of: update) >= current()
++  }
++
++  static func admitsForLaunch(_ update: Update) -> Bool {
++    return isBuiltIn(update) || (admits(update) && !isLeftBehind(update))
++  }
++
++  /**
++   * The code built into another build of the same commit, still stored after
++   * this build replaced it. It has the date of this build's own code and
++   * would be started in its place, without the files it needs. No served
++   * release is dated to the exact second.
++   */
++  private static func isLeftBehind(_ update: Update) -> Bool {
++    return time(of: update) == builtFrom
++  }
++
++  /** Recorded when the built-in manifest is read. */
++  static func setBuiltIn(_ updateId: UUID) {
++    lock.lock()
++    defer { lock.unlock() }
++    builtInId = updateId
++  }
++
++  static func isBuiltIn(_ update: Update) -> Bool {
++    lock.lock()
++    defer { lock.unlock() }
++    return builtInId == update.updateId
++  }
++
++  /** Called once a served update has rendered. */
++  static func raise(to update: Update) {
++    if isBuiltIn(update) || update.status == .StatusEmbedded {
++      return
++    }
++    lock.lock()
++    defer { lock.unlock() }
++    let releasedAt = time(of: update)
++    if releasedAt > reached() {
++      UserDefaults.standard.set(NSNumber(value: releasedAt), forKey: defaultsKey)
++    }
++  }
++
++  /**
++   * The time certificates are checked against. A device clock can be set
++   * back; the floor is a time this device is known to have passed. Both are
++   * finite: a certificate can only be valid until a real date.
++   */
++  static func certificateCheckTime() -> Date {
++    return max(Date(), Date(timeIntervalSince1970: Double(current()) / 1000))
++  }
++
++  /** The signed release time of a manifest body, nil when it carries none. */
++  static func createdAt(inSignedBody body: Data) -> Date? {
++    guard let manifest = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
++      let text = manifest["createdAt"] as? String else {
++      return nil
++    }
++    let withFraction = ISO8601DateFormatter()
++    withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
++    return withFraction.date(from: text) ?? ISO8601DateFormatter().date(from: text)
++  }
++}
++
++/** Evey: why an update or a server answer was refused. */
++internal struct EveyUpdateRefused: LocalizedError {
++  let reason: String
++
++  var errorDescription: String? {
++    return reason
++  }
++}
+diff --git a/ios/EXUpdates/Procedures/CheckForUpdateProcedure.swift b/ios/EXUpdates/Procedures/CheckForUpdateProcedure.swift
+index 42e110c..eadccb4 100644
+--- a/ios/EXUpdates/Procedures/CheckForUpdateProcedure.swift
++++ b/ios/EXUpdates/Procedures/CheckForUpdateProcedure.swift
+@@ -114,6 +114,15 @@ final class CheckForUpdateProcedure: StateMachineProcedure {
+             return
+           }
+ 
++          // Evey: running the built-in code, an update below the release floor
++          // is not one the app would take.
++          if launchedUpdate == nil && !EveyReleaseFloor.admits(update) {
++            self.successBlock(CheckForUpdateResult.noUpdateAvailable(reason: RemoteCheckResultNotAvailableReason.updateRejectedBySelectionPolicy))
++            procedureContext.processStateEvent(.checkCompleteUnavailable)
++            procedureContext.onComplete()
++            return
++          }
++
+           var shouldLaunch = false
+           var failedPreviously = false
+           if self.selectionPolicy.shouldLoadNewUpdate(
+diff --git a/ios/EXUpdates/Procedures/StartupProcedure.swift b/ios/EXUpdates/Procedures/StartupProcedure.swift
+index ca52648..fecb9d6 100644
+--- a/ios/EXUpdates/Procedures/StartupProcedure.swift
++++ b/ios/EXUpdates/Procedures/StartupProcedure.swift
+@@ -1,5 +1,6 @@
+ //  Copyright © 2019 650 Industries. All rights reserved.
+ 
++import React
+ import ExpoModulesCore
+ 
+ internal protocol StartupProcedureDelegate: AnyObject {
+@@ -265,7 +266,30 @@ final class StartupProcedure: StateMachineProcedure, AppLoaderTaskDelegate, AppL
+   // MARK: - ErrorRecoveryDelegate
+ 
+   func relaunch(completion: @escaping (Error?, Bool) -> Void) {
+-    delegate?.startupProcedure(self, errorRecoveryDidRequestRelaunchWithCompletion: completion)
++    delegate?.startupProcedure(self, errorRecoveryDidRequestRelaunchWithCompletion: { error, success in
++      if success {
++        completion(error, success)
++        return
++      }
++      // Evey: the update that was dropped may have been the only one that
++      // could start, the one before it being below the release floor. The
++      // code built into the app is started in its place, as it would be at
++      // the next launch, instead of crashing. Once per process: built-in
++      // code that fails too ends the app.
++      DispatchQueue.main.async {
++        let launcher = AppLauncherNoDatabase()
++        launcher.launchUpdate()
++        guard self.emergencyLaunchException == nil, let builtInUrl = launcher.launchAssetUrl else {
++          completion(error, false)
++          return
++        }
++        self.emergencyLaunchException = error ?? UpdatesReloadException()
++        self.setLauncher(launcher)
++        RCTReloadCommandSetBundleURL(builtInUrl)
++        RCTTriggerReloadCommandListeners("Relaunch on the built-in code")
++        completion(nil, true)
++      }
++    })
+   }
+ 
+   func loadRemoteUpdate() {
+@@ -345,6 +369,24 @@ final class StartupProcedure: StateMachineProcedure, AppLoaderTaskDelegate, AppL
+     }
+   }
+ 
++  func dropLaunchedUpdate() {
++    if emergencyLaunchException != nil {
++      return
++    }
++
++    database.databaseQueue.async {
++      guard let launchedUpdate = self.launchedUpdate() else {
++        return
++      }
++
++      do {
++        try self.database.markUpdateUnlaunchable(launchedUpdate)
++      } catch {
++        self.logger.warn(message: "Unable to drop the launched update in the local DB: \(error.localizedDescription)")
++      }
++    }
++  }
++
+   func markSuccessfulLaunchForLaunchedUpdate() {
+     if emergencyLaunchException != nil {
+       return
+@@ -357,6 +399,8 @@ final class StartupProcedure: StateMachineProcedure, AppLoaderTaskDelegate, AppL
+ 
+       do {
+         try self.database.incrementSuccessfulLaunchCountForUpdate(launchedUpdate)
++        // Evey: a served release that rendered becomes the oldest one accepted.
++        EveyReleaseFloor.raise(to: launchedUpdate)
+       } catch {
+         self.logger.warn(message: "Failed to increment successful launch count for update: \(error.localizedDescription)")
+       }
+diff --git a/ios/EXUpdates/SelectionPolicy/LauncherSelectionPolicyFilterAware.swift b/ios/EXUpdates/SelectionPolicy/LauncherSelectionPolicyFilterAware.swift
+index 94ae31e..188c279 100644
+--- a/ios/EXUpdates/SelectionPolicy/LauncherSelectionPolicyFilterAware.swift
++++ b/ios/EXUpdates/SelectionPolicy/LauncherSelectionPolicyFilterAware.swift
+@@ -22,7 +22,10 @@ public final class LauncherSelectionPolicyFilterAware: NSObject, LauncherSelecti
+   public func launchableUpdate(fromUpdates updates: [Update], filters: [String: Any]?) -> Update? {
+     return updates
+       .filter { runtimeVersion == $0.runtimeVersion && SelectionPolicies.doesUpdate($0, matchFilters: filters) }
+-      .filter { ($0.url == nil && $0.requestHeaders == nil) || ($0.url == config.updateUrl && $0.requestHeaders == config.requestHeaders) }
++      // Evey: the newest verified release at or above the floor, whichever
++      // address served it. Launching by address would let any server put the
++      // app back on the code it was built with, by serving nothing.
++      .filter { EveyReleaseFloor.admitsForLaunch($0) }
+       .sorted { $0.commitTime > $1.commitTime }.first
+   }
+ }
+diff --git a/ios/EXUpdates/SelectionPolicy/LoaderSelectionPolicyFilterAware.swift b/ios/EXUpdates/SelectionPolicy/LoaderSelectionPolicyFilterAware.swift
+index 0df4329..be2e5b1 100644
+--- a/ios/EXUpdates/SelectionPolicy/LoaderSelectionPolicyFilterAware.swift
++++ b/ios/EXUpdates/SelectionPolicy/LoaderSelectionPolicyFilterAware.swift
+@@ -24,6 +24,13 @@ public final class LoaderSelectionPolicyFilterAware: NSObject, LoaderSelectionPo
+       return false
+     }
+ 
++    // Evey: nothing older than the release floor, whatever the server or the
++    // update running now. The code built into the app is not subject to it:
++    // it is stored again when nothing else is left to start.
++    if !EveyReleaseFloor.admits(newUpdate) && !EveyReleaseFloor.isBuiltIn(newUpdate) {
++      return false
++    }
++
+     guard let launchedUpdate = launchedUpdate else {
+       return true
+     }
+diff --git a/ios/EXUpdates/Update/Update.swift b/ios/EXUpdates/Update/Update.swift
+index d31260d..80d17f0 100644
+--- a/ios/EXUpdates/Update/Update.swift
++++ b/ios/EXUpdates/Update/Update.swift
+@@ -168,6 +168,17 @@ public class Update: NSObject {
+         config: config,
+         database: database
+       )
++      // Evey: every file of an update is named by its hash in the signed
++      // manifest. A file without one would be stored unchecked.
++      let assets = update.assets() ?? []
++      guard assets.contains(where: { $0.isLaunchAsset }) else {
++        throw EveyUpdateRefused(reason: "Update \(update.updateId.uuidString) has no readable launch asset")
++      }
++      try assets.forEach { asset in
++        guard let expectedHash = asset.expectedHash, !expectedHash.isEmpty else {
++          throw EveyUpdateRefused(reason: "Update \(update.updateId.uuidString) names the asset \"\(asset.key ?? "")\" without a hash")
++        }
++      }
+       try update.assets()?.forEach { asset in
+         guard UpdatesUtils.isSafeFilename(asset.filename) else {
+           throw UpdateError.unsafeAssetFilename(

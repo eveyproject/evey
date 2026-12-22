@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewInstance } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { FONT_SIZE } from "@evey/theme";
@@ -22,7 +22,7 @@ export function InfoButton({ label, info, testID }: InfoButtonProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const anchor = useRef<View>(null);
+  const anchor = useRef<ViewInstance>(null);
   const name = t("admin.settingsLayout.moreInfo", { label });
 
   // The focus goes back once the sheet is really gone: while the modal is up
@@ -54,7 +54,7 @@ export function InfoButton({ label, info, testID }: InfoButtonProps) {
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} onDismiss={Platform.OS === "ios" ? refocus : undefined}>
         <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
           <Pressable
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             onPress={close}
             accessible={true}
             accessibilityRole="button"
