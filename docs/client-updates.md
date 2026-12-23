@@ -37,7 +37,7 @@ and keeps its own code in front of an older server.
 ## Native runtime version
 
 A bundle only runs on the native build it was made for. Each app declares a
-`runtimeVersion` in its `app.json` (`mobile-2`, `tv-2`), and a bundle is stored
+`runtimeVersion` in its `app.json` (`mobile-3`, `tv-3`), and a bundle is stored
 and requested under that name.
 
 **Bump `runtimeVersion` in the same change as anything native**: a new or

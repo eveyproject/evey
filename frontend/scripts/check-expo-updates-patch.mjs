@@ -24,8 +24,11 @@ if (APPS.length === 0) {
 }
 const METADATA = { keyid: "main", alg: "rsa-v1_5-sha256" };
 // Settings that widen what the apps accept.
-const FORBIDDEN_CONFIG = ["codeSigningAllowUnsignedManifests", "enableBsdiffPatchSupport"];
-const FORBIDDEN_MANIFEST = ["CODE_SIGNING_ALLOW_UNSIGNED_MANIFESTS", "ENABLE_BSDIFF_PATCH_SUPPORT"];
+const FORBIDDEN_CONFIG = ["codeSigningAllowUnsignedManifests"];
+const FORBIDDEN_MANIFEST = ["CODE_SIGNING_ALLOW_UNSIGNED_MANIFESTS"];
+// Expo turns binary patches on unless app.json says no, and writes the setting
+// in the manifest either way: it must be there and off.
+const BSDIFF = "ENABLE_BSDIFF_PATCH_SUPPORT";
 // The apps carry the root and verify the certificate sent with each update.
 // Expo's config has no key for this setting, so it is written by hand (phone)
 // or by a config plugin (TV).
@@ -291,8 +294,10 @@ for (const app of APPS) {
   // refusing every update.
   expect(manifest.includes(`android:value="@string/${FLOOR_RESOURCE}"`), `${app}: AndroidManifest must reference @string/${FLOOR_RESOURCE}, or a release build's resource shrinker drops it`);
   for (const name of FORBIDDEN_MANIFEST) expect(!manifest.includes(`expo.modules.updates.${name}`), `${app}: AndroidManifest must not set ${name}`);
+  expect(expo.updates?.enableBsdiffPatchSupport === false, `${app}: app.json updates.enableBsdiffPatchSupport must be false`);
+  expect(new RegExp(`expo\\.modules\\.updates\\.${BSDIFF}"\\s+android:value="false"`).test(manifest), `${app}: AndroidManifest must set ${BSDIFF} to false`);
   const strings = readText(path.join(appDir, "android/app/src/main/res/values/strings.xml"));
-  const runtime = /<string name="expo_runtime_version">([^<]*)<\/string>/.exec(strings)?.[1];
+  const runtime = /<string name="expo_runtime_version"[^>]*>([^<]*)<\/string>/.exec(strings)?.[1];
   expect(runtime === expo.runtimeVersion, `${app}: strings.xml expo_runtime_version is ${JSON.stringify(runtime)}, app.json runtimeVersion is ${JSON.stringify(expo.runtimeVersion)}`);
 }
 

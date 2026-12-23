@@ -1,5 +1,5 @@
 ---
-source_sha: 8214d1ee71e5e71712d1c604a57b01ba0586ac6bdee810584943c24038956bbb
+source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
 reviewed: true
 ---
 # इंस्टेंस से मिलने वाले ऐप अपडेट { #app-updates-served-by-the-instance }
@@ -42,7 +42,7 @@ reviewed: true
 ## नेटिव रनटाइम वर्ज़न { #native-runtime-version }
 
 bundle सिर्फ़ उसी नेटिव बिल्ड पर चलता है जिसके लिए वह बना है। हर ऐप अपने
-`app.json` में एक `runtimeVersion` घोषित करता है (`mobile-2`, `tv-2`), और
+`app.json` में एक `runtimeVersion` घोषित करता है (`mobile-3`, `tv-3`), और
 bundle इसी नाम के तहत रखा और माँगा जाता है।
 
 **किसी भी नेटिव बदलाव के साथ, उसी बदलाव में `runtimeVersion` बढ़ाएँ**: नया या

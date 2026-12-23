@@ -1,5 +1,5 @@
 ---
-source_sha: 8214d1ee71e5e71712d1c604a57b01ba0586ac6bdee810584943c24038956bbb
+source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
 reviewed: true
 ---
 # 由实例提供的应用更新 { #app-updates-served-by-the-instance }
@@ -18,7 +18,7 @@ reviewed: true
 
 ## 原生运行时版本 { #native-runtime-version }
 
-一个 bundle 只能在它对应的原生构建上运行。每个应用在自己的 `app.json` 中声明一个 `runtimeVersion`（`mobile-2`、`tv-2`），bundle 就以这个名称存放和请求。
+一个 bundle 只能在它对应的原生构建上运行。每个应用在自己的 `app.json` 中声明一个 `runtimeVersion`（`mobile-3`、`tv-3`），bundle 就以这个名称存放和请求。
 
 **凡是原生部分有改动，都要在同一次修改中提高 `runtimeVersion`**：新增或升级原生模块、升级 Expo SDK 或 React Native、配置插件、Android manifest，或绑定进 `offline-audio` 的 Go 代码。手机应用的 Android 工程保存在 git 中，所以这个值同时也在 `frontend/apps/mobile/android/app/src/main/res/values/strings.xml` 里。
 

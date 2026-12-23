@@ -1,5 +1,5 @@
 ---
-source_sha: 8214d1ee71e5e71712d1c604a57b01ba0586ac6bdee810584943c24038956bbb
+source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
 reviewed: true
 ---
 # App-Updates von der Instanz { #app-updates-served-by-the-instance }
@@ -44,7 +44,7 @@ Code.
 ## Version der nativen Laufzeit { #native-runtime-version }
 
 Ein Bundle läuft nur auf dem nativen Build, für den es gemacht wurde. Jede App
-deklariert eine `runtimeVersion` in ihrer `app.json` (`mobile-2`, `tv-2`), und
+deklariert eine `runtimeVersion` in ihrer `app.json` (`mobile-3`, `tv-3`), und
 ein Bundle wird unter diesem Namen gespeichert und angefragt.
 
 **Erhöhen Sie `runtimeVersion` in derselben Änderung wie alles Native**: ein

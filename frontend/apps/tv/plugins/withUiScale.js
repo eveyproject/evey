@@ -5,13 +5,13 @@ const { withMainApplication, withMainActivity } = require("expo/config-plugins")
 // the preference below; a change restarts the app). Scaling the density
 // shrinks every layout uniformly - 55 screens of hard-coded dp untouched.
 //
-// React Native 0.83 (Fabric) converts dp to px from THREE places, and all
+// React Native (Fabric) converts dp to px from THREE places, and all
 // three must agree or text and boxes drift apart:
 //   1. the Activity's resources (ReactSurfaceImpl.setLayoutConstraints reads
 //      context.resources.displayMetrics.density for the C++ layout) - covered
 //      by an override configuration in MainActivity.attachBaseContext;
-//   2. the Application's DisplayMetrics object (DisplayMetricsHolder's window
-//      metrics) - mutated in place by applyUiScale();
+//   2. the Application's DisplayMetrics object, which React Native copies
+//      its own metrics from - mutated in place by applyUiScale();
 //   3. DisplayMetricsHolder's SCREEN metrics, rebuilt from the real display by
 //      ReactRootView.init() (PixelUtil.toPixelFromDIP/SP read these) - mutated
 //      by applyUiScale() once they exist: right after super.onCreate in
@@ -42,7 +42,6 @@ function applicationSnippet(defaultPercent) {
     scale(resources.displayMetrics)
     try {
       scale(com.facebook.react.uimanager.DisplayMetricsHolder.getScreenDisplayMetrics())
-      scale(com.facebook.react.uimanager.DisplayMetricsHolder.getWindowDisplayMetrics())
     } catch (e: IllegalStateException) {
       // React Native not initialised yet: its init copies the application
       // metrics scaled above; the screen metrics are scaled by the Activity

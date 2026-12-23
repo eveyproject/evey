@@ -1,5 +1,5 @@
 ---
-source_sha: 8214d1ee71e5e71712d1c604a57b01ba0586ac6bdee810584943c24038956bbb
+source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
 reviewed: true
 ---
 # Mises à jour des applications servies par l'instance { #app-updates-served-by-the-instance }
@@ -47,7 +47,7 @@ celle qu'elle exécute, et garde son propre code face à un serveur plus ancien.
 
 Un bundle ne fonctionne que sur la build native pour laquelle il a été fait.
 Chaque application déclare une `runtimeVersion` dans son `app.json`
-(`mobile-2`, `tv-2`), et un bundle est stocké et demandé sous ce nom.
+(`mobile-3`, `tv-3`), et un bundle est stocké et demandé sous ce nom.
 
 **Montez `runtimeVersion` dans le même changement que tout ce qui est
 natif** : un module natif ajouté ou mis à jour, une montée du SDK Expo ou de
