@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState, type ViewInstance } from "react-native";
 import { useTheme } from "../providers/ThemeProvider";
 import { useLiteMode } from "../lib/liteMode";
 import { FOCUS_RING_WIDTH } from "../lib/focusRing";
@@ -44,7 +44,7 @@ export const FocusableCard = React.memo(function FocusableCard({
   focusRequest,
 }: FocusableCardProps) {
   const [focused, setFocused] = useState(false);
-  const pressableRef = useRef<View>(null);
+  const pressableRef = useRef<ViewInstance>(null);
   useEffect(() => {
     if (!focusRequest) return;
     (pressableRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
@@ -110,7 +110,7 @@ function ringRadius(style: StyleProp<ViewStyle>): number {
 // inside the left edge and past the right one.
 function outerSize(style: StyleProp<ViewStyle>): ViewStyle | null {
   const flat = flatten(style);
-  const out: ViewStyle = {};
+  const out: { width?: number; height?: number } = {};
   if (typeof flat.width === "number") out.width = flat.width + 2 * BORDER_WIDTH;
   if (typeof flat.height === "number") out.height = flat.height + 2 * BORDER_WIDTH;
   return out.width !== undefined || out.height !== undefined ? out : null;

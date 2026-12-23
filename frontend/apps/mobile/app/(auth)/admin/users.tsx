@@ -919,7 +919,7 @@ export default function AdminUsersScreen() {
                   </Pressable>
                 )}
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             isError ? (
@@ -1079,7 +1079,7 @@ const styles = StyleSheet.create({
   userCard: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
   avatar: { width: 36, height: 36, borderRadius: 18, justifyContent: "center", alignItems: "center" },
   profileAvatar: { width: 28, height: 28, borderRadius: 14, justifyContent: "center", alignItems: "center", overflow: "hidden" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
   sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32 },
   input: { paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, marginBottom: 12 },
   createBtn: { paddingVertical: 14, alignItems: "center" },

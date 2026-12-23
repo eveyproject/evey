@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, ActivityIndicator, Text, StyleSheet, InteractionManager } from "react-native";
+import { View, ActivityIndicator, Text, StyleSheet } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { useTranslation } from "react-i18next";
 import { eveyFetch, eveyFetchRaw } from "@evey/api";
@@ -26,6 +26,9 @@ const log = clientLogger("plugin");
 
 /** Fresh WebViews a plugin gets after its engine died, before it is taken off. */
 export const MAX_RENDERER_RESTARTS = 2;
+
+/** Longest wait for an idle period before the plugin is allowed to load anyway. */
+const IDLE_WAIT_MS = 500;
 
 /** A persistent store for downloaded bundles; the phone has one, the TV does not. */
 export interface BundleCache {
@@ -250,7 +253,7 @@ export function PluginWebView({
 }: PluginWebViewProps) {
   const { t, i18n } = useTranslation();
   const accessToken = useAuthStore((s) => s.accessToken);
-  const webviewRef = useRef<WebView>(null);
+  const webviewRef = useRef<WebView<object>>(null);
   const [bundleCode, setBundleCode] = useState<string | null>(null);
   const [pluginConfig, setPluginConfig] = useState<Record<string, unknown>>({});
   const [height, setHeight] = useState(suggestedHeight ?? 120);
@@ -258,7 +261,7 @@ export function PluginWebView({
   // Three-stage gate before we mount the WebView and download a bundle that
   // can run into 1+ MB on plugins that ship a 3D engine:
   //   1. `interactionsDone` - wait for any in-flight RN animation/transition
-  //      to settle (InteractionManager).
+  //      to settle (the first idle period).
   //   2. `inViewport` - wait until the host laid out our container (height>0
   //      means the parent scroll/list resolved our position). Keeps a plugin
   //      below the fold from running until the user scrolls there.
@@ -328,8 +331,13 @@ export function PluginWebView({
   );
 
   useEffect(() => {
-    const handle = InteractionManager.runAfterInteractions(() => setInteractionsDone(true));
-    return () => handle.cancel();
+    const done = () => setInteractionsDone(true);
+    if (typeof requestIdleCallback !== "function") {
+      const timer = setTimeout(done, 0);
+      return () => clearTimeout(timer);
+    }
+    const handle = requestIdleCallback(done, { timeout: IDLE_WAIT_MS });
+    return () => cancelIdleCallback(handle);
   }, []);
 
   const handleLayout = useCallback((e: { nativeEvent: { layout: { height: number } } }) => {
@@ -580,7 +588,7 @@ export function PluginWebView({
 
   return (
     <View style={{ height, width: "100%", overflow: "hidden" }} onLayout={handleLayout} focusable={focusable}>
-      <WebView
+      <WebView<object>
         key={rendererLives}
         ref={webviewRef}
         originWhitelist={["*"]}

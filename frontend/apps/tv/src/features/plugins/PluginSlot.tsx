@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, StyleSheet, findNodeHandle, useTVEventHandler, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, StyleSheet, findNodeHandle, useTVEventHandler, useWindowDimensions, type ViewInstance } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { isAllowedNavPath, resolveSduiEntries, resolveSlotEntries, usePluginList, usePluginSlotEntries, type SlotEntry } from "@evey/client";
@@ -142,7 +142,7 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
   // one of its own frames, wherever the WebView sits. Scrolled off screen (the
   // focus on a row below), it is taken out of the drawing altogether - kept
   // alive, so it comes back as it was - and its box keeps the page's height.
-  const box = useRef<View>(null);
+  const box = useRef<ViewInstance>(null);
   const boxHeight = useRef(0);
   const [onScreen, setOnScreen] = useState(true);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -151,7 +151,7 @@ function PluginSlotEntry({ slot, entry, context }: { slot: string; entry: SlotEn
   const [focused, setFocused] = useState(false);
   const [released, setReleased] = useState<ReadonlySet<Direction>>(() => new Set());
   const [selfTag, setSelfTag] = useState<number | undefined>(undefined);
-  const pressable = useRef<View>(null);
+  const pressable = useRef<ViewInstance>(null);
   const remoteKey = useRef<((key: string) => void) | null>(null);
   const trapped = trappedDirections(controls, released);
   const trappedRef = useRef(trapped);
@@ -327,7 +327,7 @@ function PluginSlotError() {
 const styles = StyleSheet.create({
   // The whole widget holds the remote: a frame says so, the page rings the control.
   focusRing: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderWidth: 3,
     borderRadius: 12,
   },

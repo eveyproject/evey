@@ -12,6 +12,6 @@ export async function saveDiagnosticFile(filename: string, text: string): Promis
     if (/cancel/iu.test(String(err))) return false;
     throw err;
   }
-  folder.createFile(filename, "application/json").write(text);
+  await folder.createFile(filename, "application/json").write(text);
   return true;
 }

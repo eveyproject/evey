@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, type MutableRefObject } from "react";
-import { Pressable, Text, View, StyleSheet } from "react-native";
+import { Pressable, Text, View, StyleSheet, type ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { toast } from "@evey/store";
 import { getPlayhead, usePlayheadSelector } from "@evey/client";
@@ -151,7 +151,7 @@ export function SkipIntroButton({
     };
   }, [cancelCountdownRef, counting, watchCredits]);
 
-  const skipRef = useRef<View>(null);
+  const skipRef = useRef<ViewInstance>(null);
   useEffect(() => {
     if (!focusRequest) return;
     (skipRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();

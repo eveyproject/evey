@@ -113,7 +113,7 @@ export default function AdminSessionsScreen() {
               </Text>
               <RefreshStatus dataUpdatedAt={dataUpdatedAt} theme={theme} t={t as never} />
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           isError ? (

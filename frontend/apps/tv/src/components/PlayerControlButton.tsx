@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { Text, Pressable, StyleSheet, type ViewInstance } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../providers/ThemeProvider";
@@ -47,7 +47,7 @@ export const PlayerControlButton = memo(function PlayerControlButton({
   // hasTVPreferredFocus is read at MOUNT, and these buttons are mounted long
   // before they become focusable (measured on the box, 2026-09-19 - the row
   // showed up with nothing lit).
-  buttonRef?: React.RefObject<View | null>;
+  buttonRef?: React.RefObject<ViewInstance | null>;
   primary?: boolean;
   small?: boolean;
 }) {

@@ -222,7 +222,7 @@ export default function AdminTranscodeCacheScreen() {
                   </Text>
                 </Pressable>
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

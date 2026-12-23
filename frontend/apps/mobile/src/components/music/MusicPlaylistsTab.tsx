@@ -250,7 +250,7 @@ export function MusicPlaylistsTab({ libraryTracks, initialSelectedId = null, lib
               {generate.isPending ? t("media.playlist.generating", "Generating...") : t("media.playlist.generate", "Generate playlist")}
             </Text>
           </TouchableOpacity>
-        ) : null
+        ) : undefined
       }
       ListEmptyComponent={
         <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.noPlaylists")}</Text>

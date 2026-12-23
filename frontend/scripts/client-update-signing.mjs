@@ -8,7 +8,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-export const PLATFORM = "android";
+// The platforms each app is published for. The TV app exists on Android only.
+export const PLATFORMS = { mobile: ["android", "ios"], tv: ["android"] };
 const KEY_ID = "main";
 
 const CODE_SIGNING = "1.3.6.1.5.5.7.3.3";
@@ -119,7 +120,7 @@ const MANIFEST_KEYS = ["assets", "createdAt", "extra", "id", "launchAsset", "met
 // runtime it claims, a date that is the commit's and not one that would raise
 // every device's floor, and files that are what the manifest says they are.
 // Returns why not, or "".
-export function checkUnsignedBundle({ bundleDir, runtimeVersion, commit, commitSeconds }) {
+export function checkUnsignedBundle({ bundleDir, platform, runtimeVersion, commit, commitSeconds }) {
   let built;
   let raw;
   try {
@@ -128,6 +129,7 @@ export function checkUnsignedBundle({ bundleDir, runtimeVersion, commit, commitS
   } catch {
     return "the bundle has no commit or manifest.json file";
   }
+  if (!Object.values(PLATFORMS).some((platforms) => platforms.includes(platform))) return `${JSON.stringify(platform)} is not a platform the apps are published for`;
   if (built !== commit) return `the bundle was built from ${JSON.stringify(built)}, not from ${commit}`;
   let manifest;
   try {
@@ -144,7 +146,7 @@ export function checkUnsignedBundle({ bundleDir, runtimeVersion, commit, commitS
   const names = new Set();
   for (const asset of [manifest.launchAsset, ...manifest.assets]) {
     if (asset === null || typeof asset !== "object" || typeof asset.url !== "string" || typeof asset.hash !== "string" || typeof asset.key !== "string") return "an asset lacks its url, hash or key";
-    const match = new RegExp(`^assets/${PLATFORM}/${runtimeVersion.replace(/[.]/g, "\\.")}/([0-9a-f]{64}\\.[a-z0-9]{1,8})$`).exec(asset.url);
+    const match = new RegExp(`^assets/${platform}/${runtimeVersion.replace(/[.]/g, "\\.")}/([0-9a-f]{64}\\.[a-z0-9]{1,8})$`).exec(asset.url);
     if (!match) return `asset address ${JSON.stringify(asset.url)} is not one this bundle may name`;
     const name = match[1];
     let data;

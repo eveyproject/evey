@@ -325,7 +325,7 @@ export default function PlaylistDetailScreen() {
             <Text style={[styles.footer, { color: theme.colors.textMuted }]}>
               {items.length} {items.length === 1 ? "item" : "items"}
             </Text>
-          ) : null
+          ) : undefined
         }
       />
       {isSmart && (

@@ -298,7 +298,7 @@ const styles = (t: ReturnType<typeof useTheme>) =>
       overflow: "hidden",
     },
     backdrop: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     dropdown: {
       position: "absolute",

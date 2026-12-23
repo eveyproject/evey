@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { displayTitle } from "@evey/api";
-import { View, Text, ScrollView, FlatList, StyleSheet, Animated, DeviceEventEmitter, useWindowDimensions, TVFocusGuideView } from "react-native";
+import { View, Text, ScrollView, FlatList, StyleSheet, Animated, DeviceEventEmitter, useWindowDimensions, TVFocusGuideView, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -806,7 +806,7 @@ export default function HomeScreen() {
   // after mount - a single snap races it and loses. Same remedy the plugin
   // bridge uses for its own late measurements: nudge a few times across the
   // window where the focus settles, then stop.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const viewportHeight = useRef(0);
   const sectionFrames = useRef<Record<number, { y: number; height: number }>>({});
   const focusTargetRef = useRef(focusTarget);

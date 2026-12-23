@@ -130,7 +130,7 @@ export function SyncPlayModal({ visible, onClose, onCreateRoom, onJoinRoom, onCr
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject },
+  backdrop: { ...StyleSheet.absoluteFill },
   sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32 },
   title: { fontSize: FONT_SIZE.lg, fontWeight: "700", marginBottom: 16 },
   tabs: { flexDirection: "row", borderWidth: 1, borderRadius: 6, marginBottom: 12, overflow: "hidden" },

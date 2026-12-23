@@ -1,2 +1,4 @@
 # Gradle output for the Android library (builds via Expo autolinking).
 android/build/
+# The Go half of the Apple library (go/refresh-ios.sh).
+ios/build/

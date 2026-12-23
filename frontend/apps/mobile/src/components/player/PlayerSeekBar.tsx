@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, StyleSheet } from "react-native";
+import { View, StyleSheet, type ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../providers/ThemeProvider";
 import { TrickplayPreview } from "../TrickplayPreview";
@@ -42,7 +42,7 @@ export function PlayerSeekBar({
   // 63 % landed at 81 %, a tap at 50 % at 25 %; on a phone it ends at 0:00 or
   // the far end). The bar is flex:1 between the time labels, so its width and
   // origin are measured, not derived from the screen.
-  const barRef = useRef<View>(null);
+  const barRef = useRef<ViewInstance>(null);
   const seekBarWidthRef = useRef(0);
   const seekBarPageXRef = useRef(0);
   const seekPctRef = useRef(0);

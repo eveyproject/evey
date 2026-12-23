@@ -1,5 +1,5 @@
 ---
-source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
+source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
 reviewed: true
 ---
 # Actualizaciones de las apps servidas por la instancia { #app-updates-served-by-the-instance }
@@ -15,7 +15,8 @@ conserva su propio código frente a un servidor más antiguo.
 ## Cómo encajan las piezas { #how-it-fits-together }
 
 - **La imagen lleva los bundles.** `make client-updates` construye un bundle
-  firmado por app en `client-updates/`, y la imagen copia ese directorio a
+  firmado por app y plataforma (el teléfono para Android e iOS, la TV para
+  Android) en `client-updates/`, y la imagen copia ese directorio a
   `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`). Una imagen construida sin
   ese paso no sirve ninguna actualización, y las apps conservan el código con
   el que se construyeron.
@@ -42,7 +43,7 @@ conserva su propio código frente a un servidor más antiguo.
 ## Versión del runtime nativo { #native-runtime-version }
 
 Un bundle solo funciona en la compilación nativa para la que se hizo. Cada app
-declara una `runtimeVersion` en su `app.json` (`mobile-2`, `tv-2`), y un
+declara una `runtimeVersion` en su `app.json` (`mobile-3`, `tv-3`), y un
 bundle se almacena y se solicita con ese nombre.
 
 **Sube `runtimeVersion` en el mismo cambio que cualquier cosa nativa**: un
@@ -67,7 +68,7 @@ fallo corregido desde entonces.
   (`createdAt` en el manifiesto firmado, fecha del committer).
 - Cada dispositivo mantiene un suelo: la más reciente entre la fecha del
   commit desde el que se hizo su compilación de la tienda (registrada por
-  Gradle) y la de la versión servida más reciente que se ha mostrado en él. El
+  la compilación) y la de la versión servida más reciente que se ha mostrado en él. El
   suelo solo sube.
 - La app no descarga nada por debajo del suelo y arranca la versión más
   reciente que tiene a esa altura o por encima, venga del servidor que venga.
@@ -97,6 +98,10 @@ Lo que se deduce de ello:
   firma puede hacer que una compilación rechace todas las actualizaciones:
   una compilación de la tienda no se puede reparar con una actualización que
   rechaza. `scripts/check-expo-updates-patch.mjs` garantiza ambas cosas.
+  La compilación de iOS registra el mismo commit en `Expo.plist`
+  (`EveyClientUpdateFloor`): el plugin de configuración
+  `withClientUpdatesIos` lo escribe en el prebuild y una fase de compilación
+  lo refresca en cada compilación de Xcode.
 - Dos compilaciones de un mismo commit son dos versiones con casi la misma
   fecha. Las apps almacenan una versión por fecha: si las dos fechas
   coinciden, la segunda no se almacena y la app conserva lo que ejecuta.
@@ -117,7 +122,9 @@ el texto de un cierre inesperado anterior.
 - Un bundle descartado no se vuelve a probar. La instancia tiene que publicar
   otro.
 - Cuando el bundle descartado no deja nada que arrancar (el anterior está por
-  debajo del suelo), la app se reinicia sola con su código integrado.
+  debajo del suelo), la app se reinicia sola con su código integrado. En iOS,
+  que no puede reiniciarse a sí mismo, el código integrado se carga en el
+  sitio.
 
 ## El parche de expo-updates { #the-expo-updates-patch }
 
@@ -129,7 +136,8 @@ lo que expo-updates no tiene ningún ajuste:
   manifiesto firmado es válido en todas las instancias;
 - la petición de vuelta atrás del guardián descarta una actualización incluso
   cuando ya ha arrancado con éxito antes;
-- cuando eso no deja nada que arrancar, la app se reinicia en lugar de fallar;
+- cuando eso no deja nada que arrancar, la app se reinicia con su código
+  integrado (Android) o lo carga en el sitio (iOS) en lugar de fallar;
 - el suelo de versión, y el arranque por versión en lugar de por dirección de
   servidor;
 - el código integrado en la app está fechado por su commit;
@@ -142,18 +150,24 @@ lo que expo-updates no tiene ningún ajuste:
 - las entradas sin firmar y las cabeceras identificativas citadas arriba se
   eliminan.
 
+El parche lleva cada regla dos veces, en las fuentes Kotlin y en las fuentes
+Swift del paquete. iOS ya resuelve por sí solo las direcciones relativas de
+los assets.
+
 Vuelve a crear el parche cuando se actualice expo-updates; la dependencia está
 fijada a la versión exacta parcheada.
 
 ## Lo que una compilación debe tener { #what-a-build-must-have }
 
 `frontend/scripts/check-expo-updates-patch.mjs` comprueba, para las dos apps:
-que el parche está en las fuentes que compila Android, que el certificado y
+que el parche está en las fuentes que compilan Android e iOS, que el certificado y
 sus metadatos están configurados (sin certificado, expo-updates no verifica
 nada), que el certificado es una raíz y las apps verifican a través de ella,
 que la compilación registra su suelo de versión, que ningún ajuste amplía lo
 que las apps aceptan, y que la versión del runtime nativo coincide con
-`app.json`. Se ejecuta antes de cada compilación Gradle de las apps, y en el
+`app.json`. El proyecto iOS del teléfono lo genera el prebuild, así que sus
+ajustes se comprueban en el plugin de configuración que los escribe. Se
+ejecuta antes de cada compilación Gradle de las apps, y en el
 gate en cualquier rama que toque las dependencias, sus parches, el certificado
 o el lado nativo de una app.
 

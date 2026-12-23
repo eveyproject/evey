@@ -9,6 +9,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  type TextInputInstance,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
@@ -69,7 +70,7 @@ export default function SearchScreen() {
   // Trim before debouncing, like web (search.lazy.tsx): " from" and "from"
   // are the same query and must share a cache entry.
   const debouncedQuery = useDebounce(query.trim(), 300);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   // The header search field is a trigger that navigates here with a fresh
   // `focus` param (native toolbars clip any in-header dropdown, so typing

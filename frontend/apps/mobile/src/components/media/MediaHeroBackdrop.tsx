@@ -29,14 +29,14 @@ export function MediaHeroBackdrop({ uri, headers, height, onBack, topInset, left
       {uri ? (
         <Image
           source={{ uri, headers }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={300}
         />
       ) : (
-        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.surface }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.surface }]} />
       )}
-      <Svg style={StyleSheet.absoluteFillObject} width="100%" height="100%" pointerEvents="none">
+      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
         <Defs>
           <LinearGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
             {GRADIENT_STOPS.map((opacity, i) => (

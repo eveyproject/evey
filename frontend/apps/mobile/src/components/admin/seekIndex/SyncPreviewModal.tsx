@@ -253,7 +253,7 @@ const styles = (theme: ReturnType<typeof useTheme>) =>
     hint: { color: theme.colors.textMuted, fontSize: 12 },
     label: { color: theme.colors.text, fontSize: 13, fontWeight: "600" },
     videoWrap: { width: "100%", aspectRatio: 16 / 9, borderRadius: theme.radii.md, backgroundColor: "#000", overflow: "hidden" },
-    overlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" },
+    overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.55)" },
     nudge: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
     nudgeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
     primaryBtn: { borderRadius: theme.radii.md, paddingVertical: 12, alignItems: "center" },

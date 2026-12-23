@@ -177,8 +177,8 @@ export function LocaleSettingsCard({ getEntryValue, saveEntry, saving }: LocaleS
           />
           <FlatList
             data={[{ code: "", label: regionEnvDefaultLabel }, ...filteredRegions]}
-            keyExtractor={(it: { code: string }) => it.code || "auto"}
-            renderItem={({ item }: { item: { code: string; label: string } }) => (
+            keyExtractor={(it) => it.code || "auto"}
+            renderItem={({ item }) => (
               <Pressable onPress={() => pickRegion(item.code)} style={s.regionRow}>
                 <Text style={{ color: theme.colors.text, fontSize: 16 }}>{item.label}</Text>
                 {serverRegion === item.code && <Text style={{ color: theme.colors.accent }}>{"✓"}</Text>}

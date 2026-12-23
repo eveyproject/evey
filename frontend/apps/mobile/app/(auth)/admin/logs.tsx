@@ -456,9 +456,9 @@ function AdminLogsContent() {
             </View>
           </View>
         }
-        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} /> : null}
+        ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 16 }} /> : undefined}
         ListEmptyComponent={
-          isLoading ? null : isError ? (
+          isLoading ? undefined : isError ? (
             <View style={{ alignItems: "center", paddingTop: 40 }}>
               <Ionicons name="alert-circle-outline" size={40} color={theme.colors.error} />
               <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>{t("admin.logs.error")}</Text>

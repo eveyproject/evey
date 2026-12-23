@@ -1053,7 +1053,7 @@ const styles = StyleSheet.create({
   artistCard: { alignItems: "center", paddingVertical: 16, paddingHorizontal: 8 },
   artistAvatar: { borderRadius: 999, justifyContent: "center", alignItems: "center", marginBottom: 8 },
   artistName: { fontSize: 13, fontWeight: "600", textAlign: "center", marginBottom: 2 },
-  queueBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  queueBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
   queueSheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32 },
   queueRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: 6 },
   iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },

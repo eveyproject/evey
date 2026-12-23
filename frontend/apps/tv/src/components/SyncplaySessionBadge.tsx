@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useState } from "react";
-import { Pressable, Text, StyleSheet, type View } from "react-native";
+import { Pressable, Text, StyleSheet, type ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FONT_SIZE } from "@evey/theme";
@@ -24,7 +24,7 @@ interface SyncplaySessionBadgeProps {
 // Pressable so the player screen can guard the D-pad "select" double-fire
 // above.
 // Forwards its ref so the player can send the focus here on UP.
-export const SyncplaySessionBadge = forwardRef<View, SyncplaySessionBadgeProps>(function SyncplaySessionBadge({ connected, onPress, onFocusChange }, ref) {
+export const SyncplaySessionBadge = forwardRef<ViewInstance, SyncplaySessionBadgeProps>(function SyncplaySessionBadge({ connected, onPress, onFocusChange }, ref) {
   const { t } = useTranslation();
   const theme = useTheme();
   const [focused, setFocused] = useState(false);

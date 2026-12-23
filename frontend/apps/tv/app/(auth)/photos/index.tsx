@@ -305,7 +305,7 @@ export default function PhotosScreen() {
               maxToRenderPerBatch={15}
               windowSize={5}
               removeClippedSubviews={true}
-              ListFooterComponent={isFetching && !isFirstPage ? <ActivityIndicator color={theme.colors.accent} style={{ marginVertical: 24 }} /> : null}
+              ListFooterComponent={isFetching && !isFirstPage ? <ActivityIndicator color={theme.colors.accent} style={{ marginVertical: 24 }} /> : undefined}
               ListEmptyComponent={
                 <View style={styles.center}>
                   <Text style={{ color: theme.colors.textMuted, fontSize: 20, marginBottom: 16 }}>

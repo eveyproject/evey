@@ -27,7 +27,7 @@ export function RailFrame({ mode, children }: { mode: "main" | "admin"; children
   }, []);
 
   const point = (e: GestureResponderEvent) => {
-    const n = e.nativeEvent as { pageX?: number; pageY?: number; touches?: Array<{ pageX: number; pageY: number }> };
+    const n = e.nativeEvent as unknown as { pageX?: number; pageY?: number; touches?: Array<{ pageX: number; pageY: number }> };
     const t = n.touches?.[0];
     return { x: t?.pageX ?? n.pageX ?? 0, y: t?.pageY ?? n.pageY ?? 0 };
   };

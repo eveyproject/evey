@@ -723,7 +723,7 @@ export default function LibraryDetailScreen() {
             ListFooterComponent={
               isFetching && !isFirstPage && !searchActive ? (
                 <ActivityIndicator color={theme.colors.accent} style={{ marginVertical: 24 }} />
-              ) : null
+              ) : undefined
             }
             // The first page loads under the filters, which stay where they
             // are: a filter change keeps the focus on the chip pressed.

@@ -28,3 +28,23 @@ index 8e25f502e1266384becb2a88f5ab3b432db92ea7..cad4d058e98779d55c10cd60d7183071
 diff --git a/example/android/app/debug.keystore b/example/android/app/debug.keystore
 deleted file mode 100644
 index 364e105ed39fbfd62001429a68140672b06ec0de..0000000000000000000000000000000000000000
+diff --git a/src/NativeRNBackgroundDownloader.ts b/src/NativeRNBackgroundDownloader.ts
+--- a/src/NativeRNBackgroundDownloader.ts
++++ b/src/NativeRNBackgroundDownloader.ts
+@@ -1,3 +1,6 @@
++// Evey patch: this package ships its TypeScript source as its entry point, so
++// the app's type check would otherwise include it.
++// @ts-nocheck
+ import type { TurboModule } from 'react-native'
+ import { TurboModuleRegistry } from 'react-native'
+ import type { EventEmitter } from 'react-native/Libraries/Types/CodegenTypes'
+diff --git a/src/index.ts b/src/index.ts
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -1,3 +1,6 @@
++// Evey patch: this package ships its TypeScript source as its entry point, so
++// the app's type check would otherwise include it.
++// @ts-nocheck
+ import { NativeModules, Platform, TurboModuleRegistry, NativeEventEmitter, NativeModule } from 'react-native'
+ import { DownloadTask } from './DownloadTask'
+ import { UploadTask } from './UploadTask'

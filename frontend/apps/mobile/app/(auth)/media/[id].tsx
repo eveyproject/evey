@@ -133,7 +133,7 @@ export default function MediaDetailScreen() {
   const [screenH, setScreenH] = useState(() => Dimensions.get("window").height);
   const dimsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const sub = Dimensions.addEventListener("change", ({ window }) => {
+    const sub = Dimensions.addEventListener("change", ({ window }: { window: { width: number; height: number } }) => {
       if (dimsTimer.current) clearTimeout(dimsTimer.current);
       dimsTimer.current = setTimeout(() => {
         setScreenW(window.width);

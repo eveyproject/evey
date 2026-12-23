@@ -6,12 +6,35 @@ interface AudioBoostNative {
   release(): Promise<void>;
 }
 
+// The preamp lives in the player on both systems (expo-video patch). On iOS
+// the player answers for it itself; a build without it has no boost.
+function appleNative(): AudioBoostNative | undefined {
+  try {
+    // Required here: expo-modules-core needs the native runtime at load.
+    const core = require("expo-modules-core") as {
+      requireOptionalNativeModule<T>(name: string): T | null;
+    };
+    const video = core.requireOptionalNativeModule<{ setEveyAudioBoost?(gain: number): boolean }>("ExpoVideo");
+    const setGain = video?.setEveyAudioBoost?.bind(video);
+    if (!setGain) return undefined;
+    return {
+      setBoost: async (gain) => setGain(gain),
+      release: async () => {
+        setGain(1);
+      },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 // Android sets the gain of the player's own preamp (see AudioBoostModule.kt).
-// iOS/tvOS will get their own module later; until then this is a no-op there.
 const native: AudioBoostNative | undefined =
   Platform.OS === "android"
     ? (NativeModules.AudioBoost as AudioBoostNative | undefined)
-    : undefined;
+    : Platform.OS === "ios"
+      ? appleNative()
+      : undefined;
 
 // GAIN_STEP is the smallest change worth touching a LIVE audio effect for. 5% of
 // gain is inaudible; re-arming the effect is not.
@@ -48,9 +71,20 @@ export function _resetAudioBoostForTest(): void {
   generation += 1;
 }
 
-/** False where nothing can amplify (iOS for now): the bar then stops at 100%. */
+/** False where nothing can amplify: the bar then stops at 100%. */
 export function hasAudioBoost(): boolean {
   return !!native;
+}
+
+/**
+ * Whether what is being played can be amplified. iOS hands the decoded
+ * samples over for a file played directly, local or remote, and never for an
+ * HLS stream: the bar stops at 100% there.
+ */
+export function canBoostSource(uri: string | null | undefined): boolean {
+  if (!native) return false;
+  if (Platform.OS !== "ios") return true;
+  return !!uri && !uri.includes(".m3u8");
 }
 
 async function drain(): Promise<boolean> {
@@ -75,7 +109,7 @@ async function drain(): Promise<boolean> {
 
 /**
  * Amplify above 100%: 1.0 = off, MAX_BOOST_GAIN at the top of the bar. Returns whether the boost is on -
- * false where nothing can amplify (iOS for now).
+ * false where nothing can amplify.
  *
  * Coalesced: the volume bar and the vertical swipe fire ~60 times a second,
  * and each call used to re-arm a live audio effect (sound broke up on a

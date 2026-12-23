@@ -235,7 +235,7 @@ export default function GuestWatch() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
-  centerOverlay: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  centerOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   playButton: {
     width: 72,
     height: 72,

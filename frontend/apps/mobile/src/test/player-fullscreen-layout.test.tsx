@@ -284,7 +284,7 @@ vi.mock("../components/player/SubtitleOverlay", () => ({
 }));
 vi.mock("../components/player/PlayerSettingsPanel", () => ({ PlayerSettingsPanel: () => null }));
 vi.mock("../features/plugins/PluginSlot", () => ({ PluginSlot: () => null }));
-vi.mock("../lib/audioBoost", () => ({ setAudioBoost: vi.fn(), releaseAudioBoost: vi.fn(() => Promise.resolve()), hasAudioBoost: () => true }));
+vi.mock("../lib/audioBoost", () => ({ setAudioBoost: vi.fn(), releaseAudioBoost: vi.fn(() => Promise.resolve()), hasAudioBoost: () => true, canBoostSource: () => true }));
 vi.mock("../lib/playerBrightness", () => ({
   openingPlayerBrightness: vi.fn(() => Promise.resolve(0.5)),
   setPlayerBrightness: vi.fn(() => Promise.resolve()),

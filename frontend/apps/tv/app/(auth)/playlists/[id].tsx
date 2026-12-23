@@ -83,7 +83,7 @@ export default function PlaylistDetailScreen() {
             <Text style={[styles.footer, { color: theme.colors.textMuted }]}>
               {t("common.item", { count: items.length })}
             </Text>
-          ) : null
+          ) : undefined
         }
       />
     </View>

@@ -1,5 +1,5 @@
 ---
-source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
+source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
 reviewed: true
 ---
 # App-Updates von der Instanz { #app-updates-served-by-the-instance }
@@ -16,7 +16,8 @@ Code.
 ## Wie die Teile zusammenspielen { #how-it-fits-together }
 
 - **Das Image bringt die Bundles mit.** `make client-updates` baut ein
-  signiertes Bundle pro App nach `client-updates/`, und das Image kopiert
+  signiertes Bundle pro App und Plattform (das Telefon für Android und iOS,
+  der TV für Android) nach `client-updates/`, und das Image kopiert
   dieses Verzeichnis nach `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`).
   Ein Image, das ohne diesen Schritt gebaut wurde, liefert kein Update aus,
   und die Apps behalten den Code, mit dem sie gebaut wurden.
@@ -43,7 +44,7 @@ Code.
 ## Version der nativen Laufzeit { #native-runtime-version }
 
 Ein Bundle läuft nur auf dem nativen Build, für den es gemacht wurde. Jede App
-deklariert eine `runtimeVersion` in ihrer `app.json` (`mobile-2`, `tv-2`), und
+deklariert eine `runtimeVersion` in ihrer `app.json` (`mobile-3`, `tv-3`), und
 ein Bundle wird unter diesem Namen gespeichert und angefragt.
 
 **Erhöhen Sie `runtimeVersion` in derselben Änderung wie alles Native**: ein
@@ -67,7 +68,7 @@ geben und einen seither behobenen Fehler zurückbringen.
 - Ein Release ist durch den Commit datiert, aus dem es gebaut wurde
   (`createdAt` im signierten Manifest, Committer-Zeit).
 - Jedes Gerät führt eine Untergrenze: das neuere aus dem Commit, aus dem sein
-  Store-Build gemacht wurde (von Gradle festgehalten), und dem neuesten
+  Store-Build gemacht wurde (vom Build festgehalten), und dem neuesten
   ausgelieferten Release, das auf ihm angezeigt wurde. Die Untergrenze steigt
   nur.
 - Die App lädt nichts unterhalb der Untergrenze herunter und startet das
@@ -97,6 +98,10 @@ Was daraus folgt:
   führen, dass ein Build jedes Update ablehnt: Ein Store-Build lässt sich
   nicht durch ein Update reparieren, das er ablehnt.
   `scripts/check-expo-updates-patch.mjs` stellt beides sicher.
+  Der iOS-Build hält denselben Commit in `Expo.plist` fest
+  (`EveyClientUpdateFloor`): Das Config-Plugin `withClientUpdatesIos`
+  schreibt ihn beim Prebuild, und eine Build-Phase frischt ihn bei jedem
+  Xcode-Build auf.
 - Zwei Builds eines Commits sind zwei Releases mit fast demselben Datum. Die
   Apps speichern ein Release pro Datum: Fallen beide Daten zusammen, wird das
   zweite nicht gespeichert, und die App behält, was sie ausführt. Bauen Sie
@@ -119,7 +124,8 @@ Servern weder eine Installationskennung noch den Text eines früheren Absturzes.
   anderes veröffentlichen.
 - Wenn das verworfene Bundle nichts zum Starten übrig lässt (das davor liegt
   unter der Untergrenze), startet die App von selbst neu mit ihrem
-  eingebauten Code.
+  eingebauten Code. Unter iOS, das sich nicht selbst neu starten kann, wird
+  der eingebaute Code an Ort und Stelle geladen.
 
 ## Der expo-updates-Patch { #the-expo-updates-patch }
 
@@ -131,7 +137,8 @@ wofür expo-updates keine Einstellung hat:
   gültig ist;
 - die Rückfall-Anforderung des Wächters verwirft ein Update auch dann, wenn es
   zuvor erfolgreich gestartet ist;
-- wenn dadurch nichts zum Starten bleibt, wird die App neu gestartet, statt
+- wenn dadurch nichts zum Starten bleibt, wird die App mit ihrem eingebauten
+  Code neu gestartet (Android) oder lädt ihn an Ort und Stelle (iOS), statt
   abzustürzen;
 - die Release-Untergrenze und das Starten nach Release statt nach
   Serveradresse;
@@ -147,18 +154,24 @@ wofür expo-updates keine Einstellung hat:
 - die oben genannten unsignierten Eingaben und identifizierenden Header werden
   entfernt.
 
+Der Patch enthält jede Regel zweimal, in den Kotlin- und in den
+Swift-Quellen des Pakets. iOS löst relative Asset-Adressen bereits von sich
+aus auf.
+
 Erstellen Sie den Patch neu, wenn expo-updates aktualisiert wird; die
 Abhängigkeit ist auf die exakte gepatchte Version festgelegt.
 
 ## Was ein Build haben muss { #what-a-build-must-have }
 
 `frontend/scripts/check-expo-updates-patch.mjs` prüft für beide Apps: dass der
-Patch in den Quellen steckt, die Android kompiliert, dass das Zertifikat und
+Patch in den Quellen steckt, die Android und iOS kompilieren, dass das Zertifikat und
 seine Metadaten konfiguriert sind (ohne Zertifikat prüft expo-updates nichts),
 dass das Zertifikat eine Wurzel ist und die Apps über sie prüfen, dass der
 Build seine Release-Untergrenze festhält, dass keine Einstellung erweitert,
 was die Apps annehmen, und dass die Version der nativen Laufzeit zu `app.json`
-passt. Es läuft vor jedem Gradle-Build der Apps und im Gate auf jedem Branch,
+passt. Das iOS-Projekt des Telefons wird vom Prebuild erzeugt, seine
+Einstellungen werden deshalb in dem Config-Plugin geprüft, das sie schreibt.
+Es läuft vor jedem Gradle-Build der Apps und im Gate auf jedem Branch,
 der die Abhängigkeiten, ihre Patches, das Zertifikat oder die native Seite
 einer App berührt.
 

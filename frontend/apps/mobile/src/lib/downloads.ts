@@ -25,6 +25,7 @@ import { canPlayOffline, OfflineAccessError, type OfflineProfileInfo } from "./o
 import { ensureNotificationPermission } from "./notificationPermission";
 import { downloadNotificationTexts } from "./downloadNotificationTexts";
 import { artworkUrl } from "./artwork";
+import { Platform } from "react-native";
 
 // Persistent download index: same path as before so existing offline files
 // remain visible after the background-downloader migration. The lib writes
@@ -758,6 +759,59 @@ async function prepareCompatDownload(mediaItemId: string, deviceAudio: string[])
   }
 }
 
+// --- Server-remuxed MP4 (Apple) ---------------------------------------------
+// The Apple player opens no Matroska file, so a raw download of an EBML
+// source lands a file that never plays. The server repackages such a source
+// into a fast-start MP4 without re-encoding (remux.mp4, cached per title);
+// this side waits for it, then downloads that file instead of the source.
+
+const REMUX_PROBE_TIMEOUT_MS = 25_000;
+const REMUX_RETRY_MS = 4000;
+const REMUX_PREPARE_TIMEOUT_MS = 30 * 60 * 1000;
+
+/**
+ * Ask for the first byte of the remuxed file until the server has it. The
+ * first request starts the production and stays open while it runs; one that
+ * times out here leaves the production running, the next finds the file.
+ * A definite refusal (source not Matroska, old server, access) is
+ * "unavailable": the caller downloads the source as before.
+ */
+async function prepareRemuxDownload(mediaItemId: string, url: string, mp4Only = false): Promise<"ready" | "unavailable" | "cancelled"> {
+  const flag = { cancelled: false, permille: 0 };
+  preparingCompat.set(mediaItemId, flag);
+  try {
+    const deadline = Date.now() + REMUX_PREPARE_TIMEOUT_MS;
+    while (Date.now() < deadline && !flag.cancelled) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), REMUX_PROBE_TIMEOUT_MS);
+      try {
+        const res = await fetch(url, { headers: { Range: "bytes=0-0" }, signal: abort.signal });
+        if (flag.cancelled) break;
+        // A server older than the MP4 form ignores the parameter and
+        // answers with the Matroska file: only an MP4 answer counts then.
+        const isMp4 = !mp4Only || (res.headers?.get?.("content-type") ?? "").includes("mp4");
+        if (res.ok && isMp4) {
+          console.log(`evey-dl remux ready ${mediaItemId}`);
+          return "ready";
+        }
+        console.log(`evey-dl remux unavailable ${mediaItemId} (http ${res.status})`);
+        return "unavailable";
+      } catch {
+        // Timed out or dropped while the server is still producing.
+      } finally {
+        clearTimeout(timer);
+      }
+      if (flag.cancelled) break;
+      await sleep(REMUX_RETRY_MS);
+    }
+    if (flag.cancelled) return "cancelled";
+    console.log(`evey-dl remux gave up ${mediaItemId}`);
+    return "unavailable";
+  } finally {
+    preparingCompat.delete(mediaItemId);
+  }
+}
+
 // Native-side logging of the download engine: field diagnosis of a stalled
 // download is impossible without it, the library is silent by default and a
 // device stuck at 0 bytes leaves no trace in logcat. And its notification: by
@@ -837,23 +891,43 @@ export async function startDownload(
   // for every device) instead of minutes of CPU on this phone. Everything
   // about the failure side falls back to today's behavior - raw download
   // plus the on-device pass - so an old or opted-out server changes nothing.
+  // The Apple player opens no Matroska: it takes the same variant as MP4.
+  const apple = Platform.OS === "ios";
+  const cancelled = () => {
+    inFlight.delete(mediaItemId);
+    inFlightTitles.delete(mediaItemId);
+    unsubscribeProgress?.();
+    return new Error("Download cancelled");
+  };
+  let downloadQuery = "";
   if (serverCompatWanted && !opts?.downloadPath) {
-    const outcome = await prepareCompatDownload(mediaItemId, deviceAudio);
-    if (outcome === "cancelled") {
-      inFlight.delete(mediaItemId);
-      inFlightTitles.delete(mediaItemId);
-      unsubscribeProgress?.();
-      throw new Error("Download cancelled");
+    const compatPath = `/api/v1/media/${mediaItemId}/compat-download`;
+    let outcome = await prepareCompatDownload(mediaItemId, deviceAudio);
+    if (outcome === "ready" && apple) {
+      outcome = await prepareRemuxDownload(mediaItemId, `${serverUrl}${compatPath}?container=mp4&token=${token}`, true);
     }
+    if (outcome === "cancelled") throw cancelled();
     if (outcome === "ready") {
-      downloadPath = `/api/v1/media/${mediaItemId}/compat-download`;
-      ext = "mkv"; // the compat variant is always Matroska
+      downloadPath = compatPath;
+      downloadQuery = apple ? "container=mp4&" : "";
+      ext = apple ? "mp4" : "mkv"; // the compat variant is Matroska unless asked as MP4
       audioCodecs = ["aac"]; // its truth, not the source's - the pass must not re-run
       compatPass = false; // and the 2x space reservation is no longer needed
     }
   }
 
-  const streamUrl = `${serverUrl}${downloadPath}?token=${token}`;
+  if (apple && kind === "video" && !opts?.downloadPath && !downloadQuery) {
+    const remuxPath = `/api/v1/media/${mediaItemId}/remux.mp4`;
+    const outcome = await prepareRemuxDownload(mediaItemId, `${serverUrl}${remuxPath}?token=${token}`);
+    if (outcome === "cancelled") throw cancelled();
+    if (outcome === "ready") {
+      downloadPath = remuxPath;
+      ext = "mp4";
+      compatPass = false; // the on-device pass rewrites Matroska only
+    }
+  }
+
+  const streamUrl = `${serverUrl}${downloadPath}?${downloadQuery}token=${token}`;
   // Public, VLC-readable destination when the platform offers one; the
   // app-private id-based path otherwise (legacy shape, still what existing
   // index entries point at). One answer for every download shape, sliced

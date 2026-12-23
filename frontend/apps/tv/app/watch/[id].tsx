@@ -220,7 +220,7 @@ export default function GuestWatch() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  center: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   top: { position: "absolute", top: 40, left: 60, right: 60, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   pill: { paddingVertical: 9, paddingHorizontal: 18, borderRadius: 24, borderWidth: 2 },
   pillText: { color: "#fff", fontSize: FONT_SIZE.base, fontWeight: "600" },

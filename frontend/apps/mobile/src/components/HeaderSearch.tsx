@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { View, TextInput, Text, Pressable, Modal, Keyboard, StyleSheet } from "react-native";
+import { View, TextInput, Text, Pressable, Modal, Keyboard, StyleSheet, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -87,7 +87,7 @@ export function HeaderSearch() {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"media" | "music">("media");
   const [recents, setRecents] = useState<string[]>(() => loadSearchHistory());
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const debouncedQuery = useDebounce(query.trim(), 250);
   const setQueue = useMusicQueueStore((s) => s.setQueue);
 
@@ -280,12 +280,12 @@ const styles = StyleSheet.create({
     margin: 0,
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   // Full-screen column; empty space must stay tappable-through to the
   // backdrop underneath, hence box-none.
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     pointerEvents: "box-none",
   },
   // The panel caps itself at 70% but that percentage only resolves against a
