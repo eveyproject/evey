@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { nextQueueIndex, previousQueueIndex, randomOtherIndex, removeFromQueueAt } from "./musicQueue";
+import {
+  createMusicQueueStore,
+  insertIntoQueue,
+  moveInQueueAt,
+  nextQueueIndex,
+  previousQueueIndex,
+  randomOtherIndex,
+  removeFromQueueAt,
+  removeIdsFromQueue,
+  type QueueTrack,
+} from "./musicQueue";
 
 // One set of rules for the four players. Each case here was a behaviour one
 // client had and another did not.
@@ -34,5 +44,65 @@ describe("queue rules", () => {
     expect(idx).toBeGreaterThanOrEqual(0);
     expect(idx).toBeLessThan(3);
     expect(idx).not.toBe(1);
+  });
+});
+
+const tr = (id: string): QueueTrack => ({ id, title: id, artist: "", album: "", duration: 0 });
+const ids = (q: { id: string }[]) => q.map((t) => t.id).join("");
+
+describe("queue edited by hand", () => {
+  it("adds at the end, skips what is already queued, and says what went in", () => {
+    const r = insertIntoQueue([tr("a"), tr("b")], 0, [tr("b"), tr("c"), tr("c"), tr("d")]);
+    expect(ids(r.queue)).toBe("abcd");
+    expect(r.added).toEqual(["c", "d"]);
+    expect(r.currentIndex).toBe(0);
+  });
+
+  it("inserting before the playing track keeps the cursor on it", () => {
+    const r = insertIntoQueue([tr("a"), tr("b")], 1, [tr("x"), tr("y")], 0);
+    expect(ids(r.queue)).toBe("xyab");
+    expect(r.currentIndex).toBe(3);
+    expect(insertIntoQueue([tr("a"), tr("b")], 0, [tr("x")], 1).currentIndex).toBe(0);
+  });
+
+  it("moving a track keeps the cursor on the one that is playing", () => {
+    const q = [tr("a"), tr("b"), tr("c"), tr("d")];
+    expect(moveInQueueAt(q, 1, 1, 3)).toMatchObject({ currentIndex: 3 });
+    expect(ids(moveInQueueAt(q, 1, 1, 3).queue)).toBe("acdb");
+    expect(moveInQueueAt(q, 1, 0, 2).currentIndex).toBe(0);
+    expect(moveInQueueAt(q, 1, 3, 0).currentIndex).toBe(2);
+    expect(moveInQueueAt(q, 1, 2, 3).currentIndex).toBe(1);
+    expect(moveInQueueAt(q, 1, 0, 9).queue).toBe(q);
+  });
+
+  it("taking tracks back out keeps the cursor on the same track", () => {
+    const r = removeIdsFromQueue([tr("a"), tr("b"), tr("c"), tr("d")], 2, ["a", "d"]);
+    expect(ids(r.queue)).toBe("bc");
+    expect(r.currentIndex).toBe(1);
+  });
+
+  it("the store: play next lands after the current track, and an add can be undone", () => {
+    const store = createMusicQueueStore("test-queue-edit");
+    store.getState().setQueue([tr("a"), tr("b"), tr("c")], 1);
+    expect(store.getState().playNext([tr("x"), tr("b")])).toEqual(["x"]);
+    expect(ids(store.getState().queue)).toBe("abxc");
+    const added = store.getState().addToQueue([tr("y"), tr("z")]);
+    expect(ids(store.getState().queue)).toBe("abxcyz");
+    store.getState().removeTracks(added);
+    expect(ids(store.getState().queue)).toBe("abxc");
+    expect(store.getState().currentIndex).toBe(1);
+    store.getState().moveInQueue(3, 2);
+    expect(ids(store.getState().queue)).toBe("abcx");
+    store.getState().clearUpcoming();
+    expect(ids(store.getState().queue)).toBe("b");
+    expect(store.getState().currentIndex).toBe(0);
+  });
+
+  it("the store: adding to an empty queue starts it, and undoing that empties it", () => {
+    const store = createMusicQueueStore("test-queue-empty");
+    const added = store.getState().addToQueue([tr("a"), tr("b")]);
+    expect(store.getState()).toMatchObject({ currentIndex: 0, isPlaying: true });
+    store.getState().removeTracks(added);
+    expect(store.getState()).toMatchObject({ queue: [], currentIndex: -1, isPlaying: false });
   });
 });

@@ -14,6 +14,7 @@ import { ArtistsTab } from "@/features/music/ArtistsTab";
 import { PlaylistsTab } from "@/features/music/PlaylistsTab";
 import { AlbumHeader } from "@/features/music/AlbumHeader";
 import { QueueSidebar } from "@/features/music/QueueSidebar";
+import { isPhoneWidth, setQueueSheetOpen } from "@/features/music/queueSheet";
 import { useAddToQueue } from "@/features/music/useAddToQueue";
 
 export const Route = createLazyFileRoute("/_auth/music/")({
@@ -149,7 +150,10 @@ function MusicPage() {
 
         <button
           type="button"
-          onClick={() => setQueueOpen((v) => !v)}
+          onClick={() => {
+            if (isPhoneWidth()) setQueueSheetOpen(true);
+            else setQueueOpen((v) => !v);
+          }}
           aria-expanded={queueOpen}
           className="lg:hidden sm:ml-auto inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-sm)] text-sm border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] cursor-pointer"
         >

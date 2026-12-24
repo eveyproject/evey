@@ -18,7 +18,7 @@ export function AddToQueueButton({ data, overlay = false }: { data: MusicDragDat
       title={t("media.music.addToQueue")}
       className={
         overlay
-          ? "absolute top-2 left-2 p-1.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity-fast inline-flex items-center"
+          ? "absolute top-2 left-2 p-1.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 [@media(hover:none)]:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity-fast inline-flex items-center"
           : "bg-transparent border-none cursor-pointer text-[var(--text-muted)] hover:text-[var(--accent)] p-1 rounded inline-flex items-center"
       }
     >

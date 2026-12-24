@@ -9,6 +9,7 @@ import React from "react";
 // @evey/api formatter rather than a local copy.
 
 // --- React Native mock -----------------------------------------------------------------
+vi.mock("./music/MusicQueueSheet", () => ({ MusicQueueSheet: () => null }));
 vi.mock("react-native", () => ({
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),

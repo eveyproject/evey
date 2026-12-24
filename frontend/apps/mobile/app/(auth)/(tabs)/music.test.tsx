@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // Regression: opening the Music tab crashed the whole screen with "Rendered
 // more hooks than during the previous render" the moment the libraries query
-// resolved (tester report, 2026-08-31). Hooks declared BELOW the loading/empty
+// resolved (tester report). Hooks declared BELOW the loading/empty
 // early returns run on the second render but not the first - the exact class
 // the in-file comment already warned about for renderArtist; retryTab
 // reintroduced it. This test renders the pending state first, then lets the
@@ -57,6 +57,10 @@ vi.mock("../../../src/components/Skeleton", () => ({ Skeleton: () => React.creat
 vi.mock("../../../src/components/AddToPlaylistSheet", () => ({ AddToPlaylistSheet: () => null }));
 vi.mock("../../../src/components/LoadFailed", () => ({ LoadFailed: () => React.createElement("div", { "data-testid": "load-failed" }) }));
 vi.mock("../../../src/components/music/TrackArt", () => ({ TrackArt: () => null }));
+vi.mock("../../../src/components/music/useQueueActions", () => ({ useQueueActions: () => vi.fn(() => []) }));
+vi.mock("../../../src/components/BottomSheet", () => ({
+  BottomSheet: ({ children }: { children: React.ReactNode }) => React.createElement("div", null, children),
+}));
 vi.mock("../../../src/components/music/MusicPlaylistsTab", () => ({ MusicPlaylistsTab: () => null }));
 vi.mock("../../../src/lib/downloads", () => ({
   startDownload: vi.fn(),
@@ -117,6 +121,8 @@ async function openTracks() {
   );
   fetchState.resolveLibraries?.({ libraries: [{ id: "l1", name: "Musique", type: "LIBRARY_TYPE_MUSIC" }] });
   fireEvent.click(await screen.findByText("media.music.tracks"));
+  // "Add to playlist" is a tile of the track's actions sheet.
+  fireEvent.click((await screen.findAllByLabelText("media.music.trackActions"))[0]);
   return (await screen.findByLabelText("media.music.addToPlaylist")) as HTMLButtonElement;
 }
 

@@ -4,6 +4,7 @@ import { GripVertical, X } from "lucide-react";
 import { ICON } from "@/constants/iconSizes";
 import { useDraggable, useDropZone, moveTargetIndex } from "@/lib/dnd";
 import { addsTracks, isRowOf, type MusicDragData } from "./musicDrag";
+import { TrackArt } from "./TrackArt";
 import { useAddToQueue } from "./useAddToQueue";
 
 // The player's queue as an editable list: a track dragged onto it lands where
@@ -12,7 +13,7 @@ import { useAddToQueue } from "./useAddToQueue";
 // the same store.
 export const PLAYER_QUEUE_LIST = "player-queue";
 
-export function QueueList({ zoneId, className = "" }: { zoneId: string; className?: string }) {
+export function QueueList({ zoneId, className = "", roomy = false }: { zoneId: string; className?: string; roomy?: boolean }) {
   const { t } = useTranslation();
   const queue = useMusicPlayerStore((s) => s.queue);
   const playing = useMusicPlayerStore((s) => s.playing);
@@ -60,6 +61,7 @@ export function QueueList({ zoneId, className = "" }: { zoneId: string; classNam
               index={i}
               count={queue.length}
               current={track.ID === playing?.ID}
+              roomy={roomy}
               dropBefore={zone.index === i}
               dropAfter={zone.index === queue.length && i === queue.length - 1}
               onJump={() => jump(track)}
@@ -78,6 +80,7 @@ function QueueRow({
   index,
   count,
   current,
+  roomy,
   dropBefore,
   dropAfter,
   onJump,
@@ -88,6 +91,8 @@ function QueueRow({
   index: number;
   count: number;
   current: boolean;
+  /** Finger-sized rows whose handle and remove button always show. */
+  roomy: boolean;
   dropBefore: boolean;
   dropAfter: boolean;
   onJump: () => void;
@@ -100,6 +105,7 @@ function QueueRow({
     (): MusicDragData => ({ kind: "music-row", list: PLAYER_QUEUE_LIST, index, track }),
     track.Title || "-",
   );
+  const quiet = roomy ? "" : "opacity-50 group-hover:opacity-100 focus-visible:opacity-100";
   return (
     <li
       data-drop-index={index}
@@ -116,27 +122,30 @@ function QueueRow({
           if (e.key === "ArrowUp" && index > 0) { e.preventDefault(); onMove(index - 1); }
           if (e.key === "ArrowDown" && index < count - 1) { e.preventDefault(); onMove(index + 1); }
         }}
-        className="bg-transparent border-none cursor-grab text-[var(--text-muted)] opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--text)] pl-1 pr-0.5 py-1 flex items-center shrink-0"
+        className={`bg-transparent border-none cursor-grab text-[var(--text-muted)] ${quiet} hover:text-[var(--text)] flex items-center shrink-0 ${roomy ? "tap-target justify-center" : "pl-1 pr-0.5 py-1"}`}
       >
-        <GripVertical size={ICON.sm} aria-hidden="true" />
+        <GripVertical size={roomy ? ICON.md : ICON.sm} aria-hidden="true" />
       </button>
       <button
         type="button"
         onClick={onJump}
         aria-current={current ? "true" : undefined}
-        className="flex-1 min-w-0 text-left px-1.5 py-1 bg-transparent border-none cursor-pointer"
+        className={`flex-1 min-w-0 text-left px-1.5 bg-transparent border-none cursor-pointer ${roomy ? "py-2 flex items-center gap-3" : "py-1"}`}
       >
-        <p className={`text-sm leading-tight truncate ${current ? "font-semibold text-[var(--accent)]" : "text-[var(--text)]"}`}>{track.Title || "-"}</p>
-        <p className="text-xs leading-tight truncate text-[var(--text-muted)]">{track.Artist || "-"}</p>
+        {roomy && <TrackArt trackID={track.ID} coverArtURL={track.CoverArtURL} size={44} />}
+        <span className="block flex-1 min-w-0">
+        <p className={`${roomy ? "text-base" : "text-sm"} leading-tight truncate ${current ? "font-semibold text-[var(--accent)]" : "text-[var(--text)]"}`}>{track.Title || "-"}</p>
+        <p className={`${roomy ? "text-sm" : "text-xs"} leading-tight truncate text-[var(--text-muted)]`}>{track.Artist || "-"}</p>
+        </span>
       </button>
       <button
         type="button"
         onClick={onRemove}
-        className="bg-transparent border-none cursor-pointer text-[var(--text-muted)] opacity-50 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[var(--text)] transition-colors-fast p-1.5 flex items-center shrink-0"
+        className={`bg-transparent border-none cursor-pointer text-[var(--text-muted)] ${quiet} hover:text-[var(--text)] transition-colors-fast flex items-center shrink-0 ${roomy ? "tap-target justify-center" : "p-1.5"}`}
         aria-label={t("media.music.removeFromQueue")}
         title={t("media.music.removeFromQueue")}
       >
-        <X size={ICON.sm} aria-hidden="true" />
+        <X size={roomy ? ICON.md : ICON.sm} aria-hidden="true" />
       </button>
     </li>
   );
