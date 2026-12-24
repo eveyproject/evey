@@ -1,4 +1,6 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { useState } from "react";
+import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -11,6 +13,7 @@ import { FocusableCard } from "../../../../src/components/FocusableCard";
 import { ScreenState } from "../../../../src/components/ScreenState";
 import { useMusicQueueStore, type QueueTrack } from "../../../../src/stores/musicQueue";
 import { coverArtUri } from "../../../../src/lib/artwork";
+import { useQueueActions } from "../../../../src/lib/useQueueActions";
 
 const ALBUM_ART_SIZE = 160;
 
@@ -22,6 +25,32 @@ function trackToQueueTrack(t: V1Track): QueueTrack {
     album: t.album ?? "",
     duration: t.duration ?? 0,
   };
+}
+
+// The "+" beside a track: one press to the right of the row, so OK on the
+// row still plays. A track already queued shows a tick.
+function QueueButton({ queued, label, onPress }: { queued: boolean; label: string; onPress: () => void }) {
+  const theme = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: queued }}
+      style={[
+        styles.queueButton,
+        {
+          backgroundColor: focused ? theme.colors.accent : "transparent",
+          borderColor: focused || queued ? theme.colors.accent : theme.colors.border,
+        },
+      ]}
+    >
+      <Ionicons name={queued ? "checkmark" : "add"} size={22} color={focused ? theme.colors.onAccent : queued ? theme.colors.accent : theme.colors.text} />
+    </Pressable>
+  );
 }
 
 function trackKeyExtractor(item: V1Track) {
@@ -41,6 +70,8 @@ export default function AlbumDetailScreen() {
   const currentIndex = useMusicQueueStore((s) => s.currentIndex);
   const queue = useMusicQueueStore((s) => s.queue);
   const setQueue = useMusicQueueStore((s) => s.setQueue);
+  const queueTracks = useQueueActions();
+  const queuedIds = new Set(queue.map((q) => q.id));
   const currentTrackId = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex].id : undefined;
 
   const { data: tracks, isLoading, isError, refetch } = useMusicServiceListTracks(
@@ -96,16 +127,39 @@ export default function AlbumDetailScreen() {
                 <Text style={[styles.albumArtist, { color: theme.colors.textMuted }]} numberOfLines={1}>
                   {albumArtist}
                 </Text>
+                {items.length > 0 ? (
+                  <View style={styles.albumActions}>
+                    <FocusableCard
+                      onPress={() => handlePlayTrack(0)}
+                      accessibilityLabel={t("common.play")}
+                      style={[styles.albumAction, { backgroundColor: theme.colors.accent }]}
+                    >
+                      <Ionicons name="play" size={20} color={theme.colors.onAccent} />
+                      <Text style={{ color: theme.colors.onAccent, fontSize: 16, fontWeight: "700" }}>{t("common.play")}</Text>
+                    </FocusableCard>
+                    <FocusableCard
+                      onPress={() => queueTracks(items.map(trackToQueueTrack))}
+                      accessibilityLabel={t("media.music.addToQueue")}
+                      style={[styles.albumAction, { backgroundColor: theme.colors.surfaceRaised }]}
+                    >
+                      <Ionicons name="add" size={20} color={theme.colors.text} />
+                      <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: "600" }}>{t("media.music.addToQueue")}</Text>
+                    </FocusableCard>
+                  </View>
+                ) : null}
               </View>
             </View>
           }
           renderItem={({ item, index }) => {
             const isPlaying = !!item.id && item.id === currentTrackId;
             return (
+              <View style={styles.trackLine}>
               <FocusableCard
                 onPress={() => handlePlayTrack(index)}
                 hasTVPreferredFocus={index === 0}
                 style={styles.trackRow}
+                // The row keeps its size under the remote: grown, it covered its "+".
+                focusedStyle={styles.noZoom}
                 accessibilityLabel={item.title}
               >
                 <Text style={[styles.trackIndex, { color: theme.colors.textMuted }]}>
@@ -128,6 +182,12 @@ export default function AlbumDetailScreen() {
                   </Text>
                 ) : null}
               </FocusableCard>
+              <QueueButton
+                queued={!!item.id && queuedIds.has(item.id)}
+                label={`${t("media.music.addToQueue")}: ${item.title || "-"}`}
+                onPress={() => queueTracks([trackToQueueTrack(item)])}
+              />
+              </View>
             );
           }}
           ListEmptyComponent={
@@ -148,7 +208,12 @@ const styles = StyleSheet.create({
   albumArt: { width: ALBUM_ART_SIZE, height: ALBUM_ART_SIZE, justifyContent: "center", alignItems: "center", overflow: "hidden" },
   albumTitle: { fontSize: 24, fontWeight: "700" },
   albumArtist: { fontSize: 17, marginTop: 6 },
-  trackRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 16 },
+  albumActions: { flexDirection: "row", gap: 12, marginTop: 16 },
+  albumAction: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 24 },
+  trackLine: { flexDirection: "row", alignItems: "center", gap: 12 },
+  noZoom: { transform: [{ scale: 1 }] },
+  trackRow: { flex: 1, flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 16 },
+  queueButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   trackIndex: { width: 32, fontSize: 15, textAlign: "center" },
   trackTitle: { fontSize: 17, fontWeight: "600" },
 });

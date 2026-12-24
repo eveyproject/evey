@@ -8,6 +8,8 @@ import { Music, Play, Pause, SkipBack, SkipForward, X, Volume2, VolumeX, Shuffle
 import { ICON } from "@/constants/iconSizes";
 import { randomUUID } from "@/lib/randomId";
 import { QueueList } from "./QueueList";
+import { QueueSheet } from "./QueueSheet";
+import { isPhoneWidth, setQueueSheetOpen, useQueueSheetOpen } from "./queueSheet";
 
 function MiniTrackArt({ trackID, coverArtURL, token }: { trackID: string; coverArtURL?: string; token?: string }) {
   const [error, setError] = useState(false);
@@ -97,6 +99,7 @@ export function GlobalAudioPlayer() {
   const close = useMusicPlayerStore((s) => s.close);
   const source = useMusicPlayerStore((s) => s.source);
   const [showQueue, setShowQueue] = useState(false);
+  const sheetOpen = useQueueSheetOpen();
   const navigate = useNavigate();
 
   // The audio element lives in the layout (outside the router Outlet), so this
@@ -275,7 +278,9 @@ export function GlobalAudioPlayer() {
     };
   }, [playing?.ID, close]);
 
-  if (!playing) return null;
+  // A queue can be built before anything plays: its phone screen then has the
+  // whole page.
+  if (!playing) return <QueueSheet className="fixed inset-0 z-overlay" />;
 
   async function togglePlay() {
     const audio = audioRef.current;
@@ -404,14 +409,20 @@ export function GlobalAudioPlayer() {
         <input type="range" min={0} max={1} step={0.02} value={volume} onChange={(e) => setVolume(Number(e.target.value))} aria-label={t("media.music.volume")} className="w-[72px] accent-[var(--accent)]" />
       </div>
       <button
-        onClick={() => setShowQueue((v) => !v)}
-        className={`tap-target flex items-center justify-center bg-transparent border-none cursor-pointer ${showQueue ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
+        onClick={() => {
+          // A phone-width browser gets the queue as a screen, a wider one as a
+          // panel over the bar.
+          if (isPhoneWidth()) setQueueSheetOpen(!sheetOpen);
+          else setShowQueue((v) => !v);
+        }}
+        className={`tap-target flex items-center justify-center gap-1 bg-transparent border-none cursor-pointer ${showQueue || sheetOpen ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
         aria-label={t("media.music.queue", "Queue")}
-        aria-pressed={showQueue}
-        aria-expanded={showQueue}
+        aria-pressed={showQueue || sheetOpen}
+        aria-expanded={showQueue || sheetOpen}
         title={t("media.music.queue", "Queue")}
       >
         <ListMusic size={ICON.lg} aria-hidden="true" />
+        <span className="sm:hidden text-xs font-semibold tabular-nums">{queue.length}</span>
       </button>
       <button onClick={close} className="tap-target flex items-center justify-center text-[var(--text-muted)] bg-transparent border-none cursor-pointer" aria-label={t("common.aria.close")} title={t("common.aria.close")}>
         <X size={ICON.lg} aria-hidden="true" />
@@ -419,6 +430,8 @@ export function GlobalAudioPlayer() {
       {showQueue && (
         <QueuePanel onClose={() => setShowQueue(false)} />
       )}
+      {/* Fills what the bar leaves free: the transport stays under the queue. */}
+      <QueueSheet className="absolute bottom-full inset-x-0 h-[calc(100dvh-100%)]" />
     </div>
   );
 }

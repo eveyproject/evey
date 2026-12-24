@@ -77,6 +77,60 @@ export function removeFromQueueAt<T>(queue: T[], currentIndex: number, index: nu
   return { queue: next, currentIndex: cursor >= 0 ? cursor : -1 };
 }
 
+/**
+ * The queue with `tracks` inserted at `at` (the end when absent or out of
+ * range), skipping a track already queued or repeated in `tracks`. The cursor
+ * follows the track it was on, and `added` names what went in, so a caller
+ * can take it back out.
+ */
+export function insertIntoQueue<T extends { id: string }>(
+  queue: T[],
+  currentIndex: number,
+  tracks: T[],
+  at?: number,
+): { queue: T[]; currentIndex: number; added: string[] } {
+  const seen = new Set(queue.map((t) => t.id));
+  const fresh: T[] = [];
+  for (const t of tracks) {
+    if (!t.id || seen.has(t.id)) continue;
+    seen.add(t.id);
+    fresh.push(t);
+  }
+  if (fresh.length === 0) return { queue, currentIndex, added: [] };
+  const pos = at === undefined || at < 0 || at > queue.length ? queue.length : at;
+  return {
+    queue: [...queue.slice(0, pos), ...fresh, ...queue.slice(pos)],
+    currentIndex: currentIndex >= 0 && pos <= currentIndex ? currentIndex + fresh.length : currentIndex,
+    added: fresh.map((t) => t.id),
+  };
+}
+
+/**
+ * The queue with the entry at `from` moved so that it lands at index `to`,
+ * the cursor still on the track it was on. Out of range is a no-op.
+ */
+export function moveInQueueAt<T>(queue: T[], currentIndex: number, from: number, to: number): { queue: T[]; currentIndex: number } {
+  if (from < 0 || from >= queue.length || to < 0 || to >= queue.length || from === to) return { queue, currentIndex };
+  const next = [...queue];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  let cursor = currentIndex;
+  if (from === currentIndex) cursor = to;
+  else if (from < currentIndex && to >= currentIndex) cursor--;
+  else if (from > currentIndex && to <= currentIndex) cursor++;
+  return { queue: next, currentIndex: cursor };
+}
+
+/** Dropping the tracks named, keeping the cursor on the same track where possible. */
+export function removeIdsFromQueue<T extends { id: string }>(queue: T[], currentIndex: number, ids: string[]): { queue: T[]; currentIndex: number } {
+  const drop = new Set(ids);
+  let state = { queue, currentIndex };
+  for (let i = queue.length - 1; i >= 0; i--) {
+    if (drop.has(queue[i].id)) state = removeFromQueueAt(state.queue, state.currentIndex, i);
+  }
+  return state;
+}
+
 export interface MusicQueueState {
   queue: QueueTrack[];
   currentIndex: number;
@@ -92,6 +146,16 @@ export interface MusicQueueState {
   toggleShuffle: () => void;
   clear: () => void;
   removeFromQueue: (index: number) => void;
+  // The queue edited by hand: tracks added at the end or at a position, played
+  // right after the current one, moved, taken back out. Adding returns the ids
+  // that went in (a track already queued is not queued twice). Adding to an
+  // empty queue starts it: nothing else on screen would show it exists.
+  addToQueue: (tracks: QueueTrack[], at?: number) => string[];
+  playNext: (tracks: QueueTrack[]) => string[];
+  moveInQueue: (from: number, to: number) => void;
+  removeTracks: (ids: string[]) => void;
+  // Empties the queue but the track that is playing, which keeps playing.
+  clearUpcoming: () => void;
 }
 
 /**
@@ -144,6 +208,35 @@ export function createMusicQueueStore(storageName: string) {
           const { queue, currentIndex } = get();
           const next = removeFromQueueAt(queue, currentIndex, index);
           set({ ...next, isPlaying: next.queue.length > 0 });
+        },
+
+        addToQueue: (tracks, at) => {
+          const { queue, currentIndex } = get();
+          const next = insertIntoQueue(queue, currentIndex, tracks, at);
+          if (next.added.length === 0) return [];
+          if (queue.length === 0) set({ queue: next.queue, currentIndex: 0, isPlaying: true, source: null });
+          else set({ queue: next.queue, currentIndex: next.currentIndex });
+          return next.added;
+        },
+
+        playNext: (tracks) => get().addToQueue(tracks, get().currentIndex + 1),
+
+        moveInQueue: (from, to) => {
+          const { queue, currentIndex } = get();
+          set(moveInQueueAt(queue, currentIndex, from, to));
+        },
+
+        removeTracks: (ids) => {
+          const { queue, currentIndex, isPlaying } = get();
+          const next = removeIdsFromQueue(queue, currentIndex, ids);
+          if (next.queue.length === 0) set({ queue: [], currentIndex: -1, isPlaying: false, source: null });
+          else set({ ...next, isPlaying });
+        },
+
+        clearUpcoming: () => {
+          const { queue, currentIndex } = get();
+          const playing = queue[currentIndex];
+          if (playing) set({ queue: [playing], currentIndex: 0 });
         },
       }),
       {

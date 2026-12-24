@@ -17,6 +17,8 @@ import { eveyFetch, formatTime, getFreshAccessToken } from "@evey/api";
 import { toast } from "@evey/store";
 import { pollMusicRemoteCommands } from "@evey/client";
 import { useMusicQueueStore } from "../stores/musicQueue";
+import { useMusicQueueUi } from "../stores/musicQueueUi";
+import { MusicQueueSheet } from "./music/MusicQueueSheet";
 import { useTheme } from "../providers/ThemeProvider";
 import { useServerUrl } from "../hooks/useServerUrl";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
@@ -40,6 +42,7 @@ function nowPlayingDeviceName(): string {
 }
 
 function MusicMiniPlayerImpl() {
+  const openQueue = useMusicQueueUi((s) => s.setOpen);
   const theme = useTheme();
   const { t } = useTranslation();
   const serverUrl = useServerUrl();
@@ -50,7 +53,6 @@ function MusicMiniPlayerImpl() {
   const shuffle = useMusicQueueStore((s) => s.shuffle);
   const source = useMusicQueueStore((s) => s.source);
   const togglePlay = useMusicQueueStore((s) => s.togglePlay);
-  const toggleShuffle = useMusicQueueStore((s) => s.toggleShuffle);
   const next = useMusicQueueStore((s) => s.next);
   const previous = useMusicQueueStore((s) => s.previous);
   const clear = useMusicQueueStore((s) => s.clear);
@@ -312,6 +314,10 @@ function MusicMiniPlayerImpl() {
     try { void player.seekTo(pct * duration); } catch { /* released */ }
   };
 
+  // What "next" would play, when that is knowable: under shuffle it is drawn
+  // at the last moment.
+  const upNext = !shuffle && currentIndex + 1 < queue.length ? queue[currentIndex + 1] : null;
+
   const titleNode = (
     <Text numberOfLines={1} style={{ color: theme.colors.text, fontSize: FONT_SIZE.xs, fontWeight: "600" }}>
       {track.title || "-"}
@@ -359,19 +365,11 @@ function MusicMiniPlayerImpl() {
             </Pressable>
           ) : titleNode}
           <Text numberOfLines={1} style={{ color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }}>
-            {[track.artist, track.album].filter(Boolean).join(" · ") || "-"}
+            {upNext
+              ? t("media.music.nextTrack", { title: upNext.title || "-" })
+              : [track.artist, track.album].filter(Boolean).join(" · ") || "-"}
           </Text>
         </View>
-        <Pressable
-          onPress={toggleShuffle}
-          hitSlop={8}
-          accessibilityLabel={t("media.music.shuffle")}
-          accessibilityRole="button"
-          accessibilityState={{ selected: shuffle }}
-          style={{ marginRight: 4 }}
-        >
-          <Ionicons name="shuffle" size={ICON_SIZE.md} color={shuffle ? theme.colors.accent : theme.colors.textMuted} />
-        </Pressable>
         <Pressable onPress={previous} hitSlop={8} accessibilityLabel={t("mobile.music.previousTrack")} accessibilityRole="button">
           <Ionicons name="play-skip-back" size={ICON_SIZE.xl} color={theme.colors.text} />
         </Pressable>
@@ -387,10 +385,23 @@ function MusicMiniPlayerImpl() {
         <Pressable onPress={next} hitSlop={8} accessibilityLabel={t("mobile.music.nextTrack")} accessibilityRole="button">
           <Ionicons name="play-skip-forward" size={ICON_SIZE.xl} color={theme.colors.text} />
         </Pressable>
+        {/* The queue, by name and by size: one tap from anywhere in the app. */}
+        <Pressable
+          onPress={() => openQueue(true)}
+          hitSlop={6}
+          testID="music-mini-queue"
+          accessibilityRole="button"
+          accessibilityLabel={`${t("media.music.queue")} (${queue.length})`}
+          style={[styles.queuePill, { backgroundColor: theme.colors.surface }]}
+        >
+          <Ionicons name="list" size={ICON_SIZE.md} color={theme.colors.text} />
+          <Text style={{ color: theme.colors.text, fontSize: FONT_SIZE.xs, fontWeight: "700" }}>{queue.length}</Text>
+        </Pressable>
         <Pressable onPress={onClose} hitSlop={8} accessibilityLabel={t("mobile.music.closePlayer")} accessibilityRole="button" style={{ marginLeft: 10 }}>
           <Ionicons name="close" size={ICON_SIZE.lg} color={theme.colors.textMuted} />
         </Pressable>
       </View>
+      <MusicQueueSheet />
     </View>
   );
 }
@@ -401,6 +412,7 @@ function MusicMiniPlayerImpl() {
 export const MusicMiniPlayer = memo(MusicMiniPlayerImpl);
 
 const styles = StyleSheet.create({
+  queuePill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 32, borderRadius: 16, marginLeft: 10 },
   root: {
     position: "absolute",
     bottom: 56,
