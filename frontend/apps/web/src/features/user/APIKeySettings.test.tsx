@@ -80,6 +80,14 @@ describe("APIKeySettings", () => {
     expect(screen.getByText("New API Key")).toBeInTheDocument();
   });
 
+  it("explains each permission in words", async () => {
+    await setupMock([]);
+    const { APIKeySettings } = await import("./APIKeySettings");
+    render(React.createElement(APIKeySettings), { wrapper: createWrapper() });
+    fireEvent.click(screen.getByRole("button", { name: /New key/i }));
+    expect(await screen.findByText("- Read media metadata")).toBeInTheDocument();
+  });
+
   it("warns that a qoe:read key reads the named viewing history, only while that scope is ticked", async () => {
     await setupMock([]);
     const { APIKeySettings } = await import("./APIKeySettings");

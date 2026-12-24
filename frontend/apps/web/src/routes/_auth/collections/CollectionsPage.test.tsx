@@ -12,6 +12,7 @@ vi.mock("@tanstack/react-router", () => ({
 const mockListCollections = vi.fn(() => ({ data: undefined, isLoading: true }));
 
 vi.mock("@evey/api", () => ({
+  useLibraryServiceListLibraries: () => ({ data: undefined }),
   useCollectionServiceListCollections: (...args: unknown[]) => mockListCollections(...args),
 }));
 

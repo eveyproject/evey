@@ -63,6 +63,12 @@ async function advanceToAdmin() {
 describe("SetupPage", () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
+  it("lists the regions by country name", async () => {
+    const SetupPage = await getSetupPage();
+    render(React.createElement(SetupPage), { wrapper: createWrapper() });
+    expect(screen.getByRole("option", { name: "France" })).toHaveValue("FR");
+  });
+
   it("starts on language step with a Continue button", async () => {
     const SetupPage = await getSetupPage();
     render(React.createElement(SetupPage), { wrapper: createWrapper() });

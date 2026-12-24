@@ -111,7 +111,7 @@ export function PluginAutoUpdate({ plugin, onReview }: Props) {
           ) : (
             <span className="text-[var(--text-muted)]">{t("admin.plugin.autoUpdate.repositoryNone")}</span>
           )}
-          <Button variant="ghost" onClick={() => setEditing(true)} data-testid="plugin-auto-update-repo-edit" {...lock}>
+          <Button variant="ghost" className="phone:-ml-4" onClick={() => setEditing(true)} data-testid="plugin-auto-update-repo-edit" {...lock}>
             {t("admin.plugin.autoUpdate.edit")}
           </Button>
         </div>
@@ -155,6 +155,7 @@ export function PluginAutoUpdate({ plugin, onReview }: Props) {
           )}
           <Button
             variant="ghost"
+            className="phone:-ml-4"
             onClick={() => check.mutate({ pluginId: id, data: {} })}
             disabled={check.isPending}
             data-testid="plugin-auto-update-check"

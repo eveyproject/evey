@@ -64,7 +64,7 @@ export function RepairHistoryPanel({ mediaId, title, onClose }: { mediaId: strin
     <div className="mt-2 rounded border border-[var(--border)] bg-[var(--surface-2)] p-3" data-testid="repair-history-panel">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-semibold text-[var(--text)]">{t("admin.repairHistory.title", { title })}</h4>
-        <Button variant="ghost" className="text-xs" onClick={onClose} data-testid="repair-history-close">
+        <Button variant="ghost" className="text-xs phone:shrink-0" onClick={onClose} data-testid="repair-history-close">
           {t("common.close")}
         </Button>
       </div>

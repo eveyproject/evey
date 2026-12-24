@@ -132,13 +132,13 @@ describe("MediaCard", () => {
   it("labels a popular series card and links it to the series page", () => {
     const card = feedItemToCard({ mediaItemId: "s-7", title: "Show", type: "MEDIA_ITEM_TYPE_SERIES", playCount: 3 } as FeedItemLike);
     render(<MediaCard item={card} showType />, { wrapper: Wrapper });
-    expect(screen.getByText("Serie")).toBeInTheDocument();
+    expect(screen.getByText("Series")).toBeInTheDocument();
     expect(screen.getByTestId("media-card")).toHaveAttribute("href", "/media/s-7");
   });
 
   it("shows type label when showType=true", () => {
     render(<MediaCard item={baseItem} showType />, { wrapper: Wrapper });
-    expect(screen.getByText("Film")).toBeInTheDocument();
+    expect(screen.getByText("Movie")).toBeInTheDocument();
   });
 
   it("shows progress bar when showProgress and progressPercent", () => {

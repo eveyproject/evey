@@ -261,7 +261,8 @@ export function SyncPreviewPanel({
 
         {/* The picture first: everything below it exists to change what plays
             here, and a control panel above the screen puts the answer last. */}
-        <div className="relative w-full overflow-hidden rounded-md bg-black" style={{ aspectRatio: "16 / 9" }}>
+        <div className="contents phone-land:grid phone-land:grid-cols-2 phone-land:items-start phone-land:gap-4">
+        <div className="relative w-full overflow-hidden rounded-md bg-black phone-land:sticky phone-land:top-16" style={{ aspectRatio: "16 / 9" }}>
           {clipURL ? (
             <video
               ref={videoRef}
@@ -291,6 +292,7 @@ export function SyncPreviewPanel({
           )}
         </div>
 
+        <div className="contents phone-land:flex phone-land:flex-col phone-land:gap-4">
         {error && (
           <p className="text-sm text-[var(--color-danger)]" role="alert" data-testid="sync-preview-error">
             {error}
@@ -507,6 +509,8 @@ export function SyncPreviewPanel({
               it as such - which is better evidence than the file's own claim
               about itself. */}
           <p className="text-xs text-[var(--text-muted)]">{t("admin.syncPreview.applyHint")}</p>
+        </div>
+        </div>
         </div>
       </div>
     </Modal>

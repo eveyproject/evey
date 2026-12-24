@@ -167,10 +167,12 @@ export function ArtworksAdmin() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <PageHeader
-        title={t("admin.artworks.title")}
-        subtitle={t("admin.artworks.subtitle")}
-      />
+      <div className="mb-6">
+        <PageHeader
+          title={t("admin.artworks.title")}
+          subtitle={t("admin.artworks.subtitle")}
+        />
+      </div>
 
       {/* Stats card */}
       <Card className="mb-6 p-5">

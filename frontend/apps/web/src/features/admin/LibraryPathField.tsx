@@ -39,15 +39,17 @@ export function LibraryPathField({
 
   if (options.length === 0 || typing) {
     return (
-      <div className="flex flex-1 gap-2 items-center">
+      <div className="flex flex-1 gap-2 items-center phone:contents">
+        <div className="phone:w-full">
         <Input
           placeholder="/media/movies"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           autoFocus={typing && value === ""}
-          className="flex-1"
+          className="flex-1 phone:w-full"
           data-testid={testId}
         />
+        </div>
         {options.length > 0 && (
           <Button
             type="button"
@@ -64,6 +66,7 @@ export function LibraryPathField({
     );
   }
   return (
+    <div className="phone:flex-1 phone:min-w-0">
     <Select
       value={value}
       onChange={(v) => {
@@ -82,5 +85,6 @@ export function LibraryPathField({
       className="flex-1"
       data-testid={testId}
     />
+    </div>
   );
 }

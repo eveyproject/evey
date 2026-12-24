@@ -18,7 +18,7 @@ function OfflineBannerImpl() {
 
   return (
     <div
-      className="fixed top-0 inset-x-0 z-popover flex items-center justify-center gap-2 py-2 text-sm font-semibold border-b bg-[var(--toast-warning-bg)] border-[var(--toast-warning-border)] text-[var(--text)]"
+      className="shrink-0 flex items-center justify-center gap-2 py-2 text-sm font-semibold border-b bg-[var(--toast-warning-bg)] border-[var(--toast-warning-border)] text-[var(--text)]"
       role="status"
       aria-live="polite"
       data-testid="offline-banner"

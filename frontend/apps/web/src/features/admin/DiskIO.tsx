@@ -101,7 +101,7 @@ export function DiskIOList({ disks, idleAwaitMs, saturationAwaitMs, iowaitPercen
               <span className="text-xs text-[var(--text-muted)] tabular-nums w-24 text-right">
                 {t("admin.systemHealth.diskUtil", { percent: Math.round(d.utilPercent ?? 0) })}
               </span>
-              <span className="text-xs text-[var(--text-muted)] tabular-nums w-40 text-right">
+              <span className="text-xs text-[var(--text-muted)] tabular-nums w-40 text-right max-sm:w-full max-sm:text-left phone-land:w-64">
                 {t("admin.systemHealth.diskRates", {
                   read: formatBytesPerSecond(d.readBps),
                   write: formatBytesPerSecond(d.writeBps),

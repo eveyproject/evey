@@ -22,7 +22,6 @@ vi.mock("@evey/api", () => ({
 vi.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { "server.language": "en", "metadata.language": "fr", "server.timezone": "Europe/Paris", now: "2026-10-05T16:42:00Z" } }),
 }));
-vi.mock("@/features/user/regionList", () => ({ ISO_REGIONS: ["FR", "US", "DE"] }));
 vi.mock("@/i18n", () => ({ supportedLanguages: [{ code: "en", label: "English" }, { code: "fr", label: "Français" }] }));
 vi.mock("@/components/ui/Spinner", () => ({ Spinner: () => null }));
 vi.mock("@/components/ui/Select", () => ({

@@ -46,13 +46,13 @@ interface LevelSelectProps {
 function LevelSelect({ label, value, onChange }: LevelSelectProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between py-3 border-b border-[var(--border)] last:border-0">
+    <div className="flex items-center justify-between max-sm:grid max-sm:grid-cols-[5rem_minmax(0,1fr)] max-sm:gap-2 py-3 border-b border-[var(--border)] last:border-0">
       <span className="text-sm text-[var(--text)]">{label}</span>
       <Select
         value={value ?? "NOTIFICATION_LEVEL_UNSPECIFIED"}
         onChange={(v) => onChange(v as NotificationLevel)}
         options={LEVELS.map((l) => ({ value: l, label: t(LEVEL_LABEL_KEYS[l]) }))}
-        className="w-auto"
+        className="w-auto max-sm:w-full"
       />
     </div>
   );
@@ -163,7 +163,7 @@ export function NotificationSettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="bg-[var(--surface-raised)] rounded-[var(--radius-md)] px-4">
+      <div className="bg-[var(--surface-raised)] rounded-[var(--radius-md)] px-4 max-sm:px-3">
         <LevelSelect label={t("auth.notificationSettings.movies")} value={movieLevel} onChange={setMovieLevel} />
         <LevelSelect label={t("auth.notificationSettings.series")} value={seriesLevel} onChange={setSeriesLevel} />
         <LevelSelect label={t("auth.notificationSettings.music")} value={musicLevel} onChange={setMusicLevel} />
@@ -177,7 +177,7 @@ export function NotificationSettings() {
           {t("common.save")}
         </Button>
       </div>
-      <div className="bg-[var(--surface-raised)] rounded-[var(--radius-md)] px-4">
+      <div className="bg-[var(--surface-raised)] rounded-[var(--radius-md)] px-4 max-sm:px-3">
         <PushNotificationSection />
       </div>
     </div>

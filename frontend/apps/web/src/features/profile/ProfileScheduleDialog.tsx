@@ -166,7 +166,7 @@ function ScheduleEditor({ profileId, state, onDone }: { profileId: string; state
         <Button variant="ghost" type="button" onClick={applyProposal} {...lock}>
           {t("auth.profile.schedule.useProposal", "Use the suggested hours")}
         </Button>
-        <div className="flex gap-2">
+        <div className="flex gap-2 ml-auto">
           <Button variant="ghost" type="button" onClick={onDone}>
             {t("common.cancel", "Cancel")}
           </Button>
@@ -183,15 +183,15 @@ function BlockEditor({ label, ranges, onChange }: { label: string; ranges: Sched
   const { t } = useTranslation();
   const set = (i: number, patch: Partial<ScheduleRange>) => onChange(ranges.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
-    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+    <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-3 phone:p-2">
       <div className="flex items-center justify-between gap-2 mb-2">
         <span className="text-sm font-medium text-[var(--text)] first-letter:uppercase">{label}</span>
         {ranges.length === 0 && <span className="text-xs text-[var(--text-muted)]">{t("auth.profile.schedule.dayClosed", "Closed")}</span>}
       </div>
       <ul className="flex flex-col gap-2">
         {ranges.map((r, i) => (
-          <li key={i} className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+          <li key={i} className="flex flex-wrap items-center gap-2 phone:gap-1">
+            <label className="flex items-center gap-1.5 phone:gap-1 text-xs text-[var(--text-muted)]">
               {t("auth.profile.schedule.from", "From")}
               <input
                 type="time"
@@ -200,10 +200,10 @@ function BlockEditor({ label, ranges, onChange }: { label: string; ranges: Sched
                   const v = hhmmToMinutes(e.target.value);
                   if (v !== null && v < 1440) set(i, { start: v });
                 }}
-                className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)]"
+                className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 phone:px-1.5 phone:py-2 text-sm text-[var(--text)]"
               />
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            <label className="flex items-center gap-1.5 phone:gap-1 text-xs text-[var(--text-muted)]">
               {t("auth.profile.schedule.to", "To")}
               <input
                 type="time"
@@ -212,7 +212,7 @@ function BlockEditor({ label, ranges, onChange }: { label: string; ranges: Sched
                   const v = hhmmToMinutes(e.target.value);
                   if (v !== null) set(i, { end: v === 0 ? 1440 : v });
                 }}
-                className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-sm text-[var(--text)]"
+                className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 phone:px-1.5 phone:py-2 text-sm text-[var(--text)]"
               />
             </label>
             {rangeCrossesMidnight(r) && r.end !== 1440 && (
@@ -222,7 +222,7 @@ function BlockEditor({ label, ranges, onChange }: { label: string; ranges: Sched
               type="button"
               aria-label={t("auth.profile.schedule.removeRange", "Remove this time range")}
               onClick={() => onChange(ranges.filter((_, j) => j !== i))}
-              className="ml-auto p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--color-danger)]"
+              className="ml-auto p-1.5 phone:py-2.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--color-danger)]"
             >
               <Trash2 size={14} aria-hidden="true" />
             </button>

@@ -33,7 +33,8 @@ interface SegmentedControlProps {
 // where exactly one is picked. On a wide screen every option takes the width
 // of the longest label of the group (equal columns sized to their content),
 // so the labels stay on one line and the cells line up; on a phone the
-// options stack, one per row at full width, instead of a ragged 2+1 grid.
+// options stack, one per row at full width, instead of a ragged 2+1 grid; on
+// a phone on its side each option takes the width of its own label.
 //
 // It follows the ARIA radio group pattern: one tab stop (the checked option),
 // arrow keys move, Home/End jump to the ends. While disabled it stays
@@ -90,7 +91,7 @@ export function SegmentedControl({
       aria-labelledby={labelledBy}
       aria-disabled={disabled || undefined}
       data-testid={testId}
-      className="grid w-full max-w-full grid-flow-row gap-1 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-1 sm:inline-grid sm:w-auto sm:grid-flow-col sm:auto-cols-fr"
+      className="grid w-full max-w-full grid-flow-row gap-1 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-1 sm:inline-grid sm:w-auto sm:grid-flow-col sm:auto-cols-fr phone-land:auto-cols-auto"
     >
       {options.map((o, i) => {
         const checked = o.value === value;
@@ -110,7 +111,7 @@ export function SegmentedControl({
             data-value={o.value}
             onClick={() => pick(i)}
             onKeyDown={(e) => move(e, i)}
-            className={`min-w-0 rounded-[var(--radius-sm)] px-3 py-1.5 text-center text-sm leading-tight transition-colors-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${
+            className={`min-w-0 rounded-[var(--radius-sm)] px-3 py-1.5 phone:py-2.5 phone-land:min-w-min text-center text-sm leading-tight transition-colors-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${
               checked
                 ? "bg-[var(--accent)] font-medium text-[var(--filter-active-text)]"
                 : "cursor-pointer text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"

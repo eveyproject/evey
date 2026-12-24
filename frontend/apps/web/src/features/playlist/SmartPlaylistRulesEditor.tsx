@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@evey/store";
 import { useUpdatePlaylist, type PlaylistRule } from "./api";
+import { LibraryRuleSelect, useRuleText } from "./rules";
 
 type RuleField = "genre" | "year" | "type" | "library_id";
 type YearOperator = "gte" | "lte" | "gt" | "lt" | "eq";
@@ -65,9 +66,9 @@ interface RuleRowProps {
 function RuleRow({ rule, onChange, onRemove }: RuleRowProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-2 py-1">
+    <div className="flex items-center gap-2 max-sm:flex-wrap py-1">
       <span
-        className="text-sm font-medium w-16 flex-shrink-0 text-[var(--text-muted)]"
+        className="text-sm font-medium w-24 max-sm:w-full flex-shrink-0 text-[var(--text-muted)]"
       >
         {t(FIELD_LABEL_KEYS[rule.field])}
       </span>
@@ -77,7 +78,7 @@ function RuleRow({ rule, onChange, onRemove }: RuleRowProps) {
           value={rule.operator}
           onChange={(e) => onChange({ ...rule, operator: e.target.value as YearOperator })}
           aria-label={t("media.playlist.op")}
-          className="text-sm px-2 py-1.5 rounded-[var(--radius-md)] w-16 flex-shrink-0 bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
+          className="text-sm px-2 py-1.5 phone:h-10 rounded-[var(--radius-md)] w-16 flex-shrink-0 bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
         >
           {YEAR_OPERATORS.map((op) => (
             <option key={op.value} value={op.value}>{op.label}</option>
@@ -96,22 +97,29 @@ function RuleRow({ rule, onChange, onRemove }: RuleRowProps) {
           value={rule.value}
           onChange={(e) => onChange({ ...rule, value: e.target.value })}
           aria-label={t("media.playlist.value")}
-          className="flex-1 text-sm px-2 py-1.5 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
+          className="flex-1 min-w-0 text-sm px-2 py-1.5 phone:h-10 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
         >
           {MEDIA_TYPES.map((mt) => (
             <option key={mt.value} value={mt.value}>{t(mt.labelKey)}</option>
           ))}
         </select>
+      ) : rule.field === "library_id" ? (
+        <LibraryRuleSelect
+          value={rule.value}
+          onChange={(value) => onChange({ ...rule, value })}
+          aria-label={t("media.playlist.value")}
+          className="flex-1 min-w-0 text-sm px-2 py-1.5 phone:h-10 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
+        />
       ) : (
         <input
           type={rule.field === "year" ? "number" : "text"}
           value={rule.value}
           min={rule.field === "year" ? 1900 : undefined}
           max={rule.field === "year" ? new Date().getFullYear() + 2 : undefined}
-          placeholder={rule.field === "genre" ? t("media.playlist.phGenre") : rule.field === "year" ? t("media.playlist.phYear") : t("media.playlist.phLibrary")}
+          placeholder={rule.field === "genre" ? t("media.playlist.phGenre") : t("media.playlist.phYear")}
           onChange={(e) => onChange({ ...rule, value: e.target.value })}
           aria-label={t("media.playlist.value")}
-          className="flex-1 text-sm px-3 py-1.5 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
+          className="flex-1 min-w-0 text-sm px-3 py-1.5 phone:h-10 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
         />
       )}
 
@@ -119,7 +127,7 @@ function RuleRow({ rule, onChange, onRemove }: RuleRowProps) {
         type="button"
         onClick={onRemove}
         aria-label={t("media.playlist.removeRule", { defaultValue: "Remove rule" })}
-        className="flex-shrink-0 p-1 rounded hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
+        className="flex-shrink-0 p-1 phone:p-3 rounded hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
       >
         <X size={16}  aria-hidden="true" />
       </button>
@@ -135,6 +143,7 @@ interface Props {
 
 export function SmartPlaylistRulesEditor({ playlistId, initialRules, onSaved }: Props) {
   const { t } = useTranslation();
+  const ruleText = useRuleText();
   const [editing, setEditing] = useState(false);
   const [rules, setRules] = useState<SmartRule[]>(() =>
     (initialRules ?? []).map(toSmartRule).filter((r): r is SmartRule => r !== null)
@@ -197,7 +206,7 @@ export function SmartPlaylistRulesEditor({ playlistId, initialRules, onSaved }: 
                 key={i}
                 className="text-xs px-2 py-1 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
               >
-                {FIELD_LABEL_KEYS[rule.field as RuleField] ? t(FIELD_LABEL_KEYS[rule.field as RuleField]) : rule.field} {rule.operator} {rule.value}
+                {ruleText(rule)}
               </span>
             ))}
           </div>
@@ -243,7 +252,7 @@ export function SmartPlaylistRulesEditor({ playlistId, initialRules, onSaved }: 
               type="button"
               onClick={() => addRule(f)}
               aria-label={t("media.playlist.addFieldRule", { field: t(FIELD_LABEL_KEYS[f]), defaultValue: `Add ${t(FIELD_LABEL_KEYS[f])} rule` })}
-              className="flex items-center gap-1 text-xs px-2 py-1 rounded-[var(--radius-md)] transition-colors-fast bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent)]"
+              className="flex items-center gap-1 text-xs px-2 py-1 phone:px-3 phone:py-2.5 rounded-[var(--radius-md)] transition-colors-fast bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent)]"
             >
               <Plus size={12} strokeWidth={2.5}  aria-hidden="true" />
               {t(FIELD_LABEL_KEYS[f])}

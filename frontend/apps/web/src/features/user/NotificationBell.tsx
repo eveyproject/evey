@@ -95,7 +95,7 @@ export function NotificationBell() {
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative phone:static">
       <button
         onClick={() => setOpen((v) => !v)}
         className="relative text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast min-h-11 min-w-11 inline-flex items-center justify-center"
@@ -104,19 +104,21 @@ export function NotificationBell() {
         aria-expanded={open}
         data-testid="notification-bell"
       >
-        <Bell size={20} strokeWidth={1.5}  aria-hidden="true" />
-        {countError && !open ? (
-          <span className="absolute -top-1 -right-1 w-2 h-2 bg-[var(--text-muted)] rounded-full" aria-label={t("common.unableToLoadNotifications")} />
-        ) : count > 0 ? (
-          <span className="absolute top-0 -right-0.5 w-4 h-4 text-xs rounded-full flex items-center justify-center font-medium bg-[var(--color-danger)] text-[var(--filter-active-text)]">
-            {count > 9 ? "9+" : count}
-          </span>
-        ) : null}
+        <span className="relative">
+          <Bell size={20} strokeWidth={1.5}  aria-hidden="true" />
+          {countError && !open ? (
+            <span className="absolute -top-1 -right-1 w-2 h-2 bg-[var(--text-muted)] rounded-full" aria-label={t("common.unableToLoadNotifications")} />
+          ) : count > 0 ? (
+            <span className="absolute -top-1.5 left-2.5 min-w-4 h-4 px-1 text-[11px] leading-none rounded-full flex items-center justify-center font-medium bg-[var(--color-danger)] text-[var(--filter-active-text)]">
+              {count > 9 ? "9+" : count}
+            </span>
+          ) : null}
+        </span>
       </button>
 
       {open && (
-        <div data-testid="notification-dropdown" className="absolute right-0 top-full mt-2 w-80 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-lg)] shadow-xl z-overlay overflow-hidden">
-          <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
+        <div data-testid="notification-dropdown" className="absolute right-0 phone:right-4 top-full mt-2 w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] flex flex-col bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-lg)] shadow-xl z-overlay overflow-hidden">
+          <div className="shrink-0 px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-3">
             <span className="text-sm font-semibold text-[var(--text)]">{t("common.notifications.title")}</span>
             {count > 0 && (
               <button
@@ -136,7 +138,7 @@ export function NotificationBell() {
               {t("common.noNotifications")}
             </div>
           ) : (
-            <div className="max-h-96 overflow-y-auto overscroll-contain" data-testid="notification-list">
+            <div className="min-h-0 max-h-96 overflow-y-auto overscroll-contain" data-testid="notification-list">
               {notifications.map((n) => {
                 const url = notificationUrl(n);
                 return (
@@ -161,7 +163,7 @@ export function NotificationBell() {
             to="/profile/notifications"
             onClick={() => setOpen(false)}
             data-testid="notification-view-all"
-            className="block px-4 py-2.5 text-center text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-raised)] border-t border-[var(--border)] transition-colors-fast"
+            className="block shrink-0 px-4 py-2.5 phone:py-3 text-center text-xs font-medium text-[var(--accent)] hover:bg-[var(--surface-raised)] border-t border-[var(--border)] transition-colors-fast"
           >
             {t("common.viewAllNotifications")}
           </Link>

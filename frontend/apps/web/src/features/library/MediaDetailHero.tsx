@@ -111,7 +111,7 @@ export function MediaDetailHero({
           box span the whole backdrop, and since it comes later in the DOM at the
           same stacking level it swallowed every click aimed at the back button
           sitting on the artwork. */}
-      <div aria-hidden className="h-[var(--media-hero-content-top)]" />
+      <div aria-hidden className="h-[var(--media-hero-content-top)] phone-land:h-14" />
 
       {/* Poster and text are ONE flex row, so items-start aligns the poster's
           top edge with the metadata line instead of the two being separate
@@ -119,12 +119,12 @@ export function MediaDetailHero({
           the backdrop's bottom minus --media-hero-overlap, so it sits in slight
           superimposition over the artwork. */}
       <div className="relative z-raised px-4 sm:px-6">
-        <div className="flex gap-8 lg:gap-10 items-start">
+        <div className="flex gap-8 lg:gap-10 phone-land:gap-4 items-start">
           {/* The poster grows with the viewport but stops at 25rem: the server
               only stores poster variants up to 500px wide, so a box wider than
               that starts upscaling a 500px file instead of getting a sharper
               one. */}
-          <div className="flex-shrink-0 w-80 lg:w-96 xl:w-[25rem] hidden md:block">
+          <div className="flex-shrink-0 w-80 lg:w-96 xl:w-[25rem] phone-land:w-32 hidden md:block">
             <div className="evey-poster relative w-full overflow-hidden rounded-[var(--radius-md)] aspect-[2/3] bg-[var(--surface-raised)] shadow-[var(--shadow-lg)] ring-1 ring-[var(--border)]">
               {posterUrl ? (
                 <img
@@ -226,7 +226,7 @@ export function MediaDetailHero({
             capped the title around 368px however large the type got. */}
         <div className="flex items-end gap-3 mb-3">
           <h1
-            className="max-w-[14ch] text-4xl sm:text-6xl lg:text-7xl font-medium tracking-[-0.035em] leading-[0.95] text-white text-balance [text-shadow:0_2px_24px_rgb(0_0_0/0.55)]"
+            className="max-w-[14ch] phone-land:max-w-none text-4xl sm:text-6xl lg:text-7xl phone-land:text-3xl font-medium tracking-[-0.035em] leading-[0.95] text-white text-balance [text-shadow:0_2px_24px_rgb(0_0_0/0.55)]"
             data-testid="media-title"
           >{label}</h1>
           {/* Client-side gate only: the server is what actually enforces this,
@@ -257,7 +257,7 @@ export function MediaDetailHero({
             ))}
           </div>
         )}
-            {children ? <div className="mt-6">{children}</div> : null}
+            {children ? <div className="mt-6 phone:mt-4">{children}</div> : null}
           </div>
         </div>
       </div>

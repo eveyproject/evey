@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
+import { usePhone } from "@/hooks/usePhone";
 
 type ModalSize = "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
 
@@ -33,6 +36,21 @@ function isTopmost(token: symbol): boolean {
   return top?.token === token;
 }
 
+function CloseCross({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label={t("common.aria.close")}
+      data-dialog-close=""
+      className="-my-1.5 -mr-2 ml-auto inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-md)] text-[var(--text-muted)] hover:text-[var(--text)]"
+    >
+      <X size={20} aria-hidden="true" />
+    </button>
+  );
+}
+
 interface ModalProps {
   open: boolean;
   onClose: () => void;
@@ -48,6 +66,9 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
   const backdropRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const depth = useContext(ModalDepthContext);
+  // Rendered rather than hidden by CSS: a hidden button would still count as a
+  // stop of the focus trap on a desktop.
+  const phone = usePhone();
 
   useFocusTrap(dialogRef, open);
 
@@ -74,7 +95,7 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
   return createPortal(
     <div
       ref={backdropRef}
-      className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60"
+      className="fixed inset-0 z-overlay flex items-center justify-center bg-black/60 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       onClick={(e) => {
         if (e.target === backdropRef.current) onClose();
       }}
@@ -86,12 +107,19 @@ export function Modal({ open, onClose, title, size = "md", children }: ModalProp
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={bodyId}
         tabIndex={-1}
-        className={`bg-[var(--surface)] rounded-[var(--radius-lg)] border border-[var(--border)] p-4 sm:p-6 w-full ${sizeClasses[size]} shadow-xl outline-none max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]`}
+        className={`bg-[var(--surface)] rounded-[var(--radius-lg)] border border-[var(--border)] ${phone ? "px-4 pb-4 sm:px-6 sm:pb-6" : "p-4 sm:p-6"} w-full ${sizeClasses[size]} shadow-xl outline-none phone:outline-none! max-h-[90dvh] phone:max-h-full overflow-y-auto`}
       >
-        {title && (
-          <h2 id={titleId} className="text-lg font-semibold text-[var(--text)] mb-4">
-            {title}
-          </h2>
+        {(title || phone) && (
+          <div
+            className={`flex items-start gap-2 ${phone ? "mb-2 sticky top-0 z-float -mx-4 bg-[var(--surface)] px-4 pt-4 pb-2 sm:-mx-6 sm:px-6" : "mb-4"}`}
+          >
+            {title && (
+              <h2 id={titleId} className="min-w-0 flex-1 text-lg font-semibold text-[var(--text)] break-words">
+                {title}
+              </h2>
+            )}
+            {phone && <CloseCross onClose={onClose} />}
+          </div>
         )}
         <div id={bodyId}>
           <ModalDepthContext.Provider value={depth + 1}>{children}</ModalDepthContext.Provider>

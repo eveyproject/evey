@@ -1122,7 +1122,7 @@ webhooks:
   testPingSent: "टेस्ट पिंग भेजा गया"
   testPingFailed: "टेस्ट ping विफल"
   deleteTitle: "Webhook मिटाएं"
-  deleteConfirm: "<strong>{{name}}</strong> मिटाएं? यह क्रिया पूर्ववत नहीं की जा सकती।"
+  deleteConfirm: "{{name}} मिटाएं? यह क्रिया पूर्ववत नहीं की जा सकती।"
   deleteConfirmPlain: "\"{{name}}\" हटाएं? इसे पूर्ववत नहीं किया जा सकता।"
   noWebhooks: "कोई Webhook कॉन्फ़िगर नहीं है।"
   tableHeaders:
@@ -2039,6 +2039,18 @@ qoe:
     recoInsufficient: "माप एकत्र किए जा रहे हैं - कुछ सत्र चलने के बाद फिर से जाँचें।"
 
 segments:
+  type:
+    intro: "इंट्रो"
+    recap: "रीकैप"
+    end_credits: "अंतिम क्रेडिट"
+    studio_logo: "स्टूडियो लोगो"
+  source:
+    manual: "मैन्युअल रूप से सेट"
+    manual_propagated: "दूसरे एपिसोड से लागू"
+    audio: "ऑडियो"
+    audio_cluster: "ऑडियो"
+    blackdetect: "काले फ़्रेम"
+    mkv_chapter: "फ़ाइल के चैप्टर"
   empty: "कोई सेगमेंट नहीं मिला। नीचे एक जोड़ें या स्वतः पहचान चलाएँ।"
   title: "मीडिया सेगमेंट"
   markStart: "यहाँ शुरुआत चिह्नित करें"

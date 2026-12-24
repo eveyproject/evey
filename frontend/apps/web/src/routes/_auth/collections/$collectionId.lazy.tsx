@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Folder, Download, X, ChevronUp, ChevronDown } from "lucide-react";
+import { Folder, Download, X, ChevronUp, ChevronDown, Pencil, Check } from "lucide-react";
 import { createLazyFileRoute } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAuthStore, toast } from "@evey/store";
@@ -24,6 +24,8 @@ function CollectionDetailPage() {
   const { lock } = useDemoLock();
   const { collectionId } = Route.useParams();
   const [page, setPage] = useState(1);
+  // Without a hover the arrows and the cross only show in this mode, under the card.
+  const [arranging, setArranging] = useState(false);
   const pageSize = 50;
   const { data, isLoading, isError, error, refetch } = useCollection(collectionId, pageSize, (page - 1) * pageSize);
   const deleteMut = useDeleteCollection();
@@ -107,6 +109,18 @@ function CollectionDetailPage() {
             <p className="text-xs text-[var(--text-muted)]">
               {t("common.item", { count: total })}
             </p>
+            {isAdmin && items.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setArranging((v) => !v)}
+                aria-pressed={arranging}
+                data-testid="collection-arrange-btn"
+                className="hidden [@media(hover:none)]:inline-flex items-center gap-2 h-10 px-3 ml-auto rounded-[var(--radius-md)] text-sm font-medium bg-[var(--surface-raised)] text-[var(--text)]"
+              >
+                {arranging ? <Check size={16} aria-hidden="true" /> : <Pencil size={16} aria-hidden="true" />}
+                {arranging ? t("common.done") : t("common.edit")}
+              </button>
+            )}
             {total > 0 && accessToken && (
               <button
                 type="button"
@@ -120,10 +134,11 @@ function CollectionDetailPage() {
                   }
                 }}
                 data-testid="collection-download-btn"
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-md)] text-sm font-medium bg-transparent hover:bg-[var(--surface-raised)] text-[var(--text-muted)] transition-colors-fast cursor-pointer"
+                aria-label={t("media.collections.download")}
+                className="inline-flex items-center gap-2 px-3 py-1.5 phone:h-10 rounded-[var(--radius-md)] text-sm font-medium bg-transparent hover:bg-[var(--surface-raised)] text-[var(--text-muted)] transition-colors-fast cursor-pointer"
               >
                 <Download size={16} />
-                {t("media.collections.download")}
+                <span className="max-sm:hidden">{t("media.collections.download")}</span>
               </button>
             )}
           </div>
@@ -151,10 +166,11 @@ function CollectionDetailPage() {
         <>
           <MediaGrid>
             {items.map((item) => (
-              <div key={item.id} className="relative group">
+              <div key={item.id} className="relative group phone:w-full">
                 <MediaCard item={item} lite />
+                <div className={`contents ${arranging ? "[@media(hover:none)]:flex" : "[@media(hover:none)]:hidden"} justify-between gap-1 mt-2`}>
                 {isAdmin && items.length > 1 && (
-                  <div className="absolute top-1 left-1 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                  <div className="absolute top-1 left-1 flex flex-col gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity [@media(hover:none)]:static [@media(hover:none)]:flex-row [@media(hover:none)]:gap-1 [@media(hover:none)]:opacity-100">
                     <button
                       {...lock}
                       type="button"
@@ -168,7 +184,7 @@ function CollectionDetailPage() {
                           name: col?.name ?? "",
                         })
                       }
-                      className="rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 p-1 cursor-pointer"
+                      className="rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 p-1 [@media(hover:none)]:p-3 cursor-pointer"
                     >
                       <ChevronUp size={14} />
                     </button>
@@ -185,7 +201,7 @@ function CollectionDetailPage() {
                           name: col?.name ?? "",
                         })
                       }
-                      className="rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 p-1 cursor-pointer"
+                      className="rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-40 p-1 [@media(hover:none)]:p-3 cursor-pointer"
                     >
                       <ChevronDown size={14} />
                     </button>
@@ -206,11 +222,12 @@ function CollectionDetailPage() {
                         onError: () => toast.error(t("common.error")),
                       });
                     }}
-                    className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--danger)] p-1 cursor-pointer"
+                    className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded-[var(--radius-md)] bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--danger)] p-1 [@media(hover:none)]:static [@media(hover:none)]:ml-auto [@media(hover:none)]:p-3 [@media(hover:none)]:opacity-100 cursor-pointer"
                   >
                     <X size={16} />
                   </button>
                 )}
+                </div>
               </div>
             ))}
           </MediaGrid>

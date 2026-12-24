@@ -46,7 +46,7 @@ import { Input } from "@/components/ui/Input";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
-import { ISO_REGIONS } from "@/features/user/regionList";
+import { regionOptions } from "@/features/user/regionList";
 
 interface EditProfileDialogProps {
   open: boolean;
@@ -57,7 +57,6 @@ interface EditProfileDialogProps {
 }
 
 const LOCALE_OPTIONS = [
-  { value: "", label: "" },
   { value: "en", label: "English" },
   { value: "fr", label: "Français" },
   { value: "de", label: "Deutsch" },
@@ -65,21 +64,6 @@ const LOCALE_OPTIONS = [
   { value: "hi", label: "हिन्दी" },
   { value: "zh", label: "中文" },
 ];
-
-function regionOptions(locale: string): { value: string; label: string }[] {
-  try {
-    const sv = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
-    const dynamic = typeof sv === "function" ? sv("region") : [];
-    const codes = dynamic.length > 0 ? dynamic : Array.from(ISO_REGIONS);
-    const names = new Intl.DisplayNames([locale], { type: "region" });
-    return codes
-      .filter((c) => /^[A-Z]{2}$/.test(c))
-      .map((c) => ({ value: c, label: names.of(c) ?? c }))
-      .sort((a, b) => a.label.localeCompare(b.label, locale));
-  } catch {
-    return Array.from(ISO_REGIONS).map((c) => ({ value: c, label: c }));
-  }
-}
 
 export function EditProfileDialog({ open, onClose, profile, userId, hasKidsProfile }: EditProfileDialogProps) {
   const { t, i18n } = useTranslation();
@@ -261,7 +245,7 @@ export function EditProfileDialog({ open, onClose, profile, userId, hasKidsProfi
         )}
         <Select
           label={t("auth.profile.fields.locale", "Language")}
-          options={LOCALE_OPTIONS}
+          options={[{ value: "", label: t("common.region.auto", "Auto") }, ...LOCALE_OPTIONS]}
           value={locale}
           onChange={setLocale}
         />

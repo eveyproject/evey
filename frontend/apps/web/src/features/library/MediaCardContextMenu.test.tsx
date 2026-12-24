@@ -403,6 +403,16 @@ describe("CardContextMenu", () => {
     expect(menu).toHaveStyle({ left: "350px", top: "450px" });
   });
 
+  it("moves back inside the screen when opened near its bottom right corner", () => {
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: 200, height: 300 } as DOMRect);
+    renderMenu({ position: { x: window.innerWidth - 10, y: window.innerHeight - 10 } });
+    expect(screen.getByRole("menu")).toHaveStyle({
+      left: `${window.innerWidth - 208}px`,
+      top: `${window.innerHeight - 308}px`,
+    });
+    box.mockRestore();
+  });
+
   // ── Portal: the menu must escape the card's stacking context ─────────────────
 
   // Rendered inline, the menu sat inside the card's stacking context: a card

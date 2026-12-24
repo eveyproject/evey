@@ -130,6 +130,8 @@ function matchClient(e: LogEntry, f: FilterParams): boolean {
   return true;
 }
 
+const CHIP_TOUCH = "pointer-coarse:min-h-9 pointer-coarse:px-3";
+
 // Memoised: in live-tail mode every incoming SSE line replaces the whole
 // entries array (up to LIVE_CAP=1000). Each row's `entry` object is stable once
 // created, so memo lets an unchanged row skip re-render instead of re-rendering
@@ -181,7 +183,7 @@ const LogRow = memo(function LogRow({
       <button
         type="button"
         onClick={() => onToggle(entry.uid)}
-        className="w-full flex items-start gap-2 px-3 py-1.5 text-left hover:bg-[var(--surface-raised)] transition-colors-fast"
+        className="w-full flex items-start gap-2 max-sm:flex-wrap px-3 py-1.5 text-left hover:bg-[var(--surface-raised)] transition-colors-fast"
         aria-expanded={open}
       >
         <ChevronRight
@@ -213,7 +215,7 @@ const LogRow = memo(function LogRow({
             {mediaLabel.label}
           </span>
         )}
-        <span className="min-w-0 flex-1 truncate text-[var(--text)]">{entry.msg}</span>
+        <span className="min-w-0 flex-1 truncate max-sm:line-clamp-2 max-sm:basis-full max-sm:whitespace-normal max-sm:break-words text-[var(--text)]">{entry.msg}</span>
       </button>
       {open && (
         <div className="px-9 pb-3 pt-1 flex flex-col gap-2">
@@ -546,7 +548,7 @@ export function LogsExplorer() {
       {/* Filter toolbar */}
       <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-3">
         <div className="flex flex-wrap items-end gap-3">
-          <div className="relative min-w-[200px] flex-1">
+          <div className="relative min-w-[200px] flex-1 phone:basis-full">
             <Search size={ICON.md} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" aria-hidden="true" />
             <input
               value={qInput}
@@ -556,10 +558,10 @@ export function LogsExplorer() {
               className="w-full pl-9 pr-3 py-2 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)] text-sm focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent"
             />
           </div>
-          <div className="w-[170px]">
+          <div className="w-[170px] phone:min-w-[11rem] phone:flex-1">
             <Select label={t("admin.logs.where.label")} options={whereOptions} value={where} onChange={setWhere} />
           </div>
-          <div className="w-[150px]">
+          <div className="w-[150px] phone:min-w-[11rem] phone:flex-1">
             <Select label={t("admin.logs.source.label")} options={sourceOptions} value={source} onChange={setSource} />
           </div>
           <button
@@ -581,17 +583,17 @@ export function LogsExplorer() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-medium text-[var(--text-muted)]">{t("admin.logs.level.label")}</span>
           {LEVELS.map((l) => (
-            <FilterChip key={l} active={levels.includes(l)} onClick={() => toggleLevel(l)}>
+            <FilterChip key={l} className={CHIP_TOUCH} active={levels.includes(l)} onClick={() => toggleLevel(l)}>
               {l}
             </FilterChip>
           ))}
-          <FilterChip active={showAccess} onClick={() => setShowAccess((v) => !v)}>
+          <FilterChip className={CHIP_TOUCH} active={showAccess} onClick={() => setShowAccess((v) => !v)}>
             {t("admin.logs.accessLog")}
           </FilterChip>
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="ml-auto flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast"
+            className="ml-auto flex items-center gap-1.5 pointer-coarse:min-h-9 pointer-coarse:px-2 text-xs text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast"
             aria-expanded={showAdvanced}
           >
             <SlidersHorizontal size={13} aria-hidden="true" />

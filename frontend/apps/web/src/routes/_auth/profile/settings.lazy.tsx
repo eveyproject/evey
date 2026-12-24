@@ -184,8 +184,8 @@ function ProfileCard() {
 
   return (
     <Card>
-      <div className="p-6 flex flex-col gap-4">
-        <div className="flex items-center gap-4">
+      <div className="p-6 max-sm:p-0 flex flex-col gap-4">
+        <div className="flex items-center gap-4 max-sm:gap-3">
           <button
             {...lock}
             onClick={handleAvatarClick}
@@ -203,7 +203,7 @@ function ProfileCard() {
           </button>
           <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarUpload} />
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-sm:flex-wrap max-sm:gap-y-0.5">
               <p className="text-lg font-semibold text-[var(--text)] truncate">{user?.username ?? "..."}</p>
               {user?.isAdmin && (
                 <span className="text-xs bg-[var(--accent)] text-[var(--filter-active-text)] px-2 py-0.5 rounded-[var(--radius-sm)]">{t("common.nav.admin")}</span>
@@ -280,7 +280,7 @@ function SettingsPage() {
   const activePlugin = pluginEntries.find((e) => e.pluginId === openPluginId) ?? pluginEntries[0];
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6 min-w-0">
+    <div className="w-full max-w-4xl mx-auto px-0 sm:px-6 py-2 sm:py-8 flex flex-col gap-6 min-w-0">
       <h1 className="text-2xl font-bold text-[var(--text)]">{t("auth.settings.title")}</h1>
 
       <ProfileCard />
@@ -340,7 +340,7 @@ function SettingsPage() {
         </nav>
 
       <Card className="min-w-0">
-        <div className="p-4 sm:p-6 min-w-0">
+        <div className="p-0 sm:p-6 min-w-0">
           {tab === "appearance" && (
             <>
               <ThemeSettings />

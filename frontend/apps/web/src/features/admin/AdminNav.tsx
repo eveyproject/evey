@@ -163,7 +163,7 @@ export function AdminNav({ collapsed = false, onNavigate }: AdminNavProps) {
               aria-expanded={!pluginPagesCollapsed}
               aria-label={t(PLUGIN_PAGES_KEY)}
             >
-              <span className="text-xs font-semibold uppercase tracking-wider select-none">
+              <span className="text-left text-xs font-semibold uppercase tracking-wider select-none">
                 {t(PLUGIN_PAGES_KEY)}
               </span>
               <ChevronDown
@@ -185,7 +185,7 @@ export function AdminNav({ collapsed = false, onNavigate }: AdminNavProps) {
                     to="/admin/extensions/$pluginId"
                     params={{ pluginId: entry.pluginId }}
                     onClick={onNavigate}
-                    className={`flex items-center gap-2.5 px-2 py-1.5 text-sm rounded-[var(--radius-sm)] transition-colors-fast overflow-hidden ${collapsed ? "justify-center" : ""} ${active ? "" : "hover:bg-[var(--surface-raised)]"}`}
+                    className={`flex items-center gap-2.5 px-2 py-1.5 phone:py-2.5 text-sm rounded-[var(--radius-sm)] transition-colors-fast overflow-hidden ${collapsed ? "justify-center" : ""} ${active ? "" : "hover:bg-[var(--surface-raised)]"}`}
                     style={{
                       backgroundColor: active ? "var(--accent)" : undefined,
                       color: active ? "white" : "var(--text)",
@@ -220,7 +220,7 @@ export function AdminNav({ collapsed = false, onNavigate }: AdminNavProps) {
                 aria-label={sectionTitle}
               >
                 <span
-                  className="text-xs font-semibold uppercase tracking-wider select-none"
+                  className="text-left text-xs font-semibold uppercase tracking-wider select-none"
                 >
                   {sectionTitle}
                 </span>
@@ -244,7 +244,7 @@ export function AdminNav({ collapsed = false, onNavigate }: AdminNavProps) {
                       key={href}
                       to={href}
                       onClick={onNavigate}
-                      className={`flex items-center gap-2.5 px-2 py-1.5 text-sm rounded-[var(--radius-sm)] transition-colors-fast overflow-hidden ${collapsed ? "justify-center" : ""} ${active ? "" : "hover:bg-[var(--surface-raised)]"}`}
+                      className={`flex items-center gap-2.5 px-2 py-1.5 phone:py-2.5 text-sm rounded-[var(--radius-sm)] transition-colors-fast overflow-hidden ${collapsed ? "justify-center" : ""} ${active ? "" : "hover:bg-[var(--surface-raised)]"}`}
                       style={{
                         backgroundColor: active ? "var(--accent)" : undefined,
                         color: active ? "white" : "var(--text)",

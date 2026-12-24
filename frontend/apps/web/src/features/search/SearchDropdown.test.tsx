@@ -86,10 +86,10 @@ describe("SearchDropdown", () => {
     renderDropdown();
     expect(screen.getByText("Some Movie")).toBeInTheDocument();
     expect(screen.getByText("2010")).toBeInTheDocument();
-    expect(screen.getByText("Film")).toBeInTheDocument();
+    expect(screen.getByText("Movie")).toBeInTheDocument();
     expect(screen.getByText("Some Series")).toBeInTheDocument();
     expect(screen.getByText("2008")).toBeInTheDocument();
-    expect(screen.getByText("Serie")).toBeInTheDocument();
+    expect(screen.getByText("Series")).toBeInTheDocument();
   });
 
   it("shows no results message when list is empty", () => {

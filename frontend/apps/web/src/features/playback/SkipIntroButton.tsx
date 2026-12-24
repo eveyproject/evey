@@ -35,6 +35,8 @@ interface SkipIntroButtonProps {
   /** Render nothing - the next-episode card is on screen at the same spot
    *  and already offers "Play now"; two overlapping prompts help nobody. */
   hidden?: boolean;
+  /** A player menu is open: on a phone it needs this corner. */
+  menuOpen?: boolean;
   /** The profile's auto-play choice. On, the next-episode button counts down
    *  through the credits and fires on its own; "Keep watching" cancels it. */
   autoAdvance?: boolean;
@@ -44,9 +46,9 @@ interface SkipIntroButtonProps {
 }
 
 const BUTTON_CLASS =
-  "px-5 py-2.5 text-sm font-semibold text-white rounded-md transition-all duration-200 hover:scale-105 bg-[var(--overlay-btn-bg)] border border-[var(--overlay-dot-inactive)] backdrop-blur-[8px]";
+  "px-5 phone:px-4 py-2.5 text-sm font-semibold text-white rounded-md transition-all duration-200 hover:scale-105 bg-[var(--overlay-btn-bg)] border border-[var(--overlay-dot-inactive)] backdrop-blur-[8px]";
 
-export function SkipIntroButton({ mediaId, filePath, currentTime, onSkip, onNextEpisode, hidden, autoAdvance = false, cancelCountdownRef }: SkipIntroButtonProps) {
+export function SkipIntroButton({ mediaId, filePath, currentTime, onSkip, onNextEpisode, hidden, menuOpen = false, autoAdvance = false, cancelCountdownRef }: SkipIntroButtonProps) {
   const { t } = useTranslation();
 
   const { data: segmentsData } = useMediaSegments(mediaId, [...SKIPPABLE_SEGMENTS]);
@@ -105,7 +107,7 @@ export function SkipIntroButton({ mediaId, filePath, currentTime, onSkip, onNext
   const labelKey = SKIP_LABEL_KEY[resolved.type];
 
   return (
-    <div className="absolute bottom-28 right-4 z-float flex gap-2 animate-fade-in">
+    <div className={`absolute bottom-28 phone:bottom-32 right-4 z-float flex phone:flex-wrap justify-end phone:max-w-[calc(100%-2rem)] gap-2 animate-fade-in ${menuOpen ? "phone:hidden" : ""}`}>
       {counting ? (
         <button
           onClick={watchCredits}

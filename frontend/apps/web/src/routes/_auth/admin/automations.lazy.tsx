@@ -119,7 +119,7 @@ function AutomationRow({ a, onEdit }: { a: V1Automation; onEdit: (a: V1Automatio
           onChange={() => a.id && enable.mutate({ id: a.id, data: { enabled: !a.enabled } })}
           label={a.enabled ? t("common.disable") : t("common.enable")}
         />
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 phone:basis-64">
           <div className="font-medium text-[var(--text)] flex items-center gap-2 flex-wrap">
             {a.name}
             <Badge variant={a.network === "lan" ? "warning" : "default"}>
@@ -128,12 +128,12 @@ function AutomationRow({ a, onEdit }: { a: V1Automation; onEdit: (a: V1Automatio
             <Badge>{t(`admin.automations.action_${a.action === "webhook" ? "webhook" : "http"}`)}</Badge>
             {a.secretNeedsReentry && <SecretReentryBadge />}
           </div>
-          <div className="text-xs text-[var(--text-muted)] font-mono truncate">
+          <div className="text-xs text-[var(--text-muted)] font-mono truncate phone:whitespace-normal phone:break-all">
             {a.trigger} → {a.method} {a.url}
           </div>
           {a.plainHttpLan && <p className="text-xs text-[var(--color-warning)]">{t("admin.automations.plainHttpWarning")}</p>}
           {(a.lastStatusCode || a.lastError) && (
-            <div className="text-xs mt-1 flex gap-2 items-center">
+            <div className="text-xs mt-1 flex gap-2 items-center phone:flex-wrap">
               <span className="text-[var(--text-muted)]">{t("admin.automations.lastSend")}</span>
               <Badge variant={statusVariant(a.lastStatusCode, a.lastError, a.lastOutcome)}>{a.lastStatusCode ? `HTTP ${a.lastStatusCode}` : t("admin.automations.noAnswer")}</Badge>
               {a.lastError && <span className="text-[var(--color-danger)]">{a.lastError}</span>}

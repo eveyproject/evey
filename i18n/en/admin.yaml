@@ -1122,7 +1122,7 @@ webhooks:
   testPingSent: Test ping sent
   testPingFailed: Test ping failed
   deleteTitle: Delete Webhook
-  deleteConfirm: "Delete <strong>{{name}}</strong>? This cannot be undone."
+  deleteConfirm: "Delete {{name}}? This cannot be undone."
   deleteConfirmPlain: "Delete \"{{name}}\"? This cannot be undone."
   noWebhooks: No webhooks configured.
   tableHeaders:
@@ -2039,6 +2039,18 @@ qoe:
     recoInsufficient: Collecting measurements - check back once a few sessions have played.
 
 segments:
+  type:
+    intro: "Intro"
+    recap: "Recap"
+    end_credits: "End credits"
+    studio_logo: "Studio logo"
+  source:
+    manual: "set manually"
+    manual_propagated: "applied from another episode"
+    audio: "audio"
+    audio_cluster: "audio"
+    blackdetect: "black frames"
+    mkv_chapter: "file chapters"
   empty: "No segments detected. Add one below or trigger auto-detect."
   title: Media segments
   markStart: Mark start here

@@ -115,7 +115,7 @@ artworks:
   statsUnavailable: Statistiken nicht verfuegbar
   downloadSection: Fehlende Artworks herunterladen
   downloadDesc: Laedt alle Artworks mit TMDB-URL aber ohne lokale Kopie herunter.
-  downloadMissing: Fehlende Artworks herunterladen
+  downloadMissing: Download starten
   downloading: "Wird heruntergeladen..."
   downloadAgain: Erneut herunterladen
   downloadComplete: Artwork-Download abgeschlossen
@@ -1122,7 +1122,7 @@ webhooks:
   testPingSent: Test-Ping gesendet
   testPingFailed: Test-Ping fehlgeschlagen
   deleteTitle: Webhook löschen
-  deleteConfirm: "<strong>{{name}}</strong> löschen? Dies kann nicht rückgängig gemacht werden."
+  deleteConfirm: "{{name}} löschen? Dies kann nicht rückgängig gemacht werden."
   deleteConfirmPlain: "„{{name}}“ löschen? Dies kann nicht rückgängig gemacht werden."
   noWebhooks: Keine Webhooks konfiguriert.
   tableHeaders:
@@ -2039,6 +2039,18 @@ qoe:
     recoInsufficient: "Messwerte werden gesammelt - schauen Sie wieder vorbei, sobald einige Sitzungen abgespielt wurden."
 
 segments:
+  type:
+    intro: "Intro"
+    recap: "Rückblick"
+    end_credits: "Abspann"
+    studio_logo: "Studiologo"
+  source:
+    manual: "manuell gesetzt"
+    manual_propagated: "aus anderer Folge übernommen"
+    audio: "Audio"
+    audio_cluster: "Audio"
+    blackdetect: "Schwarzbilder"
+    mkv_chapter: "Dateikapitel"
   empty: "Keine Segmente erkannt. Fügen Sie unten eines hinzu oder starten Sie die automatische Erkennung."
   title: Mediensegmente
   markStart: Startpunkt hier setzen

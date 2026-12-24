@@ -31,6 +31,11 @@ const failing = { value: false };
 // to take the default limit and never paginate, while displaying the server's
 // real total in its header.
 const collectionArgs: unknown[][] = [];
+vi.mock("@evey/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@evey/api")>()),
+  useLibraryServiceListLibraries: () => ({ data: undefined }),
+}));
+
 vi.mock("@/features/collection/api", () => ({
   useCollection: (...args: unknown[]) => {
     collectionArgs.push(args);

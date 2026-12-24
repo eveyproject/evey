@@ -19,7 +19,7 @@ export function DemoBanner() {
       role="status"
       data-testid="demo-banner"
     >
-      <FlaskConical size={ICON.sm} aria-hidden="true" className="text-[var(--toast-warning-icon)]" />
+      <FlaskConical size={ICON.sm} aria-hidden="true" className="shrink-0 text-[var(--toast-warning-icon)]" />
       <span>{t("common.demo.banner")}</span>
     </div>
   );

@@ -76,14 +76,18 @@ export function SettingRow({
     >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <LabelTag {...(htmlFor ? { htmlFor } : {})} id={labelId} className="text-sm font-medium text-[var(--text)]">
-            {label}
-          </LabelTag>
-          {info && (
-            <InfoTooltip label={t("admin.settingsLayout.moreInfo", { label })}>
-              {info}
-            </InfoTooltip>
-          )}
+          <span className="min-w-0 text-sm">
+            {/* The label keeps the room of the "i" after its last word, so the
+                "i" never lands alone on the next line. */}
+            <LabelTag {...(htmlFor ? { htmlFor } : {})} id={labelId} className={`text-sm font-medium text-[var(--text)] ${info ? "pr-6" : ""}`}>
+              {label}
+            </LabelTag>
+            {info && (
+              <span className="-ml-[1.125rem]">
+                <InfoTooltip label={t("admin.settingsLayout.moreInfo", { label })}>{info}</InfoTooltip>
+              </span>
+            )}
+          </span>
           {restart && (
             <Badge variant="warning" data-testid="setting-restart-badge">
               {t("admin.serverConfig.appliedOnRestart")}

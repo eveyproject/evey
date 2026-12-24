@@ -53,7 +53,7 @@ export function InviteLinkRow({ link }: { link: V1InviteLink }) {
         {link.expiresAt ? new Date(link.expiresAt).toLocaleString() : t("admin.users.never")}
       </td>
       <td data-label={t("common.actions")} className="px-4 py-3 whitespace-nowrap">
-        <div className="flex gap-2">
+        <div className="flex gap-2 phone:flex-wrap phone:justify-end">
           <Button variant="secondary" onClick={copyLink}>
             {t("admin.users.copyLink")}
           </Button>

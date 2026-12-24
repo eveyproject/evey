@@ -600,6 +600,7 @@ export function HLSPlayer({
 
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const anyPanelOpenRef = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const closePanelRef = useRef<(() => void) | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -1173,7 +1174,9 @@ export function HLSPlayer({
   }, []);
 
   const handleSingleTap = useCallback(() => {
-    if (controlsToggleRef.current) controlsToggleRef.current();
+    // The phone's sheets cover the button that opened them: a tap beside one closes it.
+    if (anyPanelOpenRef.current) closePanelRef.current?.();
+    else controlsToggleRef.current?.();
   }, []);
 
   const { seekFlash, brightness, setBrightnessValue, swipeIndicator, handleTouchStart, handleTouchMove, handleTouchEnd, cleanupTimers } = useTouchGestures({
@@ -1512,7 +1515,7 @@ export function HLSPlayer({
           playback. */}
       {showWatchTogether && onWatchTogether && (
         <div
-          className={`absolute top-4 right-4 z-[11] flex items-center gap-2 [--fade-duration:300ms] ${fadeClasses(controlsVisible, controlsParked)}`}
+          className={`absolute top-4 right-4 phone:top-1 phone:right-2 z-[11] flex items-center gap-2 [--fade-duration:300ms] ${fadeClasses(controlsVisible, controlsParked)}`}
           onMouseMove={() => revealControlsRef.current?.()}
           // Reveal on focus, exactly as PlayerControls does for the bottom bar.
           // opacity-0 hides these buttons but leaves them in the tab order, and
@@ -1528,11 +1531,11 @@ export function HLSPlayer({
           <button
             aria-label={t("player.watchTogether")}
             onClick={onWatchTogether}
-            className="flex items-center gap-2 px-3 py-2 rounded-full text-white text-sm font-medium transition-opacity-fast hover:opacity-80"
+            className="flex items-center gap-2 px-3 py-2 phone:w-10 phone:h-10 phone:justify-center phone:p-0 rounded-full text-white text-sm font-medium transition-opacity-fast hover:opacity-80"
             style={{ backgroundColor: "var(--overlay-bg)", border: "1px solid var(--overlay-btn-bg)" }}
           >
             <Users size={ICON.md} aria-hidden="true" />
-            {t("player.watchTogether")}
+            <span className="phone:hidden">{t("player.watchTogether")}</span>
           </button>
         </div>
       )}
@@ -1545,9 +1548,10 @@ export function HLSPlayer({
           streamToken={streamToken}
           title={title}
           onRetry={() => { setFatalError(false); window.location.reload(); }}
+          onBack={onClose}
         />
       )}
-      {shedReason && !fatalError && <ShedOverlay shedReason={shedReason} onRetry={handleShedRetry} />}
+      {shedReason && !fatalError && <ShedOverlay shedReason={shedReason} onRetry={handleShedRetry} onBack={onClose} />}
       <ProgressReporter
         sessionId={sessionId}
         videoRef={videoRef}
@@ -1583,6 +1587,7 @@ export function HLSPlayer({
         onSkip={(t) => handleSeekRequest(t)}
         onNextEpisode={nextEpisode ? () => handleNextEpisode(nextEpisode.id) : undefined}
         hidden={nextCardVisible}
+        menuOpen={menuOpen}
         autoAdvance={autoplayNext}
         cancelCountdownRef={cancelCountdownRef}
       />
@@ -1654,6 +1659,8 @@ export function HLSPlayer({
             setExternalSubUrl({ url: blobUrl, label });
           }}
           onPanelOpenChange={(anyOpen) => { anyPanelOpenRef.current = anyOpen; }}
+          onMenuOpenChange={setMenuOpen}
+          reserveTopRight={showWatchTogether && !!onWatchTogether}
           closePanelRef={closePanelRef}
           controlsToggleRef={controlsToggleRef}
           onVisibilityChange={setControlsVisible}

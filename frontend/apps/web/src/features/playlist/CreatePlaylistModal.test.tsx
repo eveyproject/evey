@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -86,6 +86,21 @@ describe("CreatePlaylistModal", () => {
     render(<CreatePlaylistModal {...defaultProps} />, { wrapper: createWrapper() });
     await user.click(screen.getByRole("button", { name: "Create" }));
     expect(mockMutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("offers a value control that suits the rule's field", async () => {
+    const user = userEvent.setup();
+    render(<CreatePlaylistModal {...defaultProps} />, { wrapper: createWrapper() });
+    await user.type(screen.getByLabelText("Name"), "Films");
+    await user.selectOptions(screen.getByLabelText("Type"), "smart");
+    await user.click(screen.getByRole("button", { name: "Add Rule" }));
+    const row = within(screen.getByTestId("playlist-rule"));
+    expect(row.getByPlaceholderText("e.g. Action")).toBeInTheDocument();
+    await user.selectOptions(row.getAllByRole("combobox")[0], "type");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    expect(mockMutateAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ rules: [{ field: "type", operator: "eq", value: "MEDIA_ITEM_TYPE_MOVIE" }] }),
+    );
   });
 
   it("calls onClose on Cancel", async () => {

@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { Modal } from "./Modal";
 
 function renderModal(props: Partial<Parameters<typeof Modal>[0]> = {}) {
@@ -14,7 +14,15 @@ function renderModal(props: Partial<Parameters<typeof Modal>[0]> = {}) {
   return { ...render(<Modal {...defaultProps} />), onClose: defaultProps.onClose };
 }
 
+function onPhone() {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (media) => ({ matches: true, media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+  );
+}
+
 describe("Modal", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("renders when open=true", () => {
     renderModal();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
@@ -148,5 +156,17 @@ describe("Modal", () => {
     );
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(screen.queryByText("modal-title")).not.toBeInTheDocument();
+  });
+
+  it("has a close cross on a phone only, and leaves the focus to the first field", async () => {
+    const { unmount } = renderModal();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    unmount();
+
+    onPhone();
+    const { onClose } = renderModal({ children: <input aria-label="Name" /> });
+    expect(document.activeElement).toBe(screen.getByLabelText("Name"));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

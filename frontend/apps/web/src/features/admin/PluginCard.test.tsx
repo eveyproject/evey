@@ -60,6 +60,19 @@ describe("PluginCard", () => {
     expect(screen.getByText("v1.0.0 - go")).toBeInTheDocument();
   });
 
+  it("shows the version alone for a plugin without a language", () => {
+    render(
+      <PluginCard
+        plugin={{ ...basePlugin, language: "" } as never}
+        onEnable={vi.fn()}
+        onDisable={vi.fn()}
+        onUninstall={vi.fn()}
+      />,
+      { wrapper: Wrapper }
+    );
+    expect(screen.getByText("v1.0.0")).toBeInTheDocument();
+  });
+
   it("shows the Deprecated API badge with the deprecated fields the plugin sent and their replacements", () => {
     render(
       <PluginCard

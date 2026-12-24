@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Info, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -19,6 +19,42 @@ function activateOnKey(e: KeyboardEvent<HTMLElement>, action: () => void) {
   }
 }
 
+const EDGE = 16; // kept free along the edges of the screen
+const GAP = 8; // between the "i" and its panel
+
+// The part of the screen the panel can use: the viewport, cut by the page and
+// dialog scrollers around it.
+function visibleArea(el: HTMLElement) {
+  const area = { left: EDGE, top: EDGE, right: window.innerWidth - EDGE, bottom: window.innerHeight - EDGE };
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const r = p.getBoundingClientRect();
+    area.left = Math.max(area.left, r.left + GAP);
+    area.top = Math.max(area.top, r.top + GAP);
+    area.right = Math.min(area.right, r.right - GAP);
+    area.bottom = Math.min(area.bottom, r.bottom - GAP);
+  }
+  return area;
+}
+
+// Slides the panel sideways until it fits, and opens it upwards when there is
+// more room above the "i" than under it.
+function placePanel(trigger: HTMLElement, panel: HTMLElement): CSSProperties {
+  const area = visibleArea(trigger);
+  const at = trigger.getBoundingClientRect();
+  const width = Math.min(panel.offsetWidth, area.right - area.left);
+  const left = Math.max(area.left, Math.min(at.left, area.right - width)) - at.left;
+  const below = area.bottom - at.bottom - GAP;
+  const above = at.top - GAP - area.top;
+  const up = panel.offsetHeight > below && above > below;
+  return {
+    left,
+    width,
+    maxHeight: Math.max(96, up ? above : below),
+    ...(up ? { top: "auto", bottom: "100%", marginTop: 0, marginBottom: GAP } : {}),
+  };
+}
+
 // InfoTooltip renders a small "i" button next to a field title or section
 // header. Clicking it pops a small panel anchored below the button with the
 // detail content. Backdrop click, Escape and the X button close it. Used to
@@ -35,11 +71,25 @@ export function InfoTooltip({ label, children }: InfoTooltipProps) {
   const panelId = useId();
   const triggerRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLSpanElement>(null);
+  const [placement, setPlacement] = useState<CSSProperties>({});
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (triggerRef.current && panelRef.current) setPlacement(placePanel(triggerRef.current, panelRef.current));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("resize", place);
+      setPlacement({});
+    };
+  }, [open]);
 
   // The panel is a non-modal dialog: opening moves the focus into it (so a
   // screen reader reads it at once), closing gives the focus back to the "i".
   useEffect(() => {
-    if (open) panelRef.current?.focus();
+    if (open) panelRef.current?.focus({ preventScroll: true });
   }, [open]);
   function close() {
     setOpen(false);
@@ -93,7 +143,8 @@ export function InfoTooltip({ label, children }: InfoTooltipProps) {
             tabIndex={-1}
             aria-label={label}
             onClick={(e) => e.stopPropagation()}
-            className="absolute left-0 top-full mt-2 z-50 w-80 max-w-[calc(100vw-2rem)] p-3 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-md)] shadow-lg outline-none text-sm font-normal normal-case tracking-normal leading-relaxed text-[var(--text)] block whitespace-normal text-left"
+            style={placement}
+            className="absolute left-0 top-full mt-2 z-50 overflow-y-auto w-80 max-w-[calc(100vw-2rem)] p-3 bg-[var(--surface)] border border-[var(--border)] rounded-[var(--radius-md)] shadow-lg outline-none text-sm font-normal normal-case tracking-normal leading-relaxed text-[var(--text)] block whitespace-normal text-left"
           >
             <span className="flex items-start justify-between gap-2">
               <span className="flex-1 block">{children}</span>

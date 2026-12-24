@@ -64,7 +64,7 @@ describe("PlaylistDetail rows and actions", () => {
     expect(screen.getByText("Evening")).toBeInTheDocument();
     expect(screen.getByText("1")).toBeInTheDocument();
     expect(screen.getByText("5")).toBeInTheDocument();
-    expect(screen.getByText("movie")).toBeInTheDocument();
+    expect(screen.getByText("media.itemType.movie")).toBeInTheDocument();
     expect(screen.getByText("1999")).toBeInTheDocument();
     expect(screen.getByText("m2").closest("a")?.getAttribute("href")).toBe("/media/m2");
     expect(screen.getByText("common.item:2")).toBeInTheDocument();

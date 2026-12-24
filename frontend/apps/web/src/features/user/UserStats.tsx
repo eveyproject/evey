@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "@tanstack/react-router";
 import { useActivityServiceGetUserStats } from "@evey/api";
@@ -34,28 +35,42 @@ function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="flex flex-col items-center justify-center p-5 rounded-[var(--radius-lg)] gap-1 bg-[var(--surface)] border border-[var(--border)]">
       <span className="text-2xl font-bold text-[var(--text)]">{value}</span>
-      <span className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
+      <span className="text-center text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">{label}</span>
     </div>
   );
 }
 
-function buildMonthlyData(byMonth: { year?: number; month?: number; totalTimeMs?: string }[]) {
+function buildMonthlyData(byMonth: { year?: number; month?: number; totalTimeMs?: string }[], monthLabel: "short" | "narrow") {
   const now = new Date();
   const result = [];
   for (let i = 11; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const y = d.getFullYear();
     const m = d.getMonth() + 1;
-    const label = d.toLocaleDateString(undefined, { month: "short" });
+    const label = d.toLocaleDateString(undefined, { month: monthLabel });
     const entry = byMonth.find((e) => e.year === y && e.month === m);
     const hours = parseInt(entry?.totalTimeMs ?? "0") / MS_PER_HOUR;
-    result.push({ value: Math.round(hours * 10) / 10, label });
+    result.push({ value: Math.round(hours * 10) / 10, label, key: `${y}-${m}` });
   }
   return result;
 }
 
+const MONTH_CHART_WIDTH = 404;
+// Below this, "sept." runs into its neighbour.
+const SHORT_MONTHS_WIDTH = 360;
+
 export function UserStats() {
   const { t } = useTranslation();
+  const [chartBox, setChartBox] = useState<HTMLDivElement | null>(null);
+  const [chartRoom, setChartRoom] = useState(MONTH_CHART_WIDTH);
+  useEffect(() => {
+    if (!chartBox) return;
+    const measure = () => { if (chartBox.clientWidth > 0) setChartRoom(chartBox.clientWidth); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(chartBox);
+    return () => ro.disconnect();
+  }, [chartBox]);
   const profileId = useAuthStore((s) => s.profileId);
   const { data, isLoading, isError, error, refetch } = useActivityServiceGetUserStats(profileId ?? "", undefined, {
     query: { enabled: !!profileId },
@@ -94,7 +109,10 @@ export function UserStats() {
     percent: Math.round(g.percent ?? 0),
   }));
 
-  const monthBarData = buildMonthlyData(data.byMonth ?? []);
+  const chartWidth = Math.min(chartRoom, MONTH_CHART_WIDTH);
+  const monthNames = new Map<string, string>();
+  const monthBarData = buildMonthlyData(data.byMonth ?? [], chartWidth < SHORT_MONTHS_WIDTH ? "narrow" : "short");
+  for (const d of monthBarData) monthNames.set(d.key, d.label);
   const monthMax = Math.max(...monthBarData.map((d) => d.value), 0.1);
 
   const mostPlayed = data.mostPlayed ?? [];
@@ -115,7 +133,7 @@ export function UserStats() {
             <h3 className="text-sm font-semibold mb-4 text-[var(--text)]">
               {t("common.userStats.genreBreakdown")}
             </h3>
-            <div className="flex items-center justify-center gap-6">
+            <div className="flex max-sm:flex-col items-center justify-center gap-6 max-sm:gap-4">
               <div role="img" aria-label={t("common.userStats.genreBreakdown")}>
               <PieChart width={160} height={160}>
                 <Pie
@@ -134,12 +152,12 @@ export function UserStats() {
                 </Pie>
               </PieChart>
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className="flex flex-col gap-1.5 max-sm:w-full">
                 {pieData.map((d) => (
                   <div key={d.text} className="flex items-center gap-2 text-xs">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: d.color }} />
                     <span className="text-[var(--text)]">{d.text}</span>
-                    <span className="text-[var(--text-muted)]">{d.percent}%</span>
+                    <span className="max-sm:ml-auto text-[var(--text-muted)]">{d.percent}%</span>
                   </div>
                 ))}
               </div>
@@ -151,9 +169,9 @@ export function UserStats() {
           <h3 className="text-sm font-semibold mb-4 text-[var(--text)]">
             {t("common.userStats.monthlyActivity")}
           </h3>
-          <div className="overflow-x-auto overflow-y-visible" role="img" aria-label={t("common.userStats.monthlyActivity")}>
-            <BarChart width={Math.max(monthBarData.length * 30 + 44, 320)} height={200} data={monthBarData} barCategoryGap={8}>
-              <XAxis dataKey="label" tick={{ fill: textMuted, fontSize: 10 }} axisLine={false} tickLine={false} interval={0} />
+          <div ref={setChartBox} className="overflow-x-auto overflow-y-visible" role="img" aria-label={t("common.userStats.monthlyActivity")}>
+            <BarChart width={chartWidth} height={200} data={monthBarData} barCategoryGap={chartWidth < SHORT_MONTHS_WIDTH ? 3 : 8}>
+              <XAxis dataKey="key" tickFormatter={(key: string) => monthNames.get(key) ?? ""} tick={{ fill: textMuted, fontSize: 10 }} axisLine={false} tickLine={false} interval={0} />
               <YAxis
                 tick={{ fill: textMuted, fontSize: 11 }}
                 axisLine={false}

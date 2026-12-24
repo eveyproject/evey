@@ -50,6 +50,20 @@ describe("PlayerControls", () => {
     expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
   });
 
+  it("reports an open menu: the more row, then a panel", async () => {
+    const user = userEvent.setup();
+    const onMenuOpenChange = vi.fn();
+    renderWithProvider({ onMenuOpenChange });
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
+    const more = screen.getByRole("button", { name: "More controls" });
+    await user.click(more);
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(true);
+    await user.click(more);
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
+    await user.click(screen.getByTestId("player-settings"));
+    expect(onMenuOpenChange).toHaveBeenLastCalledWith(true);
+  });
+
   it("renders volume slider", () => {
     renderWithProvider();
     expect(screen.getByRole("slider", { name: "Volume" })).toBeInTheDocument();

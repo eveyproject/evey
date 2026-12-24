@@ -1,6 +1,7 @@
 import { Folder, X, Download } from "lucide-react";
 import { createLazyFileRoute, Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
+import { itemTypeKey } from "@/features/library/itemTypeKey";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { BackButton } from "@/components/ui/BackButton";
@@ -40,6 +41,7 @@ function PlaylistItemRow({ item, playlistId, playlistType, onPlayTrack }: { item
   const { t } = useTranslation();
   const { lock } = useDemoLock();
   const remove = useRemoveFromPlaylist();
+  const typeKey = itemTypeKey(item.type);
 
   return (
     <div
@@ -69,8 +71,8 @@ function PlaylistItemRow({ item, playlistId, playlistType, onPlayTrack }: { item
       {item.media_type === "music" && item.artist && (
         <span className="text-xs flex-shrink-0 text-[var(--text-muted)]">{item.artist}</span>
       )}
-      {item.type && (
-        <Badge variant="default">{item.type.replace("MEDIA_ITEM_TYPE_", "").toLowerCase()}</Badge>
+      {typeKey && (
+        <Badge variant="default">{t(typeKey)}</Badge>
       )}
       {!!item.year && (
         <span className="text-xs flex-shrink-0 text-[var(--text-muted)]">{item.year}</span>
@@ -88,7 +90,7 @@ function PlaylistItemRow({ item, playlistId, playlistType, onPlayTrack }: { item
             );
           }}
           disabled={!!lock.disabled || (remove.isPending)}
-          className="p-1 rounded hover:bg-[var(--surface-raised)] transition-colors-fast flex-shrink-0 text-[var(--text-muted)]"
+          className="p-1 phone:p-3 phone:-my-2 phone:-mr-3 rounded hover:bg-[var(--surface-raised)] transition-colors-fast flex-shrink-0 text-[var(--text-muted)]"
           title={t("common.remove")}
           aria-label={t("common.remove")}
         >
@@ -135,7 +137,7 @@ function PlaylistDetail() {
       <div className="flex items-center justify-between gap-3 mb-2">
         <div className="flex items-center gap-3 min-w-0">
           <h1 className="text-2xl font-bold truncate text-[var(--text)]">{playlist.name}</h1>
-          <Badge variant={playlist.type === "smart" ? "warning" : "info"}>{playlist.type}</Badge>
+          <Badge variant={playlist.type === "smart" ? "warning" : "info"}>{t(playlist.type === "smart" ? "media.playlist.typeSmart" : "media.playlist.typeManual")}</Badge>
         </div>
         {items.length > 0 && accessToken && (
           <button
@@ -150,10 +152,11 @@ function PlaylistDetail() {
               }
             }}
             data-testid="playlist-download-btn"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-md)] text-sm font-medium bg-transparent hover:bg-[var(--surface-raised)] text-[var(--text-muted)] transition-colors-fast flex-shrink-0 cursor-pointer"
+            aria-label={t("media.playlist.download")}
+            className="inline-flex items-center gap-2 px-3 py-1.5 phone:h-10 rounded-[var(--radius-md)] text-sm font-medium bg-transparent hover:bg-[var(--surface-raised)] text-[var(--text-muted)] transition-colors-fast flex-shrink-0 cursor-pointer"
           >
             <Download size={16} />
-            {t("media.playlist.download")}
+            <span className="max-sm:hidden">{t("media.playlist.download")}</span>
           </button>
         )}
       </div>

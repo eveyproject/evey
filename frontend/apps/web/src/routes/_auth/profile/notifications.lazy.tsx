@@ -1,4 +1,4 @@
-import { Bell, Plus, Play, Info } from "lucide-react";
+import { Bell, Check, Plus, Play, Info } from "lucide-react";
 import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
@@ -92,7 +92,7 @@ function NotificationRow({ notif }: { notif: Notification }) {
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
-          <p className="text-sm font-medium text-[var(--text)] truncate">{translateNotificationTitle(t, notif)}</p>
+          <p className="text-sm font-medium text-[var(--text)] truncate phone:whitespace-normal phone:line-clamp-2">{translateNotificationTitle(t, notif)}</p>
           {!isRead && (
             <span className="w-2 h-2 rounded-full bg-[var(--accent)] shrink-0" />
           )}
@@ -105,9 +105,11 @@ function NotificationRow({ notif }: { notif: Notification }) {
           {...lock}
           onClick={(e) => { e.stopPropagation(); markRead.mutate({ id: notif.id! }); }}
           disabled={!!lock.disabled || (markRead.isPending)}
-          className="shrink-0 text-xs text-[var(--accent)] hover:underline disabled:opacity-50 mt-1"
+          aria-label={t("common.notifications.markRead")}
+          className="shrink-0 text-xs text-[var(--accent)] hover:underline disabled:opacity-50 mt-1 phone:mt-0 phone:flex phone:items-center phone:justify-center phone:w-10 phone:h-10"
         >
-          {t("common.notifications.markRead")}
+          <Check size={20} className="hidden phone:block" aria-hidden="true" />
+          <span className="phone:hidden">{t("common.notifications.markRead")}</span>
         </button>
       )}
     </div>
@@ -154,11 +156,11 @@ function NotificationsPage() {
   const hasUnread = notifications.some((n) => !n.readAt);
 
   return (
-    <div className="px-6 py-8 max-w-2xl flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+    <div className="px-6 py-8 max-w-2xl flex flex-col gap-6 max-sm:px-0 max-sm:py-2">
+      <div className="flex items-center justify-between phone:flex-wrap phone:gap-3">
         <h1 className="text-2xl font-bold text-[var(--text)]">{t("common.notifications.title")}</h1>
         {notifications.length > 0 && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 phone:flex-wrap">
             {hasUnread && (
               <Button
                 {...lock}

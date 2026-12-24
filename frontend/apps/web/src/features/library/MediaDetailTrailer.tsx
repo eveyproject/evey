@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Play } from "lucide-react";
 import { ICON } from "@/constants/iconSizes";
 import { useTranslation } from "react-i18next";
 import { useMusicPlayerStore } from "@evey/store";
-import type { V1Trailer } from "@evey/api";
+import { languageDisplayName, type V1Trailer } from "@evey/api";
 import { trailerTarget } from "@evey/client";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 
@@ -47,7 +48,7 @@ function TrailerVideo({ src, hls, title }: { src: string; hls: boolean; title: s
   );
 }
 
-function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: string }) {
+function TrailerPlayer({ trailer, userLang, name }: { trailer: V1Trailer; userLang: string; name?: string }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -87,11 +88,12 @@ function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: st
   const target = trailerTarget(trailer, embedParams);
   if (!target && (!trailer.key || !trailer.site)) return null;
 
-  const buttonClass = "flex items-center gap-2 px-4.5 py-2.5 rounded text-base leading-snug font-medium transition-colors-fast bg-[var(--overlay-border-subtle)] text-[var(--text)] border border-[var(--border)]";
+  const buttonClass = "flex items-center gap-2 px-4.5 py-2.5 rounded phone:rounded-[var(--radius-md)] text-base leading-snug font-medium transition-colors-fast bg-[var(--overlay-border-subtle)] text-[var(--text)] border border-[var(--border)]";
   const label = (
     <>
       <Play size={ICON.md} fill="currentColor" />
       {t("media.detail.trailer")}
+      {name && <span className="hidden phone:inline text-[var(--text-muted)]">{name}</span>}
       {needsSubtitles && target?.kind === "embed" && (
         <span className="text-xs px-1 rounded bg-[var(--overlay-btn-bg)] text-[var(--text-muted)]">
           CC
@@ -116,7 +118,7 @@ function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: st
         {label}
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
           className="fixed inset-0 z-overlay flex items-center justify-center p-4 bg-[var(--overlay-scrim)]"
           onClick={() => setOpen(false)}
@@ -126,7 +128,7 @@ function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: st
             role="dialog"
             aria-modal="true"
             aria-label={t("media.detail.trailer")}
-            className="relative w-full max-w-4xl aspect-video"
+            className="relative w-full max-w-[min(56rem,calc((100dvh-6rem)*16/9))] aspect-video"
             onClick={(e) => e.stopPropagation()}
           >
             {target?.kind === "video" ? (
@@ -146,13 +148,14 @@ function TrailerPlayer({ trailer, userLang }: { trailer: V1Trailer; userLang: st
             )}
             <button
               onClick={() => setOpen(false)}
-              className="absolute -top-10 right-0 text-white/70 hover:text-white text-sm"
+              className="absolute -top-10 right-0 phone:h-10 phone:px-3 text-white/70 hover:text-white text-sm"
               aria-label={t("media.detail.close")}
             >
               {t("media.detail.close")} ✕
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
@@ -178,10 +181,19 @@ export function TrailerSection({ trailers }: { trailers?: V1Trailer[] }) {
 
   const display = sorted.slice(0, 3);
 
+  // Several trailers are told apart by their language, numbered when it repeats.
+  const languages = display.map((d) => languageDisplayName(d.language || "en", i18n.language) ?? "");
+  const nameOf = (i: number) => {
+    if (display.length < 2) return undefined;
+    const same = languages.filter((l) => l === languages[i]).length > 1;
+    const rank = languages.slice(0, i + 1).filter((l) => l === languages[i]).length;
+    return same ? `${languages[i]} ${rank}`.trim() : languages[i];
+  };
+
   return (
     <div className="flex flex-wrap gap-2 pt-1">
       {display.map((t, i) => (
-        <TrailerPlayer key={`${t.key}-${i}`} trailer={t} userLang={userLang} />
+        <TrailerPlayer key={`${t.key}-${i}`} trailer={t} userLang={userLang} name={nameOf(i)} />
       ))}
     </div>
   );

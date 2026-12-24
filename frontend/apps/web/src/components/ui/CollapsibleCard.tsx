@@ -68,11 +68,11 @@ export function CollapsibleCard({
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <h3 className="text-base font-semibold text-[var(--text)] truncate">{title}</h3>
+            <h3 className="text-base font-semibold text-[var(--text)] truncate phone:whitespace-normal">{title}</h3>
             {info && <InfoTooltip label={title}>{info}</InfoTooltip>}
           </div>
           {subtitle && (
-            <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate">{subtitle}</p>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5 truncate phone:whitespace-normal">{subtitle}</p>
           )}
         </div>
       </div>

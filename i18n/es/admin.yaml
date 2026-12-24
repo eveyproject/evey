@@ -115,7 +115,7 @@ artworks:
   statsUnavailable: Estadisticas no disponibles
   downloadSection: Descargar artworks faltantes
   downloadDesc: Descarga todos los artworks con URL de TMDB pero sin copia local.
-  downloadMissing: Descargar artworks faltantes
+  downloadMissing: Iniciar la descarga
   downloading: "Descargando..."
   downloadAgain: Volver a descargar
   downloadComplete: Descarga de artworks completada
@@ -1122,7 +1122,7 @@ webhooks:
   testPingSent: "Ping de prueba enviado"
   testPingFailed: "Error en el ping de prueba"
   deleteTitle: "Eliminar Webhook"
-  deleteConfirm: "¿Eliminar <strong>{{name}}</strong>? Esta acción no se puede deshacer."
+  deleteConfirm: "¿Eliminar {{name}}? Esta acción no se puede deshacer."
   deleteConfirmPlain: "¿Eliminar «{{name}}»? Esta acción no se puede deshacer."
   noWebhooks: "No hay Webhooks configurados."
   tableHeaders:
@@ -2039,6 +2039,18 @@ qoe:
     recoInsufficient: "Recopilando mediciones - vuelve a consultar cuando se hayan reproducido algunas sesiones."
 
 segments:
+  type:
+    intro: "Intro"
+    recap: "Resumen"
+    end_credits: "Créditos finales"
+    studio_logo: "Logotipo del estudio"
+  source:
+    manual: "definido a mano"
+    manual_propagated: "tomado de otro episodio"
+    audio: "audio"
+    audio_cluster: "audio"
+    blackdetect: "fotogramas negros"
+    mkv_chapter: "capítulos del archivo"
   empty: "No se detectaron segmentos. Añade uno abajo o inicia la detección automática."
   title: "Segmentos de medios"
   markStart: "Marcar inicio aquí"

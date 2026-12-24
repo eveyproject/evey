@@ -59,7 +59,7 @@ export function AutoplayNextSettings() {
     </div>
     {/* Only meaningful while episodes follow on their own. */}
     {enabled && (
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4 phone:flex-col phone:items-stretch phone:gap-2 phone:relative phone:[&_label]:sr-only">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text)]">{t("auth.settings.playback.stillWatchingTitle")}</h3>
           <p className="text-xs text-[var(--text-muted)] mt-1">{t("auth.settings.playback.stillWatchingDesc")}</p>

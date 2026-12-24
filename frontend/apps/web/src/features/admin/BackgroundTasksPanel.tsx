@@ -45,11 +45,18 @@ function TaskRow({ task, showCoverage }: { task: BackgroundTaskView; showCoverag
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-medium text-[var(--text)]">{label}</span>
-          {i18n.exists(`admin.activity.bgTaskHelp.${task.name}`) && (
-            <InfoTooltip label={t("admin.activity.bgTaskHelpLabel", { name: label })}>
-              {t(`admin.activity.bgTaskHelp.${task.name}`)}
-            </InfoTooltip>
+          {i18n.exists(`admin.activity.bgTaskHelp.${task.name}`) ? (
+            <span className="min-w-0">
+              {/* Same room kept for the "i" as in SettingRow: it never wraps alone. */}
+              <span className="pr-[1.625rem] font-medium text-[var(--text)]">{label}</span>
+              <span className="-ml-[1.125rem]">
+                <InfoTooltip label={t("admin.activity.bgTaskHelpLabel", { name: label })}>
+                  {t(`admin.activity.bgTaskHelp.${task.name}`)}
+                </InfoTooltip>
+              </span>
+            </span>
+          ) : (
+            <span className="font-medium text-[var(--text)]">{label}</span>
           )}
           {task.paused ? (
             <Badge variant="warning">{running ? t("admin.backgroundTasks.stopping") : t("admin.backgroundTasks.paused")}</Badge>

@@ -51,7 +51,7 @@ function VideoStreamRow({ stream }: { stream: V1MediaStream }) {
   const depth = stream.bitDepth ? `${stream.bitDepth} bit` : null;
 
   return (
-    <div className="flex items-center gap-3 py-2 px-3 rounded-[var(--radius-sm)] bg-[var(--surface-raised)]">
+    <div className="flex items-center gap-3 phone:flex-wrap phone:gap-y-1 phone:[&>span]:whitespace-nowrap py-2 px-3 rounded-[var(--radius-sm)] bg-[var(--surface-raised)]">
       {stream.codec && (
         <span className="text-xs font-mono uppercase text-[var(--text)]">{stream.codec}</span>
       )}

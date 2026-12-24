@@ -337,6 +337,16 @@ describe("MediaDetailActions", () => {
     });
   });
 
+  it("opens and closes the list a phone keeps the secondary actions in", () => {
+    render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });
+    const more = screen.getByTestId("media-more-actions");
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "false");
+  });
+
   describe("segment editor entry point", () => {
     it("is hidden from non-admins", () => {
       render(<MediaDetailActions {...defaultProps} />, { wrapper: Wrapper });

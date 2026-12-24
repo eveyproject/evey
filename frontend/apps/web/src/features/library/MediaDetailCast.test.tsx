@@ -71,6 +71,16 @@ describe("CastCarousel", () => {
     expect(screen.getByText("Jane").closest("a")).toHaveAttribute("href", "/person/abc");
   });
 
+  it("translates a crew role that only repeats the type, and keeps a finer one", () => {
+    const people = [
+      { id: "d1", name: "Jane", type: "PERSON_TYPE_DIRECTOR" as const, role: "director" },
+      { id: "d2", name: "Joe", type: "PERSON_TYPE_PRODUCER" as const, role: "Executive Producer" },
+    ];
+    render(<CastCarousel people={people} title="Crew" />);
+    expect(screen.getByText("Director")).toBeInTheDocument();
+    expect(screen.getByText("Executive Producer")).toBeInTheDocument();
+  });
+
   it("shows role label for non-actor types without role", () => {
     const people = [{ id: "d1", name: "Steven Spielberg", type: "PERSON_TYPE_DIRECTOR" as const }];
     render(<CastCarousel people={people} title="Crew" />);

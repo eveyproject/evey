@@ -12,7 +12,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { ICON } from "@/constants/iconSizes";
-import { SegmentTimeline } from "@/features/admin/SegmentTimeline";
+import { SegmentTimeline, segmentTypeLabel } from "@/features/admin/SegmentTimeline";
 import {
   useAdminMediaSegments,
   useSetSegment,
@@ -353,7 +353,7 @@ function AdminMediaSegmentsPage() {
                     className="flex items-center gap-1 text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] hover:bg-[var(--border)] transition-colors"
                   >
                     <Plus size={ICON.xs} />
-                    {type.replace(/_/g, " ")}
+                    {segmentTypeLabel(t, type)}
                   </button>
                 ))}
               </div>
@@ -492,6 +492,7 @@ function PropagateButton({
   onPropagate: (type: string) => void;
   label: string;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
   if (types.length === 1) {
@@ -521,10 +522,10 @@ function PropagateButton({
             <button
               key={type}
               type="button"
-              className="w-full text-left px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--surface-raised)] capitalize"
+              className="w-full text-left px-3 py-2 text-sm text-[var(--text)] hover:bg-[var(--surface-raised)]"
               onClick={() => { setOpen(false); onPropagate(type); }}
             >
-              {type.replace(/_/g, " ")}
+              {segmentTypeLabel(t, type)}
             </button>
           ))}
         </div>

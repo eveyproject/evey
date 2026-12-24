@@ -4,10 +4,14 @@ import { Button } from "@/components/ui/Button";
 import { OPERATOR_FLAGS, findOperatorFlag } from "@/features/admin/operatorFlags";
 import { useSetConfigEntry, useDeleteConfigEntry, type ConfigEntry } from "./hooks";
 
+// Longer than about three lines of a phone card.
+const LONG_VALUE = 120;
+
 export function ConfigRow({ entry }: { entry: ConfigEntry }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(entry.value ?? "");
+  const [expanded, setExpanded] = useState(false);
   const setEntry = useSetConfigEntry();
   const deleteEntry = useDeleteConfigEntry();
   // Confirm-to-act (same pattern as the dashboard's Restart): one click arms,
@@ -52,7 +56,19 @@ export function ConfigRow({ entry }: { entry: ConfigEntry }) {
             autoFocus
           />
         ) : (
-          <span className="font-mono text-xs break-all">{entry.value}</span>
+          <div>
+            <span className={`font-mono text-xs break-all ${expanded ? "" : "phone:line-clamp-3"}`}>{entry.value}</span>
+            {(entry.value ?? "").length > LONG_VALUE && (
+              <button
+                type="button"
+                className="hidden phone:inline-block py-2 text-sm text-[var(--accent)]"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? t("common.showLess") : t("common.readMore")}
+              </button>
+            )}
+          </div>
         )}
       </td>
       <td data-label={t("admin.serverConfig.tableHeaders.updated")} className="px-4 py-3 text-xs whitespace-nowrap text-[var(--text-muted)]">
@@ -128,7 +144,7 @@ export function AddEntryRow() {
           onKeyDown={(e) => { if (e.key === "Enter") handleAdd(); }}
         />
       </td>
-      <td className="hidden md:table-cell" />
+      <td className="hidden md:table-cell phone:hidden!" />
       <td data-label={t("admin.serverConfig.tableHeaders.actions")} className="px-4 py-3">
         <Button onClick={handleAdd} loading={setEntry.isPending} className="text-xs" disabled={!key.trim()}>{t("common.add")}</Button>
       </td>

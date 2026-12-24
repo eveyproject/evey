@@ -152,7 +152,7 @@ export function LoadTestCard() {
                   doesn't support groups, and grouping "usage profile" (the
                   question that matters: how many different humans) from the
                   3 "pure" single-path lanes is the whole point here. */}
-              <div className="flex flex-col gap-1 w-64">
+              <div className="flex flex-col gap-1 w-64 max-sm:w-full phone-land:w-80">
                 <label htmlFor="load-test-scenario" className="text-sm font-medium text-[var(--text-muted)]">
                   {t("admin.loadtest.scenarioLabel")}
                 </label>

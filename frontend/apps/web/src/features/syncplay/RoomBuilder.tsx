@@ -237,14 +237,14 @@ export function RoomBuilder({ libraryId, creating, onCreate }: RoomBuilderProps)
               role="tab"
               aria-selected={tab === key}
               onClick={() => setTab(key)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--radius-sm)] text-sm transition-colors-fast ${
+              className={`flex items-center max-sm:justify-center max-sm:flex-1 max-sm:min-w-0 gap-1.5 px-3 max-sm:px-1 py-1.5 phone:py-2.5 rounded-[var(--radius-sm)] text-sm transition-colors-fast ${
                 tab === key
                   ? "bg-[var(--accent)] text-[var(--filter-active-text)]"
                   : "bg-[var(--surface-raised)] text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >
-              <Icon size={14} />
-              {label}
+              <Icon size={14} className="max-sm:hidden" />
+              <span className="truncate">{label}</span>
             </button>
           ))}
         </div>
@@ -304,7 +304,7 @@ export function RoomBuilder({ libraryId, creating, onCreate }: RoomBuilderProps)
                       onClick={(e) => { e.stopPropagation(); void addAlbum(a); }}
                       aria-label={t("media.syncplay.addAlbum")}
                       title={t("media.syncplay.addAlbum")}
-                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity-fast"
+                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 [@media(hover:none)]:opacity-100 group-hover:opacity-100 transition-opacity-fast"
                     >
                       <Plus size={14} />
                     </button>
@@ -412,7 +412,7 @@ export function RoomBuilder({ libraryId, creating, onCreate }: RoomBuilderProps)
                 data={{ kind: "room-row", index: idx }}
                 label={q.title || q.id}
                 dropIndex={idx}
-                className={`flex items-center gap-2 px-2 py-1 rounded-[var(--radius-sm)] hover:bg-[var(--surface-raised)] ${
+                className={`flex items-center gap-2 phone:gap-1 px-2 phone:px-1 py-1 rounded-[var(--radius-sm)] hover:bg-[var(--surface-raised)] ${
                   basket.index === idx ? "shadow-[inset_0_2px_0_var(--accent)]" : ""
                 } ${basket.index === queue.length && idx === queue.length - 1 ? "shadow-[inset_0_-2px_0_var(--accent)]" : ""}`}
               >
@@ -427,7 +427,7 @@ export function RoomBuilder({ libraryId, creating, onCreate }: RoomBuilderProps)
                   disabled={idx === 0}
                   aria-label={t("media.syncplay.moveUp")}
                   title={t("media.syncplay.moveUp")}
-                  className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                  className="p-0.5 phone:w-9 phone:h-10 phone:shrink-0 phone:flex phone:items-center phone:justify-center text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
                 >
                   <ChevronUp size={14} />
                 </button>
@@ -437,7 +437,7 @@ export function RoomBuilder({ libraryId, creating, onCreate }: RoomBuilderProps)
                   disabled={idx === queue.length - 1}
                   aria-label={t("media.syncplay.moveDown")}
                   title={t("media.syncplay.moveDown")}
-                  className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                  className="p-0.5 phone:w-9 phone:h-10 phone:shrink-0 phone:flex phone:items-center phone:justify-center text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
                 >
                   <ChevronDown size={14} />
                 </button>
@@ -446,7 +446,7 @@ export function RoomBuilder({ libraryId, creating, onCreate }: RoomBuilderProps)
                   onClick={() => removeItem(q.id)}
                   aria-label={t("media.syncplay.removeFromQueue")}
                   title={t("media.syncplay.removeFromQueue")}
-                  className="p-0.5 text-[var(--text-muted)] hover:text-[var(--color-danger)] cursor-pointer"
+                  className="p-0.5 phone:w-9 phone:h-10 phone:shrink-0 phone:flex phone:items-center phone:justify-center text-[var(--text-muted)] hover:text-[var(--color-danger)] cursor-pointer"
                 >
                   <X size={14} />
                 </button>

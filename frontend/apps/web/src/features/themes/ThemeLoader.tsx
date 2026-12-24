@@ -10,7 +10,21 @@ const THEME_LINK_ID_PREFIX = "evey-theme-css-";
 const THEME_STYLE_ID_PREFIX = "evey-theme-injected-";
 const THEME_IFRAME_ID_PREFIX = "evey-theme-iframe-";
 
+// Native controls (date pickers, select lists) follow the plugin theme's
+// background, unless its CSS declares a color-scheme itself.
+function syncColorScheme() {
+  const root = document.documentElement;
+  root.style.removeProperty("color-scheme");
+  const declared = getComputedStyle(root).colorScheme;
+  if (declared && declared !== "normal") return;
+  const rgb = /^rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(document.body).backgroundColor);
+  if (!rgb) return;
+  const luma = 0.299 * Number(rgb[1]) + 0.587 * Number(rgb[2]) + 0.114 * Number(rgb[3]);
+  root.style.setProperty("color-scheme", luma < 128 ? "dark" : "light");
+}
+
 function removeAllThemeAssets() {
+  document.documentElement.style.removeProperty("color-scheme");
   // Remove any leftover CSS links and iframes from previous theme activations.
   document.querySelectorAll(`[id^="${THEME_LINK_ID_PREFIX}"]`).forEach((el) => el.remove());
   document.querySelectorAll(`[id^="${THEME_STYLE_ID_PREFIX}"]`).forEach((el) => el.remove());
@@ -24,6 +38,7 @@ function injectThemeCSS(pluginId: string) {
   link.id = existingId;
   link.rel = "stylesheet";
   link.href = `/api/v1/themes/${encodeURIComponent(pluginId)}/theme.css`;
+  link.addEventListener("load", syncColorScheme);
   document.head.appendChild(link);
 }
 
@@ -152,6 +167,7 @@ export function ThemeLoader() {
             document.head.appendChild(style);
           }
           style.textContent = sanitized;
+          syncColorScheme();
           break;
         }
         case "theme.log": {

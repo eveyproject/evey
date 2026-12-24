@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { languageDisplayName, type V1MediaItem, type LibraryServiceListMediaItemsType } from "@evey/api";
-import { Check, Star, Filter } from "lucide-react";
+import { Check, Star, Filter, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChip";
@@ -114,7 +114,7 @@ function CheckboxGroup({
         {options.map((opt) => {
           const checked = selected.includes(opt);
           return (
-            <label key={opt} className="flex items-center gap-2 cursor-pointer group">
+            <label key={opt} className="flex items-center gap-2 phone:py-1.5 cursor-pointer group">
               <span
                 role="checkbox"
                 aria-checked={checked}
@@ -220,7 +220,7 @@ function RatingFilter({
               onClick={() => onChange(minRating === star ? undefined : star)}
               title={t("media.library.minStars", { count: star })}
               aria-label={t("media.library.minStars", { count: star })}
-              className="p-0.5 transition-colors-fast"
+              className="p-0.5 phone:p-2.5 transition-colors-fast"
               style={{ color: active ? "var(--accent)" : "var(--border)" }}
             >
               <Star size={ICON.lg} fill="currentColor"  aria-hidden="true" />
@@ -330,7 +330,7 @@ function GenreChips({
       <p className="text-xs font-semibold mb-2 uppercase tracking-wide text-[var(--text-muted)]">
         {t("media.library.genreLabel")}
       </p>
-      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pr-1">
+      <div className="flex flex-wrap gap-1.5 max-h-36 phone:max-h-none overflow-y-auto pr-1">
         {merged.map((g) => {
           const active = selected.includes(g);
           return (
@@ -339,6 +339,7 @@ function GenreChips({
               active={active}
               onClick={() => onChange(active ? selected.filter((v) => v !== g) : [...selected, g])}
               icon={<GenreDot label={g} />}
+              className="phone:py-1.5"
             >
               {g}
             </FilterChip>
@@ -359,6 +360,8 @@ interface LibraryFiltersProps {
     subLangs: string[];
   };
   resultCount?: number;
+  /** Set when the panel is a sheet over the page: pins a header and a button that close it. */
+  onClose?: () => void;
   onUpdate: (patch: Partial<LibrarySearch>) => void;
 }
 
@@ -378,7 +381,7 @@ export function LibraryFilterToggle({
       <button
         type="button"
         onClick={onClick}
-        className="relative flex items-center gap-1.5 px-3 py-2 rounded-[var(--radius-md)] border transition-colors-fast text-sm"
+        className="relative flex items-center justify-center gap-1.5 px-3 py-2 phone:h-10 phone:min-w-10 phone:px-2 rounded-[var(--radius-md)] border transition-colors-fast text-sm"
         style={{
           backgroundColor: count > 0 ? "var(--accent)" : "var(--surface-raised)",
           color: count > 0 ? "var(--filter-active-text)" : "var(--text-muted)",
@@ -389,7 +392,7 @@ export function LibraryFilterToggle({
         data-testid="filter-toggle"
       >
         <Filter size={ICON.md}  aria-hidden="true" />
-        {t("media.library.filters")}
+        <span className="phone:hidden">{t("media.library.filters")}</span>
         {count > 0 && (
           <span
             className="inline-flex items-center justify-center w-4 h-4 rounded-full text-xs font-bold bg-[var(--filter-active-text)] text-[var(--accent)]"
@@ -399,7 +402,7 @@ export function LibraryFilterToggle({
         )}
       </button>
       {count > 0 && resultCount != null && (
-        <span className="text-xs text-[var(--text-muted)]" data-testid="filter-result-count">
+        <span className="text-xs phone:hidden text-[var(--text-muted)]" data-testid="filter-result-count">
           {t("media.library.resultCount", { count: resultCount })}
         </span>
       )}
@@ -411,6 +414,8 @@ export function LibraryFiltersPanel({
   search,
   availableGenres,
   availableOptions,
+  resultCount,
+  onClose,
   onUpdate,
 }: LibraryFiltersProps) {
   const { t, i18n } = useTranslation();
@@ -428,8 +433,12 @@ export function LibraryFiltersPanel({
       className="rounded-[var(--radius-md)] p-4 bg-[var(--surface)] border border-[var(--border)] min-w-[200px]"
       data-testid="filter-panel"
     >
-      <div className="flex items-center justify-between mb-4">
-        <span className="text-sm font-semibold text-[var(--text)]">{t("media.library.filters")}</span>
+      <div
+        className={onClose
+          ? "sticky top-0 z-raised flex items-center gap-2 -mx-4 -mt-4 mb-3 pl-4 pr-1 py-1 bg-[var(--surface)] border-b border-[var(--border)]"
+          : "flex items-center justify-between mb-4"}
+      >
+        <span className={`text-sm font-semibold text-[var(--text)] ${onClose ? "mr-auto" : ""}`}>{t("media.library.filters")}</span>
         {activeCount > 0 && (
           <Button
             variant="ghost"
@@ -451,6 +460,17 @@ export function LibraryFiltersPanel({
           >
             {t("media.library.clearAll")}
           </Button>
+        )}
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("common.close")}
+            data-testid="filter-sheet-close"
+            className="w-11 h-11 flex items-center justify-center text-[var(--text-muted)]"
+          >
+            <X size={ICON.lg} aria-hidden="true" />
+          </button>
         )}
       </div>
 
@@ -520,6 +540,14 @@ export function LibraryFiltersPanel({
             {t("media.library.noFilterOptions")}
           </p>
         )}
+
+      {onClose && (
+        <div className="sticky bottom-0 z-raised -mx-4 -mb-4 px-4 py-3 bg-[var(--surface)] border-t border-[var(--border)]">
+          <Button onClick={onClose} className="w-full" data-testid="filter-sheet-results">
+            {t("media.search.viewAllResults", { count: resultCount ?? 0 })}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

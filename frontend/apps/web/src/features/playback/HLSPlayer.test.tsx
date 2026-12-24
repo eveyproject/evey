@@ -1,4 +1,4 @@
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useToastStore } from "@evey/store";
@@ -122,9 +122,15 @@ vi.mock("@/utils/codec", () => ({
 }));
 
 // Captured so a test can pick an audio track the way the menu does.
-let lastControlsProps: { onAudioChange?: (index: number) => void } | null = null;
+interface ControlsProps {
+  onAudioChange?: (index: number) => void;
+  onPanelOpenChange?: (open: boolean) => void;
+  closePanelRef?: { current: (() => void) | null };
+  controlsToggleRef?: { current: (() => void) | null };
+}
+let lastControlsProps: ControlsProps | null = null;
 vi.mock("./PlayerControls", () => ({
-  PlayerControls: (props: { onAudioChange?: (index: number) => void }) => {
+  PlayerControls: (props: ControlsProps) => {
     lastControlsProps = props;
     return <div data-testid="player-controls" />;
   },
@@ -210,6 +216,33 @@ describe("HLSPlayer", () => {
   it("renders player controls", () => {
     renderPlayer();
     expect(screen.getByTestId("player-controls")).toBeInTheDocument();
+  });
+
+  it("a tap on the picture closes an open panel, and toggles the bars otherwise", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = renderPlayer();
+      const closePanel = vi.fn();
+      const toggleBars = vi.fn();
+      lastControlsProps!.closePanelRef!.current = closePanel;
+      lastControlsProps!.controlsToggleRef!.current = toggleBars;
+      const box = container.querySelector("[data-player-container]")!;
+      const tap = () => {
+        const touch = { clientX: 40, clientY: 60 };
+        fireEvent.touchStart(box, { touches: [touch] });
+        fireEvent.touchEnd(box, { changedTouches: [touch] });
+        act(() => { vi.advanceTimersByTime(1000); });
+      };
+      lastControlsProps!.onPanelOpenChange!(true);
+      tap();
+      expect(closePanel).toHaveBeenCalledOnce();
+      expect(toggleBars).not.toHaveBeenCalled();
+      lastControlsProps!.onPanelOpenChange!(false);
+      tap();
+      expect(toggleBars).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not show fatal error overlay initially", () => {

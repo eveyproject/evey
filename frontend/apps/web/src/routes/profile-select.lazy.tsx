@@ -117,11 +117,11 @@ function ProfileSelectPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 bg-[var(--bg)]">
+    <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12 phone-land:py-4 bg-[var(--bg)]">
       <h1 className="text-3xl font-bold text-[var(--text)] mb-2">
         {t("auth.profile.select.title", "Who's watching?")}
       </h1>
-      <p className="text-[var(--text-muted)] mb-10">
+      <p className="text-[var(--text-muted)] mb-10 phone-land:mb-5">
         {t("auth.profile.select.description", "Select a profile to continue.")}
       </p>
       <div className="flex flex-wrap items-start justify-center gap-8 max-w-4xl">
@@ -131,7 +131,7 @@ function ProfileSelectPage() {
             onClick={() => void handleSelect(p)}
             disabled={busy !== null}
             data-testid={`profile-select-${p.id}`}
-            className="flex flex-col items-center gap-3 group disabled:opacity-50 disabled:cursor-wait cursor-pointer"
+            className="phone:w-32 flex flex-col items-center gap-3 group disabled:opacity-50 disabled:cursor-wait cursor-pointer"
           >
             <span
               className="rounded-[var(--radius-md)] bg-[var(--accent)] text-[var(--filter-active-text)] flex items-center justify-center overflow-hidden transition-transform-fast group-hover:scale-105 group-focus:ring-2 group-focus:ring-[var(--accent)]"
@@ -143,7 +143,7 @@ function ProfileSelectPage() {
                 <span className="font-medium">{profileInitial(p)}</span>
               )}
             </span>
-            <span className="text-[var(--text)] text-base">
+            <span className="phone:w-full phone:line-clamp-2 break-words text-center text-[var(--text)] text-base">
               {p.name}
               {p.isKids && (
                 <span className="ml-2 text-xs text-[var(--text-muted)]">
@@ -157,7 +157,7 @@ function ProfileSelectPage() {
       </div>
       <Button
         variant="ghost"
-        className="mt-10"
+        className="mt-10 phone-land:mt-5"
         onClick={() => void navigate({ to: "/profile/settings" })}
         data-testid="profile-select-manage"
       >

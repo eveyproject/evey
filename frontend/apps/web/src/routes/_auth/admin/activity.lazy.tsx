@@ -110,10 +110,12 @@ function PlayHistoryTab({ watcher }: { watcher: Watcher }) {
                       )}
                     </td>
                     <td data-label={t("admin.activity.playHeaders.who")} className="px-4 py-3">
-                      <span className="text-[var(--text)]">{e.profileName || t("admin.activity.unknownProfile")}</span>
-                      {e.username && (
-                        <span className="block text-xs text-[var(--text-muted)]">{e.username}</span>
-                      )}
+                      <div>
+                        <span className="text-[var(--text)]">{e.profileName || t("admin.activity.unknownProfile")}</span>
+                        {e.username && (
+                          <span className="block text-xs text-[var(--text-muted)]">{e.username}</span>
+                        )}
+                      </div>
                     </td>
                     <td data-label={t("admin.activity.playHeaders.device")} className="px-4 py-3 text-xs text-[var(--text-muted)]">
                       {e.deviceName ?? e.clientName ?? "-"}
@@ -368,15 +370,15 @@ function ActivityPage() {
     <div className="flex flex-col gap-6">
       <PageHeader title={t("admin.activity.title")} />
 
-      <div className="flex items-center gap-3">
-        <div className="flex gap-1 p-1 rounded-[var(--radius-md)] bg-[var(--surface)] border border-[var(--border)]">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex phone:w-full gap-1 p-1 rounded-[var(--radius-md)] bg-[var(--surface)] border border-[var(--border)]">
           {tabs.map(({ id, label }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
             // Stable hook for the e2e spec - see photos-view-all.
             data-testid={`activity-tab-${id}`}
-            className="px-4 py-1.5 text-sm rounded-[var(--radius-sm)] font-medium transition-colors-fast"
+            className="px-4 py-1.5 text-sm rounded-[var(--radius-sm)] font-medium transition-colors-fast phone:min-h-10 phone:flex-1 phone:px-2"
             style={{
               backgroundColor: tab === id ? "var(--accent)" : "transparent",
               color: tab === id ? "var(--filter-active-text, #fff)" : "var(--text-muted)",
@@ -390,7 +392,7 @@ function ActivityPage() {
         <button
           onClick={handleExport}
           disabled={exporting}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors-fast disabled:opacity-50"
+          className="flex items-center gap-1.5 px-3 py-1.5 phone:min-h-10 text-sm rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)] transition-colors-fast disabled:opacity-50"
           title={t("common.export") || "Export JSON"}
           aria-label={t("common.export", "Export JSON")}
         >
@@ -398,7 +400,7 @@ function ActivityPage() {
           JSON
         </button>
         {tab !== "stats" && (
-          <div className="ml-auto">
+          <div className="ml-auto min-w-0 phone:ml-0 phone:flex-1">
             <WatcherFilter value={watcher} onChange={setWatcher} />
           </div>
         )}

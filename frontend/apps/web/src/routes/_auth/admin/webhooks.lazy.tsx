@@ -92,16 +92,18 @@ function WebhookRow({
   return (
     <tr className="border-b border-[var(--border)]">
       <td className="px-4 py-3 max-w-xs" data-label={t("admin.webhooks.tableHeaders.nameUrl")}>
-        <div className="font-medium text-sm truncate text-[var(--text)]">
-          {webhook.name || "-"}
-        </div>
-        {webhook.secretNeedsReentry && <SecretReentryBadge />}
-        <div className="text-xs truncate mt-0.5 text-[var(--text-muted)]">
-          {webhook.url}
+        <div>
+          <div className="font-medium text-sm truncate max-md:whitespace-normal phone:whitespace-normal text-[var(--text)]">
+            {webhook.name || "-"}
+          </div>
+          {webhook.secretNeedsReentry && <SecretReentryBadge />}
+          <div className="text-xs truncate max-md:whitespace-normal phone:whitespace-normal mt-0.5 text-[var(--text-muted)]">
+            {webhook.url}
+          </div>
         </div>
       </td>
       <td className="px-4 py-3" data-label={t("admin.webhooks.tableHeaders.events")}>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1 max-md:justify-end phone:justify-end">
           {eventTags.map((evt) => (
             <span
               key={evt}
@@ -119,7 +121,7 @@ function WebhookRow({
           disabled={toggleEnabled.isPending || updateLocked}
           title={updateLocked ? t("common.demo.locked") : webhook.enabled ? t("common.disable") : t("common.enable")}
           aria-label={webhook.enabled ? t("common.disable") : t("common.enable")}
-          className="cursor-pointer"
+          className="cursor-pointer phone:min-h-10"
         >
           {webhook.enabled ? (
             <Badge variant="success">{t("common.enabled")}</Badge>
@@ -132,7 +134,7 @@ function WebhookRow({
         {webhook.createdAt ? new Date(webhook.createdAt).toLocaleString() : "-"}
       </td>
       <td className="px-4 py-3" data-label={t("admin.webhooks.tableHeaders.actions")}>
-        <div className="flex gap-2 flex-wrap">
+        <div className="flex gap-2 flex-wrap max-md:justify-end phone:justify-end">
           <Button variant="secondary" loading={testing} onClick={handleTest} {...testLock}>
             {t("common.test")}
           </Button>
@@ -195,7 +197,7 @@ function WebhooksPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-semibold text-[var(--text)]">
           {t("admin.webhooks.title")}
         </h2>

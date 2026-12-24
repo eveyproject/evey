@@ -68,7 +68,7 @@ export function NextEpisodeOverlay({
     : [t("player.nextEpisodeOverlay.nextEpisode"), nextEpisode.title].filter(Boolean).join(" · ");
 
   return (
-    <div className="absolute bottom-24 right-4 z-float rounded-lg p-4 max-w-xs animate-in fade-in slide-in-from-right bg-[var(--overlay-scrim)] border border-[var(--border)]"
+    <div className="absolute bottom-24 phone:bottom-32 right-4 z-float rounded-lg p-4 max-w-xs animate-in fade-in slide-in-from-right bg-[var(--overlay-scrim)] border border-[var(--border)]"
     >
       <p className="text-xs uppercase tracking-wider mb-1 text-[var(--text-muted)]">
         {stillWatching

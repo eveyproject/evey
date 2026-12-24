@@ -165,7 +165,7 @@ function QoEPage() {
   const { data, isLoading, isError, error } = useQoEDashboard(window);
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6 p-6 phone:p-0">
       <PageHeader
         title={t("admin.qoe.title")}
         subtitle={t("admin.qoe.subtitle")}
@@ -252,6 +252,7 @@ function QoEPage() {
                 {t("admin.qoe.topStarved.empty")}
               </p>
             ) : (
+              <div className="phone:-mx-4">
               <table className="w-full text-sm table-cards">
                 <thead className="bg-muted/40 text-left">
                   <tr>
@@ -279,6 +280,7 @@ function QoEPage() {
                             with file_path so an admin can grep the
                             disk / re-encode source without an extra
                             SQL hop. */}
+                        <div>
                         <div className="font-medium">
                           {row.title || (
                             <span className="font-mono text-xs text-muted-foreground">
@@ -288,12 +290,13 @@ function QoEPage() {
                         </div>
                         {row.file_path && (
                           <div
-                            className="mt-0.5 truncate font-mono text-xs text-muted-foreground"
+                            className="mt-0.5 truncate phone:whitespace-normal font-mono text-xs text-muted-foreground"
                             title={row.file_path}
                           >
                             {row.file_path}
                           </div>
                         )}
+                        </div>
                       </td>
                       <td className="p-3 text-right" data-label={t("admin.qoe.col.starvedRatio")}>
                         {formatPct(row.starved_ratio)}
@@ -311,6 +314,7 @@ function QoEPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </Card>
 
@@ -328,6 +332,7 @@ function QoEPage() {
                 {t("admin.qoe.byDevice.empty")}
               </p>
             ) : (
+              <div className="phone:-mx-4">
               <table className="w-full text-sm table-cards">
                 <thead className="bg-muted/40 text-left">
                   <tr>
@@ -368,6 +373,7 @@ function QoEPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </Card>
 
@@ -458,6 +464,7 @@ function EncodeOverridesCard() {
           )}
         </p>
       ) : (
+        <div className="phone:-mx-4">
         <table className="w-full text-sm table-cards">
           <thead className="bg-muted/40 text-left">
             <tr>
@@ -485,7 +492,7 @@ function EncodeOverridesCard() {
                   <button
                     type="button"
                     onClick={() => resetOverride(o.source_class)}
-                    className="text-xs text-[var(--accent)] hover:underline"
+                    className="text-xs text-[var(--accent)] hover:underline phone:min-h-10 phone:px-2"
                     title={t(
                       "admin.qoe.overrides.resetHint",
                       "Drop this adaptive cap immediately. Worker will re-evaluate on the next tick.",
@@ -498,6 +505,7 @@ function EncodeOverridesCard() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </Card>
   );

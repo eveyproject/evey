@@ -29,7 +29,7 @@ const FEED_LABEL_KEYS: Record<string, string> = {
 };
 
 // Header and rows share one template so every column lines up.
-const ROW_GRID = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 sm:gap-4";
+const ROW_GRID = "grid grid-cols-[auto_minmax(0,1fr)_auto_auto] max-sm:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 sm:gap-4";
 
 function feedLabel(
   t: (k: string) => string,
@@ -222,20 +222,20 @@ export function FeedConfigCard() {
 
   const enabledCount = rows.filter((r) => r.enabled).length;
   const iconBtn =
-    "flex items-center justify-center w-6 h-5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-25 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]";
+    "flex items-center justify-center w-6 h-5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-25 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default phone:w-10 phone:h-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]";
 
   return (
-    <div className="max-w-2xl rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)]">
-      <p className="px-4 pt-3 pb-2 text-xs text-[var(--text-muted)]">
+    <div className="max-w-2xl rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] max-sm:border-0 max-sm:rounded-none">
+      <p className="px-4 max-sm:px-0 pt-3 pb-2 text-xs text-[var(--text-muted)]">
         {t("admin.serverConfig.feedConfig.hint")}
       </p>
 
       <div
-        className={`${ROW_GRID} px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] border-y border-[var(--border)]`}
+        className={`${ROW_GRID} px-4 max-sm:px-1 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] border-y border-[var(--border)]`}
       >
         <span className="w-[4.5rem]" />
         <span>{t("common.feeds.section")}</span>
-        <span className="w-20 text-center">{t("common.feeds.maxItems")}</span>
+        <span className="w-20 text-center max-sm:hidden">{t("common.feeds.maxItems")}</span>
         <span className="w-12 text-center">{t("common.enabled")}</span>
       </div>
 
@@ -256,7 +256,7 @@ export function FeedConfigCard() {
             <div
               key={row.feedType}
               data-feedrow={row.feedType}
-              className={`group ${ROW_GRID} relative px-4 py-2.5 border-b border-[var(--border)] last:border-b-0 transition-[background-color,box-shadow] duration-150 ${
+              className={`group ${ROW_GRID} relative px-4 max-sm:px-1 py-2.5 border-b border-[var(--border)] last:border-b-0 transition-[background-color,box-shadow] duration-150 ${
                 dragging
                   ? "z-10 bg-[var(--surface-raised)] shadow-[var(--shadow-lg)] ring-1 ring-[var(--accent)] rounded-[var(--radius-md)]"
                   : "hover:bg-[var(--surface-hover)]"
@@ -270,7 +270,7 @@ export function FeedConfigCard() {
                   : undefined
               }
             >
-              <div className="flex items-center gap-1.5 w-[4.5rem]">
+              <div className="flex items-center gap-1.5 w-[4.5rem] max-sm:row-span-2">
                 <span
                   onPointerDown={(e) => startPointerDrag(row.feedType, e)}
                   style={{ touchAction: "none" }}
@@ -303,17 +303,17 @@ export function FeedConfigCard() {
                     <ChevronDown size={14} />
                   </button>
                 </div>
-                <span className="w-5 text-right text-xs tabular-nums text-[var(--text-muted)]">
+                <span className="phone:hidden w-5 text-right text-xs tabular-nums text-[var(--text-muted)]">
                   {i + 1}
                 </span>
               </div>
 
               <div
-                className="min-w-0 transition-opacity duration-150"
+                className={`min-w-0 transition-opacity duration-150 ${plugin ? "max-sm:row-span-2" : ""}`}
                 style={{ opacity: row.enabled ? 1 : 0.5 }}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-sm font-medium truncate text-[var(--text)]" title={label}>
+                <div className="flex items-center gap-2 min-w-0 max-sm:flex-wrap max-sm:gap-y-0.5">
+                  <span className="text-sm font-medium truncate max-sm:whitespace-normal max-sm:break-words text-[var(--text)]" title={label}>
                     {label}
                   </span>
                   {plugin && (
@@ -328,7 +328,7 @@ export function FeedConfigCard() {
                 )}
               </div>
 
-              <div className="w-20 flex justify-center">
+              <div className={`w-20 flex justify-center ${plugin ? "max-sm:hidden" : "max-sm:w-auto max-sm:col-start-2 max-sm:row-start-2 max-sm:justify-start max-sm:items-center max-sm:gap-2"}`}>
                 {plugin ? (
                   <span
                     className="text-xs text-[var(--text-muted)]"
@@ -337,6 +337,8 @@ export function FeedConfigCard() {
                     -
                   </span>
                 ) : (
+                  <>
+                  <span className="hidden max-sm:inline text-xs text-[var(--text-muted)]" aria-hidden="true">{t("common.feeds.maxItems")}</span>
                   <input
                     type="number"
                     min={1}
@@ -352,10 +354,11 @@ export function FeedConfigCard() {
                     }}
                     className="w-16 h-8 text-center text-sm tabular-nums rounded-[var(--radius-sm)] border bg-[var(--bg)] border-[var(--border)] text-[var(--text)] focus:outline-none focus:border-[var(--accent)] disabled:opacity-40"
                   />
+                  </>
                 )}
               </div>
 
-              <div className="w-12 flex justify-center">
+              <div className="w-12 flex justify-center max-sm:col-start-3 max-sm:row-start-1 max-sm:row-span-2">
                 <Switch
                   checked={row.enabled}
                   onChange={() => toggle(i)}
@@ -367,8 +370,8 @@ export function FeedConfigCard() {
         })}
       </div>
 
-      <div className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[var(--border)] bg-[var(--surface)] rounded-b-[var(--radius-lg)]">
-        <span className="text-xs text-[var(--text-muted)]" data-testid="feeds-status">
+      <div className="sticky bottom-0 max-sm:-bottom-4 sm:phone-land:-bottom-6 z-20 flex flex-wrap items-center justify-between gap-3 px-4 max-sm:px-1 py-3 border-t border-[var(--border)] bg-[var(--surface)] rounded-b-[var(--radius-lg)]">
+        <span className="text-xs text-[var(--text-muted)] max-sm:flex-1 max-sm:min-w-0" data-testid="feeds-status">
           {dirty ? (
             <span className="inline-flex items-center gap-2 text-[var(--text)]">
               <span className="w-2 h-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />

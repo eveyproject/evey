@@ -120,7 +120,7 @@ export function APIKeySettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4 phone:flex-wrap">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text)]">{t("auth.apiKeys.title")}</h3>
           <p className="text-xs text-[var(--text-muted)] mt-1">
@@ -130,11 +130,11 @@ export function APIKeySettings() {
             to="/admin/api-docs"
             className="inline-flex items-center gap-1 text-xs text-[var(--accent)] hover:underline mt-2"
           >
-            <BookOpen size={13} aria-hidden="true" />
+            <BookOpen size={13} className="shrink-0" aria-hidden="true" />
             {t("auth.apiDocs.link")}
           </Link>
         </div>
-        <Button {...lock} variant="primary" onClick={() => setCreateOpen(true)}>
+        <Button {...lock} variant="primary" className="shrink-0 whitespace-nowrap" onClick={() => setCreateOpen(true)}>
           {t("common.newKey")}
         </Button>
       </div>
@@ -144,7 +144,8 @@ export function APIKeySettings() {
       ) : keys.length === 0 ? (
         <div className="text-sm text-[var(--text-muted)]">{t("auth.apiKeys.noKeys")}</div>
       ) : (
-        <table className="w-full text-sm border-collapse">
+        <div className="overflow-x-auto phone:-mx-4">
+        <table className="w-full text-sm border-collapse table-cards">
           <thead>
             <tr className="text-left text-xs text-[var(--text-muted)] border-b border-[var(--border)]">
               <th className="pb-2 font-semibold">{t("auth.apiKeys.name")}</th>
@@ -158,12 +159,12 @@ export function APIKeySettings() {
           <tbody>
             {keys.map((k) => (
               <tr key={k.id} className="border-b border-[var(--border)] last:border-0">
-                <td className="py-3 pr-4 font-medium text-[var(--text)]">{k.name}</td>
-                <td className="py-3 pr-4 font-mono text-[var(--text-muted)]">
+                <td data-label={t("auth.apiKeys.name")} className="py-3 pr-4 font-medium text-[var(--text)]">{k.name}</td>
+                <td data-label={t("auth.apiKeys.key")} className="py-3 pr-4 font-mono text-[var(--text-muted)]">
                   {k.key ? maskKey(k.key) : "evey_\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}
                 </td>
-                <td className="py-3 pr-4">
-                  <div className="flex flex-wrap gap-1">
+                <td data-label={t("auth.apiKeys.scopes")} className="py-3 pr-4">
+                  <div className="flex flex-wrap gap-1 phone:justify-end">
                     {(k.scopes ?? []).length === 0 ? (
                       <span className="text-xs text-[var(--text-muted)]">{t("auth.apiKeys.scopesAll")}</span>
                     ) : (
@@ -175,13 +176,13 @@ export function APIKeySettings() {
                     )}
                   </div>
                 </td>
-                <td className="py-3 pr-4 text-[var(--text-muted)]">{formatDate(k.createdAt)}</td>
-                <td className="py-3 pr-4 text-[var(--text-muted)]">{formatDate(k.lastUsedAt)}</td>
-                <td className="py-3">
+                <td data-label={t("auth.apiKeys.created")} className="py-3 pr-4 text-[var(--text-muted)]">{formatDate(k.createdAt)}</td>
+                <td data-label={t("auth.apiKeys.lastUsed")} className="py-3 pr-4 text-[var(--text-muted)]">{formatDate(k.lastUsedAt)}</td>
+                <td data-label="" className="py-3">
                   <Button
                     {...lock}
                     variant="danger"
-                    className="py-1 px-2 text-xs"
+                    className="py-1 px-2 text-xs phone:min-h-10 phone:px-4"
                     onClick={() => setRevokeTarget(k)}
                   >
                     {t("common.revoke")}
@@ -191,6 +192,7 @@ export function APIKeySettings() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {/* Create dialog */}
@@ -208,7 +210,7 @@ export function APIKeySettings() {
           <div>
             <p className="text-xs font-medium mb-2 text-[var(--text)]">{t("auth.apiKeys.scopes")}</p>
             <p className="text-xs text-[var(--text-muted)] mb-2">{t("auth.apiKeys.scopesHint")}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 phone-land:grid-cols-1 gap-1.5 pl-2">
               {SCOPE_OPTIONS.map((sc) => (
                 <label key={sc} className="flex items-center gap-2 cursor-pointer select-none">
                   <input
@@ -218,7 +220,7 @@ export function APIKeySettings() {
                     className="accent-[var(--accent)]"
                   />
                   <span className="text-xs font-mono text-[var(--text-muted)]">{sc}</span>
-                  <span className="text-xs text-[var(--text-muted)]">- {t(`auth.apiKeys.scopeLabels.${sc}`)}</span>
+                  <span className="text-xs text-[var(--text-muted)]">- {t(`auth.apiKeys.scopeLabels.${sc}`, { nsSeparator: false })}</span>
                 </label>
               ))}
             </div>

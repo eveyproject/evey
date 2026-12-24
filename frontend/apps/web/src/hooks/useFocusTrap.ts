@@ -25,7 +25,9 @@ export function useFocusTrap(
     if (!container) return;
 
     const focusables = container.querySelectorAll<HTMLElement>(FOCUSABLE);
-    if (focusables.length > 0) focusables[0].focus();
+    // A dialog's close cross sits first but must not take the focus from its field.
+    const first = Array.from(focusables).find((el) => !el.hasAttribute("data-dialog-close"));
+    if (first) first.focus();
     else container.focus();
 
     const handler = (e: KeyboardEvent) => {

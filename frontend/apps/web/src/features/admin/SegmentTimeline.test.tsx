@@ -44,6 +44,15 @@ describe("SegmentTimeline", () => {
     expect(screen.getByTestId("segment-block-recap")).toBeInTheDocument();
   });
 
+  it("names the type and the origin of a segment, and falls back to the raw origin", () => {
+    const props = { durationMs: 2700000, onSelectSegment: vi.fn(), onSegmentChange: vi.fn() };
+    const { rerender } = render(<SegmentTimeline {...props} segments={[endCreditsSegment]} selectedType="end_credits" />);
+    expect(screen.getAllByText("End credits")).toHaveLength(2);
+    expect(screen.getByText("70% - applied from another episode")).toBeInTheDocument();
+    rerender(<SegmentTimeline {...props} segments={[introSegment]} selectedType="intro" />);
+    expect(screen.getByText("90% - trickplay")).toBeInTheDocument();
+  });
+
   it("clicking a block calls onSelectSegment with the correct type", () => {
     const onSelect = vi.fn();
     render(
