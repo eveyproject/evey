@@ -156,6 +156,9 @@ export interface PlayerProviderProps {
   /** The film is playing on another device (Cast / Remote Playback fling):
    *  the OS transport must not reach this element. */
   remotePlaybackActive?: boolean;
+  /** Filled with the 0-200% volume step, for the keyboard handler that lives
+   *  above this provider. */
+  volumeStepRef?: React.MutableRefObject<((delta: number) => void) | null>;
   children: React.ReactNode;
 }
 
@@ -193,6 +196,7 @@ export function PlayerProvider({
   audioOffsetAvailable,
   onPlayEpisode,
   remotePlaybackActive = false,
+  volumeStepRef,
   children,
 }: PlayerProviderProps) {
   const [playing, setPlaying] = useState(false);
@@ -222,6 +226,29 @@ export function PlayerProvider({
     },
     [applyBoost],
   );
+
+  // One step across the full 0-200% range, shared by the wheel and the arrow
+  // keys: the 0-100% part rides the native element volume, the 100-200% part
+  // the boost gain (same split as the slider).
+  const stepVolume = useCallback(
+    (delta: number) => {
+      const video = videoRef.current;
+      if (!video) return;
+      const current = boostRef.current > 1 ? boostRef.current : video.volume;
+      const next = Math.min(2, Math.max(0, Math.round((current + delta) * 100) / 100));
+      video.volume = Math.min(1, next);
+      if (next > 0 && delta > 0 && video.muted) video.muted = false;
+      setBoost(next > 1 ? next : 1);
+    },
+    [videoRef, setBoost],
+  );
+  useEffect(() => {
+    if (!volumeStepRef) return;
+    volumeStepRef.current = stepVolume;
+    return () => {
+      volumeStepRef.current = null;
+    };
+  }, [volumeStepRef, stepVolume]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -254,17 +281,11 @@ export function PlayerProvider({
       if (b.length > 0) setBufferedEnd(b.end(b.length - 1));
     }
     function onWheel(e: WheelEvent) {
-      // Wheel over the video adjusts volume across the full 0-200% range: the
-      // 0-100% part rides the native element volume, the 100-200% part the boost
-      // gain (same split as the slider). Registered passive:false so
-      // preventDefault actually stops the page scrolling under the cursor.
+      // Wheel over the video adjusts volume across the full 0-200% range.
+      // Registered passive:false so preventDefault actually stops the page
+      // scrolling under the cursor.
       e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.05 : -0.05;
-      const current = boostRef.current > 1 ? boostRef.current : video!.volume;
-      const next = Math.min(2, Math.max(0, current + delta));
-      video!.volume = Math.min(1, next);
-      if (next > 0 && video!.muted) video!.muted = false;
-      setBoost(next > 1 ? next : 1);
+      stepVolume(e.deltaY < 0 ? 0.05 : -0.05);
     }
 
     // Wheel is caught on the player container (the video's parent) so scrolling
@@ -300,7 +321,7 @@ export function PlayerProvider({
       video.removeEventListener("leavepictureinpicture", onLeavePip);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
-  }, [videoRef, applyBoost, setBoost]);
+  }, [videoRef, applyBoost, stepVolume]);
 
   const effectiveDuration = computeEffectiveDuration(knownDurationSec, duration);
 
