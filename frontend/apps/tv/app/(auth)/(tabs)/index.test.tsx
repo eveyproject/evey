@@ -257,7 +257,7 @@ beforeEach(() => {
   collectionsMock.mockReturnValue({ data: { collections: [] }, isLoading: false });
 });
 
-// The hero is gone (2026-09-19): the home opens on the first row that has
+// The hero is gone: the home opens on the first row that has
 // something in it, which is also the first thing the eye lands on.
 describe("homeTopOffset (the page while the focus sits on the first row)", () => {
   it("stays on the first pixel while the row fits whole on screen", () => {
@@ -370,6 +370,13 @@ describe("HomeScreen per-library rows", () => {
     );
   });
 
+  it("asks each library row for the titles the profile has not watched", () => {
+    render(<HomeScreen />);
+    expect(getLibraryServiceListMediaItemsQueryOptionsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ libraryId: "lib-1", unwatchedOnly: true }),
+    );
+  });
+
   it("keeps the initial D-pad focus coherent: falls through past the static rows to the first non-empty library row", () => {
     resumeMock.mockReturnValue({ data: { items: [], progress: [] }, isLoading: false });
     listMediaItemsMock.mockReturnValue({ data: { items: [] }, isLoading: false }); // hides the hero too
@@ -380,7 +387,7 @@ describe("HomeScreen per-library rows", () => {
 });
 
 // The home used to hardcode three rows plus one per library; the owner asked
-// (2026-08-02) for it to match web/mobile, which means the SERVER decides what
+// for it to match web/mobile, which means the SERVER decides what
 // is on screen and in what order.
 describe("HomeScreen feed-config driven rows", () => {
   beforeEach(() => {
