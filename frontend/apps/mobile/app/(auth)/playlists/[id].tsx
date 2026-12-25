@@ -116,7 +116,7 @@ function PlaylistItemRow({
           <Ionicons name="close-circle-outline" size={18} color={theme.colors.textMuted} />
         </Pressable>
       )}
-      <Ionicons name="chevron-forward" size={16} color={theme.colors.textMuted} />
+      <Ionicons name="chevron-forward" size={16} color={theme.colors.textMuted} accessible={false} accessibilityElementsHidden importantForAccessibility="no" />
     </TouchableOpacity>
   );
 }
