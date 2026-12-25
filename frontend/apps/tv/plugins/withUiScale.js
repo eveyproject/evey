@@ -10,8 +10,12 @@ const { withMainApplication, withMainActivity } = require("expo/config-plugins")
 //   1. the Activity's resources (ReactSurfaceImpl.setLayoutConstraints reads
 //      context.resources.displayMetrics.density for the C++ layout) - covered
 //      by an override configuration in MainActivity.attachBaseContext;
-//   2. the Application's DisplayMetrics object, which React Native copies
-//      its own metrics from - mutated in place by applyUiScale();
+//   2. the Application's resources: React Native reads the window size it
+//      gives JavaScript (useWindowDimensions) from them at every layout.
+//      Android rewrites that DisplayMetrics object whenever the process gets a
+//      configuration, the first activity's included, so changing it in place
+//      does not last. The Application is attached to a context with the scaled
+//      density instead, which every later configuration is merged under;
 //   3. DisplayMetricsHolder's SCREEN metrics, rebuilt from the real display by
 //      ReactRootView.init() (PixelUtil.toPixelFromDIP/SP read these) - mutated
 //      by applyUiScale() once they exist: right after super.onCreate in
@@ -26,26 +30,33 @@ const KEY = "scale";
 function applicationSnippet(defaultPercent) {
   return `
   // Evey UI scale - see plugins/withUiScale.js (the source of this block).
-  fun uiScalePercent(): Int =
-    getSharedPreferences("${PREFS}", MODE_PRIVATE).getInt("${KEY}", ${defaultPercent}).coerceIn(50, 150)
+  private fun uiScalePercent(context: android.content.Context): Int =
+    context.getSharedPreferences("${PREFS}", MODE_PRIVATE).getInt("${KEY}", ${defaultPercent}).coerceIn(50, 150)
+
+  fun uiScalePercent(): Int = uiScalePercent(this)
+
+  override fun attachBaseContext(base: android.content.Context) {
+    val percent = uiScalePercent(base)
+    if (percent == 100) {
+      super.attachBaseContext(base)
+      return
+    }
+    val override = Configuration()
+    override.densityDpi = base.resources.configuration.densityDpi * percent / 100
+    super.attachBaseContext(base.createConfigurationContext(override))
+  }
 
   fun applyUiScale() {
-    val percent = uiScalePercent()
-    if (percent == 100) return
-    val config = resources.configuration
-    val scaledDpi = config.densityDpi * percent / 100
-    val scale = { dm: android.util.DisplayMetrics ->
-      dm.densityDpi = scaledDpi
-      dm.density = scaledDpi / 160f
-      dm.scaledDensity = dm.density * config.fontScale
-    }
-    scale(resources.displayMetrics)
+    if (uiScalePercent() == 100) return
+    val config = resources.configuration // already scaled, see attachBaseContext
     try {
-      scale(com.facebook.react.uimanager.DisplayMetricsHolder.getScreenDisplayMetrics())
+      val screen = com.facebook.react.uimanager.DisplayMetricsHolder.getScreenDisplayMetrics()
+      screen.densityDpi = config.densityDpi
+      screen.density = config.densityDpi / 160f
+      screen.scaledDensity = screen.density * config.fontScale
     } catch (e: IllegalStateException) {
-      // React Native not initialised yet: its init copies the application
-      // metrics scaled above; the screen metrics are scaled by the Activity
-      // hook once the root view exists.
+      // React Native not initialised yet: the screen metrics are scaled by the
+      // Activity hook once the root view exists.
     }
   }
 `;
@@ -111,8 +122,8 @@ function applyUiScaleToMainApplication(src, defaultPercent) {
 
 function applyUiScaleToMainActivity(src) {
   if (src.includes("applyUiScale()")) return src;
-  // Before super.onCreate: the application metrics (React Native's window
-  // metrics copy them); after: the screen metrics the root view just rebuilt.
+  // Before super.onCreate for a React Native already running, after it for
+  // the screen metrics the root view just rebuilt.
   let out = src.replace(
     /(\n\s*override fun onCreate\(savedInstanceState: Bundle\?\) \{\n)/,
     `$1    (application as? MainApplication)?.applyUiScale() // Evey UI scale, see plugins/withUiScale.js\n`,
