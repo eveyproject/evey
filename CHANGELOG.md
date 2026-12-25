@@ -7,7 +7,42 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-25
+
+Server image `eveyproject/evey:0.1.25` (also `0.1` and `latest`).
+
+### Upgrade notes
+- No migration in this release.
+- The phone and TV apps move to a new runtime. An app installed from the store
+  keeps the code it has until its next store build: the changes to the Android
+  phone and TV apps below arrive with that build, not with the server.
+- Files the server had remuxed are remuxed again the next time they are
+  played.
+- Someone signed in to several servers in the phone or TV app may have to sign
+  in once more on some of them after the app update.
+
+### Added
+- A playlist of films and series plays through on every client: **Play all**,
+  a play button on each row, previous and next in the player, and a series
+  taken episode by episode. Playback asks whether anyone is still watching
+  after three titles nobody touched.
+- A Chromecast follows the playlist it was started from, even once the phone
+  or the computer is asleep.
+- The play queue of the web reaches the phone app, the web at phone width and
+  both televisions: add a track or a whole album, reorder, remove, clear. On
+  the televisions too, the queue can be saved as a playlist.
+- The phone app builds and runs on iOS, from the sources: playback, downloads
+  as MP4, volume above 100 % on files played directly, and code updates served
+  by the instance as on Android. It is not in a store.
+
 ### Changed
+- Every page and dialog of the web and of the phone app fits a phone, upright
+  and on its side, the web music page and its mini player included.
+- The phone and TV apps are built on Expo SDK 58.
+- Stopping a session and deleting a configuration entry in the admin panel ask
+  in words, with a button to confirm and one to cancel, instead of a first
+  click that armed the button for four seconds.
+- The card announcing what plays next shows the whole title.
 - A plugin's web module is no longer held to a few frames a second: it may
   draw thirty a second at rest, on every device, so an animated one reads as
   smooth. It rests while the viewer moves instead: while the remote is in
@@ -21,6 +56,28 @@ line - earlier history lives in git.
 - The plugin's log says what each device draws for a plugin left to it, the
   web module or the native surface, why, and the app version it runs, once
   and when it changes.
+
+### Fixed
+- Adding a music track to a playlist was refused for every track.
+- A title the profile has watched leaves its "recently added" row on both
+  television homes, as on the web and on the phone.
+- The arrow keys raise the web player's volume past 100 %, as the wheel does,
+  and the phone's volume bar reads its position up to 200 %.
+- On Android TV, the widget above the first row of the home is no longer cut
+  at launch.
+- Opus and FLAC tracks that do not declare the length of their frames keep
+  their timing when a Matroska file is remuxed.
+- A player that negotiates twice in a row while the server reads a file's
+  keyframes is no longer told the file is busy.
+- The buttons of a playlist row can be reached with a screen reader.
+- The demo builds Sintel again, from the archive Blender now serves it in.
+
+### Security
+- The phone and TV apps and the television web app keep one refresh token per
+  server, and never send it to another one.
+- The npm packages with a published advisory move to their patched versions:
+  axios, css-what, domutils, es-toolkit, esbuild, parse5,
+  postcss-selector-parser, semver, ws and zod.
 
 ## [0.1.24] - 2026-12-20
 
