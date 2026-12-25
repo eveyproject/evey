@@ -840,7 +840,7 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
       });
     }
     return out;
-  }, [audioStreams, subtitleStreams, selectedAudio, selectedSubtitle, burnIn, quality, speed, chapters, panel, time, t, restartKeepingPlace, seekTo, sleep, clientSubtitle, subtitleStyle, applySubtitleStyle, volume, nextEp, media?.type, autoAdvance, toggleAutoplay, streamInfo, subtitleLabel, audioLabel]);
+  }, [playlist, audioStreams, subtitleStreams, selectedAudio, selectedSubtitle, burnIn, quality, speed, chapters, panel, time, t, restartKeepingPlace, seekTo, sleep, clientSubtitle, subtitleStyle, applySubtitleStyle, volume, nextEp, media?.type, autoAdvance, toggleAutoplay, streamInfo, subtitleLabel, audioLabel]);
 
   // --- bar -------------------------------------------------------------------
   const cycleSpeed = useCallback(() => {
