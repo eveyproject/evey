@@ -1,4 +1,4 @@
-import { buildCastStreamUrl, type CastProfile, type ReceiverStreamInfo } from "@evey/media-caps/cast";
+import { buildCastStreamUrl, type CastPlaylistRef, type CastProfile, type ReceiverStreamInfo } from "@evey/media-caps/cast";
 import type { SubtitleStream } from "../SubtitleSelector";
 import { defaultAudioCandidates } from "@evey/api";
 // The codec/HLS negotiation helpers are shared with the TV web client:
@@ -119,9 +119,10 @@ export function planCastLoad(
   audioTrack: number,
   resumeAtSec: number,
   gapless: boolean,
+  playlist?: CastPlaylistRef,
 ): CastLoadPlan {
   return {
-    url: buildCastStreamUrl(origin, mediaId, verdict, castToken, profile, { audioTrack, gapless }),
+    url: buildCastStreamUrl(origin, mediaId, verdict, castToken, profile, { audioTrack, gapless, playlist }),
     resumeSec: castResumeSec(resumeAtSec),
   };
 }

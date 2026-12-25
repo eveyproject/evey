@@ -96,6 +96,9 @@ type HTTPServer struct {
 	// CastResume reads a profile's saved position for cast-next. nil = every
 	// next episode starts at zero.
 	CastResume CastResumeReader
+	// CastSeriesTarget is where a profile is in a series, for a series that
+	// follows in a cast playlist. nil = its first episode.
+	CastSeriesTarget CastSeriesTarget
 
 	// Library
 	LibCmdSvc   *applibrary.CommandService

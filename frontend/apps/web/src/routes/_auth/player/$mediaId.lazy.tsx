@@ -448,6 +448,7 @@ function PlayerPageInner({ mediaId }: { mediaId: string }) {
             episodes={isEpisode ? episodes : undefined}
             currentEpisodeId={mediaId}
             playOrder={playOrder}
+            playlistRef={playlistRef}
             onSeasonChange={setSelectedSeasonId}
             onEpisodeChange={handleEpisodeChange}
             chapters={chapters}

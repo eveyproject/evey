@@ -47,7 +47,15 @@ describe("parseCastNextResponse", () => {
       episodeNumber: 5,
       seriesTitle: "Some Series",
       resumePositionMs: 754000,
+      playlistEntryId: "",
     });
+  });
+
+  // A film that follows in a playlist has no number: its title alone.
+  it("names a film that follows in a playlist by its title", () => {
+    const info = parseCastNextResponse({ next_media_item_id: "mi-2", token: "tok-2", title: "A film", playlist_entry_id: "mi-2" })!;
+    expect(info.playlistEntryId).toBe("mi-2");
+    expect(upNextLabel(info, "fr").title).toBe("A film");
   });
 
   // The next episode starts where the profile left it; anything else the
@@ -80,6 +88,13 @@ describe("buildNextMasterUrl", () => {
   it("swaps id and token, normalizes onto the master path, drops rescue params", () => {
     const url = buildNextMasterUrl(MASTER, { nextMediaItemId: "mi-2", token: "tok-2" });
     expect(url).toBe("https://evey.example/api/v1/media/mi-2/hls/master.m3u8?token=tok-2&wasmAudio=1");
+  });
+
+  it("keeps the playlist and moves on to the next title's entry", () => {
+    const current = "https://evey.example/api/v1/media/mi-1/stream?token=tok-1&playlist=pl&entry=film";
+    expect(new URL(buildCastNextUrl(current)!).searchParams.get("entry")).toBe("film");
+    const next = new URL(buildNextMasterUrl(current, { nextMediaItemId: "mi-2", token: "tok-2", playlistEntryId: "show" })!);
+    expect([next.searchParams.get("playlist"), next.searchParams.get("entry")]).toEqual(["pl", "show"]);
   });
 
   it("normalizes a direct-play current URL onto the master path", () => {

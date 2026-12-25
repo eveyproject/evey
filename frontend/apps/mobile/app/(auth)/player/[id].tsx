@@ -980,6 +980,7 @@ const { id, restart, audio, subtitle, room, playlist, entry } = useLocalSearchPa
     fallbackDurationSec: media?.durationMs ? Number(media.durationMs) / 1000 : 0,
     streamInfo,
     serverUrl,
+    playlistRef,
   });
 
   // Open in whatever orientation the user is currently holding the device in.

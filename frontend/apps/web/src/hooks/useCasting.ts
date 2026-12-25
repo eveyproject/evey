@@ -3,7 +3,7 @@
 // Chromecast for browsers without the SDK), and DLNA renderer fallback.
 import { useState, useCallback, useEffect, useRef } from "react";
 import { eveyFetch } from "@evey/api";
-import type { ObservedReceiverCaps } from "@evey/media-caps/cast";
+import type { CastPlaylistRef, ObservedReceiverCaps } from "@evey/media-caps/cast";
 import { askReceiverCaps as sharedAskReceiverCaps, CAPS_NAMESPACE, CAPS_RETRY_MS, CAPS_TIMEOUT_MS, type CapsAnswer, type CapsTransport } from "@evey/media-caps/caps";
 import { buildCastCustomData, buildLaunchCredentials, CAST_CREDENTIALS_TYPE } from "@evey/media-caps/launch";
 import { toast } from "@evey/store";
@@ -39,7 +39,7 @@ export async function loadChromecastMedia(
   // What an Evey TV app needs to play this through its OWN player: a media
   // id, not a URL. Absent on the Web Receiver path, which reads the URL
   // above and ignores this entirely - one LoadRequest, two receivers.
-  eveyMedia?: { mediaId: string; audioTrack?: number; subtitleTrack?: number | "off" },
+  eveyMedia?: EveyCastMedia,
 ): Promise<void> {
   const chrome = window.chrome;
   const isHls = absoluteUrl.includes("m3u8");
@@ -64,6 +64,7 @@ export async function loadChromecastMedia(
       positionSec: startAtSec,
       audioTrack: eveyMedia.audioTrack,
       subtitleTrack: eveyMedia.subtitleTrack,
+      playlist: eveyMedia.playlist,
       serverOrigin: window.location.origin,
     });
   }
@@ -73,6 +74,13 @@ export async function loadChromecastMedia(
   loadRequest.autoplay = true;
   if (startAtSec > 0) loadRequest.currentTime = startAtSec;
   await session.loadMedia(loadRequest);
+}
+
+export interface EveyCastMedia {
+  mediaId: string;
+  audioTrack?: number;
+  subtitleTrack?: number | "off";
+  playlist?: CastPlaylistRef;
 }
 
 // CastTarget is what the sender learned about the device it is about to hand
@@ -162,7 +170,7 @@ const readyCallbacks: Array<() => void> = [];
 //
 // ⚠️ Chrome for ANDROID DOES initialize it - a comment here used to claim the
 // opposite ("chrome.cast never materializes"), and the whole cast routing was
-// built on that belief. Production telemetry (2026-07-22) says otherwise: every
+// built on that belief. Production telemetry says otherwise: every
 // tap from an Android phone reported sdk=true. Worse, the session it then opens
 // FAILS in mobile mode and only completes with "Desktop site" on - so a phone
 // silently took the SDK path and hit a dead end, while the Remote Playback
@@ -229,7 +237,7 @@ function ensureCastSdk() {
 // Reporter shape borrowed from the player beacon (createPlayerEventReporter).
 // The SDK cast path reported NOTHING until now: when a user said "casting is
 // broken", the server logs held zero trace of the attempt, and diagnosing it
-// meant guessing. The fling path has had this since 2026-07-21; this closes
+// meant guessing. The fling path has had this for long; this closes
 // the other half.
 type CastReporter = (e: { type: string; details?: string; fatal?: boolean }) => void;
 
@@ -399,7 +407,7 @@ export function useCasting(report?: CastReporter) {
   // Playback fling). "load-failed" is not - the receiver took the session and
   // refused the media, and handing it the same URL another way changes nothing.
   // opts.skipSdk: Chrome Android reports the Cast SDK as ready but cannot
-  // complete a session with it (measured in prod 2026-07-22: sdk=true then
+  // complete a session with it (measured in prod: sdk=true then
   // session error, while the same phone in desktop-site mode connects fine).
   // The mobile tap path passes skipSdk to go straight to the server-side cast.
   //
@@ -416,7 +424,7 @@ export function useCasting(report?: CastReporter) {
     // rides the LOAD so an Evey TV app can play the item itself. Both are
     // optional: without them the cast behaves exactly as it did before, on
     // the Web Receiver.
-    opts?: { skipSdk?: boolean; userId?: string; profileId?: string; eveyMedia?: { mediaId: string; audioTrack?: number; subtitleTrack?: number | "off" } },
+    opts?: { skipSdk?: boolean; userId?: string; profileId?: string; eveyMedia?: EveyCastMedia },
   ): Promise<CastAttempt> => {
     log(TAG, "startCast - title:", title);
     // Same diagnostic payload as the fling path: whether the tap's activation

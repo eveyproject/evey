@@ -99,6 +99,14 @@ describe("buildCastStreamUrl", () => {
     expect(url).toBe(`${SRV}/api/v1/media/m1/stream?token=tok`);
   });
 
+  it("names the playlist on the raw file as on the master, so the receiver can follow it", () => {
+    const playlist = { playlistId: "pl", entryId: "show" };
+    for (const playMethod of ["PLAY_METHOD_DIRECT_PLAY", "PLAY_METHOD_TRANSCODE"]) {
+      const q = new URL(buildCastStreamUrl(SRV, "m1", { playMethod }, "tok", pickCastProfile("Chromecast"), { playlist })).searchParams;
+      expect([q.get("token"), q.get("playlist"), q.get("entry")]).toEqual(["tok", "pl", "show"]);
+    }
+  });
+
   it("plays it safe on the HLS master when no receiver verdict is in hand", () => {
     const url = buildCastStreamUrl(SRV, "m1", null, "tok", pickCastProfile("Chromecast"));
     expect(url).toContain(`${SRV}/api/v1/media/m1/hls/master.m3u8`);
@@ -144,7 +152,7 @@ describe("pickCastProfile - evidence-driven entries from the prod beacon", () =>
   // MiTV-AFMU0 (an Amlogic Android TV). The "Dolby Audio" certification holds for
   // the TV's ANDROID apps, not for its cast runtime: serving E-AC-3 as
   // passthrough to the Default Media Receiver made 3 out of 3 casts fail in
-  // prod on 2026-07-25 (TV stuck on the backdrop, zero audio segment
+  // prod (TV stuck on the backdrop, zero audio segment
   // requested), while the SAME TV played the SAME files the day before when
   // the floor profile forced the AAC transcode. Same philosophy as the Ultra
   // entry: NEVER bet on a cast receiver's Dolby passthrough.

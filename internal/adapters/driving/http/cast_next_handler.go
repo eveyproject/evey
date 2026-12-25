@@ -8,9 +8,11 @@ package httpapi
 // wake the phone to continue. The receiver calls
 // this near the end of playback; the response names the next episode and
 // carries a fresh cast token for it, so the receiver can swap media on its
-// own. The current token IS the authorization: it only ever unlocks the
-// single immediately-next episode, re-checked against library access and
-// parental rules exactly like prewarm-next (same IDOR/pivot surface).
+// own. The current token IS the authorization: it only ever unlocks what
+// immediately follows - the next episode, or the next title of the playlist
+// the cast was started from when that playlist is the token's own profile's -
+// re-checked against library access and parental rules exactly like
+// prewarm-next (same IDOR/pivot surface).
 
 import (
 	"context"
@@ -19,6 +21,8 @@ import (
 	"net/http"
 
 	appmedia "github.com/eveyproject/evey/internal/app/media"
+	domainlibrary "github.com/eveyproject/evey/internal/domain/library"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	domainuser "github.com/eveyproject/evey/internal/domain/user"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 	"go.opentelemetry.io/otel/attribute"
@@ -35,12 +39,16 @@ type castNextResponse struct {
 	// never started it or finished it: the receiver starts there, as the
 	// apps resume an unfinished episode and restart a watched one.
 	ResumePositionMs int64 `json:"resume_position_ms"`
+	// PlaylistEntryID is the playlist entry the next title comes from, which
+	// the receiver sends back when it asks for the one after.
+	PlaylistEntryID string `json:"playlist_entry_id,omitempty"`
 }
 
 // serveCastNext handles POST /api/v1/media/{id}/cast-next (streamAuth).
 // Receiver-only by design: a JWT caller has the full gRPC surface for
 // episode navigation and must not use this token mint as a shortcut.
-// 204 = nothing to chain (movie, series finale, next file missing).
+// 204 = nothing to chain (movie, series finale, end of the playlist, next
+// file missing).
 func (h *hlsVODServe) serveCastNext(w http.ResponseWriter, r *http.Request) {
 	ctx, span := tracing.StartSpan(r.Context(), "http.transcode.CastNext")
 	defer span.End()
@@ -69,12 +77,22 @@ func (h *hlsVODServe) serveCastNext(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"not found"}`, http.StatusNotFound)
 		return
 	}
-	if curItem.Type != "episode" {
+	playlistID, entryID := r.URL.Query().Get("playlist"), r.URL.Query().Get("entry")
+	inPlaylist := playlistID != "" && entryID != ""
+	if curItem.Type != "episode" && !inPlaylist {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 
-	next, err := h.libSvc.NextEpisodeOf(r.Context(), currentID)
+	var next *domainlibrary.MediaItem
+	var nextEntryID string
+	if inPlaylist {
+		next, nextEntryID, err = h.castNextInPlaylist(r.Context(), st.ProfileID, playlistID, entryID, curItem, func(m *domainlibrary.MediaItem) bool {
+			return h.castMayPlay(r.Context(), st, m)
+		})
+	} else {
+		next, err = h.libSvc.NextEpisodeOf(r.Context(), currentID)
+	}
 	if err != nil {
 		span.RecordError(err)
 		slog.WarnContext(r.Context(), "cast-next: next episode lookup failed", slog.String("current_id", currentID), slog.Any("err", err))
@@ -116,6 +134,7 @@ func (h *hlsVODServe) serveCastNext(w http.ResponseWriter, r *http.Request) {
 		NextMediaItemID: string(next.ID),
 		Token:           token,
 		Title:           next.Title,
+		PlaylistEntryID: nextEntryID,
 	}
 	if next.IndexNumber != nil {
 		resp.EpisodeNumber = *next.IndexNumber
@@ -166,6 +185,18 @@ func (h *hlsVODServe) serveCastNext(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		slog.WarnContext(r.Context(), "cast-next: encode failed", slog.Any("err", err))
 	}
+}
+
+// castMayPlay is the token's own right to a title: its library and the
+// profile's parental rules. No checker, or one that cannot answer, is a no.
+func (h *hlsVODServe) castMayPlay(ctx context.Context, st *shared.StreamToken, m *domainlibrary.MediaItem) bool {
+	if h.libraryAccess == nil {
+		return false
+	}
+	if ok, err := h.libraryAccess.HasAccess(ctx, st.UserID, m.LibraryID); err != nil || !ok {
+		return false
+	}
+	return h.parental == nil || !h.parental.BlockedByParental(ctx, string(st.ProfileID), m)
 }
 
 // castResumePosition is the saved position of the next episode for the
