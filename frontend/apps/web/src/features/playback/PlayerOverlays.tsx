@@ -93,31 +93,49 @@ export function BufferingIndicator() {
   );
 }
 
+// These overlays cover the top bar and its arrow, and a phone has no Escape key.
+function OverlayBackButton({ onBack }: { onBack?: () => void }) {
+  const { t } = useTranslation();
+  if (!onBack) return null;
+  return (
+    <button
+      onClick={onBack}
+      data-testid="player-overlay-back"
+      className="hidden phone:block px-4 py-2 rounded text-sm font-medium bg-[var(--overlay-btn-bg)]"
+    >
+      {t("player.goBack")}
+    </button>
+  );
+}
+
 export function FatalErrorOverlay({
   mediaId,
   streamToken,
   title,
   onRetry,
+  onBack,
 }: {
   mediaId: string;
   streamToken?: string | null;
   title?: string;
   onRetry: () => void;
+  onBack?: () => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="absolute inset-0 flex items-center justify-center z-[10] bg-[var(--overlay-bg-strong)]">
-      <div className="flex flex-col items-center gap-4 text-white">
+      <div className="flex flex-col items-center gap-4 text-white phone:px-6 phone:text-center">
         <TriangleAlert size={ICON["4xl"]} className="text-[var(--color-danger)]" strokeWidth={1.5} />
         <p className="text-lg font-medium">{t("player.playbackFailed")}</p>
         <p className="text-sm text-[var(--overlay-text-muted)]">{t("player.unableToPlayAnyQuality")}</p>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center phone:flex-wrap phone:justify-center gap-2">
           <button
             onClick={onRetry}
             className="px-4 py-2 rounded text-sm font-medium bg-[var(--overlay-btn-hover-bg)]"
           >
             {t("player.retry")}
           </button>
+          <OverlayBackButton onBack={onBack} />
           {/* Playability fallback: if the server can't deliver a playable
               stream, let the user download the original file instead of
               being stuck on the error. */}
@@ -134,7 +152,7 @@ export function FatalErrorOverlay({
 // broken, the server just isn't ready to serve THIS request yet. Calm icon (no
 // red TriangleAlert) and copy that names neither "transcoding" nor any other
 // internal term.
-export function ShedOverlay({ shedReason, onRetry }: { shedReason: NonNullable<ShedReason>; onRetry: () => void }) {
+export function ShedOverlay({ shedReason, onRetry, onBack }: { shedReason: NonNullable<ShedReason>; onRetry: () => void; onBack?: () => void }) {
   const { t } = useTranslation();
   return (
     <div className="absolute inset-0 flex items-center justify-center z-[10] bg-[var(--overlay-bg-strong)]">
@@ -156,6 +174,7 @@ export function ShedOverlay({ shedReason, onRetry }: { shedReason: NonNullable<S
             {t("player.retry")}
           </button>
         )}
+        <OverlayBackButton onBack={onBack} />
       </div>
     </div>
   );

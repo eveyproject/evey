@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { formatDurationMs, isPositive } from "@evey/api";
-import { View, Text, SectionList, Pressable, Alert, RefreshControl, StyleSheet } from "react-native";
+import { View, Text, SectionList, Pressable, RefreshControl, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -23,6 +23,7 @@ import { ProgressBar } from "../../src/components/ProgressBar";
 import { LoadFailed } from "../../src/components/LoadFailed";
 import { Skeleton } from "../../src/components/Skeleton";
 import { groupHistoryByDate } from "../../src/lib/historyGrouping";
+import { AppAlert as Alert } from "../../src/components/AppAlert";
 
 function formatDate(iso: string | undefined): string {
   if (!iso) return "";

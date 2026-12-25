@@ -208,6 +208,8 @@ person:
   guestStar: 特邀嘉宾
   yearsOld: 岁
 detail:
+  more: "更多"
+  runtimeDays: "{{days}}天{{hours}}小时"
   shareLink: 分享链接
   downloadSeason: "下载本季"
   downloadSeries: "下载剧集"
@@ -412,6 +414,18 @@ music:
   playQueue: "播放"
   saveQueueAsPlaylist: "保存为播放列表"
   queueSaved: "队列已保存为“{{name}}”"
+  playNext: "下一首播放"
+  nextTrack: "下一首：{{title}}"
+  nextUp: "接下来"
+  tapToUndo: "点按以撤销"
+  queueEmptyTitle: "队列中暂无内容"
+  queueEmptyHint: "点按曲目、专辑或播放列表上的 +，即可加入此处。"
+  goToAlbum: "前往专辑"
+  goToArtist: "前往艺人"
+  trackActions: "{{title}} 的操作"
+  queueGestureHint: "按住手柄移动，滑动移除"
+  queueTouchHint: "长按曲目即可移动"
+  queueEmptyHintTv: "打开专辑并按曲目旁的 +,或添加整张专辑。"
   alreadyInPlaylist: "已在播放列表中"
   addedToPlaylistCount_one: "已将 {{count}} 首曲目添加到播放列表"
   addedToPlaylistCount_other: "已将 {{count}} 首曲目添加到播放列表"
@@ -567,6 +581,7 @@ playlist:
   noItemsManual: 从媒体详情页面添加项目。
   removedFromPlaylist: 已从播放列表移除
   failedRemove: 移除失败
+  playFrom: "从此处播放"
   moveItemUp: 上移
   moveItemDown: 下移
   removeItem: 移除

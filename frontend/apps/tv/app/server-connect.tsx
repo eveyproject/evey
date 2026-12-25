@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, StyleSheet, ScrollView, Modal } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, StyleSheet, ScrollView, Modal, type TextInputInstance } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { setBaseURL } from "@evey/api";
@@ -33,7 +33,7 @@ export default function ServerConnect() {
   const [discovered, setDiscovered] = useState<DiscoveredServer[]>([]);
   // Focus handoffs the D-pad needs (rules + tests in lib/scanFocus).
   const [scanFocus, setScanFocus] = useState(scanFocusIdle);
-  const urlInputRef = useRef<TextInput>(null);
+  const urlInputRef = useRef<TextInputInstance>(null);
 
   // Rename modal state
   const [renameId, setRenameId] = useState<string | null>(null);

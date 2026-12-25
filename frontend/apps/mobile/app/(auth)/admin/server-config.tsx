@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import {
 import { toast } from "@evey/store";
 import { SERVER_SETTINGS_KEY, UPDATE_STATUS_QUERY_KEY } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { SectionTabs } from "../../../src/components/admin/settings/SectionTabs";
 import {
   SERVER_CONFIG_SECTIONS,
@@ -99,7 +100,7 @@ export default function AdminServerConfigScreen() {
   const qc = useQueryClient();
   const ops = useConfigEntryOps();
   const [section, setSection] = useState<ServerConfigSectionId>("general");
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
 
   // A new section starts at its top, not at the depth the last one was read
   // to; the tab row stays pinned above it.
@@ -125,7 +126,7 @@ export default function AdminServerConfigScreen() {
   }, [qc, refetch]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame rail>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -160,7 +161,7 @@ export default function AdminServerConfigScreen() {
           ))}
         </View>
       </ScrollView>
-    </View>
+    </ScreenFrame>
   );
 }
 

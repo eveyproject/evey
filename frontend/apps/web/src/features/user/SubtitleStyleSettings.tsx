@@ -42,7 +42,7 @@ export function SubtitleStyleSettings() {
         </span>
       </div>
 
-      <fieldset disabled={!ready} className="grid gap-4 sm:grid-cols-2 min-w-0">
+      <fieldset disabled={!ready} className="grid gap-4 sm:grid-cols-2 phone-land:grid-cols-1 min-w-0">
         <div>
           <div className="flex items-center justify-between mb-1">
             <span className={LABEL}>{t("player.subtitleStyle.size")}</span>
@@ -62,7 +62,7 @@ export function SubtitleStyleSettings() {
 
         <div>
           <span className={`${LABEL} block mb-2`}>{t("player.subtitleStyle.textColor")}</span>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2 phone:gap-3">
             {SUBTITLE_TEXT_COLORS.map((c) => (
               <button
                 key={c.value}
@@ -71,7 +71,7 @@ export function SubtitleStyleSettings() {
                 aria-label={t(c.labelKey)}
                 aria-pressed={style.color === c.value}
                 onClick={() => update({ color: c.value })}
-                className="w-6 h-6 rounded-full border border-[var(--border)]"
+                className="w-6 h-6 phone:w-8 phone:h-8 shrink-0 rounded-full border border-[var(--border)]"
                 style={{
                   backgroundColor: c.value,
                   outline: style.color === c.value ? "2px solid var(--accent)" : "2px solid transparent",
@@ -87,7 +87,7 @@ export function SubtitleStyleSettings() {
             <span className={LABEL}>{t("player.subtitleStyle.background")}</span>
             <span className="text-xs text-[var(--text-muted)]">{style.bgOpacity}%</span>
           </div>
-          <div className="flex gap-2 mb-2">
+          <div className="flex flex-wrap gap-2 phone:gap-3 mb-2">
             {SUBTITLE_BG_COLORS.map((c) => {
               const active = c.opacity === 0 ? style.bgOpacity === 0 : style.bgColor === c.value && style.bgOpacity > 0;
               return (
@@ -98,7 +98,7 @@ export function SubtitleStyleSettings() {
                   aria-label={t(c.labelKey)}
                   aria-pressed={active}
                   onClick={() => update({ bgColor: c.value, bgOpacity: c.opacity !== undefined ? c.opacity : style.bgOpacity || 75 })}
-                  className="w-6 h-6 rounded border border-[var(--border)]"
+                  className="w-6 h-6 phone:w-8 phone:h-8 shrink-0 rounded border border-[var(--border)]"
                   style={{
                     backgroundColor: c.opacity === 0 ? "transparent" : c.value,
                     outline: active ? "2px solid var(--accent)" : "2px solid transparent",

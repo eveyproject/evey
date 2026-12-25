@@ -102,17 +102,12 @@ function SetupPage() {
   const [libraryError, setLibraryError] = useState<string | undefined>();
   const [mediaDirs, setMediaDirs] = useState<string[]>([]);
 
-  // Region options in the currently-selected language. Falls back to hardcoded
-  // ISO list when Intl.supportedValuesOf("region") is unavailable.
+  // Region options in the currently-selected language.
   const regionOptions = useMemo(() => {
     try {
-      const sv = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
-      const dynamic: string[] = typeof sv === "function" ? sv("region") : [];
-      const codes = dynamic.length > 0 ? dynamic : Array.from(ISO_REGIONS);
       const names = new Intl.DisplayNames([serverLang || "en"], { type: "region" });
-      return codes
-        .filter((c) => /^[A-Z]{2}$/.test(c))
-        .map((c) => ({ value: c, label: names.of(c) ?? c }))
+      return ISO_REGIONS
+        .map((c) => ({ value: c as string, label: names.of(c) ?? c }))
         .sort((a, b) => a.label.localeCompare(b.label, serverLang || "en"));
     } catch {
       return Array.from(ISO_REGIONS).map((c) => ({ value: c, label: c }));
@@ -415,7 +410,7 @@ function SetupPage() {
                 {t("admin.libraries.paths")}
               </span>
               {libraryForm.paths.map((p, i) => (
-                <div key={i} className="flex gap-2 items-center">
+                <div key={i}>
                   <LibraryPathField
                     value={p}
                     onChange={(v) => {

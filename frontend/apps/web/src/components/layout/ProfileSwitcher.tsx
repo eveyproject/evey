@@ -208,7 +208,7 @@ export function ProfileSwitcher({ profiles, activeProfileId }: Props) {
       </button>
       {open && (
         <div
-          className="absolute right-0 top-full mt-2 w-max min-w-56 max-w-[calc(100vw-2rem)] rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] shadow-lg py-1 z-overlay animate-fade-in"
+          className="absolute right-0 top-full mt-2 w-max min-w-56 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] shadow-lg py-1 z-overlay animate-fade-in"
           role="menu"
           data-testid="profile-switcher-menu"
         >

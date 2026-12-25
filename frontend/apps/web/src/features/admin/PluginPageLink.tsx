@@ -25,7 +25,7 @@ export function PluginPageLink({ pluginId, lan, historyImport }: { pluginId: str
         {lan && (
           <li data-testid="plugin-page-summary-lan">
             {t("admin.plugin.lan.title")}
-            {lanState && <>: <span className="text-[var(--text)] break-all">{lanState}</span></>}
+            {lanState && <>: <span className="text-[var(--text)] break-words">{lanState}</span></>}
           </li>
         )}
         {historyImport && <li data-testid="plugin-page-summary-history">{t("admin.plugin.historyImport.title")}</li>}

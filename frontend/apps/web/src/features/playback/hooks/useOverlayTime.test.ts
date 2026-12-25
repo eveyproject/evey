@@ -77,6 +77,16 @@ describe("useOverlayTime", () => {
     expect(result.current.overlayDuration).toBe(0);
   });
 
+  // A stream stopping short of the catalogue's duration never reached "ended"
+  // for the up-next card, whose countdown did not start.
+  it("reaches the title's duration once the stream has ended", () => {
+    const video = createVideoElement({ currentTime: 3590 });
+    Object.defineProperty(video, "ended", { value: true });
+    const { result } = renderHook(() => useOverlayTime(makeRefs(video, 0, 3600)));
+    act(() => { video.dispatchEvent(new Event("ended")); });
+    expect(result.current.overlayTime).toBe(3600);
+  });
+
   it("cleans up event listener on unmount", () => {
     const video = createVideoElement();
     const removeSpy = vi.spyOn(video, "removeEventListener");

@@ -96,6 +96,9 @@ type HTTPServer struct {
 	// CastResume reads a profile's saved position for cast-next. nil = every
 	// next episode starts at zero.
 	CastResume CastResumeReader
+	// CastSeriesTarget is where a profile is in a series, for a series that
+	// follows in a cast playlist. nil = its first episode.
+	CastSeriesTarget CastSeriesTarget
 
 	// Library
 	LibCmdSvc   *applibrary.CommandService
@@ -607,9 +610,11 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 	// Compat download: the server-prepared variant whose audio a phone without
 	// AC-3/DTS decoders can render. POST kicks the (minutes-long, cached,
 	// once-per-title) production; GET /status is the poll; the bare GET serves
-	// the finished MKV under the same guards and metering as the raw download.
+	// the finished MKV under the same guards and metering as the raw download,
+	// or its MP4 repackaging with ?container=mp4.
 	if s.CompatTranscoder != nil {
 		compat := newCompatServe(s.LibQuerySvc, s.LibQuerySvc, s.LibraryAccessRepo, parentalChk, s.LibQuerySvc, s.CompatTranscoder, s.Cfg.Transcoding.CacheDir, s.BaseURL())
+		compat.remuxer = s.Remuxer
 		mux.HandleFunc("POST /api/v1/media/{id}/compat-download", streamAuth(ratelimit.MiddlewareFunc(s.GlobalRL, compat.handlePrepare)))
 		mux.HandleFunc("GET /api/v1/media/{id}/compat-download/status", streamAuth(compat.handleStatus))
 		mux.HandleFunc("GET /api/v1/media/{id}/compat-download", streamAuth(ratelimit.MiddlewareFunc(s.GlobalRL, s.StreamMeter.Middleware(compat.handleServe))))
@@ -786,7 +791,7 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 		// The status poll carries the long code the TV was handed (not the
 		// short one a user types), and answers "pending" until an authenticated
 		// user approves: a read at the poll cadence, on its own limiter. It
-		// shared LoginRL until 2026-09-19, whose 10/min prod default refused
+		// shared LoginRL at first, whose 10/min prod default refused
 		// every other poll of a single television.
 		mux.HandleFunc("GET /api/v1/auth/quick-connect/{code}", ratelimit.MiddlewareFunc(s.QuickConnectPollRL, func(w http.ResponseWriter, r *http.Request) {
 			authCookieMiddleware(gwMux, s.https()).ServeHTTP(w, withQuickConnectSecretQuery(r))

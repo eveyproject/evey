@@ -8,6 +8,8 @@ import React from "react";
 vi.mock("react-native", () => ({
   View: ({ children, accessibilityLabel }: any) => React.createElement("div", { "aria-label": accessibilityLabel }, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
+  Modal: ({ children }: any) => React.createElement("div", null, children),
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),
   TextInput: ({ value, onChangeText, accessibilityLabel }: any) =>
     React.createElement("input", { value, "aria-label": accessibilityLabel, onChange: (e: any) => onChangeText(e.target.value) }),
@@ -38,6 +40,8 @@ vi.mock("@evey/store", () => ({
   useDemoStore: (sel: (s: unknown) => unknown) => sel({}),
   demoLocks: () => store.locked,
 }));
+vi.mock("../../SheetFrame", () => ({ SheetFrame: ({ title, children }: any) => React.createElement("div", { role: "dialog" }, title, children) }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 vi.mock("../../../providers/ThemeProvider", () => ({
   useTheme: () => ({ colors: { bg: "#000", surface: "#111", surfaceRaised: "#222", text: "#fff", textMuted: "#888", accent: "#f00", onAccent: "#000", border: "#333", error: "#f33", warning: "#fa0", success: "#0f0" }, radii: { md: 8 } }),
 }));
@@ -78,6 +82,17 @@ describe("AutomationForm (mobile)", () => {
     expect(req.url).toBe("http://10.0.0.20:7878/other");
     React.act(() => api.saveOpts.mutation.onSuccess());
     expect(onSaved).toHaveBeenCalled();
+  });
+
+  it("picks the trigger in a searchable sheet", () => {
+    render(<AutomationForm onSaved={vi.fn()} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByLabelText(/^admin\.automations\.trigger: /));
+    fireEvent.change(screen.getByLabelText("common.search"), { target: { value: "added" } });
+    expect(screen.queryByLabelText("media.request.created")).toBeNull();
+    fireEvent.click(screen.getByLabelText("media.added"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("admin.automations.trigger: media.added")).toBeTruthy();
   });
 
   it("adds a variable to the body and keeps the demo from saving", () => {

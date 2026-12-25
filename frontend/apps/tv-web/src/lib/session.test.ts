@@ -7,6 +7,7 @@ vi.mock("./servedServer", () => ({ servingServer: async () => null }));
 vi.mock("@evey/api", () => ({ setBaseURL: vi.fn(), setCredentialsMode: vi.fn() }));
 vi.mock("@evey/client", () => ({
   createAuthRefresh: () => ({ forceRefresh: vi.fn(), ensureAccessToken: vi.fn() }),
+  createRefreshTokenStore: () => ({}),
   initFetcher: async () => {},
   parseEveyHealth: () => null,
 }));
@@ -20,7 +21,7 @@ import { bootSession } from "./session";
 
 beforeEach(() => reloadCatalogue.mockReset());
 
-// Measured on 2026-09-23: a reload with a remembered server never fetched its
+// Measured: a reload with a remembered server never fetched its
 // catalogue, and every screen fell back to the embedded English.
 describe("booting on a remembered server", () => {
   it("loads that server's catalogue", async () => {

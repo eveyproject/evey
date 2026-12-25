@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useMutation } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import { toast, useDemoStore, demoLocks } from "@evey/store";
 import { latestLabel, useCheckUpdateNow, useUpdateStatus, type UpdateStatus } from "@evey/client";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { AppSwitch } from "../../AppSwitch";
 import { SettingRow } from "../settings/SettingRow";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { ServerSettingsGroup } from "../settings/ServerSettingsGroup";
@@ -61,16 +62,14 @@ function EntrySwitch({ ops, entryKey, on, label, info, hint, restart, testID }: 
   restart?: boolean;
   testID: string;
 }) {
-  const theme = useTheme();
   return (
     <SettingRow label={label} info={info} hint={hint} restart={restart} kind="toggle" testID={`setting-row-${testID}`}>
-      <Switch
+      <AppSwitch
         value={on}
         onValueChange={(v) => ops.saveEntry({ key: entryKey, value: toggleValue(v) })}
         disabled={ops.savePending}
         accessibilityLabel={label}
         testID={testID}
-        trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
       />
     </SettingRow>
   );

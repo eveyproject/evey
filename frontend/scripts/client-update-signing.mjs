@@ -8,7 +8,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-export const PLATFORM = "android";
+// The platforms each app is published for. The TV app exists on Android only.
+export const PLATFORMS = { mobile: ["android", "ios"], tv: ["android"] };
 const KEY_ID = "main";
 
 const CODE_SIGNING = "1.3.6.1.5.5.7.3.3";
@@ -16,6 +17,26 @@ const DAY_MS = 86_400_000;
 // A release signed with a certificate about to expire stops being accepted
 // while its image is still in use.
 export const MIN_REMAINING_DAYS = 30;
+
+// The runtimes a release publishes bundles for, app by app: the one the app
+// declares, and the previous one while frontend/previous-runtime/ is there.
+// Throws on a declaration no release may be built from.
+export function releaseRuntimes(frontend) {
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(frontend, file), "utf8"));
+  const previous = fs.existsSync(path.join(frontend, "previous-runtime")) ? read("previous-runtime/runtime.json").apps : {};
+  return Object.fromEntries(
+    Object.keys(PLATFORMS).map((app) => {
+      const runtimes = [{ runtimeVersion: read(`apps/${app}/app.json`).expo?.runtimeVersion, platforms: PLATFORMS[app], previous: false }];
+      if (previous[app]) runtimes.push({ runtimeVersion: previous[app].runtimeVersion, platforms: previous[app].platforms, previous: true });
+      for (const { runtimeVersion, platforms } of runtimes) {
+        if (typeof runtimeVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(runtimeVersion)) throw new Error(`${app}: a runtime version must be a plain string, got ${JSON.stringify(runtimeVersion)}`);
+        if (!Array.isArray(platforms) || platforms.length === 0 || platforms.some((platform) => !PLATFORMS[app].includes(platform))) throw new Error(`${app} ${runtimeVersion}: ${JSON.stringify(platforms)} are not platforms the app is published for`);
+      }
+      if (runtimes[1]?.runtimeVersion === runtimes[0].runtimeVersion) throw new Error(`${app}: previous-runtime/runtime.json names ${runtimes[0].runtimeVersion}, the runtime the app declares`);
+      return [app, runtimes];
+    }),
+  );
+}
 
 // The file the server reads: signature header, certificate in base64, then
 // the exact signed bytes.
@@ -119,7 +140,7 @@ const MANIFEST_KEYS = ["assets", "createdAt", "extra", "id", "launchAsset", "met
 // runtime it claims, a date that is the commit's and not one that would raise
 // every device's floor, and files that are what the manifest says they are.
 // Returns why not, or "".
-export function checkUnsignedBundle({ bundleDir, runtimeVersion, commit, commitSeconds }) {
+export function checkUnsignedBundle({ bundleDir, platform, runtimeVersion, commit, commitSeconds }) {
   let built;
   let raw;
   try {
@@ -128,6 +149,7 @@ export function checkUnsignedBundle({ bundleDir, runtimeVersion, commit, commitS
   } catch {
     return "the bundle has no commit or manifest.json file";
   }
+  if (!Object.values(PLATFORMS).some((platforms) => platforms.includes(platform))) return `${JSON.stringify(platform)} is not a platform the apps are published for`;
   if (built !== commit) return `the bundle was built from ${JSON.stringify(built)}, not from ${commit}`;
   let manifest;
   try {
@@ -144,7 +166,7 @@ export function checkUnsignedBundle({ bundleDir, runtimeVersion, commit, commitS
   const names = new Set();
   for (const asset of [manifest.launchAsset, ...manifest.assets]) {
     if (asset === null || typeof asset !== "object" || typeof asset.url !== "string" || typeof asset.hash !== "string" || typeof asset.key !== "string") return "an asset lacks its url, hash or key";
-    const match = new RegExp(`^assets/${PLATFORM}/${runtimeVersion.replace(/[.]/g, "\\.")}/([0-9a-f]{64}\\.[a-z0-9]{1,8})$`).exec(asset.url);
+    const match = new RegExp(`^assets/${platform}/${runtimeVersion.replace(/[.]/g, "\\.")}/([0-9a-f]{64}\\.[a-z0-9]{1,8})$`).exec(asset.url);
     if (!match) return `asset address ${JSON.stringify(asset.url)} is not one this bundle may name`;
     const name = match[1];
     let data;

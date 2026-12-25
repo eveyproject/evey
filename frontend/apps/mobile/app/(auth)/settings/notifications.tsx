@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { View, Text, ScrollView, Pressable, Alert, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
@@ -8,6 +8,8 @@ import {
   apiErrorMessage,
 } from "@evey/api";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 
 type NotificationLevel =
@@ -33,12 +35,10 @@ const LEVEL_LABEL_KEYS: Record<NotificationLevel, string> = {
 };
 
 function LevelPicker({
-  label,
   value,
   onChange,
   theme,
 }: {
-  label: string;
   value: NotificationLevel;
   onChange: (v: NotificationLevel) => void;
   theme: ReturnType<typeof useTheme>;
@@ -46,9 +46,6 @@ function LevelPicker({
   const { t } = useTranslation();
   return (
     <View>
-      <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600", marginBottom: 8 }}>
-        {label}
-      </Text>
       {LEVELS.map((level) => (
         <Pressable
           key={level}
@@ -110,62 +107,64 @@ export default function NotificationSettingsScreen() {
   const s = styles(theme);
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: t("auth.settings.tabs.notifications"),
-          headerStyle: { backgroundColor: theme.colors.surface },
-          headerTintColor: theme.colors.text,
-        }}
-      />
+    <ScreenFrame>
+      <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: t("auth.settings.tabs.notifications"),
+            headerStyle: { backgroundColor: theme.colors.surface },
+            headerTintColor: theme.colors.text,
+          }}
+        />
 
-      {isLoading ? (
-        <View style={{ padding: theme.spacing.xl, alignItems: "center" }}>
-          <ActivityIndicator color={theme.colors.accent} />
-        </View>
-      ) : isError ? (
-        <LoadFailed onRetry={() => void refetch()} />
-      ) : (
-        <>
-          <Text style={s.sectionTitle}>{t("auth.notificationSettings.movies")}</Text>
-          <View style={s.section}>
-            <LevelPicker label="" value={movieLevel} onChange={setMovieLevel} theme={theme} />
+        {isLoading ? (
+          <View style={{ padding: theme.spacing.xl, alignItems: "center" }}>
+            <ActivityIndicator color={theme.colors.accent} />
           </View>
+        ) : isError ? (
+          <LoadFailed onRetry={() => void refetch()} />
+        ) : (
+          <>
+            <Text style={s.sectionTitle}>{t("auth.notificationSettings.movies")}</Text>
+            <View style={s.section}>
+              <LevelPicker value={movieLevel} onChange={setMovieLevel} theme={theme} />
+            </View>
 
-          <Text style={s.sectionTitle}>{t("auth.notificationSettings.series")}</Text>
-          <View style={s.section}>
-            <LevelPicker label="" value={seriesLevel} onChange={setSeriesLevel} theme={theme} />
-          </View>
+            <Text style={s.sectionTitle}>{t("auth.notificationSettings.series")}</Text>
+            <View style={s.section}>
+              <LevelPicker value={seriesLevel} onChange={setSeriesLevel} theme={theme} />
+            </View>
 
-          <Text style={s.sectionTitle}>{t("auth.notificationSettings.music")}</Text>
-          <View style={s.section}>
-            <LevelPicker label="" value={musicLevel} onChange={setMusicLevel} theme={theme} />
-          </View>
+            <Text style={s.sectionTitle}>{t("auth.notificationSettings.music")}</Text>
+            <View style={s.section}>
+              <LevelPicker value={musicLevel} onChange={setMusicLevel} theme={theme} />
+            </View>
 
-          <View style={{ marginHorizontal: theme.spacing.md, marginTop: theme.spacing.lg }}>
-            <Pressable
-              onPress={handleSave}
-              disabled={update.isPending}
-              style={{
-                backgroundColor: theme.colors.accent,
-                borderRadius: theme.radii.md,
-                paddingVertical: 14,
-                alignItems: "center",
-              }}
-            >
-              {update.isPending ? (
-                <ActivityIndicator color={theme.colors.onAccent} size="small" />
-              ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 16 }}>
-                  {t("common.save")}
-                </Text>
-              )}
-            </Pressable>
-          </View>
-        </>
-      )}
-    </ScrollView>
+            <View style={{ marginHorizontal: theme.spacing.md, marginTop: theme.spacing.lg }}>
+              <Pressable
+                onPress={handleSave}
+                disabled={update.isPending}
+                style={{
+                  backgroundColor: theme.colors.accent,
+                  borderRadius: theme.radii.md,
+                  paddingVertical: 14,
+                  alignItems: "center",
+                }}
+              >
+                {update.isPending ? (
+                  <ActivityIndicator color={theme.colors.onAccent} size="small" />
+                ) : (
+                  <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 16 }}>
+                    {t("common.save")}
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </>
+        )}
+      </ScrollView>
+    </ScreenFrame>
   );
 }
 

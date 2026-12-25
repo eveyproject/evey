@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
+import i18n from "i18next";
 import { SettingsPanel, assToVtt, srtToVtt } from "./PlayerSettingsPanel";
 
 const defaultProps = {
@@ -246,6 +247,20 @@ describe("OffsetStepper (audio/subtitle resync rows)", () => {
     await user.click(screen.getByText("Subtitle Style"));
     await user.click(screen.getByTestId("subtitle-offset-minus"));
     expect(onSubtitleOffsetChange).toHaveBeenLastCalledWith(-100);
+  });
+});
+
+describe("SettingsPanel subtitle background", () => {
+  it.each([
+    { bgOpacity: 75, selected: "player.bgColors.black" },
+    { bgOpacity: 0, selected: "player.bgColors.none" },
+  ])("marks one swatch at opacity $bgOpacity, black and none sharing a colour", async ({ bgOpacity, selected }) => {
+    const user = userEvent.setup();
+    const style = { fontSize: 100, color: "#ffffff", fontFamily: "", bgColor: "#000000", bgOpacity, shadow: false, position: "bottom" } as const;
+    render(<SettingsPanel {...defaultProps} open={true} subtitleStyle={style} onSubtitleStyleChange={vi.fn()} />);
+    await user.click(screen.getByText("Subtitle Style"));
+    const pressed = screen.getAllByRole("button", { pressed: true });
+    expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual([i18n.t(selected)]);
   });
 });
 

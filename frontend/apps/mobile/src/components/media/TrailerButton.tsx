@@ -6,13 +6,15 @@ import type { V1Trailer } from "@evey/api";
 import { trailerUrl } from "@evey/client";
 import { useTheme } from "../../providers/ThemeProvider";
 
-export const TrailerButton = memo(function TrailerButton({ trailer }: { trailer: V1Trailer }) {
+export const TrailerButton = memo(function TrailerButton({ trailer, position }: { trailer: V1Trailer; position?: number }) {
   const { t } = useTranslation();
   const theme = useTheme();
 
   const url = trailerUrl(trailer);
 
   if (!url) return null;
+
+  const label = position ? `${t("media.detail.trailer")} ${position}` : t("media.detail.trailer");
 
   return (
     <Pressable
@@ -22,19 +24,19 @@ export const TrailerButton = memo(function TrailerButton({ trailer }: { trailer:
         alignItems: "center",
         gap: 6,
         paddingHorizontal: 12,
-        paddingVertical: 8,
+        paddingVertical: 10,
         borderRadius: theme.radii.sm,
         backgroundColor: theme.colors.surface,
         borderWidth: StyleSheet.hairlineWidth,
         borderColor: theme.colors.border,
       }}
       accessible={true}
-      accessibilityLabel={t("media.detail.trailer")}
+      accessibilityLabel={label}
       accessibilityRole="link"
     >
       <Ionicons name="play" size={14} color={theme.colors.text} />
       <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "500" }}>
-        {t("media.detail.trailer")}
+        {label}
       </Text>
     </Pressable>
   );

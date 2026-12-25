@@ -8,7 +8,11 @@ import React from "react";
 // the rules and refetches; an empty result is worded by whether any rule
 // exists; a failed fetch is a retry.
 const list = vi.hoisted(() => ({ onEndReached: null as null | (() => void) }));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent, onEndReached }: any) => {
@@ -39,6 +43,12 @@ vi.mock("expo-router", () => ({
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (k: string, o?: string | { count?: number }) => (typeof o === "string" ? o : o ? `${k}:${o.count}` : k) }),
+}));
+vi.mock("@evey/api", () => ({
+  useLibraryServiceListLibraries: () => ({ data: { libraries: [{ id: "lib-1", name: "Films" }] } }),
+}));
+vi.mock("@evey/client", () => ({
+  mediaTypeLabelKey: (type: string) => (type === "MEDIA_ITEM_TYPE_MOVIE" ? "media.itemType.movie" : null),
 }));
 const auth = vi.hoisted(() => ({ isAdmin: false, demoMode: false }));
 vi.mock("@evey/store", () => ({
@@ -89,8 +99,8 @@ describe("smart collection screen (mobile)", () => {
     const { rerender } = render(<SmartFilterScreen />);
     expect(header.title).toBe("Nineties");
     expect(screen.getByText("common.item:312")).toBeTruthy();
-    expect(screen.getByText("year >= 1990")).toBeTruthy();
-    expect(screen.getByText("genre weird Drama")).toBeTruthy();
+    expect(screen.getByText("media.playlist.fieldYear >= 1990")).toBeTruthy();
+    expect(screen.getByText("media.playlist.fieldGenre : Drama")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit rules" })).toBeNull();
 
     list.onEndReached?.();
@@ -102,6 +112,27 @@ describe("smart collection screen (mobile)", () => {
 
     fireEvent.click(screen.getByText("Some Movie"));
     expect(router.push).toHaveBeenCalledWith("/media/m1");
+  });
+
+  it("names the library, the type and the title field instead of their stored values", () => {
+    api.col.data = {
+      collection: {
+        name: "Mix",
+        rules: [
+          { field: "library_id", operator: "eq", value: "lib-1" },
+          { field: "type", operator: "eq", value: "MEDIA_ITEM_TYPE_MOVIE" },
+          { field: "rating_gte", operator: "gte", value: "7" },
+          { field: "title", operator: "contains", value: "saga" },
+        ],
+      },
+      items: [],
+      total: 0,
+    };
+    render(<SmartFilterScreen />);
+    expect(screen.getByText("media.playlist.fieldLibrary = Films")).toBeTruthy();
+    expect(screen.getByText("media.playlist.fieldType = media.itemType.movie")).toBeTruthy();
+    expect(screen.getByText("media.playlist.fieldRating 7")).toBeTruthy();
+    expect(screen.getByText("media.library.titleSort : saga")).toBeTruthy();
   });
 
   it("lets an admin edit the rules, saving them and refetching", () => {

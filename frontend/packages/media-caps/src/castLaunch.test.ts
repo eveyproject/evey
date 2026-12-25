@@ -69,6 +69,12 @@ describe("media payload", () => {
     expect(parseCastCustomData(undefined)).toBeNull();
   });
 
+  it("carries the playlist whole, or not at all", () => {
+    const playlist = { playlistId: "pl", entryId: "show" };
+    expect(parseCastCustomData(buildCastCustomData({ mediaId: "m1", playlist, serverOrigin: "https://a.test" }))?.playlist).toEqual(playlist);
+    expect(parseCastCustomData({ v: 1, mediaId: "m1", playlist: { playlistId: "pl" } })?.playlist).toBeUndefined();
+  });
+
   it("accepts the bare payload too - some senders unwrap customData", () => {
     expect(parseCastCustomData({ v: 1, mediaId: "m1", serverOrigin: "https://a.test" })?.mediaId).toBe("m1");
   });

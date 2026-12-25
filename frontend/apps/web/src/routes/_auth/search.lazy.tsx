@@ -169,7 +169,7 @@ function SearchPage() {
             onKeyDown={(e) => {
               if (e.key === "Enter") { const v = inputValue.trim(); if (v.length > 1) pushRecent(v); }
             }}
-            className="w-full pl-10 pr-4 py-3 rounded-[var(--radius-lg)] text-base bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] transition-shadow"
+            className="w-full pl-10 pr-10 phone:pr-12 py-3 [&::-webkit-search-cancel-button]:hidden rounded-[var(--radius-lg)] text-base bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)] transition-shadow"
           />
           {inputValue && (
             <button
@@ -177,7 +177,7 @@ function SearchPage() {
                 setInputValue("");
                 inputRef.current?.focus();
               }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full flex items-center justify-center hover:bg-[var(--surface-raised)] transition-colors-fast cursor-pointer text-[var(--text-muted)]"
+              className="absolute right-3 phone:right-1 top-1/2 -translate-y-1/2 w-5 h-5 phone:w-10 phone:h-10 rounded-full flex items-center justify-center hover:bg-[var(--surface-raised)] transition-colors-fast cursor-pointer text-[var(--text-muted)]"
               aria-label={t("media.search.clearSearch")}
             >
               <X size={ICON.md}  aria-hidden="true" />
@@ -322,7 +322,7 @@ function SearchPage() {
         </div>
       )}
 
-      {hasQuery && !isLoading && !musicLoading && items.length === 0 && musicItems.length === 0 && !musicIsError && !isError && (
+      {hasQuery && (searchKind === "media" ? !isLoading && !isError && items.length === 0 : !musicLoading && !musicIsError && musicItems.length === 0) && (
         <div
           className="rounded-[var(--radius-lg)] bg-[var(--surface)] border border-[var(--border)]"
         >

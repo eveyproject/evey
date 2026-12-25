@@ -60,9 +60,9 @@ export function ProfileLockOverlay() {
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="profile-lock-title"
-        className="w-full max-w-sm flex flex-col items-center gap-4 text-center rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xl"
+        className="w-full max-w-sm phone-land:max-w-md max-h-full overflow-y-auto flex flex-col items-center gap-4 phone-land:gap-2 text-center rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-6 phone-land:py-3 shadow-xl"
       >
-        <Lock size={32} className="text-[var(--accent)]" aria-hidden="true" />
+        <Lock size={32} className="shrink-0 phone-land:size-6 text-[var(--accent)]" aria-hidden="true" />
         <h2 id="profile-lock-title" className="text-lg font-semibold text-[var(--text)]">
           {t("auth.profile.locked.title", "This profile is locked right now")}
         </h2>

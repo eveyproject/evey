@@ -213,6 +213,7 @@ vi.mock("../hooks/usePlaybackSettings", () => ({ usePlaybackSettings: () => ({ d
 vi.mock("../hooks/useChapters", () => ({ useChapters: () => ({ data: [] }) }));
 const nextEpHarness = {
   nextEpisode: null as { id: string } | null,
+  playlistRef: undefined as { playlistId: string; entryId: string } | undefined,
   args: null as { currentTime: number; duration: number } | null,
   onNavigate: null as ((id: string) => void) | null,
 };
@@ -220,7 +221,7 @@ vi.mock("../hooks/useNextEpisode", () => ({
   useNextEpisode: (args: { currentTime: number; duration: number; onNavigate: (id: string) => void }) => {
     nextEpHarness.args = args;
     nextEpHarness.onNavigate = args.onNavigate;
-    return { visible: false, nextEpisode: nextEpHarness.nextEpisode, ended: false, cancel: vi.fn() };
+    return { visible: false, nextEpisode: nextEpHarness.nextEpisode, ended: false, cancel: vi.fn(), playlistRefFor: () => nextEpHarness.playlistRef };
   },
 }));
 const gateHarness = { needsPin: false };
@@ -284,7 +285,7 @@ vi.mock("../components/player/SubtitleOverlay", () => ({
 }));
 vi.mock("../components/player/PlayerSettingsPanel", () => ({ PlayerSettingsPanel: () => null }));
 vi.mock("../features/plugins/PluginSlot", () => ({ PluginSlot: () => null }));
-vi.mock("../lib/audioBoost", () => ({ setAudioBoost: vi.fn(), releaseAudioBoost: vi.fn(() => Promise.resolve()), hasAudioBoost: () => true }));
+vi.mock("../lib/audioBoost", () => ({ setAudioBoost: vi.fn(), releaseAudioBoost: vi.fn(() => Promise.resolve()), hasAudioBoost: () => true, canBoostSource: () => true }));
 vi.mock("../lib/playerBrightness", () => ({
   openingPlayerBrightness: vi.fn(() => Promise.resolve(0.5)),
   setPlayerBrightness: vi.fn(() => Promise.resolve()),
@@ -563,6 +564,14 @@ describe("player episode parental gate", () => {
     act(() => { nextEpHarness.onNavigate?.("ep-2"); });
     expect(router.replace).toHaveBeenCalledWith("/(auth)/player/ep-2");
     expect(document.querySelector("[data-testid=pin-modal]")).toBeNull();
+  });
+
+  it("keeps the playlist in the route of the title it moves to", async () => {
+    nextEpHarness.playlistRef = { playlistId: "pl-1", entryId: "show" };
+    await mount();
+    act(() => { nextEpHarness.onNavigate?.("ep-2"); });
+    expect(router.replace).toHaveBeenCalledWith("/(auth)/player/ep-2?playlist=pl-1&entry=show");
+    nextEpHarness.playlistRef = undefined;
   });
 
   it("holds the navigation behind the PIN modal until it is verified", async () => {

@@ -1,5 +1,7 @@
-import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet, Dimensions } from "react-native";
+import { useState } from "react";
+import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { Stack, router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useActivityServiceGetUserStats } from "@evey/api";
 import { useAuthStore } from "@evey/store";
@@ -41,11 +43,15 @@ function buildMonthlyData(byMonth: { year?: number; month?: number; totalTimeMs?
   return result;
 }
 
+const Y_AXIS_WIDTH = 32;
+const BAR_INSET = 4;
+
 export default function StatsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const profileId = useAuthStore((s) => s.profileId);
-  const screenWidth = Dimensions.get("window").width;
+  const insets = useSafeAreaInsets();
+  const [chartWidth, setChartWidth] = useState(0);
 
   const { data, isLoading, isError, refetch } = useActivityServiceGetUserStats(profileId ?? "", undefined, {
     query: { enabled: !!profileId },
@@ -98,10 +104,13 @@ export default function StatsScreen() {
   const mostPlayed = data.mostPlayed ?? [];
   const favoriteGenre = genres.length > 0 ? genres[0].genre ?? "-" : "-";
 
-  const barWidth = Math.max(14, Math.floor((screenWidth - 120) / 12) - 6);
+  // The twelve months always fit the card: scrolled sideways, the months that
+  // hold something stayed out of sight with nothing to say so.
+  const barSlot = (chartWidth - Y_AXIS_WIDTH - BAR_INSET) / 12;
+  const barWidth = Math.min(32, Math.floor(barSlot * 0.7));
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: theme.spacing.xl }}>
+    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: theme.spacing.xl + insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -140,6 +149,7 @@ export default function StatsScreen() {
           <View style={{ alignItems: "center", marginBottom: theme.spacing.md }}>
             <PieChart
               data={pieData}
+              innerCircleColor={theme.colors.surface}
               radius={70}
               innerRadius={40}
               donut
@@ -161,11 +171,17 @@ export default function StatsScreen() {
       {/* Monthly activity */}
       <View style={s.section}>
         <Text style={s.sectionTitle}>{t("common.userStats.monthlyActivity")}</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <BarChart
+        <View onLayout={(e) => setChartWidth(e.nativeEvent.layout.width)}>
+          {chartWidth > 0 && <BarChart
+            key={chartWidth}
             data={monthBarData}
+            width={chartWidth - Y_AXIS_WIDTH}
+            yAxisLabelWidth={Y_AXIS_WIDTH}
             barWidth={barWidth}
-            spacing={6}
+            spacing={barSlot - barWidth}
+            initialSpacing={BAR_INSET}
+            endSpacing={0}
+            disableScroll
             roundedTop
             noOfSections={4}
             maxValue={Math.ceil(monthMax * 1.1) || 1}
@@ -178,8 +194,8 @@ export default function StatsScreen() {
             barBorderTopRightRadius={4}
             yAxisColor={theme.colors.border}
             xAxisColor={theme.colors.border}
-          />
-        </ScrollView>
+          />}
+        </View>
       </View>
 
       {/* Most played */}

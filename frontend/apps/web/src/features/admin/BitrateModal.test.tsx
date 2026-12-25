@@ -8,7 +8,7 @@ vi.mock("@evey/api", () => ({ eveyFetch: (...a: unknown[]) => eveyFetchMock(...a
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@evey/store", () => ({ toast }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string, o?: { name?: string }) => (o ? `${k}(${o.name})` : k) }) }));
-vi.mock("./users-constants", () => ({ BITRATE_OPTIONS: [{ label: "Unlimited", value: 0 }, { label: "4 Mbps", value: 4000 }, { label: "8 Mbps", value: 8000 }] }));
+vi.mock("./users-constants", () => ({ BITRATE_OPTIONS: [{ label: "4 Mbps", value: 4000 }, { label: "8 Mbps", value: 8000 }] }));
 vi.mock("@/components/ui/Modal", () => ({ Modal: ({ open, children, title }: any) => (open ? React.createElement("div", { role: "dialog", "aria-label": title }, children) : null) }));
 vi.mock("@/components/ui/Spinner", () => ({ Spinner: () => React.createElement("div", { "data-testid": "spinner" }) }));
 vi.mock("@/components/ui/Button", () => ({ Button: ({ children, onClick, loading }: any) => React.createElement("button", { onClick, disabled: loading }, children) }));
@@ -42,6 +42,7 @@ describe("BitrateModal", () => {
     await waitFor(() => expect(eveyFetchMock).toHaveBeenCalledWith({ url: "/api/v1/admin/users/u1/bitrate-limit", method: "GET" }));
     const select = await screen.findByLabelText("admin.users.maxBitrate") as HTMLSelectElement;
     await waitFor(() => expect(select.value).toBe("4000"));
+    expect([...select.options].map((o) => [o.value, o.text])).toEqual([["0", "auth.settings.playback.bitrateUnlimited"], ["4000", "4 Mbps"], ["8000", "8 Mbps"]]);
     fireEvent.change(select, { target: { value: "8000" } });
     fireEvent.click(screen.getByText("common.save"));
     await waitFor(() => expect(eveyFetchMock).toHaveBeenCalledWith({ url: "/api/v1/admin/users/u1/bitrate-limit", method: "PATCH", data: { max_bitrate_kbps: 8000 } }));

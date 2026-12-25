@@ -208,6 +208,8 @@ person:
   guestStar: अतिथि कलाकार
   yearsOld: वर्ष
 detail:
+  more: "और"
+  runtimeDays: "{{days}} दिन {{hours}} घंटे"
   shareLink: लिंक साझा करें
   downloadSeason: "सीज़न डाउनलोड करें"
   downloadSeries: "सीरीज़ डाउनलोड करें"
@@ -412,6 +414,18 @@ music:
   playQueue: "चलाएं"
   saveQueueAsPlaylist: "प्लेलिस्ट के रूप में सहेजें"
   queueSaved: "कतार \"{{name}}\" के रूप में सहेजी गई"
+  playNext: "अगला चलाएँ"
+  nextTrack: "अगला: {{title}}"
+  nextUp: "आगे"
+  tapToUndo: "पूर्ववत करने के लिए टैप करें"
+  queueEmptyTitle: "कतार में अभी कुछ नहीं"
+  queueEmptyHint: "किसी ट्रैक, एल्बम या प्लेलिस्ट पर + टैप करके उसे यहाँ जोड़ें।"
+  goToAlbum: "एल्बम पर जाएँ"
+  goToArtist: "कलाकार पर जाएँ"
+  trackActions: "{{title}} के लिए कार्रवाइयाँ"
+  queueGestureHint: "ले जाने के लिए हैंडल दबाए रखें, हटाने के लिए स्वाइप करें"
+  queueTouchHint: "ट्रैक को खिसकाने के लिए उसे दबाकर रखें"
+  queueEmptyHintTv: "कोई एल्बम खोलें और किसी ट्रैक के पास + दबाएँ, या पूरा एल्बम जोड़ें।"
   alreadyInPlaylist: "पहले से प्लेलिस्ट में है"
   addedToPlaylistCount_one: "{{count}} गाना प्लेलिस्ट में जोड़ा गया"
   addedToPlaylistCount_other: "{{count}} गाने प्लेलिस्ट में जोड़े गए"
@@ -567,6 +581,7 @@ playlist:
   noItemsManual: मीडिया विवरण पृष्ठ से आइटम जोड़ें।
   removedFromPlaylist: प्लेलिस्ट से हटाया गया
   failedRemove: हटाने में विफल
+  playFrom: "यहाँ से चलाएँ"
   moveItemUp: ऊपर ले जाएं
   moveItemDown: नीचे ले जाएं
   removeItem: हटाएं

@@ -17,6 +17,10 @@ vi.mock("react-native", () => ({
   ActivityIndicator: (p: any) => React.createElement("div", { "data-testid": "spinner", ...p }),
   ScrollView: ({ children, ...p }: any) => React.createElement("div", p, children),
   Alert: { alert: vi.fn() },
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
+  StyleSheet: { create: (s: any) => s },
 }));
 
 vi.mock("../components/PasswordInput", () => ({

@@ -31,6 +31,7 @@ vi.mock("@evey/api", () => ({
   getAdminPluginServiceListPluginsQueryKey: () => ["plugins"],
   apiErrorMessage: (e: Error, _t: unknown, f: string) => e?.message || f,
 }));
+vi.mock("../../SheetFrame", () => ({ SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer) }));
 vi.mock("../../../providers/ThemeProvider", () => ({
   useTheme: () => ({
     colors: { surface: "#111", text: "#fff", textMuted: "#888", accent: "#f00", onAccent: "#000", border: "#333", bg: "#000", error: "#f00", warning: "#ff0", success: "#0f0" },

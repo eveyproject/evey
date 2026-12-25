@@ -212,6 +212,7 @@ feeds:
     most_popular: "最受欢迎"
     collections: "合集"
 showLess: 收起
+showAll: "显示全部"
 readMore: 阅读更多
 noPoster: 无海报
 noItems: 没有项目

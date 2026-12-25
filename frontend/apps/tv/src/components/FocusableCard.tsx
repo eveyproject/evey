@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState } from "react-native";
+import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState, type ViewInstance } from "react-native";
 import { useTheme } from "../providers/ThemeProvider";
 import { useLiteMode } from "../lib/liteMode";
 import { FOCUS_RING_WIDTH } from "../lib/focusRing";
@@ -28,6 +28,9 @@ interface FocusableCardProps {
   // Bumped by a caller that must put the remote here after mount, where
   // hasTVPreferredFocus no longer applies. 0 or unset never asks.
   focusRequest?: number;
+  // The ring's colour, for a card that is itself accent-coloured: an accent
+  // ring around it would not show.
+  ringColor?: string;
 }
 
 export const FocusableCard = React.memo(function FocusableCard({
@@ -42,9 +45,10 @@ export const FocusableCard = React.memo(function FocusableCard({
   onFocus,
   onBlur,
   focusRequest,
+  ringColor,
 }: FocusableCardProps) {
   const [focused, setFocused] = useState(false);
-  const pressableRef = useRef<View>(null);
+  const pressableRef = useRef<ViewInstance>(null);
   useEffect(() => {
     if (!focusRequest) return;
     (pressableRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
@@ -84,7 +88,7 @@ export const FocusableCard = React.memo(function FocusableCard({
       {focused && (
         <View
           pointerEvents="none"
-          style={[styles.ring, { borderColor: theme.colors.accent, borderRadius: ringRadius(style) }]}
+          style={[styles.ring, { borderColor: ringColor ?? theme.colors.accent, borderRadius: ringRadius(style) }]}
         />
       )}
     </Pressable>
@@ -110,7 +114,7 @@ function ringRadius(style: StyleProp<ViewStyle>): number {
 // inside the left edge and past the right one.
 function outerSize(style: StyleProp<ViewStyle>): ViewStyle | null {
   const flat = flatten(style);
-  const out: ViewStyle = {};
+  const out: { width?: number; height?: number } = {};
   if (typeof flat.width === "number") out.width = flat.width + 2 * BORDER_WIDTH;
   if (typeof flat.height === "number") out.height = flat.height + 2 * BORDER_WIDTH;
   return out.width !== undefined || out.height !== undefined ? out : null;

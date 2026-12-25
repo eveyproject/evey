@@ -11,21 +11,16 @@ import { Pagination } from "@/components/ui/Pagination";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { toast, useAuthStore } from "@evey/store";
+import { itemTypeKey } from "@/features/library/itemTypeKey";
+import { useRuleText } from "@/features/playlist/rules";
 
 export const Route = createLazyFileRoute("/_auth/collections/smart/$filterId")({
   component: SmartFilterPage,
 });
 
-const OP_LABELS: Record<string, string> = {
-  eq: "=",
-  gte: ">=",
-  lte: "<=",
-  gt: ">",
-  lt: "<",
-};
-
 function SmartFilterPage() {
   const { t } = useTranslation();
+  const ruleText = useRuleText();
   const { filterId } = Route.useParams();
   const navigate = Route.useNavigate();
   // A smart collection is rule-based, so it routinely matches more titles than
@@ -97,7 +92,7 @@ function SmartFilterPage() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {rules.map((r, i) => (
                 <Badge key={i} variant="default">
-                  {r.field} {OP_LABELS[r.operator] ?? r.operator} {r.value}
+                  {ruleText(r)}
                 </Badge>
               ))}
             </div>
@@ -132,7 +127,9 @@ function SmartFilterPage() {
       ) : (
         <div className="border border-[var(--border)] rounded-[var(--radius-md)]">
           <div className="divide-y divide-[var(--border)]">
-            {items.map((item, i) => (
+            {items.map((item, i) => {
+              const typeKey = itemTypeKey(item.type);
+              return (
               <Link
                 key={item.id}
                 to="/media/$mediaId"
@@ -145,16 +142,17 @@ function SmartFilterPage() {
                 <span className="text-sm flex-1 truncate">
                   {item.title ?? item.id}
                 </span>
-                {item.type && (
+                {typeKey && (
                   <span className="text-xs flex-shrink-0 text-[var(--text-muted)]">
-                    {item.type.replace("MEDIA_ITEM_TYPE_", "").toLowerCase()}
+                    {t(typeKey)}
                   </span>
                 )}
                 {!!item.year && (
                   <span className="text-xs flex-shrink-0 text-[var(--text-muted)]">{item.year}</span>
                 )}
               </Link>
-            ))}
+              );
+            })}
           </div>
           <div className="px-4 py-2 text-xs text-[var(--text-muted)] border-t border-[var(--border)]">
             {t("common.item", { count: total })}

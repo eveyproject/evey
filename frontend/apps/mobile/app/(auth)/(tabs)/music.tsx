@@ -8,23 +8,20 @@ import {
   TouchableOpacity,
   Pressable,
   ScrollView,
-  Modal,
-  Dimensions,
   StyleSheet,
-  Alert,
-} from "react-native";
+  } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { eveyFetch, hasMoreFromCursor, useUserServiceGetCurrentUser, useUserServiceListProfiles } from "@evey/api";
 import { Skeleton } from "../../../src/components/Skeleton";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useDebounce } from "../../../src/hooks/useDebounce";
-import { useDemoLock, DEMO_LOCKED_OPACITY } from "../../../src/hooks/useDemoLock";
 import { useMusicQueueStore, type QueueTrack } from "../../../src/stores/musicQueue";
 import { AddToPlaylistSheet } from "../../../src/components/AddToPlaylistSheet";
 import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey } from "../../../src/lib/downloads";
@@ -41,8 +38,20 @@ import { trackListMusicSource, restoreMusicFilterFromParams } from "../../../src
 import { averageAlbumProgress } from "../../../src/components/music/albumDownloadProgress";
 import { buildShuffleQueryUrl, buildTrackQueryUrl } from "../../../src/components/music/musicTrackQuery";
 import { coverArtUri } from "../../../src/lib/coverArtUri";
-import { posterGrid } from "../../../src/lib/posterGrid";
+import { usePosterGrid } from "../../../src/lib/posterGrid";
 import { AlbumHeader } from "../../../src/components/music/AlbumHeader";
+import { TrackActionsSheet } from "../../../src/components/music/TrackActionsSheet";
+import { useQueueActions } from "../../../src/components/music/useQueueActions";
+import { useMusicQueueUi } from "../../../src/stores/musicQueueUi";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+
+const toQueueTrack = (t: Track): QueueTrack => ({
+  id: t.id,
+  title: t.title,
+  artist: t.artist,
+  album: t.album,
+  duration: t.duration,
+});
 
 interface LibraryItem {
   id: string;
@@ -72,7 +81,6 @@ type Tab = "tracks" | "albums" | "artists" | "playlists";
 
 // Phone keeps 2 covers per row; a tablet adds columns instead of stretching them.
 const ALBUM_GRID_GAP = 16;
-const { columns: NUM_ALBUM_COLS, itemWidth: ALBUM_ART_SIZE } = posterGrid(Dimensions.get("window").width, ALBUM_GRID_GAP, 2);
 
 function useMusicLibraries() {
   return useQuery({
@@ -141,6 +149,9 @@ export default function MusicScreen() {
   const { t } = useTranslation();
   const authHeaders = useAuthHeaders();
   const serverUrl = useServerUrl();
+  const insets = useSafeAreaInsets();
+  const grid = usePosterGrid({ rail: true, spacing: ALBUM_GRID_GAP, phoneColumns: 2 });
+  const coverSize = grid.itemWidth;
   // Same active-profile resolution as the player screen (player/[id].tsx's
   // activeProfile) and the media detail screen - so a track download captures
   // the exact profile identity/restriction that getDownloadPath's offline
@@ -164,10 +175,9 @@ export default function MusicScreen() {
   // Albums first, like the web: a music library is browsed by record.
   const [tab, setTab] = useState<Tab>("albums");
   const [selectedLibraryID, setSelectedLibraryID] = useState<string | undefined>(undefined);
-  const [showQueue, setShowQueue] = useState(false);
+  // The track whose actions sheet is open.
+  const [actionsTrack, setActionsTrack] = useState<Track | null>(null);
   const [playlistTrackId, setPlaylistTrackId] = useState<string | null>(null);
-  // The demo's playlists are the shared account's: "add to playlist" greyed.
-  const { demo, lock } = useDemoLock();
   const [trackSearch, setTrackSearch] = useState("");
   const debouncedTrackSearch = useDebounce(trackSearch.trim(), 300);
   // Per-track download progress: a key is only present while that track's
@@ -207,8 +217,9 @@ export default function MusicScreen() {
   const queue = useMusicQueueStore((s) => s.queue);
   const currentIndex = useMusicQueueStore((s) => s.currentIndex);
   const setQueue = useMusicQueueStore((s) => s.setQueue);
-  const playTrack = useMusicQueueStore((s) => s.playTrack);
-  const removeFromQueue = useMusicQueueStore((s) => s.removeFromQueue);
+  const openQueue = useMusicQueueUi((s) => s.setOpen);
+  const queueTracks = useQueueActions();
+  const queuedIds = useMemo(() => new Set(queue.map((q) => q.id)), [queue]);
 
   const { data: libraries, isLoading: libLoading, isError: libError, refetch: refetchLibs } = useMusicLibraries();
   const activeLibraryID = selectedLibraryID ?? libraries?.[0]?.id;
@@ -424,9 +435,27 @@ export default function MusicScreen() {
     [albumDownloads, activeLibraryID, t, activeProfile],
   );
 
+  // The "+" of an album card and the album header: its tracks, in album order,
+  // at the end of the queue.
+  const handleQueueAlbum = useCallback(
+    async (albumID: string) => {
+      if (!activeLibraryID) return;
+      try {
+        const { tracks: albumTracks } = await eveyFetch<{ tracks: Track[] }>({
+          url: `/api/v1/music/tracks?library_id=${activeLibraryID}&album_id=${encodeURIComponent(albumID)}&limit=200`,
+          method: "GET",
+        });
+        queueTracks((albumTracks ?? []).map(toQueueTrack));
+      } catch {
+        toast.error(t("media.music.addToQueueFailed"));
+      }
+    },
+    [activeLibraryID, queueTracks, t],
+  );
+
   const albumArtUri = useCallback(
-    (albumID: string) => coverArtUri(serverUrl, serverUrl ? `/api/v1/music/albums/${albumID}/artwork` : undefined, ALBUM_ART_SIZE),
-    [serverUrl],
+    (albumID: string) => coverArtUri(serverUrl, serverUrl ? `/api/v1/music/albums/${albumID}/artwork` : undefined, coverSize),
+    [serverUrl, coverSize],
   );
 
   const renderTrack = useCallback(
@@ -456,43 +485,48 @@ export default function MusicScreen() {
         {item.duration > 0 && (
           <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{formatTime(item.duration)}</Text>
         )}
+        {trackDownloads[item.id] !== undefined && (
+          <Text style={{ color: theme.colors.accent, fontSize: 10, fontWeight: "700", marginLeft: 8 }}>
+            {Number.isFinite(trackDownloads[item.id]) ? `${Math.round(trackDownloads[item.id] * 100)}%` : "..."}
+          </Text>
+        )}
         <Pressable
           onPress={(e) => {
             e.stopPropagation();
-            void handleDownloadTrack(item);
+            queueTracks([toQueueTrack(item)]);
           }}
-          disabled={trackDownloads[item.id] !== undefined}
-          hitSlop={8}
-          style={styles.addBtn}
-          accessibilityLabel={t("common.download") || "Download"}
+          hitSlop={6}
+          testID={`music-track-queue-${item.id}`}
+          accessibilityRole="button"
+          accessibilityLabel={queuedIds.has(item.id) ? t("media.music.alreadyInQueue") : t("media.music.addToQueue")}
+          style={[
+            styles.queueBtn,
+            queuedIds.has(item.id)
+              ? { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent }
+              : { borderColor: theme.colors.border },
+          ]}
         >
-          {trackDownloads[item.id] !== undefined ? (
-            Number.isFinite(trackDownloads[item.id]) ? (
-              <Text style={{ color: theme.colors.accent, fontSize: 10, fontWeight: "700" }}>
-                {Math.round(trackDownloads[item.id] * 100)}%
-              </Text>
-            ) : (
-              <Ionicons name="cloud-download-outline" size={20} color={theme.colors.accent} />
-            )
-          ) : (
-            <Ionicons name="download-outline" size={20} color={theme.colors.textMuted} />
-          )}
+          <Ionicons
+            name={queuedIds.has(item.id) ? "checkmark" : "add"}
+            size={20}
+            color={queuedIds.has(item.id) ? theme.colors.onAccent : theme.colors.text}
+          />
         </Pressable>
         <Pressable
           onPress={(e) => {
             e.stopPropagation();
-            setPlaylistTrackId(item.id);
+            setActionsTrack(item);
           }}
           hitSlop={8}
-          style={[styles.addBtn, demo ? { opacity: DEMO_LOCKED_OPACITY } : null]}
-          accessibilityLabel={t("media.music.addToPlaylist")}
-          {...lock}
+          style={styles.addBtn}
+          accessibilityRole="button"
+          accessibilityLabel={t("media.music.trackActions", { title: item.title || "-" })}
         >
-          <Ionicons name="add-circle-outline" size={20} color={theme.colors.textMuted} />
+          <Ionicons name="ellipsis-vertical" size={20} color={theme.colors.textMuted} />
         </Pressable>
       </TouchableOpacity>
     );},
-    [theme, currentIndex, queue, handlePlayTrack, trackDownloads, handleDownloadTrack, t, authHeaders, serverUrl, demo, lock],
+    [theme, currentIndex, queue, queuedIds, queueTracks, handlePlayTrack, trackDownloads, t, authHeaders, serverUrl],
   );
 
   const renderAlbum = useCallback(
@@ -501,7 +535,7 @@ export default function MusicScreen() {
       // album row; fall back to the album-level artwork endpoint. Resolve
       // relative paths against the active server (expo-image refuses
       // relative URIs, unlike browser <img>).
-      const uri = coverArtUri(serverUrl, item.coverArtUrl, ALBUM_ART_SIZE) ?? albumArtUri(item.id);
+      const uri = coverArtUri(serverUrl, item.coverArtUrl, coverSize) ?? albumArtUri(item.id);
       return (
         <TouchableOpacity
           activeOpacity={0.7}
@@ -511,17 +545,17 @@ export default function MusicScreen() {
             setArtistFilter(null);
             setTab("tracks");
           }}
-          style={[styles.albumCard, { width: ALBUM_ART_SIZE, backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
+          style={[styles.albumCard, { width: coverSize, marginLeft: grid.gap, backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
         >
           {uri ? (
             <Image
               source={{ uri, headers: authHeaders }}
-              style={{ width: ALBUM_ART_SIZE, height: ALBUM_ART_SIZE, borderRadius: theme.radii.md }}
+              style={{ width: coverSize, height: coverSize, borderRadius: theme.radii.md }}
               contentFit="cover"
               transition={150}
             />
           ) : (
-            <View style={[styles.artPlaceholder, { width: ALBUM_ART_SIZE, height: ALBUM_ART_SIZE, borderRadius: theme.radii.md, backgroundColor: theme.colors.surfaceRaised }]}>
+            <View style={[styles.artPlaceholder, { width: coverSize, height: coverSize, borderRadius: theme.radii.md, backgroundColor: theme.colors.surfaceRaised }]}>
               <Text style={{ fontSize: 36 }}>🎵</Text>
             </View>
           )}
@@ -547,6 +581,19 @@ export default function MusicScreen() {
               <Ionicons name="download-outline" size={18} color={theme.colors.textMuted} />
             )}
           </Pressable>
+          <Pressable
+            onPress={(e) => {
+              e.stopPropagation();
+              void handleQueueAlbum(item.id);
+            }}
+            hitSlop={6}
+            testID={`music-album-queue-${item.id}`}
+            accessibilityRole="button"
+            accessibilityLabel={t("media.music.addToQueue")}
+            style={[styles.albumQueueBtn, { top: coverSize - 52, backgroundColor: theme.colors.overlay, borderColor: theme.colors.border }]}
+          >
+            <Ionicons name="add" size={24} color={theme.colors.text} />
+          </Pressable>
           <View style={{ padding: 8 }}>
             <Text style={[styles.albumTitle, { color: theme.colors.text }]} numberOfLines={1}>{item.title || "-"}</Text>
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }} numberOfLines={1}>{item.artist || "-"}</Text>
@@ -559,7 +606,7 @@ export default function MusicScreen() {
         </TouchableOpacity>
       );
     },
-    [albumArtUri, authHeaders, theme, serverUrl, setTab, handleDownloadAlbum, albumDownloads, t],
+    [albumArtUri, authHeaders, theme, serverUrl, setTab, handleDownloadAlbum, handleQueueAlbum, albumDownloads, t, coverSize, grid.gap],
   );
 
   // Hooks must run on every render in the same order - keep all useCallback
@@ -569,7 +616,7 @@ export default function MusicScreen() {
   // libraries query resolved.
   const renderArtist = useCallback(
     ({ item }: { item: MusicArtist }) => {
-      const avatarSize = ALBUM_ART_SIZE * 0.6;
+      const avatarSize = coverSize * 0.6;
       const avatarUri = coverArtUri(serverUrl, item.coverArtUrl, Math.round(avatarSize));
       return (
         <TouchableOpacity
@@ -580,7 +627,7 @@ export default function MusicScreen() {
             setAlbumFilterLabel("");
             setTab("tracks");
           }}
-          style={[styles.artistCard, { width: ALBUM_ART_SIZE, backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
+          style={[styles.artistCard, { width: coverSize, marginLeft: grid.gap, backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
         >
           {avatarUri ? (
             // Artist cover art (web parity), rounded to a circle; the letter
@@ -606,14 +653,14 @@ export default function MusicScreen() {
         </TouchableOpacity>
       );
     },
-    [theme, setTab, serverUrl, authHeaders],
+    [theme, setTab, serverUrl, authHeaders, coverSize, grid.gap],
   );
 
   // Every hook above the early returns, without exception: retryTab used to
   // sit below them, so the first (loading) render ran fewer hooks than the
   // render after the libraries resolved - "Rendered more hooks than during
   // the previous render", the whole tab dead behind the error boundary
-  // (tester report, 2026-08-31). Same class the renderArtist comment above
+  // (tester report). Same class the renderArtist comment above
   // already documents; the regression test in music.test.tsx pins it now.
   const isLoading = tab === "tracks" ? tracksLoading : tab === "albums" ? albumsLoading : tab === "artists" ? artistsLoading : false;
   // Per tab, because each one has its own request: an album listing that failed
@@ -660,8 +707,10 @@ export default function MusicScreen() {
     );
   }
 
-  return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+  // Rides in every list as its header: pinned above them, it left no room for
+  // a single track on a phone held sideways.
+  const header = (
+    <View style={{ paddingBottom: theme.spacing.sm }}>
       <Text style={[styles.header, { color: theme.colors.text, marginTop: theme.spacing.xl, paddingHorizontal: theme.spacing.md }]}>{t("media.music.title")}</Text>
 
       {/* Library picker. flexGrow/flexShrink 0: it sits beside the tab lists in
@@ -783,10 +832,11 @@ export default function MusicScreen() {
             return (
               <AlbumHeader
                 album={openAlbum}
-                coverUri={coverArtUri(serverUrl, openAlbum.coverArtUrl, ALBUM_ART_SIZE) ?? albumArtUri(openAlbum.id)}
+                coverUri={coverArtUri(serverUrl, openAlbum.coverArtUrl, coverSize) ?? albumArtUri(openAlbum.id)}
                 authHeaders={authHeaders}
                 onPlay={() => handlePlayTrack(0)}
                 onShuffle={() => { void handleShufflePlay(); }}
+                onAddToQueue={() => { void handleQueueAlbum(openAlbum.id); }}
               />
             );
           })()}
@@ -883,7 +933,8 @@ export default function MusicScreen() {
       {/* Queue button */}
       {queue.length > 0 && (
         <Pressable
-          onPress={() => setShowQueue(true)}
+          onPress={() => openQueue(true)}
+          accessibilityRole="button"
           style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: theme.spacing.md, paddingVertical: 6 }}
         >
           <Ionicons name="list" size={16} color={theme.colors.accent} />
@@ -891,35 +942,57 @@ export default function MusicScreen() {
         </Pressable>
       )}
 
-      {/* Content */}
-      {isError ? (
-        <LoadFailed inline onRetry={retryTab} />
-      ) : isLoading ? (
-        <View style={{ paddingHorizontal: theme.spacing.md, marginTop: theme.spacing.lg }}>
-          {tab === "tracks"
-            ? Array.from({ length: 8 }).map((_, i) => (
-                <View key={i} style={{ marginBottom: 10 }}>
-                  <Skeleton width="100%" height={48} borderRadius={8} />
-                </View>
-              ))
-            : (
-              <View style={styles.albumsGrid}>
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} width={ALBUM_ART_SIZE} height={ALBUM_ART_SIZE + 60} borderRadius={theme.radii.md} />
-                ))}
+    </View>
+  );
+
+  // The lists stay mounted while they load or fail, or the search field they
+  // carry would lose the keyboard at every keystroke.
+  const waiting = isError || isLoading;
+  const listEmpty = (emptyLabel: string) =>
+    isError ? (
+      <LoadFailed inline onRetry={retryTab} />
+    ) : isLoading ? (
+      <View style={{ paddingHorizontal: theme.spacing.md, marginTop: theme.spacing.sm }}>
+        {tab === "tracks"
+          ? Array.from({ length: 8 }).map((_, i) => (
+              <View key={i} style={{ marginBottom: 10 }}>
+                <Skeleton width="100%" height={48} borderRadius={8} />
               </View>
-            )}
-        </View>
-      ) : tab === "tracks" ? (
+            ))
+          : (
+            <View style={styles.albumsGrid}>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} width={coverSize} height={coverSize + 60} borderRadius={theme.radii.md} />
+              ))}
+            </View>
+          )}
+      </View>
+    ) : (
+      <View style={[styles.center, { paddingTop: 60 }]}>
+        <Text style={{ color: theme.colors.textMuted, fontSize: 15 }}>{emptyLabel}</Text>
+      </View>
+    );
+  const gridContent = {
+    paddingLeft: grid.paddingLeft,
+    paddingRight: grid.paddingRight,
+    paddingBottom: ALBUM_GRID_GAP + insets.bottom,
+    gap: ALBUM_GRID_GAP,
+  };
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
+      {tab === "tracks" ? (
         <FlatList
           // Force a fresh FlatList per tab - RN's reconciler keeps the same
           // instance across the ternary branches and crashes on the
-          // numColumns difference (1 ↔ NUM_ALBUM_COLS) otherwise.
+          // numColumns difference otherwise.
           key="tracks"
-          data={filteredTracks}
+          data={waiting ? [] : filteredTracks}
           keyExtractor={(item) => item.id}
           renderItem={renderTrack}
-          contentContainerStyle={{ paddingBottom: 32 }}
+          ListHeaderComponent={header}
+          contentContainerStyle={{ paddingRight: insets.right, paddingBottom: 16 + insets.bottom }}
+          keyboardShouldPersistTaps="handled"
           initialNumToRender={20}
           maxToRenderPerBatch={20}
           windowSize={5}
@@ -928,83 +1001,48 @@ export default function MusicScreen() {
           onEndReached={() => {
             if (hasMoreTracks && !loadingMoreTracks) void fetchMoreTracks();
           }}
-          ListEmptyComponent={
-            <View style={[styles.center, { paddingTop: 60 }]}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 15 }}>{t("media.music.noTracks")}</Text>
-            </View>
-          }
+          ListEmptyComponent={listEmpty(t("media.music.noTracks"))}
         />
       ) : tab === "albums" ? (
         <FlatList
-          key="albums"
-          data={albums ?? []}
+          key={`albums-${grid.columns}`}
+          data={waiting ? [] : albums ?? []}
           keyExtractor={(item) => item.id}
           renderItem={renderAlbum}
-          numColumns={NUM_ALBUM_COLS}
-          contentContainerStyle={{ padding: ALBUM_GRID_GAP, gap: ALBUM_GRID_GAP }}
-          columnWrapperStyle={{ gap: ALBUM_GRID_GAP }}
-          ListEmptyComponent={
-            <View style={[styles.center, { paddingTop: 60 }]}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 15 }}>{t("media.music.noAlbums")}</Text>
-            </View>
-          }
+          numColumns={grid.columns}
+          ListHeaderComponent={header}
+          contentContainerStyle={gridContent}
+          ListEmptyComponent={listEmpty(t("media.music.noAlbums"))}
         />
       ) : tab === "artists" ? (
         <FlatList
-          key="artists"
-          data={artists ?? []}
+          key={`artists-${grid.columns}`}
+          data={waiting ? [] : artists ?? []}
           keyExtractor={(item) => item.id}
           renderItem={renderArtist}
-          numColumns={NUM_ALBUM_COLS}
-          contentContainerStyle={{ padding: ALBUM_GRID_GAP, gap: ALBUM_GRID_GAP }}
-          columnWrapperStyle={{ gap: ALBUM_GRID_GAP }}
-          ListEmptyComponent={
-            <View style={[styles.center, { paddingTop: 60 }]}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 15 }}>{t("media.music.noArtists")}</Text>
-            </View>
-          }
+          numColumns={grid.columns}
+          ListHeaderComponent={header}
+          contentContainerStyle={gridContent}
+          ListEmptyComponent={listEmpty(t("media.music.noArtists"))}
         />
       ) : (
-        <MusicPlaylistsTab libraryTracks={tracks ?? []} initialSelectedId={playlistTargetId} libraryId={activeLibraryID} />
+        <MusicPlaylistsTab header={header} libraryTracks={tracks ?? []} initialSelectedId={playlistTargetId} libraryId={activeLibraryID} />
       )}
 
-      {/* Queue modal */}
-      <Modal visible={showQueue} transparent animationType="slide" onRequestClose={() => setShowQueue(false)}>
-        <Pressable style={styles.queueBackdrop} onPress={() => setShowQueue(false)} />
-        <View style={[styles.queueSheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-          <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", marginBottom: 12 }}>{t("media.music.queue", "Queue")}</Text>
-          <FlatList
-            data={queue}
-            keyExtractor={(item, i) => `${item.id}-${i}`}
-            style={{ maxHeight: 400 }}
-            renderItem={({ item, index }) => (
-              <Pressable
-                onPress={() => playTrack(index)}
-                style={[styles.queueRow, { backgroundColor: index === currentIndex ? theme.colors.surfaceRaised : "transparent", borderBottomColor: theme.colors.border }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: index === currentIndex ? "700" : "400" }} numberOfLines={1}>
-                    {index === currentIndex ? "\u25B6 " : ""}{item.title}
-                  </Text>
-                  <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{item.artist}</Text>
-                </View>
-                <Pressable
-                  onPress={() => removeFromQueue(index)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  // Icon-only, and nested inside a row whose own label is the
-                  // track title - without this, TalkBack announced just
-                  // "button" and gave no way to tell it from any other action.
-                  accessibilityLabel={t("media.music.removeFromQueue", "Remove from queue")}
-                >
-                  <Ionicons name="close" size={16} color={theme.colors.textMuted} />
-                </Pressable>
-              </Pressable>
-            )}
-            ListEmptyComponent={<Text style={{ color: theme.colors.textMuted, textAlign: "center", paddingVertical: 24 }}>{t("media.music.queueEmpty", "Queue empty")}</Text>}
-          />
-        </View>
-      </Modal>
+      <TrackActionsSheet
+        track={actionsTrack}
+        onClose={() => setActionsTrack(null)}
+        onPlayNext={(track) => queueTracks([toQueueTrack(track)], "next")}
+        onAddToQueue={(track) => queueTracks([toQueueTrack(track)])}
+        onAddToPlaylist={(track) => setPlaylistTrackId(track.id)}
+        onDownload={(track) => { void handleDownloadTrack(track); }}
+        onGoToArtist={(track) => {
+          setArtistFilter(track.artist);
+          setAlbumFilter(null);
+          setAlbumFilterLabel("");
+          setTab("tracks");
+        }}
+      />
 
       {playlistTrackId && (
         <AddToPlaylistSheet
@@ -1053,9 +1091,8 @@ const styles = StyleSheet.create({
   artistCard: { alignItems: "center", paddingVertical: 16, paddingHorizontal: 8 },
   artistAvatar: { borderRadius: 999, justifyContent: "center", alignItems: "center", marginBottom: 8 },
   artistName: { fontSize: 13, fontWeight: "600", textAlign: "center", marginBottom: 2 },
-  queueBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  queueSheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32 },
-  queueRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderRadius: 6 },
+  queueBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1.5, alignItems: "center", justifyContent: "center", marginLeft: 10 },
+  albumQueueBtn: { position: "absolute", right: 8, width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   iconBtn: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   filterChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6 },
   filterPanel: { marginTop: 8, padding: 12 },

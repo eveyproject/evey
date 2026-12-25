@@ -72,9 +72,10 @@ export function ParserTokensCard({ entries, saveEntry, saving }: { entries: Conf
   const editionsLabel = t("admin.serverConfig.parserTokensEditions", "Extra edition suffixes");
 
   return (
-    <View>
+    <View style={{ paddingBottom: 12 }}>
       <SettingRow label={qualitiesLabel} info={t("admin.settingsHelp.parserQualities")} hint={t("admin.settingsLayout.commaSeparated")}>
         <TextInput
+          disableFullscreenUI
           testID="parser-tokens-qualities"
           accessibilityLabel={qualitiesLabel}
           style={inputStyle}
@@ -92,6 +93,7 @@ export function ParserTokensCard({ entries, saveEntry, saving }: { entries: Conf
       </SettingRow>
       <SettingRow label={editionsLabel} info={t("admin.settingsHelp.parserEditions")} hint={t("admin.settingsLayout.commaSeparated")}>
         <TextInput
+          disableFullscreenUI
           testID="parser-tokens-editions"
           accessibilityLabel={editionsLabel}
           style={inputStyle}

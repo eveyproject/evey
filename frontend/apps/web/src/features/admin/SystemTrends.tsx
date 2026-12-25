@@ -180,7 +180,7 @@ export function formatAxis(unit: Unit, v: number): string {
       return `${Math.round(v)}`;
     case "bytesps":
       if (v >= 1e9) return `${(v / 1e9).toFixed(1)} GB`;
-      if (v >= 1e6) return `${(v / 1e6).toFixed(1)} MB`;
+      if (v >= 1e6) return `${(v / 1e6).toFixed(v >= 1e7 ? 0 : 1)} MB`;
       if (v >= 1e3) return `${Math.round(v / 1e3)} kB`;
       return `${Math.round(v)}`;
   }
@@ -268,7 +268,8 @@ function TrendChart({ chart, points, range, colors, idleAwaitMs, saturationAwait
             axisLine={false}
             tickLine={false}
             allowDecimals={chart.unit !== "count"}
-            tickFormatter={(v: number) => formatAxis(chart.unit, v)}
+            // recharts breaks a tick label at its spaces
+            tickFormatter={(v: number) => formatAxis(chart.unit, v).replace(" ", "\u00A0")}
           />
           <Tooltip content={<TrendTooltip chart={chart} t={t} />} cursor={{ stroke: textMuted, strokeWidth: 1 }} />
           {chart.series.length > 1 && (

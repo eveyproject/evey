@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Redirect, Stack } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { useAuthStore, useServerListStore } from "@evey/store";
+import { useTheme } from "../../src/providers/ThemeProvider";
 import { ensureAccessToken } from "../../src/lib/auth-refresh";
 import { authGateDecision } from "../../src/lib/authGate";
 import { useOnlineStatus } from "../../src/hooks/useOnlineStatus";
@@ -32,8 +34,11 @@ function isTokenExpired(token: string): boolean {
 }
 
 export default function AuthLayout() {
+  const theme = useTheme();
+  const { t } = useTranslation();
   const accessToken = useAuthStore((s) => s.accessToken);
   const profileId = useAuthStore((s) => s.profileId);
+  const hasServer = useServerListStore((s) => s.activeServerId !== null);
   const expired = !!accessToken && isTokenExpired(accessToken);
   // "pending" covers both the initial state and a refresh in flight - the tree
   // stays unrendered only for as long as we genuinely don't know yet.
@@ -97,16 +102,24 @@ export default function AuthLayout() {
   // Downloads screen and local playback (which need no token) stay reachable
   // while the access token is aged out - see authGate.ts.
   const gate = authGateDecision({ accessToken, expired, refreshState, online, profileId });
-  if (gate === "login") return <Redirect href="/login" />;
+  // No active server left: it was just removed, there is nothing to sign in to.
+  if (gate === "login") return <Redirect href={hasServer ? "/login" : "/server-connect"} />;
   if (gate === "wait") return null; // refresh in flight, online
   if (gate === "profile-select") return <Redirect href="/profile-select" />;
 
   return (
     <DrawerProvider>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          headerStyle: { backgroundColor: theme.colors.surface },
+          headerTintColor: theme.colors.text,
+          headerShadowVisible: false,
+        }}
+      >
         <Stack.Screen name="profile/manage" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="profile/settings" options={{ headerShown: true, title: "" }} />
-        <Stack.Screen name="manage-servers" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="manage-servers" options={{ headerShown: true, title: t("mobile.servers.manageTitle", "Manage Servers") }} />
       </Stack>
       <SideDrawer />
       <MiniPlayer />

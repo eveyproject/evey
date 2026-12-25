@@ -1,5 +1,7 @@
 import { useCallback, useRef } from "react";
-import type { GestureResponderEvent, LayoutChangeEvent, View } from "react-native";
+import type { GestureResponderEvent, LayoutChangeEvent, ViewInstance } from "react-native";
+
+const AXIS_SLOP = 6;
 
 /**
  * Touch handling for a horizontal bar: the finger as a 0-1 fraction of it.
@@ -7,11 +9,16 @@ import type { GestureResponderEvent, LayoutChangeEvent, View } from "react-nativ
  * that one is relative to the child the finger landed on (thumb, fill), as
  * measured on the seek bar (580d67890). The bar keeps the gesture: the player
  * stage's pan responder asks for every horizontal drag past 16 dp.
+ *
+ * yieldToVertical is for a bar inside a scrolling panel: nothing is reported
+ * until the finger has gone sideways, or was lifted without moving.
  */
-export function useBarGesture(onFraction: (fraction: number) => void) {
-  const ref = useRef<View>(null);
+export function useBarGesture(onFraction: (fraction: number) => void, { yieldToVertical = false } = {}) {
+  const ref = useRef<ViewInstance>(null);
   const pageXRef = useRef(0);
   const widthRef = useRef(0);
+  const startRef = useRef({ x: 0, y: 0 });
+  const axisRef = useRef<"undecided" | "bar" | "scroll">("bar");
   const onFractionRef = useRef(onFraction);
   onFractionRef.current = onFraction;
 
@@ -39,9 +46,26 @@ export function useBarGesture(onFraction: (fraction: number) => void) {
     onStartShouldSetResponder: () => true,
     onMoveShouldSetResponder: () => true,
     // Re-measured on every grant: the panel or the controls may have moved.
-    onResponderGrant: (e: GestureResponderEvent) => { measure(); emit(e); },
-    onResponderMove: emit,
+    onResponderGrant: (e: GestureResponderEvent) => {
+      measure();
+      if (yieldToVertical) {
+        startRef.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY };
+        axisRef.current = "undecided";
+      } else emit(e);
+    },
+    onResponderMove: (e: GestureResponderEvent) => {
+      if (axisRef.current === "undecided") {
+        const dx = Math.abs(e.nativeEvent.pageX - startRef.current.x);
+        const dy = Math.abs(e.nativeEvent.pageY - startRef.current.y);
+        if (Math.max(dx, dy) < AXIS_SLOP) return;
+        axisRef.current = dx > dy ? "bar" : "scroll";
+      }
+      if (axisRef.current === "bar") emit(e);
+    },
     onResponderTerminationRequest: () => false,
+    ...(yieldToVertical && {
+      onResponderRelease: (e: GestureResponderEvent) => { if (axisRef.current === "undecided") emit(e); },
+    }),
   };
   return { barProps, fractionAt };
 }

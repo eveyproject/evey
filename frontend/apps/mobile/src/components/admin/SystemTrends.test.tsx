@@ -30,7 +30,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
   },
 }));
 
-import { SystemTrends, toPoints, formatTick, formatAxis } from "./SystemTrends";
+import { SystemTrends, toPoints, formatTick, formatAxis, countScale, labelCount } from "./SystemTrends";
 
 const theme = { colors: { bg: "#000", surface: "#111", text: "#fff", textMuted: "#888", accent: "#f00", border: "#333", danger: "#d00", warning: "#fa0", success: "#0a0" }, radii: { md: 8 } } as any;
 
@@ -82,6 +82,22 @@ describe("SystemTrends (mobile)", () => {
     expect(network.data.map((d: any) => d.value)).toEqual([800, 900]);
     expect(network.data3.map((d: any) => d.value)).toEqual([1200, 1500]);
     expect(screen.getByText("admin.systemHealth.trendsBucket")).toBeTruthy();
+  });
+
+  it("gives each time label its own width and a counter whole steps", () => {
+    render(<SystemTrends theme={theme} />);
+    const cpu = charts.props[0];
+    const label = cpu.data[0].labelComponent();
+    expect(label.props.children).toMatch(/^\d{2}\/\d{2} \d{2}:\d{2}$/);
+    expect(label.props.style.width).toBeGreaterThan(50);
+    expect(cpu.data2[0].labelComponent).toBeUndefined();
+    const streams = charts.props.find((p) => p.maxValue === 8);
+    expect(streams.noOfSections).toBe(4);
+    expect(countScale(0)).toEqual({ max: 1, sections: 1 });
+    expect(countScale(3)).toEqual({ max: 3, sections: 3 });
+    expect(countScale(9)).toEqual({ max: 12, sections: 4 });
+    expect(labelCount(180)).toBe(2);
+    expect(labelCount(900)).toBe(6);
   });
 
   it("switches the window on a tap", () => {

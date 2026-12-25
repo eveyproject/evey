@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUserServiceGetCurrentUser, useUserServiceListProfiles, userServiceRefreshToken, type V1Profile } from "@evey/api";
-import { useAuthStore } from "@evey/store";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import { FocusRoot } from "../tv/focus";
 import { Pressable, Spinner } from "../components/ui";
 import { ScreenState } from "../components/ScreenState";
@@ -37,9 +37,10 @@ export function ProfileSelectScreen({ pick }: { pick?: boolean }) {
       // in the body, and the rotated one that comes back replaces it - the
       // server single-uses them, so keeping the old one would end the
       // session at the next refresh.
-      const refreshToken = (await refreshTokenStore.getRefreshToken()) ?? undefined;
+      const serverId = useServerListStore.getState().activeServerId ?? undefined;
+      const refreshToken = (await refreshTokenStore.getRefreshToken(serverId)) ?? undefined;
       const resp = await userServiceRefreshToken({ profileId: p.id, refreshToken, pinToken });
-      if (resp.refreshToken) await refreshTokenStore.setRefreshToken(resp.refreshToken);
+      if (resp.refreshToken) await refreshTokenStore.setRefreshToken(resp.refreshToken, serverId);
       if (resp.accessToken) useAuthStore.getState().setTokens(resp.accessToken);
       useAuthStore.getState().setProfile(p.id);
       // The cache and the parental unlocks belong to the previous viewer:

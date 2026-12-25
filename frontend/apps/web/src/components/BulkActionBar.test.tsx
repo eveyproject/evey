@@ -94,6 +94,20 @@ describe("BulkActionBar", () => {
     expect(screen.getByRole("button", { name: /add to collection/i })).toBeDisabled();
   });
 
+  it("offers select all and favorites only where the page hands them over", async () => {
+    const onSelectAll = vi.fn();
+    const onAddToFavorites = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = render(<BulkActionBar {...defaultProps} />);
+    expect(screen.queryByTestId("bulk-select-all")).toBeNull();
+    expect(screen.queryByTestId("bulk-add-to-favorites")).toBeNull();
+    rerender(<BulkActionBar {...defaultProps} onSelectAll={onSelectAll} onAddToFavorites={onAddToFavorites} />);
+    await user.click(screen.getByTestId("bulk-select-all"));
+    await user.click(screen.getByTestId("bulk-add-to-favorites"));
+    expect(onSelectAll).toHaveBeenCalledOnce();
+    expect(onAddToFavorites).toHaveBeenCalledOnce();
+  });
+
   it("has aria-live polite attribute", () => {
     const { container } = render(<BulkActionBar {...defaultProps} />);
     const el = container.querySelector("[aria-live='polite']");

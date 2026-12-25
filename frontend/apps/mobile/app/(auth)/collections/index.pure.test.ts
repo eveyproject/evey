@@ -5,7 +5,11 @@ import { vi } from "vitest";
 // Pure-function tests only (no rendering) - these mocks exist solely to let
 // the module import succeed outside a real React Native runtime; none of
 // them are exercised since we never render the default-exported screen.
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: (p: any) => React.createElement("div", p),
   Text: (p: any) => React.createElement("span", p),
   FlatList: () => null,

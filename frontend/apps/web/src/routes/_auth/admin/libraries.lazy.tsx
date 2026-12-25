@@ -326,7 +326,7 @@ function LibraryRow({ library, stats }: { library: V1Library; stats: LibraryStat
         )}
       </td>
       <td className="px-4 py-3 whitespace-nowrap" data-label={t("admin.libraries.tableHeaders.actions")}>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:flex-wrap max-md:justify-end phone-land:flex-wrap phone-land:justify-end">
           {scanLib.isPending ? (
             <div className="flex items-center gap-2 text-sm text-[var(--text-muted)]">
               <Spinner size="sm" />
@@ -447,7 +447,7 @@ function LibrariesPage() {
       <PageHeader
         title={t("admin.libraries.title")}
         actions={
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-sm:w-full max-sm:flex-col">
             <Button
               variant="secondary"
               loading={relinkCollections.isPending}

@@ -208,6 +208,8 @@ person:
   guestStar: Gaststar
   yearsOld: Jahre alt
 detail:
+  more: "Mehr"
+  runtimeDays: "{{days}} T. {{hours}} Std."
   shareLink: Link teilen
   notFound: Medienelement nicht gefunden.
   play: Abspielen
@@ -412,6 +414,18 @@ music:
   playQueue: "Abspielen"
   saveQueueAsPlaylist: "Als Playlist speichern"
   queueSaved: "Warteschlange als \"{{name}}\" gespeichert"
+  playNext: "Als Nächstes abspielen"
+  nextTrack: "Als Nächstes: {{title}}"
+  nextUp: "Als Nächstes"
+  tapToUndo: "Zum Rückgängigmachen tippen"
+  queueEmptyTitle: "Noch nichts in der Warteschlange"
+  queueEmptyHint: "Tippe bei einem Titel, Album oder einer Playlist auf +, um ihn hier einzureihen."
+  goToAlbum: "Zum Album"
+  goToArtist: "Zum Künstler"
+  trackActions: "Aktionen für {{title}}"
+  queueGestureHint: "Griff halten zum Verschieben, wischen zum Entfernen"
+  queueTouchHint: "Titel gedrückt halten, um ihn zu verschieben"
+  queueEmptyHintTv: "Öffne ein Album und drücke + neben einem Titel, oder füge das ganze Album hinzu."
   alreadyInPlaylist: "Bereits in der Playlist"
   addedToPlaylistCount_one: "{{count}} Titel zur Playlist hinzugefügt"
   addedToPlaylistCount_other: "{{count}} Titel zur Playlist hinzugefügt"
@@ -567,6 +581,7 @@ playlist:
   noItemsManual: Fügen Sie Elemente von der Mediendetailseite hinzu.
   removedFromPlaylist: Aus Playlist entfernt
   failedRemove: Entfernen fehlgeschlagen
+  playFrom: "Ab hier abspielen"
   moveItemUp: Nach oben verschieben
   moveItemDown: Nach unten verschieben
   removeItem: Entfernen

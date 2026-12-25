@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, ScrollView, Alert, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -11,6 +12,7 @@ import { useTheme } from "../../src/providers/ThemeProvider";
 import { useMusicQueueStore } from "../../src/stores/musicQueue";
 import { RoomBuilder } from "../../src/features/syncplay/RoomBuilder";
 import { ListenTogetherRoom } from "../../src/features/syncplay/ListenTogetherRoom";
+import { AppAlert as Alert } from "../../src/components/AppAlert";
 
 // Mobile parity with web /syncplay: join a Watch Together / Listen Together
 // room by its share code, or build a "listen together" music room from albums,
@@ -20,6 +22,9 @@ export default function SyncPlayScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const landscape = width > height;
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -100,10 +105,14 @@ export default function SyncPlayScreen() {
   }
 
   const s = makeStyles(theme);
+  const content = [
+    s.content,
+    { paddingLeft: theme.spacing.md + insets.left, paddingRight: theme.spacing.md + insets.right, paddingBottom: theme.spacing.xl + insets.bottom },
+  ];
 
   if (musicRoom && sync.state.roomId) {
     return (
-      <ScrollView style={s.container} contentContainerStyle={s.content}>
+      <ScrollView style={s.container} contentContainerStyle={content}>
         <Stack.Screen
           options={{
             headerShown: true,
@@ -124,7 +133,7 @@ export default function SyncPlayScreen() {
   }
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={s.content}>
+    <ScrollView style={s.container} contentContainerStyle={content}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -134,10 +143,9 @@ export default function SyncPlayScreen() {
         }}
       />
 
-      <View style={s.hero}>
-        <Ionicons name="people-outline" size={40} color={theme.colors.accent} />
-        <Text style={s.title}>{t("media.syncplay.hubTitle", "Listen Together")}</Text>
-        <Text style={s.description}>
+      <View style={[s.hero, landscape && s.heroLandscape]}>
+        <Ionicons name="people-outline" size={landscape ? 28 : 40} color={theme.colors.accent} />
+        <Text style={[s.description, landscape && { flex: 1, textAlign: "left" }]}>
           {t(
             "media.syncplay.joinDescription",
             "Got a code from a friend? Enter it below to join their room, video or music. To watch a movie together, open it and tap Watch Together in the player. To listen together, pick an album, a track or a playlist below.",
@@ -191,15 +199,10 @@ function makeStyles(t: ReturnType<typeof useTheme>) {
     hero: {
       alignItems: "center",
       gap: t.spacing.sm,
-      paddingVertical: t.spacing.xl,
+      paddingVertical: t.spacing.md,
       paddingHorizontal: t.spacing.md,
     },
-    title: {
-      color: t.colors.text,
-      fontSize: 22,
-      fontWeight: "700",
-      textAlign: "center",
-    },
+    heroLandscape: { flexDirection: "row", gap: t.spacing.md, paddingVertical: 0, paddingHorizontal: 0 },
     description: {
       color: t.colors.textMuted,
       fontSize: 14,

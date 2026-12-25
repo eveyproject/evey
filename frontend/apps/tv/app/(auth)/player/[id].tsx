@@ -8,7 +8,7 @@ import {
   subtitleBurnMode,
 } from "@evey/api";
 import type { V1PlayedState, V1ServedLeg } from "@evey/api";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet, useWindowDimensions, useTVEventHandler, BackHandler, findNodeHandle } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, StyleSheet, useWindowDimensions, useTVEventHandler, BackHandler, findNodeHandle, type ViewInstance } from "react-native";
 import { useLocalSearchParams, router } from "expo-router";
 import { VideoView } from "expo-video";
 import { useSourcedVideoPlayer } from "@evey/client/native/useSourcedVideoPlayer";
@@ -41,7 +41,7 @@ import { useSleepTimer } from "../../../src/hooks/useSleepTimer";
 import { seekDeltaForKey } from "../../../src/hooks/playerSeek";
 import { useMusicQueueStore } from "../../../src/stores/musicQueue";
 import { playerExit } from "../../../src/hooks/playerExit";
-import { canRetryShed, noteViewerActivity, resolveStartPositionMs, isTitleGone, servedVariant, shedI18nKey, useAutoMarkWatched, useFileAudioSelection, usePlayerProfilePrefs, usePlayerTrackSelection, usePlayingVideoTrack, useRemoteSeek, nextPlaybackSpeed, useProfileLock, type AudioTrackPlayer } from "@evey/client";
+import { canRetryShed, noteViewerActivity, parsePlaylistRef, playlistRefQuery, resolveStartPositionMs, isTitleGone, servedVariant, shedI18nKey, useAutoMarkWatched, useFileAudioSelection, usePlayerProfilePrefs, usePlayerTrackSelection, usePlayingVideoTrack, useRemoteSeek, nextPlaybackSpeed, useProfileLock, type AudioTrackPlayer } from "@evey/client";
 import { playerTitle } from "../../../src/lib/playerTitle";
 import { useCastConnectBridge } from "../../../src/hooks/useCastConnectBridge";
 import { useInterruptedPlaybackMarker } from "../../../src/hooks/useInterruptedPlaybackMarker";
@@ -102,7 +102,8 @@ export default function PlayerScreen() {
   // `start` (seconds) comes from a Cast Connect LOAD: the sender already knew
   // where the viewer was, and that position wins over this profile's watch
   // progress on this television.
-  const { id, roomId, restart, audio, subtitle, start } = useLocalSearchParams<{ id: string; roomId?: string; restart?: string; audio?: string; subtitle?: string; start?: string }>();
+  const { id, roomId, restart, audio, subtitle, start, playlist, entry } = useLocalSearchParams<{ id: string; roomId?: string; restart?: string; audio?: string; subtitle?: string; start?: string; playlist?: string; entry?: string }>();
+  const playlistRef = useMemo(() => parsePlaylistRef({ playlist, entry }), [playlist, entry]);
   // Tracks picked on the media page (absolute stream indices, "off" = no
   // subtitle): they seed the selection below and count as a manual pick.
   const trackPick = parseTrackPick({ audio, subtitle });
@@ -190,13 +191,13 @@ export default function PlayerScreen() {
   // the screen deliberately has no other focusable while the bar is closed,
   // which left the whole player deaf (remote AND pointer) on real hardware.
   const [surfaceFocused, setSurfaceFocused] = useState(false);
-  const surfaceRef = useRef<View>(null);
-  const playButtonRef = useRef<View>(null);
-  const rewindButtonRef = useRef<View>(null);
-  const forwardButtonRef = useRef<View>(null);
-  const settingsButtonRef = useRef<View>(null);
-  const speedButtonRef = useRef<View>(null);
-  const timelineRef = useRef<View>(null);
+  const surfaceRef = useRef<ViewInstance>(null);
+  const playButtonRef = useRef<ViewInstance>(null);
+  const rewindButtonRef = useRef<ViewInstance>(null);
+  const forwardButtonRef = useRef<ViewInstance>(null);
+  const settingsButtonRef = useRef<ViewInstance>(null);
+  const speedButtonRef = useRef<ViewInstance>(null);
+  const timelineRef = useRef<ViewInstance>(null);
   const barRefs = useMemo(() => ({
     rewind: rewindButtonRef,
     play: playButtonRef,
@@ -663,7 +664,7 @@ export default function PlayerScreen() {
   // a `?roomId=` param - see app/(auth)/syncplay/index.tsx and
   // src/hooks/useSyncplay.ts for the join flow and the host-authority rule.
   const [syncplayBadgeFocused, setSyncplayBadgeFocused] = useState(false);
-  const syncplayBadgeRef = useRef<View>(null);
+  const syncplayBadgeRef = useRef<ViewInstance>(null);
   // UP asks for the badge; the request waits for the controls to be on screen,
   // since a first UP over a bare picture has to mount the top bar first.
   const [wantBadgeFocus, setWantBadgeFocus] = useState(false);
@@ -714,6 +715,7 @@ export default function PlayerScreen() {
       ...(userPickedAudioRef.current ? { audio: selectedAudioIndex } : {}),
       ...(userPickedSubtitleRef.current ? { subtitle: selectedSubtitleIndex ?? "off" } : {}),
     }),
+    playlist: playlistRef,
   });
 
   // Controls go away when the room goes quiet - ALWAYS. They used to stay put
@@ -958,10 +960,14 @@ export default function PlayerScreen() {
     else router.replace(`/media/${exit.mediaId}` as never);
   }, [stopSession, mediaId, media]);
 
+  // Filled once nextEp exists (below): the place in the playlist of the title
+  // the player moves to.
+  const playlistRefForRef = useRef<ReturnType<typeof useNextEpisode>["playlistRefFor"]>(() => undefined);
   const handleNavigateEpisode = useCallback(
     (episodeId: string) => {
       stopSession();
-      router.replace(`/(auth)/player/${episodeId}` as never);
+      const q = playlistRefQuery(playlistRefForRef.current(episodeId));
+      router.replace((q ? `/(auth)/player/${episodeId}?${q}` : `/(auth)/player/${episodeId}`) as never);
     },
     [stopSession],
   );
@@ -1036,7 +1042,9 @@ export default function PlayerScreen() {
     onNavigate: forwardNextEpNavigate,
     autoAdvance: autoplayNext,
     onStillWatchingTimeout: fallAsleep,
+    playlist: playlistRef,
   });
+  playlistRefForRef.current = nextEp.playlistRefFor;
 
   const { needsPin: nextEpNeedsPin, profileId: nextEpGateProfileId } = useParentalGate(
     nextEp.nextEpisode?.officialRating,
@@ -1597,7 +1605,7 @@ export default function PlayerScreen() {
         icon={shedReason === "file_missing" ? "trash-outline" : "remove-circle-outline"}
         title={t(shedI18nKey(shedReason, "title"))}
         body={t(shedI18nKey(shedReason, "body"))}
-        actionLabel={next ? t("player.controls.nextEpisode") : t("player.goBack")}
+        actionLabel={next ? (playlistRef ? t("player.controls.nextItem", "Next in the playlist") : t("player.controls.nextEpisode")) : t("player.goBack")}
         onAction={next ? handleManualNextEpisode : handleBack}
         onBack={handleBack}
       />
@@ -1766,6 +1774,7 @@ export default function PlayerScreen() {
           setShowTrackMenu(false);
           handleManualNextEpisode();
         } : undefined}
+        inPlaylist={!!playlistRef}
         autoplayNext={autoplayNext}
         onToggleAutoplayNext={handleToggleAutoplayNext}
         hasChapters={chapters.length > 0}
@@ -1854,6 +1863,7 @@ export default function PlayerScreen() {
         onFocusChange={setSkipFocused}
         liftForNextEpisode={nextEp.visible}
         onNextEpisode={nextEp.nextEpisode ? nextEp.playNow : undefined}
+        nextLabel={playlistRef ? t("player.controls.nextItem", "Next in the playlist") : undefined}
         autoAdvance={autoplayNext}
         cancelCountdownRef={cancelCountdownRef}
         focusRequest={skipFocusRequest}
@@ -1865,6 +1875,7 @@ export default function PlayerScreen() {
         countdown={nextEp.countdown}
         stillWatching={nextEp.stillWatching}
         nextEpisode={nextEp.nextEpisode}
+        inPlaylist={!!playlistRef}
         onPlayNow={nextEp.playNow}
         onCancel={nextEp.cancel}
         onFocusChange={setNextCardFocused}
@@ -1960,7 +1971,7 @@ const styles = StyleSheet.create({
   },
   video: {},
   bufferingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "center",
     alignItems: "center",
     backgroundColor: "rgba(0,0,0,0.15)",
@@ -1970,7 +1981,7 @@ const styles = StyleSheet.create({
   // (owner); the title and the timeline carry their own fades
   // (PlayerScrim) instead, and the image between them stays the image.
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "space-between",
   },
   topBar: {

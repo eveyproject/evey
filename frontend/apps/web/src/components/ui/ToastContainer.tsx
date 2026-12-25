@@ -64,7 +64,20 @@ function ToastItem({ toast }: { toast: Toast }) {
       >
         {icons[toast.type]}
       </span>
-      <span className="flex-1 text-sm text-[var(--text)]">{toast.message}</span>
+      {toast.onPress ? (
+        <button
+          type="button"
+          onClick={() => {
+            toast.onPress?.();
+            removeToast(toast.id);
+          }}
+          className="flex-1 text-left text-sm text-[var(--text)] bg-transparent border-none cursor-pointer p-0"
+        >
+          {toast.message}
+        </button>
+      ) : (
+        <span className="flex-1 text-sm text-[var(--text)]">{toast.message}</span>
+      )}
       <button
         onClick={() => removeToast(toast.id)}
         className="flex-shrink-0 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast text-lg leading-none"
@@ -82,7 +95,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-overlay flex flex-col gap-2 max-w-sm w-full pointer-events-none" aria-live="polite" aria-atomic="true">
+    <div className="fixed max-sm:top-[calc(0.75rem+env(safe-area-inset-top))] max-sm:inset-x-3 max-sm:w-auto sm:bottom-4 sm:right-4 z-overlay flex flex-col gap-2 max-w-sm w-full pointer-events-none" aria-live="polite" aria-atomic="true">
       {toasts.map((t) => (
         <div key={t.id} className="pointer-events-auto">
           <ToastItem toast={t} />

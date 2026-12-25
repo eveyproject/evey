@@ -75,10 +75,10 @@ describe("region settings - row accessibility", () => {
   it("exposes the region row as a labeled, stateful radio", () => {
     render(<RegionScreen />, { wrapper: makeWrapper() });
 
-    const selected = screen.getByRole("radio", { name: "FR" });
+    const selected = screen.getByRole("radio", { name: "France" });
     expect(selected.getAttribute("aria-checked")).toBe("true");
 
-    const otherOption = screen.getAllByRole("radio").find((el) => el.getAttribute("aria-label") !== "FR");
+    const otherOption = screen.getAllByRole("radio").find((el) => el.getAttribute("aria-label") !== "France");
     expect(otherOption?.getAttribute("aria-checked")).toBe("false");
   });
 });

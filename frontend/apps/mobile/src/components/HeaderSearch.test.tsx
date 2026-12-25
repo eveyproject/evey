@@ -26,6 +26,8 @@ vi.mock("react-native", () => ({
   ScrollView: ({ children, ...p }: any) => React.createElement("div", p, children),
   Modal: ({ children }: any) => React.createElement("div", null, children),
   Keyboard: { addListener: () => ({ remove: () => {} }), dismiss: () => {} },
+  Platform: { OS: "android" },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
   StyleSheet: { create: (s: any) => s, absoluteFillObject: {} },
 }));
 
@@ -36,7 +38,12 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("expo-image", () => ({
   Image: ({ source, ...p }: any) => React.createElement("img", { src: source?.uri, alt: "", ...p }),
 }));
-vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
+const route = vi.hoisted(() => ({ pathname: "/", params: {} as Record<string, string> }));
+vi.mock("expo-router", () => ({
+  router: { push: vi.fn(), setParams: vi.fn() },
+  usePathname: () => route.pathname,
+  useGlobalSearchParams: () => route.params,
+}));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string, opts?: unknown) => (typeof opts === "string" ? opts : key) }),
@@ -89,6 +96,8 @@ function settled<T>(data: T): { data: T; isLoading: boolean; isError: boolean; r
 
 beforeEach(() => {
   vi.clearAllMocks();
+  route.pathname = "/";
+  route.params = {};
   secureStoreValue = null;
   mediaState = settled({ items: [] });
   musicState = settled({ tracks: [] });
@@ -212,5 +221,21 @@ describe("HeaderSearch - submitting from the keyboard", () => {
       pathname: "/(auth)/(tabs)/search",
       params: { q: "batman" },
     });
+  });
+});
+
+describe("HeaderSearch - on the search page", () => {
+  it("shows the page's query and changes it in place instead of stacking a second page", () => {
+    route.pathname = "/search";
+    route.params = { q: "batman", kind: "music" };
+    render(<HeaderSearch />);
+    fireEvent.click(screen.getByText("batman"));
+    const input = screen.getByLabelText("media.search.placeholder") as HTMLInputElement;
+    expect(input.value).toBe("batman");
+    fireEvent.change(input, { target: { value: "robin" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(router.setParams).toHaveBeenCalledWith({ q: "robin", kind: "music" });
+    expect(router.push).not.toHaveBeenCalled();
   });
 });

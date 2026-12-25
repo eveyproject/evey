@@ -350,11 +350,11 @@ describe("NowPlaying", () => {
     expect(screen.getByRole("button", { name: /stop session/i })).toBeInTheDocument();
   });
 
-  // Confirm-to-act: the first click only ARMS the button (it relabels to
-  // "Confirm"), the second click kills. Replaced window.confirm.
+  // The stop button asks first, in words: it opens a "Stop" / "Cancel" pair,
+  // and only "Stop" kills the session.
   function clickStopTwice() {
     fireEvent.click(screen.getByRole("button", { name: /stop session/i }));
-    fireEvent.click(screen.getByRole("button", { name: /confirm/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^stop$/i }));
   }
 
   it("two clicks call killSession mutation with the session id", () => {
@@ -364,12 +364,22 @@ describe("NowPlaying", () => {
     expect(mockKillMutate).toHaveBeenCalledWith({ sessionId: "sess-1" });
   });
 
-  it("a single click only arms the button - nothing is killed", () => {
+  it("a single click only asks - nothing is killed, and the question stays until answered", () => {
     mockSessions = [SESSION_MOVIE];
     renderNowPlaying();
     fireEvent.click(screen.getByRole("button", { name: /stop session/i }));
     expect(mockKillMutate).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: /confirm/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^stop$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /cancel/i })).toBeInTheDocument();
+  });
+
+  it("cancel closes the question without killing", () => {
+    mockSessions = [SESSION_MOVIE];
+    renderNowPlaying();
+    fireEvent.click(screen.getByRole("button", { name: /stop session/i }));
+    fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
+    expect(mockKillMutate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("stop-confirm")).toBeNull();
   });
 
   it("successful kill invalidates the active sessions query", async () => {

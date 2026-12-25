@@ -208,6 +208,8 @@ person:
   guestStar: Guest star
   yearsOld: ans
 detail:
+  more: "Plus"
+  runtimeDays: "{{days}} j {{hours}} h"
   shareLink: Partager le lien
   notFound: Élément multimédia introuvable.
   play: Lecture
@@ -412,6 +414,18 @@ music:
   playQueue: "Lire"
   saveQueueAsPlaylist: "Enregistrer en playlist"
   queueSaved: "File enregistrée sous \"{{name}}\""
+  playNext: "Lire ensuite"
+  nextTrack: "Suivant : {{title}}"
+  nextUp: "À suivre"
+  tapToUndo: "Touchez pour annuler"
+  queueEmptyTitle: "Rien dans la file"
+  queueEmptyHint: "Touchez + sur un titre, un album ou une playlist pour l'ajouter ici."
+  goToAlbum: "Voir l'album"
+  goToArtist: "Voir l'artiste"
+  trackActions: "Actions pour {{title}}"
+  queueGestureHint: "Maintenez la poignée pour déplacer, glissez pour retirer"
+  queueTouchHint: "Maintenez un titre appuyé pour le déplacer"
+  queueEmptyHintTv: "Ouvrez un album et appuyez sur + à côté d'un titre, ou ajoutez l'album entier."
   alreadyInPlaylist: "Déjà dans la playlist"
   addedToPlaylistCount_one: "{{count}} titre ajouté à la playlist"
   addedToPlaylistCount_other: "{{count}} titres ajoutés à la playlist"
@@ -567,6 +581,7 @@ playlist:
   noItemsManual: Ajoutez des éléments depuis la page de détail du média.
   removedFromPlaylist: Retiré de la playlist
   failedRemove: Échec du retrait
+  playFrom: "Lire à partir d'ici"
   moveItemUp: Monter
   moveItemDown: Descendre
   removeItem: Retirer

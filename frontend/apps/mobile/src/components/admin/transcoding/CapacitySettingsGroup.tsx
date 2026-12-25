@@ -82,6 +82,7 @@ export function CapacitySettingsGroup() {
     >
       <SettingRow label={sessionsLabel} info={t("admin.transcoding.maxVideoSessionsDesc")} error={sessionsError} testID="max-video-sessions-row">
         <TextInput
+          disableFullscreenUI
           value={sessions}
           onChangeText={(v) => {
             setSessions(v);

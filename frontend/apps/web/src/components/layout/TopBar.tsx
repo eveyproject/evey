@@ -5,7 +5,8 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "@evey/store";
 import { useUserServiceGetCurrentUser, useUserServiceListProfiles } from "@evey/api";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { ICON } from "@/constants/iconSizes";
 import { NotificationBell } from "@/features/user/NotificationBell";
 import { SearchDropdown } from "@/features/search/SearchDropdown";
 import { useRecentSearches } from "@/hooks/useRecentSearches";
@@ -138,11 +139,25 @@ export function TopBar({ leading }: { leading?: React.ReactNode } = {}) {
               if (searchValue.trim().length > 1 || recents.length > 0) setDropdownOpen(true);
             }}
             onKeyDown={handleKeyDown}
-            className="w-full text-ellipsis pl-9 pr-3 sm:pr-14 py-1.5 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+            className={`w-full text-ellipsis pl-9 ${searchValue ? "pr-10" : "pr-3"} sm:pointer-fine:pr-14 py-1.5 [&::-webkit-search-cancel-button]:hidden rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]`}
           />
-          <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium text-[var(--text-muted)] bg-[var(--surface)] border border-[var(--border)] pointer-events-none">
-            {/Mac|iPhone|iPad/.test(navigator.userAgent) ? <><span className="text-xs">&#8984;</span>K</> : <><span className="text-xs">Ctrl+</span>K</>}
-          </kbd>
+          {searchValue ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchValue("");
+                inputRef.current?.focus();
+              }}
+              className="absolute right-2.5 phone:right-0 top-1/2 -translate-y-1/2 w-5 h-5 phone:w-10 phone:h-10 rounded-full flex items-center justify-center hover:bg-[var(--surface)] transition-colors-fast cursor-pointer text-[var(--text-muted)]"
+              aria-label={t("media.search.clearSearch")}
+            >
+              <X size={ICON.md} aria-hidden="true" />
+            </button>
+          ) : (
+            <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:pointer-fine:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium text-[var(--text-muted)] bg-[var(--surface)] border border-[var(--border)] pointer-events-none">
+              {/Mac|iPhone|iPad/.test(navigator.userAgent) ? <><span className="text-xs">&#8984;</span>K</> : <><span className="text-xs">Ctrl+</span>K</>}
+            </kbd>
+          )}
 
           <SearchDropdown
             query={debouncedSearch}

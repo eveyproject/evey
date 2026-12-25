@@ -83,20 +83,22 @@ export function UserRow({ user, profiles = [] }: { user: V1User; profiles?: V1Pr
         {user.username}
       </td>
       <td data-label={t("admin.users.profiles")} className="px-4 py-3">
+        <div>
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
-          className="flex items-center gap-1 text-left text-sm text-[var(--text)] hover:underline"
+          className="flex items-center gap-1 text-left text-sm text-[var(--text)] hover:underline phone:ml-auto phone:min-h-10"
         >
           {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           <span>{t("admin.users.profileCount", { count: profiles.length })}</span>
         </button>
         {!expanded && profiles.length > 0 && (
-          <div className="mt-1 truncate text-xs text-[var(--text-muted)]">
+          <div className="mt-1 truncate max-md:whitespace-normal phone:whitespace-normal text-xs text-[var(--text-muted)]">
             {profiles.map((p) => p.name).join(", ")}
           </div>
         )}
+        </div>
       </td>
       <td data-label={t("admin.users.email")} className="px-4 py-3 text-sm text-[var(--text-muted)]">
         {user.email ?? "-"}
@@ -117,8 +119,8 @@ export function UserRow({ user, profiles = [] }: { user: V1User; profiles?: V1Pr
       <td data-label={t("admin.users.lastLogin")} className="px-4 py-3 text-xs whitespace-nowrap text-[var(--text-muted)]">
         {user.lastLogin ? new Date(user.lastLogin).toLocaleString() : "-"}
       </td>
-      <td data-label={t("common.actions")} className="px-4 py-3 whitespace-nowrap">
-        <div className="flex gap-2 flex-wrap">
+      <td className="px-4 py-3 whitespace-nowrap">
+        <div className="flex gap-2 flex-wrap phone:grid phone:grid-cols-2 phone-land:grid-cols-3">
           <Button
             variant="secondary"
             onClick={() => setShowEdit(true)}

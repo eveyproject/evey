@@ -23,7 +23,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
   useQuery: () => ({ data: { plugins: [{ id: "plg-weather", name: "weather", frontend: [{ slot: "home.section" }] }] } }),
-  useQueries: ({ queries }: { queries: unknown[] }) => queries.map(() => listMediaItems()),
+  useQueries: ({ queries }: { queries: unknown[] }) => queries.map((q) => listMediaItems(q)),
 }));
 vi.mock("@evey/api", () => ({
   eveyFetch: vi.fn(),
@@ -86,6 +86,17 @@ describe("the popular rail", () => {
     expect(screen.getByText("media.itemType.series")).toBeTruthy();
     fireEvent.click(screen.getByText("Popular Show"));
     expect(navigate).toHaveBeenLastCalledWith({ name: "media", mediaId: "pop-show" });
+  });
+});
+
+// A title the profile has watched leaves its library row: the server filters,
+// by the same rule the web and mobile homes ask for.
+describe("the library rows", () => {
+  it("ask for the titles the profile has not watched", () => {
+    render(<HomeScreen />);
+    expect(listMediaItems).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ["media", expect.objectContaining({ libraryId: "lib-films", unwatchedOnly: true })] }),
+    );
   });
 });
 

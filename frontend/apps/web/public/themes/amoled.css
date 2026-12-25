@@ -1,5 +1,6 @@
 /* Evey - AMOLED theme (generated from themeVars.ts - do not edit) */
 :root {
+  color-scheme: dark;
   --bg: #000000;
   --surface: #0a0a0a;
   --surface-raised: #141414;

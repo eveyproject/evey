@@ -1,32 +1,22 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { OPERATOR_FLAGS, findOperatorFlag } from "@/features/admin/operatorFlags";
 import { useSetConfigEntry, useDeleteConfigEntry, type ConfigEntry } from "./hooks";
 
+// Longer than about three lines of a phone card.
+const LONG_VALUE = 120;
+
 export function ConfigRow({ entry }: { entry: ConfigEntry }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(entry.value ?? "");
+  const [expanded, setExpanded] = useState(false);
   const setEntry = useSetConfigEntry();
   const deleteEntry = useDeleteConfigEntry();
-  // Confirm-to-act (same pattern as the dashboard's Restart): one click arms,
-  // a second within a few seconds deletes. Replaces window.confirm, the only
-  // unthemed, thread-blocking confirmation left in the app.
-  const [deleteArmed, setDeleteArmed] = useState(false);
-  useEffect(() => {
-    if (!deleteArmed) return;
-    const id = setTimeout(() => setDeleteArmed(false), 4000);
-    return () => clearTimeout(id);
-  }, [deleteArmed]);
-  function onDeleteClick() {
-    if (!deleteArmed) {
-      setDeleteArmed(true);
-      return;
-    }
-    setDeleteArmed(false);
-    deleteEntry.mutate(entry.key ?? "");
-  }
+  // Deleting asks first, in words: Delete opens a "Confirm" / "Cancel" pair
+  // that stays until answered, as on the sessions page.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   function handleSave() {
     setEntry.mutate({ key: entry.key ?? "", value });
@@ -52,7 +42,19 @@ export function ConfigRow({ entry }: { entry: ConfigEntry }) {
             autoFocus
           />
         ) : (
-          <span className="font-mono text-xs break-all">{entry.value}</span>
+          <div>
+            <span className={`font-mono text-xs break-all ${expanded ? "" : "phone:line-clamp-3"}`}>{entry.value}</span>
+            {(entry.value ?? "").length > LONG_VALUE && (
+              <button
+                type="button"
+                className="hidden phone:inline-block py-2 text-sm text-[var(--accent)]"
+                aria-expanded={expanded}
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? t("common.showLess") : t("common.readMore")}
+              </button>
+            )}
+          </div>
         )}
       </td>
       <td data-label={t("admin.serverConfig.tableHeaders.updated")} className="px-4 py-3 text-xs whitespace-nowrap text-[var(--text-muted)]">
@@ -65,11 +67,25 @@ export function ConfigRow({ entry }: { entry: ConfigEntry }) {
               <Button variant="secondary" onClick={handleSave} loading={setEntry.isPending} className="text-xs">{t("common.save")}</Button>
               <Button variant="ghost" onClick={() => { setValue(entry.value ?? ""); setEditing(false); }} className="text-xs">{t("common.cancel")}</Button>
             </>
+          ) : confirmingDelete ? (
+            <>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  deleteEntry.mutate(entry.key ?? "");
+                  setConfirmingDelete(false);
+                }}
+                className="text-xs"
+              >
+                {t("common.confirm")}
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmingDelete(false)} className="text-xs">{t("common.cancel")}</Button>
+            </>
           ) : (
             <>
               <Button variant="secondary" onClick={() => setEditing(true)} className="text-xs">{t("common.edit")}</Button>
-              <Button variant="danger" onClick={onDeleteClick} loading={deleteEntry.isPending} className="text-xs">
-                {deleteArmed ? t("common.confirm") : t("common.delete")}
+              <Button variant="danger" onClick={() => setConfirmingDelete(true)} loading={deleteEntry.isPending} className="text-xs">
+                {t("common.delete")}
               </Button>
             </>
           )}
@@ -128,7 +144,7 @@ export function AddEntryRow() {
           onKeyDown={(e) => { if (e.key === "Enter") handleAdd(); }}
         />
       </td>
-      <td className="hidden md:table-cell" />
+      <td className="hidden md:table-cell phone:hidden!" />
       <td data-label={t("admin.serverConfig.tableHeaders.actions")} className="px-4 py-3">
         <Button onClick={handleAdd} loading={setEntry.isPending} className="text-xs" disabled={!key.trim()}>{t("common.add")}</Button>
       </td>

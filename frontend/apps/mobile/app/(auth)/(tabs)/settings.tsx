@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from "react";
-import { View, Text, ScrollView, Pressable, Alert, TextInput, Switch, ActivityIndicator, StyleSheet, Linking } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, StyleSheet, Linking } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
@@ -13,6 +13,9 @@ import { forceRefresh } from "../../../src/lib/auth-refresh";
 import { useAuthStore, useLocaleStore, useServerListStore, toast, isDemoMode } from "@evey/store";
 import { useBiometricAvailable, useBiometricEnabled } from "../../../src/hooks/useBiometric";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { useServerUrlNullable } from "../../../src/hooks/useServerUrl";
 import { supportedLanguages } from "../../../src/i18n";
 import { ThemeSelector } from "../../../src/components/ThemeSelector";
@@ -254,298 +257,303 @@ export default function SettingsScreen() {
   const s = sStyles(theme);
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: theme.spacing.xl }}>
+    <ScreenFrame rail>
+      <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: theme.spacing.xl }}>
 
-      {/* Profile card */}
-      <View style={[s.profileCard, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, marginHorizontal: theme.spacing.md, marginTop: theme.spacing.lg }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.md }}>
-          <Pressable onPress={handleAvatarPick} disabled={avatarUploading} style={[s.avatar, { backgroundColor: theme.colors.accent, opacity: avatarUploading ? 0.6 : 1 }]} accessible={true} accessibilityLabel={t("auth.profile.avatarUpdated") || "Change avatar"} accessibilityRole="button" accessibilityState={{ disabled: avatarUploading, busy: avatarUploading }}>
-            {avatarPreview ? (
-              <Image
-                source={{ uri: avatarPreview }}
-                style={{ width: 56, height: 56, borderRadius: 28 }}
-                contentFit="cover"
-              />
-            ) : activeProfile?.avatarPath && activeProfile.id && serverUrl && accessToken ? (
-              // The ACTIVE profile, the one the upload above writes to. Reading
-              // defaultProfile here meant anyone on a non-default profile saw an
-              // initial instead of the avatar they had just set.
-              <Image
-                source={{ uri: `${serverUrl}/api/v1/profiles/${activeProfile.id}/avatar`, headers: authHeaders }}
-                style={{ width: 56, height: 56, borderRadius: 28 }}
-                contentFit="cover"
-              />
-            ) : (
-              <Text style={s.avatarText}>{initial}</Text>
-            )}
-            <View style={s.avatarOverlay}>
-              {/* avatarOverlay's background is theme.colors.overlay, a scrim that stays
-                  near-black on every theme, so a fixed white icon always has contrast here */}
-              <Ionicons name="camera" size={16} color="#fff" />
-            </View>
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              {/* A long username used to take its full intrinsic width (RN Text
-                  does not shrink by default) and push the badge out of the card. */}
-              <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", flexShrink: 1 }} numberOfLines={1}>{user?.username ?? "..."}</Text>
-              {isAdmin && (
-                <View style={{ backgroundColor: theme.colors.accent, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, flexShrink: 0 }}>
-                  <Text style={{ color: theme.colors.onAccent, fontSize: 9, fontWeight: "700" }}>ADMIN</Text>
-                </View>
-              )}
-            </View>
-            {/* An address is one unbreakable token: ellipsize in the middle so
-                both the mailbox and the domain stay readable. */}
-            <Text style={{ color: theme.colors.textMuted, fontSize: 13 }} numberOfLines={1} ellipsizeMode="middle">{user?.email || "-"}</Text>
-            {memberSince && <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: 2 }}>{memberSince}</Text>}
-          </View>
-          <Pressable onPress={editingAccount ? () => setEditingAccount(false) : startEditAccount} hitSlop={8} accessible={true} accessibilityLabel={editingAccount ? t("common.cancel") : t("common.edit") || "Edit"} accessibilityRole="button">
-            <Ionicons name={editingAccount ? "close" : "pencil"} size={18} color={theme.colors.accent} />
-          </Pressable>
-        </View>
-
-        {/* Inline edit */}
-        {editingAccount && (
-          <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
-            <TextInput
-              placeholder={t("auth.login.username")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={editUsername}
-              onChangeText={setEditUsername}
-              autoCapitalize="none"
-              autoComplete="off"
-              importantForAutofill="no"
-              style={s.editInput}
-            />
-            <TextInput
-              placeholder={t("auth.profile.email")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={editEmail}
-              onChangeText={setEditEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              // Kept out of autofill: filling the current password below could
-              // otherwise put the saved login in the nearest text field above,
-              // this one, and send it as the new e-mail.
-              autoComplete="off"
-              importantForAutofill="no"
-              style={s.editInput}
-            />
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.xs }}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: theme.spacing.sm }}>
-                {t("auth.settings.account.changePasswordDesc")}
-              </Text>
-              <PasswordInput
-                placeholder={t("auth.settings.account.newPassword")}
-                placeholderTextColor={theme.colors.textMuted}
-                value={newPassword}
-                onChangeText={setNewPassword}
-                autoComplete="new-password"
-                textContentType="newPassword"
-                style={s.editInput}
-              />
-              <View style={{ height: theme.spacing.sm }} />
-              <PasswordInput
-                placeholder={t("auth.settings.account.confirmPassword")}
-                placeholderTextColor={theme.colors.textMuted}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                autoComplete="new-password"
-                textContentType="newPassword"
-                style={s.editInput}
-              />
-            </View>
-            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.xs }}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: theme.spacing.sm }}>
-                {t("auth.settings.account.currentPasswordHint")}
-              </Text>
-              <PasswordInput
-                placeholder={t("auth.settings.account.currentPassword")}
-                placeholderTextColor={theme.colors.textMuted}
-                value={currentPassword}
-                onChangeText={setCurrentPassword}
-                autoComplete="current-password"
-                textContentType="password"
-                accessibilityLabel={t("auth.settings.account.currentPassword")}
-                style={s.editInput}
-              />
-            </View>
-            <Pressable
-              onPress={handleSaveAccount}
-              disabled={updateUser.isPending}
-              style={[s.saveBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: updateUser.isPending ? 0.5 : 1 }]}
-              accessible={true}
-              accessibilityLabel={t("common.save") || "Save"}
-              accessibilityRole="button"
-            >
-              {updateUser.isPending ? (
-                <ActivityIndicator color={theme.colors.onAccent} size="small" />
+        {/* Profile card */}
+        <View style={[s.profileCard, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, marginHorizontal: theme.spacing.md, marginTop: theme.spacing.lg }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.md }}>
+            <Pressable onPress={handleAvatarPick} disabled={avatarUploading} style={[s.avatar, { backgroundColor: theme.colors.accent, opacity: avatarUploading ? 0.6 : 1 }]} accessible={true} accessibilityLabel={t("auth.profile.avatarUpdated") || "Change avatar"} accessibilityRole="button" accessibilityState={{ disabled: avatarUploading, busy: avatarUploading }}>
+              {avatarPreview ? (
+                <Image
+                  source={{ uri: avatarPreview }}
+                  style={{ width: 56, height: 56, borderRadius: 28 }}
+                  contentFit="cover"
+                />
+              ) : activeProfile?.avatarPath && activeProfile.id && serverUrl && accessToken ? (
+                // The ACTIVE profile, the one the upload above writes to. Reading
+                // defaultProfile here meant anyone on a non-default profile saw an
+                // initial instead of the avatar they had just set.
+                <Image
+                  source={{ uri: `${serverUrl}/api/v1/profiles/${activeProfile.id}/avatar`, headers: authHeaders }}
+                  style={{ width: 56, height: 56, borderRadius: 28 }}
+                  contentFit="cover"
+                />
               ) : (
-                <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 14 }}>{t("common.save") || "Save"}</Text>
+                <Text style={s.avatarText}>{initial}</Text>
               )}
+              <View style={s.avatarOverlay}>
+                {/* avatarOverlay's background is theme.colors.overlay, a scrim that stays
+                    near-black on every theme, so a fixed white icon always has contrast here */}
+                <Ionicons name="camera" size={16} color="#fff" />
+              </View>
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                {/* A long username used to take its full intrinsic width (RN Text
+                    does not shrink by default) and push the badge out of the card. */}
+                <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", flexShrink: 1 }} numberOfLines={1}>{user?.username ?? "..."}</Text>
+                {isAdmin && (
+                  <View style={{ backgroundColor: theme.colors.accent, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, flexShrink: 0 }}>
+                    <Text style={{ color: theme.colors.onAccent, fontSize: 9, fontWeight: "700" }}>ADMIN</Text>
+                  </View>
+                )}
+              </View>
+              {/* An address is one unbreakable token: ellipsize in the middle so
+                  both the mailbox and the domain stay readable. */}
+              <Text style={{ color: theme.colors.textMuted, fontSize: 13 }} numberOfLines={1} ellipsizeMode="middle">{user?.email || "-"}</Text>
+              {memberSince && <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: 2 }}>{memberSince}</Text>}
+            </View>
+            <Pressable onPress={editingAccount ? () => setEditingAccount(false) : startEditAccount} hitSlop={8} accessible={true} accessibilityLabel={editingAccount ? t("common.cancel") : t("common.edit") || "Edit"} accessibilityRole="button">
+              <Ionicons name={editingAccount ? "close" : "pencil"} size={18} color={theme.colors.accent} />
             </Pressable>
           </View>
-        )}
-      </View>
 
-      {/* Account shortcuts */}
-      <Text style={s.sectionTitle}>{t("auth.settings.tabs.account")}</Text>
-      <View style={s.section}>
-        <Pressable style={s.row} onPress={() => router.push("/history")} accessible={true} accessibilityLabel={t("common.watchHistory.title")} accessibilityRole="button"><Text style={s.label}>{t("common.watchHistory.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={() => router.push("/settings/stats")} accessible={true} accessibilityLabel={t("common.userStats.title")} accessibilityRole="button"><Text style={s.label}>{t("common.userStats.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={() => router.push("/notifications")} accessible={true} accessibilityLabel={t("common.notifications.title")} accessibilityRole="button"><Text style={s.label}>{t("common.notifications.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={() => router.push("/profile-select?pick=1" as never)} accessible={true} accessibilityLabel={t("mobile.settings.switchProfile")} accessibilityRole="button"><Text style={s.label}>{t("mobile.settings.switchProfile")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={() => router.push("/profile/manage")} accessible={true} accessibilityLabel={t("auth.profile.manage.title", "Manage profiles")} accessibilityRole="button"><Text style={s.label}>{t("auth.profile.manage.title", "Manage profiles")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={handleSignOut} accessible={true} accessibilityLabel={t("mobile.settings.signOut")} accessibilityRole="button"><Text style={s.labelDestructive}>{t("mobile.settings.signOut")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-      </View>
-
-      {/* Appearance */}
-      <Text style={s.sectionTitle}>{t("auth.settings.tabs.appearance")}</Text>
-      <ThemeSelector />
-
-      {/* Language */}
-      <Text style={s.sectionTitle}>{t("common.language")}</Text>
-      <View style={s.section}>
-        {supportedLanguages.map((lang) => (
-          <Pressable key={lang.code} style={s.row} onPress={() => handleLanguageChange(lang.code)} accessible={true} accessibilityLabel={lang.label} accessibilityRole="radio" accessibilityState={{ selected: currentLang === lang.code }}>
-            <Text style={s.label}>{lang.label}</Text>
-            {currentLang === lang.code && <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "600" }}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Region */}
-      <Text style={s.sectionTitle}>{t("common.region.title")}</Text>
-      <View style={s.section}>
-        <Pressable style={s.row} onPress={() => router.push("/settings/region")} accessible={true} accessibilityLabel={t("common.region.title")} accessibilityRole="button">
-          <Text style={s.label}>{t("common.region.title")}</Text>
-          <ChevronRight color={theme.colors.textMuted} />
-        </Pressable>
-      </View>
-
-      {/* Plugins that ship their own per-profile settings. They used to be
-          injected inline here, one WebView under another with nothing saying
-          which plugin owned what. Now each gets a menu row and a screen of
-          its own; no plugin installed means no section at all. */}
-      {pluginEntries.length > 0 && (
-        <>
-          <Text style={s.sectionTitle}>{t("auth.settings.tabs.plugins")}</Text>
-          <View style={s.section}>
-            {pluginEntries.map((entry) => (
+          {/* Inline edit */}
+          {editingAccount && (
+            <View style={{ marginTop: theme.spacing.md, gap: theme.spacing.sm }}>
+              <TextInput
+                disableFullscreenUI
+                placeholder={t("auth.login.username")}
+                placeholderTextColor={theme.colors.textMuted}
+                value={editUsername}
+                onChangeText={setEditUsername}
+                autoCapitalize="none"
+                autoComplete="off"
+                importantForAutofill="no"
+                style={s.editInput}
+              />
+              <TextInput
+                disableFullscreenUI
+                placeholder={t("auth.profile.email")}
+                placeholderTextColor={theme.colors.textMuted}
+                value={editEmail}
+                onChangeText={setEditEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                // Kept out of autofill: filling the current password below could
+                // otherwise put the saved login in the nearest text field above,
+                // this one, and send it as the new e-mail.
+                autoComplete="off"
+                importantForAutofill="no"
+                style={s.editInput}
+              />
+              <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.xs }}>
+                <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: theme.spacing.sm }}>
+                  {t("auth.settings.account.changePasswordDesc")}
+                </Text>
+                <PasswordInput
+                  placeholder={t("auth.settings.account.newPassword")}
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  style={s.editInput}
+                />
+                <View style={{ height: theme.spacing.sm }} />
+                <PasswordInput
+                  placeholder={t("auth.settings.account.confirmPassword")}
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  style={s.editInput}
+                />
+              </View>
+              <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border, paddingTop: theme.spacing.sm, marginTop: theme.spacing.xs }}>
+                <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: theme.spacing.sm }}>
+                  {t("auth.settings.account.currentPasswordHint")}
+                </Text>
+                <PasswordInput
+                  placeholder={t("auth.settings.account.currentPassword")}
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  autoComplete="current-password"
+                  textContentType="password"
+                  accessibilityLabel={t("auth.settings.account.currentPassword")}
+                  style={s.editInput}
+                />
+              </View>
               <Pressable
-                key={entry.pluginId}
-                style={s.row}
-                onPress={() => router.push(`/settings/plugins/${entry.pluginId}`)}
+                onPress={handleSaveAccount}
+                disabled={updateUser.isPending}
+                style={[s.saveBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: updateUser.isPending ? 0.5 : 1 }]}
                 accessible={true}
-                accessibilityLabel={entry.name}
+                accessibilityLabel={t("common.save") || "Save"}
                 accessibilityRole="button"
               >
-                <Text style={s.label} numberOfLines={2}>{entry.name}</Text>
-                <ChevronRight color={theme.colors.textMuted} />
+                {updateUser.isPending ? (
+                  <ActivityIndicator color={theme.colors.onAccent} size="small" />
+                ) : (
+                  <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 14 }}>{t("common.save") || "Save"}</Text>
+                )}
               </Pressable>
-            ))}
-          </View>
-        </>
-      )}
-
-      {/* Playback */}
-      <Text style={s.sectionTitle}>{t("auth.settings.tabs.playback")}</Text>
-      <View style={s.section}>
-        <Pressable style={s.row} onPress={() => router.push("/settings/playback")} accessible={true} accessibilityLabel={t("auth.settings.playback.bitrateTitle")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.playback.bitrateTitle")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={() => router.push("/settings/subtitles")} accessible={true} accessibilityLabel={t("auth.settings.playback.subtitleStyleTitle")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.playback.subtitleStyleTitle")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-      </View>
-
-      {/* Notifications */}
-      <Text style={s.sectionTitle}>{t("auth.settings.tabs.notifications")}</Text>
-      <View style={s.section}>
-        <Pressable style={s.row} onPress={() => router.push("/settings/notifications")} accessible={true} accessibilityLabel={t("auth.settings.tabs.notifications")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.tabs.notifications")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-      </View>
-
-      {/* Parental */}
-      <Text style={s.sectionTitle}>{t("auth.settings.tabs.parental")}</Text>
-      <View style={s.section}>
-        <Pressable style={s.row} onPress={() => router.push("/settings/parental")} accessible={true} accessibilityLabel={t("auth.settings.tabs.parental")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.tabs.parental")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-      </View>
-
-      {/* Security */}
-      <Text style={s.sectionTitle}>{t("auth.settings.tabs.security") || "Security"}</Text>
-      <View style={s.section}>
-        {biometricAvailable && (
-          <View style={[s.row, { justifyContent: "space-between" }]}>
-            <Text style={s.label}>{t("mobile.settings.biometricLogin") || "Biometric login"}</Text>
-            <Switch value={biometricEnabled} onValueChange={toggleBiometric} trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }} />
-          </View>
-        )}
-        <Pressable style={s.row} onPress={() => router.push("/admin/api-keys")} accessible={true} accessibilityLabel={t("auth.apiKeys.title")} accessibilityRole="button"><Text style={s.label}>{t("auth.apiKeys.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-      </View>
-
-      {/* Quick Connect */}
-      <Text style={s.sectionTitle}>{t("auth.settings.quickConnect.title")}</Text>
-      <View style={s.section}>
-        <View style={{ paddingHorizontal: theme.spacing.md, paddingTop: 14 }}>
-          <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: theme.spacing.sm }}>
-            {t("auth.settings.quickConnect.description")}
-          </Text>
+            </View>
+          )}
         </View>
-        <Pressable style={s.row} onPress={() => router.push("/qr-scan")} accessible={true} accessibilityLabel={t("auth.settings.quickConnect.scanQr")} accessibilityRole="button">
-          <Text style={s.label}>{t("auth.settings.quickConnect.scanQr")}</Text>
-          <ChevronRight color={theme.colors.textMuted} />
-        </Pressable>
-        <View style={[s.row, { gap: theme.spacing.sm }]}>
-          <TextInput
-            placeholder="A1B2C3"
-            placeholderTextColor={theme.colors.textMuted}
-            value={qcCode}
-            onChangeText={(v) => setQcCode(v.toUpperCase())}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={6}
-            style={s.qcInput}
-          />
-          <Pressable
-            onPress={handleAuthorizeQc}
-            disabled={authorizeQc.isPending || qcCode.trim().length < 4}
-            style={{ backgroundColor: qcCode.trim().length < 4 ? theme.colors.border : theme.colors.accent, borderRadius: theme.radii.md, paddingVertical: theme.spacing.sm, paddingHorizontal: theme.spacing.md, alignItems: "center" }}
-            accessible={true}
-            accessibilityLabel={t("auth.settings.quickConnect.authorize")}
-            accessibilityRole="button"
-          >
-            {authorizeQc.isPending ? <ActivityIndicator color={theme.colors.onAccent} size="small" /> : <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 14 }}>{t("auth.settings.quickConnect.authorize")}</Text>}
+
+        {/* Account shortcuts */}
+        <Text style={s.sectionTitle}>{t("auth.settings.tabs.account")}</Text>
+        <View style={s.section}>
+          <Pressable style={s.row} onPress={() => router.push("/history")} accessible={true} accessibilityLabel={t("common.watchHistory.title")} accessibilityRole="button"><Text style={s.label}>{t("common.watchHistory.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={() => router.push("/settings/stats")} accessible={true} accessibilityLabel={t("common.userStats.title")} accessibilityRole="button"><Text style={s.label}>{t("common.userStats.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={() => router.push("/notifications")} accessible={true} accessibilityLabel={t("common.notifications.title")} accessibilityRole="button"><Text style={s.label}>{t("common.notifications.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={() => router.push("/profile-select?pick=1" as never)} accessible={true} accessibilityLabel={t("mobile.settings.switchProfile")} accessibilityRole="button"><Text style={s.label}>{t("mobile.settings.switchProfile")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={() => router.push("/profile/manage")} accessible={true} accessibilityLabel={t("auth.profile.manage.title", "Manage profiles")} accessibilityRole="button"><Text style={s.label}>{t("auth.profile.manage.title", "Manage profiles")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={handleSignOut} accessible={true} accessibilityLabel={t("mobile.settings.signOut")} accessibilityRole="button"><Text style={s.labelDestructive}>{t("mobile.settings.signOut")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        </View>
+
+        {/* Appearance */}
+        <Text style={s.sectionTitle}>{t("auth.settings.tabs.appearance")}</Text>
+        <ThemeSelector />
+
+        {/* Language */}
+        <Text style={s.sectionTitle}>{t("common.language")}</Text>
+        <View style={s.section}>
+          {supportedLanguages.map((lang) => (
+            <Pressable key={lang.code} style={s.row} onPress={() => handleLanguageChange(lang.code)} accessible={true} accessibilityLabel={lang.label} accessibilityRole="radio" accessibilityState={{ selected: currentLang === lang.code }}>
+              <Text style={s.label}>{lang.label}</Text>
+              {currentLang === lang.code && <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "600" }}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Region */}
+        <Text style={s.sectionTitle}>{t("common.region.title")}</Text>
+        <View style={s.section}>
+          <Pressable style={s.row} onPress={() => router.push("/settings/region")} accessible={true} accessibilityLabel={t("common.region.title")} accessibilityRole="button">
+            <Text style={s.label}>{t("common.region.title")}</Text>
+            <ChevronRight color={theme.colors.textMuted} />
           </Pressable>
         </View>
-        {qcSuccess && (
-          <View style={{ paddingHorizontal: theme.spacing.md, paddingBottom: 14 }}>
-            <Text style={{ color: theme.colors.accent, fontSize: 13 }}>{t("auth.settings.quickConnect.authorized")}</Text>
-          </View>
-        )}
-      </View>
 
-      {/* Server */}
-      <Text style={s.sectionTitle}>{t("mobile.settings.server")}</Text>
-      <View style={s.section}>
-        <View style={s.row}><Text style={s.label}>URL</Text><Text style={s.value} numberOfLines={1}>{serverUrl ?? "..."}</Text></View>
-        {isAdmin && (
-          <View style={s.row}><Text style={s.label}>{t("mobile.settings.serverVersion")}</Text><Text style={s.value}>{systemInfo?.version ?? "-"}</Text></View>
+        {/* Plugins that ship their own per-profile settings. They used to be
+            injected inline here, one WebView under another with nothing saying
+            which plugin owned what. Now each gets a menu row and a screen of
+            its own; no plugin installed means no section at all. */}
+        {pluginEntries.length > 0 && (
+          <>
+            <Text style={s.sectionTitle}>{t("auth.settings.tabs.plugins")}</Text>
+            <View style={s.section}>
+              {pluginEntries.map((entry) => (
+                <Pressable
+                  key={entry.pluginId}
+                  style={s.row}
+                  onPress={() => router.push(`/settings/plugins/${entry.pluginId}`)}
+                  accessible={true}
+                  accessibilityLabel={entry.name}
+                  accessibilityRole="button"
+                >
+                  <Text style={s.label} numberOfLines={2}>{entry.name}</Text>
+                  <ChevronRight color={theme.colors.textMuted} />
+                </Pressable>
+              ))}
+            </View>
+          </>
         )}
-        <Pressable style={s.row} onPress={handleManageServers} accessible={true} accessibilityLabel={t("mobile.servers.title", "Servers")} accessibilityRole="button">
-          <Text style={s.label}>{t("mobile.servers.title", "Servers")}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            <Text style={s.value}>{t("mobile.servers.manageSubtitle", "{{count}} saved", { count: serverCount })}</Text>
+
+        {/* Playback */}
+        <Text style={s.sectionTitle}>{t("auth.settings.tabs.playback")}</Text>
+        <View style={s.section}>
+          <Pressable style={s.row} onPress={() => router.push("/settings/playback")} accessible={true} accessibilityLabel={t("auth.settings.playback.bitrateTitle")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.playback.bitrateTitle")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={() => router.push("/settings/subtitles")} accessible={true} accessibilityLabel={t("auth.settings.playback.subtitleStyleTitle")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.playback.subtitleStyleTitle")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        </View>
+
+        {/* Notifications */}
+        <Text style={s.sectionTitle}>{t("auth.settings.tabs.notifications")}</Text>
+        <View style={s.section}>
+          <Pressable style={s.row} onPress={() => router.push("/settings/notifications")} accessible={true} accessibilityLabel={t("auth.settings.tabs.notifications")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.tabs.notifications")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        </View>
+
+        {/* Parental */}
+        <Text style={s.sectionTitle}>{t("auth.settings.tabs.parental")}</Text>
+        <View style={s.section}>
+          <Pressable style={s.row} onPress={() => router.push("/settings/parental")} accessible={true} accessibilityLabel={t("auth.settings.tabs.parental")} accessibilityRole="button"><Text style={s.label}>{t("auth.settings.tabs.parental")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        </View>
+
+        {/* Security */}
+        <Text style={s.sectionTitle}>{t("auth.settings.tabs.security") || "Security"}</Text>
+        <View style={s.section}>
+          {biometricAvailable && (
+            <View style={[s.row, { justifyContent: "space-between" }]}>
+              <Text style={s.label}>{t("mobile.settings.biometricLogin") || "Biometric login"}</Text>
+              <AppSwitch value={biometricEnabled} onValueChange={toggleBiometric} />
+            </View>
+          )}
+          <Pressable style={s.row} onPress={() => router.push("/admin/api-keys")} accessible={true} accessibilityLabel={t("auth.apiKeys.title")} accessibilityRole="button"><Text style={s.label}>{t("auth.apiKeys.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        </View>
+
+        {/* Quick Connect */}
+        <Text style={s.sectionTitle}>{t("auth.settings.quickConnect.title")}</Text>
+        <View style={s.section}>
+          <View style={{ paddingHorizontal: theme.spacing.md, paddingTop: 14 }}>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: theme.spacing.sm }}>
+              {t("auth.settings.quickConnect.description")}
+            </Text>
+          </View>
+          <Pressable style={s.row} onPress={() => router.push("/qr-scan")} accessible={true} accessibilityLabel={t("auth.settings.quickConnect.scanQr")} accessibilityRole="button">
+            <Text style={s.label}>{t("auth.settings.quickConnect.scanQr")}</Text>
             <ChevronRight color={theme.colors.textMuted} />
+          </Pressable>
+          <View style={[s.row, { gap: theme.spacing.sm, flexWrap: "wrap" }]}>
+            <TextInput
+              disableFullscreenUI
+              placeholder="A1B2C3"
+              placeholderTextColor={theme.colors.textMuted}
+              value={qcCode}
+              onChangeText={(v) => setQcCode(v.toUpperCase())}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={6}
+              style={s.qcInput}
+            />
+            <Pressable
+              onPress={handleAuthorizeQc}
+              disabled={authorizeQc.isPending || qcCode.trim().length < 4}
+              style={{ backgroundColor: qcCode.trim().length < 4 ? theme.colors.border : theme.colors.accent, borderRadius: theme.radii.md, minHeight: 44, flexGrow: 1, paddingVertical: theme.spacing.sm, paddingHorizontal: theme.spacing.md, alignItems: "center", justifyContent: "center" }}
+              accessible={true}
+              accessibilityLabel={t("auth.settings.quickConnect.authorize")}
+              accessibilityRole="button"
+            >
+              {authorizeQc.isPending ? <ActivityIndicator color={theme.colors.onAccent} size="small" /> : <Text style={{ color: qcCode.trim().length < 4 ? theme.colors.textMuted : theme.colors.onAccent, fontWeight: "600", fontSize: 14 }}>{t("auth.settings.quickConnect.authorize")}</Text>}
+            </Pressable>
           </View>
-        </Pressable>
-      </View>
+          {qcSuccess && (
+            <View style={{ paddingHorizontal: theme.spacing.md, paddingBottom: 14 }}>
+              <Text style={{ color: theme.colors.accent, fontSize: 13 }}>{t("auth.settings.quickConnect.authorized")}</Text>
+            </View>
+          )}
+        </View>
 
-      {/* About */}
-      <Text style={s.sectionTitle}>{t("mobile.settings.about")}</Text>
-      <View style={s.section}>
-        <View style={s.row}><Text style={s.label}>{t("mobile.settings.appVersion")}</Text><Text style={s.value}>{appVersion}</Text></View>
-        {/* The store listing and the app both have to point at the policy. */}
-        <Pressable style={s.row} onPress={() => { Linking.openURL(wikiUrl(i18n.language, "privacy/")).catch(() => {}); }} accessible={true} accessibilityLabel={t("mobile.settings.privacyPolicy")} accessibilityRole="link"><Text style={s.label}>{t("mobile.settings.privacyPolicy")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-        <Pressable style={s.row} onPress={() => { Linking.openURL("https://www.themoviedb.org/").catch(() => {}); }} accessible={true} accessibilityRole="link"><Text style={[s.label, { flex: 1 }]}>{tmdbAttribution}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
-      </View>
-    </ScrollView>
+        {/* Server */}
+        <Text style={s.sectionTitle}>{t("mobile.settings.server")}</Text>
+        <View style={s.section}>
+          <View style={s.row}><Text style={s.label}>URL</Text><Text style={s.value} numberOfLines={1}>{serverUrl ?? "..."}</Text></View>
+          {isAdmin && (
+            <View style={s.row}><Text style={s.label}>{t("mobile.settings.serverVersion")}</Text><Text style={s.value}>{systemInfo?.version ?? "-"}</Text></View>
+          )}
+          <Pressable style={s.row} onPress={handleManageServers} accessible={true} accessibilityLabel={t("mobile.servers.title", "Servers")} accessibilityRole="button">
+            <Text style={s.label}>{t("mobile.servers.title", "Servers")}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>
+              <Text style={s.value}>{t("mobile.servers.manageSubtitle", "{{count}} saved", { count: serverCount })}</Text>
+              <ChevronRight color={theme.colors.textMuted} />
+            </View>
+          </Pressable>
+        </View>
+
+        {/* About */}
+        <Text style={s.sectionTitle}>{t("mobile.settings.about")}</Text>
+        <View style={s.section}>
+          <View style={s.row}><Text style={s.label}>{t("mobile.settings.appVersion")}</Text><Text style={s.value}>{appVersion}</Text></View>
+          {/* The store listing and the app both have to point at the policy. */}
+          <Pressable style={s.row} onPress={() => { Linking.openURL(wikiUrl(i18n.language, "privacy/")).catch(() => {}); }} accessible={true} accessibilityLabel={t("mobile.settings.privacyPolicy")} accessibilityRole="link"><Text style={s.label}>{t("mobile.settings.privacyPolicy")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+          <Pressable style={s.row} onPress={() => { Linking.openURL("https://www.themoviedb.org/").catch(() => {}); }} accessible={true} accessibilityRole="link"><Text style={[s.label, { flex: 1 }]}>{tmdbAttribution}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>
+        </View>
+      </ScrollView>
+    </ScreenFrame>
   );
 }
 
@@ -599,8 +607,10 @@ const sStyles = (t: ReturnType<typeof useTheme>) =>
     label: { color: t.colors.text, fontSize: 16, flexShrink: 1 },
     labelDestructive: { color: t.colors.error, fontSize: 16, flexShrink: 1 },
     value: { color: t.colors.textMuted, fontSize: 15, flexShrink: 1, marginLeft: t.spacing.md },
+    // Six spaced letters need 180 dp: under that the button goes below.
     qcInput: {
-      flex: 1,
+      flexGrow: 1,
+      flexBasis: 180,
       backgroundColor: t.colors.bg,
       color: t.colors.text,
       borderRadius: t.radii.md,

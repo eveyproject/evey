@@ -65,8 +65,8 @@ describe("SmartPlaylistRulesEditor", () => {
       { wrapper: createWrapper() }
     );
 
-    expect(screen.getByText(/Genre eq Action/)).toBeInTheDocument();
-    expect(screen.getByText(/Year gte 2020/)).toBeInTheDocument();
+    expect(screen.getByText("Genre = Action")).toBeInTheDocument();
+    expect(screen.getByText("Year >= 2020")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit Rules" })).toBeInTheDocument();
   });
 

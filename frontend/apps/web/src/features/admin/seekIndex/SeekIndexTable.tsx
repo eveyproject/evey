@@ -106,12 +106,14 @@ export function SeekIndexTable({
             return (
               <tr key={it.mediaId} className="border-b border-[var(--border)]" data-testid="seek-index-row">
                 <td className="px-4 py-3" data-label={t("admin.seekIndex.tableHeaders.file")}>
-                  <div className="text-[var(--text)]">{it.title || it.path}</div>
-                  <div
-                    className="font-mono text-xs text-[var(--text-muted)] truncate max-w-[280px] sm:max-w-[480px]"
-                    title={it.path}
-                  >
-                    {it.path}
+                  <div>
+                    <div className="text-[var(--text)]">{it.title || it.path}</div>
+                    <div
+                      className="font-mono text-xs text-[var(--text-muted)] truncate max-w-[280px] sm:max-w-[480px] phone:max-w-none phone:whitespace-normal"
+                      title={it.path}
+                    >
+                      {it.path}
+                    </div>
                   </div>
                 </td>
                 <td className="px-4 py-3" data-label={t("admin.seekIndex.tableHeaders.container")}>
@@ -121,6 +123,7 @@ export function SeekIndexTable({
                   {formatBytes(Number(it.sizeBytes ?? 0))}
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap" data-label={t("admin.seekIndex.tableHeaders.status")}>
+                  <div className="phone:leading-7">
                   {/* The verdict first - the one answer - then the defects
                       that make it up, each with its own explanation. */}
                   <Badge
@@ -294,9 +297,10 @@ export function SeekIndexTable({
                       </Badge>
                     </span>
                   )}
+                  </div>
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap" data-label="">
-                  <div className="flex items-center justify-end gap-2">
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <div className="flex items-center justify-end gap-2 max-md:flex-wrap phone:flex-wrap">
                     {/* No button for an audio start offset, on purpose: it is a
                         fact about the file, and the "fix" that used to live here
                         pulled tracks back by their own declared delay - which is

@@ -58,7 +58,7 @@ import { useOverlayTime } from "./hooks/useOverlayTime";
 import { useCasting } from "@/hooks/useCasting";
 import { useRemotePlayback } from "@/hooks/useRemotePlayback";
 // Admin message on screen: the same 12 s as the other players and the cast receiver.
-import { ADMIN_MESSAGE_MS, noteViewerActivity, pickedAudioStream, servedVariant, usePlayerProfilePrefs } from "@evey/client";
+import { ADMIN_MESSAGE_MS, noteViewerActivity, pickedAudioStream, servedVariant, usePlayerProfilePrefs, type PlaylistRef } from "@evey/client";
 
 
 export type { AudioStream, SubtitleStream };
@@ -102,6 +102,11 @@ interface HLSPlayerProps {
   currentSeasonId?: string;
   episodes?: EpisodeNavItem[];
   currentEpisodeId?: string;
+  /** Started from a playlist: the titles around this one, in its order. They
+   *  replace the season's for previous, next and the auto-advance. */
+  playOrder?: EpisodeNavItem[];
+  /** The playlist itself, for a cast receiver to follow it on its own. */
+  playlistRef?: PlaylistRef;
   onSeasonChange?: (id: string) => void;
   onEpisodeChange?: (id: string) => void;
   chapters?: Chapter[];
@@ -138,6 +143,8 @@ export function HLSPlayer({
   currentSeasonId,
   episodes,
   currentEpisodeId,
+  playOrder,
+  playlistRef,
   onSeasonChange,
   onEpisodeChange,
   chapters = [],
@@ -162,6 +169,8 @@ export function HLSPlayer({
   // Set by SkipIntroButton while the credits countdown runs: Escape cancels
   // it instead of leaving the player.
   const cancelCountdownRef = useRef<(() => void) | null>(null);
+  // The provider's 0-200% volume step, for the keyboard handler above it.
+  const volumeStepRef = useRef<((delta: number) => void) | null>(null);
   // Set by PlayerControls to its Document-PiP-aware toggle, so the "p" keyboard
   // shortcut opens the same rich PiP window as the on-screen button instead of
   // the bare-<video> legacy PiP.
@@ -501,10 +510,10 @@ export function HLSPlayer({
     // (the master) inside planCastLoad.
     const verdict = await playbackServiceGetStreamInfo(mediaId, castStreamInfoParams(profile)).catch(() => null);
     const origin = localStorage.getItem("cast_base_url") || window.location.origin;
-    const plan = planCastLoad(origin, mediaId, token, profile, verdict, audioTrack, positionRef.current, gapless);
+    const plan = planCastLoad(origin, mediaId, token, profile, verdict, audioTrack, positionRef.current, gapless, playlistRef);
     if (import.meta.env.DEV) console.log("[Cast] url:", plan.url, "target:", target.kind, "verdict:", verdict?.playMethod ?? "none");
     return { url: plan.url, castResumeSec: plan.resumeSec };
-  }, [streamInfo.directPlayUrl, mediaId, currentTrackIndex, onCastTokenRequest, gapless, reportCastEvent]);
+  }, [streamInfo.directPlayUrl, mediaId, currentTrackIndex, onCastTokenRequest, gapless, playlistRef, reportCastEvent]);
 
   // Chrome Android: neither browser cast path is reliable here - the Cast SDK
   // claims ready but cannot complete a session, and the Remote Playback fling
@@ -582,6 +591,7 @@ export function HLSPlayer({
         mediaId,
         audioTrack: audioTrackOverrideRef.current ?? currentTrackIndex,
         subtitleTrack: currentSubtitle ?? "off",
+        playlist: playlistRef,
       },
     });
     if (outcome === "no-devices") {
@@ -595,11 +605,12 @@ export function HLSPlayer({
     // platform routing above already picks the path that works here; if it
     // failed, say so honestly instead of opening a door that cannot open.
     toast.error(t("player.cast.connectFailed"));
-  }, [castConnected, stopCast, startCast, resolveCastUrl, title, t, castUserId, castProfileId, mediaId, currentTrackIndex, currentSubtitle]);
+  }, [castConnected, stopCast, startCast, resolveCastUrl, title, t, castUserId, castProfileId, mediaId, currentTrackIndex, currentSubtitle, playlistRef]);
 
 
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const anyPanelOpenRef = useRef(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const closePanelRef = useRef<(() => void) | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -765,11 +776,19 @@ export function HLSPlayer({
   skipBwdRef.current = skipBwd;
   const transcodeOffsetRef = useRef(0);
 
+  // At the end the player leaves, unless something follows: the "up next" card
+  // then takes over. A sleep timer set on this title leaves all the same.
+  const hasNextRef = useRef(false);
+  const handleEnded = useCallback(() => {
+    if (hasNextRef.current && sleepTimerRef.current.state?.kind !== "endOfEpisode") return;
+    onEnded?.();
+  }, [onEnded]);
+
   // --- Hooks ---
 
   useDirectPlayback({
     videoRef, positionRef, streamInfo, startPositionMs,
-    transcodeMode, onEnded,
+    transcodeMode, onEnded: handleEnded,
     setTranscodeMode: fallBackFromDirect, setIsBuffering: setIsBufferingDebounced,
     streamTokenRef, onStreamTokenRefreshRef, atPlayheadRef: directAtPlayheadRef,
   });
@@ -833,7 +852,7 @@ export function HLSPlayer({
     wasPausedRef, streamTokenRef, onStreamTokenRefreshRef, audioTrackOverrideRef,
     pinnedQualityRef, onFragStatsRef, onBufferStallRef, audioStreams,
     transcodeMode, mediaId, sessionId, currentTrackIndex, selectedBurnInTrack,
-    startPositionMs, onEnded, setIsBuffering: setIsBufferingDebounced, setFatalError: failPlayback,
+    startPositionMs, onEnded: handleEnded, setIsBuffering: setIsBufferingDebounced, setFatalError: failPlayback,
     setShedReason,
     // On the wasm branch the correction lives in the audio engine (applied
     // live, no reload): the video leg is fetched with offset 0 so a menu change
@@ -1160,7 +1179,7 @@ export function HLSPlayer({
     playbackSpeedRef, subtitleStreamsRef, currentSubtitleRef, anyPanelOpenRef,
     closePanelRef, onCloseRef, setPlaybackSpeed, onSubtitleChange: handleSubtitleChange,
     setShowShortcuts, showActionFlash, pipToggleRef, castRef: castKeyboardRef,
-    revealControlsRef, cancelCountdownRef,
+    revealControlsRef, cancelCountdownRef, volumeStepRef,
   });
 
   const { overlayTime, overlayDuration } = useOverlayTime({
@@ -1173,7 +1192,9 @@ export function HLSPlayer({
   }, []);
 
   const handleSingleTap = useCallback(() => {
-    if (controlsToggleRef.current) controlsToggleRef.current();
+    // The phone's sheets cover the button that opened them: a tap beside one closes it.
+    if (anyPanelOpenRef.current) closePanelRef.current?.();
+    else controlsToggleRef.current?.();
   }, []);
 
   const { seekFlash, brightness, setBrightnessValue, swipeIndicator, handleTouchStart, handleTouchMove, handleTouchEnd, cleanupTimers } = useTouchGestures({
@@ -1347,11 +1368,16 @@ export function HLSPlayer({
   const autoQualityLabel = autoQuality && autoLevelHeight ? `${nominalQualityTier(autoLevelHeight, autoLevelWidth)}p` : undefined;
 
   const nextEpisode = (() => {
-    if (!episodes || !currentEpisodeId) return null;
-    const idx = episodes.findIndex((e) => e.id === currentEpisodeId);
-    if (idx < 0 || idx >= episodes.length - 1) return null;
-    return episodes[idx + 1];
+    const order = playOrder ?? episodes;
+    if (!order || !currentEpisodeId) return null;
+    const idx = order.findIndex((e) => e.id === currentEpisodeId);
+    if (idx < 0 || idx >= order.length - 1) return null;
+    return order[idx + 1];
   })();
+  hasNextRef.current = !!nextEpisode;
+  // The server warms the next episode of the series: not what a playlist
+  // moves to, unless it is one of the season's.
+  const warmsNext = !playOrder || !!episodes?.some((e) => e.id === nextEpisode?.id);
 
   const handleNextEpisode = useCallback((id: string) => {
     onEpisodeChange?.(id);
@@ -1512,7 +1538,7 @@ export function HLSPlayer({
           playback. */}
       {showWatchTogether && onWatchTogether && (
         <div
-          className={`absolute top-4 right-4 z-[11] flex items-center gap-2 [--fade-duration:300ms] ${fadeClasses(controlsVisible, controlsParked)}`}
+          className={`absolute top-4 right-4 phone:top-1 phone:right-2 z-[11] flex items-center gap-2 [--fade-duration:300ms] ${fadeClasses(controlsVisible, controlsParked)}`}
           onMouseMove={() => revealControlsRef.current?.()}
           // Reveal on focus, exactly as PlayerControls does for the bottom bar.
           // opacity-0 hides these buttons but leaves them in the tab order, and
@@ -1528,11 +1554,11 @@ export function HLSPlayer({
           <button
             aria-label={t("player.watchTogether")}
             onClick={onWatchTogether}
-            className="flex items-center gap-2 px-3 py-2 rounded-full text-white text-sm font-medium transition-opacity-fast hover:opacity-80"
+            className="flex items-center gap-2 px-3 py-2 phone:w-10 phone:h-10 phone:justify-center phone:p-0 rounded-full text-white text-sm font-medium transition-opacity-fast hover:opacity-80"
             style={{ backgroundColor: "var(--overlay-bg)", border: "1px solid var(--overlay-btn-bg)" }}
           >
             <Users size={ICON.md} aria-hidden="true" />
-            {t("player.watchTogether")}
+            <span className="phone:hidden">{t("player.watchTogether")}</span>
           </button>
         </div>
       )}
@@ -1545,15 +1571,16 @@ export function HLSPlayer({
           streamToken={streamToken}
           title={title}
           onRetry={() => { setFatalError(false); window.location.reload(); }}
+          onBack={onClose}
         />
       )}
-      {shedReason && !fatalError && <ShedOverlay shedReason={shedReason} onRetry={handleShedRetry} />}
+      {shedReason && !fatalError && <ShedOverlay shedReason={shedReason} onRetry={handleShedRetry} onBack={onClose} />}
       <ProgressReporter
         sessionId={sessionId}
         videoRef={videoRef}
         transcodeOffsetRef={transcodeOffsetRef}
         mediaId={mediaId}
-        mediaType={mediaType}
+        mediaType={warmsNext ? mediaType : undefined}
         onRemoteStop={onClose}
         onRemoteMessage={showAdminMessage}
         getPlayed={readPlayed}
@@ -1582,13 +1609,16 @@ export function HLSPlayer({
         currentTime={overlayTime}
         onSkip={(t) => handleSeekRequest(t)}
         onNextEpisode={nextEpisode ? () => handleNextEpisode(nextEpisode.id) : undefined}
+        nextLabel={playOrder ? t("player.controls.nextItem") : undefined}
         hidden={nextCardVisible}
+        menuOpen={menuOpen}
         autoAdvance={autoplayNext}
         cancelCountdownRef={cancelCountdownRef}
       />
       {nextEpisode && (
         <NextEpisodeOverlay
           nextEpisode={nextEpisode}
+          inPlaylist={!!playOrder}
           currentTime={overlayTime}
           duration={overlayDuration}
           onPlayNow={handleNextEpisode}
@@ -1601,6 +1631,7 @@ export function HLSPlayer({
       )}
       <PlayerProvider
         videoRef={videoRef}
+        volumeStepRef={volumeStepRef}
         knownDurationSec={knownDurationMs ? knownDurationMs / 1000 : undefined}
         audioStreams={menuAudioStreams}
         subtitleStreams={subtitleStreams}
@@ -1615,6 +1646,7 @@ export function HLSPlayer({
         currentSeasonId={currentSeasonId}
         episodes={episodes}
         currentEpisodeId={currentEpisodeId}
+        playOrder={playOrder}
         onPlayEpisode={onEpisodeChange}
         chapters={chapters}
         mediaId={mediaId}
@@ -1654,6 +1686,8 @@ export function HLSPlayer({
             setExternalSubUrl({ url: blobUrl, label });
           }}
           onPanelOpenChange={(anyOpen) => { anyPanelOpenRef.current = anyOpen; }}
+          onMenuOpenChange={setMenuOpen}
+          reserveTopRight={showWatchTogether && !!onWatchTogether}
           closePanelRef={closePanelRef}
           controlsToggleRef={controlsToggleRef}
           onVisibilityChange={setControlsVisible}

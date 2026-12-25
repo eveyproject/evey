@@ -55,7 +55,7 @@ function PlaylistCard({ playlist, onDelete }: { playlist: Playlist; onDelete: ()
               {playlist.name}
             </Link>
             <Badge variant={playlist.type === "smart" ? "warning" : "info"}>
-              {playlist.type}
+              {t(playlist.type === "smart" ? "media.playlist.typeSmart" : "media.playlist.typeManual")}
             </Badge>
           </div>
           {playlist.description && (
@@ -68,7 +68,7 @@ function PlaylistCard({ playlist, onDelete }: { playlist: Playlist; onDelete: ()
         <button
           {...lock}
           onClick={(e) => { e.preventDefault(); onDelete(); }}
-          className="opacity-0 group-hover:opacity-100 p-1.5 rounded-full hover:bg-[var(--surface-raised)] transition-all text-[var(--text-muted)]"
+          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:p-3 [@media(hover:none)]:-m-1.5 p-1.5 rounded-full hover:bg-[var(--surface-raised)] transition-all text-[var(--text-muted)]"
           title={t("media.playlist.deletePlaylist")}
           aria-label={t("media.playlist.deletePlaylist")}
         >

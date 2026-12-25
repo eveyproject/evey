@@ -304,12 +304,12 @@ export function PluginUpdateDialog({ pluginId, pluginName, source, onClose, onAp
           )}
 
           {/* Tabs */}
-          <div className="flex gap-1 border-b border-[var(--border)]">
+          <div className="flex gap-1 overflow-x-auto border-b border-[var(--border)]">
             {(Object.keys(tabLabels) as TabKey[]).map((tab) => (
               <button
                 key={tab}
                 type="button"
-                className={`px-3 py-1.5 text-xs font-medium rounded-t transition-colors ${
+                className={`shrink-0 whitespace-nowrap px-3 py-1.5 phone:min-h-10 text-xs font-medium rounded-t transition-colors ${
                   activeTab === tab
                     ? "bg-[var(--surface-raised)] text-[var(--text)]"
                     : "text-[var(--text-muted)] hover:text-[var(--text)]"

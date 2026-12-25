@@ -129,6 +129,7 @@ describe("SystemTrends", () => {
     // Axis ticks drop the "/s" so a rate fits the gutter on one line.
     expect(formatAxis("bps", 80_000_000)).toBe("80 Mb");
     expect(formatAxis("bytesps", 3_800_000)).toBe("3.8 MB");
+    expect(formatAxis("bytesps", 36_000_000)).toBe("36 MB");
     expect(formatAxis("bytesps", 950_000)).toBe("950 kB");
     expect(formatAxis("percent", 12.6)).toBe("13");
   });

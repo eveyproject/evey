@@ -1,6 +1,7 @@
-import { View, Text, Pressable, ActivityIndicator, Alert, StyleSheet } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import type { V1SeekIndexItem } from "@evey/api";
+import { AppAlert as Alert } from "../../AppAlert";
 import { useTheme } from "../../../providers/ThemeProvider";
 import { audioDelayed, audioPictureOff, audioTracksDisagree, audioTrackZeroed, brokenInterleave, formatBytes, isAckable, isAcked, needsResync, verdictOf } from "@evey/api";
 
@@ -159,7 +160,7 @@ export function SeekIndexItemRow({
         )}
         {/* An offset is a FACT, shown in the file's own terms - never an
             alarm. A dub lined up on a cut declares one, every player follows
-            it, and rewriting it is what desynchronised films on 2026-07-13.
+            it, and rewriting it is what desynchronises films.
             It only becomes something to look at when the file's OWN tracks are
             measured to disagree, which is a different badge and the only one
             painted as a warning. Mobile showed the plain offset in warning

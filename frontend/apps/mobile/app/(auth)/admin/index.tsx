@@ -24,6 +24,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
 import { scanFailedPaths } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { SessionCard } from "../../../src/components/admin/SessionCard";
 import { confirmStopSession } from "../../../src/components/admin/confirmStopSession";
@@ -73,7 +74,7 @@ function SectionHeader({ title, theme, onViewAll }: { title: string; theme: Retu
     <View style={styles.sectionHeaderRow}>
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted, marginTop: 0, marginBottom: 0 }]}>{title}</Text>
       {onViewAll && (
-        <Pressable onPress={onViewAll}>
+        <Pressable onPress={onViewAll} hitSlop={12} accessibilityRole="button">
           <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{t("admin.dashboardStats.viewAll")}</Text>
         </Pressable>
       )}
@@ -301,21 +302,21 @@ function QuickActionsRow({ theme }: { theme: ReturnType<typeof useTheme> }) {
           style={[styles.quickActionBtn, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, opacity: libraries.length === 0 ? 0.5 : 1 }]}
         >
           {scanningAll ? <ActivityIndicator size="small" color={theme.colors.accent} /> : <Ionicons name="search-outline" size={16} color={theme.colors.accent} />}
-          <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "600" }}>{t("admin.dashboardStats.scanAllLibraries")}</Text>
+          <Text style={[styles.quickActionText, { color: theme.colors.text }]}>{t("admin.dashboardStats.scanAllLibraries")}</Text>
         </Pressable>
         <Pressable
           onPress={() => router.push("/admin/libraries" as never)}
           style={[styles.quickActionBtn, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
         >
           <Ionicons name="folder-outline" size={16} color={theme.colors.accent} />
-          <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "600" }}>{t("admin.dashboardStats.manageLibraries")}</Text>
+          <Text style={[styles.quickActionText, { color: theme.colors.text }]}>{t("admin.dashboardStats.manageLibraries")}</Text>
         </Pressable>
         <Pressable
           onPress={() => router.push("/admin/users" as never)}
           style={[styles.quickActionBtn, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
         >
           <Ionicons name="people-outline" size={16} color={theme.colors.accent} />
-          <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "600" }}>{t("admin.dashboardStats.manageUsers")}</Text>
+          <Text style={[styles.quickActionText, { color: theme.colors.text }]}>{t("admin.dashboardStats.manageUsers")}</Text>
         </Pressable>
         <Pressable
           onPress={onRestartPress}
@@ -328,7 +329,7 @@ function QuickActionsRow({ theme }: { theme: ReturnType<typeof useTheme> }) {
           ) : (
             <Ionicons name="power-outline" size={16} color={restartArmed ? theme.colors.onAccent : theme.colors.accent} />
           )}
-          <Text style={{ color: restartArmed ? theme.colors.onAccent : theme.colors.text, fontSize: 12, fontWeight: "600" }}>
+          <Text style={[styles.quickActionText, { color: restartArmed ? theme.colors.onAccent : theme.colors.text }]}>
             {restartArmed ? t("admin.dashboardStats.restartConfirm") : t("admin.dashboardStats.restartServer")}
           </Text>
         </Pressable>
@@ -339,22 +340,32 @@ function QuickActionsRow({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
 // SimpleBarChart is a plain-View bar chart (no react-native-svg needed for
 // straight rectangles), used for the two time-series mini charts below.
-function SimpleBarChart({ data, theme, maxBarHeight = 60 }: { data: { label: string; value: number }[]; theme: ReturnType<typeof useTheme>; maxBarHeight?: number }) {
-  const maxVal = Math.max(...data.map((d) => d.value), 1);
+// The tallest bar carries its value; a few marks under the bars say when.
+function SimpleBarChart({ data, theme, marks, marksAlign, maxBarHeight = 60 }: { data: number[]; theme: ReturnType<typeof useTheme>; marks: string[]; marksAlign: "ends" | "starts"; maxBarHeight?: number }) {
+  const peak = Math.max(...data);
+  const maxVal = Math.max(peak, 1);
+  const peakIndex = peak > 0 ? data.indexOf(peak) : -1;
+  const small = { color: theme.colors.textMuted, fontSize: 11 };
   return (
+    <View style={{ gap: 6 }}>
     <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: maxBarHeight + 16 }}>
-      {data.map((d, i) => (
+      {data.map((value, i) => (
         <View key={i} style={{ flex: 1, alignItems: "center", gap: 2 }}>
+          {i === peakIndex && <Text style={[small, { width: 48, textAlign: "center", marginHorizontal: -24 }]}>{value}</Text>}
           <View
             style={{
               width: "100%",
-              height: Math.max(2, Math.round((d.value / maxVal) * maxBarHeight)),
+              height: Math.max(2, Math.round((value / maxVal) * maxBarHeight)),
               backgroundColor: theme.colors.accent,
               borderRadius: 2,
             }}
           />
         </View>
       ))}
+    </View>
+    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+      {marks.map((mark) => <Text key={mark} style={[small, marksAlign === "starts" && { flex: 1 }]}>{mark}</Text>)}
+    </View>
     </View>
   );
 }
@@ -369,17 +380,17 @@ function PlayActivityCard({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const daily = data?.dailyPlays ?? [];
   if (daily.length === 0) return null;
 
-  const bars = daily.map((d) => {
+  const day = (d: (typeof daily)[number]) => {
     const parts = (d.date ?? "").split("-");
-    const label = parts.length >= 3 ? `${parts[2]}/${parts[1]}` : (d.date ?? "");
-    return { label, value: d.playCount ?? 0 };
-  });
+    return parts.length >= 3 ? `${parts[2]}/${parts[1]}` : (d.date ?? "");
+  };
+  const marks = daily.length > 1 ? [day(daily[0]), day(daily[daily.length - 1])] : [day(daily[0])];
 
   return (
     <View style={{ marginHorizontal: 16, marginTop: 20 }}>
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted, marginTop: 0 }]}>{t("admin.dashboardStats.playActivity")}</Text>
       <View style={[styles.infoCard, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, marginTop: 8, padding: 14 }]}>
-        <SimpleBarChart data={bars} theme={theme} />
+        <SimpleBarChart data={daily.map((d) => d.playCount ?? 0)} marks={marks} marksAlign="ends" theme={theme} />
       </View>
     </View>
   );
@@ -393,16 +404,13 @@ function PeakHoursCard({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const hourly = data?.hourlyPlays ?? [];
   if (hourly.length === 0) return null;
 
-  const bars = Array.from({ length: 24 }, (_, i) => {
-    const entry = hourly.find((h) => h.hour === i);
-    return { label: `${i}`, value: entry?.count ?? 0 };
-  });
+  const bars = Array.from({ length: 24 }, (_, i) => hourly.find((h) => h.hour === i)?.count ?? 0);
 
   return (
     <View style={{ marginHorizontal: 16, marginTop: 20 }}>
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted, marginTop: 0 }]}>{t("admin.dashboardStats.peakHours")}</Text>
       <View style={[styles.infoCard, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, marginTop: 8, padding: 14 }]}>
-        <SimpleBarChart data={bars} theme={theme} maxBarHeight={44} />
+        <SimpleBarChart data={bars} marks={["0:00", "6:00", "12:00", "18:00"]} marksAlign="starts" theme={theme} maxBarHeight={44} />
       </View>
     </View>
   );
@@ -441,106 +449,110 @@ export default function AdminDashboard() {
   const worstDisk = busiestDisk(dashboard?.disks);
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={{ paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
-    >
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: t("admin.dashboard.title"),
-          headerStyle: { backgroundColor: theme.colors.surface },
-          headerTintColor: theme.colors.text,
-        }}
-      />
+    <ScreenFrame rail>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: theme.colors.bg }}
+        contentContainerStyle={{ paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
+      >
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: t("admin.dashboard.title"),
+            headerStyle: { backgroundColor: theme.colors.surface },
+            headerTintColor: theme.colors.text,
+          }}
+        />
 
-      {/* Inventory on one line - storage, server details and the finer metrics
-          live on System Health; popular media and the audit trail on Analytics
-          and Activity. The dashboard is the live view (mirror of the web). */}
-      <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginHorizontal: 16, marginTop: 16 }}>
-        {t("admin.dashboardStats.inventory", {
-          movies: movieCount,
-          series: seriesCount,
-          media: dashboard?.totalMediaItems ?? 0,
-          users: dashboard?.totalUsers ?? 0,
-        })}
-      </Text>
+        {/* Inventory on one line - storage, server details and the finer metrics
+            live on System Health; popular media and the audit trail on Analytics
+            and Activity. The dashboard is the live view (mirror of the web). */}
+        <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginHorizontal: 16, marginTop: 16 }}>
+          {t("admin.dashboardStats.inventory", {
+            movies: movieCount,
+            series: seriesCount,
+            media: dashboard?.totalMediaItems ?? 0,
+            users: dashboard?.totalUsers ?? 0,
+          })}
+        </Text>
 
-      <UpdateBanner />
-      <NowPlayingCard theme={theme} />
-      <OnlineNowCard theme={theme} />
+        <UpdateBanner />
+        <NowPlayingCard theme={theme} />
+        <OnlineNowCard theme={theme} />
 
-      {/* The four live headline metrics, same as the web dashboard. */}
-      <View style={[styles.statsGrid, { marginTop: 20 }]}>
-        <StatCard
-          label={t("admin.dashboardStats.activeStreams")}
-          value={dashboard?.activeStreams ?? 0}
-          sub={transcodes > 0 ? t("admin.dashboardStats.transcodesSub", { count: transcodes }) : undefined}
-          icon="play-outline"
-          theme={theme}
-        />
-        <StatCard
-          label={t("admin.dashboardStats.throughput")}
-          value={formatBps(dashboard?.streamingBps)}
-          sub={t("admin.dashboardStats.theoreticalSub", { rate: formatBps(dashboard?.activeSessionsBps) })}
-          icon="pulse-outline"
-          theme={theme}
-        />
-        <StatCard
-          label={t("admin.dashboardStats.cpu")}
-          value={cpu != null ? `${Math.round(cpu)}%` : "-"}
-          valueColor={cpu != null ? getUsageColor(cpu, theme) : undefined}
-          sub={cpu != null ? t("admin.dashboardStats.eveyCpuSub", { percent: Math.round(dashboard?.eveyCpuPercent ?? 0) }) : undefined}
-          icon="hardware-chip-outline"
-          theme={theme}
-        />
-        <StatCard
-          label={t("admin.dashboardStats.memory")}
-          value={mem != null ? `${Math.round(mem)}%` : "-"}
-          valueColor={mem != null ? getUsageColor(mem, theme) : undefined}
-          icon="server-outline"
-          theme={theme}
-        />
-        {worstDisk && (
+        {/* The four live headline metrics, same as the web dashboard. */}
+        <View style={[styles.statsGrid, { marginTop: 20 }]}>
           <StatCard
-            label={t("admin.dashboardStats.disks")}
-            value={`${(worstDisk.awaitMs ?? 0).toFixed(1)} ms`}
-            valueColor={worstDisk.saturated ? theme.colors.danger : undefined}
-            sub={worstDisk.saturated
-              ? t("admin.dashboardStats.diskSaturatedSub", { label: worstDisk.label ?? worstDisk.device ?? "" })
-              : t("admin.dashboardStats.diskSub", { label: worstDisk.label ?? worstDisk.device ?? "", percent: Math.round(worstDisk.utilPercent ?? 0) })}
-            icon="disc-outline"
+            label={t("admin.dashboardStats.activeStreams")}
+            value={dashboard?.activeStreams ?? 0}
+            sub={transcodes > 0 ? t("admin.dashboardStats.transcodesSub", { count: transcodes }) : undefined}
+            icon="play-outline"
             theme={theme}
           />
-        )}
-      </View>
+          <StatCard
+            label={t("admin.dashboardStats.throughput")}
+            value={formatBps(dashboard?.streamingBps)}
+            sub={t("admin.dashboardStats.theoreticalSub", { rate: formatBps(dashboard?.activeSessionsBps) })}
+            icon="pulse-outline"
+            theme={theme}
+          />
+          <StatCard
+            label={t("admin.dashboardStats.cpu")}
+            value={cpu != null ? `${Math.round(cpu)}%` : "-"}
+            valueColor={cpu != null ? getUsageColor(cpu, theme) : undefined}
+            sub={cpu != null ? t("admin.dashboardStats.eveyCpuSub", { percent: Math.round(dashboard?.eveyCpuPercent ?? 0) }) : undefined}
+            icon="hardware-chip-outline"
+            theme={theme}
+          />
+          <StatCard
+            label={t("admin.dashboardStats.memory")}
+            value={mem != null ? `${Math.round(mem)}%` : "-"}
+            valueColor={mem != null ? getUsageColor(mem, theme) : undefined}
+            icon="server-outline"
+            theme={theme}
+          />
+          {worstDisk && (
+            <StatCard
+              label={t("admin.dashboardStats.disks")}
+              value={`${(worstDisk.awaitMs ?? 0).toFixed(1)} ms`}
+              valueColor={worstDisk.saturated ? theme.colors.danger : undefined}
+              sub={worstDisk.saturated
+                ? t("admin.dashboardStats.diskSaturatedSub", { label: worstDisk.label ?? worstDisk.device ?? "" })
+                : t("admin.dashboardStats.diskSub", { label: worstDisk.label ?? worstDisk.device ?? "", percent: Math.round(worstDisk.utilPercent ?? 0) })}
+              icon="disc-outline"
+              theme={theme}
+            />
+          )}
+        </View>
 
-      {/* What Evey is doing on its own, and its live cost. */}
-      <View style={{ marginHorizontal: 16, marginTop: 20 }}>
-        <BackgroundTasksPanel theme={theme} />
-      </View>
+        {/* What Evey is doing on its own, and its live cost. */}
+        <View style={{ marginHorizontal: 16, marginTop: 20 }}>
+          <BackgroundTasksPanel theme={theme} />
+        </View>
 
-      <QuickActionsRow theme={theme} />
+        <QuickActionsRow theme={theme} />
 
-      <PlayActivityCard theme={theme} />
-      <PeakHoursCard theme={theme} />
-      {/* Storage, server info, popular media and recent activity are NOT here
-          on purpose: they live on System Health and Analytics (parity with the
-          web dashboard's deliberate split). The drawer carries every section. */}
-    </ScrollView>
+        <PlayActivityCard theme={theme} />
+        <PeakHoursCard theme={theme} />
+        {/* Storage, server info, popular media and recent activity are NOT here
+            on purpose: they live on System Health and Analytics (parity with the
+            web dashboard's deliberate split). The drawer carries every section. */}
+      </ScrollView>
+    </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
   statsGrid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 16, gap: 12 },
-  statCard: { flex: 1, minWidth: "45%", padding: 16, alignItems: "center", gap: 4 },
+  statCard: { flex: 1, minWidth: "40%", padding: 16, alignItems: "center", gap: 4 },
   statValue: { fontSize: 28, fontWeight: "700" },
   statLabel: { fontSize: 12, textAlign: "center" },
-  sectionTitle: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginTop: 20, marginBottom: 8, marginHorizontal: 16 },
-  sectionHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  sectionTitle: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginTop: 20, marginBottom: 8, flexShrink: 1 },
+  sectionHeaderRow: { flexDirection: "row", gap: 12, justifyContent: "space-between", alignItems: "center" },
   infoCard: { overflow: "hidden" },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   quickActionsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
-  quickActionBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 10, paddingHorizontal: 14 },
+  // Equal widths whatever the labels: one per line upright, a row sideways.
+  quickActionBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 12, minHeight: 48, flexGrow: 1, flexBasis: 200 },
+  quickActionText: { fontSize: 12, fontWeight: "600", flexShrink: 1 },
 });

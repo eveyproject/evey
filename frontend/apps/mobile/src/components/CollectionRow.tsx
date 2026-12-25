@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
-import { ROW_CARD_WIDTH } from "../lib/rowCardWidth";
+import { useRowCardWidth } from "../lib/rowCardWidth";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -8,21 +8,11 @@ import { useTheme } from "../providers/ThemeProvider";
 import type { Collection } from "../api/collections";
 import { RowTitle } from "./RowTitle";
 
-const CARD_WIDTH = ROW_CARD_WIDTH;
-const CARD_HEIGHT = CARD_WIDTH * 1.5;
-const CARD_TOTAL_WIDTH = CARD_WIDTH + 8;
-
 interface CollectionRowProps {
   title: string;
   collections: Collection[];
   seeAllHref?: string;
 }
-
-const getItemLayout = (_: unknown, index: number) => ({
-  length: CARD_TOTAL_WIDTH,
-  offset: CARD_TOTAL_WIDTH * index,
-  index,
-});
 
 import React from "react";
 import { FONT_SIZE } from "@evey/theme";
@@ -31,6 +21,10 @@ export const CollectionRow = React.memo(function CollectionRow({ title, collecti
   const theme = useTheme();
   const router = useRouter();
   const { t } = useTranslation();
+  const cardWidth = useRowCardWidth();
+  const cardHeight = cardWidth * 1.5;
+  const cardStep = cardWidth + theme.spacing.sm;
+  const getItemLayout = useCallback((_: unknown, index: number) => ({ length: cardStep, offset: cardStep * index, index }), [cardStep]);
 
   const titleStyle = useMemo(
     () => ({
@@ -59,15 +53,15 @@ export const CollectionRow = React.memo(function CollectionRow({ title, collecti
       return (
         <Pressable
           onPress={onPress}
-          style={{ width: CARD_WIDTH, marginRight: theme.spacing.sm }}
+          style={{ width: cardWidth, marginRight: theme.spacing.sm }}
           accessible
           accessibilityLabel={item.name}
           accessibilityRole="button"
         >
           <View
             style={{
-              width: CARD_WIDTH,
-              height: CARD_HEIGHT,
+              width: cardWidth,
+              height: cardHeight,
               borderRadius: theme.radii.md,
               backgroundColor: theme.colors.surface,
               overflow: "hidden",
@@ -78,7 +72,7 @@ export const CollectionRow = React.memo(function CollectionRow({ title, collecti
             {item.posterUrl ? (
               <Image
                 source={{ uri: item.posterUrl }}
-                style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
+                style={{ width: cardWidth, height: cardHeight }}
                 contentFit="cover"
                 transition={200}
               />
@@ -103,7 +97,7 @@ export const CollectionRow = React.memo(function CollectionRow({ title, collecti
         </Pressable>
       );
     },
-    [theme, router],
+    [theme, router, cardWidth, cardHeight],
   );
 
   if (!collections.length) return null;
@@ -113,7 +107,7 @@ export const CollectionRow = React.memo(function CollectionRow({ title, collecti
       <View style={styles.rowHeader}>
         <RowTitle title={title} href={seeAllHref} style={titleStyle} />
         {seeAllHref && (
-          <Pressable onPress={() => router.push(seeAllHref as never)} style={{ paddingHorizontal: theme.spacing.md, marginBottom: theme.spacing.sm }} accessibilityRole="button" accessibilityLabel={t("common.seeAll", "See all")}>
+          <Pressable onPress={() => router.push(seeAllHref as never)} style={{ paddingHorizontal: theme.spacing.md, minHeight: 44, marginVertical: -10, justifyContent: "center", transform: [{ translateY: -theme.spacing.sm / 2 }] }} accessibilityRole="button" accessibilityLabel={t("common.seeAll", "See all")}>
             <Text style={{ color: theme.colors.accent, fontSize: FONT_SIZE.xs }}>{t("common.seeAll", "See all")}</Text>
           </Pressable>
         )}

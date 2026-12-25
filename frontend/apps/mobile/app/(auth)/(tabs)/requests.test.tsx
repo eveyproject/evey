@@ -6,7 +6,11 @@ import React from "react";
 // ListEmptyComponent ("no requests") for the whole span of the initial fetch,
 // before the request finally answered.
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, style, ...p }: any) => React.createElement("span", { "data-style": JSON.stringify(style), ...p }, children),
   TextInput: (p: any) => React.createElement("input", p),

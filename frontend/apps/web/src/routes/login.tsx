@@ -161,7 +161,7 @@ function LoginPage() {
           {/* The instance name the admin picked; the default "Evey" would only
               repeat the wordmark, so it stays hidden. */}
           {!isDefaultServerName(setupStatus.data?.serverName) && (
-            <p className="text-[var(--text)] font-semibold text-lg" data-testid="login-server-name">
+            <p className="text-center text-[var(--text)] font-semibold text-lg" data-testid="login-server-name">
               {setupStatus.data?.serverName?.trim()}
             </p>
           )}
@@ -256,17 +256,19 @@ function LoginPage() {
                 {t("auth.login.guestJoinDesc", "Enter the code - no account needed.")}
               </p>
               <div className="flex gap-2">
-                <Input
-                  value={guestCode}
-                  onChange={(e) => { setGuestCode(normalizeRoomCode(e.target.value).slice(0, ROOM_CODE_LENGTH)); setGuestError(false); }}
-                  placeholder="ABC123"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  autoFocus
-                  aria-label={t("media.syncplay.codeLabel", "Code")}
-                  className="flex-1 font-mono tracking-widest text-center"
-                />
-                <Button type="submit" variant="secondary" loading={guestJoining} disabled={guestCode.trim().length < 4}>
+                <div className="min-w-0 flex-1">
+                  <Input
+                    value={guestCode}
+                    onChange={(e) => { setGuestCode(normalizeRoomCode(e.target.value).slice(0, ROOM_CODE_LENGTH)); setGuestError(false); }}
+                    placeholder="ABC123"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    autoFocus
+                    aria-label={t("media.syncplay.codeLabel", "Code")}
+                    className="w-full min-w-0 font-mono tracking-widest text-center"
+                  />
+                </div>
+                <Button type="submit" variant="secondary" className="shrink-0" loading={guestJoining} disabled={guestCode.trim().length < 4}>
                   {t("media.syncplay.joinRoom", "Join")}
                 </Button>
               </div>

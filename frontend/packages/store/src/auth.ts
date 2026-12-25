@@ -15,6 +15,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { lazyZustandStorage, registerPersistedStore } from "./storage";
 import { useLocaleStore } from "./locale";
+import { useServerListStore } from "./servers";
 
 function parseJwtPayload(token: string): Record<string, unknown> | null {
   try {
@@ -200,7 +201,10 @@ export const useAuthStore = create<AuthState>()(
       syncFromServer: (id: string | null) => {
         set((state) => {
           const tokens = id ? (state.tokensByServer[id] ?? EMPTY_TOKENS) : EMPTY_TOKENS;
-          return { ...tokens };
+          if (tokens.accessToken === state.accessToken) return { ...tokens };
+          // An impersonation belongs to the server left: its admin token must
+          // not be restored on another one.
+          return { ...tokens, impersonatedBy: null, impersonatedUsername: null, impersonationOrigin: null };
         });
       },
     }),
@@ -220,24 +224,24 @@ export const useAuthStore = create<AuthState>()(
   )
 );
 
-// Wire up: when useServerListStore activates a different server, sync shadow fields.
-// This import is deferred to break the circular dependency at module evaluation time.
-// The subscription is set up once when the auth store module is first imported.
-setTimeout(() => {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useServerListStore } = require("./servers") as typeof import("./servers");
-    // Register the sync callback on the server store
-    useServerListStore.setState({
-      _syncActiveToAuth: () => {
-        const id = useServerListStore.getState().activeServerId;
-        useAuthStore.getState().syncFromServer(id);
-      },
-    });
-  } catch {
-    // no-op: server store not yet available (test environment)
+// When useServerListStore activates a different server, sync the shadow fields.
+// Assigned, not setState: a persisted store writes itself on every setState,
+// and before its list is read back that write empties it on the device.
+useServerListStore.getState()._syncActiveToAuth = () =>
+  useAuthStore.getState().syncFromServer(useServerListStore.getState().activeServerId);
+
+// Removing a server ends its session here too.
+useServerListStore.subscribe((state, prev) => {
+  if (state.servers === prev.servers) return;
+  const removed = Object.keys(prev.servers).filter((id) => !state.servers[id]);
+  if (removed.length === 0) return;
+  useAuthStore.setState(({ tokensByServer }) => ({
+    tokensByServer: Object.fromEntries(Object.entries(tokensByServer).filter(([id]) => !removed.includes(id))),
+  }));
+  if (prev.activeServerId && removed.includes(prev.activeServerId)) {
+    useAuthStore.getState().syncFromServer(state.activeServerId);
   }
-}, 0);
+});
 
 // Late-storage rehydration (React Native): see storage.ts.
 registerPersistedStore(useAuthStore);

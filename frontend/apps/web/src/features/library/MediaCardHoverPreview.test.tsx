@@ -27,7 +27,7 @@ describe("HoverPreview", () => {
     expect(screen.getByText("Some Movie")).toBeInTheDocument();
     expect(screen.getByText("1995")).toBeInTheDocument();
     expect(screen.getByText("8.3")).toBeInTheDocument();
-    expect(screen.getByText("Film")).toBeInTheDocument();
+    expect(screen.getByText("Movie")).toBeInTheDocument();
     expect(screen.getByText("A thief and a cop.")).toBeInTheDocument();
     expect(screen.getByTestId("dot-Crime")).toBeInTheDocument();
     expect(screen.getByTestId("dot-Thriller")).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("HoverPreview", () => {
   it("hides a zero rating and an unknown kind", () => {
     render(<HoverPreview item={{ id: "1", title: "Track", type: "MEDIA_ITEM_TYPE_AUDIO_TRACK", communityRating: 0, overview: "x" } as any} />);
     expect(screen.queryByText("0.0")).toBeNull();
-    expect(screen.queryByText("Film")).toBeNull();
+    expect(screen.queryByText("Movie")).toBeNull();
     expect(screen.getByText("x")).toBeInTheDocument();
   });
 });

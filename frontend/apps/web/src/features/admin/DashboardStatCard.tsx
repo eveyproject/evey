@@ -28,6 +28,11 @@ export function formatBps(bps: string | number | undefined): string {
   return `${n} bps`;
 }
 
+// Keeps a unit on the line of its number in a narrow tile.
+function glueUnits(text: string): string {
+  return text.replace(/(\d) (?=(?:%|[kMG]?bps)(?:\s|$))/g, "$1\u00A0");
+}
+
 interface StatCardProps {
   icon: React.ReactNode;
   label: string;
@@ -44,7 +49,7 @@ export function StatCard({ icon, label, value, valueColor, sub }: StatCardProps)
       className="flex items-center gap-3 p-4 rounded-[var(--radius-lg)] bg-[var(--surface)] border border-[var(--border)]"
     >
       <div
-        className="flex items-center justify-center w-10 h-10 rounded-[var(--radius-md)] bg-[var(--surface-raised)] text-[var(--accent)]"
+        className="flex shrink-0 items-center justify-center w-10 h-10 rounded-[var(--radius-md)] bg-[var(--surface-raised)] text-[var(--accent)]"
       >
         {icon}
       </div>
@@ -55,7 +60,7 @@ export function StatCard({ icon, label, value, valueColor, sub }: StatCardProps)
         <span className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">
           {label}
         </span>
-        {sub && <span className="text-xs text-[var(--text-muted)]">{sub}</span>}
+        {sub && <span className="text-xs text-[var(--text-muted)]">{glueUnits(sub)}</span>}
       </div>
     </div>
   );

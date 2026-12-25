@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -21,12 +22,20 @@ import { useAuthHeaders } from "../../../../src/hooks/useAuthenticatedImage";
 import { useDemoLock, DEMO_LOCKED_OPACITY } from "../../../../src/hooks/useDemoLock";
 import { useCollection, useUpdateCollection, type CollectionItem } from "../../../../src/api/collections";
 import { artworkUrl } from "../../../../src/lib/artwork";
-import { POSTER_GRID } from "../../../../src/lib/posterGrid";
+import { usePosterGrid } from "../../../../src/lib/posterGrid";
+import { useLibraryServiceListLibraries } from "@evey/api";
+import { mediaTypeLabelKey } from "@evey/client";
 
-const NUM_COLUMNS = POSTER_GRID.columns;
 const SPACING = 8;
-const ITEM_WIDTH = POSTER_GRID.itemWidth;
-const POSTER_HEIGHT = ITEM_WIDTH * 1.5;
+
+const FIELD_KEYS: Record<string, string> = {
+  genre: "media.playlist.fieldGenre",
+  year: "media.playlist.fieldYear",
+  type: "media.playlist.fieldType",
+  rating_gte: "media.playlist.fieldRating",
+  library_id: "media.playlist.fieldLibrary",
+  title: "media.library.titleSort",
+};
 
 const OP_LABELS: Record<string, string> = {
   eq: "=",
@@ -41,6 +50,23 @@ export default function SmartFilterScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const grid = usePosterGrid();
+  const ITEM_WIDTH = grid.itemWidth;
+  const POSTER_HEIGHT = ITEM_WIDTH * 1.5;
+  const { data: libs } = useLibraryServiceListLibraries();
+  // Same reading as the web: "Library = Films", never the stored ids.
+  const ruleText = (r: { field: string; operator: string; value: string }) => {
+    const typeKey = r.field === "type" ? mediaTypeLabelKey(r.value) : null;
+    const value = typeKey
+      ? t(typeKey)
+      : r.field === "library_id"
+        ? libs?.libraries?.find((l) => l.id === r.value)?.name ?? r.value
+        : r.value;
+    // The rating label carries its own sign.
+    const op = r.field === "rating_gte" ? "" : OP_LABELS[r.operator] ?? ":";
+    return [FIELD_KEYS[r.field] ? t(FIELD_KEYS[r.field]) : r.field, op, value].filter(Boolean).join(" ");
+  };
   const serverUrl = useServerUrl();
   const authHeaders = useAuthHeaders();
 
@@ -64,7 +90,7 @@ export default function SmartFilterScreen() {
       const poster = serverUrl && item.id ? artworkUrl(serverUrl, item.id, "poster", 240) : undefined;
       return (
         <TouchableOpacity
-          style={[styles.gridItem, { width: ITEM_WIDTH, marginLeft: SPACING, marginBottom: SPACING }]}
+          style={[styles.gridItem, { width: ITEM_WIDTH, marginLeft: grid.gap, marginBottom: SPACING }]}
           activeOpacity={0.7}
           onPress={() => router.push(`/media/${item.id}`)}
         >
@@ -98,11 +124,11 @@ export default function SmartFilterScreen() {
         </TouchableOpacity>
       );
     },
-    [theme, router, serverUrl, authHeaders, t],
+    [theme, router, serverUrl, authHeaders, t, ITEM_WIDTH, POSTER_HEIGHT, grid.gap],
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -141,14 +167,14 @@ export default function SmartFilterScreen() {
 
       {/* Rules badges */}
       {rules.length > 0 && (
-        <View style={styles.rulesRow}>
+        <View style={[styles.rulesRow, { paddingLeft: SPACING + insets.left, paddingRight: SPACING + insets.right }]}>
           {rules.map((r, i) => (
             <View
               key={i}
               style={[styles.badge, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.sm }]}
             >
               <Text style={{ color: theme.colors.text, fontSize: 12 }}>
-                {r.field} {OP_LABELS[r.operator] ?? r.operator} {r.value}
+                {ruleText(r)}
               </Text>
             </View>
           ))}
@@ -163,9 +189,9 @@ export default function SmartFilterScreen() {
           </Pressable>
         </View>
       ) : isLoading ? (
-        <View style={styles.skeletonGrid}>
-          {Array.from({ length: 9 }).map((_, i) => (
-            <View key={i} style={{ marginLeft: SPACING, marginBottom: SPACING, alignItems: "center", width: ITEM_WIDTH }}>
+        <View style={[styles.skeletonGrid, { paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }]}>
+          {Array.from({ length: grid.columns * 3 }).map((_, i) => (
+            <View key={i} style={{ marginLeft: grid.gap, marginBottom: SPACING, alignItems: "center", width: ITEM_WIDTH }}>
               <Skeleton width={ITEM_WIDTH} height={POSTER_HEIGHT} borderRadius={theme.radii.sm} />
               <Skeleton width={ITEM_WIDTH * 0.7} height={12} borderRadius={4} style={{ marginTop: 6 }} />
             </View>
@@ -176,8 +202,9 @@ export default function SmartFilterScreen() {
           data={items}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
-          numColumns={NUM_COLUMNS}
-          contentContainerStyle={{ paddingTop: SPACING }}
+          key={`grid-${grid.columns}`}
+          numColumns={grid.columns}
+          contentContainerStyle={{ paddingTop: SPACING, paddingBottom: insets.bottom + SPACING, paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }}
           onEndReachedThreshold={0.5}
           onEndReached={() => {
             if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
@@ -187,7 +214,7 @@ export default function SmartFilterScreen() {
               <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginLeft: SPACING, marginBottom: SPACING }}>
                 {t("common.item", { count: data.total ?? items.length })}
               </Text>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.center}>
@@ -214,7 +241,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
-    paddingHorizontal: SPACING,
     paddingVertical: 8,
   },
   badge: {

@@ -22,7 +22,7 @@ import { decoderMaxHeight, decoderMaxWidth, devicePixelFormats, tighterOf } from
 // of two track switches win, the phone showed an expired session as a stream
 // failure. What differs between the devices is passed in as PlaySessionDevice.
 
-export const VIDEO_CODECS = ["h264", "hevc", "vp9"];
+export const VIDEO_CODECS = Platform.OS === "android" ? ["h264", "hevc", "vp9"] : ["h264", "hevc"];
 // Android's player (ExoPlayer/AndroidXMedia3) demuxes Matroska/WebM natively, so
 // a compatible-codec .mkv (the bulk of a self-hosted library) DIRECT-PLAYS
 // instead of being transcoded for nothing - which is what breaks in-timeline

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, FlatList, Pressable, Alert, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, FlatList, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { router, Stack, useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -23,6 +23,7 @@ import { downloadStageLabel } from "../../src/lib/downloadStageLabel";
 import { downloadLabel } from "../../src/lib/downloadLabel";
 import { canPlayOffline, type OfflineDenialReason, type OfflineProfileInfo } from "../../src/lib/offlineAccess";
 import { getAudioPassState, subscribeToAudioPass, type AudioPassState } from "../../src/lib/audioCompatPass";
+import { AppAlert as Alert } from "../../src/components/AppAlert";
 
 // A download still running is invisible in getDownloads() - an item only
 // enters that persisted index once it completes - so this screen merges in

@@ -70,7 +70,7 @@ export function SearchOverlay({ visible, onClose }: SearchOverlayProps) {
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFillObject },
+  scrim: { ...StyleSheet.absoluteFill },
   anchor: {
     position: "absolute",
     top: 0,

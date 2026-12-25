@@ -227,9 +227,9 @@ function PlaylistRow({
       <button
         type="button"
         onClick={onOpen}
-        className="flex-1 text-left bg-transparent border-none cursor-pointer p-0"
+        className="flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer p-0"
       >
-        <p className="font-medium text-[var(--text)]">{name || "-"}</p>
+        <p className="font-medium text-[var(--text)] break-words phone:truncate">{name || "-"}</p>
         {description && (
           <p className="text-xs text-[var(--text-muted)] truncate">{description}</p>
         )}
@@ -359,13 +359,13 @@ function PlaylistDetail({
           <ArrowLeft size={ICON.lg} />
         </button>
         <PlaylistTitle id={id} name={name} canEdit={!lock.disabled} />
-        <div className="ml-auto flex items-center gap-2 flex-wrap">
+        <div className="ml-auto max-sm:w-full flex items-center gap-2 flex-wrap">
           {playlistTracks.length > 0 && (
             <>
               <button
                 type="button"
                 onClick={() => onPlay(playlistTracks[0], playlistTracks, source)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--filter-active-text)] border-none cursor-pointer"
+                className="flex items-center max-sm:justify-center max-sm:grow max-sm:basis-[45%] phone:min-h-10 gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] bg-[var(--accent)] text-[var(--filter-active-text)] border-none cursor-pointer"
               >
                 <Play size={ICON.sm} />
                 {t("media.detail.play")}
@@ -373,12 +373,14 @@ function PlaylistDetail({
               <button
                 type="button"
                 onClick={() => { const shuffled = shuffleTracks(playlistTracks); onPlay(shuffled[0], shuffled, source); }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] cursor-pointer"
+                className="flex items-center max-sm:justify-center max-sm:grow max-sm:basis-[45%] phone:min-h-10 gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] cursor-pointer"
               >
                 <Shuffle size={ICON.sm} />
                 {t("media.music.shuffle")}
               </button>
-              <AddToQueueButton data={{ kind: "music-tracks", tracks: playlistTracks }} />
+              <span className="contents max-sm:flex max-sm:items-center max-sm:justify-center max-sm:w-10 max-sm:h-10 max-sm:rounded-[var(--radius-sm)] max-sm:border max-sm:border-[var(--border)]">
+                <AddToQueueButton data={{ kind: "music-tracks", tracks: playlistTracks }} />
+              </span>
             </>
           )}
           {playlistTracks.length > 0 && accessToken && (
@@ -394,11 +396,12 @@ function PlaylistDetail({
                 }
               }}
               data-testid="playlist-download-btn"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-raised)] transition-colors-fast"
+              aria-label={t("media.playlist.download")}
+              className="flex items-center max-sm:justify-center phone:min-h-10 max-sm:w-10 max-sm:px-0 gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--surface-raised)] transition-colors-fast"
               title={t("media.playlist.download")}
             >
               <Download size={ICON.sm} />
-              {t("media.playlist.download")}
+              <span className="max-sm:hidden">{t("media.playlist.download")}</span>
             </a>
           )}
           {libraryID && !lock.disabled && (
@@ -407,7 +410,7 @@ function PlaylistDetail({
               onClick={() => setPicking((v) => !v)}
               aria-expanded={picking}
               data-testid="playlist-add-tracks-btn"
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] border border-[var(--border)] cursor-pointer ${
+              className={`flex items-center max-sm:justify-center max-sm:grow phone:min-h-10 gap-1.5 px-3 py-1.5 text-sm rounded-[var(--radius-sm)] border border-[var(--border)] cursor-pointer ${
                 picking ? "bg-[var(--accent)] text-[var(--filter-active-text)]" : "bg-[var(--surface-raised)] text-[var(--text)]"
               }`}
             >
@@ -418,7 +421,7 @@ function PlaylistDetail({
         </div>
       </div>
 
-      <div className={picking ? "grid gap-4 md:grid-cols-2" : ""}>
+      <div className={picking ? "grid grid-cols-1 gap-4 md:grid-cols-2" : ""}>
         <div
           ref={zone.ref}
           {...zone.props}
@@ -557,7 +560,7 @@ function TrackPicker({ libraryID, inPlaylist, onAdd }: { libraryID: string; inPl
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t("media.music.searchPlaceholder")}
           aria-label={t("common.search")}
-          className="flex-1 bg-transparent border-none outline-none text-sm text-[var(--text)]"
+          className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm text-[var(--text)]"
         />
       </label>
       <div className="max-h-[50vh] overflow-y-auto flex flex-col gap-0.5">
@@ -632,7 +635,7 @@ function PlaylistTitle({ id, name, canEdit }: { id: string; name: string; canEdi
   if (editing) {
     return (
       <form
-        className="flex items-center gap-1 min-w-0"
+        className="flex items-center gap-1 min-w-0 max-sm:flex-1"
         onSubmit={(e) => { e.preventDefault(); void commit(); }}
       >
         <input
@@ -655,7 +658,7 @@ function PlaylistTitle({ id, name, canEdit }: { id: string; name: string; canEdi
   }
 
   return (
-    <div className="flex items-center gap-1 min-w-0">
+    <div className="flex items-center gap-1 min-w-0 max-sm:flex-1">
       <h2
         className={`text-lg font-semibold text-[var(--text)] truncate ${canEdit ? "cursor-text" : ""}`}
         onClick={canEdit ? start : undefined}

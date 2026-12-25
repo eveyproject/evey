@@ -5,7 +5,14 @@ import React from "react";
 // A failed collections fetch used to render as "you have no collections",
 // which is indistinguishable from an actually empty library.
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+vi.mock("../../../src/components/SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) =>

@@ -3,7 +3,7 @@ import { createLazyFileRoute, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { compareEpisodeIndex, shedI18nKey } from "@evey/client";
+import { compareEpisodeIndex, parsePlaylistRef, playlistRefParams, shedI18nKey, usePlaylistNeighbours, type PlaylistPlace } from "@evey/client";
 import { episodeLabel, libraryServiceGetMediaItem, libraryServiceListMediaItems, playerAudioStreams, playerSubtitleStreams } from "@evey/api";
 import { usePlaySession } from "@/hooks/usePlaySession";
 import { useChapters } from "@/hooks/useChapters";
@@ -118,7 +118,9 @@ function PlayerPage() {
 
 function PlayerPageInner({ mediaId }: { mediaId: string }) {
   const { t } = useTranslation();
-  const { room: roomParam, restart, audio: pickedAudio, subtitle: pickedSubtitle } = Route.useSearch();
+  const { room: roomParam, restart, audio: pickedAudio, subtitle: pickedSubtitle, playlist, entry } = Route.useSearch();
+  const playlistRef = useMemo(() => parsePlaylistRef({ playlist, entry }), [playlist, entry]);
+  const { previous, next, refFor } = usePlaylistNeighbours(playlistRef, mediaId);
   const router = useRouter();
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [shareRoomId, setShareRoomId] = useState<string | null>(null);
@@ -324,6 +326,14 @@ function PlayerPageInner({ mediaId }: { mediaId: string }) {
     [episodesData?.items, season?.indexNumber],
   );
 
+  // In a playlist, its order decides what comes before and after this title.
+  const playOrder = useMemo(() => {
+    if (!playlistRef) return undefined;
+    const navItem = (p: PlaylistPlace | null) =>
+      p ? [{ ...toEpisodeNavItem(p.item), type: p.item.type, seriesTitle: p.item.seriesTitle }] : [];
+    return [...navItem(previous), { id: mediaId }, ...navItem(next)];
+  }, [playlistRef, previous, next, mediaId]);
+
   const handleEpisodeChange = useCallback(
     (episodeId: string) => {
       usePlayerStore.getState().stop();
@@ -331,9 +341,14 @@ function PlayerPageInner({ mediaId }: { mediaId: string }) {
       // picker, and one entry per episode is what made "back" walk a binge
       // backwards through the season. Replacing keeps exactly one player entry,
       // which is also the invariant playerExit's back() relies on.
-      void router.navigate({ to: "/player/$mediaId", params: { mediaId: episodeId }, replace: true });
+      void router.navigate({
+        to: "/player/$mediaId",
+        params: { mediaId: episodeId },
+        search: playlistRefParams(refFor(episodeId)),
+        replace: true,
+      });
     },
-    [router],
+    [router, refFor],
   );
 
   const handleEnded = useCallback(() => {
@@ -432,6 +447,8 @@ function PlayerPageInner({ mediaId }: { mediaId: string }) {
             currentSeasonId={selectedSeasonId}
             episodes={isEpisode ? episodes : undefined}
             currentEpisodeId={mediaId}
+            playOrder={playOrder}
+            playlistRef={playlistRef}
             onSeasonChange={setSelectedSeasonId}
             onEpisodeChange={handleEpisodeChange}
             chapters={chapters}

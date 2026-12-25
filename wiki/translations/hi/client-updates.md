@@ -1,5 +1,5 @@
 ---
-source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # इंस्टेंस से मिलने वाले ऐप अपडेट { #app-updates-served-by-the-instance }
@@ -14,7 +14,8 @@ reviewed: true
 
 ## हिस्से आपस में कैसे जुड़ते हैं { #how-it-fits-together }
 
-- **इमेज में bundle होते हैं।** `make client-updates` हर ऐप के लिए एक साइन किया
+- **इमेज में bundle होते हैं।** `make client-updates` हर ऐप, प्लेटफ़ॉर्म
+  (फ़ोन Android और iOS के लिए, TV Android के लिए) और नेटिव रनटाइम के लिए एक साइन किया
   हुआ bundle `client-updates/` में बनाता है, और इमेज उस डायरेक्टरी को
   `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`) में कॉपी करती है। इस चरण के
   बिना बनी इमेज कोई अपडेट नहीं देती, और ऐप वही कोड रखते हैं जिसके साथ वे बने
@@ -41,7 +42,7 @@ reviewed: true
 ## नेटिव रनटाइम वर्ज़न { #native-runtime-version }
 
 bundle सिर्फ़ उसी नेटिव बिल्ड पर चलता है जिसके लिए वह बना है। हर ऐप अपने
-`app.json` में एक `runtimeVersion` घोषित करता है (`mobile-2`, `tv-2`), और
+`app.json` में एक `runtimeVersion` घोषित करता है (`mobile-3`, `tv-3`), और
 bundle इसी नाम के तहत रखा और माँगा जाता है।
 
 **किसी भी नेटिव बदलाव के साथ, उसी बदलाव में `runtimeVersion` बढ़ाएँ**: नया या
@@ -54,6 +55,34 @@ config plugin, Android manifest, या `offline-audio` में जुड़�
 इंस्टेंस के पास उस रनटाइम का कोई bundle नहीं होता जिसके साथ वह नहीं बना:
 स्टोर का पुराना या नया बिल्ड बस अपना ही कोड रखता है।
 
+## पिछला नेटिव रनटाइम { #the-previous-native-runtime }
+
+स्टोर को बिल्ड प्रकाशित करने में कई दिन लगते हैं, और डिवाइस पर उसके इंस्टॉल
+होने में और ज़्यादा। इस बीच भी डिवाइस को ऐप का कोड मिलता रहे, इसलिए रिलीज़ में
+घोषित रनटाइम से पिछले रनटाइम के bundle भी होते हैं: वही commit, उन डिपेंडेंसी के
+साथ बना जिनसे स्टोर के वे बिल्ड बने थे।
+
+`frontend/previous-runtime/` में सिर्फ़ वही है जो अलग है:
+
+- `runtime.json`: हर ऐप का पिछला रनटाइम, उसके प्लेटफ़ॉर्म, और पुराने संस्करणों पर
+  तय की गई डिपेंडेंसी;
+- `previous-pnpm-lock.yaml` और `patches/`: उनका lockfile और patch।
+
+`frontend/scripts/previous-runtime-tree.mjs` इन डिपेंडेंसी के साथ frontend की एक
+प्रति रिपॉज़िटरी के बाहर तैयार करता है, और
+`build-client-update.mjs --previous-runtime` उसी से बिल्ड बनाता है। CI हर pull
+request पर दोनों काम करता है और वहाँ ऐप के type भी जाँचता है: जिस कोड को ऐसी चीज़
+चाहिए जो पिछले नेटिव बिल्ड में नहीं है, वह merge होने से पहले ही फ़ेल हो जाता है।
+इसलिए किसी नेटिव सुविधा को चलते समय खोजना चाहिए, उसे मौजूद मान नहीं लेना चाहिए।
+
+- ऐप की डिपेंडेंसी बदलने के बाद `make previous-runtime-lock` चलाएँ और `previous-pnpm-lock.yaml`
+  को commit करें। अपने नाम की वजह से यह Dependabot को नहीं दिखता: प्रति तैयार करने
+  वाली स्क्रिप्ट और `pnpm audit` से इसकी जाँच करें।
+- जब `runtimeVersion` बढ़े, तो फ़ोल्डर की सामग्री को छोड़े जा रहे रनटाइम के
+  संस्करणों, lockfile और patch से बदल दें। सिर्फ़ एक पिछला रनटाइम दिया जाता है: दो
+  रनटाइम पीछे वाला डिवाइस अपना ही कोड रखता है।
+- जब डिवाइस आगे बढ़ चुके हों, तो फ़ोल्डर हटा दें। और कुछ नहीं बदलता।
+
 ## रिलीज़ की निचली सीमा { #release-floor }
 
 सिग्नेचर यह बताता है कि रिलीज़ किसने प्रकाशित की, यह नहीं कि वह हाल की है। इसके
@@ -64,7 +93,7 @@ config plugin, Android manifest, या `offline-audio` में जुड़�
 - रिलीज़ की तारीख़ उस commit से तय होती है जिससे वह बनी (साइन किए हुए manifest
   में `createdAt`, committer का समय)।
 - हर डिवाइस एक निचली सीमा रखता है: उस commit में से, जिससे उसका स्टोर बिल्ड
-  बना (Gradle इसे दर्ज करता है), और सर्वर से मिली उस सबसे नई रिलीज़ में से,
+  बना (बिल्ड इसे दर्ज करता है), और सर्वर से मिली उस सबसे नई रिलीज़ में से,
   जो उस पर दिख चुकी है, जो नई हो। यह सीमा सिर्फ़ ऊपर जाती है।
 - ऐप सीमा से नीचे कुछ डाउनलोड नहीं करता और अपने पास मौजूद, सीमा पर या उससे
   ऊपर की, सबसे नई रिलीज़ शुरू करता है, चाहे वह किसी भी सर्वर से आई हो। जो
@@ -92,6 +121,9 @@ config plugin, Android manifest, या `offline-audio` में जुड़�
   नहीं ठुकरवा सकती: स्टोर का बिल्ड उस अपडेट से ठीक नहीं किया जा सकता जिसे वह
   ठुकरा देता है। `scripts/check-expo-updates-patch.mjs` दोनों बातें सुनिश्चित
   करता है।
+  iOS बिल्ड वही commit `Expo.plist` में दर्ज करता है
+  (`EveyClientUpdateFloor`): config plugin `withClientUpdatesIos` उसे prebuild
+  पर लिखता है और एक build phase हर Xcode बिल्ड पर उसे ताज़ा करता है।
 - एक ही commit के दो बिल्ड, लगभग एक ही तारीख़ वाली दो रिलीज़ हैं। ऐप हर
   तारीख़ के लिए एक रिलीज़ रखते हैं: दोनों तारीख़ें टकराएँ तो दूसरी नहीं रखी
   जाती और ऐप वही रखता है जो चला रहा है। हर रिलीज़ के लिए एक ही बार बिल्ड
@@ -111,7 +143,8 @@ config plugin, Android manifest, या `offline-audio` में जुड़�
 - हटाया गया bundle दोबारा नहीं आज़माया जाता। इंस्टेंस को दूसरा प्रकाशित करना
   होगा।
 - जब हटाया गया bundle शुरू करने को कुछ नहीं छोड़ता (उससे पहले वाला सीमा से
-  नीचे है), तो ऐप अपने बने हुए कोड पर खुद दोबारा शुरू होता है।
+  नीचे है), तो ऐप अपने बने हुए कोड पर खुद दोबारा शुरू होता है। iOS पर, जो
+  खुद को दोबारा शुरू नहीं कर सकता, बना हुआ कोड वहीं लोड किया जाता है।
 
 ## expo-updates का patch { #the-expo-updates-patch }
 
@@ -122,8 +155,8 @@ config plugin, Android manifest, या `offline-audio` में जुड़�
   किए जाते हैं, ताकि एक ही साइन किया हुआ manifest हर इंस्टेंस पर मान्य हो;
 - गार्ड की वापसी की माँग उस अपडेट को भी हटा देती है जो पहले सफलता से शुरू हो
   चुका है;
-- जब इससे शुरू करने को कुछ नहीं बचता, तो ऐप क्रैश होने के बजाय दोबारा शुरू
-  किया जाता है;
+- जब इससे शुरू करने को कुछ नहीं बचता, तो ऐप क्रैश होने के बजाय अपने बने हुए
+  कोड पर दोबारा शुरू किया जाता है (Android) या उसे वहीं लोड करता है (iOS);
 - रिलीज़ की निचली सीमा, और सर्वर के पते के बजाय रिलीज़ के आधार पर शुरू करना;
 - ऐप में बने कोड की तारीख़ उसके commit से तय होती है;
 - पहले से रखी हुई रिलीज़ अपनाई जाती है, दोबारा डाउनलोड नहीं की जाती, जब कोई
@@ -134,17 +167,22 @@ config plugin, Android manifest, या `offline-audio` में जुड़�
   तारीख़ की नहीं हो सकती;
 - ऊपर बताए गए बिना साइन के इनपुट और पहचान बताने वाले header हटा दिए जाते हैं।
 
+patch हर नियम को दो बार रखता है, पैकेज के Kotlin सोर्स में और Swift सोर्स
+में। iOS सापेक्ष asset पते पहले से खुद हल करता है।
+
 expo-updates अपग्रेड होने पर patch दोबारा बनाएँ; डिपेंडेंसी ठीक उसी वर्ज़न पर
 पिन है जिस पर patch लगा है।
 
 ## बिल्ड में क्या होना चाहिए { #what-a-build-must-have }
 
 `frontend/scripts/check-expo-updates-patch.mjs` दोनों ऐप के लिए जाँचता है: कि
-patch उन सोर्स में है जिन्हें Android कंपाइल करता है, कि सर्टिफ़िकेट और उसका
+patch उन सोर्स में है जिन्हें Android और iOS कंपाइल करते हैं, कि सर्टिफ़िकेट और उसका
 metadata कॉन्फ़िगर है (सर्टिफ़िकेट के बिना expo-updates कुछ नहीं जाँचता), कि
 सर्टिफ़िकेट एक रूट है और ऐप उसी के ज़रिए जाँचते हैं, कि बिल्ड अपनी रिलीज़ की
 निचली सीमा दर्ज करता है, कि कोई सेटिंग ऐप की स्वीकार की जाने वाली चीज़ों को
-चौड़ा नहीं करती, और कि नेटिव रनटाइम वर्ज़न `app.json` से मेल खाता है। यह ऐप
+चौड़ा नहीं करती, और कि नेटिव रनटाइम वर्ज़न `app.json` से मेल खाता है। फ़ोन का
+iOS प्रोजेक्ट prebuild से बनता है, इसलिए उसकी सेटिंग उस config plugin में
+जाँची जाती हैं जो उन्हें लिखता है। यह ऐप
 के हर Gradle बिल्ड से पहले चलता है, और gate में हर उस branch पर जो
 डिपेंडेंसी, उनके patch, सर्टिफ़िकेट या किसी ऐप के नेटिव हिस्से को छूती है।
 
@@ -192,7 +230,8 @@ metadata कॉन्फ़िगर है (सर्टिफ़िकेट �
    हैं, इसलिए रिलीज़ के हर आर्किटेक्चर में वही आउटपुट जाना चाहिए। टूल किसी नई
    रिलीज़ के ऊपर प्रकाशित करने से मना करता है।
 2. इमेज बनाएँ। बिल्ड उस bundle पर फ़ेल होता है जो बिना साइन का हो, किसी दूसरे
-   commit से बना हो, या ऐसे रनटाइम के लिए हो जिसे ऐप अब घोषित नहीं करते।
+   commit से बना हो, या ऐसे रनटाइम के लिए हो जो न ऐप का घोषित
+   रनटाइम है, न उससे पिछला।
 
 CI यह सिर्फ़ रिलीज़ tag (`v*.*.*`) के लिए करता है, दो job में
 (`.github/workflows/ci.yml`):
@@ -202,7 +241,7 @@ CI यह सिर्फ़ रिलीज़ tag (`v*.*.*`) के लिए 
 - दूसरा उन्हें साइन करता है, कुंजी और सिर्फ़ एक checkout के साथ:
   `frontend/scripts/sign-client-update.mjs` कोई डिपेंडेंसी लोड नहीं करता, और
   उस bundle को ठुकरा देता है जो tag किए गए commit का न हो, उन रनटाइम के लिए न
-  हो जिन्हें ऐप उस commit पर घोषित करते हैं, उस commit की तारीख़ का न हो, या
+  हो जिन्हें ऐप उस commit पर घोषित करते हैं या जो उनसे पिछले हैं, उस commit की तारीख़ का न हो, या
   जिसकी फ़ाइलें वैसी न हों जैसा manifest कहता है।
 
 फिर हर आर्किटेक्चर की इमेज का बिल्ड वही साइन किया हुआ आउटपुट लेता है। जिस tag
@@ -231,5 +270,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

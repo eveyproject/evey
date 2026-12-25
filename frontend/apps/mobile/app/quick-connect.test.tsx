@@ -7,11 +7,18 @@ import React from "react";
 // (dropping the refresh token once made this the only sign-in that died
 // after 15 minutes) before landing on the tabs. The code is re-minted every
 // two minutes; a failed mint offers a retry.
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 vi.mock("react-native", () => ({
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),
   Pressable: ({ children, onPress, accessibilityLabel }: any) => React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
+  StyleSheet: { create: (s: any) => s },
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
+  Alert: { alert: vi.fn() },
 }));
 vi.mock("react-native-qrcode-svg", () => ({ default: ({ value }: any) => React.createElement("div", { "data-testid": "qr" }, value) }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }));

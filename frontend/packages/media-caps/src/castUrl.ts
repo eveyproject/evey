@@ -84,13 +84,13 @@ const PROFILES: Array<{ match: (m: string) => boolean; profile: CastProfile }> =
   },
   {
     // MiTV-AFMU0 (built-in cast, Android TV, Amlogic): first model
-    // string ever observed through the cast_receiver_model beacon in prod
-    // (2026-07-25). HEVC 4K and HDR10 panel; h264 held at 1080p - Amlogic
+    // string ever observed through the cast_receiver_model beacon.
+    // HEVC 4K and HDR10 panel; h264 held at 1080p - Amlogic
     // h264 decode above L4.2 is not a given.
     // NO Dolby here: the "Dolby Audio" certification covers the TV's Android
     // apps, not its cast runtime. Declaring eac3/ac3 got E-AC-3 served as
     // passthrough to the Default Media Receiver and 3 out of 3 casts ended
-    // up stuck on the backdrop (prod 2026-07-25), when the SAME files played
+    // up stuck on the backdrop, when the SAME files played
     // fine the day before via the floor profile's AAC transcode. Same rule
     // as the Ultra: never bet on a receiver's Dolby passthrough.
     // Another media server reached the same conclusion: its custom Chromecast receiver
@@ -204,6 +204,20 @@ export interface ReceiverStreamInfo {
 export interface CastUrlExtras {
   audioTrack?: number;
   gapless?: boolean;
+  playlist?: CastPlaylistRef;
+}
+
+/** The playlist a cast was started from and the entry playing: the receiver
+ *  hands both back to the server when it asks what follows (cast-next). */
+export interface CastPlaylistRef {
+  playlistId: string;
+  entryId: string;
+}
+
+export function withCastPlaylist(url: string, ref: CastPlaylistRef | undefined): string {
+  if (!ref) return url;
+  const q = new URLSearchParams({ playlist: ref.playlistId, entry: ref.entryId });
+  return `${url}${url.includes("?") ? "&" : "?"}${q.toString()}`;
 }
 
 // castStreamInfoParams declares the receiver to GetStreamInfo. Receivers list
@@ -245,7 +259,7 @@ export function buildCastStreamUrl(
   extras: CastUrlExtras = {},
 ): string {
   if (receiverInfo?.playMethod === "PLAY_METHOD_DIRECT_PLAY") {
-    return `${serverUrl}/api/v1/media/${encodeURIComponent(mediaId)}/stream?token=${token}`;
+    return withCastPlaylist(`${serverUrl}/api/v1/media/${encodeURIComponent(mediaId)}/stream?token=${token}`, extras.playlist);
   }
   const params = new URLSearchParams({ token });
   params.set("videoCodecs", profile.videoCodecs.join(","));
@@ -260,5 +274,5 @@ export function buildCastStreamUrl(
   if (profile.maxAudioChannels) params.set("maxAudioChannels", String(profile.maxAudioChannels));
   if (extras.audioTrack !== undefined) params.set("audioTrack", String(extras.audioTrack));
   if (extras.gapless) params.set("gapless", "1");
-  return `${serverUrl}/api/v1/media/${encodeURIComponent(mediaId)}/hls/master.m3u8?${params.toString()}`;
+  return withCastPlaylist(`${serverUrl}/api/v1/media/${encodeURIComponent(mediaId)}/hls/master.m3u8?${params.toString()}`, extras.playlist);
 }

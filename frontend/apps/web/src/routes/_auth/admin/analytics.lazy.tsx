@@ -63,12 +63,12 @@ function formatDate(d: string): string {
 function StatCard({ label, value }: { label: string; value: number }) {
   return (
     <div
-      className="flex flex-col items-center justify-center p-6 rounded-[var(--radius-lg)] gap-1 bg-[var(--surface)] border border-[var(--border)]"
+      className="flex flex-col items-center justify-center phone:justify-start phone:p-4 p-6 rounded-[var(--radius-lg)] gap-1 bg-[var(--surface)] border border-[var(--border)]"
     >
       <span className="text-3xl font-bold text-[var(--text)]">
         {value}
       </span>
-      <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+      <span className="text-center text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
         {label}
       </span>
     </div>

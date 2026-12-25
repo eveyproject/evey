@@ -199,6 +199,9 @@ func (a *Adapter) RemuxToMP4(ctx context.Context, sourcePath, outputPath string)
 	if err != nil {
 		return fmt.Errorf("mkvgo remux to mp4: %w", err)
 	}
+	if err := enableLeadTracks(outputPath); err != nil {
+		return fmt.Errorf("mkvgo remux to mp4: enable tracks: %w", err)
+	}
 	return nil
 }
 

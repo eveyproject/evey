@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../../providers/ThemeProvider";
 
@@ -20,11 +21,16 @@ interface SectionTabsProps {
 // SectionTabs is the section menu of a long settings screen on a phone: one
 // horizontally scrolling row of tabs. Eight section names do not fit 390 px,
 // so the row scrolls, and it scrolls by itself to keep the open tab in view
-// (with a peek of its neighbour, so the row reads as scrollable).
+// (with a peek of its neighbour, so the row reads as scrollable). An arrow
+// stands at the right end while tabs remain there: a row cut exactly between
+// two tabs would look complete.
 export function SectionTabs({ label, tabs, value, onChange, testID }: SectionTabsProps) {
   const theme = useTheme();
-  const scroller = useRef<ScrollView>(null);
+  const scroller = useRef<ScrollViewInstance>(null);
   const spans = useRef<Record<string, { x: number; width: number }>>({});
+
+  const [row, setRow] = useState({ view: 0, content: 0, x: 0 });
+  const more = row.view > 0 && row.content - row.view - row.x > 8;
 
   useEffect(() => {
     const span = spans.current[value];
@@ -37,6 +43,10 @@ export function SectionTabs({ label, tabs, value, onChange, testID }: SectionTab
         ref={scroller}
         horizontal
         showsHorizontalScrollIndicator={false}
+        onLayout={(e) => { const { width } = e.nativeEvent.layout; setRow((r) => ({ ...r, view: width })); }}
+        onContentSizeChange={(width) => setRow((r) => ({ ...r, content: width }))}
+        onScroll={(e) => { const { x } = e.nativeEvent.contentOffset; setRow((r) => ({ ...r, x })); }}
+        scrollEventThrottle={100}
         contentContainerStyle={styles.row}
         accessibilityRole="tablist"
         accessibilityLabel={label}
@@ -71,12 +81,24 @@ export function SectionTabs({ label, tabs, value, onChange, testID }: SectionTab
           );
         })}
       </ScrollView>
+      {more && (
+        <Pressable
+          onPress={() => scroller.current?.scrollTo?.({ x: row.x + row.view * 0.7, animated: true })}
+          accessible={false}
+          importantForAccessibility="no"
+          testID="section-tabs-more"
+          style={[styles.more, { backgroundColor: theme.colors.bg, borderLeftColor: theme.colors.border }]}
+        >
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+        </Pressable>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   bar: { borderBottomWidth: StyleSheet.hairlineWidth },
+  more: { position: "absolute", top: 0, bottom: 0, right: 0, width: 32, alignItems: "center", justifyContent: "center", borderLeftWidth: StyleSheet.hairlineWidth },
   row: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
   tab: { borderWidth: 1, paddingHorizontal: 14, minHeight: 40, justifyContent: "center" },
 });

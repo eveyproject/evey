@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/Select";
 import { SettingRow } from "@/components/ui/SettingRow";
 import { configDefaultsKey, defaultRegionForLocale, getConfigDefaults } from "@evey/api";
 import { timeZoneOptions, useServerClock } from "@evey/client";
-import { ISO_REGIONS } from "@/features/user/regionList";
+import { regionOptions } from "@/features/user/regionList";
 import { supportedLanguages } from "@/i18n";
 import { useSetConfigEntry, type ConfigEntry } from "./hooks";
 
@@ -22,19 +22,6 @@ const SERVER_REGION_KEY = "server.region";
 const METADATA_LANG_KEY = "metadata.language";
 // Kids profiles' opening hours are read in this zone (server-side).
 const SERVER_TZ_KEY = "server.timezone";
-
-function regionOptionsForLocale(locale: string): { value: string; label: string }[] {
-  const sv = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
-  let codes: string[] = [];
-  try { codes = typeof sv === "function" ? sv("region") : []; } catch { codes = []; }
-  if (codes.length === 0) codes = Array.from(ISO_REGIONS);
-  let names: Intl.DisplayNames | null = null;
-  try { names = new Intl.DisplayNames([locale || "en"], { type: "region" }); } catch { names = null; }
-  return codes
-    .filter((c) => /^[A-Z]{2}$/.test(c))
-    .map((c) => ({ value: c, label: names?.of(c) ?? c }))
-    .sort((a, b) => a.label.localeCompare(b.label, locale || "en"));
-}
 
 export function LocaleSettingsCard({ entries }: { entries: ConfigEntry[] | undefined }) {
   const { t, i18n } = useTranslation();
@@ -79,7 +66,7 @@ export function LocaleSettingsCard({ entries }: { entries: ConfigEntry[] | undef
   }
   const tzOptions = useMemo(() => timeZoneOptions(serverTz).map((z) => ({ value: z, label: z.replace(/_/g, " ") })), [serverTz]);
 
-  const regionOptions = useMemo(() => regionOptionsForLocale(i18n.language || "en"), [i18n.language]);
+  const regionChoices = useMemo(() => regionOptions(i18n.language || "en"), [i18n.language]);
 
   // "Default: French", what an empty setting really resolves to. The region
   // and the metadata language follow the server language the panel shows.
@@ -115,7 +102,7 @@ export function LocaleSettingsCard({ entries }: { entries: ConfigEntry[] | undef
           onChange={handleServerRegion}
           options={[
             { label: defaultLabel(effectiveLang ? regionName(defaultRegionForLocale(effectiveLang)) : undefined), value: "" },
-            ...regionOptions,
+            ...regionChoices,
           ]}
         />
       </SettingRow>

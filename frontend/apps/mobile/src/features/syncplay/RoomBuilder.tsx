@@ -165,15 +165,17 @@ export function RoomBuilder({
             <View key={q.id} style={rowStyle} testID={`room-queue-${q.id}`}>
               <Text style={{ color: theme.colors.textMuted, width: 24, fontSize: 12 }}>{idx + 1}</Text>
               <Text style={{ color: theme.colors.text, flex: 1 }} numberOfLines={1}>{q.title || q.id}</Text>
-              <Pressable onPress={() => setQueue((prev) => moveInRoomQueue(prev, idx, -1))} disabled={idx === 0} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("media.syncplay.moveUp")}>
-                <Ionicons name="chevron-up" size={18} color={idx === 0 ? theme.colors.border : theme.colors.textMuted} />
-              </Pressable>
-              <Pressable onPress={() => setQueue((prev) => moveInRoomQueue(prev, idx, 1))} disabled={idx === queue.length - 1} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("media.syncplay.moveDown")}>
-                <Ionicons name="chevron-down" size={18} color={idx === queue.length - 1 ? theme.colors.border : theme.colors.textMuted} />
-              </Pressable>
-              <Pressable onPress={() => setQueue((prev) => removeFromRoomQueue(prev, q.id))} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("media.syncplay.removeFromQueue")}>
-                <Ionicons name="close" size={18} color={theme.colors.error} />
-              </Pressable>
+              <View style={{ flexDirection: "row" }}>
+                <Pressable onPress={() => setQueue((prev) => moveInRoomQueue(prev, idx, -1))} disabled={idx === 0} style={styles.queueBtn} accessibilityRole="button" accessibilityLabel={t("media.syncplay.moveUp")}>
+                  <Ionicons name="chevron-up" size={20} color={idx === 0 ? theme.colors.border : theme.colors.textMuted} />
+                </Pressable>
+                <Pressable onPress={() => setQueue((prev) => moveInRoomQueue(prev, idx, 1))} disabled={idx === queue.length - 1} style={styles.queueBtn} accessibilityRole="button" accessibilityLabel={t("media.syncplay.moveDown")}>
+                  <Ionicons name="chevron-down" size={20} color={idx === queue.length - 1 ? theme.colors.border : theme.colors.textMuted} />
+                </Pressable>
+                <Pressable onPress={() => setQueue((prev) => removeFromRoomQueue(prev, q.id))} style={[styles.queueBtn, { marginLeft: 12 }]} accessibilityRole="button" accessibilityLabel={t("media.syncplay.removeFromQueue")}>
+                  <Ionicons name="close" size={20} color={theme.colors.error} />
+                </Pressable>
+              </View>
             </View>
           ))
         )}
@@ -198,5 +200,6 @@ const styles = StyleSheet.create({
   tab: { paddingHorizontal: 14, paddingVertical: 8 },
   search: { paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  queueBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   create: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12 },
 });

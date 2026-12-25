@@ -4,11 +4,11 @@ import {
   Text,
   TextInput,
   Pressable,
-  Switch,
   ScrollView,
   ActivityIndicator,
   StyleSheet,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -22,6 +22,8 @@ import {
 import type { V1User, UserServiceUpdateUserBody } from "@evey/api";
 import { toast } from "@evey/store";
 import { useTheme } from "../../providers/ThemeProvider";
+import { AppSwitch } from "../../components/AppSwitch";
+import { useKeyboardHeight } from "../../hooks/useKeyboardHeight";
 import { ProfileManagerList } from "../profile/ProfileManagerList";
 import { CreateProfileDialog } from "../profile/CreateProfileDialog";
 import { isPlainEmail, passwordTooLong } from "../../utils/accountInput";
@@ -162,9 +164,11 @@ export function EditUserScreen({ user, onSaved, onCancel }: Props) {
   }
 
   const s = styles(theme);
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
 
   return (
-    <View style={[s.root, { backgroundColor: theme.colors.bg }]}>
+    <View style={[s.root, { backgroundColor: theme.colors.bg, paddingBottom: keyboard }]}>
       <ScrollView
         style={s.scroll}
         contentContainerStyle={s.scrollContent}
@@ -287,10 +291,9 @@ export function EditUserScreen({ user, onSaved, onCancel }: Props) {
               {t("admin.users.admin", "Admin")}
             </Text>
           </View>
-          <Switch
+          <AppSwitch
             value={isAdmin}
             onValueChange={setIsAdmin}
-            trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
             accessibilityLabel={t("admin.users.admin", "Admin")}
           />
         </View>
@@ -390,6 +393,7 @@ export function EditUserScreen({ user, onSaved, onCancel }: Props) {
         style={[
           s.footer,
           { borderTopColor: theme.colors.border, backgroundColor: theme.colors.bg },
+          keyboard === 0 && { paddingBottom: insets.bottom + theme.spacing.sm },
         ]}
       >
         {onCancel && (

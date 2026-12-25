@@ -69,7 +69,7 @@ export function AddTrustedPublisherButton() {
 
   return (
     <>
-      <Button variant="secondary" onClick={() => setAdding(true)} data-testid="publisher-add-open" {...addLock}>
+      <Button variant="secondary" className="phone:shrink-0 phone:whitespace-nowrap" onClick={() => setAdding(true)} data-testid="publisher-add-open" {...addLock}>
         {t("admin.plugin.publishers.add")}
       </Button>
       <Modal open={adding} onClose={() => setAdding(false)} title={t("admin.plugin.publishers.addTitle")}>
@@ -125,7 +125,7 @@ export function TrustedPublishers() {
 
   return (
     <div className="flex flex-col gap-3" data-testid="trusted-publishers">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 phone:flex-wrap">
         <div className="flex flex-col gap-1">
           <h3 className="text-sm font-semibold text-[var(--text)]">{t("admin.plugin.publishers.title")}</h3>
           <p className="text-xs text-[var(--text-muted)]">{t("admin.plugin.publishers.description")}</p>

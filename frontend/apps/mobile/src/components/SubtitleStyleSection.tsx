@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, Switch, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import {
   SUBTITLE_BG_COLORS,
@@ -15,6 +15,7 @@ import {
   type SubtitleStyle,
 } from "../lib/subtitleStyle";
 import { useTheme } from "../providers/ThemeProvider";
+import { AppSwitch } from "./AppSwitch";
 
 // The sizes a tap can pick; the player's own slider covers the same range.
 const SIZES = [75, 100, 125, 150, 200] as const;
@@ -110,7 +111,7 @@ export function SubtitleStyleSection({ style, onChange: save, disabled }: Props)
             t(c.labelKey),
             isBgSwatchSelected(c, style.bgColor, style.bgOpacity),
             () => save(bgSwatchPatch(c, style.bgOpacity)),
-            c.opacity === 0 ? "transparent" : c.value,
+            c.opacity === 0 ? undefined : c.value,
           ),
         )}
       </View>
@@ -134,12 +135,11 @@ export function SubtitleStyleSection({ style, onChange: save, disabled }: Props)
 
       <View style={styles.shadowRow}>
         <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{t("player.subtitleStyle.textShadow", "Text shadow")}</Text>
-        <Switch
+        <AppSwitch
           value={style.shadow}
           onValueChange={(v) => save({ shadow: v })}
           disabled={disabled}
           accessibilityLabel={t("player.subtitleStyle.textShadow", "Text shadow")}
-          trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
         />
       </View>
     </View>

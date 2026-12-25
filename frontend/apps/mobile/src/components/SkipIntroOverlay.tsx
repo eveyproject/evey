@@ -41,6 +41,8 @@ interface SkipIntroOverlayProps {
   // When set and the active segment is end_credits, a second "Next episode"
   // button renders next to the skip button.
   onNextEpisode?: () => void;
+  /** Names that button when what follows is not the next episode (a playlist). */
+  nextLabel?: string;
   /** The profile's auto-play choice. On, the next-episode button counts down
    *  through the credits and fires on its own; "Keep watching" cancels it. */
   autoAdvance?: boolean;
@@ -57,6 +59,7 @@ export function SkipIntroOverlay({
   bottomOffset = 100,
   hidden = false,
   onNextEpisode,
+  nextLabel,
   autoAdvance = false,
   cancelCountdownRef,
 }: SkipIntroOverlayProps) {
@@ -164,11 +167,11 @@ export function SkipIntroOverlay({
           style={buttonStyle}
           onPress={onNextEpisode}
           accessible={true}
-          accessibilityLabel={t("player.nextEpisodeOverlay.nextEpisode")}
+          accessibilityLabel={nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
           accessibilityRole="button"
         >
           <Text style={[styles.text, { color: theme.colors.text }]}>
-            {counting ? t("player.nextEpisodeOverlay.nextIn", { seconds: remaining }) : t("player.nextEpisodeOverlay.nextEpisode")}
+            {counting ? t("player.nextEpisodeOverlay.nextIn", { seconds: remaining }) : nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
           </Text>
         </Pressable>
       )}

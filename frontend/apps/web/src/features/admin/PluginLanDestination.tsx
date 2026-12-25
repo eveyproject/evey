@@ -274,7 +274,7 @@ function KindCards({
       role="radiogroup"
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      className="grid gap-2 sm:grid-cols-3"
+      className="grid gap-2 sm:grid-cols-3 phone-land:grid-cols-2"
       data-testid="lan-server-kind"
     >
       {options.map((o, i) => {
@@ -702,7 +702,7 @@ export function PluginLanDestination({
             {mode !== "none" && (
               <>
                 {preset === "custom" && (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <Input
                         label={t("admin.plugin.lan.injectName")}

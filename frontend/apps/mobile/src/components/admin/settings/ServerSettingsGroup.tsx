@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, Switch, TextInput, View } from "react-native";
+import { ActivityIndicator, StyleSheet, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import {
   useServerSettingsFormState,
@@ -10,6 +10,7 @@ import {
 } from "@evey/client";
 import { FONT_SIZE } from "@evey/theme";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { AppSwitch } from "../../AppSwitch";
 import { SettingRow } from "./SettingRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { OptionGroup } from "./OptionGroup";
@@ -41,13 +42,12 @@ export function ServerSettingFieldRow({ view: v }: { view: ServerSettingFieldVie
   if (f.kind === "toggle") {
     return (
       <SettingRow {...common} kind="toggle">
-        <Switch
+        <AppSwitch
           value={Boolean(v.draft)}
           onValueChange={(x) => v.onChange(x)}
           disabled={v.locked}
           accessibilityLabel={v.label}
           testID={f.testId}
-          trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
         />
       </SettingRow>
     );
@@ -70,6 +70,7 @@ export function ServerSettingFieldRow({ view: v }: { view: ServerSettingFieldVie
   return (
     <SettingRow {...common}>
       <TextInput
+        disableFullscreenUI
         value={String(v.draft)}
         onChangeText={(x) => v.onChange(x)}
         editable={!v.locked}

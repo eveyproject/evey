@@ -1,5 +1,5 @@
 import { Avatar } from "@/components/ui/Avatar";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Cast, Film, Music, Play, Pause, Square, MessageSquare, Send } from "lucide-react";
 import { ICON } from "@/constants/iconSizes";
 import { Link } from "@tanstack/react-router";
@@ -17,6 +17,7 @@ import { episodeLabel, formatTimeMs, isRealTranscode } from "@evey/api";
 import { useSessionPlayMethodLabel } from "./playMethodLabel";
 import { toast, useAuthStore } from "@evey/store";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { SessionTrackBadges } from "@/features/admin/SessionTrackBadges";
 import { AdminTrickplayThumbnail } from "./AdminTrickplayThumbnail";
 import { Spinner } from "@/components/ui/Spinner";
@@ -80,14 +81,10 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
   // must drop the badge entirely, not render a blank green pill.
   const methodLabel = playMethodLabel(session);
   const [showMsg, setShowMsg] = useState(false);
-  // Confirm-to-act (same pattern as the dashboard's Restart): one click arms,
-  // a second within a few seconds kills the session. Replaces window.confirm.
-  const [stopArmed, setStopArmed] = useState(false);
-  useEffect(() => {
-    if (!stopArmed) return;
-    const id = setTimeout(() => setStopArmed(false), 4000);
-    return () => clearTimeout(id);
-  }, [stopArmed]);
+  // Stopping asks first, in words: the stop button opens a "Stop" / "Cancel"
+  // pair, as on the sessions page. An unlabelled armed button read as a click
+  // that did nothing.
+  const [confirmingStop, setConfirmingStop] = useState(false);
   const [msgText, setMsgText] = useState("");
   const progress = Math.min(100, Math.max(0, session.progress ?? 0));
   const positionMs = parseInt(session.positionMs ?? "0");
@@ -143,17 +140,11 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
             {session.isPaused ? <Play size={ICON.lg} fill="currentColor"  aria-hidden="true" /> : <Pause size={ICON.lg}  aria-hidden="true" />}
           </button>
           <button
-            className={`p-2 rounded-full transition-colors ${stopArmed ? "bg-[var(--danger-bg,#dc2626)] text-[var(--on-danger,#fff)]" : "hover:bg-[var(--danger-hover,#b91c1c)] text-[var(--danger-bg,#dc2626)]"}`}
-            onClick={() => {
-              if (!stopArmed) {
-                setStopArmed(true);
-                return;
-              }
-              setStopArmed(false);
-              killSession.mutate({ sessionId: session.sessionId ?? "" });
-            }}
-            title={stopArmed ? t("common.confirm") : t("admin.sessions.stopSession")}
-            aria-label={stopArmed ? t("common.confirm") : t("admin.sessions.stopSession")}
+            className="p-2 rounded-full transition-colors hover:bg-[var(--danger-hover,#b91c1c)] text-[var(--danger-bg,#dc2626)]"
+            onClick={() => setConfirmingStop(!confirmingStop)}
+            title={t("admin.sessions.stopSession")}
+            aria-label={t("admin.sessions.stopSession")}
+            aria-expanded={confirmingStop}
           >
             <Square size={16} fill="currentColor"  aria-hidden="true" />
           </button>
@@ -166,6 +157,25 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
             <MessageSquare size={16}  aria-hidden="true" />
           </button>
         </div>
+        {confirmingStop && (
+          <div className="flex items-center justify-center gap-2" data-testid="stop-confirm">
+            <span className="text-xs text-[var(--text-muted)]">{t("admin.sessions.stopSession")} ?</span>
+            <Button
+              variant="danger"
+              className="!px-2 !py-1 text-xs"
+              loading={killSession.isPending}
+              onClick={() => {
+                killSession.mutate({ sessionId: session.sessionId ?? "" });
+                setConfirmingStop(false);
+              }}
+            >
+              {t("admin.sessions.stop")}
+            </Button>
+            <Button variant="ghost" className="!px-2 !py-1 text-xs" onClick={() => setConfirmingStop(false)}>
+              {t("common.cancel")}
+            </Button>
+          </div>
+        )}
         {showMsg && (
           <form
             className="flex items-center gap-1.5"
@@ -221,16 +231,16 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
           </div>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 phone:flex-wrap">
           <ProfileAvatar profileName={session.profileName} size={24} />
-          <span className="text-xs truncate text-[var(--text-muted)] flex items-center gap-1 min-w-0">
+          <span className="text-xs truncate text-[var(--text-muted)] flex items-center gap-1 min-w-0 phone:flex-wrap phone:basis-[calc(100%-2rem)]">
             <span className="truncate">
               {session.profileName}
               {session.deviceName ? ` - ${session.deviceName}` : ""}
             </span>
             {session.castDeviceName && (
               <span
-                className="inline-flex items-center gap-0.5 shrink-0 text-[var(--accent)]"
+                className="inline-flex items-center gap-0.5 shrink-0 phone:shrink phone:min-w-0 phone:whitespace-normal text-[var(--accent)]"
                 title={t("admin.sessions.castingTo", { device: session.castDeviceName })}
               >
                 <Cast size={12} aria-hidden="true" />
@@ -238,7 +248,7 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
               </span>
             )}
           </span>
-          <div className="ml-auto flex items-center gap-2 shrink-0">
+          <div className="ml-auto phone:ml-8 flex items-center gap-2 shrink-0">
             {/* The live decisions outrank the play method the client declared
                 at start: a cast begins on the server's AAC transcode, then the
                 TV's wasm decoder takes over and the server ffmpeg dies - the

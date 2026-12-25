@@ -89,6 +89,12 @@ func JoinSlices(dir string, count int, outPath string, durationMs int64) (err er
 		sources = append(sources, p)
 	}
 
+	// The public folder a phone keeps its films in does not exist before its
+	// first download.
+	if err = os.MkdirAll(filepath.Dir(outPath), 0o750); err != nil {
+		return fmt.Errorf("%s: %w", errJoinFailed, err)
+	}
+
 	// Write beside the target and rename: a killed join must never leave
 	// something that looks like a finished download.
 	tmp := outPath + ".joining"

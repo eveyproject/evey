@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUserServiceLogin } from "@evey/api";
-import { useAuthStore } from "@evey/store";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import { FocusRoot, useBackHandler } from "../tv/focus";
 import { Chip, Pressable, Spinner, TextField } from "../components/ui";
 import { clearSavedUsername, getSavedUsername, saveUsername } from "../lib/savedCredentials";
@@ -30,11 +30,13 @@ export function LoginScreen() {
   // One request per press: the field's Enter and the button both submit, and
   // isPending lags a render - the server locks an account after five failures.
   const inFlight = useRef(false);
+  // An answer landing after a change of server belongs to the one left.
+  const askedServer = useRef(useServerListStore.getState().activeServerId);
   const login = useUserServiceLogin({
     mutation: {
       onSettled: () => { inFlight.current = false; },
       onSuccess: async (data) => {
-        if (!data.accessToken) return;
+        if (!data.accessToken || useServerListStore.getState().activeServerId !== askedServer.current) return;
         // The refresh token comes in the body (X-Persistent-Session): this
         // client keeps it itself, so the next boot needs no password.
         if (data.refreshToken) await refreshTokenStore.setRefreshToken(data.refreshToken);
@@ -50,6 +52,7 @@ export function LoginScreen() {
   function submit() {
     if (!username.trim() || !password || inFlight.current || login.isPending) return;
     inFlight.current = true;
+    askedServer.current = useServerListStore.getState().activeServerId;
     setError(null);
     login.mutate({ data: { username: username.trim(), password } });
   }

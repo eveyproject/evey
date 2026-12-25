@@ -432,6 +432,7 @@ plugin:
   noLogs: "暂无日志。"
   hideLogs: "隐藏日志"
   uninstall: "卸载"
+  byAuthor: "作者：{{name}}"
   update: "从源更新…"
   previewUpdate: "预览"
   updateSourceLabel: "来源：ZIP 或仓库的 https 链接"
@@ -989,6 +990,7 @@ libraries:
   paths: "路径"
   pathsHint: "（输入容器内完整路径，如 /media/movies）"
   selectDirectory: "- 选择目录 -"
+  selectDirectoryTitle: "选择目录"
   enterCustomPath: "输入自定义路径..."
   chooseFromList: "从列表中选择"
   addPath: "+ 添加路径"
@@ -1122,7 +1124,7 @@ webhooks:
   testPingSent: "测试 ping 已发送"
   testPingFailed: "测试 ping 失败"
   deleteTitle: "删除 Webhook"
-  deleteConfirm: "确定删除 <strong>{{name}}</strong>？此操作无法撤销。"
+  deleteConfirm: "确定删除 {{name}}？此操作无法撤销。"
   deleteConfirmPlain: "删除“{{name}}”？此操作无法撤销。"
   noWebhooks: "未配置 Webhook。"
   tableHeaders:
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: "播放历史"
     serverStats: "服务器统计"
+    stats: "统计"
   playHeaders:
     title: "标题"
     who: "谁"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} 位观众"
 
 feeds:
+  title: "首页"
   noSections: "未配置任何信息流分区"
 
 audit:
@@ -2039,6 +2043,18 @@ qoe:
     recoInsufficient: "正在收集测量数据 - 待若干会话播放后再回来查看。"
 
 segments:
+  type:
+    intro: "片头"
+    recap: "前情回顾"
+    end_credits: "片尾字幕"
+    studio_logo: "制片厂标志"
+  source:
+    manual: "手动设置"
+    manual_propagated: "从其他剧集应用"
+    audio: "音频"
+    audio_cluster: "音频"
+    blackdetect: "黑帧"
+    mkv_chapter: "文件章节"
   empty: "未检测到片段。可在下方添加，或运行自动检测。"
   title: "媒体片段"
   markStart: "在此标记起始点"

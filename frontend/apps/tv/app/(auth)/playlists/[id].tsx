@@ -1,6 +1,9 @@
 import { View, Text, FlatList, StyleSheet } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { playlistRefQuery, usePlayPlaylist } from "@evey/client";
+import { toast } from "@evey/store";
 import { mediaTypeLabelKey } from "../../../src/lib/mediaTypeLabel";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { usePlaylistDetail, type PlaylistItem } from "../../../src/api/playlists";
@@ -34,6 +37,14 @@ export default function PlaylistDetailScreen() {
   };
 
   const { data: playlist, isLoading, isError, refetch } = usePlaylistDetail(id ?? "");
+  // The player asks for the parental PIN itself.
+  const { play: playVideos, pending: starting } = usePlayPlaylist({
+    playlistId: id ?? "",
+    items: playlist?.items ?? [],
+    onPlay: ({ item }, ref) => router.push(`/player/${item.id}?${playlistRefQuery(ref)}` as never),
+    onEmpty: () => toast.info(t("common.playAllEmpty")),
+    onError: () => toast.error(t("common.error")),
+  });
 
   // isError (the request failed) and !playlist (it answered with nothing) used
   // to share one branch, so a network failure read as "playlist not found" -
@@ -51,6 +62,8 @@ export default function PlaylistDetailScreen() {
   }
 
   const items = playlist.items ?? [];
+  // Music and video have a player each: a mixed playlist plays the kind it opens with.
+  const playAll = () => (items[0].media_type === "music" ? playTrack(items, items[0].media_item_id) : void playVideos());
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
@@ -58,16 +71,31 @@ export default function PlaylistDetailScreen() {
       {playlist.description ? (
         <Text style={[styles.description, { color: theme.colors.textMuted }]}>{playlist.description}</Text>
       ) : null}
+      {items.length > 0 ? (
+        <View style={styles.actions}>
+          <FocusableCard
+            onPress={playAll}
+            disabled={starting}
+            hasTVPreferredFocus
+            style={[styles.playAll, { backgroundColor: theme.colors.surface }]}
+            accessibilityLabel={t("common.playAll")}
+          >
+            <Ionicons name="play" size={24} color={theme.colors.text} />
+            <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "600" }}>{t("common.playAll")}</Text>
+          </FocusableCard>
+        </View>
+      ) : null}
       <FlatList
         data={items}
         keyExtractor={(item) => item.media_item_id}
         contentContainerStyle={{ paddingHorizontal: 24 }}
         ItemSeparatorComponent={() => <View style={{ height: 4 }} />}
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <PlaylistItemRow
             item={item}
             theme={theme}
-            isFirst={index === 0}
+            onPlayFrom={item.media_type === "music" ? undefined : () => void playVideos(item.media_item_id)}
+            starting={starting}
             onPress={() =>
               item.media_type === "music" ? playTrack(items, item.media_item_id) : router.push(`/media/${item.media_item_id}`)
             }
@@ -83,7 +111,7 @@ export default function PlaylistDetailScreen() {
             <Text style={[styles.footer, { color: theme.colors.textMuted }]}>
               {t("common.item", { count: items.length })}
             </Text>
-          ) : null
+          ) : undefined
         }
       />
     </View>
@@ -93,12 +121,15 @@ export default function PlaylistDetailScreen() {
 function PlaylistItemRow({
   item,
   theme,
-  isFirst,
+  onPlayFrom,
+  starting,
   onPress,
 }: {
   item: PlaylistItem;
   theme: ReturnType<typeof useTheme>;
-  isFirst?: boolean;
+  /** Videos only: a track already plays from its row. */
+  onPlayFrom?: () => void;
+  starting: boolean;
   onPress: () => void;
 }) {
   const { t } = useTranslation();
@@ -108,9 +139,9 @@ function PlaylistItemRow({
   const typeLabel = item.media_type === "music" ? (item.artist ?? "") : typeKey ? t(typeKey) : "";
 
   return (
+    <View style={styles.line}>
     <FocusableCard
       onPress={onPress}
-      hasTVPreferredFocus={isFirst}
       style={[styles.row, { borderBottomColor: theme.colors.border }]}
       accessibilityLabel={item.title ?? item.media_item_id}
     >
@@ -132,6 +163,12 @@ function PlaylistItemRow({
       </View>
       <Text style={{ color: theme.colors.textMuted, fontSize: 21 }}>{"\u203A"}</Text>
     </FocusableCard>
+    {onPlayFrom ? (
+      <FocusableCard onPress={onPlayFrom} disabled={starting} style={styles.playFrom} accessibilityLabel={`${t("media.playlist.playFrom", "Play from here")}: ${item.title ?? item.media_item_id}`}>
+        <Ionicons name="play" size={24} color={theme.colors.accent} />
+      </FocusableCard>
+    ) : null}
+    </View>
   );
 }
 
@@ -140,7 +177,12 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   header: { fontSize: 30, fontWeight: "700", paddingHorizontal: 24, paddingTop: 32, paddingBottom: 8 },
   description: { fontSize: 17, paddingHorizontal: 24, paddingBottom: 16 },
+  actions: { flexDirection: "row", paddingHorizontal: 24, paddingBottom: 12 },
+  playAll: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
+  line: { flexDirection: "row", alignItems: "center", gap: 8 },
+  playFrom: { width: 56, height: 48, alignItems: "center", justifyContent: "center", borderRadius: 8 },
   row: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 20,

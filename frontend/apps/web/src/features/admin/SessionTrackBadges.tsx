@@ -45,7 +45,7 @@ export function SessionTrackBadges({ session }: { session: V1ActiveSession }) {
     const backend = l.backend ? t(BACKEND_KEYS[l.backend] ?? "", { defaultValue: l.backend }) : "";
     const servedBy = [engine, backend].filter(Boolean).join(" ");
     return (
-      <div key={id} className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0" data-testid={`served-${id}`}>
+      <div key={id} className="flex phone:flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0" data-testid={`served-${id}`}>
         <span>{icon}</span>
         <span className="text-[var(--text)]">{t(`admin.sessions.track.${id}`)}:</span>
         {track && <span className="truncate">{track} ·</span>}
@@ -73,7 +73,7 @@ export function SessionTrackBadges({ session }: { session: V1ActiveSession }) {
         <div className="flex items-center gap-1.5 text-xs text-[var(--text-muted)] min-w-0" data-testid="played">
           <MonitorPlay size={12} aria-hidden="true" />
           <span className="text-[var(--text)]">{t("admin.sessions.track.player")}:</span>
-          <span className="truncate">{playedParts.join(" · ")}</span>
+          <span className="truncate phone:whitespace-normal">{playedParts.join(" · ")}</span>
         </div>
       )}
       {r.trackMismatch && (

@@ -2,7 +2,7 @@
 // an expo-audio AudioPlayer for the active track. This is the TV equivalent of
 // the mobile MusicMiniPlayer / web GlobalAudioPlayer: the search screen's audio
 // scope enqueues tracks here. Controls are focusable for D-pad navigation.
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Pressable, Image, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
@@ -14,6 +14,8 @@ import { useTheme } from "../providers/ThemeProvider";
 import { useServerUrl } from "../hooks/useServerUrl";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 import { coverArtUri } from "../lib/artwork";
+import { TVMusicQueue } from "./TVMusicQueue";
+import { barMayTakeFocus } from "../lib/musicBarFocus";
 
 // Music has no video surface to hold the screen the way expo-video does, so
 // without this the box sees an idle user, starts its screensaver and then
@@ -33,6 +35,7 @@ function FocusCtrl({
   label,
   hasTVPreferredFocus,
   active,
+  badge,
 }: {
   name: keyof typeof Ionicons.glyphMap;
   size: number;
@@ -41,6 +44,8 @@ function FocusCtrl({
   hasTVPreferredFocus?: boolean;
   // A toggle that is on (shuffle): drawn in the accent when not focused.
   active?: boolean;
+  // A count drawn beside the icon (the queue's length).
+  badge?: number;
 }) {
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
@@ -54,6 +59,9 @@ function FocusCtrl({
       accessibilityLabel={label}
       accessibilityState={active === undefined ? undefined : { selected: active }}
       style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
         padding: 10,
         marginHorizontal: 6,
         borderRadius: 8,
@@ -61,6 +69,9 @@ function FocusCtrl({
       }}
     >
       <Ionicons name={name} size={size} color={focused ? theme.colors.onAccent : active ? theme.colors.accent : theme.colors.text} />
+      {badge ? (
+        <Text style={{ color: focused ? theme.colors.onAccent : theme.colors.text, fontSize: FONT_SIZE.base, fontWeight: "700" }}>{badge}</Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -79,9 +90,13 @@ function TVMusicPlayerImpl() {
   const next = useMusicQueueStore((s) => s.next);
   const previous = useMusicQueueStore((s) => s.previous);
   const clear = useMusicQueueStore((s) => s.clear);
+  const [queueOpen, setQueueOpen] = useState(false);
 
   const track = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
   const trackId = track?.id ?? null;
+  // Decided once per appearance of the bar, not on every render.
+  const shown = !!track;
+  const takeFocus = useMemo(() => (shown ? barMayTakeFocus() : false), [shown]);
 
   // One player for the queue's lifetime; every track goes through replace().
   const player = useAudioPlayer(undefined, { updateInterval: 500 });
@@ -183,10 +198,13 @@ function TVMusicPlayerImpl() {
         {/* Shuffle, the mode the phone and the browser already had. */}
         <FocusCtrl name="shuffle" size={ICON_SIZE.xl} onPress={toggleShuffle} label={t("media.music.shuffle", "Shuffle")} active={shuffle} />
         <FocusCtrl name="play-skip-back" size={ICON_SIZE.xl} onPress={previous} label={t("common.previous")} />
-        <FocusCtrl name={isPlayingState ? "pause" : "play"} size={ICON_SIZE["2xl"]} onPress={togglePlay} label={isPlayingState ? t("common.pause") : t("common.play")} hasTVPreferredFocus />
+        <FocusCtrl name={isPlayingState ? "pause" : "play"} size={ICON_SIZE["2xl"]} onPress={togglePlay} label={isPlayingState ? t("common.pause") : t("common.play")} hasTVPreferredFocus={takeFocus} />
         <FocusCtrl name="play-skip-forward" size={ICON_SIZE.xl} onPress={next} label={t("common.next")} />
+        {/* The queue itself: the bar only ever showed its playing track. */}
+        <FocusCtrl name="list" size={ICON_SIZE.xl} onPress={() => setQueueOpen(true)} label={`${t("media.music.queue")} (${queue.length})`} badge={queue.length} />
         <FocusCtrl name="close" size={ICON_SIZE.xl} onPress={onClose} label={t("common.close")} />
       </View>
+      {queueOpen ? <TVMusicQueue visible onClose={() => setQueueOpen(false)} /> : null}
     </View>
   );
 }

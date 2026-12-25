@@ -93,8 +93,8 @@ describe("PlaylistsIndex", () => {
     mockUsePlaylistList.mockReturnValue({ data: mockPlaylists, isLoading: false });
     const PlaylistsIndex = await getPlaylistsPage();
     render(React.createElement(PlaylistsIndex), { wrapper: createWrapper() });
-    expect(screen.getByText("manual")).toBeInTheDocument();
-    expect(screen.getByText("smart")).toBeInTheDocument();
+    expect(screen.getByText("Manual")).toBeInTheDocument();
+    expect(screen.getByText("Smart")).toBeInTheDocument();
   });
 
   it("clicking New Playlist opens create modal", async () => {

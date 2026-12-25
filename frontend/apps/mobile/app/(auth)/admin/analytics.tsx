@@ -178,7 +178,7 @@ export default function AdminAnalyticsScreen() {
 
 const styles = StyleSheet.create({
   statsGrid: { flexDirection: "row", flexWrap: "wrap", padding: 16, gap: 12 },
-  statCard: { flex: 1, minWidth: "45%", padding: 16, alignItems: "center", gap: 4 },
+  statCard: { flex: 1, minWidth: "40%", padding: 16, alignItems: "center", gap: 4 },
   statValue: { fontSize: 28, fontWeight: "700" },
   statLabel: { fontSize: 12, textAlign: "center" },
   sectionTitle: { fontSize: 13, fontWeight: "600", textTransform: "uppercase", marginTop: 20, marginBottom: 8, marginHorizontal: 16 },

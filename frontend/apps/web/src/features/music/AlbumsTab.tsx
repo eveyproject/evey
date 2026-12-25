@@ -93,8 +93,8 @@ function AlbumCard({
       // these fixed-width cards: without a declared width, the card sizes
       // itself on its content, so on the title length, and the aspect-square
       // cover followed - long title = giant thumbnail, short title = tiny
-      // thumbnail.
-      className={`evey-album-card relative w-40 sm:w-48 rounded-[var(--radius-md)] overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors-fast group ${drag.dragging ? "opacity-40" : ""}`}
+      // thumbnail. On a phone the grid sizes the cell and the card fills it.
+      className={`evey-album-card relative w-40 sm:w-48 phone:w-full rounded-[var(--radius-md)] overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors-fast group ${drag.dragging ? "opacity-40" : ""}`}
     >
       <div
         role="button"
@@ -128,7 +128,7 @@ function AlbumCard({
         onClick={(e) => { e.stopPropagation(); onDownload(); }}
         aria-label={t("media.music.downloadAlbum")}
         title={t("media.music.downloadAlbum")}
-        className="absolute top-2 right-2 p-1.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity-fast"
+        className="absolute top-2 right-2 p-1.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer opacity-0 [@media(hover:none)]:opacity-100 group-hover:opacity-100 transition-opacity-fast"
       >
         <Download size={ICON.sm} />
       </button>

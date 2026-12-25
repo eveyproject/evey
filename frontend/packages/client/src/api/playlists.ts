@@ -17,7 +17,7 @@ import {
 import type { V1PlaylistProto } from "@evey/api";
 
 // The playlists of every client. The web kept its own layer beside this one
-// until 2026-09-24, and the copies had drifted: this one passed the API's enum
+// for a long time, and the copies had drifted: this one passed the API's enum
 // type straight to the screens (every add-to-playlist sheet of the phone and
 // both televisions showed nothing) while the web's translated it.
 //
@@ -141,9 +141,10 @@ function useInvalidate() {
   };
 }
 
-export function useCreatePlaylist() {
+export function useCreatePlaylist(opts: { ownErrorToast?: boolean } = {}) {
   const invalidate = useInvalidate();
   return useMutation({
+    meta: opts.ownErrorToast ? { silentError: true } : undefined,
     // The API answers with the playlist itself, flat: the phone read
     // res.playlist.id and never found the new one.
     mutationFn: async (data: {
@@ -227,17 +228,19 @@ export function useMixOptions(libraryId: string | undefined, enabled = true) {
   });
 }
 
-export function useDeletePlaylist() {
+export function useDeletePlaylist(opts: { ownErrorToast?: boolean } = {}) {
   const invalidate = useInvalidate();
   return useMutation({
+    meta: opts.ownErrorToast ? { silentError: true } : undefined,
     mutationFn: (id: string) => playlistServiceDeletePlaylist(id),
     onSuccess: () => invalidate.list(),
   });
 }
 
-export function useAddToPlaylist() {
+export function useAddToPlaylist(opts: { ownErrorToast?: boolean } = {}) {
   const invalidate = useInvalidate();
   return useMutation({
+    meta: opts.ownErrorToast ? { silentError: true } : undefined,
     // mediaType tells a music track from a video; absent, the server files it
     // as a video.
     mutationFn: ({ playlistId, mediaItemId, mediaType }: { playlistId: string; mediaItemId: string; mediaType?: string }) =>

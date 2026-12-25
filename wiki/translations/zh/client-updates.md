@@ -1,5 +1,5 @@
 ---
-source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # 由实例提供的应用更新 { #app-updates-served-by-the-instance }
@@ -10,7 +10,7 @@ reviewed: true
 
 ## 各部分如何配合 { #how-it-fits-together }
 
-- **镜像带有 bundle。** `make client-updates` 为每个应用构建一个已签名的 bundle，放在 `client-updates/` 中，镜像把这个目录复制到 `/app/client-updates`（`EVEY_CLIENT_UPDATES_DIR`）。没有经过这一步构建的镜像不提供任何更新，应用保留构建时自带的代码。
+- **镜像带有 bundle。** `make client-updates` 为每个应用、平台（手机对应 Android 和 iOS，电视对应 Android）和原生运行时构建一个已签名的 bundle，放在 `client-updates/` 中，镜像把这个目录复制到 `/app/client-updates`（`EVEY_CLIENT_UPDATES_DIR`）。没有经过这一步构建的镜像不提供任何更新，应用保留构建时自带的代码。
 - **服务器只负责交出字节。** `GET /api/v1/client-updates/{app}/manifest` 和 `.../assets/{platform}/{runtime}/{name}` 使用 Expo Updates 协议（`internal/adapters/driving/http/client_update_handler.go`）。实例不持有任何密钥，不构建任何 manifest，也只打开该目录内的文件。
 - **应用负责验证。** 每个 bundle 都由项目签名，并随签名密钥的证书一起发送；应用用编译进自身的根证书 `frontend/client-updates/certificate.pem` 来校验这张证书。实例只能分发已发布的代码，其他任何内容都会在设备上被拒绝。
 - **应用从不回退。** 见下文“版本下限”。
@@ -18,18 +18,33 @@ reviewed: true
 
 ## 原生运行时版本 { #native-runtime-version }
 
-一个 bundle 只能在它对应的原生构建上运行。每个应用在自己的 `app.json` 中声明一个 `runtimeVersion`（`mobile-2`、`tv-2`），bundle 就以这个名称存放和请求。
+一个 bundle 只能在它对应的原生构建上运行。每个应用在自己的 `app.json` 中声明一个 `runtimeVersion`（`mobile-3`、`tv-3`），bundle 就以这个名称存放和请求。
 
 **凡是原生部分有改动，都要在同一次修改中提高 `runtimeVersion`**：新增或升级原生模块、升级 Expo SDK 或 React Native、配置插件、Android manifest，或绑定进 `offline-audio` 的 Go 代码。手机应用的 Android 工程保存在 git 中，所以这个值同时也在 `frontend/apps/mobile/android/app/src/main/res/values/strings.xml` 里。
 
 实例没有为它构建时不包含的运行时准备 bundle：更旧或更新的商店构建只会保留自己的代码。
+
+## 上一个原生运行时 { #the-previous-native-runtime }
+
+商店发布一个构建需要数天，设备安装它则需要更久。为了让这些设备在此期间继续收到应用代码，每个版本还会带上所声明运行时的上一个运行时的 bundle：同一个 commit，使用当初制作那些商店构建时的依赖来构建。
+
+`frontend/previous-runtime/` 只保存有差异的内容：
+
+- `runtime.json`：每个应用的上一个运行时、对应的平台，以及固定在旧版本的依赖；
+- `previous-pnpm-lock.yaml` 和 `patches/`：与之对应的 lockfile 和补丁。
+
+`frontend/scripts/previous-runtime-tree.mjs` 在仓库之外准备一份带有这些依赖的 frontend 副本，`build-client-update.mjs --previous-runtime` 从中构建。CI 在每个 pull request 上都会执行这两步，并在那里检查应用的类型：如果代码需要上一个原生构建中没有的东西，就会在合并之前失败。因此，原生功能必须在运行时查找，绝不能假定它存在。
+
+- 应用的依赖改动之后，运行 `make previous-runtime-lock` 并提交 `previous-pnpm-lock.yaml`。它的文件名使 Dependabot 看不到它：请用准备副本的脚本和 `pnpm audit` 来审计。
+- 当 `runtimeVersion` 提高时，把该文件夹的内容换成即将离开的运行时的版本、lockfile 和补丁。只提供一个上一代运行时：落后两个运行时的设备会保留自己的代码。
+- 当设备都已更新后，删除该文件夹即可，其他都不用改。
 
 ## 版本下限 { #release-floor }
 
 签名说明的是谁发布了某个版本，而不是它是否够新。如果没有别的措施，任何服务器，或者明文 HTTP 连接路径上的任何人，都可以把一个旧的已签名版本交给应用，让已经修复的缺陷重新出现。
 
 - 版本的日期由构建它的 commit 决定（已签名 manifest 中的 `createdAt`，即 committer 时间）。
-- 每台设备保存一个下限：商店构建所基于的 commit（由 Gradle 记录），与由服务器提供并在该设备上显示过的最新版本，两者中较新的那个。下限只升不降。
+- 每台设备保存一个下限：商店构建所基于的 commit（由构建记录），与由服务器提供并在该设备上显示过的最新版本，两者中较新的那个。下限只升不降。
 - 应用不下载低于下限的任何内容，并启动自己持有的、不低于下限的最新版本，无论它来自哪台服务器。不提供任何内容或只提供更旧内容的服务器，不会改变应用现有的代码。
 - 应用内置的代码始终可以运行。当存储的内容都不符合条件时，启动的就是它。它的日期同样由 commit 决定，而不是应用的编译时刻，因此同一个 commit 以及任何更晚 commit 的版本都会优先于它。
 - JavaScript 一侧也保存同样的下限，并拒绝在下限之下运行。
@@ -38,7 +53,7 @@ reviewed: true
 
 - 面对较旧的服务器，应用运行的 JavaScript 比该服务器自带的更新，就像商店构建一样。服务器 API 必须与更新的客户端保持兼容。
 - 当保护机制丢弃一个已经显示过的版本时，它之前的版本通常低于下限：应用会运行内置代码，直到实例发布更新的版本。
-- 构建的日期由 Gradle 记录的提交决定（`evey_client_update_floor`，在 Android 清单中被引用，这样发布构建的资源压缩才会保留它）。丢失这条记录的构建，以其内置清单的时间为准，即提交后几分钟。除签名之外，任何东西都不得让构建拒绝所有更新：商店构建无法靠一个被它拒绝的更新来修复。`scripts/check-expo-updates-patch.mjs` 同时保证这两点。
+- 构建的日期由 Gradle 记录的提交决定（`evey_client_update_floor`，在 Android 清单中被引用，这样发布构建的资源压缩才会保留它）。丢失这条记录的构建，以其内置清单的时间为准，即提交后几分钟。除签名之外，任何东西都不得让构建拒绝所有更新：商店构建无法靠一个被它拒绝的更新来修复。`scripts/check-expo-updates-patch.mjs` 同时保证这两点。iOS 构建把同一个提交记录在 `Expo.plist` 中（`EveyClientUpdateFloor`）：配置插件 `withClientUpdatesIos` 在 prebuild 时写入，一个构建阶段在每次 Xcode 构建时刷新它。
 - 同一个 commit 的两次构建是日期几乎相同的两个版本。应用对每个日期只保存一个版本：如果两个日期恰好相同，第二个不会被保存，应用保留正在运行的版本。每个版本只构建一次。
 
 没有任何未签名的内容能左右这些行为：应用忽略 manifest 过滤器、服务器定义的标头、extensions 部分和指令，也不向服务器发送安装标识或上一次崩溃的文本。
@@ -48,7 +63,7 @@ reviewed: true
 - 在第一次显示之前就崩溃的 bundle 会被 expo-updates 丢弃，回到上一个 bundle 或应用内置的代码。
 - 能显示但每次启动都会退出的 bundle 由应用自己的保护机制处理（`clientUpdateBootGuard`）：连续三次启动都没有稳定下来就结束之后，下一次启动会请求同样的回退。
 - 被丢弃的 bundle 不会再试。实例必须发布另一个。
-- 当被丢弃的 bundle 之后没有可启动的内容（它之前的版本低于下限）时，应用会自行用内置代码重新启动。
+- 当被丢弃的 bundle 之后没有可启动的内容（它之前的版本低于下限）时，应用会自行用内置代码重新启动。iOS 无法自行重新启动，因此就地加载内置代码。
 
 ## expo-updates 补丁 { #the-expo-updates-patch }
 
@@ -56,7 +71,7 @@ reviewed: true
 
 - manifest 中的资源地址可以是相对地址，相对于 manifest 的地址解析，这样同一份已签名的 manifest 在每个实例上都有效；
 - 保护机制的回退请求会丢弃更新，即使它之前成功启动过；
-- 当这样做之后没有可启动的内容时，应用会重新启动，而不是崩溃；
+- 当这样做之后没有可启动的内容时，应用会用内置代码重新启动（Android）或就地加载它（iOS），而不是崩溃；
 - 版本下限，以及按版本而不是按服务器地址来启动；
 - 应用内置代码的日期由它的 commit 决定；
 - 已经保存的版本在由另一个地址提供时会被直接采用，不再重新下载（同一个实例分别从局域网和外网访问）；
@@ -64,11 +79,13 @@ reviewed: true
 - 证书按设备时钟和下限中较晚的时间校验，版本的日期不能晚于其签名证书的到期时间；
 - 上面列出的未签名输入和可识别身份的请求头都被去掉。
 
+补丁把每条规则写了两遍，分别在这个包的 Kotlin 源码和 Swift 源码中。iOS 本身已经会解析相对的资源地址。
+
 升级 expo-updates 时要重新制作补丁；依赖已固定在打过补丁的确切版本上。
 
 ## 构建必须具备的条件 { #what-a-build-must-have }
 
-`frontend/scripts/check-expo-updates-patch.mjs` 对两个应用都进行检查：补丁已经在 Android 编译的源码里，证书及其元数据已配置（没有证书时 expo-updates 什么都不验证），证书是根证书且应用通过它验证，构建记录了版本下限，没有任何设置放宽应用接受的内容，原生运行时版本与 `app.json` 一致。它在应用的每次 Gradle 构建之前运行，也在 gate 中对任何改动了依赖、依赖补丁、证书或应用原生部分的分支运行。
+`frontend/scripts/check-expo-updates-patch.mjs` 对两个应用都进行检查：补丁已经在 Android 和 iOS 编译的源码里，证书及其元数据已配置（没有证书时 expo-updates 什么都不验证），证书是根证书且应用通过它验证，构建记录了版本下限，没有任何设置放宽应用接受的内容，原生运行时版本与 `app.json` 一致。手机的 iOS 工程由 prebuild 生成，因此它的设置在写入这些设置的配置插件中检查。它在应用的每次 Gradle 构建之前运行，也在 gate 中对任何改动了依赖、依赖补丁、证书或应用原生部分的分支运行。
 
 ## 密钥 { #keys }
 
@@ -87,12 +104,12 @@ reviewed: true
 
 1. `EVEY_CLIENT_UPDATE_KEY_FILE=<signing key> EVEY_CLIENT_UPDATE_CERT_FILE=<signing certificate> make client-updates`
    执行一次，在发布的 commit 上，工作区干净，并且在构建镜像之前。Hermes 字节码不可复现：运行两次会得到两个不同的更新，所以一个版本的所有架构都必须带同一份输出。该工具拒绝在已有更新版本的情况下发布。
-2. 构建镜像。如果 bundle 未签名、来自另一个 commit，或对应应用已不再声明的运行时，构建会失败。
+2. 构建镜像。如果 bundle 未签名、来自另一个 commit，或对应的运行时既不是应用声明的，也不是上一个，构建会失败。
 
 CI 只对版本标签（`v*.*.*`）执行这些步骤，分为两个 job（`.github/workflows/ci.yml`）：
 
 - 一个构建未签名的 bundle，带有应用的全部依赖，没有任何密钥；
-- 一个对它们签名，只有密钥和一次 checkout：`frontend/scripts/sign-client-update.mjs` 不加载任何依赖，并且拒绝这样的 bundle：不属于打了标签的 commit、不对应应用在该 commit 声明的运行时、日期不是该 commit 的日期，或文件与 manifest 所述不符。
+- 一个对它们签名，只有密钥和一次 checkout：`frontend/scripts/sign-client-update.mjs` 不加载任何依赖，并且拒绝这样的 bundle：不属于打了标签的 commit、不对应应用在该 commit 声明的运行时或上一个运行时、日期不是该 commit 的日期，或文件与 manifest 所述不符。
 
 随后每个架构的镜像构建都使用同一份已签名的输出。如果某个标签的 bundle 无法签名，这次发布会失败，而不是不带 bundle 发布。
 
@@ -109,5 +126,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

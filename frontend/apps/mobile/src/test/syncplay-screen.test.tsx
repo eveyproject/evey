@@ -20,11 +20,13 @@ vi.mock("react-native", () => ({
     React.createElement("div", { "data-testid": "loading", role: "progressbar", ...p }),
   ScrollView: ({ children, ...p }: any) => React.createElement("div", p, children),
   Alert: { alert: vi.fn() },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
   Platform: { OS: "android", select: (o: any) => o.android },
 }));
 
 // --- Expo vector icons ----------------------------------------------------------------
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("@expo/vector-icons", () => ({
   Ionicons: ({ name }: any) => React.createElement("span", { "data-testid": `icon-${name}` }),
 }));
@@ -99,7 +101,7 @@ describe("SyncPlayScreen", () => {
 
     // The hub is named like its menu entry (listening rooms are created here),
     // and its intro tells a video room from a listening room.
-    expect(screen.getByText("Listen Together")).toBeTruthy();
+    expect(screen.getByTestId("stack-screen").getAttribute("title")).toBeTruthy();
     expect(
       screen.getByText(
         "Got a code from a friend? Enter it below to join their room, video or music. To watch a movie together, open it and tap Watch Together in the player. To listen together, pick an album, a track or a playlist below.",

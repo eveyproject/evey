@@ -19,7 +19,7 @@ import { getDeviceProfile } from "@evey/media-caps";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ScreenOrientation from "expo-screen-orientation";
 import * as NavigationBar from "expo-navigation-bar";
-import { setAudioBoost, releaseAudioBoost, hasAudioBoost } from "../../../src/lib/audioBoost";
+import { setAudioBoost, releaseAudioBoost, canBoostSource } from "../../../src/lib/audioBoost";
 import { openingPlayerBrightness, releasePlayerBrightness, setPlayerBrightness } from "../../../src/lib/playerBrightness";
 import { useMusicQueueStore } from "../../../src/stores/musicQueue";
 import { resumeNudger } from "../../../src/lib/resumeNudge";
@@ -80,7 +80,7 @@ import { SleepTimerPicker } from "../../../src/components/SleepTimerPicker";
 import { pickNativeAudioTrack } from "../../../src/lib/audioTrackMatch";
 import { reportedPlaybackState } from "../../../src/lib/castPlaybackState";
 import { backPressAction, playerExit } from "../../../src/lib/playerExit";
-import { compareEpisodeIndex, declaresAudioCodec, noteViewerActivity, resolveStartPositionMs, isTitleGone, servedVariant, useAutoMarkWatched, useFileAudioSelection, usePlayerProfilePrefs, usePlayerTrackSelection, usePlayingVideoTrack, useProfileLock, type AudioTrackPlayer } from "@evey/client";
+import { compareEpisodeIndex, declaresAudioCodec, noteViewerActivity, parsePlaylistRef, playlistRefQuery, resolveStartPositionMs, isTitleGone, servedVariant, useAutoMarkWatched, useFileAudioSelection, usePlayerProfilePrefs, usePlayerTrackSelection, usePlayingVideoTrack, useProfileLock, type AudioTrackPlayer } from "@evey/client";
 import { ChaptersPicker } from "../../../src/components/ChaptersPicker";
 import { PlayerEpisodesPanel } from "../../../src/components/player/PlayerEpisodesPanel";
 import { StreamInfoPanel } from "../../../src/components/StreamInfoPanel";
@@ -144,7 +144,8 @@ export default function PlayerScreen() {
 // Resuming is the right default; this is the only way to say otherwise.
 // `room` arrives from the room screen once a code resolved to this title: the
 // server already made the viewer a member, the player opens the live socket.
-const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string; restart?: string; audio?: string; subtitle?: string; room?: string }>();
+const { id, restart, audio, subtitle, room, playlist, entry } = useLocalSearchParams<{ id: string; restart?: string; audio?: string; subtitle?: string; room?: string; playlist?: string; entry?: string }>();
+  const playlistRef = useMemo(() => parsePlaylistRef({ playlist, entry }), [playlist, entry]);
   // Tracks picked on the media page (absolute stream indices, "off" = no
   // subtitle): they seed the selection below and count as a manual pick.
   const trackPick = parseTrackPick({ audio, subtitle });
@@ -937,7 +938,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   // The level the device is REALLY on (written back by the bridge, or read).
   const deviceNowRef = useRef<number | null>(null);
   const lastVolumeTouchRef = useRef(0);
-  const maxVolume = hasAudioBoost() ? 2 : 1;
+  const maxVolume = canBoostSource(videoSource?.uri) ? 2 : 1;
 
   // The player element's share of the level (volumePolicy.playerTrim).
   const applyPlayerTrim = useCallback((level: number) => {
@@ -979,6 +980,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
     fallbackDurationSec: media?.durationMs ? Number(media.durationMs) / 1000 : 0,
     streamInfo,
     serverUrl,
+    playlistRef,
   });
 
   // Open in whatever orientation the user is currently holding the device in.
@@ -1274,10 +1276,14 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
     return () => { NavigationBar.setVisibilityAsync("visible").catch((err) => console.warn("navigation bar restore failed", err)); };
   }, []);
 
+  // Filled once nextEp exists (below): the place in the playlist of the title
+  // the player moves to.
+  const playlistRefForRef = useRef<ReturnType<typeof useNextEpisode>["playlistRefFor"]>(() => undefined);
   const handleNavigateEpisode = useCallback(
     (episodeId: string) => {
       stopSession();
-      router.replace(`/(auth)/player/${episodeId}`);
+      const q = playlistRefQuery(playlistRefForRef.current(episodeId));
+      router.replace(q ? `/(auth)/player/${episodeId}?${q}` : `/(auth)/player/${episodeId}`);
     },
     [stopSession],
   );
@@ -1296,7 +1302,11 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
     onNavigate: forwardNavigate,
     autoAdvance: autoplayNext,
     onStillWatchingTimeout: handleBack,
+    playlist: playlistRef,
   });
+  playlistRefForRef.current = nextEp.playlistRefFor;
+  const rowPrevious = playlistRef ? nextEp.previousEpisode : prevEpisode;
+  const rowNext = playlistRef ? nextEp.nextEpisode : nextEpisode;
 
   const { needsPinFor: episodeNeedsPinFor, profileId: episodeGateProfileId } = useParentalGate(undefined);
   const [pendingEpisodeId, setPendingEpisodeId] = useState<string | null>(null);
@@ -1447,7 +1457,9 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   // cold transcode start - the difference is very visible on a weak NAS.
   useProgressReporter(sessionId, getPositionMs, getIsPaused, getVolume, getIsMuted, remoteCallbacks, {
     mediaId,
-    isEpisode,
+    // The server warms the next episode of the series: not what a playlist
+    // moves to, unless it is one of the season's.
+    isEpisode: isEpisode && (!playlistRef || nextEp.nextEpisode?.parentId === media?.parentId),
     getDurationMs: () => effectiveDuration * 1000,
     capabilities: capabilityQuery,
     // This player opens the next episode on the rung it is playing.
@@ -1697,6 +1709,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
       <ShedScreen
         shedReason={shedReason}
         onNextEpisode={nextEp.nextEpisode?.id ? () => gatedNavigateEpisode(nextEp.nextEpisode!.id!) : undefined}
+        nextLabel={playlistRef ? t("player.controls.nextItem") : undefined}
         onRetry={() => {
           // Retrying after a shed means the user wants playback back - always autoplay.
           resumeAfterRestartRef.current = true;
@@ -1806,6 +1819,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
           bottomOffset={Math.max(controlsHeight, 96) + 16}
           hidden={nextEp.visible}
           onNextEpisode={nextEp.nextEpisode ? nextEp.playNow : undefined}
+          nextLabel={playlistRef ? t("player.controls.nextItem") : undefined}
           autoAdvance={autoplayNext}
           cancelCountdownRef={cancelCountdownRef}
         />
@@ -1865,26 +1879,23 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
               <Pressable onPress={handleBack} hitSlop={16} accessible={true} accessibilityLabel={t("common.back")} accessibilityRole="button">
                 <Ionicons name="chevron-back" size={28} color="#fff" />
               </Pressable>
-              <Text style={styles.title} numberOfLines={1}>
+              <Text style={styles.title} numberOfLines={2}>
                 {playerTitle}
               </Text>
+              {/* In the row, so the title stops before the buttons. */}
+              <PlayerTopRightCluster
+                syncConnected={syncPlay.state.connected}
+                castConnected={castConnected}
+                castAvailable={!!CastContext}
+                onCast={() => { void handleCast(); resetHideTimer(); }}
+                onSyncPress={() => {
+                  if (syncPlay.state.connected) void syncPlay.leaveRoom();
+                  else setActiveSheet("syncPlay");
+                  resetHideTimer();
+                }}
+                onPlayOnPress={() => { setActiveSheet("playOn"); resetHideTimer(); }}
+              />
             </View>
-
-            {/* Top-right cluster: watch-together, then cast (matches the web
-                player layout) - fades with the rest of the controls. */}
-            <PlayerTopRightCluster
-              syncConnected={syncPlay.state.connected}
-              castConnected={castConnected}
-              castAvailable={!!CastContext}
-              onCast={() => { void handleCast(); resetHideTimer(); }}
-              onSyncPress={() => {
-                if (syncPlay.state.connected) void syncPlay.leaveRoom();
-                else setActiveSheet("syncPlay");
-                resetHideTimer();
-              }}
-              onPlayOnPress={() => { setActiveSheet("playOn"); resetHideTimer(); }}
-              style={{ paddingTop: Math.max(16, insets.top), paddingRight: Math.max(20, insets.right) }}
-            />
 
             <View
               style={[styles.bottomControls, { paddingBottom: Math.max(20, insets.bottom), paddingLeft: Math.max(20, insets.left), paddingRight: Math.max(20, insets.right) }]}
@@ -1924,8 +1935,9 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
                     isFullscreen={isFullscreen}
                     volume={volume}
                     muted={muted}
-                    prevEpisode={prevEpisode?.id ? { id: prevEpisode.id } : null}
-                    nextEpisode={nextEpisode?.id ? { id: nextEpisode.id } : null}
+                    prevEpisode={rowPrevious?.id ? { id: rowPrevious.id } : null}
+                    nextEpisode={rowNext?.id ? { id: rowNext.id } : null}
+                    inPlaylist={!!playlistRef}
                     hasPrevChapter={chapters.length > 0 && currentChapterIndex > 0}
                     hasNextChapter={chapters.length > 0 && currentChapterIndex >= 0 && currentChapterIndex < chapters.length - 1}
                     hasChapters={chapters.length > 0}
@@ -2009,6 +2021,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
                 autoplayNext={autoplayNext}
                 onAutoplayNextChange={handleAutoplayNextChange}
                 onClose={() => setSettingsOpen(false)}
+                maxHeight={screenH - Math.max(16, insets.top) - TOP_BAR_HEIGHT - controlsHeight - 16}
                 style={{
                   position: "absolute",
                   right: Math.max(20, insets.right),
@@ -2136,6 +2149,9 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   );
 }
 
+// The round buttons of the top bar, and some air under them.
+const TOP_BAR_HEIGHT = 44;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -2170,6 +2186,7 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
     paddingTop: 16,
     paddingHorizontal: 20,
     zIndex: 2,

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, ScrollView } from "react-native";
+import { Text, TextInput, Pressable, ActivityIndicator } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useUserServiceRequestPasswordReset } from "@evey/api";
+import { FormScreen } from "../src/components/FormScreen";
 import { useTheme } from "../src/providers/ThemeProvider";
 
 export default function ForgotPassword() {
@@ -25,7 +26,7 @@ export default function ForgotPassword() {
 
   if (sent) {
     return (
-      <View style={{ flex: 1, justifyContent: "center", padding: theme.spacing.xl, backgroundColor: theme.colors.bg }}>
+      <FormScreen>
         <Text style={{ fontSize: 20, fontWeight: "bold", color: theme.colors.text, marginBottom: theme.spacing.md, textAlign: "center" }}>
           {t("auth.forgotPassword.checkEmail")}
         </Text>
@@ -34,6 +35,7 @@ export default function ForgotPassword() {
         </Text>
         <Pressable
           onPress={() => router.back()}
+          style={{ minHeight: 44, justifyContent: "center" }}
           accessible={true}
           accessibilityLabel={t("auth.forgotPassword.backToLogin")}
           accessibilityRole="button"
@@ -42,20 +44,17 @@ export default function ForgotPassword() {
             {t("auth.forgotPassword.backToLogin")}
           </Text>
         </Pressable>
-      </View>
+      </FormScreen>
     );
   }
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: theme.spacing.xl }}
-    >
+    <FormScreen>
       <Text style={{ fontSize: 24, fontWeight: "bold", color: theme.colors.text, marginBottom: theme.spacing.lg }}>
         {t("auth.forgotPassword.title")}
       </Text>
       <TextInput
+        disableFullscreenUI
         placeholder={t("auth.forgotPassword.email")}
         placeholderTextColor={theme.colors.textMuted}
         value={email}
@@ -94,6 +93,6 @@ export default function ForgotPassword() {
           <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 16 }}>{t("auth.forgotPassword.submit")}</Text>
         )}
       </Pressable>
-    </ScrollView>
+    </FormScreen>
   );
 }

@@ -20,6 +20,31 @@ describe("uiScale", () => {
     expect(isUiScaleOption(85)).toBe(false);
     expect(UI_SCALE_OPTIONS).toEqual([70, 80, 90, 100]);
   });
+  it("the application is attached to scaled resources, which no later configuration resets", () => {
+    const plugin = createRequire(import.meta.url)("../../plugins/withUiScale.js") as {
+      applyUiScaleToMainApplication: (src: string, percent: number) => string;
+    };
+    const application = [
+      "class MainApplication : Application(), ReactApplication {",
+      "  override fun onCreate() {",
+      "    super.onCreate()",
+      "  }",
+      "",
+      "  override fun onConfigurationChanged(newConfig: Configuration) {",
+      "    super.onConfigurationChanged(newConfig)",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const patched = plugin.applyUiScaleToMainApplication(application, 80);
+    // React Native reads the window size it hands to JavaScript from these
+    // resources: a DisplayMetrics changed in place is rewritten by Android, and
+    // the player then drew every film at the scale's size.
+    expect(patched).toContain("super.attachBaseContext(base.createConfigurationContext(override))");
+    expect(patched).not.toMatch(/scale\(resources\.displayMetrics\)/);
+    expect(plugin.applyUiScaleToMainApplication(patched, 80)).toBe(patched);
+  });
+
   it("the activity scales again when the root view becomes its content, which can happen after onCreate", () => {
     const plugin = createRequire(import.meta.url)("../../plugins/withUiScale.js") as {
       applyUiScaleToMainActivity: (src: string) => string;

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, ActivityIndicator, Switch, StyleSheet, TextInput } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, StyleSheet, TextInput } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { eveyFetch, formatBytes, type V1VideoPool } from "@evey/api";
 import { useDemoStore, demoLocks } from "@evey/store";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { AppSwitch } from "../../AppSwitch";
 import {
   ACTIVE_STREAMS_STATUSES,
   BOTTLENECK_REASONS,
@@ -178,6 +179,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
                     <View key={p} style={{ gap: 2 }}>
                       <Text style={s.hint}>{t(CLIENT_LABEL_KEYS[p] ?? p)}</Text>
                       <TextInput
+                        disableFullscreenUI
                         value={String(weights[p])}
                         keyboardType="number-pad"
                         editable={!start.isPending}
@@ -206,11 +208,10 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
               <Text style={{ color: theme.colors.text, fontSize: 14, flex: 1, marginRight: 12 }}>
                 {t("admin.loadtest.coldCacheToggle", "Cold cache: measure the storage, not the RAM")}
               </Text>
-              <Switch
+              <AppSwitch
                 value={coldCache}
                 onValueChange={setColdCache}
                 disabled={start.isPending}
-                trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
               />
             </View>
             <Text style={s.hint}>{t("admin.loadtest.coldCacheHint", "Keeps evicting the library from the system's cache for the whole run. Closer to real use when the library is too big to sit in memory - expect a lower, more honest viewer count.")}</Text>

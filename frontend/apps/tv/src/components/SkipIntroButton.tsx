@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback, type MutableRefObject } from "react";
-import { Pressable, Text, View, StyleSheet } from "react-native";
+import { Pressable, Text, View, StyleSheet, type ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { toast } from "@evey/store";
 import { getPlayhead, usePlayheadSelector } from "@evey/client";
@@ -46,6 +46,8 @@ interface SkipIntroButtonProps {
   // Pressable appears alongside "Skip credits" so the viewer does not have to
   // dismiss the credits before reaching the next episode.
   onNextEpisode?: () => void;
+  /** Names that button when what follows is not the next episode (a playlist). */
+  nextLabel?: string;
   /** The profile's auto-play choice. On, the next-episode button counts down
    *  through the credits and fires on its own; "Keep watching" cancels it. */
   autoAdvance?: boolean;
@@ -65,6 +67,7 @@ export function SkipIntroButton({
   onFocusChange,
   liftForNextEpisode,
   onNextEpisode,
+  nextLabel,
   autoAdvance = false,
   cancelCountdownRef,
   focusRequest,
@@ -151,7 +154,7 @@ export function SkipIntroButton({
     };
   }, [cancelCountdownRef, counting, watchCredits]);
 
-  const skipRef = useRef<View>(null);
+  const skipRef = useRef<ViewInstance>(null);
   useEffect(() => {
     if (!focusRequest) return;
     (skipRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
@@ -215,13 +218,13 @@ export function SkipIntroButton({
           onBlur={handleNextBlur}
           accessible
           accessibilityRole="button"
-          accessibilityLabel={t("player.nextEpisodeOverlay.nextEpisode")}
+          accessibilityLabel={nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
           style={buttonStyle("next")}
         >
           <Text style={[styles.text, { color: theme.colors.text }]}>
             {counting
               ? t("player.nextEpisodeOverlay.nextIn", { seconds: remaining })
-              : t("player.nextEpisodeOverlay.nextEpisode")}
+              : nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
           </Text>
         </Pressable>
       )}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View, Text, TextInput, FlatList, Pressable, StyleSheet } from "react-native";
+import { Text, TextInput, FlatList, Pressable, StyleSheet } from "react-native";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import {
 } from "@evey/api";
 import { toast, isDemoMode } from "@evey/store";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { regionOptions } from "../../../src/lib/regionOptions";
 import { useActiveProfile } from "../../../src/hooks/useActiveProfile";
 
@@ -55,7 +56,7 @@ export default function RegionScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame>
       <Stack.Screen options={{
         headerShown: true,
         title: t("common.region.title"),
@@ -63,6 +64,7 @@ export default function RegionScreen() {
         headerTintColor: theme.colors.text,
       }} />
       <TextInput
+        disableFullscreenUI
         placeholder={t("common.search") || "Search"}
         placeholderTextColor={theme.colors.textMuted}
         value={query}
@@ -76,12 +78,14 @@ export default function RegionScreen() {
         }}
       />
       <FlatList
+        keyboardShouldPersistTaps="handled"
         data={[{ code: "", label: t("common.region.auto") }, ...filtered]}
         keyExtractor={(it) => it.code || "auto"}
         renderItem={({ item }) => (
           <Pressable
             onPress={() => pick(item.code)}
-            style={({ pressed }) => [styles.row, { borderBottomColor: theme.colors.border, backgroundColor: pressed ? theme.colors.surfaceRaised : "transparent" }]}
+            style={[styles.row, { borderBottomColor: theme.colors.border }]}
+            android_ripple={{ color: theme.colors.surfaceRaised }}
             accessibilityRole="radio"
             accessibilityLabel={item.label}
             accessibilityState={{ selected: current === item.code }}
@@ -93,12 +97,12 @@ export default function RegionScreen() {
           </Pressable>
         )}
       />
-    </View>
+    </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, minHeight: 48, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   label: { fontSize: 16, flex: 1 },
   check: { fontWeight: "700", flexShrink: 0, marginLeft: 8 },
 });

@@ -102,7 +102,8 @@ async function nativeModule(): Promise<NativeModuleShape | null> {
 
 /** True when the native pass exists in this build (Android app builds only). */
 export async function isOfflineAudioAvailable(): Promise<boolean> {
-  return (await nativeModule()) != null;
+  // The Apple build of the module joins slices only.
+  return typeof (await nativeModule())?.optimize === "function";
 }
 
 const KNOWN_CODES: readonly OptimizeErrorCode[] = [

@@ -40,6 +40,9 @@ import { useDemoLockFor } from "@/hooks/useDemoMode";
 const STATUS_POLL_MS = 2000;
 const BUSY_PHASES = new Set(["previewing", "applying"]);
 const K = "admin.plugin.historyImport";
+// On a narrow screen the mapping table has no header row: each list carries its own label.
+const STACKED_CELL =
+  "max-sm:block max-sm:min-w-0 max-sm:pr-0 max-sm:before:mb-1 max-sm:before:block max-sm:before:text-xs max-sm:before:text-[var(--text-muted)] max-sm:before:content-[attr(data-label)]";
 
 // Subtitle modes that are a source's default (Jellyfin "Default", Plex 0).
 const DEFAULT_SUBTITLE_MODES = new Set(["default", "0"]);
@@ -633,15 +636,15 @@ export function PluginHistoryImport({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm" data-testid="history-mapping-table">
-              <thead>
+            <table className="w-full text-sm max-sm:block" data-testid="history-mapping-table">
+              <thead className="max-sm:hidden">
                 <tr className="text-left text-xs text-[var(--text-muted)]">
                   <th className="py-1 pr-2 font-medium">{t(`${K}.sourceUser`)}</th>
                   <th className="py-1 pr-2 font-medium">{t(`${K}.eveyUser`)}</th>
                   <th className="py-1 font-medium">{t(`${K}.profile`)}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-sm:block">
                 {rows.map((r) => {
                   const c = effective[r.id] ?? { name: r.name, userId: "", profileId: "" };
                   const own = profiles.filter((p) => p.userId === c.userId);
@@ -659,8 +662,8 @@ export function PluginHistoryImport({
                   const hasLibraries =
                     !src?.allLibraries && ((src?.libraries?.length ?? 0) > 0 || (src?.unresolvedLibraries?.length ?? 0) > 0);
                   return (
-                    <tr key={r.id} className="border-t border-[var(--border)] align-middle" data-testid={`history-row-${r.id}`}>
-                      <td className="py-2 pr-2 text-[var(--text)] break-all min-w-[8rem]">
+                    <tr key={r.id} className="border-t border-[var(--border)] align-middle max-sm:block" data-testid={`history-row-${r.id}`}>
+                      <td className="py-2 pr-2 text-[var(--text)] break-words min-w-[8rem] max-sm:block">
                         <div className="flex items-center gap-2">
                           <span data-testid={`history-source-avatar-${r.id}`} className="shrink-0">
                             <Avatar initial={initialOf(r.name)} imageUrl={src?.avatarDataUrl || null} size={28} />
@@ -690,7 +693,7 @@ export function PluginHistoryImport({
                           <span className="block text-xs text-[var(--text-muted)]">{t(`${K}.noLongerListed`)}</span>
                         )}
                       </td>
-                      <td className="py-2 pr-2 min-w-[10rem]">
+                      <td data-label={t(`${K}.eveyUser`)} className={`py-2 pr-2 min-w-[10rem] ${STACKED_CELL}`}>
                         <Select
                           aria-label={t(`${K}.eveyUser`)}
                           value={c.userId}
@@ -704,7 +707,7 @@ export function PluginHistoryImport({
                           </span>
                         )}
                       </td>
-                      <td className="py-2 min-w-[10rem]">
+                      <td data-label={t(`${K}.profile`)} className={`py-2 min-w-[10rem] ${STACKED_CELL}`}>
                         <div className="flex items-center gap-2">
                           {chosenProfile && (
                             <span data-testid={`history-profile-avatar-${r.id}`} className="shrink-0">

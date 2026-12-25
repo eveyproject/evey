@@ -49,7 +49,7 @@ describe("person page", () => {
       items: [
         item("m1", "Film A", "PERSON_TYPE_ACTOR", "Nurse"),
         item("m2", "Film B", "PERSON_TYPE_ACTOR"),
-        item("m3", "Film C", "PERSON_TYPE_DIRECTOR"),
+        item("m3", "Film C", "PERSON_TYPE_DIRECTOR", "director"),
         { id: "m4", title: "Film D", people: [] },
       ],
     };

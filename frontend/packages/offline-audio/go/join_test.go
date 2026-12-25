@@ -151,6 +151,18 @@ func TestJoinSlicesRefusesAGap(t *testing.T) {
 	}
 }
 
+func TestJoinSlicesCreatesTheTargetFolder(t *testing.T) {
+	dir := t.TempDir()
+	writeSyntheticSlice(t, filepath.Join(dir, SliceName(0)), 5)
+	out := filepath.Join(t.TempDir(), "Download", "Evey", "film.mkv")
+	if err := JoinSlices(dir, 1, out, 200); err != nil {
+		t.Fatalf("JoinSlices: %v", err)
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Fatalf("the joined file is missing: %v", err)
+	}
+}
+
 func TestJoinSlicesRefusesAnEmptySet(t *testing.T) {
 	if err := JoinSlices(t.TempDir(), 0, filepath.Join(t.TempDir(), "x.mkv"), 0); err == nil {
 		t.Fatal("JoinSlices accepted zero slices")

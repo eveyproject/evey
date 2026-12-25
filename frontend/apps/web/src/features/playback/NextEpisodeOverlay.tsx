@@ -1,10 +1,12 @@
 import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { episodeLabel } from "@evey/api";
-import { COUNTDOWN_SEC, useUpNextCountdown } from "@evey/client";
+import { COUNTDOWN_SEC, upNextLine, useUpNextCountdown } from "@evey/client";
+import type { EpisodeNavItem } from "./PlayerEpisodesPanel";
 
 interface NextEpisodeOverlayProps {
-  nextEpisode: { id: string; title?: string; indexNumber?: number; seasonIndexNumber?: number } | null;
+  nextEpisode: EpisodeNavItem | null;
+  /** What follows comes from a playlist: a film, or another show's episode. */
+  inPlaylist?: boolean;
   currentTime: number;
   duration: number;
   onPlayNow: (id: string) => void;
@@ -27,6 +29,7 @@ interface NextEpisodeOverlayProps {
 
 export function NextEpisodeOverlay({
   nextEpisode,
+  inPlaylist = false,
   currentTime,
   duration,
   onPlayNow,
@@ -61,21 +64,17 @@ export function NextEpisodeOverlay({
 
   if (!visible || !nextEpisode) return null;
 
-  // The series is obvious while its next episode is announced: code and title.
-  const line = nextEpisode.indexNumber != null
-    ? episodeLabel({ seasonNumber: nextEpisode.seasonIndexNumber, episodeNumber: nextEpisode.indexNumber, title: nextEpisode.title }) ||
-      t("player.nextEpisodeOverlay.episode", { number: nextEpisode.indexNumber })
-    : [t("player.nextEpisodeOverlay.nextEpisode"), nextEpisode.title].filter(Boolean).join(" · ");
+  const line = upNextLine(nextEpisode, inPlaylist, t);
 
   return (
-    <div className="absolute bottom-24 right-4 z-float rounded-lg p-4 max-w-xs animate-in fade-in slide-in-from-right bg-[var(--overlay-scrim)] border border-[var(--border)]"
+    <div className="absolute bottom-24 phone:bottom-32 right-4 z-float rounded-lg p-4 max-w-xs animate-in fade-in slide-in-from-right bg-[var(--overlay-scrim)] border border-[var(--border)]"
     >
       <p className="text-xs uppercase tracking-wider mb-1 text-[var(--text-muted)]">
         {stillWatching
           ? t("player.nextEpisodeOverlay.stillWatching")
           : counting ? t("player.nextEpisodeOverlay.nextIn", { seconds: Math.max(countdown, 0) }) : t("player.nextEpisodeOverlay.upNext")}
       </p>
-      <p className="text-sm font-medium text-white mb-3 truncate">
+      <p className="text-sm font-medium text-white mb-3 line-clamp-3">
         {line}
       </p>
       <div className="flex gap-2">

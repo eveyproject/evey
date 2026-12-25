@@ -212,6 +212,7 @@ feeds:
     most_popular: "Les plus populaires"
     collections: Collections
 showLess: Voir moins
+showAll: "Tout afficher"
 readMore: Lire la suite
 noPoster: Pas d'affiche
 noItems: Aucun élément

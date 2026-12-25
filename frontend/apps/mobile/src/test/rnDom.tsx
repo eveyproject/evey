@@ -116,6 +116,8 @@ export const rnDom = {
   StyleSheet: { create: <T,>(s: T) => s, hairlineWidth: 1, absoluteFillObject: {}, flatten: flatStyle },
   AccessibilityInfo: { setAccessibilityFocus: () => {}, sendAccessibilityEvent: () => {} },
   findNodeHandle: () => null,
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 1, fontScale: 1 }),
   Platform: { OS: "android", select: (o: Record<string, unknown>) => o.android },
   Alert: { alert: () => {} },
   Linking: { openURL: () => Promise.resolve() },

@@ -102,7 +102,7 @@ function EpisodeRow({ ep, percent, watched }: { ep: V1MediaItem; percent: number
     : undefined;
 
   return (
-    <div className="flex min-w-0 gap-3 sm:gap-5 p-3 sm:p-4 hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]">
+    <div className="flex max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:gap-y-2 max-sm:px-0 min-w-0 gap-3 sm:gap-5 p-3 sm:p-4 hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]">
       {/* Still + play overlay. The whole thumbnail is the play target: it is the
           biggest, most obvious hit area and it is what the viewer wants. */}
       <Link
@@ -110,7 +110,7 @@ function EpisodeRow({ ep, percent, watched }: { ep: V1MediaItem; percent: number
         params={{ mediaId: ep.id ?? "" }}
         aria-label={t("media.detail.play")}
         title={t("media.detail.play")}
-        className="relative flex-shrink-0 w-32 sm:w-60 lg:w-72 aspect-video rounded-[var(--radius-sm)] overflow-hidden bg-[var(--surface-raised)] group"
+        className="relative max-sm:row-span-2 max-sm:self-start flex-shrink-0 w-32 sm:w-60 phone-land:w-44 lg:w-72 aspect-video rounded-[var(--radius-sm)] overflow-hidden bg-[var(--surface-raised)] group"
       >
         {stillUrl && (
           <img
@@ -156,22 +156,22 @@ function EpisodeRow({ ep, percent, watched }: { ep: V1MediaItem; percent: number
         )}
       </Link>
 
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 max-sm:contents">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="text-base flex-shrink-0 font-mono font-medium text-[var(--accent)]">
             E{ep.indexNumber ?? "?"}
           </span>
-          <span className="text-base font-medium truncate">{ep.title}</span>
+          <span className="text-base font-medium truncate max-sm:whitespace-normal max-sm:line-clamp-2">{ep.title}</span>
           {isPositive(ep.durationMs) && (
-            <span className="text-sm flex-shrink-0 ml-auto text-[var(--text-muted)]">{formatDurationMs(ep.durationMs)}</span>
+            <span className="text-sm flex-shrink-0 ml-auto max-sm:ml-0 max-sm:w-full text-[var(--text-muted)]">{formatDurationMs(ep.durationMs)}</span>
           )}
         </div>
         {ep.overview && (
-          <p className="mt-2 text-sm leading-relaxed line-clamp-3 text-[var(--text-secondary)]">{ep.overview}</p>
+          <p className="mt-2 max-sm:mt-0 max-sm:col-span-2 max-sm:row-start-3 text-sm leading-relaxed line-clamp-3 text-[var(--text-secondary)]">{ep.overview}</p>
         )}
       </div>
 
-      <div className="flex-shrink-0 self-center flex items-center gap-2">
+      <div className="flex-shrink-0 self-center max-sm:col-start-2 max-sm:row-start-2 flex items-center gap-2">
         <EpisodeWatchedToggle ep={ep} isWatched={isWatched} onMarked={setMarked} />
         {/* Mints its own media-scoped token at click time, like the season and
             series ZIP buttons: the account JWT must never ride in a URL. */}
@@ -335,7 +335,7 @@ export function SeriesSection({ item }: { item: V1MediaItem }) {
         <h2 className="text-xs uppercase tracking-[0.18em] font-semibold text-[var(--text-secondary)]">{t("media.detail.seasons")}</h2>
         <span className="text-xs tabular-nums text-[var(--text-muted)]">{t("media.detail.seasonCount", { count: seasons.length })}</span>
       </div>
-      <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(200px,1fr))]">
+      <div className="grid gap-4 grid-cols-[repeat(auto-fill,minmax(200px,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(130px,1fr))]">
         {seasons.map((s) => (s.id ? <SeasonCard key={s.id} seasonId={s.id} /> : null))}
       </div>
     </div>

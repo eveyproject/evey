@@ -381,7 +381,7 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
               unbreakable line, so on a narrow screen the hash was clipped out of
               the card entirely instead of moving under it. */}
           <span className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
-            v{plugin.version} - {plugin.language}
+            v{plugin.version}{plugin.language ? ` - ${plugin.language}` : ""}
             {plugin.sourceHash && (
               <button
                 type="button"
@@ -447,11 +447,11 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
         </div>
       )}
 
-      <div className="flex gap-2 pt-1 flex-wrap">
+      <div className="flex gap-2 pt-1 flex-wrap phone:grid phone:grid-cols-2">
         {plugin.enabled ? (
-          <Button variant="secondary" disabled={toggling} onClick={onDisable} {...lock}>{t("common.disable")}</Button>
+          <Button variant="secondary" className="phone:order-2" disabled={toggling} onClick={onDisable} {...lock}>{t("common.disable")}</Button>
         ) : (
-          <Button variant="primary" disabled={toggling} onClick={onEnable} {...lock}>{t("common.enable")}</Button>
+          <Button variant="primary" className="phone:order-2" disabled={toggling} onClick={onEnable} {...lock}>{t("common.enable")}</Button>
         )}
         <Button variant="ghost" onClick={() => setShowConfig((v) => !v)}>
           {showConfig ? t("admin.plugin.hideConfig") : t("admin.plugin.config")}
@@ -467,12 +467,13 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
         <Button
           variant="secondary"
           onClick={() => setShowUpdateInput((v) => !v)}
+          className="phone:order-1 phone:col-span-2"
           data-testid="plugin-update-toggle"
           {...updateLock}
         >
           {t("admin.plugin.update", "Update from source...")}
         </Button>
-        <Button variant="danger" onClick={onUninstall} {...lock}>{t("admin.plugin.uninstall")}</Button>
+        <Button variant="danger" className="phone:order-2" onClick={onUninstall} {...lock}>{t("admin.plugin.uninstall")}</Button>
       </div>
 
       {showUpdateInput && (
@@ -481,12 +482,15 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
             {t("admin.plugin.updateSourceLabel", "Source: https link to the ZIP, or the repository link")}
           </p>
           <div className="flex gap-2 items-end">
-            <Input
-              label=""
-              placeholder="https://example.com/plugin-v2.zip"
-              value={updateSourceInput}
-              onChange={(e) => setUpdateSourceInput(e.target.value)}
-            />
+            <div className="min-w-0 phone:flex-1">
+              <Input
+                label=""
+                placeholder="https://example.com/plugin-v2.zip"
+                className="min-w-0"
+                value={updateSourceInput}
+                onChange={(e) => setUpdateSourceInput(e.target.value)}
+              />
+            </div>
             <Button
               variant="primary"
               onClick={() => {

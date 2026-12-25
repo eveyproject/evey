@@ -37,10 +37,10 @@ function SourceCard({
   const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null);
   return (
     <div className="rounded border border-[var(--border)]" data-testid={`lan-source-${id}`}>
-      <div className="flex items-start gap-2 px-3 py-2">
+      <div className="flex items-start gap-2 px-3 py-2 max-sm:flex-wrap">
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-start gap-2 text-left"
+          className="flex min-w-0 flex-1 items-start gap-2 text-left max-sm:basis-full"
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={onToggle}
@@ -50,7 +50,7 @@ function SourceCard({
             {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold text-[var(--text)] break-all" data-testid={`lan-source-title-${id}`}>
+            <span className="block text-sm font-semibold text-[var(--text)] break-words" data-testid={`lan-source-title-${id}`}>
               {source.label || displayUrl(source)}
             </span>
             <span
@@ -70,7 +70,7 @@ function SourceCard({
             </span>
           )}
         </button>
-        <div ref={setActionsSlot} className="flex shrink-0 empty:hidden" data-testid={`lan-source-actions-${id}`} />
+        <div ref={setActionsSlot} className="flex shrink-0 empty:hidden max-sm:pl-6" data-testid={`lan-source-actions-${id}`} />
       </div>
       {open && (
         <div id={bodyId} className="flex flex-col gap-4 border-t border-[var(--border)] px-3 py-3">

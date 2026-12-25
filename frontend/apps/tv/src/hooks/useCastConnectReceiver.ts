@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { router } from "expo-router";
 import { useAuthStore } from "@evey/store";
 import { acknowledgeReady, isCastConnectAvailable, onCastLoad, publishSessionState, startCastReceiver } from "@evey/cast-tv";
+import { playlistRefParams } from "@evey/client";
 import { getServerUrl } from "../lib/server-config";
 
 /**
@@ -15,7 +16,7 @@ import { getServerUrl } from "../lib/server-config";
  *   1. mirror the session facts the native LaunchRequestChecker reads before
  *      accepting a cast. It runs before React Native has booted on a cold
  *      launch, so it cannot ask us then - it reads the last state we wrote.
- *      Getting this WRONG is the 2026-09-19 failure: a television signed into
+ *      Getting this WRONG was seen: a television signed into
  *      the dev server answering a cast from prod. Refusing is not a loss, the
  *      Web Receiver takes it instead.
  *   2. turn an accepted LOAD into a navigation. The payload names a media id,
@@ -40,6 +41,7 @@ export function useCastConnectReceiver(): void {
           ...(payload.positionSec > 0 ? { start: String(payload.positionSec) } : {}),
           ...(payload.audioTrack != null ? { audio: String(payload.audioTrack) } : {}),
           ...(payload.subtitleTrack != null ? { subtitle: String(payload.subtitleTrack) } : {}),
+          ...playlistRefParams(payload.playlist),
         },
       });
     });

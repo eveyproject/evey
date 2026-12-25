@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatTimeMs, itemLabel, type TrackPick } from "@evey/api";
 import { invalidateWatchedState } from "@/lib/invalidateWatchedState";
 import { RESUME_PROGRESS_QUERY, resumableMs } from "@evey/client";
-import { Play, RotateCcw, EyeOff, Eye, Plus, SlidersHorizontal } from "lucide-react";
+import { Play, RotateCcw, EyeOff, Eye, Plus, SlidersHorizontal, Ellipsis } from "lucide-react";
 import { ICON } from "@/constants/iconSizes";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -45,6 +45,12 @@ interface MediaDetailActionsProps {
   streamToken: string | null;
 }
 
+// On a phone these leave the row for a list under it, opened by the "..." button.
+const moreGroupClass = (open: boolean) =>
+  `contents phone:order-2 phone:w-full phone:gap-2 phone:[&>*]:justify-start phone:[&>*]:bg-[var(--surface-raised)] phone-land:grid-cols-2 ${open ? "phone:grid" : "phone:hidden"}`;
+
+const PHONE_ICON_BUTTON = "phone:[&_svg]:size-6 phone:w-10.5 phone:h-10.5 phone:p-0 phone:rounded-full";
+
 export function MediaDetailActions({
   item,
   isSeries,
@@ -61,6 +67,7 @@ export function MediaDetailActions({
   const [watchedOverride, setWatchedOverride] = useState<boolean | null>(null);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [collectionModalOpen, setCollectionModalOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [pendingPlayId, setPendingPlayId] = useState<{ id: string; restart: boolean } | null>(null);
   // Audio/subtitle chosen before playback; empty = the player decides.
@@ -132,7 +139,8 @@ export function MediaDetailActions({
       {/* items-center, not the flex default of stretch: the icon-only controls
           carry their own square box, and stretching them to the row height is
           what deformed them into ovals. */}
-      <div className="flex items-center gap-3 flex-wrap lg:col-span-2" data-testid="media-actions">
+      <div className="flex items-center gap-3 phone:gap-x-1.5 phone:gap-y-2 flex-wrap lg:col-span-2" data-testid="media-actions">
+        <div className="contents max-sm:flex max-sm:w-full max-sm:gap-2 max-sm:[&>:first-child]:flex-1">
         {item.id && isSeries && (
           <PlaySeriesButton seriesId={item.id} onPlay={handlePlay} />
         )}
@@ -149,7 +157,7 @@ export function MediaDetailActions({
               variant="primary"
               size="lg"
               data-testid="play-button"
-              className={hasProgress ? "rounded-r-none" : undefined}
+              className={`max-sm:flex-1 ${hasProgress ? "rounded-r-none" : ""}`}
               onClick={() => handlePlay(item.id!)}
             >
               <Play size={ICON.md} fill="currentColor" />
@@ -193,21 +201,23 @@ export function MediaDetailActions({
             }}
           />
         )}
+        </div>
         {/* Offered on a series and a season too: the server marks every
             episode beneath the id it is given, and unmarks them the same way. */}
         {item.id && (
           watched ? (
-            <Button {...lock} variant="secondary" size="lg" loading={markUnwatched.isPending} onClick={() => { if (profileId) markUnwatched.mutate({ mediaItemId: item.id!, params: { profileId } }); else toast.error(t("media.detail.noProfileSelected")); }} data-testid="mark-unwatched-btn">
+            <Button {...lock} variant="secondary" size="lg" loading={markUnwatched.isPending} onClick={() => { if (profileId) markUnwatched.mutate({ mediaItemId: item.id!, params: { profileId } }); else toast.error(t("media.detail.noProfileSelected")); }} data-testid="mark-unwatched-btn" aria-label={t("media.detail.markUnwatched")} title={lock.title ?? t("media.detail.markUnwatched")} className={PHONE_ICON_BUTTON}>
               <EyeOff size={ICON.md} />
-              {t("media.detail.markUnwatched")}
+              <span className="phone:hidden">{t("media.detail.markUnwatched")}</span>
             </Button>
           ) : (
-            <Button {...lock} variant="secondary" size="lg" loading={markWatched.isPending} onClick={() => { if (profileId) markWatched.mutate({ mediaItemId: item.id!, params: { profileId } }); else toast.error(t("media.detail.noProfileSelected")); }} data-testid="mark-watched-btn">
+            <Button {...lock} variant="secondary" size="lg" loading={markWatched.isPending} onClick={() => { if (profileId) markWatched.mutate({ mediaItemId: item.id!, params: { profileId } }); else toast.error(t("media.detail.noProfileSelected")); }} data-testid="mark-watched-btn" aria-label={t("media.detail.markWatched")} title={lock.title ?? t("media.detail.markWatched")} className={PHONE_ICON_BUTTON}>
               <Eye size={ICON.md} />
-              {t("media.detail.markWatched")}
+              <span className="phone:hidden">{t("media.detail.markWatched")}</span>
             </Button>
           )
         )}
+        <div className={moreGroupClass(moreOpen)}>
         {item.id && hasMediaFile(item) && streamToken && (
           <DownloadButton mediaId={item.id} title={item.title} token={streamToken} size="lg" />
         )}
@@ -244,8 +254,22 @@ export function MediaDetailActions({
             {t("admin.segments.title")}
           </Button>
         )}
+        </div>
         {item.id && <FavoriteButton mediaId={item.id} size="lg" />}
         {item.id && <RatingButtons mediaId={item.id} />}
+        <Button
+          variant="secondary"
+          size="lg"
+          aria-label={t("common.options")}
+          title={t("common.options")}
+          aria-expanded={moreOpen}
+          data-testid="media-more-actions"
+          onClick={() => setMoreOpen((v) => !v)}
+          className={`hidden! phone:inline-flex! ${PHONE_ICON_BUTTON}`}
+        >
+          <Ellipsis size={ICON.xl} aria-hidden="true" />
+        </Button>
+        <div className={moreGroupClass(moreOpen)}>
         {item.id && (
           <Button {...lock} variant="secondary" size="lg" onClick={() => setPlaylistModalOpen(true)}>
             <Plus size={ICON.md} />
@@ -267,6 +291,7 @@ export function MediaDetailActions({
             {t("media.contextMenu.addToCollection")}
           </Button>
         )}
+        </div>
       </div>
       {item.id && !isSeries && !isSeason && item.streams && (
         <MediaDetailTracks streams={item.streams} pick={trackPick} onChange={setTrackPick} />
@@ -363,7 +388,7 @@ export function MediaDetailActions({
           render the editor for a non-admin (e.g. after losing admin mid-session). */}
       {item.id && isAdmin && (
         <Modal open={editing} onClose={() => setEditing(false)} title={t("media.detail.editMetadata")} size="4xl">
-          <div className="overflow-y-auto max-h-[76vh]">
+          <div className="overflow-y-auto max-h-[76vh] phone:overflow-visible phone:max-h-none">
             <MetadataEditPanel
               item={item}
               onSave={() => { setEditing(false); onMetadataUpdated?.(); }}

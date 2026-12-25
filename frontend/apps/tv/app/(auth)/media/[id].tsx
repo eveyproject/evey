@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDurationMs, formatTimeMs, itemLabel, seasonLabel, trackPickParams, type TrackPick } from "@evey/api";
 import { TrackPickRow } from "../../../src/components/TrackPickRow";
-import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, Linking } from "react-native";
+import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, Linking, type ViewInstance } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -572,7 +572,7 @@ const MediaHeader = memo(function MediaHeader({
       {serverUrl && id ? (
         <Image
           source={{ uri: artworkUrl(serverUrl, id, "backdrop", HERO_BACKDROP_WIDTH, media), headers: authHeaders }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           contentFit="cover"
           placeholder={backdropBlurhash ? { blurhash: backdropBlurhash } : undefined}
           placeholderContentFit="cover"
@@ -580,7 +580,7 @@ const MediaHeader = memo(function MediaHeader({
       ) : null}
       {/* Fade to bg so the poster/title stay legible over any backdrop; the
           stops trace the curve the old 16 flat bands sampled (0.05 to 0.95). */}
-      <Svg style={StyleSheet.absoluteFillObject} width="100%" height="100%" pointerEvents="none">
+      <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
         <Defs>
           <LinearGradient id="hero-fade" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={theme.colors.bg} stopOpacity={0.05} />
@@ -667,7 +667,7 @@ export default function MediaDetailScreen() {
   // statically at mount it intermittently lands while the view is not
   // attachable yet, native focus is lost and every select goes nowhere.
   const [armPlayFocus, setArmPlayFocus] = useState(false);
-  const playBtnRef = useRef<View>(null);
+  const playBtnRef = useRef<ViewInstance>(null);
   const { data: watchProgress, refetch: refetchProgress } = usePlaybackServiceGetWatchProgress(id ?? "", undefined, {
     query: RESUME_PROGRESS_QUERY,
   });

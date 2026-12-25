@@ -3,12 +3,16 @@ import { View, Text, Pressable } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { V1MediaPerson } from "@evey/api";
+import { useTranslation } from "react-i18next";
+import { personTypeLabelKey } from "@evey/client";
 import { useTheme } from "../../providers/ThemeProvider";
 
 export const CastCard = memo(function CastCard({ person }: { person: V1MediaPerson }) {
   const theme = useTheme();
+  const { t } = useTranslation();
   const personType = person.type?.replace("PERSON_TYPE_", "") ?? "";
-  const roleLabel = personType.charAt(0) + personType.slice(1).toLowerCase();
+  const jobKey = personTypeLabelKey(person.type);
+  const roleLabel = jobKey ? t(jobKey) : personType.charAt(0) + personType.slice(1).toLowerCase();
 
   return (
     <Pressable
@@ -35,7 +39,7 @@ export const CastCard = memo(function CastCard({ person }: { person: V1MediaPers
       <Text style={{ color: theme.colors.text, fontSize: 11, marginTop: 4, textAlign: "center" }} numberOfLines={1}>
         {person.name}
       </Text>
-      {person.role ? (
+      {person.role && person.role.toUpperCase() !== personType ? (
         <Text style={{ color: theme.colors.textMuted, fontSize: 10, textAlign: "center" }} numberOfLines={1}>
           {person.role}
         </Text>

@@ -19,6 +19,10 @@ vi.mock("react-native", () => ({
   Pressable: ({ children, onPress, disabled, accessibilityRole, accessibilityLabel }: any) =>
     React.createElement("button", { onClick: onPress, disabled, role: accessibilityRole, "aria-label": accessibilityLabel }, children),
   Alert: { alert: (...a: string[]) => { alerts.calls.push(a); } },
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
+  StyleSheet: { create: (s: any) => s },
 }));
 vi.mock("../src/components/PasswordInput", () => ({
   PasswordInput: ({ value, onChangeText, accessibilityLabel }: any) =>

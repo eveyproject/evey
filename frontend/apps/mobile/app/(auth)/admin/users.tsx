@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { parseInviteProfileCap } from "@evey/client";
-import { View, Text, FlatList, Pressable, TextInput, Modal, Alert, Switch, ActivityIndicator, StyleSheet, ScrollView, Share } from "react-native";
+import { View, Text, FlatList, Pressable, TextInput, ActivityIndicator, StyleSheet, Share } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useRouter } from "expo-router";
@@ -26,8 +26,11 @@ import {
 import type { V1User, V1InviteLink, V1Profile } from "@evey/api";
 import { onColor } from "@evey/theme";
 import { toast, useAuthStore } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { BottomSheet } from "../../../src/components/BottomSheet";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { BitrateModal } from "./users/BitrateModal";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
@@ -103,76 +106,12 @@ function LibraryAccessModal({ user, visible, onClose, theme }: { user: V1User; v
   const loaded = !isLoading && !isError && !!data;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={styles.backdrop}
-        onPress={onClose}
-        accessibilityElementsHidden={true}
-        importantForAccessibility="no-hide-descendants"
-      />
-      <View style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-        <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", marginBottom: 8 }}>
-          {t("admin.users.libraryAccessTitle", { name: user.username })}
-        </Text>
-        {isLoading ? (
-          <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 24 }} />
-        ) : !loaded ? (
-          <LoadFailed inline onRetry={() => void refetch()} />
-        ) : (
-          <>
-        <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 12 }}>
-          {showNoLibrary
-            ? t("admin.users.noLibrariesDesc")
-            : mode === "all"
-              ? t("admin.users.unrestrictedDesc")
-              : t("admin.users.restrictedDesc", { count: selected.size, libraryWord: selected.size === 1 ? "library" : "libraries" })}
-        </Text>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-          {(["all", "selected"] as const).map((m) => (
-            <Pressable
-              key={m}
-              onPress={() => setMode(m)}
-              style={[styles.libRow, { flex: 1, backgroundColor: mode === m ? theme.colors.accent + "22" : theme.colors.bg, borderRadius: theme.radii.md }]}
-              accessible={true}
-              accessibilityLabel={t(m === "all" ? "admin.users.accessAll" : "admin.users.accessSelected")}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: mode === m }}
-            >
-              <Ionicons name={mode === m ? "radio-button-on" : "radio-button-off"} size={20} color={mode === m ? theme.colors.accent : theme.colors.textMuted} />
-              <Text style={{ color: theme.colors.text, fontSize: 14, flex: 1 }}>{t(m === "all" ? "admin.users.accessAll" : "admin.users.accessSelected")}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {mode === "all" ? null : (
-          <ScrollView style={{ maxHeight: 300 }}>
-            {libraries.map((lib) => (
-              <Pressable
-                key={lib.id}
-                onPress={() => handleToggle(lib.id)}
-                style={[styles.libRow, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
-                accessible={true}
-                accessibilityLabel={lib.name}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: selected.has(lib.id) }}
-              >
-                <Ionicons
-                  name={selected.has(lib.id) ? "checkbox" : "square-outline"}
-                  size={22}
-                  color={selected.has(lib.id) ? theme.colors.accent : theme.colors.textMuted}
-                />
-                <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{lib.name}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        )}
-        {(mode === "all" || showNoLibrary) && (
-          <View style={{ backgroundColor: theme.colors.accent + "22", borderRadius: theme.radii.md, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", marginBottom: 8 }}>
-            <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{t(showNoLibrary ? "admin.users.noLibraries" : "admin.users.unrestricted")}</Text>
-          </View>
-        )}
-          </>
-        )}
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={t("admin.users.libraryAccessTitle", { name: user.username })}
+      footer={
+        <>
           <Pressable
             onPress={onClose}
             style={[styles.createBtn, { flex: 1, backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
@@ -192,9 +131,68 @@ function LibraryAccessModal({ user, visible, onClose, theme }: { user: V1User; v
           >
             {saving ? <ActivityIndicator color={theme.colors.onAccent} size="small" /> : <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 15 }}>{t("common.save")}</Text>}
           </Pressable>
-        </View>
+        </>
+      }
+    >
+      {isLoading ? (
+        <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 24 }} />
+      ) : !loaded ? (
+        <LoadFailed inline onRetry={() => void refetch()} />
+      ) : (
+        <>
+      <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 12 }}>
+        {showNoLibrary
+          ? t("admin.users.noLibrariesDesc")
+          : mode === "all"
+            ? t("admin.users.unrestrictedDesc")
+            : t("admin.users.restrictedDesc", { count: selected.size, libraryWord: selected.size === 1 ? "library" : "libraries" })}
+      </Text>
+      <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
+        {(["all", "selected"] as const).map((m) => (
+          <Pressable
+            key={m}
+            onPress={() => setMode(m)}
+            style={[styles.libRow, { flex: 1, backgroundColor: mode === m ? theme.colors.accent + "22" : theme.colors.bg, borderRadius: theme.radii.md }]}
+            accessible={true}
+            accessibilityLabel={t(m === "all" ? "admin.users.accessAll" : "admin.users.accessSelected")}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: mode === m }}
+          >
+            <Ionicons name={mode === m ? "radio-button-on" : "radio-button-off"} size={20} color={mode === m ? theme.colors.accent : theme.colors.textMuted} />
+            <Text style={{ color: theme.colors.text, fontSize: 14, flex: 1 }}>{t(m === "all" ? "admin.users.accessAll" : "admin.users.accessSelected")}</Text>
+          </Pressable>
+        ))}
       </View>
-    </Modal>
+      {mode === "all" ? null : (
+        <View>
+          {libraries.map((lib) => (
+            <Pressable
+              key={lib.id}
+              onPress={() => handleToggle(lib.id)}
+              style={[styles.libRow, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
+              accessible={true}
+              accessibilityLabel={lib.name}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected.has(lib.id) }}
+            >
+              <Ionicons
+                name={selected.has(lib.id) ? "checkbox" : "square-outline"}
+                size={22}
+                color={selected.has(lib.id) ? theme.colors.accent : theme.colors.textMuted}
+              />
+              <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{lib.name}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {(mode === "all" || showNoLibrary) && (
+        <View style={{ backgroundColor: theme.colors.accent + "22", borderRadius: theme.radii.md, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", marginBottom: 8 }}>
+          <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{t(showNoLibrary ? "admin.users.noLibraries" : "admin.users.unrestricted")}</Text>
+        </View>
+      )}
+        </>
+      )}
+    </BottomSheet>
   );
 }
 
@@ -233,103 +231,93 @@ function UserActionsSheet({ user, actions, profiles, onClose, theme }: { user: V
   // it lands in caches and logs.
   const authHeaders = useAuthHeaders();
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={styles.backdrop}
-        onPress={onClose}
-        accessibilityElementsHidden={true}
-        importantForAccessibility="no-hide-descendants"
-      />
-      <View style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 4 }}>
-          <View style={[styles.avatar, { backgroundColor: theme.colors.accent }]}>
-            <Text style={{ color: theme.colors.onAccent, fontWeight: "700" }}>{user.username?.[0]?.toUpperCase() ?? "?"}</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: "700" }} numberOfLines={1}>{user.username}</Text>
-              {user.isAdmin && (
-                <View style={{ backgroundColor: theme.colors.accent, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
-                  <Text style={{ color: theme.colors.onAccent, fontSize: 9, fontWeight: "700" }}>{t("admin.users.admin", "Admin").toUpperCase()}</Text>
-                </View>
-              )}
-              {user.enabled === false && (
-                <View style={{ backgroundColor: theme.colors.textMuted, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
-                  <Text style={{ color: onColor(theme.colors.textMuted), fontSize: 9, fontWeight: "700" }}>{t("common.disabled", "Disabled").toUpperCase()}</Text>
-                </View>
-              )}
-            </View>
-            {!!user.email && (
-              <Text style={{ color: theme.colors.textMuted, fontSize: 12 }} numberOfLines={1}>{user.email}</Text>
+    <BottomSheet visible onClose={onClose} title={user.username ?? ""}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 4 }}>
+        <View style={[styles.avatar, { backgroundColor: theme.colors.accent }]}>
+          <Text style={{ color: theme.colors.onAccent, fontWeight: "700" }}>{user.username?.[0]?.toUpperCase() ?? "?"}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {user.isAdmin && (
+              <View style={{ backgroundColor: theme.colors.accent, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
+                <Text style={{ color: theme.colors.onAccent, fontSize: 9, fontWeight: "700" }}>{t("admin.users.admin", "Admin").toUpperCase()}</Text>
+              </View>
+            )}
+            {user.enabled === false && (
+              <View style={{ backgroundColor: theme.colors.textMuted, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
+                <Text style={{ color: onColor(theme.colors.textMuted), fontSize: 9, fontWeight: "700" }}>{t("common.disabled", "Disabled").toUpperCase()}</Text>
+              </View>
             )}
           </View>
+          {!!user.email && (
+            <Text style={{ color: theme.colors.textMuted, fontSize: 13 }} numberOfLines={1}>{user.email}</Text>
+          )}
         </View>
-        {profiles.length > 0 && (
-          <View style={{ gap: 10, marginTop: 8, marginBottom: 4 }}>
-            {profiles.map((p) => {
-              const avatarUrl = p.avatarPath && p.id && serverUrl && accessToken
-                ? `${serverUrl}/api/v1/profiles/${p.id}/avatar`
-                : null;
-              return (
-                <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <View style={[styles.profileAvatar, { backgroundColor: theme.colors.surfaceRaised }]}>
-                    {avatarUrl ? (
-                      <Image source={{ uri: avatarUrl, headers: authHeaders }} style={{ width: 28, height: 28, borderRadius: 14 }} />
-                    ) : (
-                      <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "700" }}>
-                        {(p.name ?? "?").charAt(0).toUpperCase()}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
-                      <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>{p.name}</Text>
-                      {p.isDefault && <ProfileBadge label={t("admin.users.defaultProfile", "Default")} bg={theme.colors.accent} fg={theme.colors.onAccent} />}
-                      {p.isKids && <ProfileBadge label={t("admin.users.kidsProfile", "Kids")} bg={theme.colors.warning} fg={theme.colors.onWarning} />}
-                      {!!p.maxRating && <ProfileBadge label={p.maxRating} bg={theme.colors.surfaceRaised} fg={theme.colors.text} />}
-                    </View>
-                    <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: 2 }}>
-                      {t("admin.users.lastActive", "Last active")}: {p.lastActiveAt ? new Date(p.lastActiveAt).toLocaleString() : t("admin.users.never", "Never")}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={() => {
-                      onClose();
-                      // Pre-filtered on THIS profile, like the web's
-                      // /admin/activity?profileId= - the screen reads both
-                      // params as its initial watcher.
-                      router.push({ pathname: "/admin/activity", params: { profileId: p.id } } as never);
-                    }}
-                    hitSlop={8}
-                    style={{ padding: 6 }}
-                    accessible={true}
-                    accessibilityLabel={t("admin.users.viewHistory", "History")}
-                    accessibilityRole="button"
-                  >
-                    <Ionicons name="time-outline" size={18} color={theme.colors.accent} />
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        )}
-        {actions.map((a) => (
-          <Pressable
-            key={a.label}
-            onPress={a.onPress}
-            style={[styles.actionRow, { borderRadius: theme.radii.md }]}
-            accessible={true}
-            accessibilityLabel={a.label}
-            accessibilityRole="button"
-          >
-            <Ionicons name={a.icon} size={20} color={a.destructive ? theme.colors.error : theme.colors.text} />
-            <Text style={{ color: a.destructive ? theme.colors.error : theme.colors.text, fontSize: 15, fontWeight: "500" }}>
-              {a.label}
-            </Text>
-          </Pressable>
-        ))}
       </View>
-    </Modal>
+      {profiles.length > 0 && (
+        <View style={{ gap: 10, marginTop: 8, marginBottom: 4 }}>
+          {profiles.map((p) => {
+            const avatarUrl = p.avatarPath && p.id && serverUrl && accessToken
+              ? `${serverUrl}/api/v1/profiles/${p.id}/avatar`
+              : null;
+            return (
+              <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <View style={[styles.profileAvatar, { backgroundColor: theme.colors.surfaceRaised }]}>
+                  {avatarUrl ? (
+                    <Image source={{ uri: avatarUrl, headers: authHeaders }} style={{ width: 28, height: 28, borderRadius: 14 }} />
+                  ) : (
+                    <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "700" }}>
+                      {(p.name ?? "?").charAt(0).toUpperCase()}
+                    </Text>
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
+                    <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>{p.name}</Text>
+                    {p.isDefault && <ProfileBadge label={t("admin.users.defaultProfile", "Default")} bg={theme.colors.accent} fg={theme.colors.onAccent} />}
+                    {p.isKids && <ProfileBadge label={t("admin.users.kidsProfile", "Kids")} bg={theme.colors.warning} fg={theme.colors.onWarning} />}
+                    {!!p.maxRating && <ProfileBadge label={p.maxRating} bg={theme.colors.surfaceRaised} fg={theme.colors.text} />}
+                  </View>
+                  <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: 2 }}>
+                    {t("admin.users.lastActive", "Last active")}: {p.lastActiveAt ? new Date(p.lastActiveAt).toLocaleString() : t("admin.users.never", "Never")}
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    // Pre-filtered on THIS profile, like the web's
+                    // /admin/activity?profileId= - the screen reads both
+                    // params as its initial watcher.
+                    router.push({ pathname: "/admin/activity", params: { profileId: p.id } } as never);
+                  }}
+                  style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}
+                  accessible={true}
+                  accessibilityLabel={t("admin.users.viewHistory", "History")}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="time-outline" size={18} color={theme.colors.accent} />
+                </Pressable>
+              </View>
+            );
+          })}
+        </View>
+      )}
+      {actions.map((a) => (
+        <Pressable
+          key={a.label}
+          onPress={a.onPress}
+          style={[styles.actionRow, { borderRadius: theme.radii.md }]}
+          accessible={true}
+          accessibilityLabel={a.label}
+          accessibilityRole="button"
+        >
+          <Ionicons name={a.icon} size={20} color={a.destructive ? theme.colors.error : theme.colors.text} />
+          <Text style={{ color: a.destructive ? theme.colors.error : theme.colors.text, fontSize: 15, fontWeight: "500" }}>
+            {a.label}
+          </Text>
+        </Pressable>
+      ))}
+    </BottomSheet>
   );
 }
 
@@ -483,110 +471,15 @@ function InviteLinksSection({ theme }: { theme: ReturnType<typeof useTheme> }) {
         ))
       )}
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <Pressable
-          style={styles.backdrop}
-          onPress={() => setShowCreate(false)}
-          accessibilityElementsHidden={true}
-          importantForAccessibility="no-hide-descendants"
-        />
-        <ScrollView
-          style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg, maxHeight: "85%" }]}
-          contentContainerStyle={{ paddingBottom: 8 }}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", marginBottom: 16 }}>
-            {t("admin.users.createInviteLink", "Create Invite Link")}
-          </Text>
-          <TextInput
-            placeholder={t("admin.users.maxUsesLabel", "Max uses (empty = unlimited)")}
-            placeholderTextColor={theme.colors.textMuted}
-            value={maxUses}
-            onChangeText={setMaxUses}
-            keyboardType="number-pad"
-            style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-            accessible={true}
-            accessibilityLabel={t("admin.users.maxUsesLabel", "Max uses (empty = unlimited)")}
-          />
-          <TextInput
-            placeholder={t("admin.users.inviteMaxProfilesLabel")}
-            placeholderTextColor={theme.colors.textMuted}
-            value={inviteMaxProfiles}
-            onChangeText={setInviteMaxProfiles}
-            keyboardType="number-pad"
-            style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md, marginTop: 8 }]}
-            accessible={true}
-            accessibilityLabel={t("admin.users.inviteMaxProfilesLabel")}
-            testID="invite-max-profiles"
-          />
-
-          {/* Expiry preset */}
-          <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 12, marginBottom: 6 }}>
-            {t("admin.users.expiresAtLabel", "Expiry")}
-          </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {[
-              { d: 0, label: t("admin.users.never", "Never") },
-              { d: 1, label: t("admin.users.expiry1d", "1 day") },
-              { d: 7, label: t("admin.users.expiry7d", "7 days") },
-              { d: 30, label: t("admin.users.expiry30d", "30 days") },
-            ].map((opt) => {
-              const active = expiryDays === opt.d;
-              return (
-                <Pressable
-                  key={opt.d}
-                  onPress={() => setExpiryDays(opt.d)}
-                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: theme.radii.sm, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : "transparent" }}
-                >
-                  <Text style={{ color: active ? theme.colors.onAccent : theme.colors.text, fontSize: 13, fontWeight: "600" }}>{opt.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          {/* Admin invite */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
-            <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1, marginRight: 12 }}>
-              {t("admin.users.inviteIsAdmin", "Invitee is an administrator")}
-            </Text>
-            <Switch
-              value={inviteIsAdmin}
-              onValueChange={setInviteIsAdmin}
-              trackColor={{ false: theme.colors.border, true: theme.colors.accent }}
-            />
-          </View>
-
-          {/* Library scoping (only when not admin) */}
-          {!inviteIsAdmin && invLibraries.length > 0 && (
-            <View style={{ marginTop: 14 }}>
-              <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>
-                {t("admin.users.inviteLibraries", "Library access")}
-              </Text>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2, marginBottom: 8 }}>
-                {t("admin.users.inviteLibrariesHelp", "Empty = access to all libraries.")}
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {invLibraries.map((lib) => {
-                  const id = lib.id ?? "";
-                  const active = inviteLibs.has(id);
-                  return (
-                    <Pressable
-                      key={id}
-                      onPress={() => setInviteLibs((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
-                      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: theme.radii.sm, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : "transparent" }}
-                    >
-                      <Text style={{ color: active ? theme.colors.onAccent : theme.colors.text, fontSize: 13 }}>{lib.name ?? id}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          )}
-
+      <BottomSheet
+        visible={showCreate}
+        onClose={() => setShowCreate(false)}
+        title={t("admin.users.createInviteLink", "Create Invite Link")}
+        footer={
           <Pressable
             onPress={handleCreate}
             disabled={createInvite.isPending}
-            style={[styles.createBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createInvite.isPending ? 0.5 : 1 }]}
+            style={[styles.createBtn, { flex: 1, backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createInvite.isPending ? 0.5 : 1 }]}
             accessible={true}
             accessibilityLabel={t("common.create", "Create")}
             accessibilityRole="button"
@@ -599,8 +492,89 @@ function InviteLinksSection({ theme }: { theme: ReturnType<typeof useTheme> }) {
               </Text>
             )}
           </Pressable>
-        </ScrollView>
-      </Modal>
+        }
+      >
+        <TextInput
+          placeholder={t("admin.users.maxUsesLabel", "Max uses (empty = unlimited)")}
+          placeholderTextColor={theme.colors.textMuted}
+          value={maxUses}
+          onChangeText={setMaxUses}
+          keyboardType="number-pad"
+          style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+          accessible={true}
+          accessibilityLabel={t("admin.users.maxUsesLabel", "Max uses (empty = unlimited)")}
+        />
+        <TextInput
+          placeholder={t("admin.users.inviteMaxProfilesLabel")}
+          placeholderTextColor={theme.colors.textMuted}
+          value={inviteMaxProfiles}
+          onChangeText={setInviteMaxProfiles}
+          keyboardType="number-pad"
+          style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md, marginTop: 8 }]}
+          accessible={true}
+          accessibilityLabel={t("admin.users.inviteMaxProfilesLabel")}
+          testID="invite-max-profiles"
+        />
+
+        {/* Expiry preset */}
+        <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 12, marginBottom: 6 }}>
+          {t("admin.users.expiresAtLabel", "Expiry")}
+        </Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {[
+            { d: 0, label: t("admin.users.never", "Never") },
+            { d: 1, label: t("admin.users.expiry1d", "1 day") },
+            { d: 7, label: t("admin.users.expiry7d", "7 days") },
+            { d: 30, label: t("admin.users.expiry30d", "30 days") },
+          ].map((opt) => {
+            const active = expiryDays === opt.d;
+            return (
+              <Pressable
+                key={opt.d}
+                onPress={() => setExpiryDays(opt.d)}
+                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: theme.radii.sm, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : "transparent" }}
+              >
+                <Text style={{ color: active ? theme.colors.onAccent : theme.colors.text, fontSize: 13, fontWeight: "600" }}>{opt.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Admin invite */}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
+          <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1, marginRight: 12 }}>
+            {t("admin.users.inviteIsAdmin", "Invitee is an administrator")}
+          </Text>
+          <AppSwitch value={inviteIsAdmin} onValueChange={setInviteIsAdmin} />
+        </View>
+
+        {/* Library scoping (only when not admin) */}
+        {!inviteIsAdmin && invLibraries.length > 0 && (
+          <View style={{ marginTop: 14 }}>
+            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>
+              {t("admin.users.inviteLibraries", "Library access")}
+            </Text>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2, marginBottom: 8 }}>
+              {t("admin.users.inviteLibrariesHelp", "Empty = access to all libraries.")}
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {invLibraries.map((lib) => {
+                const id = lib.id ?? "";
+                const active = inviteLibs.has(id);
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => setInviteLibs((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
+                    style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: theme.radii.sm, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : "transparent" }}
+                  >
+                    <Text style={{ color: active ? theme.colors.onAccent : theme.colors.text, fontSize: 13 }}>{lib.name ?? id}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </BottomSheet>
     </View>
   );
 }
@@ -919,7 +893,7 @@ export default function AdminUsersScreen() {
                   </Pressable>
                 )}
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             isError ? (
@@ -934,116 +908,111 @@ export default function AdminUsersScreen() {
         />
       )}
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <Pressable
-          style={styles.backdrop}
-          onPress={() => setShowCreate(false)}
-          accessibilityElementsHidden={true}
-          importantForAccessibility="no-hide-descendants"
-        />
-        <View style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-          <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", marginBottom: 16 }}>{t("admin.users.createUser")}</Text>
-          <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-            <TextInput placeholder={`${t("admin.users.username")} *`} placeholderTextColor={theme.colors.textMuted} value={newUsername} onChangeText={setNewUsername} autoCapitalize="none" style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
-            <TextInput placeholder={t("admin.users.email")} placeholderTextColor={theme.colors.textMuted} value={newEmail} onChangeText={setNewEmail} keyboardType="email-address" autoCapitalize="none" style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
-            <TextInput placeholder={`${t("admin.users.password")} *`} placeholderTextColor={theme.colors.textMuted} value={newPassword} onChangeText={setNewPassword} secureTextEntry style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-              <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("admin.users.admin")}</Text>
-              <Switch value={newIsAdmin} onValueChange={setNewIsAdmin} trackColor={{ true: theme.colors.accent }} />
-            </View>
-            <View style={{ marginBottom: 4 }}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 4 }}>
-                {t("admin.users.maxProfiles", "Max profiles")}
-              </Text>
-              <TextInput
-                placeholder="0"
-                placeholderTextColor={theme.colors.textMuted}
-                value={newMaxProfiles}
-                onChangeText={setNewMaxProfiles}
-                keyboardType="number-pad"
-                style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-              />
-              <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: -8, marginBottom: 12 }}>
-                {t("admin.users.maxProfilesHelp", "0 = unlimited")}
-              </Text>
-            </View>
-            <View style={{ marginBottom: 4 }}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 4 }}>
-                {t("admin.users.maxDevicesPerProfile", "Max devices per profile")}
-              </Text>
-              <TextInput
-                placeholder="0"
-                placeholderTextColor={theme.colors.textMuted}
-                value={newMaxDevicesPerProfile}
-                onChangeText={setNewMaxDevicesPerProfile}
-                keyboardType="number-pad"
-                style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-              />
-              <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: -8, marginBottom: 12 }}>
-                {t("admin.users.maxDevicesPerProfileHelp", "0 = unlimited")}
-              </Text>
-            </View>
-            {!newIsAdmin && libraries.length > 0 && (
-              <View style={{ marginBottom: 16 }}>
-                <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600", marginBottom: 4 }}>
-                  {t("admin.users.libraryAccessTitle", { name: "" }).replace(/\s*$/, "")}
-                </Text>
-                <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: 8 }}>
-                  {newSelectedLibs.size === 0
-                    ? t("admin.users.unrestrictedDesc")
-                    : t("admin.users.restrictedDesc", { count: newSelectedLibs.size, libraryWord: newSelectedLibs.size === 1 ? "library" : "libraries" })}
-                </Text>
-                {newSelectedLibs.size === 0 && (
-                  <View style={{ backgroundColor: theme.colors.accent + "22", borderRadius: theme.radii.md, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", marginBottom: 8 }}>
-                    <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{t("admin.users.unrestricted")}</Text>
-                  </View>
-                )}
-                {libraries.map((lib) => (
-                  <Pressable
-                    key={lib.id}
-                    onPress={() => handleToggleNewLib(lib.id!)}
-                    style={[styles.libRow, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
-                    accessible={true}
-                    accessibilityLabel={lib.name ?? lib.id}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: newSelectedLibs.has(lib.id!) }}
-                  >
-                    <Ionicons
-                      name={newSelectedLibs.has(lib.id!) ? "checkbox" : "square-outline"}
-                      size={22}
-                      color={newSelectedLibs.has(lib.id!) ? theme.colors.accent : theme.colors.textMuted}
-                    />
-                    <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{lib.name ?? lib.id}</Text>
-                  </Pressable>
-                ))}
-                {newSelectedLibs.size > 0 && (
-                  <Pressable
-                    onPress={() => setNewSelectedLibs(new Set())}
-                    style={{ paddingVertical: 6 }}
-                    accessible={true}
-                    accessibilityLabel={t("admin.users.clearAllUnrestricted")}
-                    accessibilityRole="button"
-                  >
-                    <Text style={{ color: theme.colors.accent, fontSize: 13, textAlign: "center" }}>
-                      {t("admin.users.clearAllUnrestricted")}
-                    </Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-          </ScrollView>
+      <BottomSheet
+        visible={showCreate}
+        onClose={() => setShowCreate(false)}
+        title={t("admin.users.createUser")}
+        footer={
           <Pressable
             onPress={handleCreate}
             disabled={createUser.isPending}
-            style={[styles.createBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createUser.isPending ? 0.5 : 1 }]}
+            style={[styles.createBtn, { flex: 1, backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createUser.isPending ? 0.5 : 1 }]}
             accessible={true}
             accessibilityLabel={t("common.create")}
             accessibilityRole="button"
           >
             <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 15 }}>{t("common.create")}</Text>
           </Pressable>
+        }
+      >
+        <TextInput placeholder={`${t("admin.users.username")} *`} placeholderTextColor={theme.colors.textMuted} value={newUsername} onChangeText={setNewUsername} autoCapitalize="none" style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
+        <TextInput placeholder={t("admin.users.email")} placeholderTextColor={theme.colors.textMuted} value={newEmail} onChangeText={setNewEmail} keyboardType="email-address" autoCapitalize="none" style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
+        <TextInput placeholder={`${t("admin.users.password")} *`} placeholderTextColor={theme.colors.textMuted} value={newPassword} onChangeText={setNewPassword} secureTextEntry style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+          <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("admin.users.admin")}</Text>
+          <AppSwitch value={newIsAdmin} onValueChange={setNewIsAdmin} />
         </View>
-      </Modal>
+        <View style={{ marginBottom: 4 }}>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 4 }}>
+            {t("admin.users.maxProfiles", "Max profiles")}
+          </Text>
+          <TextInput
+            placeholder="0"
+            placeholderTextColor={theme.colors.textMuted}
+            value={newMaxProfiles}
+            onChangeText={setNewMaxProfiles}
+            keyboardType="number-pad"
+            style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+          />
+          <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: -8, marginBottom: 12 }}>
+            {t("admin.users.maxProfilesHelp", "0 = unlimited")}
+          </Text>
+        </View>
+        <View style={{ marginBottom: 4 }}>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 4 }}>
+            {t("admin.users.maxDevicesPerProfile", "Max devices per profile")}
+          </Text>
+          <TextInput
+            placeholder="0"
+            placeholderTextColor={theme.colors.textMuted}
+            value={newMaxDevicesPerProfile}
+            onChangeText={setNewMaxDevicesPerProfile}
+            keyboardType="number-pad"
+            style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+          />
+          <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: -8, marginBottom: 12 }}>
+            {t("admin.users.maxDevicesPerProfileHelp", "0 = unlimited")}
+          </Text>
+        </View>
+        {!newIsAdmin && libraries.length > 0 && (
+          <View style={{ marginBottom: 16 }}>
+            <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600", marginBottom: 4 }}>
+              {t("admin.users.libraryAccess", "Library Access")}
+            </Text>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: 8 }}>
+              {newSelectedLibs.size === 0
+                ? t("admin.users.unrestrictedDesc")
+                : t("admin.users.restrictedDesc", { count: newSelectedLibs.size, libraryWord: newSelectedLibs.size === 1 ? "library" : "libraries" })}
+            </Text>
+            {newSelectedLibs.size === 0 && (
+              <View style={{ backgroundColor: theme.colors.accent + "22", borderRadius: theme.radii.md, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", marginBottom: 8 }}>
+                <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{t("admin.users.unrestricted")}</Text>
+              </View>
+            )}
+            {libraries.map((lib) => (
+              <Pressable
+                key={lib.id}
+                onPress={() => handleToggleNewLib(lib.id!)}
+                style={[styles.libRow, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
+                accessible={true}
+                accessibilityLabel={lib.name ?? lib.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: newSelectedLibs.has(lib.id!) }}
+              >
+                <Ionicons
+                  name={newSelectedLibs.has(lib.id!) ? "checkbox" : "square-outline"}
+                  size={22}
+                  color={newSelectedLibs.has(lib.id!) ? theme.colors.accent : theme.colors.textMuted}
+                />
+                <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{lib.name ?? lib.id}</Text>
+              </Pressable>
+            ))}
+            {newSelectedLibs.size > 0 && (
+              <Pressable
+                onPress={() => setNewSelectedLibs(new Set())}
+                style={{ paddingVertical: 6 }}
+                accessible={true}
+                accessibilityLabel={t("admin.users.clearAllUnrestricted")}
+                accessibilityRole="button"
+              >
+                <Text style={{ color: theme.colors.accent, fontSize: 13, textAlign: "center" }}>
+                  {t("admin.users.clearAllUnrestricted")}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+      </BottomSheet>
 
       {actionUser && (
         <UserActionsSheet
@@ -1079,8 +1048,6 @@ const styles = StyleSheet.create({
   userCard: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
   avatar: { width: 36, height: 36, borderRadius: 18, justifyContent: "center", alignItems: "center" },
   profileAvatar: { width: 28, height: 28, borderRadius: 14, justifyContent: "center", alignItems: "center", overflow: "hidden" },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32 },
   input: { paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, marginBottom: 12 },
   createBtn: { paddingVertical: 14, alignItems: "center" },
   libRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 6 },

@@ -1,4 +1,4 @@
-import { ScrollView, View, RefreshControl, Text, Pressable, Modal, Switch, StyleSheet, Alert } from "react-native";
+import { ScrollView, View, RefreshControl, Text, Pressable, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Skeleton } from "../../../src/components/Skeleton";
@@ -30,9 +30,14 @@ interface FeedConfig {
 // the historical default (20) when unset/invalid. Mirrors web's home.lazy.tsx
 // (`cfg.maxItems && cfg.maxItems > 0 ? cfg.maxItems : undefined`).
 import { useAuthStore, toast, useDemoStore } from "@evey/store";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { MediaRow } from "../../../src/components/MediaRow";
+import { RowTitle } from "../../../src/components/RowTitle";
+import { BottomSheet } from "../../../src/components/BottomSheet";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { AppSwitch } from "../../../src/components/AppSwitch";
 import { MediaActionsSheet } from "../../../src/components/MediaActionsSheet";
 import { filterUnwatched, useWatchedMap } from "../../../src/hooks/useWatchedMap";
 import { useCollections } from "../../../src/api/collections";
@@ -45,7 +50,7 @@ import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { coverArtUri } from "../../../src/lib/coverArtUri";
 import { FEED_TYPES, feedItemsToCards, pluginFillsSlot, resolveMaxItems } from "@evey/client";
 import { useRefetchOnReturn } from "@evey/client/native/useRefetchOnReturn";
-import { ROW_CARD_WIDTH } from "../../../src/lib/rowCardWidth";
+import { useRowCardWidth } from "../../../src/lib/rowCardWidth";
 
 
 interface MusicAlbumLite { id?: string; title?: string; artist?: string; coverArtUrl?: string }
@@ -69,9 +74,9 @@ function MusicLibraryRow({ libraryId, name, maxItems }: { libraryId: string; nam
   if (isError) return <LoadFailed inline onRetry={() => void refetch()} />;
   if (!isLoading && albums.length === 0) return null;
   return (
-    <View style={{ marginVertical: 8 }}>
-      <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: "700", marginHorizontal: 16, marginBottom: 8 }}>{name}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 12 }}>
+    <View style={{ marginBottom: theme.spacing.lg }}>
+      <RowTitle title={name} style={{ paddingHorizontal: theme.spacing.md, marginBottom: theme.spacing.sm }} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: theme.spacing.md, gap: 12 }}>
         {albums.map((a) => (
           <Pressable
             key={a.id}
@@ -126,9 +131,9 @@ function PhotoLibraryRow({ libraryId, name, maxItems }: { libraryId: string; nam
   if (isError) return <LoadFailed inline onRetry={() => void refetch()} />;
   if (!isLoading && albums.length === 0) return null;
   return (
-    <View style={{ marginVertical: 8 }}>
-      <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: "700", marginHorizontal: 16, marginBottom: 8 }}>{name}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 12 }}>
+    <View style={{ marginBottom: theme.spacing.lg }}>
+      <RowTitle title={name} style={{ paddingHorizontal: theme.spacing.md, marginBottom: theme.spacing.sm }} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: theme.spacing.md, gap: 12 }}>
         {albums.map((a) => {
           const last = (a.name ?? "").split("/").pop() ?? "";
           return (
@@ -390,82 +395,71 @@ function FeedCustomizeModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={[feedStyles.backdrop, { backgroundColor: "rgba(0,0,0,0.5)" }]}>
-        <View style={[feedStyles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-          <Text style={[feedStyles.sheetTitle, { color: theme.colors.text }]}>
-            {t("media.home.customizeFeed") || "Customize Feed"}
-          </Text>
-          <ScrollView style={{ maxHeight: 400 }}>
-            {local.map((c, i) => (
-              <View key={c.feedType} style={[feedStyles.row, { borderBottomColor: theme.colors.border }]}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Pressable
-                    onPress={() => move(i, -1)}
-                    disabled={i === 0}
-                    hitSlop={8}
-                    accessible
-                    accessibilityRole="button"
-                    accessibilityLabel={t("common.feeds.moveUp", "Move section up")}
-                  >
-                    <Ionicons name="chevron-up" size={18} color={i === 0 ? theme.colors.border : theme.colors.textMuted} />
-                  </Pressable>
-                  <Pressable
-                    onPress={() => move(i, 1)}
-                    disabled={i === local.length - 1}
-                    hitSlop={8}
-                    accessible
-                    accessibilityRole="button"
-                    accessibilityLabel={t("common.feeds.moveDown", "Move section down")}
-                  >
-                    <Ionicons name="chevron-down" size={18} color={i === local.length - 1 ? theme.colors.border : theme.colors.textMuted} />
-                  </Pressable>
-                </View>
-                <Text style={[feedStyles.feedLabel, { color: theme.colors.text }]}>
-                  {feedLabel(c.feedType ?? "")}
-                </Text>
-                <Switch
-                  value={c.enabled}
-                  onValueChange={() => toggle(i)}
-                  trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
-                />
-              </View>
-            ))}
-          </ScrollView>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      title={t("media.home.customizeFeed") || "Customize Feed"}
+      footer={
+        <>
           <Pressable
             onPress={resetAll}
-            style={[feedStyles.resetBtn, { marginTop: 16 }]}
+            style={[feedStyles.action, { borderRadius: theme.radii.md }]}
             accessible
             accessibilityRole="button"
             accessibilityLabel={t("common.feeds.resetDefaults", "Reset to Defaults")}
           >
             <Ionicons name="refresh-outline" size={14} color={theme.colors.textMuted} />
-            <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>{t("common.feeds.resetDefaults", "Reset to Defaults")}</Text>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 13, flexShrink: 1 }}>{t("common.feeds.resetDefaults", "Reset to Defaults")}</Text>
           </Pressable>
           <Pressable
             onPress={onClose}
-            style={[feedStyles.cancelBtn, { backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.md, marginTop: 8 }]}
+            style={[feedStyles.action, { backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.md }]}
             accessible
             accessibilityRole="button"
             accessibilityLabel={t("common.close") || "Close"}
           >
             <Text style={{ color: theme.colors.text, fontWeight: "500", fontSize: 15 }}>{t("common.close") || "Close"}</Text>
           </Pressable>
+        </>
+      }
+    >
+      {local.map((c, i) => (
+        <View key={c.feedType} style={[feedStyles.row, { borderBottomColor: theme.colors.border }]}>
+          <Pressable
+            onPress={() => move(i, -1)}
+            disabled={i === 0}
+            style={feedStyles.arrow}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t("common.feeds.moveUp", "Move section up")}
+          >
+            <Ionicons name="chevron-up" size={18} color={i === 0 ? theme.colors.border : theme.colors.textMuted} />
+          </Pressable>
+          <Pressable
+            onPress={() => move(i, 1)}
+            disabled={i === local.length - 1}
+            style={feedStyles.arrow}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t("common.feeds.moveDown", "Move section down")}
+          >
+            <Ionicons name="chevron-down" size={18} color={i === local.length - 1 ? theme.colors.border : theme.colors.textMuted} />
+          </Pressable>
+          <Text style={[feedStyles.feedLabel, { color: theme.colors.text }]}>
+            {feedLabel(c.feedType ?? "")}
+          </Text>
+          <AppSwitch value={c.enabled} onValueChange={() => toggle(i)} accessibilityLabel={feedLabel(c.feedType ?? "")} />
         </View>
-      </View>
-    </Modal>
+      ))}
+    </BottomSheet>
   );
 }
 
 const feedStyles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: "flex-end" },
-  sheet: { padding: 20, paddingBottom: 32 },
-  sheetTitle: { fontSize: 18, fontWeight: "700", marginBottom: 16 },
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12 },
-  feedLabel: { flex: 1, fontSize: 14, fontWeight: "500" },
-  saveBtn: { paddingVertical: 12, alignItems: "center" },
-  cancelBtn: { paddingVertical: 12, alignItems: "center" },
-  resetBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8 },
+  row: { flexDirection: "row", alignItems: "center", minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth },
+  arrow: { width: 40, height: 44, alignItems: "center", justifyContent: "center" },
+  feedLabel: { flex: 1, fontSize: 14, fontWeight: "500", marginHorizontal: 8 },
+  action: { flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 8 },
 });
 
 export default function HomeScreen() {
@@ -543,6 +537,8 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showCustomize, setShowCustomize] = useState(false);
   const demo = useDemoStore((st) => st.demoMode);
+  const insets = useSafeAreaInsets();
+  const rowCardWidth = useRowCardWidth();
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -648,7 +644,7 @@ export default function HomeScreen() {
     Object.keys(pluginNames).length > 0;
 
   if (isLoading && !refreshing) {
-    const skeletonW = ROW_CARD_WIDTH;
+    const skeletonW = rowCardWidth;
     const skeletonH = skeletonW * 1.5;
     return (
       <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
@@ -675,19 +671,19 @@ export default function HomeScreen() {
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingBottom: theme.spacing.xl }}
+        contentContainerStyle={{ paddingBottom: theme.spacing.xl, paddingRight: insets.right }}
         // A plugin's page on this screen holds its frames while it scrolls.
         onScrollBeginDrag={noteScrollActivity}
         onScroll={noteScrollActivity}
         scrollEventThrottle={100}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
       >
-        <View style={{ paddingTop: theme.spacing.md }}>
+        <View style={{ paddingTop: demo ? theme.spacing.md : 0 }}>
           {/* The home layout is the shared profile's on the demo: not offered. */}
           {demo ? null : (
           <Pressable
             onPress={() => setShowCustomize(true)}
-            style={{ alignSelf: "flex-end", marginRight: theme.spacing.md, marginBottom: theme.spacing.sm, flexDirection: "row", alignItems: "center", gap: 4 }}
+            style={{ alignSelf: "flex-end", minHeight: 44, paddingHorizontal: theme.spacing.md, flexDirection: "row", alignItems: "center", gap: 4 }}
             accessible
             accessibilityRole="button"
             accessibilityLabel={t("common.feeds.customize")}

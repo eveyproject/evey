@@ -18,6 +18,7 @@ import { ScreenState } from "../components/ScreenState";
 import { StackHeader } from "../components/StackHeader";
 import { navigate } from "../app/router";
 import { useMusicQueueStore, trackToQueueTrack } from "../music/queue";
+import { useQueueActions } from "../music/useQueueActions";
 
 const TRACKS_LIMIT = 100;
 const ART = CARD_WIDTH_GRID / 10;
@@ -169,6 +170,9 @@ export function MusicScreen({ libraryId }: { libraryId?: string }) {
 export function AlbumScreen({ albumId, libraryId }: { albumId: string; libraryId?: string }) {
   const { t } = useTranslation();
   const setQueue = useMusicQueueStore((s) => s.setQueue);
+  const queue = useMusicQueueStore((s) => s.queue);
+  const queueTracks = useQueueActions();
+  const queuedIds = new Set(queue.map((q) => q.id));
   const currentTrackId = useCurrentTrackId();
   const { data, isLoading, isError, refetch } = useMusicServiceListTracks(
     { libraryId, albumId },
@@ -191,13 +195,29 @@ export function AlbumScreen({ albumId, libraryId }: { albumId: string; libraryId
             <div className="album-names">
               <h1 className="album-title">{title}</h1>
               <p className="album-artist">{items[0]?.artist ?? ""}</p>
+              {items.length > 0 ? (
+                <FocusRoot className="album-actions">
+                  <Pressable className="tv-card album-action primary" label={t("common.play")} onPress={() => setQueue(items.map(trackToQueueTrack), 0)}>
+                    <Icon name="play" size={20} />
+                    {t("common.play")}
+                  </Pressable>
+                  <Pressable className="tv-card album-action" label={t("media.music.addToQueue")} onPress={() => queueTracks(items.map(trackToQueueTrack))}>
+                    <span className="album-plus">+</span>
+                    {t("media.music.addToQueue")}
+                  </Pressable>
+                </FocusRoot>
+              ) : null}
             </div>
           </div>
           {items.length === 0 ? <div className="center-fill pad-top"><p className="muted big">{t("media.music.noTracks")}</p></div> : null}
           {items.map((tr, i) => {
             const playing = !!tr.id && tr.id === currentTrackId;
+            const queued = !!tr.id && queuedIds.has(tr.id);
             return (
-              <Pressable key={tr.id} className="tv-card album-track" autoFocus={i === 0} label={tr.title} onPress={() => setQueue(items.map(trackToQueueTrack), i)}>
+              // The "+" sits one press to the right of the row, so OK on the
+              // row still plays; a track already queued shows a tick.
+              <div key={tr.id} className="album-line">
+              <Pressable className="tv-card album-track" autoFocus={i === 0} label={tr.title} onPress={() => setQueue(items.map(trackToQueueTrack), i)}>
                 <span className="album-track-no">{tr.trackNumber || i + 1}</span>
                 <span className="album-track-text">
                   <span className={`album-track-title ${playing ? "accent" : ""}`}>{tr.title || "-"}</span>
@@ -205,6 +225,10 @@ export function AlbumScreen({ albumId, libraryId }: { albumId: string; libraryId
                 </span>
                 {tr.duration ? <span className="album-track-time">{formatTime(tr.duration)}</span> : null}
               </Pressable>
+              <Pressable className={`queue-btn album-queue ${queued ? "on" : ""}`} label={`${t("media.music.addToQueue")}: ${tr.title || "-"}`} onPress={() => queueTracks([trackToQueueTrack(tr)])}>
+                {queued ? <Icon name="checkmark" size={22} /> : <span className="album-plus">+</span>}
+              </Pressable>
+              </div>
             );
           })}
         </FocusRoot>

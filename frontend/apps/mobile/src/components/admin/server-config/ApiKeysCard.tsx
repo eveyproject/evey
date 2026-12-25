@@ -75,6 +75,7 @@ export function ApiKeysCard({ getEntryValue, saveEntry, deleteEntry, saving }: A
             </View>
             <View style={styles.inputLine}>
               <TextInput
+                disableFullscreenUI
                 value={draft}
                 onChangeText={(v) => setDrafts((p) => ({ ...p, [field.dbKey]: v }))}
                 style={[styles.input, { backgroundColor: theme.colors.surfaceRaised, color: theme.colors.text, borderRadius: theme.radii.md, borderColor: theme.colors.border }]}

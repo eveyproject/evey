@@ -38,7 +38,7 @@ function chartWidth(available: number, count: number, minStep: number): number {
 function ChartCard({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <div className="p-4 rounded-[var(--radius-lg)] bg-[var(--surface)] border border-[var(--border)] min-w-0">
-      <div className="flex items-center justify-between gap-2 h-7 mb-3">
+      <div className="flex items-center justify-between gap-2 h-7 mb-3 max-sm:h-auto max-sm:flex-wrap">
         <h3 className="text-sm font-semibold text-[var(--text)] truncate min-w-0">{title}</h3>
         {actions}
       </div>

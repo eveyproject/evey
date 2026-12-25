@@ -217,6 +217,22 @@ describe("usePlayerKeyboard", () => {
     });
   });
 
+  // With the provider's step registered, the arrows go through it: that is
+  // what lets them cross 100% into the boost zone, like the wheel.
+  describe("volume through the player's 0-200% step", () => {
+    it("hands ArrowUp and ArrowDown to the step and leaves the element alone", () => {
+      const step = vi.fn();
+      const args = { ...makeArgs(video), volumeStepRef: { current: step } };
+      renderHook(() => usePlayerKeyboard(args));
+
+      pressKey("ArrowUp");
+      expect(step).toHaveBeenLastCalledWith(0.1);
+      pressKey("ArrowDown");
+      expect(step).toHaveBeenLastCalledWith(-0.1);
+      expect(video.volume).toBeCloseTo(0.5);
+    });
+  });
+
   describe("mute (m)", () => {
     it("toggles muted on", () => {
       const args = makeArgs(video);
@@ -301,7 +317,7 @@ describe("usePlayerKeyboard", () => {
     });
 
     // A viewer refusing the next episode used to be thrown out of the player
-    // by the very key they reached for (prod 2026-10-15).
+    // by the very key they reached for.
     it("cancels a running credits countdown instead of leaving the player", () => {
       const args = makeArgs(video);
       const cancel = vi.fn();

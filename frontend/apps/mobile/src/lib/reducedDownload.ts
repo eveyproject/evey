@@ -14,23 +14,26 @@
 // slice instead of the film, and the server's disk footprint is only the tail
 // we have not picked up yet.
 
+import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { createDownloadTask, completeHandler, directories } from "@kesha-antonov/react-native-background-downloader";
 import { eveyFetch } from "@evey/api";
-import { moveMediaFile } from "@evey/media-caps";
 import { joinDownloadSlices, deleteJoinedSlices, sliceFileName, OptimizeError } from "@evey/offline-audio";
 import { getServerUrl } from "./server-config";
 import { audioPassNotificationTitle } from "./downloadNotificationTexts";
 import { claimReducedJob, releaseReducedJob, type ReducedJob } from "./reducedDownloadState";
 import {
+  cacheDownloadPoster,
   clearDownloadInFlight,
   deleteDownloadedFileAnywhere,
   notifyDownloadProgress,
+  privateDownloadDest,
   recordDownloadedFile,
   registerDownloadInFlight,
   resolveDownloadDest,
   toFileUri,
   type DownloadAuthContext,
+  type DownloadDisplay,
 } from "./downloads";
 
 /** What the server will hand over, and whether it is worth offering at all. */
@@ -105,7 +108,7 @@ export async function startReducedDownload(
   title: string,
   durationMs: number,
   slices: number,
-  opts?: { authContext?: DownloadAuthContext },
+  opts?: { authContext?: DownloadAuthContext; display?: Omit<DownloadDisplay, "posterPath"> },
 ): Promise<string> {
   // Claimed BEFORE the first await, or a double tap starts two collections of
   // the same film into the same staging dir: the second caller would sail past
@@ -146,19 +149,37 @@ export async function startReducedDownload(
     }
 
     throwIfCancelled(job);
-    const joined = `${dir}/joined.mkv`;
-    await joinDownloadSlices(dir, job.slices, joined, durationMs, (p) => {
-      if (p.stage === "join") notifyDownloadProgress(mediaItemId, 0.9 + (p.permille / 1000) * 0.1);
-    }, title, audioPassNotificationTitle());
+    // The Apple build of the join writes MP4, the one container its player opens.
+    const ext = Platform.OS === "ios" ? "mp4" : "mkv";
+    const slicesSize = await totalSliceSize(dir, job.slices);
+    const joinInto = (out: string) =>
+      joinDownloadSlices(dir, job.slices, out, durationMs, (p) => {
+        if (p.stage === "join") notifyDownloadProgress(mediaItemId, 0.9 + (p.permille / 1000) * 0.1);
+      }, title, audioPassNotificationTitle());
 
-    // Publish where the user (and VLC) can reach it, then let the staging dir
-    // go. The move is the last irreversible step on purpose.
-    const dest = await resolveDownloadDest(title, mediaItemId, "mkv");
-    if (!(await moveMediaFile(joined, dest))) {
-      await FileSystem.moveAsync({ from: toFileUri(joined), to: toFileUri(dest) });
+    // Joined where the user (and VLC) can reach it, never moved there: the
+    // public folder is another volume than the staging dir, a rename does not
+    // cross it and expo refuses to write to it. The native join writes beside
+    // its target and renames, so a file at `dest` is always a whole one.
+    let dest = await resolveDownloadDest(title, mediaItemId, ext);
+    try {
+      await joinInto(dest);
+    } catch (err) {
+      // The public folder may be missing or closed to the app: the film then
+      // stays in the app's own storage rather than being lost.
+      const fallback = privateDownloadDest(mediaItemId, ext);
+      if (job.cancelled || fallback === dest || !(err instanceof OptimizeError) || err.code !== "join-failed") throw err;
+      console.warn(`evey-dl reduced public join failed ${mediaItemId}, kept private`, err);
+      dest = fallback;
+      await joinInto(dest);
     }
-    const size = await fileSize(dest);
-    await recordDownloadedFile(mediaItemId, title, dest, size, opts?.authContext, ["aac"]);
+    // expo answers nothing about a file in the public folder: the slices give
+    // the size then, short of the container's few kilobytes.
+    const size = (await fileSize(dest)) || slicesSize;
+    await recordDownloadedFile(mediaItemId, title, dest, size, opts?.authContext, ["aac"], {
+      ...opts?.display,
+      posterPath: await cacheDownloadPoster(mediaItemId),
+    });
 
     await deleteJoinedSlices(dir, job.slices);
     await cleanupStaging(dir);
@@ -167,6 +188,8 @@ export async function startReducedDownload(
     console.log(`evey-dl reduced done ${mediaItemId} -> ${dest} (${job.slices} slices)`);
     return dest;
   } catch (err) {
+    // The toast only names a family of failures: the reason goes to the log.
+    if (!job.cancelled) console.warn(`evey-dl reduced failed ${mediaItemId}`, err);
     // A cancelled or failed reduced download leaves nothing behind: the
     // staging dir is ours alone, and the server job is the server's copy of
     // the same abandoned work.
@@ -297,6 +320,12 @@ async function fileSize(path: string): Promise<number> {
   } catch {
     return 0;
   }
+}
+
+async function totalSliceSize(dir: string, slices: number): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < slices; i++) total += await fileSize(`${dir}/${sliceFileName(i)}`);
+  return total;
 }
 
 /** Sleep between polls, but come back immediately on a cancel: a user who

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { View, Pressable, StyleSheet, ScrollView } from "react-native";
+import { View, Pressable, StyleSheet, ScrollView, type ViewInstance } from "react-native";
 import { router, usePathname } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
@@ -31,7 +31,7 @@ export function NavRail({ mode }: { mode: "main" | "admin" }) {
   const { open } = useDrawer();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const logoRef = useRef<View>(null);
+  const logoRef = useRef<ViewInstance>(null);
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const { data: requestPolicy } = useMediaRequestServiceGetRequestPolicy();
   const pluginAdminEntries = usePluginSlotEntries("admin.nav");
@@ -66,7 +66,9 @@ export function NavRail({ mode }: { mode: "main" | "admin" }) {
       style={[
         styles.rail,
         {
-          width: RAIL_WIDTH,
+          // The rail carries the camera cutout for everything beside it.
+          width: RAIL_WIDTH + insets.left,
+          paddingLeft: insets.left,
           backgroundColor: theme.colors.surface,
           borderRightColor: theme.colors.border,
           paddingTop: insets.top + 8,

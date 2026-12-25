@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, StyleSheet, AccessibilityInfo } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, StyleSheet, AccessibilityInfo, type TextInputInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { verifyParentalPin } from "@evey/client";
@@ -19,7 +19,7 @@ export function ParentalPINModal({ visible, onClose, onVerified, profileId }: Pa
   const [pin, setPin] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
 
   useEffect(() => {
     if (visible) {

@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // Regression: opening the Music tab crashed the whole screen with "Rendered
 // more hooks than during the previous render" the moment the libraries query
-// resolved (tester report, 2026-08-31). Hooks declared BELOW the loading/empty
+// resolved (tester report). Hooks declared BELOW the loading/empty
 // early returns run on the second render but not the first - the exact class
 // the in-file comment already warned about for renderArtist; retryTab
 // reintroduced it. This test renders the pending state first, then lets the
@@ -21,20 +21,22 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
   Pressable: ({ children, onPress, accessibilityLabel, ...p }: any) =>
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
-  FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) =>
+  FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent }: any) =>
     React.createElement(
       "div",
-      null,
+      { "data-testid": "list" },
+      ListHeaderComponent,
       (data ?? []).length === 0
         ? (ListEmptyComponent ?? null)
         : data.map((item: any, i: number) =>
             React.createElement(React.Fragment, { key: keyExtractor ? keyExtractor(item, i) : i }, renderItem({ item, index: i })),
           ),
     ),
-  Dimensions: { get: () => ({ width: 390, height: 844 }) },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFillObject: {} },
   Alert: { alert: vi.fn() },
 }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("expo-image", () => ({ Image: (p: any) => React.createElement("img", { alt: "", ...p }) }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: (p: any) => React.createElement("span", p) }));
 vi.mock("expo-router", () => ({ useLocalSearchParams: () => ({}), router: { push: vi.fn() } }));
@@ -57,6 +59,10 @@ vi.mock("../../../src/components/Skeleton", () => ({ Skeleton: () => React.creat
 vi.mock("../../../src/components/AddToPlaylistSheet", () => ({ AddToPlaylistSheet: () => null }));
 vi.mock("../../../src/components/LoadFailed", () => ({ LoadFailed: () => React.createElement("div", { "data-testid": "load-failed" }) }));
 vi.mock("../../../src/components/music/TrackArt", () => ({ TrackArt: () => null }));
+vi.mock("../../../src/components/music/useQueueActions", () => ({ useQueueActions: () => vi.fn(() => []) }));
+vi.mock("../../../src/components/BottomSheet", () => ({
+  BottomSheet: ({ children }: { children: React.ReactNode }) => React.createElement("div", null, children),
+}));
 vi.mock("../../../src/components/music/MusicPlaylistsTab", () => ({ MusicPlaylistsTab: () => null }));
 vi.mock("../../../src/lib/downloads", () => ({
   startDownload: vi.fn(),
@@ -117,6 +123,8 @@ async function openTracks() {
   );
   fetchState.resolveLibraries?.({ libraries: [{ id: "l1", name: "Musique", type: "LIBRARY_TYPE_MUSIC" }] });
   fireEvent.click(await screen.findByText("media.music.tracks"));
+  // "Add to playlist" is a tile of the track's actions sheet.
+  fireEvent.click((await screen.findAllByLabelText("media.music.trackActions"))[0]);
   return (await screen.findByLabelText("media.music.addToPlaylist")) as HTMLButtonElement;
 }
 
@@ -157,6 +165,15 @@ describe("MusicScreen", () => {
     fetchState.rejectLibraries?.(new Error("boom"));
     await waitFor(() => expect(screen.getByTestId("load-failed")).toBeTruthy());
     expect(screen.queryByText("media.music.noMusicLibraries")).toBeNull();
+  });
+
+  // Pinned above the list, the title, tabs and filters filled a sideways phone
+  // and no track could be reached.
+  it("scrolls its title, tabs and search away with the list", async () => {
+    await openTracks();
+    const list = screen.getByTestId("list");
+    for (const text of ["media.music.title", "media.music.tracks"]) expect(list.contains(screen.getByText(text))).toBe(true);
+    expect(list.contains(screen.getByPlaceholderText("media.search.placeholder"))).toBe(true);
   });
 
   // The demo's playlists are the shared account's and the server refuses

@@ -3,6 +3,10 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import React from "react";
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 411, height: 914 }),
+  StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   Pressable: ({ children, onPress, testID, accessibilityLabel, ...p }: any) =>

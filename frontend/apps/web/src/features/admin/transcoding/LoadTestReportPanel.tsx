@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "@evey/api";
 import { BOTTLENECK_REASONS, adviceLine, remoteLines, gridRows, deviceLines, formatMbps, limiterLine, mixParts, phaseKey, poolShares, servedPathLines, stopCause, stopReasonKey, verdictLine, windowStateKey } from "./loadTestHelpers";
@@ -57,16 +58,16 @@ export function LoadTestReportPanel({
       {/* One row per audience size measured: what it cost and whether it
           held. The repeated windows behind each row are in the details. */}
       {grid.length > 0 && (
-        <div className="overflow-x-auto" data-testid="load-test-grid">
+        <ScrollTable testId="load-test-grid">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--text-muted)]">
-                <th className="py-1 pr-3 font-medium">{t("admin.loadtest.grid.viewers")}</th>
-                <th className="py-1 pr-3 font-medium">{t("admin.loadtest.grid.cpu")}</th>
-                <th className="py-1 pr-3 font-medium">{t("admin.loadtest.grid.mem")}</th>
-                <th className="py-1 pr-3 font-medium">{t("admin.loadtest.grid.disk")}</th>
-                <th className="py-1 pr-3 font-medium">{t("admin.loadtest.grid.served")}</th>
-                <th className="py-1 font-medium">{t("admin.loadtest.grid.state")}</th>
+              <tr className="max-sm:flex border-b border-[var(--border)] text-left text-xs text-[var(--text-muted)]">
+                <th className="max-sm:w-24 max-sm:shrink-0 py-1 pr-3 font-medium">{t("admin.loadtest.grid.viewers")}</th>
+                <th className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3 font-medium">{t("admin.loadtest.grid.cpu")}</th>
+                <th className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3 font-medium">{t("admin.loadtest.grid.mem")}</th>
+                <th className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3 font-medium">{t("admin.loadtest.grid.disk")}</th>
+                <th className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3 font-medium">{t("admin.loadtest.grid.served")}</th>
+                <th className="max-sm:w-20 max-sm:shrink-0 py-1 font-medium">{t("admin.loadtest.grid.state")}</th>
               </tr>
             </thead>
             <tbody>
@@ -77,17 +78,17 @@ export function LoadTestReportPanel({
                     key={`${g.viewers}-${i}`}
                     className={
                       answer
-                        ? "border-b border-[var(--border)] font-semibold text-[var(--text)]"
-                        : "border-b border-[var(--border)] text-[var(--text-muted)]"
+                        ? "max-sm:flex border-b border-[var(--border)] font-semibold text-[var(--text)]"
+                        : "max-sm:flex border-b border-[var(--border)] text-[var(--text-muted)]"
                     }
                     data-testid={answer ? "load-test-grid-answer" : "load-test-grid-row"}
                   >
-                    <td className="py-1 pr-3">{g.viewers ?? 0}</td>
-                    <td className="py-1 pr-3">{Math.round(g.resources?.cpuPercentAvg ?? 0)}%</td>
-                    <td className="py-1 pr-3">{formatBytes(g.resources?.processRssBytesAvg ?? 0)}</td>
-                    <td className="py-1 pr-3">{diskMeasured ? formatMbps(g.resources?.diskReadBytesPerSec ?? 0) : "-"}</td>
-                    <td className="py-1 pr-3">{formatMbps(g.resources?.servedBytesPerSec ?? 0)}</td>
-                    <td className={g.held ? "py-1 text-[var(--color-success)]" : "py-1 text-[var(--color-warning)]"}>
+                    <td className="max-sm:w-24 max-sm:shrink-0 py-1 pr-3">{g.viewers ?? 0}</td>
+                    <td className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3">{Math.round(g.resources?.cpuPercentAvg ?? 0)}%</td>
+                    <td className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3">{formatBytes(g.resources?.processRssBytesAvg ?? 0)}</td>
+                    <td className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3">{diskMeasured ? formatMbps(g.resources?.diskReadBytesPerSec ?? 0) : "-"}</td>
+                    <td className="max-sm:order-1 max-sm:w-28 max-sm:shrink-0 py-1 pr-3">{formatMbps(g.resources?.servedBytesPerSec ?? 0)}</td>
+                    <td className={g.held ? "max-sm:w-20 max-sm:shrink-0 py-1 text-[var(--color-success)]" : "max-sm:w-20 max-sm:shrink-0 py-1 text-[var(--color-warning)]"}>
                       {t(g.held ? "admin.loadtest.grid.ok" : "admin.loadtest.grid.ko")}
                     </td>
                   </tr>
@@ -95,7 +96,7 @@ export function LoadTestReportPanel({
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollTable>
       )}
 
       <details className="text-sm" data-testid="load-test-details">
@@ -198,7 +199,8 @@ export function LoadTestReportPanel({
           the machine's block counters over the library's devices, absent
           when none was mapped. */}
       {windows.length > 0 && (
-        <div className="overflow-x-auto" data-testid="load-test-windows">
+        <div data-testid="load-test-windows">
+          <ScrollTable>
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--text-muted)]">
@@ -244,12 +246,13 @@ export function LoadTestReportPanel({
               })}
             </tbody>
           </table>
+          </ScrollTable>
           <p className="text-xs text-[var(--text-muted)]">{t("admin.loadtest.table.note")}</p>
         </div>
       )}
       {/* A report from before the holds were kept: one row per measured tier. */}
       {windows.length === 0 && (report.tiers?.length ?? 0) > 0 && (
-        <div className="overflow-x-auto" data-testid="load-test-tiers">
+        <ScrollTable testId="load-test-tiers">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[var(--border)] text-left text-xs text-[var(--text-muted)]">
@@ -287,7 +290,7 @@ export function LoadTestReportPanel({
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollTable>
       )}
       {/* What ONE more viewer costs: the slope between measured tiers, never
           a total divided by a headcount (that charges the idle server to
@@ -458,6 +461,16 @@ export function LoadTestReportPanel({
           )}
         </div>
       </details>
+    </div>
+  );
+}
+
+// ScrollTable fades its right edge on a phone, so a table wider than the screen
+// shows that it goes on.
+function ScrollTable({ testId, children }: { testId?: string; children: ReactNode }) {
+  return (
+    <div className="overflow-x-auto phone:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]" data-testid={testId}>
+      <div className="phone:w-max phone:min-w-full phone:pr-8">{children}</div>
     </div>
   );
 }

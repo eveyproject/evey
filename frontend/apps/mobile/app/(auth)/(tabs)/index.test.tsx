@@ -24,7 +24,7 @@ vi.mock("react-native", () => ({
   Switch: () => null,
   AppState: { addEventListener: () => ({ remove: () => {} }) },
   StyleSheet: { create: (s: any) => s },
-  Dimensions: { get: () => ({ width: 390, height: 844 }) },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   Alert: { alert: vi.fn() },
 }));
 
@@ -71,6 +71,9 @@ vi.mock("../../../src/components/MediaRow", () => ({
     items && items.length > 0
       ? React.createElement("div", null, title, items.map((i: any) => React.createElement("i", { key: i.id }, `item:${i.id}`)))
       : null,
+}));
+vi.mock("../../../src/components/BottomSheet", () => ({
+  BottomSheet: ({ children, footer, visible }: any) => (visible ? React.createElement("div", { "data-testid": "modal" }, children, footer) : null),
 }));
 vi.mock("../../../src/components/CollectionRow", () => ({
   CollectionRow: ({ title, collections }: any) =>

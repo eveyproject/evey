@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const listMediaItemsMock = vi.fn().mockReturnValue({ data: undefined });
+const playlistItemsMock = vi.fn();
+const getItemMock = vi.fn();
 vi.mock("@evey/api", () => ({
   eveyFetch: vi.fn(),
+  playlistServiceGetPlaylistItems: (...args: unknown[]) => playlistItemsMock(...args),
+  libraryServiceGetMediaItem: (id: string) => getItemMock(id),
   useLibraryServiceListMediaItems: (...args: unknown[]) => listMediaItemsMock(...args),
 }));
 
@@ -197,6 +201,48 @@ describe("useNextEpisode", () => {
 
     expect(result.current.nextEpisode).toBeNull();
     expect(result.current.visible).toBe(false);
+  });
+});
+
+// Started from a playlist, a film has a next title too, and an episode's next
+// is the playlist's, not its season's.
+describe("useNextEpisode - in a playlist", () => {
+  const film = (id: string) => ({ id, type: "MEDIA_ITEM_TYPE_MOVIE" }) as V1MediaItem;
+  const inPlaylist = (media: V1MediaItem, entryId: string, onNavigate = vi.fn()) =>
+    renderHook(
+      () => useNextEpisode({ media, currentTime: 75, duration: 100, onNavigate, playlist: { playlistId: "pl", entryId } }),
+      { wrapper: createWrapper() },
+    );
+  beforeEach(() => {
+    vi.useRealTimers();
+    playlistItemsMock.mockReset().mockResolvedValue({
+      items: [{ mediaItemId: "f1" }, { mediaItemId: "song", mediaType: "music" }, { mediaItemId: "ep1", mediaType: "video" }, { mediaItemId: "f2" }],
+    });
+    getItemMock.mockReset().mockImplementation(async (id: string) => (id === "ep1" ? ep1 : film(id)));
+  });
+
+  it("offers the playlist's next video after a film, tracks left out", async () => {
+    const onNavigate = vi.fn();
+    const { result } = inPlaylist(film("f1"), "f1", onNavigate);
+    await waitFor(() => expect(result.current.nextEpisode?.id).toBe("ep1"));
+    expect(result.current.visible).toBe(true);
+    act(() => { result.current.playNow(); });
+    expect(onNavigate).toHaveBeenCalledWith("ep1");
+    expect(result.current.playlistRefFor("ep1")).toEqual({ playlistId: "pl", entryId: "ep1" });
+  });
+
+  it("leaves an episode for the playlist's next title, not its season's", async () => {
+    const { result } = inPlaylist(ep1, "ep1");
+    await waitFor(() => expect(result.current.nextEpisode?.id).toBe("f2"));
+    expect(result.current.previousEpisode?.id).toBe("f1");
+    // One picked in the episode list keeps the entry playing.
+    expect(result.current.playlistRefFor("ep3")).toEqual({ playlistId: "pl", entryId: "ep1" });
+  });
+
+  it("ends with the playlist", async () => {
+    const { result } = inPlaylist(film("f2"), "f2");
+    await waitFor(() => expect(result.current.previousEpisode?.id).toBe("ep1"));
+    expect(result.current.nextEpisode).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 ---
-source_sha: 93845c943beab9a2a81260d0f5a27b32a691bd76dbfcc40bc154a59715ff014b
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # Actualizaciones de las apps servidas por la instancia { #app-updates-served-by-the-instance }
@@ -15,7 +15,8 @@ conserva su propio código frente a un servidor más antiguo.
 ## Cómo encajan las piezas { #how-it-fits-together }
 
 - **La imagen lleva los bundles.** `make client-updates` construye un bundle
-  firmado por app en `client-updates/`, y la imagen copia ese directorio a
+  firmado por app, plataforma (el teléfono para Android e iOS, la TV para
+  Android) y runtime nativo en `client-updates/`, y la imagen copia ese directorio a
   `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`). Una imagen construida sin
   ese paso no sirve ninguna actualización, y las apps conservan el código con
   el que se construyeron.
@@ -42,7 +43,7 @@ conserva su propio código frente a un servidor más antiguo.
 ## Versión del runtime nativo { #native-runtime-version }
 
 Un bundle solo funciona en la compilación nativa para la que se hizo. Cada app
-declara una `runtimeVersion` en su `app.json` (`mobile-2`, `tv-2`), y un
+declara una `runtimeVersion` en su `app.json` (`mobile-3`, `tv-3`), y un
 bundle se almacena y se solicita con ese nombre.
 
 **Sube `runtimeVersion` en el mismo cambio que cualquier cosa nativa**: un
@@ -56,6 +57,39 @@ Una instancia no tiene ningún bundle para un runtime con el que no se
 construyó: una compilación de la tienda más antigua o más reciente
 sencillamente conserva su propio código.
 
+## El runtime nativo anterior { #the-previous-native-runtime }
+
+Una tienda tarda días en publicar una compilación, y los dispositivos tardan
+aún más en instalarla. Para que mientras tanto sigan recibiendo el código de la
+app, una versión lleva también bundles para el runtime anterior al declarado:
+el mismo commit, construido con las dependencias con las que se hicieron esas
+compilaciones de la tienda.
+
+`frontend/previous-runtime/` contiene lo que difiere, y nada más:
+
+- `runtime.json`: el runtime anterior de cada app, sus plataformas y las
+  dependencias fijadas a sus versiones anteriores;
+- `previous-pnpm-lock.yaml` y `patches/`: el lockfile y los parches correspondientes.
+
+`frontend/scripts/previous-runtime-tree.mjs` prepara una copia del frontend con
+esas dependencias, fuera del repositorio, y
+`build-client-update.mjs --previous-runtime` construye a partir de ella. La CI
+hace ambas cosas en cada pull request y comprueba allí los tipos de las apps:
+un código que necesita algo que falta en la compilación nativa anterior falla
+antes de fusionarse. Por eso una función nativa se busca en tiempo de
+ejecución, nunca se da por supuesta.
+
+- Tras un cambio de dependencias en las apps, ejecuta
+  `make previous-runtime-lock` y haz commit de `previous-pnpm-lock.yaml`. Su nombre lo deja
+  fuera del alcance de Dependabot: audítalo con el script de preparación y
+  `pnpm audit`.
+- Cuando suba `runtimeVersion`, sustituye el contenido de la carpeta por las
+  versiones, el lockfile y los parches del runtime que se deja atrás. Solo se
+  sirve un runtime anterior: un dispositivo con dos runtimes de retraso conserva
+  su propio código.
+- Cuando los dispositivos se hayan actualizado, borra la carpeta. No cambia nada
+  más.
+
 ## Suelo de versión { #release-floor }
 
 Una firma dice quién publicó una versión, no que sea reciente. Sin nada más,
@@ -67,7 +101,7 @@ fallo corregido desde entonces.
   (`createdAt` en el manifiesto firmado, fecha del committer).
 - Cada dispositivo mantiene un suelo: la más reciente entre la fecha del
   commit desde el que se hizo su compilación de la tienda (registrada por
-  Gradle) y la de la versión servida más reciente que se ha mostrado en él. El
+  la compilación) y la de la versión servida más reciente que se ha mostrado en él. El
   suelo solo sube.
 - La app no descarga nada por debajo del suelo y arranca la versión más
   reciente que tiene a esa altura o por encima, venga del servidor que venga.
@@ -97,6 +131,10 @@ Lo que se deduce de ello:
   firma puede hacer que una compilación rechace todas las actualizaciones:
   una compilación de la tienda no se puede reparar con una actualización que
   rechaza. `scripts/check-expo-updates-patch.mjs` garantiza ambas cosas.
+  La compilación de iOS registra el mismo commit en `Expo.plist`
+  (`EveyClientUpdateFloor`): el plugin de configuración
+  `withClientUpdatesIos` lo escribe en el prebuild y una fase de compilación
+  lo refresca en cada compilación de Xcode.
 - Dos compilaciones de un mismo commit son dos versiones con casi la misma
   fecha. Las apps almacenan una versión por fecha: si las dos fechas
   coinciden, la segunda no se almacena y la app conserva lo que ejecuta.
@@ -117,7 +155,9 @@ el texto de un cierre inesperado anterior.
 - Un bundle descartado no se vuelve a probar. La instancia tiene que publicar
   otro.
 - Cuando el bundle descartado no deja nada que arrancar (el anterior está por
-  debajo del suelo), la app se reinicia sola con su código integrado.
+  debajo del suelo), la app se reinicia sola con su código integrado. En iOS,
+  que no puede reiniciarse a sí mismo, el código integrado se carga en el
+  sitio.
 
 ## El parche de expo-updates { #the-expo-updates-patch }
 
@@ -129,7 +169,8 @@ lo que expo-updates no tiene ningún ajuste:
   manifiesto firmado es válido en todas las instancias;
 - la petición de vuelta atrás del guardián descarta una actualización incluso
   cuando ya ha arrancado con éxito antes;
-- cuando eso no deja nada que arrancar, la app se reinicia en lugar de fallar;
+- cuando eso no deja nada que arrancar, la app se reinicia con su código
+  integrado (Android) o lo carga en el sitio (iOS) en lugar de fallar;
 - el suelo de versión, y el arranque por versión en lugar de por dirección de
   servidor;
 - el código integrado en la app está fechado por su commit;
@@ -142,18 +183,24 @@ lo que expo-updates no tiene ningún ajuste:
 - las entradas sin firmar y las cabeceras identificativas citadas arriba se
   eliminan.
 
+El parche lleva cada regla dos veces, en las fuentes Kotlin y en las fuentes
+Swift del paquete. iOS ya resuelve por sí solo las direcciones relativas de
+los assets.
+
 Vuelve a crear el parche cuando se actualice expo-updates; la dependencia está
 fijada a la versión exacta parcheada.
 
 ## Lo que una compilación debe tener { #what-a-build-must-have }
 
 `frontend/scripts/check-expo-updates-patch.mjs` comprueba, para las dos apps:
-que el parche está en las fuentes que compila Android, que el certificado y
+que el parche está en las fuentes que compilan Android e iOS, que el certificado y
 sus metadatos están configurados (sin certificado, expo-updates no verifica
 nada), que el certificado es una raíz y las apps verifican a través de ella,
 que la compilación registra su suelo de versión, que ningún ajuste amplía lo
 que las apps aceptan, y que la versión del runtime nativo coincide con
-`app.json`. Se ejecuta antes de cada compilación Gradle de las apps, y en el
+`app.json`. El proyecto iOS del teléfono lo genera el prebuild, así que sus
+ajustes se comprueban en el plugin de configuración que los escribe. Se
+ejecuta antes de cada compilación Gradle de las apps, y en el
 gate en cualquier rama que toque las dependencias, sus parches, el certificado
 o el lado nativo de una app.
 
@@ -203,8 +250,8 @@ versiones fechadas antes. Sustituir la raíz es el único corte más temprano.
    versión deben llevar la misma salida. La herramienta se niega a publicar
    por encima de una versión más reciente.
 2. Construye la imagen. La construcción falla con un bundle sin firmar,
-   construido desde otro commit, o destinado a un runtime que las apps ya no
-   declaran.
+   construido desde otro commit, o destinado a un runtime que no es
+   ni el que las apps declaran ni el anterior.
 
 La CI lo hace solo para las etiquetas de versión (`v*.*.*`), en dos jobs
 (`.github/workflows/ci.yml`):
@@ -214,7 +261,7 @@ La CI lo hace solo para las etiquetas de versión (`v*.*.*`), en dos jobs
 - otro los firma, con la clave y nada más que un checkout:
   `frontend/scripts/sign-client-update.mjs` no carga ninguna dependencia, y
   rechaza un bundle que no sea el del commit etiquetado, para los runtimes que
-  las apps declaran en ese commit, fechado por ese commit, con archivos que
+  las apps declaran en ese commit y para los anteriores, fechado por ese commit, con archivos que
   son lo que dice el manifiesto.
 
 La construcción de la imagen de cada arquitectura toma después esa misma
@@ -245,5 +292,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

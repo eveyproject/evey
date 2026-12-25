@@ -126,7 +126,7 @@ export function CreateUserForm({ onSuccess }: { onSuccess: (accessOk: boolean) =
       {!isAdmin && libraries.length > 0 && (
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium text-[var(--text)]">
-            {t("admin.users.libraryAccessTitle", { name: "" }).replace(/\s*$/, "")}
+            {t("admin.users.libraryAccess")}
           </p>
           <p className="text-sm text-[var(--text-muted)]">
             {selectedLibs.size === 0
@@ -134,7 +134,7 @@ export function CreateUserForm({ onSuccess }: { onSuccess: (accessOk: boolean) =
               : t("admin.users.restrictedDesc", { count: selectedLibs.size, libraryWord: selectedLibs.size === 1 ? "library" : "libraries" })}
           </p>
           {selectedLibs.size === 0 && (
-            <Badge variant="success">{t("admin.users.unrestricted")}</Badge>
+            <Badge variant="success" className="self-start">{t("admin.users.unrestricted")}</Badge>
           )}
           <div className="flex flex-col gap-2">
             {libraries.map((lib) => (

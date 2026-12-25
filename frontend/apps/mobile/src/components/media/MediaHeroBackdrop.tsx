@@ -1,5 +1,5 @@
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { View, Pressable, StyleSheet } from "react-native";
+import { View, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
@@ -23,20 +23,22 @@ const GRADIENT_STOPS = heroGradientBands(24);
 export function MediaHeroBackdrop({ uri, headers, height, onBack, topInset, leftInset }: MediaHeroBackdropProps) {
   const { t } = useTranslation();
   const theme = useTheme();
+  const { width } = useWindowDimensions();
 
   return (
     <View style={{ width: "100%", height }}>
       {uri ? (
         <Image
           source={{ uri, headers }}
-          style={StyleSheet.absoluteFillObject}
+          style={StyleSheet.absoluteFill}
           contentFit="cover"
           transition={300}
         />
       ) : (
-        <View style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.colors.surface }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.colors.surface }]} />
       )}
-      <Svg style={StyleSheet.absoluteFillObject} width="100%" height="100%" pointerEvents="none">
+      {/* The native SVG keeps its first size: a new key redraws it after a rotation. */}
+      <Svg key={`${width}x${height}`} style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
         <Defs>
           <LinearGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
             {GRADIENT_STOPS.map((opacity, i) => (

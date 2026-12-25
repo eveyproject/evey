@@ -1,4 +1,4 @@
-import { memo, useRef, useState, useEffect, useCallback } from "react";
+import { memo, useRef, useState, useEffect, useLayoutEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { invalidateWatchedState } from "@/lib/invalidateWatchedState";
 import { useNavigate } from "@tanstack/react-router";
@@ -8,6 +8,8 @@ import { libraryServiceGetMediaItem, playbackServiceMarkAsWatched, usePlaybackSe
 import { toast, useAuthStore } from "@evey/store";
 import { useIsFavorite, useToggleFavorite } from "@/hooks/useFavorite";
 import { useDemoLock } from "@/hooks/useDemoMode";
+
+const SCREEN_MARGIN = 8;
 
 export const CardContextMenu = memo(function CardContextMenu({
   mediaId,
@@ -170,6 +172,16 @@ export const CardContextMenu = memo(function CardContextMenu({
     },
   ];
 
+  // Opened near an edge, the menu is moved back inside the screen.
+  const [at, setAt] = useState(position);
+  useLayoutEffect(() => {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box) return;
+    const fit = (start: number, size: number, screen: number) =>
+      Math.max(SCREEN_MARGIN, Math.min(start, screen - size - SCREEN_MARGIN));
+    setAt({ x: fit(position.x, box.width, window.innerWidth), y: fit(position.y, box.height, window.innerHeight) });
+  }, [position, items.length]);
+
   useEffect(() => {
     itemRefs.current[0]?.focus();
   }, []);
@@ -232,10 +244,10 @@ export const CardContextMenu = memo(function CardContextMenu({
       ref={ref}
       role="menu"
       aria-label={t("common.actions")}
-      className="fixed z-popover min-w-[160px] py-1 rounded-[var(--radius-md)] shadow-xl bg-[var(--surface)] border border-[var(--border)]"
+      className="fixed z-popover flex flex-col w-max min-w-[160px] max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto py-1 rounded-[var(--radius-md)] shadow-xl bg-[var(--surface)] border border-[var(--border)]"
       style={{
-        left: position.x,
-        top: position.y,
+        left: at.x,
+        top: at.y,
       }}
       onKeyDown={handleKeyDown}
     >
@@ -249,7 +261,7 @@ export const CardContextMenu = memo(function CardContextMenu({
           {...(it.key === "edit-metadata" ? {} : lock)}
           onFocus={() => setFocusedIndex(i)}
           data-testid={`media-context-menu-${it.key}`}
-          className="w-full text-left px-3 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+          className="w-full text-left px-3 py-2 phone:py-2.5 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
         >
           {it.label}
         </button>

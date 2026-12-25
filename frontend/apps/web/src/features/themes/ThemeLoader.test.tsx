@@ -347,4 +347,21 @@ describe("ThemeLoader postMessage handling", () => {
     });
     expect(document.getElementById("evey-theme-injected-dark")).toBeNull();
   });
+
+  it("gives native controls the scheme of the plugin theme's background, and drops it with the theme", () => {
+    mockPluginId.value = "dark";
+    const { rerender } = render(<ThemeLoader />);
+    const root = document.documentElement;
+    const loaded = () => document.getElementById("evey-theme-css-dark")!.dispatchEvent(new Event("load"));
+    document.body.style.backgroundColor = "rgb(12, 18, 32)";
+    loaded();
+    expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
+    document.body.style.backgroundColor = "rgb(248, 249, 251)";
+    loaded();
+    expect(root.style.getPropertyValue("color-scheme")).toBe("light");
+    document.body.style.backgroundColor = "";
+    mockPluginId.value = null;
+    rerender(<ThemeLoader />);
+    expect(root.style.getPropertyValue("color-scheme")).toBe("");
+  });
 });

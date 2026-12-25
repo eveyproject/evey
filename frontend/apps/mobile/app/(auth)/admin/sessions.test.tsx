@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // are two different screens (the failure has a retry).
 const alerts = vi.hoisted(() => ({ last: null as any }));
 vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent }: any) =>

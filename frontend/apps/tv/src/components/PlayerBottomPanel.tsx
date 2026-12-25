@@ -1,5 +1,5 @@
 import { memo, useCallback } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, type ViewInstance } from "react-native";
 import { useTranslation } from "react-i18next";
 import { formatTime } from "@evey/api";
 import { usePlayhead, useSeekPreview } from "@evey/client";
@@ -27,12 +27,12 @@ export type PlayerFocusTags = {
 };
 
 export type PlayerBarRefs = {
-  rewind: React.RefObject<View | null>;
-  play: React.RefObject<View | null>;
-  forward: React.RefObject<View | null>;
-  speed: React.RefObject<View | null>;
-  settings: React.RefObject<View | null>;
-  timeline: React.RefObject<View | null>;
+  rewind: React.RefObject<ViewInstance | null>;
+  play: React.RefObject<ViewInstance | null>;
+  forward: React.RefObject<ViewInstance | null>;
+  speed: React.RefObject<ViewInstance | null>;
+  settings: React.RefObject<ViewInstance | null>;
+  timeline: React.RefObject<ViewInstance | null>;
 };
 
 // One panel at the bottom holds everything the remote can do: a row of

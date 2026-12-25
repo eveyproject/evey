@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { PHONE_SHEET, PHONE_TAP, keepTouch } from "./playerPhone";
 import type { V1PlayedState, V1ServedLeg, V1StreamInfo } from "@evey/api";
 import { buildStreamInfoModel, decisionBadgeKey, type ServedVariant } from "@evey/client";
 
@@ -84,15 +85,16 @@ export function StreamInfoPanel({ streamInfo, open, onToggle, witness, audioTrac
         aria-expanded={open}
         aria-haspopup="true"
         title={t("player.streamInfo.title")}
-        className="text-white hover:text-[var(--accent)] transition-colors-fast p-1"
+        className={`${PHONE_TAP} text-white hover:text-[var(--accent)] transition-colors-fast p-1`}
       >
         <Info size={20} aria-hidden="true" />
       </button>
 
       {open && model && (
         <div
-          className="absolute bottom-full mb-2 right-0 w-64 rounded-[var(--radius-md)] shadow-xl overflow-y-auto z-badge max-h-[80vh] bg-[var(--surface)] border border-[var(--border)]"
+          className={`absolute bottom-full mb-2 right-0 w-64 rounded-[var(--radius-md)] shadow-xl overflow-y-auto z-badge max-h-[80vh] bg-[var(--surface)] border border-[var(--border)] ${PHONE_SHEET}`}
           onClick={(e) => e.stopPropagation()}
+          onTouchStart={keepTouch}
         >
           {model.sections.map((section) => (
             <div key={section.kind}>

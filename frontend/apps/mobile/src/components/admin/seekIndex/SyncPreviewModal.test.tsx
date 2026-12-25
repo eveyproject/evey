@@ -10,6 +10,7 @@ vi.mock("react-native", () => ({
   ScrollView: ({ children }: any) => React.createElement("div", null, children),
   ActivityIndicator: () => React.createElement("span", { "data-testid": "spinner" }),
   Pressable: ({ children, onPress, disabled }: any) => React.createElement("button", { onClick: onPress, disabled }, children),
+  useWindowDimensions: () => ({ width: 411, height: 914 }),
   StyleSheet: { create: (s: any) => s, absoluteFillObject: {}, hairlineWidth: 1 },
 }));
 const player = vi.hoisted(() => {
@@ -53,6 +54,7 @@ vi.mock("@evey/api", () => ({
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@evey/store", () => ({ toast, useAuthStore: (sel: (s: { accessToken: string }) => unknown) => sel({ accessToken: "tok" }) }));
+vi.mock("../../SheetFrame", () => ({ SheetFrame: ({ title, children }: any) => React.createElement("div", { role: "dialog" }, title, children) }));
 vi.mock("../../../providers/ThemeProvider", () => ({
   useTheme: () => ({ colors: { text: "#fff", textMuted: "#888", border: "#333", accent: "#f00", onAccent: "#000", surface: "#111", danger: "#f33", warning: "#fa0", success: "#0f0" }, radii: { sm: 4, md: 8, lg: 12 } }),
 }));

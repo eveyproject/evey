@@ -33,6 +33,7 @@ vi.mock("../components/ParentalPINModal", () => ({
 const authState = { profileId: "prf-adult", accessToken: "t", setTokens, setProfile };
 vi.mock("@evey/store", () => ({
   useAuthStore: Object.assign((sel: any) => sel(authState), { getState: () => authState }),
+  useServerListStore: { getState: () => ({ activeServerId: "s" }) },
 }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-query")>()),
@@ -72,7 +73,7 @@ describe("who is watching", () => {
     fireEvent.click(screen.getByText("Locked"));
     await waitFor(() => expect(setProfile).toHaveBeenCalledWith("prf-kid"));
     expect(refreshToken).toHaveBeenCalledWith({ profileId: "prf-kid", refreshToken: "refresh-1", pinToken: undefined });
-    expect(setRefreshToken).toHaveBeenCalledWith("rotated");
+    expect(setRefreshToken).toHaveBeenCalledWith("rotated", "s");
     expect(replaceMock).toHaveBeenCalledWith({ name: "home" });
   });
 

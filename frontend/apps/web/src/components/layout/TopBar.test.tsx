@@ -150,4 +150,15 @@ describe("TopBar", () => {
     await user.click(switchEntry);
     expect(screen.getByTestId("profile-switcher-item-p2")).toBeInTheDocument();
   });
+
+  it("clears the typed search with its own button and keeps the focus in the field", async () => {
+    const user = userEvent.setup();
+    renderTopBar();
+    const input = screen.getByTestId("topbar-search-input");
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    await user.type(input, "alien");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(input).toHaveValue("");
+    expect(document.activeElement).toBe(input);
+  });
 });

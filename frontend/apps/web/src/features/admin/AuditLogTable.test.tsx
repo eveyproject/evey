@@ -55,6 +55,16 @@ describe("AuditLogTable", () => {
     expect(screen.getByText("192.168.1.1")).toBeInTheDocument();
   });
 
+  it("labels every cell, so that a phone shows the whole entry as a card", () => {
+    render(
+      <AuditLogTable entries={mockEntries as never[]} total={2} onPageChange={vi.fn()} page={0} pageSize={20} />
+    );
+    const cells = screen.getByText("LOGIN").closest("tr")!.querySelectorAll("td");
+    expect([...cells].map((c) => c.getAttribute("data-label"))).toEqual([
+      "Time", "User", "Action", "Resource", "Details", "Device", "IP",
+    ]);
+  });
+
   it("falls back to userId when username absent", () => {
     render(
       <AuditLogTable entries={mockEntries as never[]} total={2} onPageChange={vi.fn()} page={0} pageSize={20} />

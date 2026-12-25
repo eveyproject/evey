@@ -302,11 +302,13 @@ function HomePage() {
 
   return (
     <div className="animate-fade-in" data-testid="home-page">
-      <div className="px-4 sm:px-6 pt-6">
-        <div className="flex justify-end mb-2">
+      <div className="px-4 sm:px-6 pt-6 phone-land:pt-3 phone:[&>section:first-of-type_h2]:pr-36">
+        {/* On a phone it shares the line of the first row's title, when a row
+            (not a plugin) comes first. */}
+        <div className="flex justify-end mb-2 phone:relative phone:z-raised phone:h-7 phone:items-center phone:pointer-events-none phone:[&:has(~section):not(:has(~div:not(:empty)~section))]:-mb-7">
           <button
             onClick={() => setCustomizeOpen(true)}
-            className="flex items-center gap-1.5 text-xs px-2 py-1 rounded-[var(--radius-sm)] transition-colors-fast hover:opacity-80 text-[var(--text-muted)]"
+            className="flex items-center gap-1.5 text-xs px-2 py-1 phone:py-2.5 phone:pointer-events-auto rounded-[var(--radius-sm)] transition-colors-fast hover:opacity-80 text-[var(--text-muted)]"
             aria-label={t("common.feeds.customize")}
             data-testid="home-customize-btn"
           >

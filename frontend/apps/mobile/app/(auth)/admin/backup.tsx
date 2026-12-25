@@ -1,4 +1,4 @@
-import { View, Text, FlatList, Pressable, TextInput, Switch, Alert, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, TextInput, ActivityIndicator, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useCallback, useState } from "react";
@@ -7,6 +7,9 @@ import { eveyFetch, apiErrorMessage } from "@evey/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast, useAuthStore, useDemoStore, demoLocks } from "@evey/store";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { formatBytes } from "@evey/api";
 import * as DocumentPicker from "expo-document-picker";
@@ -99,12 +102,12 @@ function ScheduleSection() {
   });
 
   const lastStatus = schedule?.lastStatus ?? "";
-  const statusColor = lastStatus === "success" ? theme.colors.success : lastStatus === "failed" ? theme.colors.error : theme.colors.textMuted;
+  const statusColor = lastStatus === "success" ? theme.colors.success : theme.colors.error;
   const statusLabel = lastStatus === "success"
     ? t("admin.backup.schedule.statusSuccess", "Success")
     : lastStatus === "failed"
       ? t("admin.backup.schedule.statusFailed", "Failed")
-      : t("admin.backup.schedule.statusUnknown", "-");
+      : null;
 
   return (
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, flexDirection: "column", alignItems: "stretch", gap: 12 }]}>
@@ -126,6 +129,7 @@ function ScheduleSection() {
               {t("admin.backup.schedule.cronLabel", "Cron expression")}
             </Text>
             <TextInput
+              disableFullscreenUI
               value={effectiveCron}
               onChangeText={setCron}
               placeholder="0 3 * * *"
@@ -147,6 +151,7 @@ function ScheduleSection() {
               {t("admin.backup.schedule.retentionLabel", "Retention (days)")}
             </Text>
             <TextInput
+              disableFullscreenUI
               accessibilityLabel={t("admin.backup.schedule.retentionLabel", "Retention (days)")}
               value={String(effectiveRetention)}
               onChangeText={(text) => {
@@ -165,10 +170,9 @@ function ScheduleSection() {
             <Text style={{ color: theme.colors.text, fontSize: 13 }}>
               {t("admin.backup.schedule.enabledLabel", "Enabled")}
             </Text>
-            <Switch
+            <AppSwitch
               value={effectiveEnabled}
               onValueChange={setEnabled}
-              trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
             />
           </View>
 
@@ -183,7 +187,7 @@ function ScheduleSection() {
                 ? t("admin.backup.schedule.nextRun", { time: new Date(schedule.nextRunAt).toLocaleString(), defaultValue: `Next run: ${new Date(schedule.nextRunAt).toLocaleString()}` })
                 : t("admin.backup.schedule.nextRunNotScheduled", "Next run: not scheduled")}
             </Text>
-            <Text style={{ color: statusColor, fontSize: 11, fontWeight: "600" }}>{statusLabel}</Text>
+            {statusLabel ? <Text style={{ color: statusColor, fontSize: 11, fontWeight: "600" }}>{statusLabel}</Text> : null}
           </View>
 
           <View style={{ flexDirection: "row", gap: 8 }}>
@@ -344,7 +348,7 @@ export default function AdminBackupScreen() {
   }, [theme, handleDelete, handleRestore, downloadBackup, restoreBackup, restoreLocked, t]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame rail>
       <Stack.Screen options={{
         headerShown: true,
         title: t("admin.backup.title") || "Database Backup",
@@ -352,51 +356,52 @@ export default function AdminBackupScreen() {
         headerTintColor: theme.colors.text,
       }} />
 
-      <Pressable
-        onPress={() => createBackup.mutate()}
-        disabled={createBackup.isPending}
-        style={[styles.createBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createBackup.isPending ? 0.6 : 1 }]}
-      >
-        {createBackup.isPending ? (
-          <ActivityIndicator size="small" color={theme.colors.onAccent} />
-        ) : (
-          <Ionicons name="add-circle-outline" size={20} color={theme.colors.onAccent} />
-        )}
-        <Text style={{ color: theme.colors.onAccent, fontSize: 15, fontWeight: "600" }}>
-          {t("admin.backup.createBackup")}
-        </Text>
-      </Pressable>
-
-      <Pressable
-        onPress={handleRestoreFromFile}
-        disabled={restoreFromFileMut.isPending || restoreLocked}
-        accessibilityHint={restoreLocked ? t("common.demo.locked") : undefined}
-        style={[styles.createBtn, { marginTop: 0, borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radii.md, opacity: restoreFromFileMut.isPending || restoreLocked ? 0.4 : 1 }]}
-      >
-        {restoreFromFileMut.isPending ? (
-          <ActivityIndicator size="small" color={theme.colors.text} />
-        ) : (
-          <Ionicons name="cloud-upload-outline" size={20} color={theme.colors.text} />
-        )}
-        <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600" }}>
-          {t("admin.backup.restoreFromFile", "Restore from File")}
-        </Text>
-      </Pressable>
-
       <FlatList
         data={backups ?? []}
         keyExtractor={(b) => b.id}
         renderItem={renderBackup}
-        contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 32 }}
         refreshing={isLoading}
         onRefresh={refetch}
         ListHeaderComponent={
-          <View style={{ marginBottom: 8 }}>
+          <View style={{ marginBottom: 8, gap: 12 }}>
+            <View style={styles.actions}>
+              <Pressable
+                onPress={() => createBackup.mutate()}
+                disabled={createBackup.isPending}
+                style={[styles.createBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createBackup.isPending ? 0.6 : 1 }]}
+              >
+                {createBackup.isPending ? (
+                  <ActivityIndicator size="small" color={theme.colors.onAccent} />
+                ) : (
+                  <Ionicons name="add-circle-outline" size={20} color={theme.colors.onAccent} />
+                )}
+                <Text style={{ color: theme.colors.onAccent, fontSize: 15, fontWeight: "600", flexShrink: 1 }}>
+                  {t("admin.backup.createBackup")}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleRestoreFromFile}
+                disabled={restoreFromFileMut.isPending || restoreLocked}
+                accessibilityHint={restoreLocked ? t("common.demo.locked") : undefined}
+                style={[styles.createBtn, { borderWidth: 1, borderColor: theme.colors.border, borderRadius: theme.radii.md, opacity: restoreFromFileMut.isPending || restoreLocked ? 0.4 : 1 }]}
+              >
+                {restoreFromFileMut.isPending ? (
+                  <ActivityIndicator size="small" color={theme.colors.text} />
+                ) : (
+                  <Ionicons name="cloud-upload-outline" size={20} color={theme.colors.text} />
+                )}
+                <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600", flexShrink: 1 }}>
+                  {t("admin.backup.restoreFromFile", "Restore from File")}
+                </Text>
+              </Pressable>
+            </View>
             <ScheduleSection />
           </View>
         }
         ListEmptyComponent={
-          isLoading ? null : isError ? (
+          isLoading ? undefined : isError ? (
             <LoadFailed onRetry={() => void refetch()} />
           ) : (
             <View style={{ alignItems: "center", paddingTop: 60 }}>
@@ -408,13 +413,15 @@ export default function AdminBackupScreen() {
           )
         }
       />
-    </View>
+    </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
-  createBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginHorizontal: 16, marginVertical: 12, paddingVertical: 12 },
+  // Side by side when the width allows it, one above the other otherwise.
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  createBtn: { flexGrow: 1, flexBasis: 280, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, paddingVertical: 12, paddingHorizontal: 12 },
   input: {
     fontSize: 14,
     paddingVertical: 8,

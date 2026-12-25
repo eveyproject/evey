@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { usePhone } from "@/hooks/usePhone";
 
 interface MediaGridProps {
   children: ReactNode;
@@ -42,11 +43,14 @@ function SkeletonCard() {
 // overflowed its own cell. Deriving the count from the card width instead makes
 // that impossible by construction, whatever the card grows to next.
 const GRID_CLASS =
-  "evey-media-grid grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4 justify-items-start";
+  "evey-media-grid grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] phone:grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-4 justify-items-start";
 
 const GRID_GAP = 16; // gap-4
 const GRID_MIN_CELL = 160; // 10rem, matches MediaCard's base w-40
 const GRID_MIN_CELL_SM = 192; // 12rem, matches MediaCard's sm:w-48
+// On a phone the card fills its cell, so the cell only has a minimum: two
+// columns on the narrowest screen, five on one held sideways.
+const GRID_MIN_CELL_PHONE = 130;
 
 // Same breakpoint the CSS grid used to switch minmax(10rem, ...) to
 // minmax(12rem, ...) at - reproduced so the row chunking tracks the same
@@ -99,8 +103,10 @@ export function MediaGrid({ children, isLoading, onEndReached }: MediaGridProps)
     return () => ro.disconnect();
   }, [scrollParent, isLoading]);
 
-  const minCell = isSm ? GRID_MIN_CELL_SM : GRID_MIN_CELL;
+  const phone = usePhone();
+  const minCell = phone ? GRID_MIN_CELL_PHONE : isSm ? GRID_MIN_CELL_SM : GRID_MIN_CELL;
   const cols = computeCols(containerWidth, minCell);
+  const cardWidth = phone ? (containerWidth - GRID_GAP * (cols - 1)) / cols : minCell;
 
   const rows = useMemo(() => {
     const result: ReactNode[][] = [];
@@ -113,7 +119,7 @@ export function MediaGrid({ children, isLoading, onEndReached }: MediaGridProps)
   // Height estimate only - poster (aspect-[2/3]) plus caption below it.
   // Corrected per row by measureElement since caption content (and thus
   // real row height) isn't known to this generic container.
-  const estimatedRowHeight = minCell * 1.5 + 56;
+  const estimatedRowHeight = cardWidth * 1.5 + 56;
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -179,7 +185,7 @@ export function MediaGrid({ children, isLoading, onEndReached }: MediaGridProps)
             }}
           >
             <div
-              className="grid gap-4 justify-items-start pb-4"
+              className="evey-media-grid grid gap-4 justify-items-start pb-4"
               style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
             >
               {rows[vRow.index].map((child, colIdx) => (

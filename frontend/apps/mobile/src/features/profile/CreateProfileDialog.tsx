@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View, Text, TextInput, Pressable, Switch, Modal, ScrollView, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, Modal, ActivityIndicator, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -9,10 +9,13 @@ import {
 } from "@evey/api";
 import { toast } from "@evey/store";
 import { useTheme } from "../../providers/ThemeProvider";
+import { AppSwitch } from "../../components/AppSwitch";
 import { FONT_SIZE } from "@evey/theme";
 import { BottomSheet } from "../../components/BottomSheet";
+import { SheetFrame } from "../../components/SheetFrame";
 import { supportedLanguages } from "../../i18n";
 import { regionOptions } from "../../lib/regionOptions";
+import { useProfileDialogLayout } from "./useProfileDialogLayout";
 
 interface Props {
   open: boolean;
@@ -121,23 +124,50 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
   }
 
   const s = styles(theme);
+  const layout = useProfileDialogLayout();
 
   return (
     <>
-    <Modal visible={open} transparent animationType="fade" onRequestClose={handleClose}>
-      <View style={[s.backdrop, { backgroundColor: theme.colors.overlay }]}>
-        <View style={[s.dialog, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-          <Text style={[s.title, { color: theme.colors.text }]}>
-            {t("auth.profile.manage.createProfile", "Create Profile")}
-          </Text>
-
-          <ScrollView contentContainerStyle={{ gap: theme.spacing.md }} keyboardShouldPersistTaps="handled">
+    <Modal visible={open} transparent statusBarTranslucent navigationBarTranslucent animationType="fade" onRequestClose={handleClose}>
+        <SheetFrame
+          placement="center"
+          maxWidth={layout.maxWidth}
+          onClose={handleClose}
+          title={t("auth.profile.manage.createProfile", "Create Profile")}
+          footer={
+            <>
+            <Pressable
+              onPress={handleClose}
+              style={[s.btn, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.cancel", "Cancel")}
+            >
+              <Text style={[s.btnText, { color: theme.colors.text }]}>{t("common.cancel", "Cancel")}</Text>
+            </Pressable>
+            <Pressable
+              onPress={handleSubmit}
+              disabled={createProfile.isPending}
+              style={[s.btn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createProfile.isPending ? 0.6 : 1 }]}
+              accessibilityRole="button"
+              accessibilityLabel={t("common.save", "Save")}
+            >
+              {createProfile.isPending ? (
+                <ActivityIndicator color={theme.colors.onAccent} size="small" />
+              ) : (
+                <Text style={[s.btnText, { color: theme.colors.onAccent }]}>{t("common.save", "Save")}</Text>
+              )}
+            </Pressable>
+            </>
+          }
+        >
+          <View style={layout.fields}>
             {/* Name */}
-            <View>
+            <View style={layout.field}>
               <Text style={[s.label, { color: theme.colors.textMuted }]}>
                 {t("auth.profile.fields.name", "Name")}
               </Text>
               <TextInput
+                disableFullscreenUI
                 value={name}
                 onChangeText={setName}
                 placeholder={t("auth.profile.fields.name", "Name")}
@@ -149,7 +179,7 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
             </View>
 
             {/* isKids */}
-            <View style={s.row}>
+            <View style={[s.row, layout.field]}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.rowLabel, { color: theme.colors.text }]}>
                   {t("auth.profile.fields.isKids", "Kids profile")}
@@ -158,16 +188,15 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
                   {t("auth.profile.fields.isKidsHelp", "Kids profiles only see age-appropriate content.")}
                 </Text>
               </View>
-              <Switch
+              <AppSwitch
                 value={isKids}
                 onValueChange={setIsKids}
-                trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
               />
             </View>
 
             {/* MaxAge - kids only */}
             {isKids && (
-              <View>
+              <View style={layout.full}>
                 <Text style={[s.label, { color: theme.colors.textMuted }]}>
                   {t("auth.profile.fields.maxAge", "Max age rating")}
                 </Text>
@@ -205,11 +234,12 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
 
             {/* PIN - required when there is already a kids profile and we're creating non-kids */}
             {pinRequired && (
-              <View>
+              <View style={layout.field}>
                 <Text style={[s.label, { color: theme.colors.textMuted }]}>
                   {t("auth.profile.fields.pin", "PIN (4 digits)")}
                 </Text>
                 <TextInput
+                  disableFullscreenUI
                   value={pin}
                   onChangeText={(v) => setPin(v.replace(/\D/g, "").slice(0, 4))}
                   placeholder="••••"
@@ -227,7 +257,7 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
             )}
 
             {/* Language (locale) - settable at create time, web parity */}
-            <View>
+            <View style={layout.field}>
               <Text style={[s.label, { color: theme.colors.textMuted }]}>{t("auth.profile.fields.locale", "Language")}</Text>
               <Pressable
                 onPress={() => setLangSheetOpen(true)}
@@ -240,7 +270,7 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
             </View>
 
             {/* Region */}
-            <View>
+            <View style={layout.field}>
               <Text style={[s.label, { color: theme.colors.textMuted }]}>{t("auth.profile.fields.region", "Region")}</Text>
               <Pressable
                 onPress={() => setRegionSheetOpen(true)}
@@ -253,36 +283,11 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
             </View>
 
             {error && (
-              <Text style={[s.error, { color: theme.colors.error }]}>{error}</Text>
+              <Text style={[s.error, layout.full, { color: theme.colors.error }]}>{error}</Text>
             )}
-          </ScrollView>
-
-          <View style={s.buttons}>
-            <Pressable
-              onPress={handleClose}
-              style={[s.btn, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.cancel", "Cancel")}
-            >
-              <Text style={[s.btnText, { color: theme.colors.text }]}>{t("common.cancel", "Cancel")}</Text>
-            </Pressable>
-            <Pressable
-              onPress={handleSubmit}
-              disabled={createProfile.isPending}
-              style={[s.btn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: createProfile.isPending ? 0.6 : 1 }]}
-              accessibilityRole="button"
-              accessibilityLabel={t("common.save", "Save")}
-            >
-              {createProfile.isPending ? (
-                <ActivityIndicator color={theme.colors.onAccent} size="small" />
-              ) : (
-                <Text style={[s.btnText, { color: theme.colors.onAccent }]}>{t("common.save", "Save")}</Text>
-              )}
-            </Pressable>
           </View>
-        </View>
-      </View>
-    </Modal>
+        </SheetFrame>
+      </Modal>
 
     <BottomSheet visible={langSheetOpen} onClose={() => setLangSheetOpen(false)} title={t("auth.profile.fields.locale", "Language")}>
       {localeOptions.map((opt) => {
@@ -305,6 +310,7 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
 
     <BottomSheet visible={regionSheetOpen} onClose={() => setRegionSheetOpen(false)} title={t("auth.profile.fields.region", "Region")}>
       <TextInput
+        disableFullscreenUI
         value={regionQuery}
         onChangeText={setRegionQuery}
         placeholder={t("common.search", "Search") || "Search"}
@@ -334,23 +340,6 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
 
 const styles = (t: ReturnType<typeof useTheme>) =>
   StyleSheet.create({
-    backdrop: {
-      flex: 1,
-      justifyContent: "center",
-      alignItems: "center",
-      padding: t.spacing.lg,
-    },
-    dialog: {
-      width: "100%",
-      maxWidth: 420,
-      maxHeight: "85%",
-      padding: t.spacing.lg,
-    },
-    title: {
-      fontSize: FONT_SIZE.lg,
-      fontWeight: "700",
-      marginBottom: t.spacing.md,
-    },
     label: {
       fontSize: FONT_SIZE.xs,
       fontWeight: "600",
@@ -386,7 +375,7 @@ const styles = (t: ReturnType<typeof useTheme>) =>
       paddingHorizontal: 12,
       borderWidth: 1,
     },
-    selectRow: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10 },
+    selectRow: { borderWidth: 1, minHeight: 44, justifyContent: "center", paddingHorizontal: 12, paddingVertical: 10 },
     sheetRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
     sheetLabel: { fontSize: FONT_SIZE.sm, flex: 1 },
     sheetCheck: { fontSize: FONT_SIZE.lg, fontWeight: "600", marginLeft: 12 },
@@ -394,13 +383,9 @@ const styles = (t: ReturnType<typeof useTheme>) =>
     error: {
       fontSize: FONT_SIZE.xs,
     },
-    buttons: {
-      flexDirection: "row",
-      gap: t.spacing.sm,
-      marginTop: t.spacing.md,
-    },
     btn: {
       flex: 1,
+      minHeight: 44,
       paddingVertical: 12,
       alignItems: "center",
       justifyContent: "center",

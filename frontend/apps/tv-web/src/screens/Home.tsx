@@ -253,6 +253,8 @@ export function HomeScreen({ customize }: { customize?: boolean }) {
         sortField: "MEDIA_SORT_FIELD_DATE_ADDED",
         sortOrder: "SORT_ORDER_DESC",
         "pagination.pageSize": limit,
+        // A title this profile has watched leaves the row, as on web and mobile.
+        unwatchedOnly: true,
       });
     }),
   });

@@ -11,7 +11,8 @@ and keeps its own code in front of an older server.
 ## How it fits together
 
 - **The image ships the bundles.** `make client-updates` builds one signed
-  bundle per app into `client-updates/`, and the image copies that directory
+  bundle per app, platform (the phone for Android and iOS, the TV for
+  Android) and native runtime into `client-updates/`, and the image copies that directory
   to `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`). An image built without
   that step serves no update and the apps keep the code they were built with.
 - **The server only hands bytes out.** `GET /api/v1/client-updates/{app}/manifest`
@@ -36,7 +37,7 @@ and keeps its own code in front of an older server.
 ## Native runtime version
 
 A bundle only runs on the native build it was made for. Each app declares a
-`runtimeVersion` in its `app.json` (`mobile-2`, `tv-2`), and a bundle is stored
+`runtimeVersion` in its `app.json` (`mobile-3`, `tv-3`), and a bundle is stored
 and requested under that name.
 
 **Bump `runtimeVersion` in the same change as anything native**: a new or
@@ -48,6 +49,34 @@ keeps its Android project in git, so the value also lives in
 An instance has no bundle for a runtime it was not built with: an older or
 newer store build simply keeps its own code.
 
+## The previous native runtime
+
+A store takes days to publish a build, and devices take longer to install it.
+So that they keep receiving the app's code meanwhile, a release also carries
+bundles for the runtime before the declared one: the same commit, built
+against the dependencies those store builds were made with.
+
+`frontend/previous-runtime/` holds what differs, and nothing else:
+
+- `runtime.json`: the previous runtime of each app, its platforms, and the
+  dependencies pinned to their earlier versions;
+- `previous-pnpm-lock.yaml` and `patches/`: the lockfile and the patches for them.
+
+`frontend/scripts/previous-runtime-tree.mjs` lays out a copy of the frontend
+with those dependencies, outside the repository, and
+`build-client-update.mjs --previous-runtime` builds from it. CI does both on
+every pull request, and type checks the apps there: code that needs something
+the previous native build lacks fails before it is merged. A native feature
+must therefore be looked for at run time, never assumed.
+
+- After a dependency change in the apps, run `make previous-runtime-lock` and
+  commit `previous-pnpm-lock.yaml`. Its name keeps it out of Dependabot's reach: audit it
+  with the layout script and `pnpm audit`.
+- When `runtimeVersion` goes up, replace the content of the folder with the
+  versions, lockfile and patches of the runtime being left. Only one previous
+  runtime is served: a device two runtimes behind keeps its own code.
+- When the devices have moved on, delete the folder. Nothing else changes.
+
 ## Release floor
 
 A signature says who published a release, not that it is recent. Without more,
@@ -57,7 +86,8 @@ an old signed release and bring back a bug fixed since.
 - A release is dated by the commit it was built from (`createdAt` in the
   signed manifest, committer time).
 - Each device keeps a floor: the newer of the commit its store build was made
-  from (recorded by Gradle) and the newest served release that rendered on it.
+  from (recorded by the build) and the newest served release that rendered on
+  it.
   The floor only goes up.
 - The app downloads nothing below the floor and starts the newest release it
   holds at or above it, whichever server it came from. A server that serves
@@ -82,6 +112,9 @@ What follows from it:
   manifest, a few minutes after the commit. Nothing that is not a signature
   may make a build refuse every update: a store build cannot be repaired by
   an update it refuses. `scripts/check-expo-updates-patch.mjs` holds both.
+  The iOS build records the same commit in `Expo.plist`
+  (`EveyClientUpdateFloor`): the config plugin `withClientUpdatesIos` writes
+  it at prebuild and a build phase refreshes it at every Xcode build.
 - Two builds of one commit are two releases with nearly the same date. The
   apps store one release per date: should both dates collide, the second is
   not stored and the app keeps what it runs. Build once per release.
@@ -99,7 +132,8 @@ neither an installation id nor the text of a previous crash.
   ended without settling, the next one asks for the same fallback.
 - A dropped bundle is not tried again. The instance must publish another one.
 - When the dropped bundle leaves nothing to start (the one before it is below
-  the floor), the app starts again by itself on its built-in code.
+  the floor), the app starts again by itself on its built-in code. On iOS, which
+  cannot restart itself, the built-in code is loaded in place.
 
 ## The expo-updates patch
 
@@ -110,8 +144,8 @@ expo-updates has no setting for:
   address, so one signed manifest is valid on every instance;
 - the guard's rollback request drops an update even when it has started
   successfully before;
-- when that leaves nothing to start, the app is started again instead of
-  crashing;
+- when that leaves nothing to start, the app is started again on its built-in
+  code (Android) or loads it in place (iOS) instead of crashing;
 - the release floor, and launching by release instead of by server address;
 - the code built into the app is dated by its commit;
 - a release already stored is adopted, not downloaded again, when another
@@ -122,17 +156,22 @@ expo-updates has no setting for:
   a release cannot be dated after the expiry of its signing certificate;
 - the unsigned inputs and identifying headers listed above are dropped.
 
+The patch carries each rule twice, in the Kotlin and in the Swift sources of
+the package. iOS already resolves relative asset addresses on its own.
+
 Re-create the patch when expo-updates is upgraded; the dependency is pinned to
 the exact patched version.
 
 ## What a build must have
 
 `frontend/scripts/check-expo-updates-patch.mjs` checks, for both apps: that
-the patch is in the sources Android compiles, that the certificate and its
+the patch is in the sources Android and iOS compile, that the certificate and its
 metadata are configured (without a certificate expo-updates verifies nothing),
 that the certificate is a root and the apps verify through it, that the build
 records its release floor, that no setting widens what the apps accept, and
-that the native runtime version matches `app.json`. It runs before every Gradle build of the apps, and
+that the native runtime version matches `app.json`. The phone's iOS project is
+generated by prebuild, so its settings are checked in the config plugin that
+writes them. It runs before every Gradle build of the apps, and
 in the gate on any branch that touches the dependencies, their patches, the
 certificate or an app's native side.
 
@@ -179,7 +218,8 @@ cut-off.
    so every architecture of a release must ship the same output. The tool
    refuses to publish over a newer release.
 2. Build the image. The build fails on a bundle that is unsigned, was built
-   from another commit, or is for a runtime the apps no longer declare.
+   from another commit, or is for neither the runtime the apps declare nor the
+   previous one.
 
 CI does this for release tags (`v*.*.*`) only, in two jobs
 (`.github/workflows/ci.yml`):
@@ -189,7 +229,7 @@ CI does this for release tags (`v*.*.*`) only, in two jobs
 - one signs them, with the key and nothing but a checkout:
   `frontend/scripts/sign-client-update.mjs` loads no dependency, and refuses a
   bundle that is not the tagged commit's, for the runtimes the apps declare at
-  that commit, dated by that commit, with files that are what the manifest
+  that commit and the previous ones, dated by that commit, with files that are what the manifest
   says.
 
 Every architecture's image build then takes that same signed output. A tag
@@ -219,5 +259,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

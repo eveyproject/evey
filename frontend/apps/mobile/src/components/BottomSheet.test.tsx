@@ -13,8 +13,10 @@ vi.mock("react-native", () => ({
     // native presentation) - the mock mirrors that so the test below means
     // something.
     React.createElement("div", { "data-visible": String(visible) }, children),
-  StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
-  Dimensions: { get: () => ({ width: 400, height: 800 }) },
+  StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFill: {} },
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 800 }),
   Animated: {
     View: ({ children, ...p }: any) => React.createElement("div", p, children),
     Value: class { setValue() {} interpolate() { return 0; } },

@@ -14,6 +14,7 @@ export type TrendRange = "24h" | "7d" | "30d";
 const RANGE_HOURS: Record<TrendRange, number> = { "24h": 24, "7d": 7 * 24, "30d": 30 * 24 };
 const RANGES: TrendRange[] = ["24h", "7d", "30d"];
 const CHART_HEIGHT = 120;
+const LABEL_WIDTH = 68;
 // Categorical slots in fixed order, the web's --chart-1/2/3.
 const SERIES_COLORS = ["#c81e1e", "#f59e0b", "#10b981"];
 
@@ -120,6 +121,18 @@ export function formatTick(range: TrendRange, t: number): string {
   return dm;
 }
 
+// countScale gives a counter's axis whole steps: four sections of a chart that
+// peaks at 1 would print "0" twice.
+export function countScale(peak: number): { max: number; sections: number } {
+  const top = Math.max(1, Math.ceil(peak));
+  return top <= 4 ? { max: top, sections: top } : { max: Math.ceil(top / 4) * 4, sections: 4 };
+}
+
+// How many time labels fit under a plot without touching.
+export function labelCount(plotWidth: number): number {
+  return Math.min(6, Math.max(2, Math.floor(plotWidth / LABEL_WIDTH)));
+}
+
 // formatAxis keeps the y labels short: a phone's chart has no room for units.
 export function formatAxis(unit: Unit, v: number): string {
   switch (unit) {
@@ -166,17 +179,28 @@ function TrendChart({ chart, points: allPoints, range, width, theme, idleAwaitMs
   // than drawn as a zero (29 days of idle disks before migration 000178).
   const points = allPoints.filter((p) => chart.series.every((s) => p[s.key] != null));
   if (points.length < 2) return null;
-  // A label every quarter of the window keeps the axis readable on a phone.
-  const labelEvery = Math.max(1, Math.floor(points.length / 4));
-  const series = chart.series.map((s) => points.map((p, i) => ({
-    value: p[s.key] ?? 0,
-    label: i % labelEvery === 0 && i < points.length - labelEvery / 2 ? formatTick(range, p.t) : undefined,
-  })));
-  const maxValue = chart.unit === "percent"
-    ? 100
-    : Math.max(1, ...series.flat().map((d) => d.value), saturationAwaitMs && chart.id === "diskAwait" ? saturationAwaitMs * 1.1 : 0);
   const plotWidth = Math.max(120, width - 40);
-  const spacing = points.length > 1 ? plotWidth / (points.length - 1) : plotWidth;
+  const spacing = plotWidth / (points.length - 1);
+  const labelEvery = Math.max(1, Math.ceil(points.length / labelCount(plotWidth)));
+  // The library gives a label the width of one point, under 1 dp here: ours
+  // brings its own and starts at the point it names.
+  const tick = (at: number) => () => (
+    <Text
+      numberOfLines={1}
+      style={{ width: LABEL_WIDTH, marginLeft: spacing / 2, color: theme.colors.textMuted, fontSize: 10 }}
+    >
+      {formatTick(range, at)}
+    </Text>
+  );
+  const series = chart.series.map((s, si) => points.map((p, i) => ({
+    value: p[s.key] ?? 0,
+    labelComponent: si === 0 && i % labelEvery === 0 ? tick(p.t) : undefined,
+  })));
+  const peak = Math.max(...series.flat().map((d) => d.value));
+  const scale = chart.unit === "count" ? countScale(peak) : {
+    max: chart.unit === "percent" ? 100 : Math.max(1, peak, saturationAwaitMs && chart.id === "diskAwait" ? saturationAwaitMs * 1.1 : 0),
+    sections: 4,
+  };
   const refLines = chart.id === "diskAwait" && idleAwaitMs && saturationAwaitMs
     ? {
       showReferenceLine1: true,
@@ -209,8 +233,8 @@ function TrendChart({ chart, points: allPoints, range, width, theme, idleAwaitMs
         color3={SERIES_COLORS[2]}
         width={plotWidth}
         height={CHART_HEIGHT}
-        maxValue={maxValue}
-        noOfSections={4}
+        maxValue={scale.max}
+        noOfSections={scale.sections}
         spacing={spacing}
         initialSpacing={0}
         endSpacing={0}
@@ -224,7 +248,6 @@ function TrendChart({ chart, points: allPoints, range, width, theme, idleAwaitMs
         xAxisColor={theme.colors.border}
         yAxisLabelWidth={40}
         yAxisTextStyle={{ color: theme.colors.textMuted, fontSize: 10 }}
-        xAxisLabelTextStyle={{ color: theme.colors.textMuted, fontSize: 9 }}
         formatYLabel={(label: string) => formatAxis(chart.unit, Number(label))}
         {...refLines}
       />
@@ -247,10 +270,12 @@ export function SystemTrends({ theme }: { theme: Theme }) {
   );
   const points = useMemo(() => toPoints(data?.metrics), [data?.metrics]);
   const bucketMinutes = Math.max(1, Math.round((data?.intervalSeconds ?? 60) / 60));
-  const cardWidth = screenWidth - 32 - 32;
+  // The section's real width: the icon rail and the insets take a share of the window.
+  const [measured, setMeasured] = useState<number | null>(null);
+  const cardWidth = (measured ?? screenWidth - 32) - 32;
 
   return (
-    <View style={{ marginHorizontal: 16, gap: 8 }} testID="system-trends">
+    <View style={{ marginHorizontal: 16, gap: 8 }} testID="system-trends" onLayout={(e) => setMeasured(e.nativeEvent.layout.width)}>
       <View style={styles.rangeRow}>
         <View style={[styles.rangeGroup, { borderColor: theme.colors.border }]}>
           {RANGES.map((r) => (
@@ -301,5 +326,5 @@ const styles = StyleSheet.create({
   swatch: { width: 10, height: 2, borderRadius: 1 },
   rangeRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 12 },
   rangeGroup: { flexDirection: "row", borderWidth: 1, borderRadius: 8, overflow: "hidden" },
-  rangeButton: { paddingVertical: 6, paddingHorizontal: 12 },
+  rangeButton: { minHeight: 40, justifyContent: "center", paddingHorizontal: 14 },
 });

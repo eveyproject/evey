@@ -116,7 +116,7 @@ function HistoryItem({ item }: { item: V1WatchProgress }) {
             </span>
           ) : (
             <div
-              className="shrink-0 w-24 sm:w-32 h-1 bg-[color-mix(in_srgb,var(--text-muted)_30%,transparent)] rounded-full overflow-hidden"
+              className="max-sm:flex-1 max-sm:max-w-24 sm:shrink-0 sm:w-32 h-1 bg-[color-mix(in_srgb,var(--text-muted)_30%,transparent)] rounded-full overflow-hidden"
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={100}
@@ -126,7 +126,7 @@ function HistoryItem({ item }: { item: V1WatchProgress }) {
             </div>
           )}
           {isPositive(item.durationMs) && (
-            <p className="text-xs text-[var(--text-muted)] truncate">
+            <p className="max-sm:shrink-0 text-xs text-[var(--text-muted)] truncate">
               {item.played
                 ? formatDurationMs(item.durationMs)
                 : `${formatWatchTotalMs(item.positionMs)} / ${formatDurationMs(item.durationMs)}`}
@@ -218,7 +218,7 @@ export function WatchHistory({ showClearButton = false }: Props) {
     <PageHeader
       title={t("common.watchHistory.title")}
       actions={showClearButton && items.length > 0 ? (
-        <Button {...lock} variant="ghost" onClick={() => setShowClearModal(true)} data-testid="clear-history-btn">
+        <Button {...lock} variant="ghost" className="max-sm:border max-sm:border-[var(--border)]" onClick={() => setShowClearModal(true)} data-testid="clear-history-btn">
           {t("auth.watchHistory.clearHistory")}
         </Button>
       ) : undefined}

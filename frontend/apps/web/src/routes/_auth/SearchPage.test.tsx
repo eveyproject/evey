@@ -168,4 +168,18 @@ describe("SearchPage", () => {
     expect(screen.getByText("some movie 2")).toBeInTheDocument();
     expect(screen.getByText("Recent searches")).toBeInTheDocument();
   });
+
+  it("says the music scope is empty even when the same search has movies", async () => {
+    vi.useRealTimers();
+    const api = await import("@evey/api");
+    vi.mocked(api.libraryServiceSearchMedia).mockResolvedValue({ items: [{ id: "m1", title: "Found" }], totalHits: 1 } as never);
+    vi.mocked(api.musicServiceSearchMusic).mockResolvedValue({ tracks: [] } as never);
+    const SearchPage = await getSearchPage();
+    render(React.createElement(SearchPage), { wrapper: createWrapper() });
+    fireEvent.change(screen.getByTestId("search-page-input"), { target: { value: "found" } });
+    await waitFor(() => expect(screen.getByTestId("media-grid")).toBeInTheDocument(), { timeout: 2000 });
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+    fireEvent.click(screen.getByTestId("search-kind-toggle").querySelectorAll("button")[1]);
+    await waitFor(() => expect(screen.getByTestId("empty-state")).toHaveTextContent(/No results for/i), { timeout: 2000 });
+  });
 });

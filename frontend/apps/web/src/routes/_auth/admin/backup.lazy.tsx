@@ -118,9 +118,7 @@ function ScheduleSection() {
       <span title={schedule?.lastError ? t("admin.backup.schedule.lastError", { message: schedule.lastError }) : undefined}>
         <Badge variant="error">{t("admin.backup.schedule.statusFailed")}</Badge>
       </span>
-    ) : (
-      <span className="text-xs text-[var(--text-muted)]">{t("admin.backup.schedule.statusUnknown")}</span>
-    );
+    ) : null;
 
   return (
     <Card>
@@ -169,7 +167,7 @@ function ScheduleSection() {
             <div className="flex flex-wrap items-center gap-4 text-sm text-[var(--text-muted)]">
               <span>{formatRunTime(schedule?.lastRunAt, t, "admin.backup.schedule.lastRunNever", "admin.backup.schedule.lastRun")}</span>
               <span>{formatRunTime(schedule?.nextRunAt, t, "admin.backup.schedule.nextRunNotScheduled", "admin.backup.schedule.nextRun")}</span>
-              <span className="flex items-center gap-1.5">{statusBadge}</span>
+              {statusBadge && <span className="flex items-center gap-1.5">{statusBadge}</span>}
             </div>
 
             <div className="flex gap-2">
@@ -279,7 +277,7 @@ function BackupRow({ backup }: { backup: Backup }) {
 
   return (
     <tr className="border-b border-[var(--border)]">
-      <td data-label={t("admin.backup.tableHeaders.id")} className="px-4 py-3 font-mono text-xs text-[var(--text)]">
+      <td data-label={t("admin.backup.tableHeaders.id")} className="px-4 py-3 font-mono text-xs text-[var(--text)] phone:break-all">
         {backup.id}
       </td>
       <td data-label={t("admin.backup.tableHeaders.date")} className="px-4 py-3 text-sm whitespace-nowrap text-[var(--text-muted)]">
@@ -295,7 +293,7 @@ function BackupRow({ backup }: { backup: Backup }) {
         <Badge variant="success">{t("admin.backup.ready")}</Badge>
       </td>
       <td data-label={t("admin.backup.tableHeaders.actions")} className="px-4 py-3">
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-md:flex-wrap max-md:justify-end phone-land:flex-wrap phone-land:justify-end">
           <Button variant="secondary" onClick={handleDownload} className="text-xs" {...lock}>
             {t("common.download")}
           </Button>
@@ -436,7 +434,7 @@ function BackupPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t("admin.backup.title")} actions={
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:w-full max-sm:flex-col">
           <Button
             variant="secondary"
             onClick={() => setShowRestoreUpload(true)}

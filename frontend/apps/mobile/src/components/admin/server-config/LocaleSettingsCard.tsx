@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { View, Text, Pressable, Modal, TextInput, FlatList, StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { configDefaultsKey, defaultRegionForLocale, getConfigDefaults } from "@evey/api";
 import { timeZoneOptions, useServerClock } from "@evey/client";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { useKeyboardHeight } from "../../../hooks/useKeyboardHeight";
 import { regionOptions } from "../../../lib/regionOptions";
 import { supportedLanguages } from "../../../i18n";
 import { SettingRow } from "../settings/SettingRow";
@@ -33,6 +35,9 @@ interface LocaleSettingsCardProps {
 export function LocaleSettingsCard({ getEntryValue, saveEntry, saving }: LocaleSettingsCardProps) {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
+  const pickerInsets = { paddingTop: insets.top, paddingBottom: keyboard || insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
   const [regionPickerOpen, setRegionPickerOpen] = useState(false);
   const [regionQuery, setRegionQuery] = useState("");
   const [tzPickerOpen, setTzPickerOpen] = useState(false);
@@ -140,8 +145,9 @@ export function LocaleSettingsCard({ getEntryValue, saveEntry, saving }: LocaleS
       </SettingRow>
 
       <Modal visible={tzPickerOpen} animationType="slide" onRequestClose={() => setTzPickerOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: theme.colors.bg, paddingTop: 48 }}>
+        <View style={[{ flex: 1, backgroundColor: theme.colors.bg }, pickerInsets]}>
           <TextInput
+            disableFullscreenUI
             value={tzQuery}
             onChangeText={setTzQuery}
             placeholder={t("common.search", "Search")}
@@ -150,6 +156,7 @@ export function LocaleSettingsCard({ getEntryValue, saveEntry, saving }: LocaleS
             autoCapitalize="none"
           />
           <FlatList
+            keyboardShouldPersistTaps="handled"
             data={["", ...filteredZones]}
             keyExtractor={(z: string) => z || "auto"}
             renderItem={({ item }: { item: string }) => (
@@ -166,8 +173,9 @@ export function LocaleSettingsCard({ getEntryValue, saveEntry, saving }: LocaleS
       </Modal>
 
       <Modal visible={regionPickerOpen} animationType="slide" onRequestClose={() => setRegionPickerOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: theme.colors.bg, paddingTop: 48 }}>
+        <View style={[{ flex: 1, backgroundColor: theme.colors.bg }, pickerInsets]}>
           <TextInput
+            disableFullscreenUI
             value={regionQuery}
             onChangeText={setRegionQuery}
             placeholder={t("common.search", "Search")}
@@ -176,9 +184,10 @@ export function LocaleSettingsCard({ getEntryValue, saveEntry, saving }: LocaleS
             autoCapitalize="none"
           />
           <FlatList
+            keyboardShouldPersistTaps="handled"
             data={[{ code: "", label: regionEnvDefaultLabel }, ...filteredRegions]}
-            keyExtractor={(it: { code: string }) => it.code || "auto"}
-            renderItem={({ item }: { item: { code: string; label: string } }) => (
+            keyExtractor={(it) => it.code || "auto"}
+            renderItem={({ item }) => (
               <Pressable onPress={() => pickRegion(item.code)} style={s.regionRow}>
                 <Text style={{ color: theme.colors.text, fontSize: 16 }}>{item.label}</Text>
                 {serverRegion === item.code && <Text style={{ color: theme.colors.accent }}>{"✓"}</Text>}

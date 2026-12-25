@@ -32,4 +32,19 @@ describe("Tabs", () => {
     fireEvent.keyDown(a, { key: "ArrowLeft" });
     expect(onChange).toHaveBeenLastCalledWith("c");
   });
+
+  it("fades the side where tabs are hidden", () => {
+    const { rerender } = render(<Tabs label="Sections" idPrefix="t" tabs={tabs} value="a" onChange={() => {}} />);
+    const row = screen.getByRole("tablist");
+    expect(row.style.maskImage).toBe("");
+    Object.defineProperty(row, "scrollWidth", { value: 500, configurable: true });
+    Object.defineProperty(row, "clientWidth", { value: 300, configurable: true });
+    fireEvent.scroll(row);
+    expect(row.style.maskImage).toContain("#000 calc(100% - 2.5rem), transparent");
+    row.scrollLeft = 200;
+    fireEvent.scroll(row);
+    expect(row.style.maskImage).toContain("transparent, #000 2.5rem");
+    expect(row.style.maskImage).not.toContain("calc(");
+    rerender(<Tabs label="Sections" idPrefix="t" tabs={tabs} value="b" onChange={() => {}} />);
+  });
 });

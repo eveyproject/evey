@@ -1,5 +1,6 @@
 /* Evey - Dark theme (default) (generated from themeVars.ts - do not edit) */
 :root {
+  color-scheme: dark;
   --bg: #0c1220;
   --surface: #151d2e;
   --surface-raised: #1e293b;

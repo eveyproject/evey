@@ -426,6 +426,6 @@ const styles = (t: ReturnType<typeof useTheme>) =>
     link: { fontSize: FONT_SIZE.xs, textDecorationLine: "underline" },
     warning: { fontSize: FONT_SIZE.xs },
     buttons: { flexDirection: "row", gap: t.spacing.sm },
-    btn: { flex: 1, paddingVertical: 12, alignItems: "center", justifyContent: "center" },
-    btnText: { fontWeight: "600", fontSize: FONT_SIZE.sm },
+    btn: { flex: 1, paddingVertical: 12, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" },
+    btnText: { fontWeight: "600", fontSize: FONT_SIZE.sm, textAlign: "center" },
   });

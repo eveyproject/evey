@@ -208,6 +208,8 @@ person:
   guestStar: Estrella invitada
   yearsOld: años
 detail:
+  more: "Más"
+  runtimeDays: "{{days}} d {{hours}} h"
   shareLink: Compartir enlace
   notFound: Elemento multimedia no encontrado.
   play: Reproducir
@@ -412,6 +414,18 @@ music:
   playQueue: "Reproducir"
   saveQueueAsPlaylist: "Guardar como lista"
   queueSaved: "Cola guardada como \"{{name}}\""
+  playNext: "Reproducir a continuación"
+  nextTrack: "Siguiente: {{title}}"
+  nextUp: "A continuación"
+  tapToUndo: "Toca para deshacer"
+  queueEmptyTitle: "Nada en la cola todavía"
+  queueEmptyHint: "Toca + en una pista, un álbum o una playlist para añadirlo aquí."
+  goToAlbum: "Ir al álbum"
+  goToArtist: "Ir al artista"
+  trackActions: "Acciones para {{title}}"
+  queueGestureHint: "Mantén el asa para mover, desliza para quitar"
+  queueTouchHint: "Mantén pulsada una pista para moverla"
+  queueEmptyHintTv: "Abre un álbum y pulsa + junto a una pista, o añade el álbum entero."
   alreadyInPlaylist: "Ya está en la lista"
   addedToPlaylistCount_one: "{{count}} canción añadida a la lista"
   addedToPlaylistCount_other: "{{count}} canciones añadidas a la lista"
@@ -567,6 +581,7 @@ playlist:
   noItemsManual: Añade elementos desde la página de detalle del medio.
   removedFromPlaylist: Eliminado de la lista de reproducción
   failedRemove: Error al eliminar
+  playFrom: "Reproducir desde aquí"
   moveItemUp: Subir
   moveItemDown: Bajar
   removeItem: Eliminar

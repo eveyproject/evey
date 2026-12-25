@@ -91,7 +91,7 @@ export function RepairConfirmModal({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}>
-        <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
           <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "700", marginBottom: 10 }}>{title}</Text>
           <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 14 }}>{body}</Text>
