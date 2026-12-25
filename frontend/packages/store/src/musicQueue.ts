@@ -131,6 +131,32 @@ export function removeIdsFromQueue<T extends { id: string }>(queue: T[], current
   return state;
 }
 
+/**
+ * A name to offer when the queue is saved as a playlist, so a television can
+ * save without a keyboard: the album every track shares, else the artist they
+ * share, else nothing - the caller words its own fallback.
+ */
+export function suggestQueueName(queue: { album?: string; artist?: string }[]): string {
+  const shared = (pick: (t: { album?: string; artist?: string }) => string | undefined): string => {
+    const first = (pick(queue[0] ?? {}) ?? "").trim();
+    return first && queue.every((t) => (pick(t) ?? "").trim() === first) ? first : "";
+  };
+  return shared((t) => t.album) || shared((t) => t.artist);
+}
+
+/**
+ * The offered name, made free: a profile cannot hold two playlists of one
+ * name, and an album saved twice would be refused. "Record", then "Record 2".
+ */
+export function uniquePlaylistName(base: string, taken: string[]): string {
+  const used = new Set(taken.map((n) => n.trim().toLowerCase()));
+  if (!used.has(base.trim().toLowerCase())) return base;
+  for (let n = 2; ; n++) {
+    const candidate = `${base} ${n}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
 export interface MusicQueueState {
   queue: QueueTrack[];
   currentIndex: number;

@@ -1,12 +1,16 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDurationSec } from "@evey/api";
+import { suggestQueueName, uniquePlaylistName, useDemoStore } from "@evey/store";
 import { useMusicQueueStore } from "./queue";
+import { useSaveQueue } from "./useSaveQueue";
 import { FocusRoot, setFocus, useBackHandler } from "../tv/focus";
-import { Pressable } from "../components/ui";
+import { Pressable, TextField } from "../components/ui";
 import { Icon } from "../components/icons";
 
 const CLOSE_KEY = "music-queue-close";
+const SAVE_KEY = "music-queue-save";
+const CONFIRM_KEY = "music-queue-save-confirm";
 const removeKey = (id: string) => `music-queue-remove-${id}`;
 
 // The queue on the television: what plays, what comes next, and the browser
@@ -21,7 +25,28 @@ export function MusicQueue({ onClose }: { onClose: () => void }) {
   const moveInQueue = useMusicQueueStore((s) => s.moveInQueue);
   const removeFromQueue = useMusicQueueStore((s) => s.removeFromQueue);
   const clearUpcoming = useMusicQueueStore((s) => s.clearUpcoming);
-  useBackHandler(onClose);
+  // Saving asks for a name, and a television has no keyboard at hand: the
+  // name is offered (the album or the artist the tracks share), the remote
+  // lands on the confirm button, and the field is there for who wants another.
+  const { save, saving, taken } = useSaveQueue();
+  // The demo's playlists are the shared account's: no saving there.
+  const demo = useDemoStore((s) => s.demoMode);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const startNaming = () => {
+    setName(uniquePlaylistName(suggestQueueName(queue) || t("media.music.queue"), taken));
+    setNaming(true);
+  };
+  const stopNaming = () => {
+    setNaming(false);
+    void setFocus(SAVE_KEY);
+  };
+  const confirm = async () => {
+    if (saving) return;
+    if (await save(name, queue)) stopNaming();
+  };
+  // Back leaves the naming step first, the panel second.
+  useBackHandler(naming ? stopNaming : onClose);
   // The row that opens under the remote is chosen once: were it "the first
   // row", a track moved to the top would steal the focus from its own button.
   const firstId = useRef(queue[currentIndex + 1]?.id);
@@ -51,6 +76,11 @@ export function MusicQueue({ onClose }: { onClose: () => void }) {
                 {total > 0 ? ` · ${formatDurationSec(total)}` : ""}
               </p>
             </div>
+            {queue.length > 0 && !demo ? (
+              <Pressable className="tv-card queue-pill" focusKey={SAVE_KEY} label={t("media.music.saveQueueAsPlaylist")} onPress={startNaming}>
+                {t("common.save")}
+              </Pressable>
+            ) : null}
             {upcoming.length > 0 ? (
               <Pressable className="tv-card queue-pill" label={t("media.syncplay.clearQueue")} onPress={() => { clearUpcoming(); void setFocus(CLOSE_KEY); }}>
                 {t("common.clear")}
@@ -60,6 +90,21 @@ export function MusicQueue({ onClose }: { onClose: () => void }) {
               {t("common.close")}
             </Pressable>
           </div>
+
+          {naming ? (
+            <FocusRoot className="queue-save">
+              <span className="queue-label">{t("media.music.createPlaylistPrompt")}</span>
+              <TextField value={name} onChange={setName} placeholder={t("media.music.createPlaylistPrompt")} onSubmit={() => void setFocus(CONFIRM_KEY)} />
+              <div className="queue-save-actions">
+                <Pressable className="tv-card queue-pill primary" focusKey={CONFIRM_KEY} autoFocus label={t("media.music.saveQueueAsPlaylist")} onPress={() => void confirm()}>
+                  {t("media.music.saveQueueAsPlaylist")}
+                </Pressable>
+                <Pressable className="tv-card queue-pill" label={t("common.cancel")} onPress={stopNaming}>
+                  {t("common.cancel")}
+                </Pressable>
+              </div>
+            </FocusRoot>
+          ) : null}
 
           {current ? (
             <div className="queue-now">

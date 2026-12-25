@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet, type ViewInstance } from "react-native";
+import { View, Text, Modal, Pressable, ScrollView, TextInput, StyleSheet, type ViewInstance } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { formatDurationSec } from "@evey/api";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
+import { suggestQueueName, uniquePlaylistName, useDemoStore } from "@evey/store";
 import { useMusicQueueStore, type QueueTrack } from "../stores/musicQueue";
+import { useSaveQueue } from "../lib/useSaveQueue";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
+import { ToastContainer } from "./ToastContainer";
 
 // A list row keeps its size under the remote: grown, it covered the buttons
 // beside it and slid under the panel's edge.
@@ -97,6 +100,15 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
   // row", a track moved to the top would claim the focus from its own button.
   const firstId = useRef(queue[currentIndex + 1]?.id);
   const [heir, setHeir] = useState<{ id: string | null; n: number }>({ id: "", n: 0 });
+  // Saving asks for a name, and a television has no keyboard at hand: the
+  // name is offered (the album or the artist the tracks share), the remote
+  // lands on the confirm button, and the field is there for who wants another.
+  const { save, saving, taken } = useSaveQueue();
+  // The demo's playlists are the shared account's: no saving there.
+  const demo = useDemoStore((s) => s.demoMode);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const [saveFocus, setSaveFocus] = useState(0);
 
   // A hidden Modal keeps its children mounted: nothing until it opens.
   if (!visible) return null;
@@ -115,8 +127,21 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
   };
   const total = queue.reduce((sum, tr) => sum + (tr.duration || 0), 0);
 
+  const startNaming = () => {
+    setName(uniquePlaylistName(suggestQueueName(queue) || t("media.music.queue"), taken));
+    setNaming(true);
+  };
+  const stopNaming = () => {
+    setNaming(false);
+    setSaveFocus((n) => n + 1);
+  };
+  const confirm = async () => {
+    if (saving) return;
+    if (await save(name, queue)) stopNaming();
+  };
+
   return (
-    <Modal visible animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible animationType="fade" transparent onRequestClose={naming ? stopNaming : onClose}>
       <View style={styles.backdrop}>
         <View style={[styles.panel, { backgroundColor: theme.colors.surface, borderLeftColor: theme.colors.border }]}>
           <View style={styles.head}>
@@ -127,6 +152,11 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
                 {total > 0 ? ` · ${formatDurationSec(total)}` : ""}
               </Text>
             </View>
+            {queue.length > 0 && !demo ? (
+              <FocusableCard onPress={startNaming} focusRequest={saveFocus} accessibilityLabel={t("media.music.saveQueueAsPlaylist")} style={[styles.pill, { backgroundColor: theme.colors.surfaceRaised }]}>
+                <Text style={{ color: theme.colors.text, fontSize: FONT_SIZE.base, fontWeight: "600" }}>{t("common.save")}</Text>
+              </FocusableCard>
+            ) : null}
             {upcoming.length > 0 ? (
               <FocusableCard onPress={() => { clearUpcoming(); setHeir((h) => ({ id: null, n: h.n + 1 })); }} accessibilityLabel={t("media.syncplay.clearQueue")} style={[styles.pill, { backgroundColor: theme.colors.surfaceRaised }]}>
                 <Text style={{ color: theme.colors.text, fontSize: FONT_SIZE.base, fontWeight: "600" }}>{t("common.clear")}</Text>
@@ -136,6 +166,29 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
               <Text style={{ color: theme.colors.text, fontSize: FONT_SIZE.base, fontWeight: "600" }}>{t("common.close")}</Text>
             </FocusableCard>
           </View>
+
+          {naming ? (
+            <View style={[styles.save, { borderColor: theme.colors.border }]}>
+              <Text style={{ color: theme.colors.textMuted, fontSize: FONT_SIZE.xs, fontWeight: "700", letterSpacing: 1 }}>{t("media.music.createPlaylistPrompt").toUpperCase()}</Text>
+              <TextInput
+                value={name}
+                onChangeText={setName}
+                placeholder={t("media.music.createPlaylistPrompt")}
+                placeholderTextColor={theme.colors.textMuted}
+                accessibilityLabel={t("media.music.createPlaylistPrompt")}
+                autoCorrect={false}
+                style={[styles.input, { backgroundColor: theme.colors.surfaceRaised, color: theme.colors.text }]}
+              />
+              <View style={styles.saveActions}>
+                <FocusableCard onPress={() => void confirm()} hasTVPreferredFocus disabled={saving} ringColor={theme.colors.text} accessibilityLabel={t("media.music.saveQueueAsPlaylist")} style={[styles.pill, { backgroundColor: theme.colors.accent }]}>
+                  <Text style={{ color: theme.colors.onAccent, fontSize: FONT_SIZE.base, fontWeight: "700" }}>{t("media.music.saveQueueAsPlaylist")}</Text>
+                </FocusableCard>
+                <FocusableCard onPress={stopNaming} accessibilityLabel={t("common.cancel")} style={[styles.pill, { backgroundColor: theme.colors.surfaceRaised }]}>
+                  <Text style={{ color: theme.colors.text, fontSize: FONT_SIZE.base, fontWeight: "600" }}>{t("common.cancel")}</Text>
+                </FocusableCard>
+              </View>
+            </View>
+          ) : null}
 
           {current ? (
             <View style={[styles.now, { backgroundColor: theme.colors.surfaceRaised }]}>
@@ -173,6 +226,9 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
             </>
           )}
         </View>
+        {/* The root layout's toasts sit under a modal: the panel shows its own,
+            at the same place, so "saved" and "removed" are read. */}
+        <ToastContainer />
       </View>
     </Modal>
   );
@@ -183,6 +239,9 @@ const styles = StyleSheet.create({
   panel: { width: 620, paddingHorizontal: 28, paddingTop: 28, borderLeftWidth: StyleSheet.hairlineWidth },
   head: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16 },
   pill: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 22 },
+  save: { borderRadius: 12, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 16, gap: 10, marginBottom: 16 },
+  saveActions: { flexDirection: "row", gap: 12 },
+  input: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, fontSize: FONT_SIZE.base },
   now: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, gap: 2 },
   label: { fontSize: FONT_SIZE.xs, fontWeight: "700", letterSpacing: 1, marginTop: 20, marginBottom: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },

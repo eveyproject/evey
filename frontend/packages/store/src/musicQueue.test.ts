@@ -8,6 +8,8 @@ import {
   randomOtherIndex,
   removeFromQueueAt,
   removeIdsFromQueue,
+  suggestQueueName,
+  uniquePlaylistName,
   type QueueTrack,
 } from "./musicQueue";
 
@@ -104,5 +106,21 @@ describe("queue edited by hand", () => {
     expect(store.getState()).toMatchObject({ currentIndex: 0, isPlaying: true });
     store.getState().removeTracks(added);
     expect(store.getState()).toMatchObject({ queue: [], currentIndex: -1, isPlaying: false });
+  });
+
+  it("suggests a playlist name: the shared album, else the shared artist, else none", () => {
+    const t = (album: string, artist: string) => ({ album, artist });
+    expect(suggestQueueName([t("Record", "Band"), t("Record", "Guest")])).toBe("Record");
+    expect(suggestQueueName([t("One", "Band"), t("Two", "Band")])).toBe("Band");
+    expect(suggestQueueName([t("One", "Band"), t("Two", "Other")])).toBe("");
+    expect(suggestQueueName([t("", ""), t("", "")])).toBe("");
+    expect(suggestQueueName([])).toBe("");
+  });
+
+  it("makes the offered playlist name free of the ones already taken", () => {
+    expect(uniquePlaylistName("Record", [])).toBe("Record");
+    expect(uniquePlaylistName("Record", ["Other"])).toBe("Record");
+    expect(uniquePlaylistName("Record", ["record "])).toBe("Record 2");
+    expect(uniquePlaylistName("Record", ["Record", "Record 2"])).toBe("Record 3");
   });
 });

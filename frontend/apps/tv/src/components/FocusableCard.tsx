@@ -28,6 +28,9 @@ interface FocusableCardProps {
   // Bumped by a caller that must put the remote here after mount, where
   // hasTVPreferredFocus no longer applies. 0 or unset never asks.
   focusRequest?: number;
+  // The ring's colour, for a card that is itself accent-coloured: an accent
+  // ring around it would not show.
+  ringColor?: string;
 }
 
 export const FocusableCard = React.memo(function FocusableCard({
@@ -42,6 +45,7 @@ export const FocusableCard = React.memo(function FocusableCard({
   onFocus,
   onBlur,
   focusRequest,
+  ringColor,
 }: FocusableCardProps) {
   const [focused, setFocused] = useState(false);
   const pressableRef = useRef<ViewInstance>(null);
@@ -84,7 +88,7 @@ export const FocusableCard = React.memo(function FocusableCard({
       {focused && (
         <View
           pointerEvents="none"
-          style={[styles.ring, { borderColor: theme.colors.accent, borderRadius: ringRadius(style) }]}
+          style={[styles.ring, { borderColor: ringColor ?? theme.colors.accent, borderRadius: ringRadius(style) }]}
         />
       )}
     </Pressable>
