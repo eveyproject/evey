@@ -169,6 +169,8 @@ export function HLSPlayer({
   // Set by SkipIntroButton while the credits countdown runs: Escape cancels
   // it instead of leaving the player.
   const cancelCountdownRef = useRef<(() => void) | null>(null);
+  // The provider's 0-200% volume step, for the keyboard handler above it.
+  const volumeStepRef = useRef<((delta: number) => void) | null>(null);
   // Set by PlayerControls to its Document-PiP-aware toggle, so the "p" keyboard
   // shortcut opens the same rich PiP window as the on-screen button instead of
   // the bare-<video> legacy PiP.
@@ -1177,7 +1179,7 @@ export function HLSPlayer({
     playbackSpeedRef, subtitleStreamsRef, currentSubtitleRef, anyPanelOpenRef,
     closePanelRef, onCloseRef, setPlaybackSpeed, onSubtitleChange: handleSubtitleChange,
     setShowShortcuts, showActionFlash, pipToggleRef, castRef: castKeyboardRef,
-    revealControlsRef, cancelCountdownRef,
+    revealControlsRef, cancelCountdownRef, volumeStepRef,
   });
 
   const { overlayTime, overlayDuration } = useOverlayTime({
@@ -1629,6 +1631,7 @@ export function HLSPlayer({
       )}
       <PlayerProvider
         videoRef={videoRef}
+        volumeStepRef={volumeStepRef}
         knownDurationSec={knownDurationMs ? knownDurationMs / 1000 : undefined}
         audioStreams={menuAudioStreams}
         subtitleStreams={subtitleStreams}

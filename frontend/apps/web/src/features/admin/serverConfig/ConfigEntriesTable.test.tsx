@@ -44,14 +44,15 @@ describe("ConfigRow long value", () => {
   });
 });
 
-// Confirm-to-act on the delete button (window.confirm replaced): the first
-// click only ARMS, the second click deletes.
-describe("ConfigRow delete confirm-to-act", () => {
-  it("a single click arms the button and deletes nothing", () => {
+// Delete asks first, in words: it opens a "Confirm" / "Cancel" pair that stays
+// until answered, and only "Confirm" deletes.
+describe("ConfigRow delete confirmation", () => {
+  it("a single click asks and deletes nothing", () => {
     renderRow();
     fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
     expect(deleteMutate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "common.confirm" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "common.cancel" })).toBeInTheDocument();
   });
 
   it("the second click deletes the entry by key", () => {
@@ -61,18 +62,26 @@ describe("ConfigRow delete confirm-to-act", () => {
     expect(deleteMutate).toHaveBeenCalledWith("some.flag");
   });
 
-  it("the armed state times out back to Delete", () => {
+  it("the question does not time out", () => {
     vi.useFakeTimers();
     try {
       renderRow();
       fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
       act(() => {
-        vi.advanceTimersByTime(4100);
+        vi.advanceTimersByTime(60_000);
       });
-      expect(screen.getByRole("button", { name: "common.delete" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "common.confirm" })).toBeInTheDocument();
       expect(deleteMutate).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("cancel brings Delete back without deleting", () => {
+    renderRow();
+    fireEvent.click(screen.getByRole("button", { name: "common.delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    expect(screen.getByRole("button", { name: "common.delete" })).toBeInTheDocument();
+    expect(deleteMutate).not.toHaveBeenCalled();
   });
 });

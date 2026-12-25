@@ -35,8 +35,12 @@ interface UsePlayerKeyboardArgs {
   revealControlsRef?: React.MutableRefObject<(() => void) | null>;
   // Armed by SkipIntroButton while the credits countdown runs. Escape then
   // means "keep watching", not "leave": a viewer refusing the next episode
-  // used to be thrown out of the player instead (prod 2026-10-15).
+  // used to be thrown out of the player instead.
   cancelCountdownRef?: React.MutableRefObject<(() => void) | null>;
+  // The player's 0-200% volume step (filled by PlayerProvider). The arrows go
+  // through it so they reach the boost zone like the slider and the wheel;
+  // absent, they move the native 0-100% volume.
+  volumeStepRef?: React.MutableRefObject<((delta: number) => void) | null>;
   setPlaybackSpeed: (s: number) => void;
   // Burn-in-aware subtitle selector (same handler the settings panel uses), so
   // the "c" shortcut restarts the transcode for burn-in tracks instead of
@@ -67,6 +71,7 @@ export function usePlayerKeyboard({
   showActionFlash,
   revealControlsRef,
   cancelCountdownRef,
+  volumeStepRef,
 }: UsePlayerKeyboardArgs) {
   const setPlaybackSpeedRef = useRef(setPlaybackSpeed);
   setPlaybackSpeedRef.current = setPlaybackSpeed;
@@ -151,6 +156,10 @@ export function usePlayerKeyboard({
         }
         case "ArrowUp": {
           e.preventDefault();
+          if (volumeStepRef?.current) {
+            volumeStepRef.current(0.1);
+            break;
+          }
           const next = Math.min(1, video.volume + 0.1);
           video.volume = next;
           // Same intent as the volume slider: a deliberate raise clears the
@@ -162,6 +171,10 @@ export function usePlayerKeyboard({
         }
         case "ArrowDown":
           e.preventDefault();
+          if (volumeStepRef?.current) {
+            volumeStepRef.current(-0.1);
+            break;
+          }
           video.volume = Math.max(0, video.volume - 0.1);
           break;
         case "m":
@@ -224,5 +237,5 @@ export function usePlayerKeyboard({
 
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [videoRef, positionRef, knownDurationSecRef, seekRef, skipFwdRef, skipBwdRef, playbackSpeedRef, subtitleStreamsRef, currentSubtitleRef, anyPanelOpenRef, closePanelRef, pipToggleRef, castRef, onCloseRef, revealControlsRef, cancelCountdownRef]);
+  }, [videoRef, positionRef, knownDurationSecRef, seekRef, skipFwdRef, skipBwdRef, playbackSpeedRef, subtitleStreamsRef, currentSubtitleRef, anyPanelOpenRef, closePanelRef, pipToggleRef, castRef, onCloseRef, revealControlsRef, cancelCountdownRef, volumeStepRef]);
 }

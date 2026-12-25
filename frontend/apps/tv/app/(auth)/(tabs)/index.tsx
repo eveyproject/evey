@@ -381,6 +381,8 @@ function libraryRowParams(row: LibrarySection, pageSize: number): LibraryService
     sortField: "MEDIA_SORT_FIELD_DATE_ADDED",
     sortOrder: "SORT_ORDER_DESC",
     "pagination.pageSize": pageSize,
+    // A title this profile has watched leaves the row, as on web and mobile.
+    unwatchedOnly: true,
   };
 }
 
