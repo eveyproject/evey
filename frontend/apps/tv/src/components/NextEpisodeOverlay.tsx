@@ -51,7 +51,7 @@ export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = 
             : t("player.nextEpisodeOverlay.upNext", "Up next")}
       </Text>
       {episodeLine ? (
-        <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={1}>
+        <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={3}>
           {episodeLine}
         </Text>
       ) : null}

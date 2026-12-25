@@ -74,7 +74,7 @@ export function NextEpisodeOverlay({
           ? t("player.nextEpisodeOverlay.stillWatching")
           : counting ? t("player.nextEpisodeOverlay.nextIn", { seconds: Math.max(countdown, 0) }) : t("player.nextEpisodeOverlay.upNext")}
       </p>
-      <p className="text-sm font-medium text-white mb-3 truncate">
+      <p className="text-sm font-medium text-white mb-3 line-clamp-3">
         {line}
       </p>
       <div className="flex gap-2">

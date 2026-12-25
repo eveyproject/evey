@@ -4119,9 +4119,10 @@ body.music-on .deep-screen {
   font-size: 2rem;
   font-weight: 700;
   margin: 0.4rem 0 1.6rem;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .nextep-actions {
   display: flex;

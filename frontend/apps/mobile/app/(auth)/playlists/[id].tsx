@@ -64,9 +64,9 @@ function PlaylistItemRow({
       style={[styles.row, { borderBottomColor: theme.colors.border }]}
       activeOpacity={0.7}
       onPress={onPress}
-      accessible={true}
-      accessibilityLabel={item.title ?? item.media_item_id}
-      accessibilityRole="button"
+      // One accessible row would hide its own buttons from VoiceOver: the title
+      // is the button a screen reader opens, beside the others.
+      accessible={false}
     >
       {isManual && (
         <View style={{ alignItems: "center", marginRight: 8 }}>
@@ -86,7 +86,14 @@ function PlaylistItemRow({
           {item.sort_order != null ? item.sort_order + 1 : "-"}
         </Text>
       )}
-      <View style={{ flex: 1 }}>
+      <TouchableOpacity
+        style={{ flex: 1 }}
+        activeOpacity={0.7}
+        onPress={onPress}
+        accessible={true}
+        accessibilityLabel={item.title ?? item.media_item_id}
+        accessibilityRole="button"
+      >
         <Text style={[styles.itemTitle, { color: theme.colors.text }]} numberOfLines={1}>
           {item.title ?? item.media_item_id}
         </Text>
@@ -98,7 +105,7 @@ function PlaylistItemRow({
             <Text style={[styles.badge, { color: theme.colors.textMuted }]}>{item.year}</Text>
           ) : null}
         </View>
-      </View>
+      </TouchableOpacity>
       {onPlayFrom && (
         <Pressable onPress={onPlayFrom} disabled={starting} style={styles.playBtn} accessible={true} accessibilityLabel={`${t("media.playlist.playFrom")}: ${item.title ?? item.media_item_id}`} accessibilityRole="button">
           <Ionicons name="play" size={20} color={theme.colors.accent} />

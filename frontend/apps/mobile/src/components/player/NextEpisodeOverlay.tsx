@@ -36,7 +36,7 @@ export function NextEpisodeOverlay({ nextEp, bottomOffset = 80 }: NextEpisodeOve
             ? t("player.nextEpisodeOverlay.nextIn", { seconds: Math.max(nextEp.countdown, 0) })
             : t("player.nextEpisodeOverlay.upNext")}
       </Text>
-      <Text style={styles.nextEpTitle} numberOfLines={1}>
+      <Text style={styles.nextEpTitle} numberOfLines={3}>
         {nextLine}
       </Text>
       <View style={styles.nextEpButtons}>
