@@ -9,7 +9,7 @@ set -eu
 cd "$(dirname "$0")"
 out=${1:-$(pwd)/../ios/build}
 min=16.4
-export GOTOOLCHAIN=go1.27.0
+export GOTOOLCHAIN=go1.27.5
 
 command -v go >/dev/null || { echo "refresh-ios: go not in PATH (any >= 1.21, pins itself to $GOTOOLCHAIN)" >&2; exit 2; }
 if command -v xcrun >/dev/null 2>&1; then
