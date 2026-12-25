@@ -127,8 +127,8 @@ RUN set -eu; \
 COPY . .
 COPY --from=protogen /src/gen/ gen/
 # Client bundles in the tree must be the signed ones built from this very
-# commit, for the native runtime the apps declare at this commit. Anything
-# else left behind by an earlier build fails here instead of shipping.
+# commit, for the native runtime the apps declare at this commit or the
+# previous one (frontend/previous-runtime). Anything else left behind by an earlier build fails here instead of shipping.
 RUN set -eu; \
     for d in client-updates/*/*/*/; do \
       [ -d "${d}" ] || continue; \
@@ -137,7 +137,8 @@ RUN set -eu; \
       built="$(cat "${d}commit" 2>/dev/null || true)"; \
       [ "${built}" = "${COMMIT}" ] || { echo "ERROR: ${d} was built from '${built}', this image is '${COMMIT}': run make client-updates on this commit" >&2; exit 1; }; \
       want="$(sed -n 's/.*"runtimeVersion": *"\([^"]*\)".*/\1/p' "frontend/apps/${app}/app.json")"; \
-      [ "${runtime}" = "${want}" ] || { echo "ERROR: ${d} is for runtime '${runtime}', apps/${app} declares '${want}'" >&2; exit 1; }; \
+      previous="$(tr -d ' \n' < frontend/previous-runtime/runtime.json 2>/dev/null | sed -n "s/.*\"${app}\":{\"runtimeVersion\":\"\([^\"]*\)\".*/\1/p")"; \
+      [ "${runtime}" = "${want}" ] || [ "${runtime}" = "${previous}" ] || { echo "ERROR: ${d} is for runtime '${runtime}', apps/${app} declares '${want}' (previous: '${previous:-none}')" >&2; exit 1; }; \
     done
 # The TV and mobile app builds the stores serve for this server (read from their
 # app.json, or store-release.json while a store has not published), which

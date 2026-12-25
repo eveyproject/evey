@@ -677,6 +677,11 @@ export default function MediaDetailScreen() {
               officialRating: media.officialRating,
               certificationsByCountry: media.certificationsByCountry,
             }),
+            display: {
+              seriesTitle: media.seriesTitle,
+              seasonNumber: parentItem?.indexNumber,
+              episodeNumber: media.indexNumber,
+            },
           });
         } finally {
           unsubscribe();

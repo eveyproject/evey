@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds the signed JavaScript bundle an Evey instance serves to one app.
 //
-//   node scripts/build-client-update.mjs --app tv|mobile --out <dir> [--key-file <leaf-key.pem> --cert-file <leaf-cert.pem>] [--allow-dirty yes]
+//   node scripts/build-client-update.mjs --app tv|mobile --out <dir> [--key-file <leaf-key.pem> --cert-file <leaf-cert.pem>] [--allow-dirty yes] [--previous-runtime <tree>]
 //
 // Output, the layout internal/adapters/driving/http/client_update_handler.go reads:
 //
@@ -10,6 +10,9 @@
 //   <out>/<app>/<platform>/<runtimeVersion>/assets/<sha256>.<ext>
 //
 // One bundle per platform the app is published for (PLATFORMS).
+//
+// --previous-runtime builds the same commit for the previous native runtime,
+// from the tree previous-runtime-tree.mjs laid out (<dir>/frontend).
 //
 // The manifest is the same on every instance that ships this build: assets
 // are named by relative path, the id comes from the content and the date from
@@ -30,7 +33,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { deriveRelease, PLATFORMS, readSignedManifest, signManifest } from "./client-update-signing.mjs";
+import { deriveRelease, readSignedManifest, releaseRuntimes, signManifest } from "./client-update-signing.mjs";
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", ttf: "font/ttf", otf: "font/otf", json: "application/json" };
@@ -88,18 +91,29 @@ if (signingKey && dirty && args["allow-dirty"] !== "yes") {
   fail("the working tree has uncommitted changes: commit them, or pass --allow-dirty yes for a bench bundle no image will accept");
 }
 
-const appDir = path.join(FRONTEND, "apps", app);
-const env = { ...process.env, ...(app === "tv" ? { EXPO_TV: "1" } : {}) };
+const wantPrevious = args["previous-runtime"] !== undefined;
+let release;
+try {
+  release = releaseRuntimes(FRONTEND)[app].find(({ previous }) => previous === wantPrevious);
+} catch (err) {
+  fail(err.message);
+}
+if (!release) fail(`${app} has no previous runtime (frontend/previous-runtime/runtime.json)`);
+
+const appDir = path.join(wantPrevious ? path.resolve(args["previous-runtime"]) : FRONTEND, "apps", app);
+// Metro keeps its transform cache in the temporary directory, whatever the
+// tree: two runtimes must not share it.
+const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `evey-client-update-${app}-`));
+process.on("exit", () => fs.rmSync(workDir, { recursive: true, force: true }));
+const env = { ...process.env, TMPDIR: workDir, ...(app === "tv" ? { EXPO_TV: "1" } : {}) };
 const expo = (cliArgs) => execFileSync("npx", ["expo", ...cliArgs], { cwd: appDir, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 << 20 });
 
 const expoConfig = JSON.parse(expo(["config", "--json", "--type", "public"]));
 const runtimeVersion = expoConfig.runtimeVersion;
-if (typeof runtimeVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(runtimeVersion)) {
-  fail(`apps/${app}/app.json needs a plain string runtimeVersion, got ${JSON.stringify(runtimeVersion)}`);
-}
+if (runtimeVersion !== release.runtimeVersion) fail(`${appDir} is configured for runtime ${JSON.stringify(runtimeVersion)}, expected ${release.runtimeVersion}`);
 
 function buildBundle(platform) {
-  const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), `evey-client-update-${app}-${platform}-`));
+  const exportDir = fs.mkdtempSync(path.join(workDir, `export-${platform}-`));
   try {
     expo(["export", "--platform", platform, "--output-dir", exportDir]);
     const exported = JSON.parse(fs.readFileSync(path.join(exportDir, "metadata.json"), "utf8")).fileMetadata[platform];
@@ -163,4 +177,4 @@ function buildBundle(platform) {
   }
 }
 
-for (const platform of PLATFORMS[app]) buildBundle(platform);
+for (const platform of release.platforms) buildBundle(platform);

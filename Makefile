@@ -1029,3 +1029,16 @@ client-update-cert-renew:
 client-updates:
 	cd frontend && node scripts/build-client-update.mjs --app mobile --out ../client-updates
 	cd frontend && node scripts/build-client-update.mjs --app tv --out ../client-updates
+	@set -eu; if [ -d frontend/previous-runtime ]; then \
+	  tree=$$(mktemp -d); trap 'rm -rf "$$tree"' EXIT; cd frontend; \
+	  node scripts/previous-runtime-tree.mjs --out "$$tree"; \
+	  node scripts/build-client-update.mjs --app mobile --out ../client-updates --previous-runtime "$$tree/frontend"; \
+	  node scripts/build-client-update.mjs --app tv --out ../client-updates --previous-runtime "$$tree/frontend"; \
+	fi
+
+# The lockfile of the previous native runtime (docs/client-updates.md),
+# resolved again after a dependency change in the apps.
+.PHONY: previous-runtime-lock
+previous-runtime-lock:
+	@set -eu; tree=$$(mktemp -d); trap 'rm -rf "$$tree"' EXIT; cd frontend; \
+	  node scripts/previous-runtime-tree.mjs --out "$$tree" --update-lock yes

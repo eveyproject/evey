@@ -13,13 +13,15 @@ Server image `eveyproject/evey:0.1.25` (also `0.1` and `latest`).
 
 ### Upgrade notes
 - No migration in this release.
-- The phone and TV apps move to a new runtime. An app installed from the store
-  keeps the code it has until its next store build: the changes to the Android
-  phone and TV apps below arrive with that build, not with the server.
+- The phone and TV apps move to a new runtime. The server also serves this
+  release to the store builds of the runtime before it (phone 0.1.5, TV
+  0.2.14): they download it in the background and run it from the next start,
+  without a store update. Older apps keep the code they have until they are
+  updated from the store.
 - Files the server had remuxed are remuxed again the next time they are
   played.
 - Someone signed in to several servers in the phone or TV app may have to sign
-  in once more on some of them after the app update.
+  in once more on some of them after the app takes this release.
 
 ### Added
 - A playlist of films and series plays through on every client: **Play all**,
@@ -69,6 +71,9 @@ Server image `eveyproject/evey:0.1.25` (also `0.1` and `latest`).
   their timing when a Matroska file is remuxed.
 - A player that negotiates twice in a row while the server reads a file's
   keyframes is no longer told the file is busy.
+- A 720p download on the phone no longer fails once every part is there: the
+  film was put together, then could not be moved to the public folder. It also
+  keeps its poster and the name of its series offline.
 - The buttons of a playlist row can be reached with a screen reader.
 - The demo builds Sintel again, from the archive Blender now serves it in.
 

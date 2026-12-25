@@ -25,7 +25,13 @@ interface Unsigned {
   commit: string;
   commitSeconds: number;
 }
+interface Runtime {
+  runtimeVersion: string;
+  platforms: string[];
+  previous: boolean;
+}
 interface SigningLib {
+  releaseRuntimes(frontend: string): Record<"mobile" | "tv", Runtime[]>;
   checkUnsignedBundle(input: Unsigned): string;
   deriveRelease(input: { runtimeVersion: string; launchHash: string; assetHashes: string[]; commitSeconds: number }): { id: string; createdAt: string };
   checkSigningCertificate(input: Check): string;
@@ -98,6 +104,50 @@ describe("the signed manifest file", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// The bundles a release must carry: one a store build is missing is a device
+// that stops receiving updates.
+describe("releaseRuntimes", () => {
+  function runtimes(previous?: unknown) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "client-update-runtimes-"));
+    try {
+      for (const app of ["mobile", "tv"]) {
+        fs.mkdirSync(path.join(dir, "apps", app), { recursive: true });
+        fs.writeFileSync(path.join(dir, "apps", app, "app.json"), JSON.stringify({ expo: { runtimeVersion: `${app}-8` } }));
+      }
+      if (previous !== undefined) {
+        fs.mkdirSync(path.join(dir, "previous-runtime"));
+        fs.writeFileSync(path.join(dir, "previous-runtime", "runtime.json"), JSON.stringify({ apps: previous }));
+      }
+      return lib.releaseRuntimes(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("asks for the declared runtime alone without a previous one", () => {
+    expect(runtimes()).toEqual({
+      mobile: [{ runtimeVersion: "mobile-8", platforms: ["android", "ios"], previous: false }],
+      tv: [{ runtimeVersion: "tv-8", platforms: ["android"], previous: false }],
+    });
+  });
+
+  it("adds the previous runtime, on the platforms it was published for", () => {
+    const all = runtimes({ mobile: { runtimeVersion: "mobile-7", platforms: ["android"] } });
+    expect(all.mobile[1]).toEqual({ runtimeVersion: "mobile-7", platforms: ["android"], previous: true });
+    expect(all.tv).toHaveLength(1);
+  });
+
+  it("refuses a previous runtime that is the declared one, or a platform the app does not have", () => {
+    expect(() => runtimes({ tv: { runtimeVersion: "tv-8", platforms: ["android"] } })).toThrow("the runtime the app declares");
+    expect(() => runtimes({ tv: { runtimeVersion: "tv-7", platforms: ["ios"] } })).toThrow("not platforms");
+    expect(() => runtimes({ tv: { runtimeVersion: "../tv", platforms: ["android"] } })).toThrow("plain string");
+  });
+
+  it("holds for what this repository declares", () => {
+    expect(() => lib.releaseRuntimes(path.resolve(__dirname, "../../../.."))).not.toThrow();
   });
 });
 

@@ -1,5 +1,5 @@
 ---
-source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # Mises à jour des applications servies par l'instance { #app-updates-served-by-the-instance }
@@ -16,8 +16,8 @@ celle qu'elle exécute, et garde son propre code face à un serveur plus ancien.
 ## Comment les pièces s'assemblent { #how-it-fits-together }
 
 - **L'image embarque les bundles.** `make client-updates` construit un bundle
-  signé par application et par plateforme (le téléphone pour Android et iOS,
-  la TV pour Android) dans `client-updates/`, et l'image copie ce dossier
+  signé par application, par plateforme (le téléphone pour Android et iOS,
+  la TV pour Android) et par runtime natif dans `client-updates/`, et l'image copie ce dossier
   dans `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`). Une image construite
   sans cette étape ne sert aucune mise à jour, et les applications gardent le
   code avec lequel elles ont été construites.
@@ -59,6 +59,38 @@ Android dans git, la valeur vit donc aussi dans
 Une instance n'a aucun bundle pour un runtime avec lequel elle n'a pas été
 construite : une build du store plus ancienne ou plus récente garde simplement
 son propre code.
+
+## Le runtime natif précédent { #the-previous-native-runtime }
+
+Un store met des jours à publier une build, et les appareils mettent plus
+longtemps encore à l'installer. Pour qu'ils continuent entre-temps à recevoir le
+code de l'application, une release embarque aussi des bundles pour le runtime
+qui précède celui déclaré : le même commit, construit avec les dépendances
+qui ont servi à ces builds du store.
+
+`frontend/previous-runtime/` contient ce qui diffère, et rien d'autre :
+
+- `runtime.json` : le runtime précédent de chaque application, ses
+  plateformes, et les dépendances fixées à leurs anciennes versions ;
+- `previous-pnpm-lock.yaml` et `patches/` : le lockfile et les patchs correspondants.
+
+`frontend/scripts/previous-runtime-tree.mjs` prépare une copie du frontend avec
+ces dépendances, hors du dépôt, et
+`build-client-update.mjs --previous-runtime` construit à partir d'elle. La CI
+fait les deux sur chaque pull request et y vérifie les types des applications :
+un code qui a besoin de quelque chose d'absent de la build native précédente
+échoue avant d'être fusionné. Une fonction native doit donc être cherchée à
+l'exécution, jamais supposée présente.
+
+- Après un changement de dépendance dans les applications, lancez
+  `make previous-runtime-lock` et commitez `previous-pnpm-lock.yaml`. Son nom le met hors de
+  portée de Dependabot : auditez-le avec le script de préparation et
+  `pnpm audit`.
+- Quand `runtimeVersion` monte, remplacez le contenu du dossier par les
+  versions, le lockfile et les patchs du runtime que l'on quitte. Un seul
+  runtime précédent est servi : un appareil en retard de deux runtimes garde
+  son propre code.
+- Quand les appareils ont suivi, supprimez le dossier. Rien d'autre ne change.
 
 ## Plancher de release { #release-floor }
 
@@ -221,8 +253,8 @@ racine est le seul moyen de couper plus tôt.
    architectures d'une release doivent embarquer la même sortie. L'outil
    refuse de publier par-dessus une release plus récente.
 2. Construisez l'image. La construction échoue sur un bundle non signé,
-   construit depuis un autre commit, ou destiné à un runtime que les
-   applications ne déclarent plus.
+   construit depuis un autre commit, ou destiné à un runtime qui n'est
+   ni celui que les applications déclarent, ni le précédent.
 
 La CI le fait pour les tags de release (`v*.*.*`) seulement, en deux jobs
 (`.github/workflows/ci.yml`) :
@@ -232,7 +264,7 @@ La CI le fait pour les tags de release (`v*.*.*`) seulement, en deux jobs
 - l'autre les signe, avec la clé et rien d'autre qu'un checkout :
   `frontend/scripts/sign-client-update.mjs` ne charge aucune dépendance, et
   refuse un bundle qui n'est pas celui du commit tagué, pour les runtimes que
-  les applications déclarent à ce commit, daté par ce commit, avec des
+  les applications déclarent à ce commit et pour les précédents, daté par ce commit, avec des
   fichiers conformes à ce que dit le manifeste.
 
 La construction de l'image de chaque architecture prend ensuite cette même
@@ -265,5 +297,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

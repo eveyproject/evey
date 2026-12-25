@@ -245,6 +245,19 @@ jobs:
       - name: bundle budget
         run: sh scripts/bundle-budget.sh frontend/apps/web/dist
 
+      # The store builds still on the previous native runtime run this same code, on older dependencies.
+      - name: previous app runtime (typecheck, bundles)
+        if: ${{ hashFiles('frontend/previous-runtime/runtime.json') != '' }}
+        working-directory: frontend
+        run: |
+          set -eu
+          tree="${RUNNER_TEMP}/previous-runtime"
+          node scripts/previous-runtime-tree.mjs --out "${tree}"
+          for app in mobile tv; do
+            (cd "${tree}/frontend/apps/${app}" && npx tsc --noEmit)
+            node scripts/build-client-update.mjs --app "${app}" --out "${RUNNER_TEMP}/previous-runtime-bundles" --previous-runtime "${tree}/frontend"
+          done
+
   # Resolves once what every leg and the merge job must agree on (platforms, timestamp, tags, labels),
   # so the amd64 and arm64 halves of one manifest do not differ.
   # Release tags only: the tagged commit's CHANGELOG.md has the release's section
@@ -425,6 +438,16 @@ jobs:
           set -eu
           node scripts/build-client-update.mjs --app mobile --out "${RUNNER_TEMP}/client-updates-unsigned"
           node scripts/build-client-update.mjs --app tv --out "${RUNNER_TEMP}/client-updates-unsigned"
+
+      - name: build the bundles of the previous app runtime, unsigned
+        if: ${{ hashFiles('frontend/previous-runtime/runtime.json') != '' }}
+        working-directory: frontend
+        run: |
+          set -eu
+          tree="${RUNNER_TEMP}/previous-runtime"
+          node scripts/previous-runtime-tree.mjs --out "${tree}"
+          node scripts/build-client-update.mjs --app mobile --out "${RUNNER_TEMP}/client-updates-unsigned" --previous-runtime "${tree}/frontend"
+          node scripts/build-client-update.mjs --app tv --out "${RUNNER_TEMP}/client-updates-unsigned" --previous-runtime "${tree}/frontend"
 
       - name: Upload the unsigned bundles
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
