@@ -44,7 +44,11 @@ import (
 // v6: a source that flags no default track came out with its video or audio
 // track disabled, a black picture or silence on Apple players; a v5 file may
 // be one.
-const remuxCacheFormat = "remux-v6"
+// v7 (mkvgo 0.79): a laced Opus or FLAC track without a DefaultDuration gets
+// the duration each frame states, where the frames of a block shared its span
+// evenly, and Opus is written at 48 kHz; a v6 file of such a track keeps the
+// old timing.
+const remuxCacheFormat = "remux-v7"
 
 // remuxCacheName derives a collision-free, traversal-proof cache filename from
 // the item identity, the cache-format version, and the SOURCE FINGERPRINT
