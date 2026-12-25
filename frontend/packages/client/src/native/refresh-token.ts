@@ -1,15 +1,8 @@
 import * as SecureStore from "expo-secure-store";
+import { createRefreshTokenStore } from "../lib/refreshTokenStore";
 
-const KEY = "evey-refresh-token";
-
-export async function getRefreshToken(): Promise<string | null> {
-  return SecureStore.getItemAsync(KEY);
-}
-
-export async function setRefreshToken(token: string): Promise<void> {
-  await SecureStore.setItemAsync(KEY, token);
-}
-
-export async function clearRefreshToken(): Promise<void> {
-  await SecureStore.deleteItemAsync(KEY);
-}
+export const { getRefreshToken, setRefreshToken, clearRefreshToken } = createRefreshTokenStore({
+  read: (key) => SecureStore.getItemAsync(key),
+  write: (key, value) => SecureStore.setItemAsync(key, value),
+  remove: (key) => SecureStore.deleteItemAsync(key),
+}, "evey-refresh-token");

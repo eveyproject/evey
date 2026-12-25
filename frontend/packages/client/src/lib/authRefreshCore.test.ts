@@ -1,13 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { useAuthStore } from "@evey/store";
-import { createAuthRefresh, type RefreshTokenStorage } from "./authRefreshCore";
+import { useAuthStore, useServerListStore } from "@evey/store";
+import { createAuthRefresh } from "./authRefreshCore";
+import type { RefreshTokenStorage } from "./refreshTokenStore";
+
+beforeEach(() => {
+  useServerListStore.setState({ servers: { s: { id: "s", url: "http://evey", lastUsedAt: 0 } }, activeServerId: "s" });
+});
 
 function storage(over: Partial<RefreshTokenStorage>): RefreshTokenStorage {
   return {
     getRefreshToken: async () => "rt",
     setRefreshToken: async () => {},
     clearRefreshToken: async () => {},
-    getServerUrl: async () => "http://evey",
     ...over,
   };
 }
@@ -28,8 +32,9 @@ describe("createAuthRefresh - unreadable secure storage", () => {
     expect(logout).not.toHaveBeenCalled();
   });
 
-  it("reads a rejected server-url read as unavailable", async () => {
-    const flow = createAuthRefresh(storage({ getServerUrl: () => Promise.reject(new Error("DecryptException")) }));
+  it("reads a missing active server as unavailable", async () => {
+    useServerListStore.setState({ activeServerId: null });
+    const flow = createAuthRefresh(storage({}));
     await expect(flow.refreshAccessTokenIfNeeded()).resolves.toBe(false);
     await expect(flow.forceRefresh()).rejects.toThrow(/unavailable/);
   });

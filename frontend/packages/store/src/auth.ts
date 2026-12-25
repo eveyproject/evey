@@ -201,7 +201,10 @@ export const useAuthStore = create<AuthState>()(
       syncFromServer: (id: string | null) => {
         set((state) => {
           const tokens = id ? (state.tokensByServer[id] ?? EMPTY_TOKENS) : EMPTY_TOKENS;
-          return { ...tokens };
+          if (tokens.accessToken === state.accessToken) return { ...tokens };
+          // An impersonation belongs to the server left: its admin token must
+          // not be restored on another one.
+          return { ...tokens, impersonatedBy: null, impersonatedUsername: null, impersonationOrigin: null };
         });
       },
     }),
@@ -226,6 +229,19 @@ export const useAuthStore = create<AuthState>()(
 // and before its list is read back that write empties it on the device.
 useServerListStore.getState()._syncActiveToAuth = () =>
   useAuthStore.getState().syncFromServer(useServerListStore.getState().activeServerId);
+
+// Removing a server ends its session here too.
+useServerListStore.subscribe((state, prev) => {
+  if (state.servers === prev.servers) return;
+  const removed = Object.keys(prev.servers).filter((id) => !state.servers[id]);
+  if (removed.length === 0) return;
+  useAuthStore.setState(({ tokensByServer }) => ({
+    tokensByServer: Object.fromEntries(Object.entries(tokensByServer).filter(([id]) => !removed.includes(id))),
+  }));
+  if (prev.activeServerId && removed.includes(prev.activeServerId)) {
+    useAuthStore.getState().syncFromServer(state.activeServerId);
+  }
+});
 
 // Late-storage rehydration (React Native): see storage.ts.
 registerPersistedStore(useAuthStore);

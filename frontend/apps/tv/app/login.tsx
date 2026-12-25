@@ -3,7 +3,7 @@ import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, BackHandler
 import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useUserServiceLogin, useAdminSystemServiceGetSetupStatus } from "@evey/api";
-import { useAuthStore, useDemoStore, prefillDemoLogin } from "@evey/store";
+import { useAuthStore, useDemoStore, useServerListStore, prefillDemoLogin } from "@evey/store";
 import { useTheme } from "../src/providers/ThemeProvider";
 import { setRefreshToken } from "../src/lib/refresh-token";
 import { clearServerUrl } from "../src/lib/server-config";
@@ -59,6 +59,8 @@ export default function Login() {
   }, [changeServer]));
 
   const inFlight = useRef(false);
+  // An answer landing after a change of server belongs to the one left.
+  const askedServer = useRef(useServerListStore.getState().activeServerId);
   // Reached with a session the server may still honour - a boot whose
   // renewal got no answer - this screen asked for a password a television
   // has no keyboard for. Renew first, and leave as soon as a live token
@@ -77,7 +79,7 @@ export default function Login() {
     mutation: {
       onSettled: () => { inFlight.current = false; },
       onSuccess: async (data) => {
-        if (data.accessToken) {
+        if (data.accessToken && useServerListStore.getState().activeServerId === askedServer.current) {
           // Without the refresh token the session dies with the access token
           // and the TV asks for a password again on the next cold start.
           if (data.refreshToken) await setRefreshToken(data.refreshToken);
@@ -96,7 +98,7 @@ export default function Login() {
 
   // One press, ONE request. The password field's own submit and the Sign in
   // button both land here, and on a television the same OK press reaches
-  // both: measured in production 2026-09-22, every attempt of this account
+  // both: measured in production, every attempt of this account
   // arrived twice within the same second (two request ids). The server locks
   // an account after five failures in fifteen minutes, so a doubled attempt
   // burns the allowance twice as fast - the viewer was answered "too many
@@ -107,6 +109,7 @@ export default function Login() {
     if (!username.trim() || !password) return;
     if (inFlight.current || isPending) return;
     inFlight.current = true;
+    askedServer.current = useServerListStore.getState().activeServerId;
     login({ data: { username: username.trim(), password } });
   }
 

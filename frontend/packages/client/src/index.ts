@@ -47,6 +47,8 @@ export * from "./hooks/useStreamToken";
 export * from "./hooks/usePluginThemes";
 
 export * from "./lib/authRefreshCore";
+export * from "./lib/refreshTokenStore";
+export * from "./lib/storeHydrated";
 export * from "./lib/fetcherSetup";
 export * from "./lib/errorClassification";
 export * from "./lib/shed";

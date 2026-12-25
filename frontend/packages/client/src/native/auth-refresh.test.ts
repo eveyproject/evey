@@ -15,12 +15,10 @@ vi.mock("expo-secure-store", () => ({
 
 // Read at import: the flow watches the store from the moment it is built.
 const authState = vi.hoisted(() => ({ accessToken: null as string | null, setTokens: vi.fn(), logout: vi.fn() }));
+const list = vi.hoisted(() => ({ servers: { s: { id: "s", url: "http://srv.test", lastUsedAt: 0 } }, activeServerId: "s" }));
 vi.mock("@evey/store", () => ({
+  useServerListStore: { getState: () => list, subscribe: () => () => {} },
   useAuthStore: { getState: () => authState, subscribe: () => () => {} },
-}));
-
-vi.mock("./server-config", () => ({
-  getServerUrl: () => Promise.resolve("http://srv.test"),
 }));
 
 import { refreshAccessTokenIfNeeded, forceRefresh, ensureAccessToken } from "./auth-refresh";
@@ -57,7 +55,7 @@ describe("refreshAccessTokenIfNeeded - what ends a session and what does not", (
 
   // Under /tv the page holds the server's _csrf cookie; a refresh POST carrying
   // it without the header is refused 403 and read as a dead session - every
-  // access-token expiry signed the viewer out (production, 2026-09-24).
+  // access-token expiry signed the viewer out (production).
   it("sends the refresh without cookies", async () => {
     authState.accessToken = past();
     await setRefreshToken("rt-old");

@@ -1,6 +1,6 @@
 import { setBaseURL, setCredentialsMode } from "@evey/api";
 import { useAuthStore, useServerListStore, normalizeServerUrl } from "@evey/store";
-import { createAuthRefresh, initFetcher, parseEveyHealth, type EveyHealth } from "@evey/client";
+import { createAuthRefresh, createRefreshTokenStore, initFetcher, parseEveyHealth, type EveyHealth } from "@evey/client";
 import { reloadCatalogue } from "../i18n";
 import { servingServer } from "./servedServer";
 
@@ -9,8 +9,6 @@ import { servingServer } from "./servedServer";
 // the same code path under /tv keeps one behaviour). localStorage is the one
 // store a TV browser offers; a private window loses it and the viewer signs
 // in again, which is the honest outcome.
-const REFRESH_KEY = "evey-tv-refresh-token";
-
 function read(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -28,20 +26,17 @@ function write(key: string, value: string | null): void {
   }
 }
 
-export const refreshTokenStore = {
-  getRefreshToken: async () => read(REFRESH_KEY),
-  setRefreshToken: async (token: string) => write(REFRESH_KEY, token),
-  clearRefreshToken: async () => write(REFRESH_KEY, null),
-};
+export const refreshTokenStore = createRefreshTokenStore({
+  read: async (key) => read(key),
+  write: async (key, value) => write(key, value),
+  remove: async (key) => write(key, null),
+}, "evey-tv-refresh-token");
 
 export function activeServerUrl(): string | null {
   return useServerListStore.getState().getActiveServer()?.url ?? null;
 }
 
-export const authRefresh = createAuthRefresh({
-  ...refreshTokenStore,
-  getServerUrl: async () => activeServerUrl(),
-});
+export const authRefresh = createAuthRefresh(refreshTokenStore);
 
 /**
  * Points the API at a server. The server list store is the same one the
@@ -89,8 +84,9 @@ export async function probeServer(url: string, timeoutMs = 5000): Promise<{ prob
 
 export async function signOut(): Promise<void> {
   const access = useAuthStore.getState().accessToken;
-  const stored = await refreshTokenStore.getRefreshToken();
-  const base = activeServerUrl();
+  const server = useServerListStore.getState().getActiveServer();
+  const stored = await refreshTokenStore.getRefreshToken(server?.id);
+  const base = server?.url;
   if (access && base) {
     void fetch(`${base}/api/v1/auth/logout`, {
       method: "POST",
@@ -101,7 +97,7 @@ export async function signOut(): Promise<void> {
       body: JSON.stringify(stored ? { refreshToken: stored } : {}),
     }).catch(() => {});
   }
-  await refreshTokenStore.clearRefreshToken();
+  await refreshTokenStore.clearRefreshToken(server?.id);
   useAuthStore.getState().logout();
 }
 

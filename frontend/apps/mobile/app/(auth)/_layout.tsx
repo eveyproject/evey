@@ -38,6 +38,7 @@ export default function AuthLayout() {
   const { t } = useTranslation();
   const accessToken = useAuthStore((s) => s.accessToken);
   const profileId = useAuthStore((s) => s.profileId);
+  const hasServer = useServerListStore((s) => s.activeServerId !== null);
   const expired = !!accessToken && isTokenExpired(accessToken);
   // "pending" covers both the initial state and a refresh in flight - the tree
   // stays unrendered only for as long as we genuinely don't know yet.
@@ -101,7 +102,8 @@ export default function AuthLayout() {
   // Downloads screen and local playback (which need no token) stay reachable
   // while the access token is aged out - see authGate.ts.
   const gate = authGateDecision({ accessToken, expired, refreshState, online, profileId });
-  if (gate === "login") return <Redirect href="/login" />;
+  // No active server left: it was just removed, there is nothing to sign in to.
+  if (gate === "login") return <Redirect href={hasServer ? "/login" : "/server-connect"} />;
   if (gate === "wait") return null; // refresh in flight, online
   if (gate === "profile-select") return <Redirect href="/profile-select" />;
 

@@ -1,5 +1,6 @@
-import { useAuthStore } from "@evey/store";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import { clientLogger } from "../log";
+import { activeServer, type RefreshTokenStorage } from "./refreshTokenStore";
 
 const log = clientLogger("auth");
 
@@ -44,14 +45,6 @@ export type RefreshOutcome = "ok" | "refused" | "unavailable";
  */
 export type AccessTokenState = "valid" | "refreshed" | "refused" | "unavailable";
 
-export interface RefreshTokenStorage {
-  getRefreshToken(): Promise<string | null>;
-  setRefreshToken(token: string): Promise<void>;
-  clearRefreshToken(): Promise<void>;
-  /** The server to refresh against; null when none is configured yet. */
-  getServerUrl(): Promise<string | null>;
-}
-
 // A refresh that never answers must not hold the boot - or the (auth) layout,
 // which renders nothing while one is in flight - hostage. An unreachable but
 // ROUTABLE host (captive portal, NAS asleep on a reachable LAN, phone on a
@@ -80,14 +73,14 @@ export interface AuthRefresh {
 
 /**
  * Builds the refresh flow over the given storage. One instance per app:
- * every caller (bootstrap, resume, the fetcher's 401 retry) shares its single
- * in-flight refresh, because the server rotates and single-uses refresh
+ * every caller (bootstrap, resume, the fetcher's 401 retry) shares the single
+ * in-flight refresh of its server, because the server rotates and single-uses refresh
  * tokens - two concurrent calls on the same token trigger reuse detection
  * (the second finds the row gone after the first claim+delete) and the
  * caller is logged out.
  */
 export function createAuthRefresh(storage: RefreshTokenStorage): AuthRefresh {
-  let inFlight: Promise<RefreshOutcome> | null = null;
+  const inFlight = new Map<string | null, Promise<RefreshOutcome>>();
   // Set when the last refresh was refused by the server's limiter (429).
   let limited: { httpStatus: number; retryAfterSeconds?: number } | null = null;
   // Whether this process has held a live access token. A sign-in screen
@@ -108,34 +101,39 @@ export function createAuthRefresh(storage: RefreshTokenStorage): AuthRefresh {
     // An unreadable store is an absent answer, not a refusal - the session
     // stays as it is.
     let stored: string | null;
-    let base: string | null;
+    // The token and the address come from the same saved server, read once: the
+    // viewer can switch servers while this runs, and neither may be paired with
+    // the other server's. The answer then belongs to the server left behind,
+    // and says nothing about the session now on screen.
+    let server: Awaited<ReturnType<typeof activeServer>>;
+    const left = () => useServerListStore.getState().activeServerId !== server?.id;
     try {
-      stored = await storage.getRefreshToken();
+      server = await activeServer();
+      if (!server) return "unavailable";
+      stored = await storage.getRefreshToken(server.id);
+      if (left()) return "unavailable";
       if (!stored) {
-        if (auth.accessToken) {
+        if (useAuthStore.getState().accessToken) {
           log.warn("session ended: no refresh token in the store");
           auth.logout();
         }
         return "refused";
       }
-      base = await storage.getServerUrl();
     } catch (err) {
       console.warn("auth refresh: secure storage read failed", err);
       return "unavailable";
     }
-    if (!base) return "unavailable";
-
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS);
     try {
-      const res = await fetch(`${base}/api/v1/auth/refresh`, {
+      const res = await fetch(`${server.url}/api/v1/auth/refresh`, {
         method: "POST",
         // The refresh token travels in the body: no cookie is needed, and one
         // must not ride along. Served by the Evey server itself (/tv), the page
         // holds the server's _csrf cookie, and a POST carrying it without the
         // matching header is refused 403 - which this flow reads as a dead
         // session: every access-token expiry (15 min) signed the viewer out
-        // (production logs 2026-09-24, reproduced on a same-origin page).
+        // (reproduced on a same-origin page).
         credentials: "omit",
         headers: { "Content-Type": "application/json", "X-Persistent-Session": "true" },
         body: JSON.stringify({ refreshToken: stored }),
@@ -150,7 +148,8 @@ export function createAuthRefresh(storage: RefreshTokenStorage): AuthRefresh {
       // device for a ban that lifted an hour later.
       if (res.status === 401) {
         log.warn("session ended: refresh answered 401");
-        await storage.clearRefreshToken();
+        await storage.clearRefreshToken(server.id);
+        if (left()) return "unavailable";
         auth.logout();
         return "refused";
       }
@@ -171,7 +170,8 @@ export function createAuthRefresh(storage: RefreshTokenStorage): AuthRefresh {
       // A 200 carrying no token is not a success: overwriting the live token with
       // undefined would log the user out just as surely, only more quietly.
       if (!data.accessToken) return "unavailable";
-      if (data.refreshToken) await storage.setRefreshToken(data.refreshToken);
+      if (data.refreshToken) await storage.setRefreshToken(data.refreshToken, server.id);
+      if (left()) return "unavailable";
       // A television that goes to sleep with this request in flight reads the
       // answer only on wake, hours later: its access token expired long ago.
       // Held, it reads as a renewal that left the session expired and the
@@ -195,15 +195,18 @@ export function createAuthRefresh(storage: RefreshTokenStorage): AuthRefresh {
     }
   }
 
-  // Coalesces every caller onto one round-trip and clears the slot exactly
+  // Coalesces a server's callers onto one round-trip and clears the slot exactly
   // once, in the initiating call.
   async function runRefresh(): Promise<RefreshOutcome> {
-    if (inFlight) return inFlight;
-    inFlight = doRefresh();
+    const serverId = useServerListStore.getState().activeServerId;
+    const running = inFlight.get(serverId);
+    if (running) return running;
+    const own = doRefresh();
+    inFlight.set(serverId, own);
     try {
-      return await inFlight;
+      return await own;
     } finally {
-      inFlight = null;
+      inFlight.delete(serverId);
     }
   }
 

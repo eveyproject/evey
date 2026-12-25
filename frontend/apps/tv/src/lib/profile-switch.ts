@@ -1,5 +1,5 @@
 import { userServiceRefreshToken, type V1AuthResponse } from "@evey/api";
-import { useAuthStore } from "@evey/store";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import { getRefreshToken, setRefreshToken } from "./refresh-token";
 import { clearUnlocked } from "../hooks/useParentalGate";
 
@@ -13,13 +13,14 @@ import { clearUnlocked } from "../hooks/useParentalGate";
 // The parental unlocks belong to the profile being left: forgotten once the
 // server has confirmed the switch, kept when it refused it.
 export async function switchProfileToken(profileId: string, pinToken?: string): Promise<V1AuthResponse> {
-  const stored = await getRefreshToken();
+  const serverId = useServerListStore.getState().activeServerId ?? undefined;
+  const stored = await getRefreshToken(serverId);
   const resp = await userServiceRefreshToken({
     ...(stored ? { refreshToken: stored } : {}),
     profileId,
     ...(pinToken ? { pinToken } : {}),
   });
-  if (resp.refreshToken) await setRefreshToken(resp.refreshToken);
+  if (resp.refreshToken) await setRefreshToken(resp.refreshToken, serverId);
   if (resp.accessToken) useAuthStore.getState().setTokens(resp.accessToken);
   clearUnlocked();
   return resp;

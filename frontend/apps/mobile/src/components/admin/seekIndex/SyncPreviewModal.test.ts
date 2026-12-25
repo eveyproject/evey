@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 // The modal pulls in expo-video and the auth store at module level; the helper
 // under test is pure, so those imports are stubbed rather than exercised.
 vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: () => null }));
-vi.mock("@evey/store", () => ({ useAuthStore: () => null, toast: {} }));
+vi.mock("@evey/store", () => ({ useAuthStore: () => null, useServerListStore: { subscribe: () => () => {} }, toast: {} }));
 vi.mock("../../SheetFrame", () => ({ SheetFrame: () => null }));
 vi.mock("../../../providers/ThemeProvider", () => ({ useTheme: () => ({}) }));
 

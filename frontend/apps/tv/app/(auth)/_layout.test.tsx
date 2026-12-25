@@ -43,7 +43,9 @@ const logoutMock = vi.fn(() => { tokenMock = null as unknown as string; });
 vi.mock("@evey/store", async (orig) => {
   const useAuthStore = (sel: any) => sel({ accessToken: tokenMock, profileId: "p1", logout: logoutMock });
   useAuthStore.getState = () => ({ accessToken: tokenMock, profileId: "p1", logout: logoutMock });
-  return { ...(await orig<typeof import("@evey/store")>()), useAuthStore };
+  const actual = await orig<typeof import("@evey/store")>();
+  actual.useServerListStore.setState({ activeServerId: "s" });
+  return { ...actual, useAuthStore };
 });
 
 // --- @expo/vector-icons mock ---------------------------------------------------
@@ -151,6 +153,15 @@ describe("AuthLayout token renewal", () => {
     await vi.waitFor(() => expect(screen.getByTestId("redirect").getAttribute("data-href")).toBe("/login"));
     expect(screen.queryByTestId("spinner")).toBeNull();
     warn.mockRestore();
+  });
+
+  it("asks for a server, not a sign-in, once the active one was removed", async () => {
+    const { useServerListStore } = await import("@evey/store");
+    useServerListStore.setState({ activeServerId: null });
+    tokenMock = null as unknown as string;
+    render(<AuthLayout />);
+    expect(screen.getByTestId("redirect").getAttribute("data-href")).toBe("/server-connect");
+    useServerListStore.setState({ activeServerId: "s" });
   });
 
   it("signs out when the server refuses the refresh token", async () => {

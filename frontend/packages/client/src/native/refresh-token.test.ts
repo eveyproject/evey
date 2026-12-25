@@ -13,9 +13,11 @@ vi.mock("expo-secure-store", () => ({
   }),
 }));
 
+import { useServerListStore } from "@evey/store";
 import { getRefreshToken, setRefreshToken, clearRefreshToken } from "./refresh-token";
 
 beforeEach(() => {
+  useServerListStore.setState({ servers: { s: { id: "s", url: "http://s", lastUsedAt: 0 } }, activeServerId: "s" });
   Object.keys(store).forEach((k) => delete store[k]);
 });
 

@@ -77,7 +77,7 @@ vi.mock("@evey/store", async (importOriginal) => ({
   ),
   useServerListStore: Object.assign(
     (selector: (s: any) => unknown) => selector({ activeServerId: "srv-1", setServerName: vi.fn() }),
-    { getState: () => ({ activeServerId: "srv-1" }) },
+    { getState: () => ({ activeServerId: "srv-1" }), subscribe: () => () => {} },
   ),
 }));
 

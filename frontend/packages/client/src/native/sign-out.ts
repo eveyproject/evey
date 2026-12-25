@@ -1,5 +1,5 @@
 import { eveyFetch } from "@evey/api";
-import { useAuthStore } from "@evey/store";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import { getRefreshToken, clearRefreshToken } from "./refresh-token";
 
 // Ends THIS device's session: the server deletes the presented refresh token
@@ -9,9 +9,10 @@ import { getRefreshToken, clearRefreshToken } from "./refresh-token";
 // out unauthenticated - the server never heard of any sign-out.
 export async function signOutDevice(): Promise<void> {
   const access = useAuthStore.getState().accessToken;
+  const serverId = useServerListStore.getState().activeServerId ?? undefined;
   let stored: string | null = null;
   try {
-    stored = await getRefreshToken();
+    stored = await getRefreshToken(serverId);
   } catch {
     stored = null;
   }
@@ -23,5 +24,5 @@ export async function signOutDevice(): Promise<void> {
       headers: { Authorization: `Bearer ${access}` },
     }).catch((err) => console.warn("logout revoke failed", err));
   }
-  await clearRefreshToken();
+  await clearRefreshToken(serverId);
 }
