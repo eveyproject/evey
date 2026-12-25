@@ -370,7 +370,15 @@ func (h *playlistHandler) AddPlaylistItem(ctx context.Context, req *eveyv1.AddPl
 	// out, but the row still landed - and playlist_items.media_item_id carries
 	// an FK to media_items, so "add it and see" answered whether an arbitrary
 	// id exists on the server.
-	if accessErr := requireMediaLibraryAccess(ctx, req.MediaItemId, h.libQuery, h.userAccess, "playlistHandler.AddPlaylistItem"); accessErr != nil {
+	// A music track is not a media item: asked of the media items, the same
+	// question answered "not found" for every track.
+	var accessErr error
+	if req.MediaType == playlist.MediaTypeMusic {
+		accessErr = h.requireMusicTrackAccess(ctx, req.MediaItemId)
+	} else {
+		accessErr = requireMediaLibraryAccess(ctx, req.MediaItemId, h.libQuery, h.userAccess, "playlistHandler.AddPlaylistItem")
+	}
+	if accessErr != nil {
 		return nil, fmt.Errorf("playlistHandler.AddPlaylistItem: %w", accessErr)
 	}
 	if err := h.svc.AddItemWithType(ctx, req.Id, req.MediaItemId, shared.ProfileID(claims.ProfileID), req.MediaType); err != nil {
@@ -388,6 +396,38 @@ func (h *playlistHandler) AddPlaylistItem(ctx context.Context, req *eveyv1.AddPl
 		}
 	}
 	return &eveyv1.AddPlaylistItemResponse{}, nil
+}
+
+// requireMusicTrackAccess is requireMediaLibraryAccess for a music track: the
+// track must exist, for an admin too, and its library must be one the caller
+// may see. Both refusals are the same "not found", so adding a track is not a
+// way to learn which ids exist. A server without the music module has no
+// track to add.
+func (h *playlistHandler) requireMusicTrackAccess(ctx context.Context, trackID string) error {
+	const who = "playlistHandler.AddPlaylistItem"
+	claims := interceptors.ClaimsFromContext(ctx)
+	if claims == nil {
+		return helperError(ctx, codes.Unauthenticated, "errors.auth.unauthenticated", "unauthenticated")
+	}
+	notFound := func() error { return helperError(ctx, codes.NotFound, "errors.general.not_found", "not found") }
+	if h.music == nil {
+		return notFound()
+	}
+	tracks, err := h.music.GetTracksByIDs(ctx, []string{trackID})
+	if err != nil || len(tracks) == 0 {
+		return notFound()
+	}
+	if claims.IsAdmin {
+		return nil
+	}
+	if h.userAccess == nil {
+		return errUserAccessNotConfigured(ctx, who)
+	}
+	ok, accessErr := h.userAccess.HasLibraryAccess(ctx, shared.UserID(claims.UserID), tracks[0].LibraryID)
+	if accessErr != nil || !ok {
+		return notFound()
+	}
+	return nil
 }
 
 func (h *playlistHandler) RemovePlaylistItem(ctx context.Context, req *eveyv1.RemovePlaylistItemRequest) (*eveyv1.RemovePlaylistItemResponse, error) {

@@ -17,6 +17,8 @@ import (
 	userfakes "github.com/eveyproject/evey/internal/domain/user/fakes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type stubPlaylistTracks map[string]*music.Track
@@ -95,4 +97,58 @@ func TestGetPlaylistItems_MusicTrackOutsideTheCallersLibrariesIsHidden(t *testin
 		assert.NotEqual(t, "A song", it.Title, "a track of a library the caller cannot see was named")
 	}
 	assert.Empty(t, resp.Items)
+}
+
+// A music track is not a media item: the library gate that looked every id up
+// among the media items refused each track as "not found", so no client could
+// put a track in a playlist. The gate is asked of the track's own library.
+func TestAddPlaylistItem_MusicTrackOfAnAccessibleLibraryIsAdded(t *testing.T) {
+	tracks := stubPlaylistTracks{
+		"t-1": {ID: "t-1", LibraryID: "lib-music", Title: "A song"},
+		"t-2": {ID: "t-2", LibraryID: "lib-music", Title: "Another song"},
+	}
+	h, ctx, id := newMusicPlaylist(t, tracks, "lib-music")
+
+	_, err := h.AddPlaylistItem(ctx, &eveyv1.AddPlaylistItemRequest{Id: id, MediaItemId: "t-2", MediaType: playlist.MediaTypeMusic})
+	require.NoError(t, err)
+
+	resp, err := h.GetPlaylistItems(ctx, &eveyv1.GetPlaylistItemsRequest{Id: id})
+	require.NoError(t, err)
+	var titles []string
+	for _, it := range resp.Items {
+		titles = append(titles, it.Title)
+	}
+	assert.ElementsMatch(t, []string{"A song", "Another song"}, titles)
+}
+
+// An admin is not held to the library grants, and adds a track too.
+func TestAddPlaylistItem_MusicTrackIsAddedByAnAdmin(t *testing.T) {
+	tracks := stubPlaylistTracks{"t-2": {ID: "t-2", LibraryID: "lib-music", Title: "Another song"}}
+	h, _, _ := newMusicPlaylist(t, tracks, "lib-other")
+	admin := ctxWithClaims("admin-1", "profile-admin", true)
+	created, err := h.CreatePlaylist(admin, &eveyv1.CreatePlaylistRequest{Name: "Admin's", Type: eveyv1.PlaylistType_PLAYLIST_TYPE_MANUAL})
+	require.NoError(t, err)
+
+	_, err = h.AddPlaylistItem(admin, &eveyv1.AddPlaylistItemRequest{Id: created.Id, MediaItemId: "t-2", MediaType: playlist.MediaTypeMusic})
+	require.NoError(t, err)
+}
+
+// The gate still holds for music: a track of a library the caller cannot see,
+// and an id that names no track, are both "not found" - the same answer, so
+// adding is not a way to learn which ids exist.
+func TestAddPlaylistItem_MusicTrackOutsideTheCallersLibrariesIsRefused(t *testing.T) {
+	tracks := stubPlaylistTracks{"t-2": {ID: "t-2", LibraryID: "lib-music", Title: "Another song"}}
+	h, ctx, id := newMusicPlaylist(t, tracks, "lib-other")
+
+	for _, trackID := range []string{"t-2", "t-unknown"} {
+		_, err := h.AddPlaylistItem(ctx, &eveyv1.AddPlaylistItemRequest{Id: id, MediaItemId: trackID, MediaType: playlist.MediaTypeMusic})
+		require.Error(t, err, trackID)
+		assert.Equal(t, codes.NotFound, status.Code(err), trackID)
+	}
+	// An admin does not get an unknown id through either.
+	admin := ctxWithClaims("admin-1", "profile-admin", true)
+	created, err := h.CreatePlaylist(admin, &eveyv1.CreatePlaylistRequest{Name: "Admin's", Type: eveyv1.PlaylistType_PLAYLIST_TYPE_MANUAL})
+	require.NoError(t, err)
+	_, err = h.AddPlaylistItem(admin, &eveyv1.AddPlaylistItemRequest{Id: created.Id, MediaItemId: "t-unknown", MediaType: playlist.MediaTypeMusic})
+	assert.Equal(t, codes.NotFound, status.Code(err))
 }
