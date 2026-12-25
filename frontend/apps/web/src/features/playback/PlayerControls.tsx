@@ -11,12 +11,12 @@ import { EpisodesPanel } from "./PlayerEpisodesPanel";
 import type { EpisodeNavItem, SeasonNavItem } from "./PlayerEpisodesPanel";
 import { SettingsPanel } from "./PlayerSettingsPanel";
 import { StreamInfoPanel } from "./StreamInfoPanel";
-import type { ServedVariant } from "@evey/client";
+import { upNextLine, type ServedVariant } from "@evey/client";
 import { usePlayerContext, usePlayerTimeRef } from "./PlayerContext";
 import { LiveProgressBar, LiveTimeLabel, LiveChaptersPanel, useActiveChapterIndex } from "./PlayerLiveControls";
 import { useDocumentPiP } from "./hooks/useDocumentPiP";
 import { toggleFullscreenFrom } from "./fullscreenTarget";
-import { episodeLabel, type V1PlayedState, type V1ServedLeg, type V1StreamInfo } from "@evey/api";
+import { type V1PlayedState, type V1ServedLeg, type V1StreamInfo } from "@evey/api";
 import { ICON } from "@/constants/iconSizes";
 import { PHONE_TAP } from "./playerPhone";
 
@@ -151,7 +151,7 @@ function PlayerControlsInner({
     currentSubtitleTrackIndex, playbackSpeed, autoQuality, autoQualityLabel,
     availableQualities, chapters, mediaId, mediaType,
     title, brightness, skipForwardSeconds, skipBackwardSeconds,
-    seasons, currentSeasonId, episodes, currentEpisodeId, subtitleStyle,
+    seasons, currentSeasonId, episodes, currentEpisodeId, playOrder, subtitleStyle,
     subtitleOffsetMs, onSubtitleOffsetChange, audioOffsetMs, onAudioOffsetChange, audioOffsetAvailable,
   } = ctx;
 
@@ -163,7 +163,7 @@ function PlayerControlsInner({
   // or a Remote Playback fling. Nothing in this file may start the local
   // element while it holds - not even for the instant it takes the structural
   // guard in HLSPlayer to re-pause it, because that instant is audible and
-  // visible (reported 2026-09-19). Deliberately wider than `isCasting`: a
+  // visible. Deliberately wider than `isCasting`: a
   // session whose media has not loaded yet owns the playback all the same,
   // and that window is exactly when a tap used to fall through to the local
   // video.
@@ -249,7 +249,7 @@ function PlayerControlsInner({
     // frozen local frame and the bar is the only thing saying a TV is playing
     // and the only way to drive it - fading it after 3s of stillness left the
     // viewer in front of a dead screenshot ("je ne vois pas la barre de
-    // contrôle", 2026-09-19).
+    // contrôle").
     if (remoteActive) return;
     hideTimer.current = setTimeout(function tick() {
       if (keyboardFocusWithin()) {
@@ -374,12 +374,12 @@ function PlayerControlsInner({
     seekTo(Math.max(0, currentAbsoluteTime() - skipBackwardSeconds));
   }
 
-  const prevEpisode = (() => {
-    if (!episodes || !currentEpisodeId) return null;
-    const idx = episodes.findIndex((e) => e.id === currentEpisodeId);
-    if (idx <= 0) return null;
-    return episodes[idx - 1];
+  const { prevEpisode, nextEpisode } = (() => {
+    const order = playOrder ?? episodes;
+    const idx = currentEpisodeId ? order.findIndex((e) => e.id === currentEpisodeId) : -1;
+    return { prevEpisode: idx > 0 ? order[idx - 1] : null, nextEpisode: idx >= 0 ? order[idx + 1] ?? null : null };
   })();
+  const neighbourTitle = (e: EpisodeNavItem) => (e.title ? upNextLine(e, !!playOrder, t) : undefined);
 
   function handleVolume(e: React.ChangeEvent<HTMLInputElement>) {
     const val = Number(e.target.value); // 0..2
@@ -589,9 +589,9 @@ function PlayerControlsInner({
           {prevEpisode && onEpisodeChange && (
             <button
               onClick={() => onEpisodeChange(prevEpisode.id)}
-              aria-label={t("player.controls.previousEpisode")}
+              aria-label={t(playOrder ? "player.controls.previousItem" : "player.controls.previousEpisode")}
               className={BAR_BUTTON}
-              title={prevEpisode.title ? episodeLabel({ seasonNumber: prevEpisode.seasonIndexNumber, episodeNumber: prevEpisode.indexNumber, title: prevEpisode.title }) : undefined}
+              title={neighbourTitle(prevEpisode)}
             >
               <SkipBack size={ICON.xl} fill="currentColor"  aria-hidden="true" />
             </button>
@@ -660,21 +660,16 @@ function PlayerControlsInner({
           )}
 
           {/* next episode */}
-          {episodes && episodes.length > 0 && onEpisodeChange && (() => {
-            const idx = episodes.findIndex((e) => e.id === currentEpisodeId);
-            const next = idx >= 0 && idx < episodes.length - 1 ? episodes[idx + 1] : null;
-            if (!next) return null;
-            return (
-              <button
-                onClick={() => onEpisodeChange(next.id)}
-                aria-label={t("player.controls.nextEpisode")}
-                className={BAR_BUTTON}
-                title={next.title ? episodeLabel({ seasonNumber: next.seasonIndexNumber, episodeNumber: next.indexNumber, title: next.title }) : undefined}
-              >
-                <SkipForward size={ICON.xl} fill="currentColor"  aria-hidden="true" />
-              </button>
-            );
-          })()}
+          {nextEpisode && onEpisodeChange && (
+            <button
+              onClick={() => onEpisodeChange(nextEpisode.id)}
+              aria-label={t(playOrder ? "player.controls.nextItem" : "player.controls.nextEpisode")}
+              className={BAR_BUTTON}
+              title={neighbourTitle(nextEpisode)}
+            >
+              <SkipForward size={ICON.xl} fill="currentColor"  aria-hidden="true" />
+            </button>
+          )}
 
           {/* time - subscribes to PlayerTimeContext on its own */}
           <LiveTimeLabel castTimeSec={castTimeSec} effectiveDuration={effectiveDuration} />

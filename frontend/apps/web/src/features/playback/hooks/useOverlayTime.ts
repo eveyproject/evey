@@ -21,8 +21,10 @@ export function useOverlayTime({
       const v = videoRef.current;
       if (!v) return;
       const absTime = transcodeOffsetRef.current + v.currentTime;
-      setOverlayTime(absTime);
       const d = knownDurationSecRef.current;
+      // A stream can stop short of the catalogue's duration: its end is the
+      // title's end, or the "up next" countdown would never start.
+      setOverlayTime(v.ended ? Math.max(absTime, d) : absTime);
       if (d > 0) setOverlayDuration(d);
       else {
         const vd = v.duration;
@@ -30,7 +32,11 @@ export function useOverlayTime({
       }
     }
     video.addEventListener("timeupdate", onTime);
-    return () => video.removeEventListener("timeupdate", onTime);
+    video.addEventListener("ended", onTime);
+    return () => {
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("ended", onTime);
+    };
   }, [videoRef, transcodeOffsetRef, knownDurationSecRef]);
 
   return { overlayTime, overlayDuration };

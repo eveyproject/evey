@@ -245,11 +245,12 @@ vi.mock("../../../src/hooks/useSleepTimer", () => ({
 let capturedOnNavigate: ((episodeId: string) => void) | null = null;
 let capturedNextEpArgs: { currentTime: number; duration: number; onStillWatchingTimeout?: () => void } | null = null;
 const nextEpisodeStateMock = vi.fn();
+let playlistRefMock: { playlistId: string; entryId: string } | undefined;
 vi.mock("../../../src/hooks/useNextEpisode", () => ({
   useNextEpisode: (args: { onNavigate: (episodeId: string) => void; currentTime: number; duration: number; onStillWatchingTimeout?: () => void }) => {
     capturedOnNavigate = args.onNavigate;
     capturedNextEpArgs = args;
-    return nextEpisodeStateMock();
+    return { playlistRefFor: () => playlistRefMock, ...nextEpisodeStateMock() };
   },
 }));
 
@@ -472,6 +473,14 @@ describe("PlayerScreen next-episode parental gate (TV)", () => {
     expect(stopSessionMock).toHaveBeenCalled();
     expect(replaceMock).toHaveBeenCalledWith("/(auth)/player/ep-2");
     expect(screen.queryByTestId("pin-modal")).toBeNull();
+  });
+
+  it("keeps the playlist in the route of the title it moves to", () => {
+    playlistRefMock = { playlistId: "pl-1", entryId: "show" };
+    render(<PlayerScreen />);
+    act(() => { capturedOnNavigate?.("ep-2"); });
+    expect(replaceMock).toHaveBeenCalledWith("/(auth)/player/ep-2?playlist=pl-1&entry=show");
+    playlistRefMock = undefined;
   });
 
   it("blocks the auto-advance behind a PIN modal instead of navigating", () => {

@@ -102,6 +102,9 @@ interface HLSPlayerProps {
   currentSeasonId?: string;
   episodes?: EpisodeNavItem[];
   currentEpisodeId?: string;
+  /** Started from a playlist: the titles around this one, in its order. They
+   *  replace the season's for previous, next and the auto-advance. */
+  playOrder?: EpisodeNavItem[];
   onSeasonChange?: (id: string) => void;
   onEpisodeChange?: (id: string) => void;
   chapters?: Chapter[];
@@ -138,6 +141,7 @@ export function HLSPlayer({
   currentSeasonId,
   episodes,
   currentEpisodeId,
+  playOrder,
   onSeasonChange,
   onEpisodeChange,
   chapters = [],
@@ -766,11 +770,19 @@ export function HLSPlayer({
   skipBwdRef.current = skipBwd;
   const transcodeOffsetRef = useRef(0);
 
+  // At the end the player leaves, unless something follows: the "up next" card
+  // then takes over. A sleep timer set on this title leaves all the same.
+  const hasNextRef = useRef(false);
+  const handleEnded = useCallback(() => {
+    if (hasNextRef.current && sleepTimerRef.current.state?.kind !== "endOfEpisode") return;
+    onEnded?.();
+  }, [onEnded]);
+
   // --- Hooks ---
 
   useDirectPlayback({
     videoRef, positionRef, streamInfo, startPositionMs,
-    transcodeMode, onEnded,
+    transcodeMode, onEnded: handleEnded,
     setTranscodeMode: fallBackFromDirect, setIsBuffering: setIsBufferingDebounced,
     streamTokenRef, onStreamTokenRefreshRef, atPlayheadRef: directAtPlayheadRef,
   });
@@ -834,7 +846,7 @@ export function HLSPlayer({
     wasPausedRef, streamTokenRef, onStreamTokenRefreshRef, audioTrackOverrideRef,
     pinnedQualityRef, onFragStatsRef, onBufferStallRef, audioStreams,
     transcodeMode, mediaId, sessionId, currentTrackIndex, selectedBurnInTrack,
-    startPositionMs, onEnded, setIsBuffering: setIsBufferingDebounced, setFatalError: failPlayback,
+    startPositionMs, onEnded: handleEnded, setIsBuffering: setIsBufferingDebounced, setFatalError: failPlayback,
     setShedReason,
     // On the wasm branch the correction lives in the audio engine (applied
     // live, no reload): the video leg is fetched with offset 0 so a menu change
@@ -1350,11 +1362,16 @@ export function HLSPlayer({
   const autoQualityLabel = autoQuality && autoLevelHeight ? `${nominalQualityTier(autoLevelHeight, autoLevelWidth)}p` : undefined;
 
   const nextEpisode = (() => {
-    if (!episodes || !currentEpisodeId) return null;
-    const idx = episodes.findIndex((e) => e.id === currentEpisodeId);
-    if (idx < 0 || idx >= episodes.length - 1) return null;
-    return episodes[idx + 1];
+    const order = playOrder ?? episodes;
+    if (!order || !currentEpisodeId) return null;
+    const idx = order.findIndex((e) => e.id === currentEpisodeId);
+    if (idx < 0 || idx >= order.length - 1) return null;
+    return order[idx + 1];
   })();
+  hasNextRef.current = !!nextEpisode;
+  // The server warms the next episode of the series: not what a playlist
+  // moves to, unless it is one of the season's.
+  const warmsNext = !playOrder || !!episodes?.some((e) => e.id === nextEpisode?.id);
 
   const handleNextEpisode = useCallback((id: string) => {
     onEpisodeChange?.(id);
@@ -1557,7 +1574,7 @@ export function HLSPlayer({
         videoRef={videoRef}
         transcodeOffsetRef={transcodeOffsetRef}
         mediaId={mediaId}
-        mediaType={mediaType}
+        mediaType={warmsNext ? mediaType : undefined}
         onRemoteStop={onClose}
         onRemoteMessage={showAdminMessage}
         getPlayed={readPlayed}
@@ -1586,6 +1603,7 @@ export function HLSPlayer({
         currentTime={overlayTime}
         onSkip={(t) => handleSeekRequest(t)}
         onNextEpisode={nextEpisode ? () => handleNextEpisode(nextEpisode.id) : undefined}
+        nextLabel={playOrder ? t("player.controls.nextItem") : undefined}
         hidden={nextCardVisible}
         menuOpen={menuOpen}
         autoAdvance={autoplayNext}
@@ -1594,6 +1612,7 @@ export function HLSPlayer({
       {nextEpisode && (
         <NextEpisodeOverlay
           nextEpisode={nextEpisode}
+          inPlaylist={!!playOrder}
           currentTime={overlayTime}
           duration={overlayDuration}
           onPlayNow={handleNextEpisode}
@@ -1620,6 +1639,7 @@ export function HLSPlayer({
         currentSeasonId={currentSeasonId}
         episodes={episodes}
         currentEpisodeId={currentEpisodeId}
+        playOrder={playOrder}
         onPlayEpisode={onEpisodeChange}
         chapters={chapters}
         mediaId={mediaId}

@@ -8,6 +8,8 @@ import React from "react";
 // twin carried the exact same defect and was fixed the same day.
 
 vi.mock("../../../src/hooks/usePlaylistDownloadAll", () => ({ usePlaylistDownloadAll: () => ({ downloadAll: vi.fn(), downloading: false }) }));
+vi.mock("../../../src/hooks/useParentalGate", () => ({ useParentalGate: () => ({ needsPinFor: () => false, profileId: "prf-1" }) }));
+vi.mock("../../../src/components/ParentalPINModal", () => ({ ParentalPINModal: () => null }));
 vi.mock("../../../src/components/SheetFrame", () => ({
   SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
 }));

@@ -1,6 +1,6 @@
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
-import { episodeLabel } from "@evey/api";
+import { upNextLine } from "@evey/client";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useNextEpisode, COUNTDOWN_SEC } from "../../hooks/useNextEpisode";
 import { FONT_SIZE } from "@evey/theme";
@@ -18,11 +18,7 @@ export function NextEpisodeOverlay({ nextEp, bottomOffset = 80 }: NextEpisodeOve
   const { t } = useTranslation();
   if (!nextEp.nextEpisode) return null;
   const next = nextEp.nextEpisode;
-  // The series is obvious while its next episode is announced: code and title.
-  const nextLine = next.indexNumber != null
-    ? episodeLabel({ seasonNumber: next.seasonIndexNumber, episodeNumber: next.indexNumber, title: next.title }) ||
-      t("player.nextEpisodeOverlay.episode", { number: next.indexNumber })
-    : [t("player.nextEpisodeOverlay.nextEpisode"), next.title].filter(Boolean).join(" · ");
+  const nextLine = upNextLine(next, nextEp.inPlaylist, t);
 
   return (
     <View style={[styles.nextEpOverlay, { bottom: bottomOffset }]}>

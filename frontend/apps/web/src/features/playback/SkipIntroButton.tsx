@@ -32,6 +32,8 @@ interface SkipIntroButtonProps {
    *  offers it next to "Skip credits": skipping the credits only lands on the
    *  end of the episode, most viewers want the next one. */
   onNextEpisode?: () => void;
+  /** Names the next button when what follows is not the next episode (a playlist). */
+  nextLabel?: string;
   /** Render nothing - the next-episode card is on screen at the same spot
    *  and already offers "Play now"; two overlapping prompts help nobody. */
   hidden?: boolean;
@@ -48,7 +50,7 @@ interface SkipIntroButtonProps {
 const BUTTON_CLASS =
   "px-5 phone:px-4 py-2.5 text-sm font-semibold text-white rounded-md transition-all duration-200 hover:scale-105 bg-[var(--overlay-btn-bg)] border border-[var(--overlay-dot-inactive)] backdrop-blur-[8px]";
 
-export function SkipIntroButton({ mediaId, filePath, currentTime, onSkip, onNextEpisode, hidden, menuOpen = false, autoAdvance = false, cancelCountdownRef }: SkipIntroButtonProps) {
+export function SkipIntroButton({ mediaId, filePath, currentTime, onSkip, onNextEpisode, nextLabel, hidden, menuOpen = false, autoAdvance = false, cancelCountdownRef }: SkipIntroButtonProps) {
   const { t } = useTranslation();
 
   const { data: segmentsData } = useMediaSegments(mediaId, [...SKIPPABLE_SEGMENTS]);
@@ -129,11 +131,11 @@ export function SkipIntroButton({ mediaId, filePath, currentTime, onSkip, onNext
         <button
           onClick={onNextEpisode}
           className={BUTTON_CLASS}
-          aria-label={t("player.nextEpisodeOverlay.nextEpisode")}
+          aria-label={nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
         >
           {counting
             ? t("player.nextEpisodeOverlay.nextIn", { seconds: remaining })
-            : t("player.nextEpisodeOverlay.nextEpisode")}
+            : nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
         </button>
       )}
     </div>

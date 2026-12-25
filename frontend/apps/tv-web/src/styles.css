@@ -3147,7 +3147,25 @@ body.music-on .deep-screen {
   margin-top: 0.2rem;
   color: var(--text-muted);
 }
+.playlist-actions {
+  display: flex;
+  padding-bottom: 1.2rem;
+}
+.playlist-line {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.playlist-play {
+  flex: none;
+  display: flex;
+  padding: 1.2rem 1.6rem;
+  border-radius: var(--r-md);
+  color: var(--accent);
+}
 .playlist-row {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   padding: 1.1rem 2rem;

@@ -581,6 +581,7 @@ playlist:
   noItemsManual: Fügen Sie Elemente von der Mediendetailseite hinzu.
   removedFromPlaylist: Aus Playlist entfernt
   failedRemove: Entfernen fehlgeschlagen
+  playFrom: "Ab hier abspielen"
   moveItemUp: Nach oben verschieben
   moveItemDown: Nach unten verschieben
   removeItem: Entfernen

@@ -7,6 +7,8 @@ import React from "react";
 // in English regardless of the app's language.
 
 vi.mock("../hooks/usePlaylistDownloadAll", () => ({ usePlaylistDownloadAll: () => ({ downloadAll: vi.fn(), downloading: false }) }));
+vi.mock("../hooks/useParentalGate", () => ({ useParentalGate: () => ({ needsPinFor: () => false, profileId: "prf-1" }) }));
+vi.mock("../components/ParentalPINModal", () => ({ ParentalPINModal: () => null }));
 vi.mock("../components/SheetFrame", () => ({
   SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
 }));

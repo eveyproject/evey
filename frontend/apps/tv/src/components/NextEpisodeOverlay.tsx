@@ -1,7 +1,8 @@
 import { useCallback, useEffect } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
-import { episodeLabel as sharedEpisodeLabel, type V1MediaItem } from "@evey/api";
+import type { V1MediaItem } from "@evey/api";
+import { upNextLine } from "@evey/client";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
 import { FONT_SIZE } from "@evey/theme";
@@ -13,6 +14,8 @@ interface NextEpisodeOverlayProps {
   /** Past the "still watching?" threshold: the card waits for the viewer. */
   stillWatching?: boolean;
   nextEpisode: V1MediaItem | null | undefined;
+  /** What follows comes from a playlist: a film, or another show's episode. */
+  inPlaylist?: boolean;
   onPlayNow: () => void;
   onCancel: () => void;
   /** Reports whether one of the card's two buttons holds the remote. */
@@ -21,7 +24,7 @@ interface NextEpisodeOverlayProps {
   focusRequest?: number;
 }
 
-export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = false, nextEpisode, onPlayNow, onCancel, onFocusChange, focusRequest }: NextEpisodeOverlayProps) {
+export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = false, nextEpisode, inPlaylist = false, onPlayNow, onCancel, onFocusChange, focusRequest }: NextEpisodeOverlayProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const show = visible && !!nextEpisode;
@@ -36,15 +39,7 @@ export function NextEpisodeOverlay({ visible, ended, countdown, stillWatching = 
 
   if (!visible || !nextEpisode) return null;
 
-  // The series is obvious while its next episode is announced: code and title.
-  const episodeLine =
-    nextEpisode.indexNumber != null
-      ? sharedEpisodeLabel({
-          seasonNumber: nextEpisode.seasonIndexNumber,
-          episodeNumber: nextEpisode.indexNumber,
-          title: nextEpisode.title,
-        }) || t("player.nextEpisodeOverlay.episode", { number: nextEpisode.indexNumber })
-      : [t("player.nextEpisodeOverlay.nextEpisode", "Next episode"), nextEpisode.title].filter(Boolean).join(" · ");
+  const episodeLine = upNextLine(nextEpisode, inPlaylist, t);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }]}>

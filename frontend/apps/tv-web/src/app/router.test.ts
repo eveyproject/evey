@@ -38,6 +38,7 @@ const ROUTES: Route[] = [
   { name: "photos", libraryId: "lib-photos", albumId: "Holidays" },
   { name: "slideshow", libraryId: "lib-photos", albumId: "Holidays", index: 4 },
   { name: "player", mediaId: "m-1", restart: true, audio: 2, subtitle: 4, roomId: "room-7" },
+  { name: "player", mediaId: "m-1", restart: false, playlist: { playlistId: "p-1", entryId: "show-1" } },
 ];
 
 describe("router", () => {

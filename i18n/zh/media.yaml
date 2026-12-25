@@ -581,6 +581,7 @@ playlist:
   noItemsManual: 从媒体详情页面添加项目。
   removedFromPlaylist: 已从播放列表移除
   failedRemove: 移除失败
+  playFrom: "从此处播放"
   moveItemUp: 上移
   moveItemDown: 下移
   removeItem: 移除

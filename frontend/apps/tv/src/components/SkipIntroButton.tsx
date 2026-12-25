@@ -46,6 +46,8 @@ interface SkipIntroButtonProps {
   // Pressable appears alongside "Skip credits" so the viewer does not have to
   // dismiss the credits before reaching the next episode.
   onNextEpisode?: () => void;
+  /** Names that button when what follows is not the next episode (a playlist). */
+  nextLabel?: string;
   /** The profile's auto-play choice. On, the next-episode button counts down
    *  through the credits and fires on its own; "Keep watching" cancels it. */
   autoAdvance?: boolean;
@@ -65,6 +67,7 @@ export function SkipIntroButton({
   onFocusChange,
   liftForNextEpisode,
   onNextEpisode,
+  nextLabel,
   autoAdvance = false,
   cancelCountdownRef,
   focusRequest,
@@ -215,13 +218,13 @@ export function SkipIntroButton({
           onBlur={handleNextBlur}
           accessible
           accessibilityRole="button"
-          accessibilityLabel={t("player.nextEpisodeOverlay.nextEpisode")}
+          accessibilityLabel={nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
           style={buttonStyle("next")}
         >
           <Text style={[styles.text, { color: theme.colors.text }]}>
             {counting
               ? t("player.nextEpisodeOverlay.nextIn", { seconds: remaining })
-              : t("player.nextEpisodeOverlay.nextEpisode")}
+              : nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}
           </Text>
         </Pressable>
       )}

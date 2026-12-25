@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { useNextEpisode } from "@evey/client";
-import { episodeLabel } from "@evey/api";
+import { upNextLine, type useNextEpisode } from "@evey/client";
 import { FocusRoot } from "../tv/focus";
 import { Pressable } from "../components/ui";
 
@@ -21,13 +20,7 @@ export function NextEpisodeCard({ nextEp }: { nextEp: NextEpisode }) {
             : t("player.nextEpisodeOverlay.upNext", "Up next")}
       </div>
       <div className="nextep-title">
-        {nextEp.nextEpisode.indexNumber != null
-          ? episodeLabel({
-              seasonNumber: nextEp.nextEpisode.seasonIndexNumber,
-              episodeNumber: nextEp.nextEpisode.indexNumber,
-              title: nextEp.nextEpisode.title,
-            }) || t("player.nextEpisodeOverlay.episode", { number: nextEp.nextEpisode.indexNumber })
-          : [t("player.nextEpisodeOverlay.nextEpisode", "Next episode"), nextEp.nextEpisode.title].filter(Boolean).join(" · ")}
+        {upNextLine(nextEp.nextEpisode, nextEp.inPlaylist, t)}
       </div>
       <div className="nextep-actions">
         <Pressable className="tv-card nextep-btn primary" focusKey="nextep:play" autoFocus onPress={nextEp.playNow}>{t("player.nextEpisodeOverlay.playNow", "Play now")}</Pressable>

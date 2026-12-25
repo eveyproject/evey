@@ -34,6 +34,7 @@ import {
   useFavoritesList,
   usePlaylistDetail,
   usePlaylistList,
+  usePlayPlaylist,
   type PlaylistItem,
 } from "@evey/client";
 import { toast, useDemoStore } from "@evey/store";
@@ -215,9 +216,18 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     );
     setQueue(queue, Math.max(0, tracks.findIndex((it) => it.media_item_id === trackId)));
   };
+  const { play: playVideos, pending: starting } = usePlayPlaylist({
+    playlistId,
+    items: data?.items ?? [],
+    onPlay: ({ item }, ref) => navigate({ name: "player", mediaId: item.id, playlist: ref }),
+    onEmpty: () => toast.info(t("common.playAllEmpty")),
+    onError: () => toast.error(t("common.error")),
+  });
   if (isLoading || isError) return <ScreenState loading={isLoading} error={isError} onRetry={() => void refetch()} />;
   if (!data) return <div className="center-fill"><p className="muted big">{t("media.playlists.notFound")}</p></div>;
   const items = data.items ?? [];
+  // Music and video have a player each: a mixed playlist plays the kind it opens with.
+  const playAll = () => (items[0].media_type === "music" ? playTrack(items, items[0].media_item_id) : void playVideos());
   return (
     <div className="screen deep-list">
       <h1 className="deep-title tight">{data.name}</h1>
@@ -226,10 +236,16 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         <div className="center-fill pad-top"><p className="muted big">{t("common.noItems")}</p></div>
       ) : (
         <FocusRoot autoFocus className="stack-list rows">
-          {items.map((it, i) => {
+          <div className="playlist-actions">
+            <Pressable className="tv-card tool-btn" autoFocus onPress={playAll} label={t("common.playAll")}>
+              {starting ? <Spinner /> : <Icon name="play" size={24} />}<span>{t("common.playAll")}</span>
+            </Pressable>
+          </div>
+          {items.map((it) => {
             const typeKey = mediaTypeLabelKey(it.type);
             return (
-              <Pressable key={it.media_item_id} className="tv-card playlist-row" autoFocus={i === 0} label={it.title ?? it.media_item_id} onPress={() => (it.media_type === "music" ? playTrack(items, it.media_item_id) : navigate({ name: "media", mediaId: it.media_item_id }))}>
+              <div key={it.media_item_id} className="playlist-line">
+              <Pressable className="tv-card playlist-row" label={it.title ?? it.media_item_id} onPress={() => (it.media_type === "music" ? playTrack(items, it.media_item_id) : navigate({ name: "media", mediaId: it.media_item_id }))}>
                 <span className="playlist-order">{it.sort_order != null ? it.sort_order + 1 : "-"}</span>
                 <span className="playlist-text">
                   <span className="playlist-row-title">{it.title ?? it.media_item_id}</span>
@@ -240,6 +256,12 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
                 </span>
                 <span className="muted"><Icon name="chevron-forward" size={21} /></span>
               </Pressable>
+              {it.media_type === "music" ? null : (
+                <Pressable className="tv-card playlist-play" label={`${t("media.playlist.playFrom")}: ${it.title ?? it.media_item_id}`} onPress={() => void playVideos(it.media_item_id)}>
+                  <Icon name="play" size={24} />
+                </Pressable>
+              )}
+              </div>
             );
           })}
           <p className="playlist-footer">{t("common.item", { count: items.length })}</p>

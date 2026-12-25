@@ -25,6 +25,8 @@ interface PlayerControlsRowProps {
   muted: boolean;
   prevEpisode: EpisodeNeighbor | null;
   nextEpisode: EpisodeNeighbor | null;
+  /** The neighbours are a playlist's titles, not the season's episodes. */
+  inPlaylist?: boolean;
   hasPrevChapter: boolean;
   hasNextChapter: boolean;
   hasChapters: boolean;
@@ -87,6 +89,7 @@ export function PlayerControlsRow({
   muted,
   prevEpisode,
   nextEpisode,
+  inPlaylist = false,
   hasPrevChapter,
   hasNextChapter,
   hasChapters,
@@ -119,7 +122,7 @@ export function PlayerControlsRow({
           hitSlop={8}
           style={styles.controlBtn}
           accessible={true}
-          accessibilityLabel={t("player.controls.previousEpisode")}
+          accessibilityLabel={t(inPlaylist ? "player.controls.previousItem" : "player.controls.previousEpisode")}
           accessibilityRole="button"
         >
           <Ionicons name="play-skip-back" size={ICON_SIZE.lg} color="#fff" />
@@ -185,7 +188,7 @@ export function PlayerControlsRow({
           hitSlop={8}
           style={styles.controlBtn}
           accessible={true}
-          accessibilityLabel={t("player.controls.nextEpisode")}
+          accessibilityLabel={t(inPlaylist ? "player.controls.nextItem" : "player.controls.nextEpisode")}
           accessibilityRole="button"
         >
           <Ionicons name="play-skip-forward" size={ICON_SIZE.lg} color="#fff" />

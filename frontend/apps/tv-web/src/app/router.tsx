@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { parsePlaylistRef, playlistRefParams, type PlaylistRef } from "@evey/client";
 import { rememberFocusBeforeLeaving } from "../tv/focus";
 
 // A hash router, on purpose: the same build runs under /tv on the server
@@ -12,7 +13,7 @@ export type Route =
   | { name: "home"; customize?: boolean }
   | { name: "library"; libraryId: string }
   | { name: "media"; mediaId: string }
-  | { name: "player"; mediaId: string; restart?: boolean; audio?: number; subtitle?: number | "off"; roomId?: string }
+  | { name: "player"; mediaId: string; restart?: boolean; audio?: number; subtitle?: number | "off"; roomId?: string; playlist?: PlaylistRef }
   | { name: "settings" }
   | { name: "search"; query?: string }
   | { name: "music"; libraryId?: string }
@@ -78,6 +79,7 @@ export function routeToHash(route: Route): string {
       if (route.audio !== undefined) q.set("audio", String(route.audio));
       if (route.subtitle !== undefined) q.set("subtitle", String(route.subtitle));
       if (route.roomId) q.set("roomId", route.roomId);
+      for (const [k, v] of Object.entries(playlistRefParams(route.playlist))) q.set(k, v);
       const s = q.toString();
       return `#/player/${encodeURIComponent(route.mediaId)}${s ? `?${s}` : ""}`;
     }
@@ -117,8 +119,9 @@ export function parseHash(hash: string): Route {
       return parts[1] ? { name: "library", libraryId: parts[1] } : { name: "home" };
     case "media":
       return parts[1] ? { name: "media", mediaId: parts[1] } : { name: "home" };
-    case "player":
+    case "player": {
       if (!parts[1]) return { name: "home" };
+      const playlist = parsePlaylistRef({ playlist: params.get("playlist"), entry: params.get("entry") });
       return {
         name: "player",
         mediaId: parts[1],
@@ -126,7 +129,9 @@ export function parseHash(hash: string): Route {
         ...(params.get("audio") ? { audio: Number(params.get("audio")) } : {}),
         ...(params.get("subtitle") ? { subtitle: params.get("subtitle") === "off" ? "off" as const : Number(params.get("subtitle")) } : {}),
         ...(params.get("roomId") ? { roomId: params.get("roomId")! } : {}),
+        ...(playlist ? { playlist } : {}),
       };
+    }
     case "libraries":
       return { name: "libraries" };
     case "collections":

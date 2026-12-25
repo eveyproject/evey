@@ -19,7 +19,7 @@ import { FocusRoot } from "../tv/focus";
  * intro only - one jump per segment, so seeking back into it is the viewer
  * choosing to watch it.
  */
-export function SkipSegmentButton({ mediaId, filePath, currentTime, onSkip, onNextEpisode, raised }: {
+export function SkipSegmentButton({ mediaId, filePath, currentTime, onSkip, onNextEpisode, nextLabel, raised }: {
   mediaId: string;
   /** MKV chapters fallback while the server has no segment for this title. */
   filePath?: string;
@@ -28,6 +28,8 @@ export function SkipSegmentButton({ mediaId, filePath, currentTime, onSkip, onNe
   raised?: boolean;
   onSkip: (toSec: number) => void;
   onNextEpisode?: () => void;
+  /** Names that button when what follows is not the next episode (a playlist). */
+  nextLabel?: string;
 }) {
   const { t } = useTranslation();
   const { data } = useMediaSegments(mediaId, [...SKIPPABLE_SEGMENTS]);
@@ -55,7 +57,7 @@ export function SkipSegmentButton({ mediaId, filePath, currentTime, onSkip, onNe
     <FocusRoot className={`skip-segment ${raised ? "raised" : ""}`}>
       <Pressable className="skip-btn" focusKey="skip:skip" autoFocus onPress={() => onSkip(resolved.endSec)}>{t(SKIP_LABEL_KEY[resolved.type])}</Pressable>
       {resolved.type === "end_credits" && onNextEpisode ? (
-        <Pressable className="skip-btn" focusKey="skip:next" onPress={onNextEpisode}>{t("player.nextEpisodeOverlay.nextEpisode")}</Pressable>
+        <Pressable className="skip-btn" focusKey="skip:next" onPress={onNextEpisode}>{nextLabel ?? t("player.nextEpisodeOverlay.nextEpisode")}</Pressable>
       ) : null}
     </FocusRoot>
   );

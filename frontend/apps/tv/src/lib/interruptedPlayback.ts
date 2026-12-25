@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { trackPickParams, type TrackPick } from "@evey/api";
+import { parsePlaylistRef, playlistRefParams, type PlaylistRef } from "@evey/client";
 
 // A playback the system cut short. The player keeps a mark while a title plays
 // and wipes it when the viewer leaves; a mark still there at the next launch
@@ -16,6 +17,8 @@ export interface InterruptedPlayback {
   title: string;
   positionMs: number;
   pick: TrackPick;
+  /** The playlist it was started from, to carry on with it. */
+  playlist?: PlaylistRef;
   /** When the mark was last written, epoch ms. */
   at: number;
 }
@@ -63,11 +66,12 @@ export async function takeInterrupted(profileId: string, now = Date.now()): Prom
     title: typeof mark.title === "string" ? mark.title : "",
     positionMs: typeof mark.positionMs === "number" && mark.positionMs > 0 ? mark.positionMs : 0,
     pick: mark.pick ?? {},
+    playlist: parsePlaylistRef({ playlist: mark.playlist?.playlistId, entry: mark.playlist?.entryId }),
     at: mark.at,
   };
 }
 
 /** The player route that carries on: the server's progress places it, the pick restores the tracks. */
 export function resumeRoute(mark: InterruptedPlayback): { pathname: "/player/[id]"; params: Record<string, string> } {
-  return { pathname: "/player/[id]", params: { id: mark.mediaId, ...trackPickParams(mark.pick) } };
+  return { pathname: "/player/[id]", params: { id: mark.mediaId, ...trackPickParams(mark.pick), ...playlistRefParams(mark.playlist) } };
 }

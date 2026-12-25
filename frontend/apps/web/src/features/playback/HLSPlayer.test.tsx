@@ -167,7 +167,7 @@ const DEFAULT_STREAM_INFO = {
   mediaStreams: [],
 };
 
-function renderPlayer(streamInfo = DEFAULT_STREAM_INFO, opts: { onStreamTokenRefresh?: () => Promise<string>; streamToken?: string; startPositionMs?: number } = {}) {
+function renderPlayer(streamInfo = DEFAULT_STREAM_INFO, opts: { onStreamTokenRefresh?: () => Promise<string>; streamToken?: string; startPositionMs?: number; onEnded?: () => void; playOrder?: { id: string }[] } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -178,6 +178,9 @@ function renderPlayer(streamInfo = DEFAULT_STREAM_INFO, opts: { onStreamTokenRef
         streamToken={opts.streamToken ?? "test-token"}
         onStreamTokenRefresh={opts.onStreamTokenRefresh ?? (() => Promise.resolve("new-token"))}
         startPositionMs={opts.startPositionMs ?? 0}
+        currentEpisodeId="media-1"
+        onEnded={opts.onEnded}
+        playOrder={opts.playOrder}
       />
     </QueryClientProvider>,
   );
@@ -301,6 +304,20 @@ describe("HLSPlayer", () => {
     const video = document.querySelector("video");
     expect(video).toBeTruthy();
     expect(video!.src).toContain("/api/v1/media/media-1/stream");
+  });
+
+  // It left at once whatever followed, before the up-next countdown could run.
+  it("leaves at the end of the title only when nothing follows", () => {
+    const direct = { ...DEFAULT_STREAM_INFO, playMethod: "PLAY_METHOD_DIRECT_PLAY", directPlayUrl: "/api/v1/media/media-1/stream?token=test" };
+    const end = () => fireEvent(document.querySelector("video")!, new Event("ended"));
+    const onEnded = vi.fn();
+    const { unmount } = renderPlayer(direct, { onEnded, playOrder: [{ id: "media-1" }, { id: "media-2" }] });
+    end();
+    expect(onEnded).not.toHaveBeenCalled();
+    unmount();
+    renderPlayer(direct, { onEnded, playOrder: [{ id: "media-0" }, { id: "media-1" }] });
+    end();
+    expect(onEnded).toHaveBeenCalledTimes(1);
   });
 
   // direct_stream is a container-only remux: the server's HLS copy rung

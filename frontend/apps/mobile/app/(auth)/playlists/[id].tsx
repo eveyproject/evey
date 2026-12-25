@@ -12,9 +12,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { mediaTypeLabelKey } from "@evey/client";
+import { mediaTypeLabelKey, playlistRefQuery, usePlayPlaylist } from "@evey/client";
 import { toast } from "@evey/store";
 import { usePlaylistDownloadAll } from "../../../src/hooks/usePlaylistDownloadAll";
+import { ParentalPINModal } from "../../../src/components/ParentalPINModal";
+import { useParentalGate } from "../../../src/hooks/useParentalGate";
 import { AppAlert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useDemoLock, DEMO_LOCKED_OPACITY, type DemoLockProps } from "../../../src/hooks/useDemoLock";
@@ -31,6 +33,8 @@ function PlaylistItemRow({
   theme,
   t,
   onPress,
+  onPlayFrom,
+  starting,
   onMoveUp,
   onMoveDown,
   onRemove,
@@ -43,6 +47,9 @@ function PlaylistItemRow({
   theme: ReturnType<typeof useTheme>;
   t: ReturnType<typeof useTranslation>["t"];
   onPress: () => void;
+  /** Videos only: a track already plays from its row. */
+  onPlayFrom?: () => void;
+  starting: boolean;
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: () => void;
@@ -92,6 +99,11 @@ function PlaylistItemRow({
           ) : null}
         </View>
       </View>
+      {onPlayFrom && (
+        <Pressable onPress={onPlayFrom} disabled={starting} style={styles.playBtn} accessible={true} accessibilityLabel={`${t("media.playlist.playFrom")}: ${item.title ?? item.media_item_id}`} accessibilityRole="button">
+          <Ionicons name="play" size={20} color={theme.colors.accent} />
+        </Pressable>
+      )}
       {isManual && (
         <Pressable onPress={onRemove} hitSlop={8} style={{ padding: 4, opacity: lock.disabled ? DEMO_LOCKED_OPACITY : 1 }} accessible={true} accessibilityLabel={t("media.playlist.removeItem")} accessibilityRole="button" {...lock}>
           <Ionicons name="close-circle-outline" size={18} color={theme.colors.textMuted} />
@@ -190,6 +202,21 @@ export default function PlaylistDetailScreen() {
     (playlist?.items ?? []).map((it) => it.media_item_id).filter(Boolean),
   );
 
+  const { needsPinFor, profileId: gateProfileId } = useParentalGate(undefined);
+  const [pinTarget, setPinTarget] = useState<string | null>(null);
+  const { play: playVideos, pending: starting } = usePlayPlaylist({
+    playlistId: id ?? "",
+    items: playlist?.items ?? [],
+    onPlay: ({ item }, ref) => {
+      const target = `/(auth)/player/${item.id}?${playlistRefQuery(ref)}`;
+      // The player is reached without the title's page, where the PIN is asked.
+      if (needsPinFor(item.officialRating)) setPinTarget(target);
+      else router.push(target as never);
+    },
+    onEmpty: () => toast.info(t("common.playAllEmpty")),
+    onError: () => toast.error(t("common.error")),
+  });
+
   const headerRight = () => (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginRight: 8 }}>
       {(playlist?.items?.length ?? 0) > 0 && (
@@ -261,6 +288,8 @@ export default function PlaylistDetailScreen() {
   }
 
   const items = playlist.items ?? [];
+  // Music and video have a player each: a mixed playlist plays the kind it opens with.
+  const playAll = () => (items[0].media_type === "music" ? playTrack(items, items[0].media_item_id) : void playVideos());
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -299,6 +328,19 @@ export default function PlaylistDetailScreen() {
           </Text>
         </Pressable>
       )}
+      {items.length > 0 && (
+        <TouchableOpacity
+          onPress={playAll}
+          disabled={starting}
+          style={[styles.playAll, { backgroundColor: theme.colors.accent }]}
+          accessible={true}
+          accessibilityLabel={t("common.playAll")}
+          accessibilityRole="button"
+        >
+          {starting ? <ActivityIndicator size="small" color={theme.colors.onAccent} /> : <Ionicons name="play" size={18} color={theme.colors.onAccent} />}
+          <Text style={{ color: theme.colors.onAccent, fontSize: 15, fontWeight: "600" }}>{t("common.playAll")}</Text>
+        </TouchableOpacity>
+      )}
       <FlatList
         contentContainerStyle={{ paddingBottom: insets.bottom }}
         data={items}
@@ -314,6 +356,8 @@ export default function PlaylistDetailScreen() {
             onPress={() =>
               item.media_type === "music" ? playTrack(items, item.media_item_id) : router.push(`/media/${item.media_item_id}`)
             }
+            onPlayFrom={item.media_type === "music" ? undefined : () => void playVideos(item.media_item_id)}
+            starting={starting}
             onMoveUp={() => handleMove(index, -1)}
             onMoveDown={() => handleMove(index, 1)}
             onRemove={() => handleRemove(item.media_item_id)}
@@ -333,6 +377,18 @@ export default function PlaylistDetailScreen() {
           ) : undefined
         }
       />
+      {gateProfileId ? (
+        <ParentalPINModal
+          visible={!!pinTarget}
+          onClose={() => setPinTarget(null)}
+          onVerified={() => {
+            const target = pinTarget;
+            setPinTarget(null);
+            if (target) router.push(target as never);
+          }}
+          profileId={gateProfileId}
+        />
+      ) : null}
       {isSmart && (
         <SmartRulesEditor
           visible={showRulesEditor}
@@ -358,6 +414,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   description: { fontSize: 13, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  playAll: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 44, borderRadius: 8, marginHorizontal: 16, marginVertical: 8 },
+  playBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   moveBtn: { width: 44, height: 36, alignItems: "center", justifyContent: "center" },
   order: { minWidth: 32, textAlign: "center", fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
   itemTitle: { fontSize: 15, fontWeight: "500" },

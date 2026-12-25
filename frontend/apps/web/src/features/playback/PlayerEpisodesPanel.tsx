@@ -2,10 +2,10 @@ import { Check } from "lucide-react";
 import { List } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PHONE_SHEET, PHONE_TAP, keepTouch } from "./playerPhone";
-import { seasonLabel } from "@evey/api";
+import { seasonLabel, type V1MediaItem } from "@evey/api";
 import { Select } from "@/components/ui/Select";
 
-export interface EpisodeNavItem { id: string; title?: string; indexNumber?: number; seasonIndexNumber?: number }
+export interface EpisodeNavItem { id: string; title?: string; indexNumber?: number; seasonIndexNumber?: number; type?: V1MediaItem["type"]; seriesTitle?: string }
 export interface SeasonNavItem { id: string; title?: string; indexNumber?: number }
 
 export interface EpisodesPanelProps {

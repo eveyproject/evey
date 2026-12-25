@@ -20,9 +20,11 @@ controls:
   rewind: "Reculer de {{seconds}}s"
   forward: "Avancer de {{seconds}}s"
   previousEpisode: Épisode précédent
+  previousItem: "Précédent dans la playlist"
   previousChapter: "Chapitre précédent"
   nextChapter: "Chapitre suivant"
   nextEpisode: Épisode suivant
+  nextItem: "Suivant dans la playlist"
   seek: Rechercher
   seekPosition: "Position de lecture, {{current}} sur {{total}}"
   volume: Volume

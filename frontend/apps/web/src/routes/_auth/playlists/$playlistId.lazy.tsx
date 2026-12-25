@@ -1,8 +1,9 @@
-import { Folder, X, Download } from "lucide-react";
-import { createLazyFileRoute, Link } from "@tanstack/react-router";
+import { Folder, X, Download, Play } from "lucide-react";
+import { createLazyFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { itemTypeKey } from "@/features/library/itemTypeKey";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { BackButton } from "@/components/ui/BackButton";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -12,6 +13,7 @@ import { startTokenDownload } from "@/utils/downloadToken";
 import { usePlaylistDetail, useRemoveFromPlaylist, type PlaylistItem } from "@/features/playlist/api";
 import { SmartPlaylistRulesEditor } from "@/features/playlist/SmartPlaylistRulesEditor";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { playlistRefParams, usePlayPlaylist } from "@evey/client";
 
 export const Route = createLazyFileRoute("/_auth/playlists/$playlistId")({
   component: PlaylistDetail,
@@ -37,7 +39,7 @@ function toMusicTrack(item: PlaylistItem): MusicTrack {
   };
 }
 
-function PlaylistItemRow({ item, playlistId, playlistType, onPlayTrack }: { item: PlaylistItem; playlistId: string; playlistType: string; onPlayTrack: (item: PlaylistItem) => void }) {
+function PlaylistItemRow({ item, playlistId, playlistType, onPlayTrack, onPlayFrom, starting }: { item: PlaylistItem; playlistId: string; playlistType: string; onPlayTrack: (item: PlaylistItem) => void; onPlayFrom: (item: PlaylistItem) => void; starting: boolean }) {
   const { t } = useTranslation();
   const { lock } = useDemoLock();
   const remove = useRemoveFromPlaylist();
@@ -60,22 +62,40 @@ function PlaylistItemRow({ item, playlistId, playlistType, onPlayTrack }: { item
           {item.title ?? item.media_item_id}
         </button>
       ) : (
-        <Link
-          to="/media/$mediaId"
-          params={{ mediaId: item.media_item_id }}
-          className="text-sm flex-1 truncate hover:underline"
-        >
-          {item.title ?? item.media_item_id}
-        </Link>
+        <div className="flex-1 min-w-0">
+          <Link
+            to="/media/$mediaId"
+            params={{ mediaId: item.media_item_id }}
+            className="block text-sm truncate hover:underline"
+          >
+            {item.title ?? item.media_item_id}
+          </Link>
+          {/* A phone has no room beside the title for the badge and the year. */}
+          <span className="hidden phone:block text-xs truncate text-[var(--text-muted)]" aria-hidden="true">
+            {[typeKey && t(typeKey), item.year || null].filter(Boolean).join(" · ")}
+          </span>
+        </div>
       )}
       {item.media_type === "music" && item.artist && (
         <span className="text-xs flex-shrink-0 text-[var(--text-muted)]">{item.artist}</span>
       )}
       {typeKey && (
-        <Badge variant="default">{t(typeKey)}</Badge>
+        <span className="phone:sr-only flex-shrink-0"><Badge variant="default">{t(typeKey)}</Badge></span>
       )}
       {!!item.year && (
-        <span className="text-xs flex-shrink-0 text-[var(--text-muted)]">{item.year}</span>
+        <span className="phone:sr-only text-xs flex-shrink-0 text-[var(--text-muted)]">{item.year}</span>
+      )}
+      {item.media_type !== "music" && (
+        <button
+          type="button"
+          onClick={() => onPlayFrom(item)}
+          disabled={starting}
+          className="p-1 phone:p-3 phone:-my-2 rounded hover:bg-[var(--surface-raised)] transition-colors-fast flex-shrink-0 text-[var(--accent)]"
+          title={t("media.playlist.playFrom")}
+          aria-label={`${t("media.playlist.playFrom")}: ${item.title ?? item.media_item_id}`}
+        >
+          <Play size={16} fill="currentColor" aria-hidden="true" />
+        </button>
       )}
       {playlistType === "manual" && (
         <button
@@ -107,6 +127,14 @@ function PlaylistDetail() {
   const { data: playlist, isLoading, isError, error, refetch } = usePlaylistDetail(playlistId);
   const accessToken = useAuthStore((s) => s.accessToken);
   const play = useMusicPlayerStore((s) => s.play);
+  const router = useRouter();
+  const { play: playVideos, pending: starting } = usePlayPlaylist({
+    playlistId,
+    items: playlist?.items ?? [],
+    onPlay: ({ item }, ref) => void router.navigate({ to: "/player/$mediaId", params: { mediaId: item.id }, search: playlistRefParams(ref) }),
+    onEmpty: () => toast.info(t("common.playAllEmpty")),
+    onError: () => toast.error(t("common.error")),
+  });
 
   if (isLoading) {
     return (
@@ -130,6 +158,13 @@ function PlaylistDetail() {
   }
 
   const items = playlist.items ?? [];
+  const playTrack = (picked: PlaylistItem) => {
+    // The playlist's tracks, so the player carries on after this one.
+    const queue = items.filter((it) => it.media_type === "music").map(toMusicTrack);
+    play(toMusicTrack(picked), queue, { type: "playlist", id: playlistId, label: playlist.name });
+  };
+  // Music and video have a player each: a mixed playlist plays the kind it opens with.
+  const playAll = () => (items[0].media_type === "music" ? playTrack(items[0]) : void playVideos());
 
   return (
     <div>
@@ -139,6 +174,13 @@ function PlaylistDetail() {
           <h1 className="text-2xl font-bold truncate text-[var(--text)]">{playlist.name}</h1>
           <Badge variant={playlist.type === "smart" ? "warning" : "info"}>{t(playlist.type === "smart" ? "media.playlist.typeSmart" : "media.playlist.typeManual")}</Badge>
         </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+        {items.length > 0 && (
+          <Button size="sm" onClick={playAll} disabled={starting} className="phone:h-10">
+            <Play size={16} fill="currentColor" aria-hidden="true" />
+            {t("common.playAll")}
+          </Button>
+        )}
         {items.length > 0 && accessToken && (
           <button
             type="button"
@@ -159,6 +201,7 @@ function PlaylistDetail() {
             <span className="max-sm:hidden">{t("media.playlist.download")}</span>
           </button>
         )}
+        </div>
       </div>
       {playlist.description && (
         <p className="text-sm mb-4 text-[var(--text-muted)]">{playlist.description}</p>
@@ -188,11 +231,9 @@ function PlaylistDetail() {
                 item={item}
                 playlistId={playlistId}
                 playlistType={playlist.type}
-                onPlayTrack={(picked) => {
-                  // The playlist's tracks, so the player carries on after this one.
-                  const queue = items.filter((it) => it.media_type === "music").map(toMusicTrack);
-                  play(toMusicTrack(picked), queue, { type: "playlist", id: playlistId, label: playlist.name });
-                }}
+                onPlayTrack={playTrack}
+                onPlayFrom={(picked) => void playVideos(picked.media_item_id)}
+                starting={starting}
               />
             ))}
           </div>

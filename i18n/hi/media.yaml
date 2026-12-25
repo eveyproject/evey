@@ -581,6 +581,7 @@ playlist:
   noItemsManual: मीडिया विवरण पृष्ठ से आइटम जोड़ें।
   removedFromPlaylist: प्लेलिस्ट से हटाया गया
   failedRemove: हटाने में विफल
+  playFrom: "यहाँ से चलाएँ"
   moveItemUp: ऊपर ले जाएं
   moveItemDown: नीचे ले जाएं
   removeItem: हटाएं

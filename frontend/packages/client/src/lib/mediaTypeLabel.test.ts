@@ -7,6 +7,8 @@ describe("mediaTypeLabelKey", () => {
     expect(mediaTypeLabelKey("MEDIA_ITEM_TYPE_SERIES")).toBe("media.itemType.series");
     expect(mediaTypeLabelKey("MEDIA_ITEM_TYPE_EPISODE")).toBe("media.itemType.episode");
     expect(mediaTypeLabelKey("MEDIA_ITEM_TYPE_TRACK")).toBe("media.itemType.track");
+    // A playlist row carries the short form.
+    expect(mediaTypeLabelKey("movie")).toBe("media.itemType.movie");
   });
 
   // Showing nothing beats showing "MEDIA_ITEM_TYPE_WHATEVER" or a raw key.

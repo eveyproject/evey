@@ -60,6 +60,6 @@ describe("NextEpisodeOverlay", () => {
 
   it("labels an unnumbered next episode by its title alone", () => {
     render(<NextEpisodeOverlay visible ended={false} countdown={5} nextEpisode={{ id: "e9", title: "Special" } as any} onPlayNow={vi.fn()} onCancel={vi.fn()} />);
-    expect(screen.getByText("Next episode · Special")).toBeTruthy();
+    expect(screen.getByText("player.nextEpisodeOverlay.nextEpisode · Special")).toBeTruthy();
   });
 });
