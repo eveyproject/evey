@@ -54,21 +54,22 @@ const eveyFetchMock = vi.fn();
 vi.mock("@evey/api", () => ({ eveyFetch: (...a: unknown[]) => eveyFetchMock(...a) }));
 vi.mock("./server-config", () => ({ getServerUrl: vi.fn().mockResolvedValue("https://evey.test") }));
 
-const moveMediaFileMock = vi.fn(async () => true);
-vi.mock("@evey/media-caps", () => ({ moveMediaFile: (...a: unknown[]) => moveMediaFileMock(...(a as [])) }));
-
 const joinMock = vi.fn(async () => undefined);
 const deleteSlicesMock = vi.fn(async () => undefined);
 vi.mock("@evey/offline-audio", () => ({
   joinDownloadSlices: (...a: unknown[]) => joinMock(...(a as [])),
   deleteJoinedSlices: (...a: unknown[]) => deleteSlicesMock(...(a as [])),
   sliceFileName: (i: number) => `slice-${String(i).padStart(5, "0")}.mkv`,
-  OptimizeError: class OptimizeError extends Error {},
+  OptimizeError: class OptimizeError extends Error {
+    constructor(readonly code: string, message: string) { super(message); }
+  },
 }));
 
 const recordDownloadedFileMock = vi.fn(async () => undefined);
 vi.mock("./downloads", () => ({
   resolveDownloadDest: vi.fn(async (title: string, id: string, ext: string) => `/pub/Evey/${title}-${id}.${ext}`),
+  cacheDownloadPoster: vi.fn(async (id: string) => `/docs/downloads/poster-${id}.jpg`),
+  privateDownloadDest: (id: string, ext: string) => `/docs/evey-${id}.${ext}`,
   recordDownloadedFile: (...a: unknown[]) => recordDownloadedFileMock(...(a as [])),
   registerDownloadInFlight: vi.fn(),
   clearDownloadInFlight: vi.fn(),
@@ -78,6 +79,8 @@ vi.mock("./downloads", () => ({
 }));
 
 import { startReducedDownload, fetchReducedPlan } from "./reducedDownload";
+import * as FileSystem from "expo-file-system/legacy";
+import { OptimizeError } from "@evey/offline-audio";
 // The live state is a separate module (no native imports) so the screens can
 // read it without pulling the whole flow in; the flow re-exports it.
 import {
@@ -104,7 +107,7 @@ describe("mock shapes match the real modules", () => {
     }
     const downloads = sourceOf("./downloads.ts");
     for (const name of [
-      "resolveDownloadDest", "recordDownloadedFile", "registerDownloadInFlight",
+      "resolveDownloadDest", "privateDownloadDest", "cacheDownloadPoster", "recordDownloadedFile", "registerDownloadInFlight",
       "clearDownloadInFlight", "notifyDownloadProgress", "deleteDownloadedFileAnywhere", "toFileUri",
     ]) {
       expect(downloads, `downloads.ts must export ${name}`).toMatch(
@@ -159,8 +162,6 @@ beforeEach(() => {
   joinMock.mockClear();
   deleteSlicesMock.mockClear();
   recordDownloadedFileMock.mockClear();
-  moveMediaFileMock.mockClear();
-  moveMediaFileMock.mockResolvedValue(true);
   joinMock.mockResolvedValue(undefined);
 });
 
@@ -199,8 +200,12 @@ describe("startReducedDownload", () => {
     expect(joinMock).toHaveBeenCalledTimes(1);
     expect(joinMock.mock.calls[0][3]).toBe(1_800_000);
 
-    expect(moveMediaFileMock).toHaveBeenCalled();
+    // Joined at its final place: nothing on the JS side can carry a file into
+    // the public folder.
+    expect((joinMock.mock.calls as unknown[][])[0][2]).toBe("/pub/Evey/Big Film-m1.mkv");
+    expect(FileSystem.moveAsync).not.toHaveBeenCalled();
     expect(recordDownloadedFileMock).toHaveBeenCalled();
+    expect((recordDownloadedFileMock.mock.calls as unknown[][])[0][2]).toBe("/pub/Evey/Big Film-m1.mkv");
     // The index records AAC: the reduced variant's audio is already
     // phone-renderable, so the on-device compat pass must never re-run on it.
     expect(recordDownloadedFileMock.mock.calls[0][5]).toEqual(["aac"]);
@@ -263,11 +268,42 @@ describe("startReducedDownload", () => {
     expect(joinMock).not.toHaveBeenCalled();
   });
 
+  it("keeps the film in the app's storage when the public folder refuses it", async () => {
+    serveSlices();
+    joinMock.mockRejectedValueOnce(new OptimizeError("join-failed", "join-failed: open: no such file or directory"));
+    const path = await startReducedDownload("m1", "Big Film", 1_800_000, 3);
+    expect(path).toBe("/docs/evey-m1.mkv");
+    expect((joinMock.mock.calls as unknown[][]).map((c) => c[2])).toEqual(["/pub/Evey/Big Film-m1.mkv", "/docs/evey-m1.mkv"]);
+    expect((recordDownloadedFileMock.mock.calls as unknown[][])[0][2]).toBe("/docs/evey-m1.mkv");
+  });
+
+  it("does not try another place after a refusal that is not about the place", async () => {
+    serveSlices();
+    joinMock.mockRejectedValueOnce(new OptimizeError("slice-missing", "slice-missing: slice 1 of 3 is not on disk"));
+    await expect(startReducedDownload("m1", "Big Film", 1_800_000, 3)).rejects.toThrow(/slice-missing/);
+    expect(joinMock).toHaveBeenCalledTimes(1);
+    expect(recordDownloadedFileMock).not.toHaveBeenCalled();
+  });
+
+  it("records what names and pictures the film offline", async () => {
+    serveSlices();
+    await startReducedDownload("m1", "Pilot", 1_800_000, 3, { display: { seriesTitle: "A Show", seasonNumber: 1, episodeNumber: 1 } });
+    expect((recordDownloadedFileMock.mock.calls as unknown[][])[0][6]).toEqual({
+      seriesTitle: "A Show", seasonNumber: 1, episodeNumber: 1, posterPath: "/docs/downloads/poster-m1.jpg",
+    });
+  });
+
+  it("records the size of the slices when the public file answers none", async () => {
+    serveSlices();
+    for (let i = 0; i < 3; i++) existingSlices.add(`/docs/evey-reduced-m1/slice-0000${i}.mkv`);
+    await startReducedDownload("m1", "Big Film", 1_800_000, 3);
+    expect((recordDownloadedFileMock.mock.calls as unknown[][])[0][3]).toBe(3 * 1234);
+  });
+
   it("does not publish anything when the join fails", async () => {
     serveSlices();
     joinMock.mockRejectedValue(new Error("join-failed: codec mismatch"));
     await expect(startReducedDownload("m1", "Big Film", 1_800_000, 3)).rejects.toThrow(/join-failed/);
-    expect(moveMediaFileMock).not.toHaveBeenCalled();
     expect(recordDownloadedFileMock).not.toHaveBeenCalled();
     // And the slices survive, so a retry does not re-download the film.
     expect(deleteSlicesMock).not.toHaveBeenCalled();

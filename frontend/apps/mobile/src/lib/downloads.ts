@@ -550,6 +550,11 @@ export async function resolveDownloadDest(title: string, mediaItemId: string, ex
   return pubRoot ? `${pubRoot}/${safeFilename(title, mediaItemId, ext)}` : destPathFor(mediaItemId, ext);
 }
 
+/** The app-private place of the same download, always writable. */
+export function privateDownloadDest(mediaItemId: string, ext: string): string {
+  return destPathFor(mediaItemId, ext);
+}
+
 /** Add (or replace) the index entry for a file this module did not transfer. */
 export async function recordDownloadedFile(
   mediaItemId: string,
@@ -558,8 +563,9 @@ export async function recordDownloadedFile(
   totalBytes: number,
   authContext?: DownloadAuthContext,
   audioCodecs?: string[],
+  display?: DownloadDisplay,
 ): Promise<void> {
-  await persistDownloaded(mediaItemId, title, destPath, totalBytes, authContext, audioCodecs);
+  await persistDownloaded(mediaItemId, title, destPath, totalBytes, authContext, audioCodecs, display);
 }
 
 /** List the item as in-flight so the Downloads screen shows it before it ever

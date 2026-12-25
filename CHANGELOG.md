@@ -71,6 +71,9 @@ Server image `eveyproject/evey:0.1.25` (also `0.1` and `latest`).
   their timing when a Matroska file is remuxed.
 - A player that negotiates twice in a row while the server reads a file's
   keyframes is no longer told the file is busy.
+- A 720p download on the phone no longer fails once every part is there: the
+  film was put together, then could not be moved to the public folder. It also
+  keeps its poster and the name of its series offline.
 - The buttons of a playlist row can be reached with a screen reader.
 - The demo builds Sintel again, from the archive Blender now serves it in.
 
