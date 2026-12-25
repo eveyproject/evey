@@ -109,6 +109,7 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [saveFocus, setSaveFocus] = useState(0);
+  const [fieldFocused, setFieldFocused] = useState(false);
 
   // A hidden Modal keeps its children mounted: nothing until it opens.
   if (!visible) return null;
@@ -177,7 +178,9 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
                 placeholderTextColor={theme.colors.textMuted}
                 accessibilityLabel={t("media.music.createPlaylistPrompt")}
                 autoCorrect={false}
-                style={[styles.input, { backgroundColor: theme.colors.surfaceRaised, color: theme.colors.text }]}
+                onFocus={() => setFieldFocused(true)}
+                onBlur={() => setFieldFocused(false)}
+                style={[styles.input, { backgroundColor: theme.colors.surfaceRaised, color: theme.colors.text, borderColor: fieldFocused ? theme.colors.accent : "transparent" }]}
               />
               <View style={styles.saveActions}>
                 <FocusableCard onPress={() => void confirm()} hasTVPreferredFocus disabled={saving} ringColor={theme.colors.text} accessibilityLabel={t("media.music.saveQueueAsPlaylist")} style={[styles.pill, { backgroundColor: theme.colors.accent }]}>
@@ -241,7 +244,7 @@ const styles = StyleSheet.create({
   pill: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 22 },
   save: { borderRadius: 12, borderWidth: 1, paddingVertical: 14, paddingHorizontal: 16, gap: 10, marginBottom: 16 },
   saveActions: { flexDirection: "row", gap: 12 },
-  input: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, fontSize: FONT_SIZE.base },
+  input: { borderRadius: 10, borderWidth: 2, paddingVertical: 10, paddingHorizontal: 14, fontSize: FONT_SIZE.base },
   now: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16, gap: 2 },
   label: { fontSize: FONT_SIZE.xs, fontWeight: "700", letterSpacing: 1, marginTop: 20, marginBottom: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 6 },
