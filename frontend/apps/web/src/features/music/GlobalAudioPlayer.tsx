@@ -53,7 +53,7 @@ function QueuePanel({ onClose }: { onClose: () => void }) {
     <div
       role="dialog"
       aria-label={t("media.music.queue", "Queue")}
-      className="absolute bottom-full right-0 mb-2 w-[min(90vw,320px)] max-h-96 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] shadow-lg"
+      className="absolute bottom-full right-0 mb-2 w-[min(90vw,320px)] max-h-96 phone:max-h-[calc(100dvh-6rem)] phone:right-3 overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] shadow-lg"
     >
       <div className="flex items-center justify-between px-3 py-2 border-b border-[var(--border)] sticky top-0 bg-[var(--surface)] z-10">
         <span className="text-sm font-semibold text-[var(--text)]">{t("media.music.queue", "Queue")}</span>
@@ -311,7 +311,7 @@ export function GlobalAudioPlayer() {
   const currentIndex = queue.findIndex((q) => q.ID === playing.ID);
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 flex items-center gap-2 sm:gap-4 px-3 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-[var(--surface)] border-t border-[var(--border)] z-overlay">
+    <div className="fixed bottom-0 left-0 right-0 flex max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-4 px-3 sm:px-6 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] phone-land:pt-1.5 phone-land:pb-[calc(0.375rem+env(safe-area-inset-bottom))] bg-[var(--surface)] border-t border-[var(--border)] z-overlay">
       <audio
         ref={audioRef}
         key={playing.ID}
@@ -349,7 +349,7 @@ export function GlobalAudioPlayer() {
           next();
         }}
       />
-      <div className="flex items-center gap-3 min-w-0 w-[120px] sm:w-[200px]">
+      <div className="flex items-center gap-3 min-w-0 max-sm:w-auto sm:w-[200px]">
         <MiniTrackArt trackID={playing.ID} coverArtURL={playing.CoverArtURL} token={token} />
         {goToSource ? (
           <button
@@ -369,7 +369,7 @@ export function GlobalAudioPlayer() {
           </div>
         )}
       </div>
-      <div className="flex flex-col items-center gap-1 flex-1">
+      <div className="flex flex-col items-center gap-1 flex-1 max-sm:order-last max-sm:col-span-3 max-sm:w-full phone-land:flex-row phone-land:gap-3">
         <div className="flex items-center gap-4">
           <button
             onClick={toggleShuffle}
@@ -390,13 +390,13 @@ export function GlobalAudioPlayer() {
             <SkipForward size={ICON.lg} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex items-center gap-2 w-full max-w-[200px] sm:max-w-[400px]">
+        <div className="flex items-center gap-2 w-full max-sm:max-w-none sm:max-w-[400px]">
           <span className="text-[0.7rem] text-[var(--text-muted)] min-w-8 text-right">{formatTime(currentTime)}</span>
           <input type="range" min={0} max={duration || 0} step={1} value={currentTime} onChange={seek} aria-label={t("media.music.seekPosition")} className="flex-1 accent-[var(--accent)]" />
           <span className="text-[0.7rem] text-[var(--text-muted)] min-w-8">{duration > 0 ? formatTime(duration) : "-"}</span>
         </div>
       </div>
-      <div className="hidden sm:flex items-center gap-2 min-w-[100px]">
+      <div className="hidden sm:flex phone-land:hidden items-center gap-2 min-w-[100px]">
         <button
           onClick={() => setMuted((m) => !m)}
           className="bg-transparent border-none cursor-pointer text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast p-0 flex items-center"

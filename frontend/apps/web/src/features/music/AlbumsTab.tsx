@@ -93,8 +93,8 @@ function AlbumCard({
       // these fixed-width cards: without a declared width, the card sizes
       // itself on its content, so on the title length, and the aspect-square
       // cover followed - long title = giant thumbnail, short title = tiny
-      // thumbnail.
-      className={`evey-album-card relative w-40 sm:w-48 rounded-[var(--radius-md)] overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors-fast group ${drag.dragging ? "opacity-40" : ""}`}
+      // thumbnail. On a phone the grid sizes the cell and the card fills it.
+      className={`evey-album-card relative w-40 sm:w-48 phone:w-full rounded-[var(--radius-md)] overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors-fast group ${drag.dragging ? "opacity-40" : ""}`}
     >
       <div
         role="button"
