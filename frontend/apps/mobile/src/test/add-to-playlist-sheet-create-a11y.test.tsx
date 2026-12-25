@@ -7,7 +7,11 @@ import React from "react";
 // accessibilityState - a screen reader user had no way to know what the
 // button did or whether it was actionable yet.
 
+vi.mock("../components/SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   Modal: ({ children }: any) => React.createElement("div", {}, children),

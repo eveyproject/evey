@@ -208,6 +208,8 @@ person:
   guestStar: Guest star
   yearsOld: ans
 detail:
+  more: "Plus"
+  runtimeDays: "{{days}} j {{hours}} h"
   shareLink: Partager le lien
   notFound: Élément multimédia introuvable.
   play: Lecture

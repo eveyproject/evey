@@ -118,8 +118,8 @@ describe("region settings row - label shrinks, checkmark stays put", () => {
   it("gives the country label a flex constraint so it can shrink/wrap instead of pushing the checkmark out", () => {
     render(<RegionScreen />, { wrapper: makeWrapper() });
 
-    // "FR" is the selected row (see PROFILE above), so it is the one with a checkmark.
-    const selectedRow = screen.getByRole("radio", { name: "FR" });
+    // France is the selected row (see PROFILE above), so it is the one with a checkmark.
+    const selectedRow = screen.getByRole("radio", { name: "France" });
     const label = selectedRow.querySelector("span")!;
     const labelStyle = JSON.parse(label.getAttribute("data-style") || "{}");
     expect(labelStyle.flex).toBe(1);

@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, StyleSheet, ScrollView, Linking } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet, Linking } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { setBaseURL, isRemoteAccessDisabled, remoteAccessDisabledMessage } from "@evey/api";
 import { useAuthStore, useServerListStore, serverDisplayName, isDefaultServerName } from "@evey/store";
+import { AppAlert as Alert } from "../src/components/AppAlert";
 import { setServerUrl, getServerUrl, probeServerHealth } from "../src/lib/server-config";
 import { initFetcher } from "../src/lib/fetcher-setup";
 import { applyServerLanguage, initI18n } from "../src/i18n";
@@ -13,6 +14,7 @@ import { isCleartextToPublicHost, confirmInsecureServer } from "../src/lib/priva
 import { versionLabel } from "../src/lib/versionLabel";
 import { FONT_SIZE } from "@evey/theme";
 import { wikiUrl } from "@evey/client";
+import { FormScreen } from "../src/components/FormScreen";
 import { useTheme } from "../src/providers/ThemeProvider";
 import { scanLocalNetwork } from "../src/lib/network-scan";
 
@@ -112,7 +114,7 @@ export default function ServerConnect() {
     // Reachability FIRST, exactly like handleConnect and the boot redirect: a
     // saved server that has since moved/died used to send the user straight to
     // /login, where every attempt failed with no explanation because nothing
-    // ever reached a server (2026-07-29). Never offer a login we know cannot
+    // ever reached a server. Never offer a login we know cannot
     // be delivered.
     setLoading(true);
     const { probe, health } = await probeServerHealth(server.url);
@@ -134,7 +136,7 @@ export default function ServerConnect() {
     await initFetcher();
     // Picking a SAVED/discovered server used to skip i18n entirely: on a first
     // launch (boot found no server, so nothing initialised it) the user landed
-    // on /login with raw keys (2026-07-29). Same three calls as handleConnect.
+    // on /login with raw keys. Same three calls as handleConnect.
     await initI18n(server.url);
     await applyServerLanguage(server.url);
     // Tokens for this server are rehydrated by the store; check now.
@@ -254,7 +256,7 @@ export default function ServerConnect() {
   const s = scStyles(theme);
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
+    <FormScreen>
       <Text style={s.brand}>Evey</Text>
       <Text style={s.heading}>{t("mobile.serverConnect.title", "Connect to your server")}</Text>
 
@@ -341,6 +343,7 @@ export default function ServerConnect() {
         </>
       )}
       <TextInput
+        disableFullscreenUI
         placeholder="https://your-server.com"
         placeholderTextColor={theme.colors.textMuted}
         value={url}
@@ -436,18 +439,11 @@ export default function ServerConnect() {
           ))}
         </View>
       )}
-    </ScrollView>
+    </FormScreen>
   );
 }
 
 const scStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: theme.colors.bg },
-  container: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: theme.spacing.xl,
-    paddingBottom: theme.spacing.xl * 2,
-  },
   brand: { fontSize: 36, fontWeight: "800", color: theme.colors.accent, marginBottom: 8, letterSpacing: -1 },
   heading: { fontSize: 18, fontWeight: "bold", color: theme.colors.text, marginBottom: theme.spacing.lg },
   hint: { fontSize: 13, marginBottom: theme.spacing.lg },
@@ -486,6 +482,6 @@ const scStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
   helpLink: { fontSize: 14, fontWeight: "600", marginBottom: theme.spacing.md, textDecorationLine: "underline" },
   connectBtn: { padding: theme.spacing.md, alignItems: "center" },
   connectBtnText: { color: theme.colors.onAccent, fontWeight: "600", fontSize: 16 },
-  scanBtn: { marginTop: theme.spacing.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  scanBtn: { marginTop: theme.spacing.xs, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   scanText: { fontSize: 14 },
 });

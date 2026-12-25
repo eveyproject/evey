@@ -1,9 +1,11 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, StyleSheet } from "react-native";
+import { Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useUserServiceAuthorizeQuickConnect } from "@evey/api";
+import { FormScreen } from "../../src/components/FormScreen";
 import { useTheme } from "../../src/providers/ThemeProvider";
+import { AppAlert as Alert } from "../../src/components/AppAlert";
 
 // Approving another device from this phone: the code that device shows can be
 // typed or scanned. The profile menu used to open the sign-in screen instead,
@@ -35,13 +37,14 @@ export default function QuickConnectAuthorizeScreen() {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg, padding: theme.spacing.xl }]}>
+    <FormScreen header>
       <Stack.Screen options={{ title: t("auth.settings.quickConnect.title"), headerShown: true, headerStyle: { backgroundColor: theme.colors.surface }, headerTintColor: theme.colors.text }} />
       <Text style={{ color: theme.colors.textMuted, fontSize: 14, textAlign: "center", marginBottom: theme.spacing.lg }}>
         {t("auth.settings.quickConnect.description")}
       </Text>
 
       <TextInput
+        disableFullscreenUI
         placeholder="A1B2C3"
         placeholderTextColor={theme.colors.textMuted}
         value={code}
@@ -65,7 +68,7 @@ export default function QuickConnectAuthorizeScreen() {
       >
         {authorize.isPending
           ? <ActivityIndicator color={theme.colors.onAccent} size="small" />
-          : <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 16 }}>{t("auth.settings.quickConnect.authorize")}</Text>}
+          : <Text style={{ color: canSubmit ? theme.colors.onAccent : theme.colors.textMuted, fontWeight: "600", fontSize: 16 }}>{t("auth.settings.quickConnect.authorize")}</Text>}
       </Pressable>
 
       {done && (
@@ -82,12 +85,11 @@ export default function QuickConnectAuthorizeScreen() {
       >
         <Text style={{ color: theme.colors.text, fontWeight: "600", fontSize: 16 }}>{t("auth.settings.quickConnect.scanQr")}</Text>
       </Pressable>
-    </View>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: "stretch", justifyContent: "flex-start" },
   input: { borderWidth: 1, padding: 12, fontFamily: "monospace", letterSpacing: 6, fontSize: 24, textAlign: "center" },
   button: { marginTop: 12, paddingVertical: 12, alignItems: "center" },
 });

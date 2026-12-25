@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, StyleSheet, Switch } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, StyleSheet } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,9 @@ import {
 } from "@evey/api";
 import { useMutation } from "@tanstack/react-query";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
+import { localeNames } from "../../../src/lib/localeNames";
 import { useActiveProfile } from "../../../src/hooks/useActiveProfile";
 import { AUDIO_CHANNELS_OPTIONS, AUDIO_CODEC_OPTIONS, BITRATE_OPTIONS, SUBTITLE_BURN_OPTIONS, VIDEO_CODEC_OPTIONS } from "@evey/client";
 import { STILL_WATCHING_DEFAULT, STILL_WATCHING_PREF_KEY, STILL_WATCHING_STEPS, stillWatchingLimit } from "@evey/client";
@@ -20,27 +23,8 @@ import { DATA_SAVER_LABEL_KEY, DATA_SAVER_LEVELS, dataSaverLabelValues, useDataS
 // Values are ISO 639-1 (2-letter) to match the audio_languages/subtitle_languages
 // convention written by web (frontend/apps/web/src/features/user/LanguageSettings.tsx)
 // and read by HLSPlayer's track resolution.
-// The media (audio/subtitle) language set, ISO 639-1, matching the web
-// LanguageSettings MEDIA_LANG_CODES so the two apps offer the same choices.
-const MEDIA_LANG_CODES = [
-  "af", "ar", "bg", "bn", "ca", "cs", "cy", "da", "de", "el",
-  "en", "es", "et", "eu", "fa", "fi", "fil", "fr", "ga", "gl",
-  "gu", "he", "hi", "hr", "hu", "hy", "id", "is", "it", "ja",
-  "ka", "kn", "ko", "lt", "lv", "mk", "ml", "mr", "ms", "mt",
-  "nl", "no", "pa", "pl", "pt", "ro", "ru", "sk", "sl", "sq",
-  "sr", "sv", "sw", "ta", "te", "th", "tr", "uk", "ur", "vi",
-  "zh",
-];
-
-// Localize each code to the current UI language via Intl.DisplayNames, with a
-// leading "no preference" entry (mirror web buildMediaLangOptions).
 function buildMediaLangOptions(locale: string, noneLabel: string): { value: string; label: string }[] {
-  let names: Intl.DisplayNames | undefined;
-  try { names = new Intl.DisplayNames([locale], { type: "language" }); } catch { names = undefined; }
-  const opts = MEDIA_LANG_CODES
-    .map((c) => ({ value: c, label: names?.of(c) ?? c }))
-    .sort((a, b) => a.label.localeCompare(b.label, locale));
-  return [{ value: "", label: noneLabel }, ...opts];
+  return [{ value: "", label: noneLabel }, ...localeNames("languages", locale).map(([value, label]) => ({ value, label }))];
 }
 
 // Older mobile builds stored a single ISO 639-2/B code under
@@ -248,6 +232,7 @@ export default function PlaybackSettingsScreen() {
   const renderLangSheet = (open: boolean, close: () => void, current: string, onPick: (v: string) => void, title: string) => (
     <BottomSheet visible={open} onClose={close} title={title}>
       <TextInput
+        disableFullscreenUI
         value={langQuery}
         onChangeText={setLangQuery}
         placeholder={t("common.search", "Search") || "Search"}
@@ -274,289 +259,290 @@ export default function PlaybackSettingsScreen() {
   );
 
   return (
-    <>
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: t("auth.settings.tabs.playback"),
-          headerStyle: { backgroundColor: theme.colors.surface },
-          headerTintColor: theme.colors.text,
-        }}
-      />
+    <ScreenFrame>
+      <>
+      <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: t("auth.settings.tabs.playback"),
+            headerStyle: { backgroundColor: theme.colors.surface },
+            headerTintColor: theme.colors.text,
+          }}
+        />
 
-      {/* Data saver (this device) */}
-      <Text style={s.sectionTitle}>{t("auth.settings.playback.dataSaverTitle")}</Text>
-      <View style={s.hint}>
-        <Text style={s.hintText}>{t("auth.settings.playback.dataSaverDesc")}</Text>
-      </View>
-      <View style={s.section}>
-        {DATA_SAVER_LEVELS.map((level) => (
-          <Pressable
-            key={level}
-            style={s.row}
-            onPress={() => setDataSaver(level)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: dataSaver === level }}
-            testID={`data-saver-${level}`}
-          >
-            <Text style={s.label}>{t(DATA_SAVER_LABEL_KEY[level], dataSaverLabelValues(level, i18n.language))}</Text>
-            {dataSaver === level && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
+        {/* Data saver (this device) */}
+        <Text style={s.sectionTitle}>{t("auth.settings.playback.dataSaverTitle")}</Text>
+        <View style={s.hint}>
+          <Text style={s.hintText}>{t("auth.settings.playback.dataSaverDesc")}</Text>
+        </View>
+        <View style={s.section}>
+          {DATA_SAVER_LEVELS.map((level) => (
+            <Pressable
+              key={level}
+              style={s.row}
+              onPress={() => setDataSaver(level)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: dataSaver === level }}
+              testID={`data-saver-${level}`}
+            >
+              <Text style={s.label}>{t(DATA_SAVER_LABEL_KEY[level], dataSaverLabelValues(level, i18n.language))}</Text>
+              {dataSaver === level && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
 
-      {/* Max Bitrate WiFi */}
-      <Text style={s.sectionTitle}>{t("auth.settings.playback.bitrateTitle")}</Text>
-      <View style={s.hint}>
-        <Text style={s.hintText}>{t("auth.settings.playback.bitrateDesc")}</Text>
-      </View>
-      <View style={s.section}>
-        {BITRATE_OPTIONS.map((opt) => (
-          <Pressable
-            key={opt.value}
-            style={s.row}
-            onPress={() => handleBitrate(opt.value)}
-            disabled={!editedProfile || updatePreference.isPending}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: bitrate === opt.value, disabled: !editedProfile || updatePreference.isPending }}
-          >
-            <Text style={s.label}>{labelOf(opt)}</Text>
-            {bitrate === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
+        {/* Max Bitrate WiFi */}
+        <Text style={s.sectionTitle}>{t("auth.settings.playback.bitrateTitle")}</Text>
+        <View style={s.hint}>
+          <Text style={s.hintText}>{t("auth.settings.playback.bitrateDesc")}</Text>
+        </View>
+        <View style={s.section}>
+          {BITRATE_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={s.row}
+              onPress={() => handleBitrate(opt.value)}
+              disabled={!editedProfile || updatePreference.isPending}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: bitrate === opt.value, disabled: !editedProfile || updatePreference.isPending }}
+            >
+              <Text style={s.label}>{labelOf(opt)}</Text>
+              {bitrate === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
 
-      {/* Max Bitrate Cellular */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.cellularBitrateTitle", "Max Cellular Bitrate")}
-      </Text>
-      <View style={s.hint}>
-        <Text style={s.hintText}>
-          {t(
-            "auth.settings.playback.cellularBitrateDesc",
-            "Lower cap applied when using mobile data.",
-          )}
+        {/* Max Bitrate Cellular */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.cellularBitrateTitle", "Max Cellular Bitrate")}
         </Text>
-      </View>
-      <View style={s.section}>
-        {CELLULAR_BITRATE_OPTIONS.map((opt) => (
-          <Pressable
-            key={opt.value}
-            style={s.row}
-            onPress={() => handleCellularBitrate(opt.value)}
-            disabled={!editedProfile || updatePreference.isPending}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: cellularBitrate === opt.value, disabled: !editedProfile || updatePreference.isPending }}
-          >
-            <Text style={s.label}>{labelOf(opt)}</Text>
-            {cellularBitrate === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
+        <View style={s.hint}>
+          <Text style={s.hintText}>
+            {t(
+              "auth.settings.playback.cellularBitrateDesc",
+              "Lower cap applied when using mobile data.",
+            )}
+          </Text>
+        </View>
+        <View style={s.section}>
+          {CELLULAR_BITRATE_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={s.row}
+              onPress={() => handleCellularBitrate(opt.value)}
+              disabled={!editedProfile || updatePreference.isPending}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: cellularBitrate === opt.value, disabled: !editedProfile || updatePreference.isPending }}
+            >
+              <Text style={s.label}>{labelOf(opt)}</Text>
+              {cellularBitrate === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
 
-      {/* Preferred Video Codec */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.preferredVideoCodec", "Preferred Video Codec")}
-      </Text>
-      <View style={s.section}>
-        {VIDEO_CODEC_OPTIONS.map((opt) => (
-          <Pressable
-            key={opt.value}
-            style={s.row}
-            onPress={() => handleVideoCodec(opt.value)}
-            disabled={!editedProfile || updatePreference.isPending}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: videoCodec === opt.value, disabled: !editedProfile || updatePreference.isPending }}
-          >
-            <Text style={s.label}>{labelOf(opt)}</Text>
-            {videoCodec === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Preferred Audio Codec */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.preferredAudioCodec", "Preferred Audio Codec")}
-      </Text>
-      <View style={s.section}>
-        {AUDIO_CODEC_OPTIONS.map((opt) => (
-          <Pressable
-            key={opt.value}
-            style={s.row}
-            onPress={() => handleAudioCodec(opt.value)}
-            disabled={!editedProfile || updatePreference.isPending}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: audioCodec === opt.value, disabled: !editedProfile || updatePreference.isPending }}
-          >
-            <Text style={s.label}>{labelOf(opt)}</Text>
-            {audioCodec === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Max Audio Channels */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.maxAudioChannels", "Max Audio Channels")}
-      </Text>
-      <View style={s.section}>
-        {AUDIO_CHANNELS_OPTIONS.map((opt) => (
-          <Pressable
-            key={opt.value}
-            style={s.row}
-            onPress={() => handleAudioChannels(opt.value)}
-            disabled={!editedProfile || updatePreference.isPending}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: audioChannels === opt.value, disabled: !editedProfile || updatePreference.isPending }}
-          >
-            <Text style={s.label}>{labelOf(opt)}</Text>
-            {audioChannels === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
-
-      {/* Default Subtitle Language */}
-      <Text style={s.sectionTitle}>{t("auth.settings.playback.subtitleLanguage")}</Text>
-      <View style={s.section}>
-        <Pressable
-          style={s.row}
-          onPress={() => { setLangQuery(""); setSubSheetOpen(true); }}
-          disabled={!editedProfile}
-          accessibilityRole="button"
-          accessibilityLabel={t("auth.settings.playback.subtitleLanguage")}
-        >
-          <Text style={s.label}>{langLabel(subtitleLang)}</Text>
-          <Text style={s.check}>{"\u203a"}</Text>
-        </Pressable>
-      </View>
-
-      {/* Default Audio Language */}
-      <Text style={s.sectionTitle}>{t("auth.settings.playback.audioLanguage")}</Text>
-      <View style={s.section}>
-        <Pressable
-          style={s.row}
-          onPress={() => { setLangQuery(""); setAudSheetOpen(true); }}
-          disabled={!editedProfile}
-          accessibilityRole="button"
-          accessibilityLabel={t("auth.settings.playback.audioLanguage")}
-        >
-          <Text style={s.label}>{langLabel(audioLang)}</Text>
-          <Text style={s.check}>{"\u203a"}</Text>
-        </Pressable>
-      </View>
-
-      {/* Subtitle Burn-in Mode */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.subtitleBurnIn", "Subtitle Burn-in")}
-      </Text>
-      <View style={s.hint}>
-        <Text style={s.hintText}>
-          {t(
-            "auth.settings.playback.subtitleBurnInDesc",
-            "Burn subtitles directly into the video stream when needed.",
-          )}
+        {/* Preferred Video Codec */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.preferredVideoCodec", "Preferred Video Codec")}
         </Text>
-      </View>
-      <View style={s.section}>
-        {SUBTITLE_BURN_OPTIONS.map((opt) => (
-          <Pressable
-            key={opt.value}
-            style={s.row}
-            onPress={() => handleSubtitleBurn(opt.value)}
-            disabled={!editedProfile || updatePreference.isPending}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: subtitleBurn === opt.value, disabled: !editedProfile || updatePreference.isPending }}
-          >
-            <Text style={s.label}>{labelOf(opt)}</Text>
-            {subtitleBurn === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
-          </Pressable>
-        ))}
-      </View>
+        <View style={s.section}>
+          {VIDEO_CODEC_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={s.row}
+              onPress={() => handleVideoCodec(opt.value)}
+              disabled={!editedProfile || updatePreference.isPending}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: videoCodec === opt.value, disabled: !editedProfile || updatePreference.isPending }}
+            >
+              <Text style={s.label}>{labelOf(opt)}</Text>
+              {videoCodec === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
 
-      {/* Auto-play next episode */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.autoplayNextTitle", "Auto-play next episode")}
-      </Text>
-      <View style={s.section}>
-        <View style={[s.row, { justifyContent: "space-between" }]}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={s.label}>
-              {t("auth.settings.playback.autoplayNextTitle", "Auto-play next episode")}
-            </Text>
-            <Text style={s.sublabel}>
-              {t(
-                "auth.settings.playback.autoplayNextDesc",
-                "Start the next episode automatically when one finishes.",
-              )}
-            </Text>
-          </View>
-          <Switch
-            value={autoplayNext}
-            onValueChange={handleAutoplayNext}
+        {/* Preferred Audio Codec */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.preferredAudioCodec", "Preferred Audio Codec")}
+        </Text>
+        <View style={s.section}>
+          {AUDIO_CODEC_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={s.row}
+              onPress={() => handleAudioCodec(opt.value)}
+              disabled={!editedProfile || updatePreference.isPending}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: audioCodec === opt.value, disabled: !editedProfile || updatePreference.isPending }}
+            >
+              <Text style={s.label}>{labelOf(opt)}</Text>
+              {audioCodec === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Max Audio Channels */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.maxAudioChannels", "Max Audio Channels")}
+        </Text>
+        <View style={s.section}>
+          {AUDIO_CHANNELS_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={s.row}
+              onPress={() => handleAudioChannels(opt.value)}
+              disabled={!editedProfile || updatePreference.isPending}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: audioChannels === opt.value, disabled: !editedProfile || updatePreference.isPending }}
+            >
+              <Text style={s.label}>{labelOf(opt)}</Text>
+              {audioChannels === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Default Subtitle Language */}
+        <Text style={s.sectionTitle}>{t("auth.settings.playback.subtitleLanguage")}</Text>
+        <View style={s.section}>
+          <Pressable
+            style={s.row}
+            onPress={() => { setLangQuery(""); setSubSheetOpen(true); }}
             disabled={!editedProfile}
-            trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
-          />
+            accessibilityRole="button"
+            accessibilityLabel={t("auth.settings.playback.subtitleLanguage")}
+          >
+            <Text style={s.label}>{langLabel(subtitleLang)}</Text>
+            <Text style={s.check}>{"\u203a"}</Text>
+          </Pressable>
         </View>
-      </View>
 
-      {/* "Still watching?": only meaningful while episodes follow on their own. */}
-      {autoplayNext && (
-        <>
-          <Text style={s.sectionTitle}>{t("auth.settings.playback.stillWatchingTitle", "Ask if I am still watching")}</Text>
-          <View style={s.hint}>
-            <Text style={s.hintText}>{t("auth.settings.playback.stillWatchingDesc", "After this many episodes in a row with no touch, the next one waits for you.")}</Text>
-          </View>
-          <View style={s.section}>
-            {STILL_WATCHING_STEPS.map((n) => (
-              <Pressable
-                key={n}
-                style={s.row}
-                onPress={() => void handleStillWatching(n)}
-                disabled={!editedProfile || updatePreference.isPending}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: stillWatchingAfter === n, disabled: !editedProfile || updatePreference.isPending }}
-              >
-                <Text style={s.label}>
-                  {n === 0 ? t("auth.settings.playback.stillWatchingNever", "Never") : t("auth.settings.playback.stillWatchingAfter", "After {{count}} episodes", { count: n })}
-                </Text>
-                {stillWatchingAfter === n && <Text style={s.check}>{"\u2713"}</Text>}
-              </Pressable>
-            ))}
-          </View>
-        </>
-      )}
+        {/* Default Audio Language */}
+        <Text style={s.sectionTitle}>{t("auth.settings.playback.audioLanguage")}</Text>
+        <View style={s.section}>
+          <Pressable
+            style={s.row}
+            onPress={() => { setLangQuery(""); setAudSheetOpen(true); }}
+            disabled={!editedProfile}
+            accessibilityRole="button"
+            accessibilityLabel={t("auth.settings.playback.audioLanguage")}
+          >
+            <Text style={s.label}>{langLabel(audioLang)}</Text>
+            <Text style={s.check}>{"\u203a"}</Text>
+          </Pressable>
+        </View>
 
-      {/* Subtitle appearance */}
-      <Text style={s.sectionTitle}>
-        {t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}
-      </Text>
-      <View style={s.hint}>
-        <Text style={s.hintText}>
-          {t("auth.settings.playback.subtitleStyleDesc", "How subtitles look on every device signed in to this profile.")}
+        {/* Subtitle Burn-in Mode */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.subtitleBurnIn", "Subtitle Burn-in")}
         </Text>
-      </View>
-      <View style={s.section}>
-        <Pressable
-          style={s.row}
-          onPress={() => router.push("/settings/subtitles")}
-          accessible={true}
-          accessibilityRole="button"
-          accessibilityLabel={t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}
-        >
-          <Text style={s.label}>{t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}</Text>
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
-        </Pressable>
-      </View>
-
-      {updatePreference.isPending && (
-        <View style={{ padding: theme.spacing.md, alignItems: "center" }}>
-          <ActivityIndicator color={theme.colors.accent} size="small" />
+        <View style={s.hint}>
+          <Text style={s.hintText}>
+            {t(
+              "auth.settings.playback.subtitleBurnInDesc",
+              "Burn subtitles directly into the video stream when needed.",
+            )}
+          </Text>
         </View>
-      )}
-    </ScrollView>
-    {renderLangSheet(subSheetOpen, () => setSubSheetOpen(false), subtitleLang, handleSubtitleLang, t("auth.settings.playback.subtitleLanguage"))}
-    {renderLangSheet(audSheetOpen, () => setAudSheetOpen(false), audioLang, handleAudioLang, t("auth.settings.playback.audioLanguage"))}
-    </>
+        <View style={s.section}>
+          {SUBTITLE_BURN_OPTIONS.map((opt) => (
+            <Pressable
+              key={opt.value}
+              style={s.row}
+              onPress={() => handleSubtitleBurn(opt.value)}
+              disabled={!editedProfile || updatePreference.isPending}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: subtitleBurn === opt.value, disabled: !editedProfile || updatePreference.isPending }}
+            >
+              <Text style={s.label}>{labelOf(opt)}</Text>
+              {subtitleBurn === opt.value && <Text style={s.check}>{"\u2713"}</Text>}
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Auto-play next episode */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.autoplayNextTitle", "Auto-play next episode")}
+        </Text>
+        <View style={s.section}>
+          <View style={[s.row, { justifyContent: "space-between" }]}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={s.label}>
+                {t("auth.settings.playback.autoplayNextTitle", "Auto-play next episode")}
+              </Text>
+              <Text style={s.sublabel}>
+                {t(
+                  "auth.settings.playback.autoplayNextDesc",
+                  "Start the next episode automatically when one finishes.",
+                )}
+              </Text>
+            </View>
+            <AppSwitch
+              value={autoplayNext}
+              onValueChange={handleAutoplayNext}
+              disabled={!editedProfile}
+            />
+          </View>
+        </View>
+
+        {/* "Still watching?": only meaningful while episodes follow on their own. */}
+        {autoplayNext && (
+          <>
+            <Text style={s.sectionTitle}>{t("auth.settings.playback.stillWatchingTitle", "Ask if I am still watching")}</Text>
+            <View style={s.hint}>
+              <Text style={s.hintText}>{t("auth.settings.playback.stillWatchingDesc", "After this many episodes in a row with no touch, the next one waits for you.")}</Text>
+            </View>
+            <View style={s.section}>
+              {STILL_WATCHING_STEPS.map((n) => (
+                <Pressable
+                  key={n}
+                  style={s.row}
+                  onPress={() => void handleStillWatching(n)}
+                  disabled={!editedProfile || updatePreference.isPending}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: stillWatchingAfter === n, disabled: !editedProfile || updatePreference.isPending }}
+                >
+                  <Text style={s.label}>
+                    {n === 0 ? t("auth.settings.playback.stillWatchingNever", "Never") : t("auth.settings.playback.stillWatchingAfter", "After {{count}} episodes", { count: n })}
+                  </Text>
+                  {stillWatchingAfter === n && <Text style={s.check}>{"\u2713"}</Text>}
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+
+        {/* Subtitle appearance */}
+        <Text style={s.sectionTitle}>
+          {t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}
+        </Text>
+        <View style={s.hint}>
+          <Text style={s.hintText}>
+            {t("auth.settings.playback.subtitleStyleDesc", "How subtitles look on every device signed in to this profile.")}
+          </Text>
+        </View>
+        <View style={s.section}>
+          <Pressable
+            style={s.row}
+            onPress={() => router.push("/settings/subtitles")}
+            accessible={true}
+            accessibilityRole="button"
+            accessibilityLabel={t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}
+          >
+            <Text style={s.label}>{t("auth.settings.playback.subtitleStyleTitle", "Subtitle appearance")}</Text>
+            <Ionicons name="chevron-forward" size={18} color={theme.colors.textMuted} />
+          </Pressable>
+        </View>
+
+        {updatePreference.isPending && (
+          <View style={{ padding: theme.spacing.md, alignItems: "center" }}>
+            <ActivityIndicator color={theme.colors.accent} size="small" />
+          </View>
+        )}
+      </ScrollView>
+      {renderLangSheet(subSheetOpen, () => setSubSheetOpen(false), subtitleLang, handleSubtitleLang, t("auth.settings.playback.subtitleLanguage"))}
+      {renderLangSheet(audSheetOpen, () => setAudSheetOpen(false), audioLang, handleAudioLang, t("auth.settings.playback.audioLanguage"))}
+      </>
+    </ScreenFrame>
   );
 }
 

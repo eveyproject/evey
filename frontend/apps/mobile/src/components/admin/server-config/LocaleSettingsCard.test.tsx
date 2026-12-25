@@ -43,6 +43,7 @@ vi.mock("../../../i18n", () => ({
   ],
 }));
 
+
 import { LocaleSettingsCard } from "./LocaleSettingsCard";
 
 describe("LocaleSettingsCard", () => {
@@ -63,10 +64,6 @@ describe("LocaleSettingsCard", () => {
   });
 
   it("opens the region picker and saves server.region on selection", () => {
-    // Region labels come from Intl.DisplayNames, which falls back to the raw
-    // ISO code ("FR") when the test runtime lacks full ICU data - matching
-    // that fallback here instead of the localized "France" keeps the test
-    // independent of the runtime's ICU build.
     const saveEntry = vi.fn();
     render(<LocaleSettingsCard getEntryValue={() => ""} saveEntry={saveEntry} saving={false} />);
 
@@ -74,7 +71,7 @@ describe("LocaleSettingsCard", () => {
     fireEvent.click(screen.getByLabelText("Server region"));
     expect(screen.getByTestId("region-list")).toBeTruthy();
 
-    fireEvent.click(screen.getAllByText("FR")[0]);
+    fireEvent.click(screen.getAllByText("France")[0]);
     expect(saveEntry).toHaveBeenCalledWith({ key: "server.region", value: "FR" });
   });
 

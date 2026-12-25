@@ -10,6 +10,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -47,8 +48,7 @@ const SCOPES: { key: SearchScope; labelKey: string; icon: keyof typeof Ionicons.
 // submitted as - needed once movies and series share one result list.
 type TaggedCandidate = V1TitleCandidate & { requestType: MediaType };
 
-// Poster size: the 48x72 thumbnail that shipped first was too small to tell
-// two editions apart (user, 2026-10-07); same ratio, half again as large.
+// Large enough to tell two editions apart.
 export const POSTER_W = 72;
 export const POSTER_H = 108;
 
@@ -114,6 +114,7 @@ export default function RequestsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [chosenTab, setTab] = useState<Tab>("search");
   // The demo refuses the title search (it spends the operator's TMDB key) and
@@ -227,8 +228,9 @@ export default function RequestsScreen() {
     );
   }
 
-  return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+  // Scrolls with the list: fixed, it left a phone on its side less than one result.
+  const intro = (
+    <View>
       <Text style={[styles.header, { color: theme.colors.text, marginTop: theme.spacing.xl }]}>
         {t("requests.title")}
       </Text>
@@ -254,9 +256,19 @@ export default function RequestsScreen() {
           </TouchableOpacity>
         ))}
       </View>
+    </View>
+  );
 
+  return (
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
       {tab === "search" ? (
-        <View style={{ flex: 1 }}>
+        <ScrollView
+          stickyHeaderIndices={[1]}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24, paddingRight: insets.right }}
+        >
+          <View>
+          {intro}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
             {SCOPES.map((sc) => (
               <TouchableOpacity
@@ -276,7 +288,9 @@ export default function RequestsScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
+          </View>
 
+          <View style={{ backgroundColor: theme.colors.bg, paddingBottom: 4 }}>
           <TextInput
             style={[
               styles.searchInput,
@@ -291,6 +305,7 @@ export default function RequestsScreen() {
             autoCapitalize="none"
             autoCorrect={false}
           />
+          </View>
 
           {searching ? (
             <View style={{ paddingTop: 8 }}>
@@ -307,15 +322,11 @@ export default function RequestsScreen() {
           ) : results.length === 0 ? (
             <Text style={[styles.hint, { color: theme.colors.textMuted }]}>{t("requests.noResults")}</Text>
           ) : (
-            <FlatList
-              data={results}
-              keyExtractor={(item) => candidateKey({ ...item, mediaType: item.requestType })}
-              contentContainerStyle={{ paddingBottom: 24 }}
-              renderItem={({ item }) => {
+            results.map((item) => {
                 const already = requestedKeys.has(candidateKey({ ...item, mediaType: item.requestType }));
                 const inLibrary = item.inLibrary === true;
                 return (
-                  <View style={styles.resultRow}>
+                  <View key={candidateKey({ ...item, mediaType: item.requestType })} style={styles.resultRow}>
                     <View style={{ width: POSTER_W, height: POSTER_H }}>
                       <RequestPoster posterUrl={item.posterUrl} title={item.title} mediaType={item.requestType} link={{ provider: item.provider, providerId: item.providerId, mediaType: item.requestType }} />
                       {inLibrary && (
@@ -350,7 +361,6 @@ export default function RequestsScreen() {
                         </Text>
                       )}
                       <RequestOverview overview={item.overview} lines={3} />
-                    </View>
                     {inLibrary && item.mediaItemId ? (
                       <TouchableOpacity
                         style={[styles.requestBtn, { backgroundColor: theme.colors.surfaceRaised }]}
@@ -376,14 +386,15 @@ export default function RequestsScreen() {
                         </Text>
                       </TouchableOpacity>
                     )}
+                    </View>
                   </View>
                 );
-              }}
-            />
+            })
           )}
-        </View>
+        </ScrollView>
       ) : mineLoading ? (
-        <View style={{ paddingTop: 8 }}>
+        <View>
+          {intro}
           {Array.from({ length: 4 }).map((_, i) => (
             <View key={i} style={styles.resultRow}>
               <Skeleton width={POSTER_W} height={POSTER_H} borderRadius={theme.radii.sm} />
@@ -391,12 +402,16 @@ export default function RequestsScreen() {
           ))}
         </View>
       ) : mineError && myRequests.length === 0 ? (
-        <LoadFailed onRetry={() => void refetchMine()} />
+        <>
+          {intro}
+          <LoadFailed onRetry={() => void refetchMine()} />
+        </>
       ) : (
         <FlatList
           data={myRequests}
           keyExtractor={(item: V1MediaRequestProto) => item.id ?? ""}
-          contentContainerStyle={{ paddingBottom: 24, paddingTop: 8 }}
+          ListHeaderComponent={intro}
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24, paddingRight: insets.right }}
           refreshing={mineLoading}
           renderItem={({ item }) => (
             <View style={styles.resultRow}>
@@ -445,15 +460,13 @@ const styles = StyleSheet.create({
   emptyDesc: { fontSize: 13, marginTop: 4, textAlign: "center" },
   tabRow: { flexDirection: "row", paddingHorizontal: 16, marginTop: 12, gap: 16 },
   tabBtn: { paddingBottom: 8 },
-  // flexShrink 0: the results list below can outgrow the screen, and Yoga
-  // would otherwise squeeze the chip row until it is clipped.
-  chipRow: { paddingHorizontal: 16, marginTop: 12, flexGrow: 0, flexShrink: 0 },
+  chipRow: { paddingHorizontal: 16, marginTop: 12, flexGrow: 0 },
   chip: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8 },
   searchInput: { marginHorizontal: 16, marginTop: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 },
   hint: { textAlign: "center", fontSize: 13, marginTop: 24, paddingHorizontal: 16 },
   resultRow: { flexDirection: "row", alignItems: "flex-start", paddingHorizontal: 16, paddingVertical: 8 },
   typeBadge: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", paddingHorizontal: 6, paddingVertical: 2, marginTop: 4 },
-  requestBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
+  requestBtn: { alignSelf: "flex-start", minHeight: 40, justifyContent: "center", paddingHorizontal: 16, marginTop: 8, borderRadius: 8 },
   inLibraryBadge: {
     position: "absolute",
     bottom: 2,

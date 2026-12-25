@@ -208,6 +208,8 @@ person:
   guestStar: Guest Star
   yearsOld: years old
 detail:
+  more: "More"
+  runtimeDays: "{{days}}d {{hours}}h"
   shareLink: Share link
   notFound: Media item not found.
   play: Play

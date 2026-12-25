@@ -1,6 +1,7 @@
 import { ScrollView, Text, StyleSheet } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { usePluginList } from "@evey/client";
 import { useTheme } from "../../../../src/providers/ThemeProvider";
 import { HeaderBack } from "../../../../src/components/layout/HeaderBack";
 import { PluginSlot, usePluginSlotEntries } from "../../../../src/features/plugins/PluginSlot";
@@ -14,6 +15,9 @@ export default function PluginExtensionScreen() {
   const { pluginId } = useLocalSearchParams<{ pluginId: string }>();
   const id = String(pluginId ?? "");
   const entry = usePluginSlotEntries("admin.nav").find((e) => e.pluginId === id);
+  // Until the list answers, the slot itself says why it stays empty.
+  const { isSuccess } = usePluginList();
+  const missing = !id || (isSuccess && !entry);
 
   return (
     <ScrollView
@@ -29,12 +33,12 @@ export default function PluginExtensionScreen() {
           headerLeft: () => <HeaderBack />,
         }}
       />
-      {id ? (
-        <PluginSlot name="admin.nav" pluginId={id} />
-      ) : (
+      {missing ? (
         <Text style={[styles.empty, { color: theme.colors.textMuted }]}>
           {t("admin.plugins.notFound", "This plugin is not installed, enabled, or has no admin page.")}
         </Text>
+      ) : (
+        <PluginSlot name="admin.nav" pluginId={id} />
       )}
     </ScrollView>
   );

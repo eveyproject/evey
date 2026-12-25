@@ -1,10 +1,10 @@
 import {
-  View, Text, FlatList, Pressable, Alert, ActivityIndicator,
-  StyleSheet, Modal, TextInput, Switch, ScrollView,
+  View, Text, FlatList, Pressable, ActivityIndicator, StyleSheet, Modal, TextInput, ScrollView, Platform,
 } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import {
@@ -22,12 +22,19 @@ import type { V1Library, V1LibraryType } from "@evey/api";
 import { toast } from "@evey/store";
 import { scanFailedPaths } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
+import { useKeyboardHeight } from "../../../src/hooks/useKeyboardHeight";
+import { BottomSheet } from "../../../src/components/BottomSheet";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { DirectoryPickerModal, type ServerDir } from "../../../src/components/admin/DirectoryPickerModal";
 import {
   emptyLibraryForm, formFromLibrary, libraryCreateBody, libraryUpdateBody, libraryFormValid,
   type LibraryFormData,
 } from "../../../src/features/admin/libraryFormBody";
+
+type IoniconName = keyof typeof Ionicons.glyphMap;
 
 const TYPE_ICONS: Record<string, string> = {
   LIBRARY_TYPE_MOVIES: "film-outline",
@@ -92,6 +99,57 @@ function formatScheduleDate(iso?: string | null): string {
   }
 }
 
+// The bar of a full-screen form: it clears the status bar and the cutout, and
+// a long title wraps between its two actions instead of pushing them out.
+function FormHeader({ title, action, onAction, disabled, onCancel }: {
+  title: string;
+  action: string;
+  onAction: () => void;
+  disabled: boolean;
+  onCancel: () => void;
+}) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      style={[
+        styles.modalHeader,
+        {
+          backgroundColor: theme.colors.surface,
+          borderBottomColor: theme.colors.border,
+          // iOS shows the form as a card below its status bar.
+          paddingTop: (Platform.OS === "ios" ? 8 : insets.top) + 4,
+          paddingLeft: insets.left + 16,
+          paddingRight: insets.right + 16,
+        },
+      ]}
+    >
+      <Pressable onPress={onCancel} hitSlop={8} style={styles.headerBtn} accessible={true} accessibilityLabel={t("common.cancel", "Cancel")} accessibilityRole="button">
+        <Text style={{ color: theme.colors.accent, fontSize: 15 }}>{t("common.cancel", "Cancel")}</Text>
+      </Pressable>
+      <Text style={[styles.headerTitle, { color: theme.colors.text }]} numberOfLines={2}>{title}</Text>
+      <Pressable onPress={onAction} disabled={disabled} hitSlop={8} style={styles.headerBtn} accessible={true} accessibilityLabel={action} accessibilityRole="button" accessibilityState={{ disabled }}>
+        <Text style={{ color: disabled ? theme.colors.textMuted : theme.colors.accent, fontSize: 15, fontWeight: "600" }}>{action}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+// A full-screen form: the content keeps clear of the insets and the keyboard.
+function FormBody({ children }: { children: ReactNode }) {
+  const theme = useTheme();
+  const keyboard = useKeyboardHeight();
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: Platform.OS === "android" ? keyboard : 0 }}>{children}</View>
+  );
+}
+
+function useFormPadding() {
+  const insets = useSafeAreaInsets();
+  return { paddingTop: 16, paddingLeft: insets.left + 16, paddingRight: insets.right + 16, paddingBottom: insets.bottom + 16, gap: 20 };
+}
+
 function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () => void }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -100,6 +158,7 @@ function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () =
   const [preset, setPreset] = useState("");
   const [customCron, setCustomCron] = useState("");
   const [enabled, setEnabled] = useState(true);
+  const formPadding = useFormPadding();
 
   const PRESET_SCHEDULES = [
     { value: "0 */6 * * *", label: t("admin.libraries.presets.every6h", "Every 6 hours") },
@@ -157,35 +216,16 @@ function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () =
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-      <View style={[styles.modalHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-        <Pressable
-          onPress={onClose}
-          hitSlop={8}
-          accessible={true}
-          accessibilityLabel={t("common.cancel", "Cancel")}
-          accessibilityRole="button"
-        >
-          <Text style={{ color: theme.colors.accent, fontSize: 15 }}>{t("common.cancel", "Cancel")}</Text>
-        </Pressable>
-        <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "600" }} numberOfLines={1}>
-          {t("admin.libraries.scanScheduleTitle", { name: library.name, defaultValue: "Scan schedule - {{name}}" })}
-        </Text>
-        <Pressable
-          onPress={() => saveMutation.mutate()}
-          disabled={!cronValue || saveMutation.isPending}
-          hitSlop={8}
-          accessible={true}
-          accessibilityLabel={t("common.save", "Save")}
-          accessibilityRole="button"
-        >
-          <Text style={{ color: cronValue ? theme.colors.accent : theme.colors.textMuted, fontSize: 15, fontWeight: "600" }}>
-            {saveMutation.isPending ? (t("common.loading", "...")) : t("common.save", "Save")}
-          </Text>
-        </Pressable>
-      </View>
+    <FormBody>
+      <FormHeader
+        title={t("admin.libraries.scanScheduleTitle", { name: library.name, defaultValue: "Scan schedule - {{name}}" })}
+        action={saveMutation.isPending ? t("common.loading", "...") : t("common.save", "Save")}
+        onAction={() => saveMutation.mutate()}
+        disabled={!cronValue || saveMutation.isPending}
+        onCancel={onClose}
+      />
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 20 }}>
+      <ScrollView contentContainerStyle={formPadding} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         {isLoading ? (
           <ActivityIndicator color={theme.colors.accent} style={{ paddingVertical: 24 }} />
         ) : (
@@ -229,6 +269,7 @@ function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () =
                   {t("admin.libraries.cronExpression", "Cron expression")}
                 </Text>
                 <TextInput
+                  disableFullscreenUI
                   style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
                   value={customCron}
                   onChangeText={setCustomCron}
@@ -244,10 +285,9 @@ function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () =
               <Text style={{ color: theme.colors.text, fontSize: 14, flex: 1 }}>
                 {t("common.enabled", "Enabled")}
               </Text>
-              <Switch
+              <AppSwitch
                 value={enabled}
                 onValueChange={setEnabled}
-                trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
               />
             </View>
 
@@ -283,7 +323,7 @@ function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () =
           </>
         )}
       </ScrollView>
-    </View>
+    </FormBody>
   );
 }
 
@@ -305,6 +345,7 @@ function LibraryRow({
   const theme = useTheme();
   const { t } = useTranslation();
   const [showSchedule, setShowSchedule] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { data: schedule } = useSchedule(library.id ?? "");
 
   const refreshMetadata = useMutation({
@@ -347,100 +388,89 @@ function LibraryRow({
     : t("common.never", "Never");
   const totalItems = libStat?.itemCount;
 
+  const type = LIBRARY_TYPES.find((lt) => lt.value === library.type);
+  const details = [
+    type && t(type.labelKey, type.fallback),
+    totalItems != null ? t("admin.libraries.items", { count: totalItems, defaultValue: "{{count}} items" }) : undefined,
+  ].filter(Boolean).join(" · ");
+
+  // iOS cannot present a modal while the sheet is still going away.
+  const fromMenu = (run: () => void) => () => {
+    setMenuOpen(false);
+    if (Platform.OS === "ios") setTimeout(run, 350);
+    else run();
+  };
+  const menuRow = (key: string, rowIcon: IoniconName, label: string, a11yLabel: string, run: () => void, opts: { disabled?: boolean; danger?: boolean } = {}) => (
+    <Pressable
+      key={key}
+      onPress={fromMenu(run)}
+      disabled={opts.disabled}
+      testID={`library-action-${key}`}
+      style={[
+        styles.menuRow,
+        { opacity: opts.disabled ? 0.5 : 1 },
+        opts.danger && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border, marginTop: 8 },
+      ]}
+      accessible={true}
+      accessibilityLabel={a11yLabel}
+      accessibilityRole="button"
+    >
+      <Ionicons name={rowIcon} size={20} color={opts.danger ? theme.colors.error : theme.colors.accent} />
+      <Text style={{ color: opts.danger ? theme.colors.error : theme.colors.text, fontSize: 15, flex: 1 }}>{label}</Text>
+    </Pressable>
+  );
+
   return (
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
-      <Ionicons name={icon as never} size={28} color={theme.colors.accent} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600" }}>{library.name}</Text>
-        <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-          {library.type?.replace("LIBRARY_TYPE_", "")}
-          {" · "}
-          {totalItems != null
-            ? t("admin.libraries.items", { count: totalItems, defaultValue: "{{count}} items" })
-            : "-"}
-          {" · "}
-          {t("admin.libraries.lastScan", "Last scan")}: {lastScan}
-        </Text>
+      <View style={styles.cardHead}>
+        <Ionicons name={icon as never} size={26} color={theme.colors.accent} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: theme.colors.text, fontSize: 15, fontWeight: "600" }} numberOfLines={2}>{library.name}</Text>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{details}</Text>
+        </View>
+        <Pressable
+          onPress={() => onEdit(library)}
+          style={styles.cardBtn}
+          accessible={true}
+          accessibilityLabel={t("admin.libraries.editLibraryNamed", "Edit {{name}}", { name: library.name })}
+          accessibilityRole="button"
+        >
+          <Ionicons name="pencil-outline" size={20} color={theme.colors.accent} />
+        </Pressable>
+        <Pressable
+          onPress={() => setMenuOpen(true)}
+          style={styles.cardBtn}
+          testID={`library-menu-${library.id}`}
+          accessible={true}
+          accessibilityLabel={`${t("common.options", "Options")} - ${library.name}`}
+          accessibilityRole="button"
+        >
+          <Ionicons name="ellipsis-vertical" size={20} color={theme.colors.accent} />
+        </Pressable>
+      </View>
+      <View style={{ gap: 2 }}>
         {library.paths && library.paths.length > 0 && (
-          <Text style={{ color: theme.colors.textMuted, fontSize: 11 }} numberOfLines={1}>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 12 }} numberOfLines={2}>
             {library.paths.join(", ")}
           </Text>
         )}
-        <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
+        <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
+          {t("admin.libraries.lastScan", "Last scan")}: {lastScan}
+        </Text>
+        <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
           {t("admin.libraries.tableHeaders.nextScan", "Next scan") + ": " + (schedule?.enabled
             ? (schedule.nextRunAt ? formatScheduleDate(schedule.nextRunAt) : t("common.enabled", "Enabled"))
             : t("admin.libraries.autoScan"))}
         </Text>
       </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, justifyContent: "flex-end", maxWidth: 96 }}>
-        <Pressable
-          onPress={() => onEdit(library)}
-          hitSlop={8}
-          style={{ padding: 4 }}
-          accessible={true}
-          accessibilityLabel={t("admin.libraries.editLibraryNamed", "Edit {{name}}", { name: library.name })}
-          accessibilityRole="button"
-        >
-          <Ionicons name="pencil-outline" size={18} color={theme.colors.accent} />
-        </Pressable>
-        <Pressable
-          onPress={() => onScan(library)}
-          disabled={scanPending}
-          hitSlop={8}
-          style={{ padding: 4 }}
-          accessible={true}
-          accessibilityLabel={t("admin.libraries.scanLibraryNamed", "Scan {{name}}", { name: library.name })}
-          accessibilityRole="button"
-        >
-          <Ionicons name="refresh-outline" size={18} color={theme.colors.accent} />
-        </Pressable>
-        <Pressable
-          onPress={() => setShowSchedule(true)}
-          hitSlop={8}
-          style={{ padding: 4 }}
-          accessible={true}
-          accessibilityLabel={t("admin.libraries.scheduleLibraryNamed", "Scan schedule for {{name}}", { name: library.name })}
-          accessibilityRole="button"
-        >
-          <Ionicons name="calendar-outline" size={18} color={theme.colors.accent} />
-        </Pressable>
-        {supportsMatch && (
-          <>
-            <Pressable
-              onPress={() => matchOrphans.mutate()}
-              disabled={matchOrphans.isPending}
-              hitSlop={8}
-              style={{ padding: 4 }}
-              accessible={true}
-              accessibilityLabel={t("admin.libraries.matchOrphansNamed", "Match orphans for {{name}}", { name: library.name })}
-              accessibilityRole="button"
-            >
-              <Ionicons name="link-outline" size={18} color={theme.colors.accent} />
-            </Pressable>
-            <Pressable
-              onPress={() => refreshMetadata.mutate()}
-              disabled={refreshMetadata.isPending}
-              hitSlop={8}
-              style={{ padding: 4 }}
-              accessible={true}
-              accessibilityLabel={t("admin.libraries.refreshMetadataNamed", "Refresh metadata for {{name}}", { name: library.name })}
-              accessibilityRole="button"
-            >
-              <Ionicons name="cloud-download-outline" size={18} color={theme.colors.accent} />
-            </Pressable>
-          </>
-        )}
-        <Pressable
-          onPress={() => onDelete(library)}
-          hitSlop={8}
-          style={{ padding: 4 }}
-          accessible={true}
-          accessibilityLabel={t("admin.libraries.deleteLibraryNamed", "Delete {{name}}", { name: library.name })}
-          accessibilityRole="button"
-        >
-          <Ionicons name="trash-outline" size={18} color={theme.colors.error} />
-        </Pressable>
-      </View>
+
+      <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={library.name ?? ""}>
+        {menuRow("scan", "refresh-outline", t("admin.libraries.scan", "Scan"), t("admin.libraries.scanLibraryNamed", "Scan {{name}}", { name: library.name }), () => onScan(library), { disabled: scanPending })}
+        {menuRow("schedule", "calendar-outline", t("admin.libraries.schedule", "Schedule"), t("admin.libraries.scheduleLibraryNamed", "Scan schedule for {{name}}", { name: library.name }), () => setShowSchedule(true))}
+        {supportsMatch && menuRow("orphans", "link-outline", t("admin.libraries.matchOrphans", "Match orphans only"), t("admin.libraries.matchOrphansNamed", "Match orphans for {{name}}", { name: library.name }), () => matchOrphans.mutate(), { disabled: matchOrphans.isPending })}
+        {supportsMatch && menuRow("metadata", "cloud-download-outline", t("admin.libraries.refreshMetadata", "Re-match all from TMDB"), t("admin.libraries.refreshMetadataNamed", "Refresh metadata for {{name}}", { name: library.name }), () => refreshMetadata.mutate(), { disabled: refreshMetadata.isPending })}
+        {menuRow("delete", "trash-outline", t("admin.libraries.deleteTitle", "Delete Library"), t("admin.libraries.deleteLibraryNamed", "Delete {{name}}", { name: library.name }), () => onDelete(library), { danger: true })}
+      </BottomSheet>
 
       <Modal visible={showSchedule} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowSchedule(false)}>
         <ScheduleModal library={library} onClose={() => setShowSchedule(false)} />
@@ -463,6 +493,7 @@ export default function AdminLibrariesScreen() {
   const [form, setForm] = useState<LibraryFormData>(emptyLibraryForm);
   // Index of the path row whose directory picker is open, null = closed.
   const [pickerFor, setPickerFor] = useState<number | null>(null);
+  const formPadding = useFormPadding();
 
   // Server-side directory suggestions, same source as the web's LibraryForm
   // select. Best-effort: an error just leaves the free-text inputs alone.
@@ -623,7 +654,7 @@ export default function AdminLibrariesScreen() {
   ), [stats, openEdit, handleScan, handleDelete, scanLibrary.isPending]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame rail>
       <Stack.Screen options={{
         headerShown: true,
         title: t("admin.nav.libraries"),
@@ -680,45 +711,21 @@ export default function AdminLibrariesScreen() {
       )}
 
       <Modal visible={modalVisible} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeModal}>
-        <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
-          <View style={[styles.modalHeader, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
-            <Pressable
-              onPress={closeModal}
-              hitSlop={8}
-              accessible={true}
-              accessibilityLabel={t("common.cancel") || "Cancel"}
-              accessibilityRole="button"
-            >
-              <Text style={{ color: theme.colors.accent, fontSize: 15 }}>{t("common.cancel") || "Cancel"}</Text>
-            </Pressable>
-            <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "600" }}>
-              {isEdit
-                ? (t("admin.libraries.editLibrary") || "Edit Library")
-                : (t("admin.libraries.addLibrary") || "Add Library")}
-            </Text>
-            <Pressable
-              onPress={handleSubmit}
-              disabled={!canSubmit}
-              hitSlop={8}
-              accessible={true}
-              accessibilityLabel={isEdit ? (t("common.save") || "Save") : (t("common.create") || "Create")}
-              accessibilityRole="button"
-            >
-              <Text style={{ color: canSubmit ? theme.colors.accent : theme.colors.textMuted, fontSize: 15, fontWeight: "600" }}>
-                {isPending
-                  ? (t("common.loading") || "...")
-                  : isEdit
-                    ? (t("common.save") || "Save")
-                    : (t("common.create") || "Create")}
-              </Text>
-            </Pressable>
-          </View>
+        <FormBody>
+          <FormHeader
+            title={isEdit ? t("admin.libraries.editLibrary", "Edit Library") : t("admin.libraries.addLibrary", "Add Library")}
+            action={isPending ? t("common.loading", "...") : isEdit ? t("common.save", "Save") : t("common.create", "Create")}
+            onAction={handleSubmit}
+            disabled={!canSubmit}
+            onCancel={closeModal}
+          />
 
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 20 }}>
+          <ScrollView contentContainerStyle={formPadding} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
             {/* Name */}
             <View style={{ gap: 6 }}>
               <Text style={[styles.label, { color: theme.colors.text }]}>{t("common.name") || "Name"}</Text>
               <TextInput
+                disableFullscreenUI
                 style={[styles.input, { backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
                 value={form.name}
                 onChangeText={(v) => setForm((prev) => ({ ...prev, name: v }))}
@@ -775,6 +782,7 @@ export default function AdminLibrariesScreen() {
               {form.paths.map((p, i) => (
                 <View key={i} style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
                   <TextInput
+                    disableFullscreenUI
                     style={[styles.input, { flex: 1, backgroundColor: theme.colors.surface, color: theme.colors.text, borderColor: theme.colors.border }]}
                     value={p}
                     onChangeText={(v) => updatePath(i, v)}
@@ -790,7 +798,7 @@ export default function AdminLibrariesScreen() {
                       style={{ padding: 4 }}
                       testID={`browse-path-${i}`}
                       accessible={true}
-                      accessibilityLabel={t("admin.libraries.selectDirectory", "Select a directory")}
+                      accessibilityLabel={t("admin.libraries.selectDirectoryTitle", "Select a directory")}
                       accessibilityRole="button"
                     >
                       <Ionicons name="folder-open-outline" size={22} color={theme.colors.accent} />
@@ -812,12 +820,11 @@ export default function AdminLibrariesScreen() {
               ))}
               <Pressable
                 onPress={addPath}
-                style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingTop: 4 }}
+                style={{ alignSelf: "flex-start", justifyContent: "center", minHeight: 40 }}
                 accessible={true}
                 accessibilityLabel={t("admin.libraries.addPath") || "Add path"}
                 accessibilityRole="button"
               >
-                <Ionicons name="add-circle-outline" size={18} color={theme.colors.accent} />
                 <Text style={{ color: theme.colors.accent, fontSize: 13 }}>
                   {t("admin.libraries.addPath") || "Add path"}
                 </Text>
@@ -829,10 +836,9 @@ export default function AdminLibrariesScreen() {
                 <Text style={{ color: theme.colors.text, fontSize: 14, flex: 1 }}>
                   {t("admin.libraries.realtimeMonitoring")}
                 </Text>
-                <Switch
+                <AppSwitch
                   value={form.realtimeMonitoring}
                   onValueChange={(v) => setForm((prev) => ({ ...prev, realtimeMonitoring: v }))}
-                  trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
                 />
               </View>
               <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
@@ -840,7 +846,7 @@ export default function AdminLibrariesScreen() {
               </Text>
             </View>
           </ScrollView>
-        </View>
+        </FormBody>
         <DirectoryPickerModal
           visible={pickerFor !== null}
           dirs={serverDirs}
@@ -850,18 +856,23 @@ export default function AdminLibrariesScreen() {
           onClose={() => setPickerFor(null)}
         />
       </Modal>
-    </View>
+    </ScreenFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
+  card: { paddingVertical: 10, paddingHorizontal: 14, gap: 6 },
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 12 },
+  // 44 dp each; the margin brings the last glyph near the card's text edge.
+  cardBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -10 },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48, paddingHorizontal: 4 },
+  headerBtn: { minHeight: 40, justifyContent: "center" },
+  headerTitle: { flex: 1, textAlign: "center", fontSize: 17, fontWeight: "600" },
   modalHeader: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    gap: 12,
+    paddingBottom: 4,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   label: { fontSize: 13, fontWeight: "600" },

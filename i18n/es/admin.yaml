@@ -432,6 +432,7 @@ plugin:
   noLogs: No hay logs disponibles.
   hideLogs: Ocultar logs
   uninstall: Desinstalar
+  byAuthor: "por {{name}}"
   update: "Actualizar desde origen…"
   previewUpdate: Vista previa
   updateSourceLabel: "Origen: enlace https al ZIP o al repositorio"
@@ -989,6 +990,7 @@ libraries:
   paths: "Rutas"
   pathsHint: "(introduce la ruta completa dentro del contenedor, ej. /media/movies)"
   selectDirectory: "- seleccionar un directorio -"
+  selectDirectoryTitle: "Seleccionar un directorio"
   enterCustomPath: "Introducir ruta personalizada..."
   chooseFromList: "Elegir de la lista"
   addPath: "+ Añadir ruta"
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: "Historial de reproducción"
     serverStats: "Estadísticas del servidor"
+    stats: "Estadísticas"
   playHeaders:
     title: "Título"
     who: "Quién"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} espectadores"
 
 feeds:
+  title: "Página de inicio"
   noSections: "Sin secciones de feed configuradas"
 
 audit:

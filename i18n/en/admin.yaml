@@ -432,6 +432,7 @@ plugin:
   noLogs: No logs available.
   hideLogs: Hide Logs
   uninstall: Uninstall
+  byAuthor: "by {{name}}"
   update: "Update from source…"
   previewUpdate: Preview
   updateSourceLabel: "Source: https link to the ZIP, or the repository link"
@@ -989,6 +990,7 @@ libraries:
   paths: Paths
   pathsHint: "(enter the full path inside the container, e.g. /media/movies)"
   selectDirectory: "- select a directory -"
+  selectDirectoryTitle: "Select a directory"
   enterCustomPath: "Enter custom path..."
   chooseFromList: Choose from the list
   addPath: "+ Add Path"
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: Play History
     serverStats: Server Stats
+    stats: "Stats"
   playHeaders:
     title: Title
     who: "Who"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} viewers"
 
 feeds:
+  title: "Home page"
   noSections: No feed sections configured
 
 audit:

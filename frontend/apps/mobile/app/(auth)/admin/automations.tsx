@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { View, Text, FlatList, Pressable, Modal, Switch, Alert, ActivityIndicator, ScrollView, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, Modal, ActivityIndicator, ScrollView, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -17,7 +18,10 @@ import {
   type V1Automation,
 } from "@evey/api";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { useKeyboardHeight } from "../../../src/hooks/useKeyboardHeight";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { AutomationForm } from "../../../src/components/admin/automations/AutomationForm";
 
@@ -159,12 +163,11 @@ function AutomationRow({ a, onEdit }: { a: V1Automation; onEdit: (a: V1Automatio
             </Text>
           ) : null}
         </View>
-        <Switch
+        <AppSwitch
           value={!!a.enabled}
           disabled={enableLocked || enable.isPending}
           onValueChange={() => { if (a.id) enable.mutate({ id: a.id, data: { enabled: !a.enabled } }); }}
           accessibilityLabel={a.enabled ? t("common.disable") : t("common.enable")}
-          trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
         />
       </View>
       <View style={styles.actions}>
@@ -192,6 +195,8 @@ export default function AdminAutomationsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const createLocked = useDemoStore((st) => demoLocks(st, "/evey.v1.AutomationService/SaveAutomation"));
   const [editing, setEditing] = useState<V1Automation | "new" | null>(null);
   const { data, isLoading, isError, refetch } = useAutomationServiceListAutomations();
@@ -242,17 +247,17 @@ export default function AdminAutomationsScreen() {
           }
         />
       )}
-      <Modal visible={editing !== null} animationType="slide" onRequestClose={() => setEditing(null)}>
-        <View style={{ flex: 1, backgroundColor: theme.colors.surface }}>
+      <Modal visible={editing !== null} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setEditing(null)}>
+        <View style={{ flex: 1, backgroundColor: theme.colors.surface, paddingTop: insets.top, paddingBottom: keyboard, paddingLeft: insets.left, paddingRight: insets.right }}>
           <View style={styles.sheetHeader}>
             <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", flex: 1 }}>
               {editing === "new" ? t("admin.automations.create") : t("admin.automations.edit")}
             </Text>
-            <Pressable onPress={() => setEditing(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t("common.close", "Close")}>
+            <Pressable onPress={() => setEditing(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t("common.close", "Close")}>
               <Ionicons name="close" size={24} color={theme.colors.text} />
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: (keyboard > 0 ? 0 : insets.bottom) + 24 }} keyboardShouldPersistTaps="handled">
             {editing !== null && <AutomationForm existing={editing === "new" ? undefined : editing} onSaved={onSaved} />}
           </ScrollView>
         </View>
@@ -266,5 +271,5 @@ const styles = StyleSheet.create({
   card: { padding: 14, gap: 10 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   actionBtn: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, minWidth: 56, alignItems: "center" },
-  sheetHeader: { flexDirection: "row", alignItems: "center", padding: 16, paddingTop: 48 },
+  sheetHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12 },
 });

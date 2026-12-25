@@ -19,6 +19,7 @@ export function PasswordInput({ style, ...props }: TextInputProps) {
   return (
     <View style={{ position: "relative", margin, marginTop, marginBottom, marginLeft, marginRight }}>
       <TextInput
+        disableFullscreenUI
         {...props}
         secureTextEntry={!visible}
         style={[inputStyle, { paddingRight: 48 }]}

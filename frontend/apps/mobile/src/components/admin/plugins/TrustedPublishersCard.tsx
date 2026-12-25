@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,6 +11,7 @@ import {
   apiErrorMessage,
 } from "@evey/api";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
+import { AppAlert as Alert } from "../../AppAlert";
 import { useTheme } from "../../../providers/ThemeProvider";
 import { shortFingerprint } from "./pluginSignature";
 

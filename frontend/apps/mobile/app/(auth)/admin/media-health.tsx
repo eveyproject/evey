@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, FlatList, Pressable, ScrollView, ActivityIndicator, Alert, TextInput, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, ScrollView, ActivityIndicator, TextInput, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -23,6 +23,7 @@ import {
 } from "@evey/api";
 import type { V1GetSeekIndexJobResponse, SeekView, SeekScanPace } from "@evey/api";
 import { toast } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import {
   audioTracksDisagree,
@@ -128,7 +129,7 @@ function JobProgressCard({
           accessibilityRole="button"
           accessibilityLabel={t("admin.seekIndex.jobCancel")}
           testID="seek-index-job-cancel"
-          style={[styles.smallBtn, { backgroundColor: theme.colors.bg, opacity: cancelling ? 0.6 : 1, minWidth: 0 }]}
+          style={[styles.smallBtn, { backgroundColor: theme.colors.surfaceRaised, opacity: cancelling ? 0.6 : 1, minWidth: 0 }]}
         >
           <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "600" }}>{t("admin.seekIndex.jobCancel")}</Text>
         </Pressable>
@@ -517,21 +518,21 @@ export default function AdminSeekIndexScreen() {
                 )}
               </Pressable>
               {result && repairable > 0 && (
-                <Pressable disabled={busy} onPress={openRepairAll} style={[styles.smallBtn, { backgroundColor: theme.colors.bg, opacity: busy ? 0.6 : 1 }]}>
+                <Pressable disabled={busy} onPress={openRepairAll} style={[styles.smallBtn, { backgroundColor: theme.colors.surfaceRaised, opacity: busy ? 0.6 : 1 }]}>
                   <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>
                     {t("admin.seekIndex.repairAll", { count: repairable })}
                   </Text>
                 </Pressable>
               )}
               {result && withBackup > 0 && (
-                <Pressable disabled={busy} onPress={() => setConfirmBatch("rollback")} style={[styles.smallBtn, { backgroundColor: theme.colors.bg, opacity: busy ? 0.6 : 1 }]}>
+                <Pressable disabled={busy} onPress={() => setConfirmBatch("rollback")} style={[styles.smallBtn, { backgroundColor: theme.colors.surfaceRaised, opacity: busy ? 0.6 : 1 }]}>
                   <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>
                     {t("admin.seekIndex.rollbackAll", { count: withBackup })}
                   </Text>
                 </Pressable>
               )}
               {result && withBackup > 0 && (
-                <Pressable disabled={busy} onPress={() => setConfirmBatch("purge")} style={[styles.smallBtn, { backgroundColor: theme.colors.bg, opacity: busy ? 0.6 : 1 }]}>
+                <Pressable disabled={busy} onPress={() => setConfirmBatch("purge")} style={[styles.smallBtn, { backgroundColor: theme.colors.surfaceRaised, opacity: busy ? 0.6 : 1 }]}>
                   <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>
                     {t("admin.seekIndex.purgeAll", { count: withBackup })}
                   </Text>
@@ -605,14 +606,14 @@ export default function AdminSeekIndexScreen() {
                 />
                 <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
                   <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{t("admin.seekIndex.sortLabel", "Sort")}</Text>
-                  {(["priority", "size", "title"] as const).map((sv) => (
+                  {([["priority", "sortPriority"], ["size", "sortSize"], ["title", "sortTitle"]] as const).map(([sv, key]) => (
                     <Pressable
                       key={sv}
                       onPress={() => setSort(sv)}
                       style={[styles.filterChip, { backgroundColor: sort === sv ? theme.colors.accent : theme.colors.surfaceRaised, borderRadius: theme.radii.md }]}
                     >
                       <Text style={{ color: sort === sv ? theme.colors.onAccent : theme.colors.textMuted, fontSize: 12, fontWeight: "600" }}>
-                        {t(`admin.seekIndex.sort_${sv}`, sv)}
+                        {t(`admin.seekIndex.${key}`)}
                       </Text>
                     </Pressable>
                   ))}

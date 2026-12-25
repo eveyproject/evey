@@ -15,6 +15,10 @@ vi.mock("react-native", () => ({
     React.createElement("input", { value, "aria-label": accessibilityLabel, onChange: (e: any) => onChangeText(e.target.value) }),
   Pressable: ({ children, onPress, disabled, accessibilityRole, accessibilityLabel }: any) =>
     React.createElement("button", { onClick: onPress, disabled, role: accessibilityRole, "aria-label": accessibilityLabel }, children),
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
+  StyleSheet: { create: (s: any) => s },
 }));
 const back = vi.fn();
 vi.mock("expo-router", () => ({ router: { back } }));

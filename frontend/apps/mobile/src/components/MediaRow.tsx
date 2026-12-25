@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from "react";
 import { View, Text, FlatList, StyleSheet, Pressable } from "react-native";
-import { ROW_CARD_WIDTH } from "../lib/rowCardWidth";
+import { useRowCardWidth } from "../lib/rowCardWidth";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import type { V1MediaItem } from "@evey/api";
@@ -9,9 +9,6 @@ import { itemShowsWatched, useWatchProgressMaps } from "../hooks/useWatchedMap";
 import { MediaCard } from "./MediaCard";
 import { RowTitle } from "./RowTitle";
 import { FONT_SIZE } from "@evey/theme";
-
-const CARD_WIDTH = ROW_CARD_WIDTH;
-const CARD_TOTAL_WIDTH = CARD_WIDTH + 8; // card width + marginRight (theme.spacing.sm ~8)
 
 interface MediaRowProps {
   title: string;
@@ -23,16 +20,13 @@ interface MediaRowProps {
   watchPercents?: Record<string, number>;
 }
 
-const getItemLayout = (_: unknown, index: number) => ({
-  length: CARD_TOTAL_WIDTH,
-  offset: CARD_TOTAL_WIDTH * index,
-  index,
-});
-
 export const MediaRow = memo(function MediaRow({ title, seeAllHref, items, onItemPress, onItemLongPress, watchPercents }: MediaRowProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const { watchedMap } = useWatchProgressMaps();
+  const cardWidth = useRowCardWidth();
+  const cardStep = cardWidth + theme.spacing.sm;
+  const getItemLayout = useCallback((_: unknown, index: number) => ({ length: cardStep, offset: cardStep * index, index }), [cardStep]);
 
   const titleStyle = useMemo(() => ({ paddingHorizontal: theme.spacing.md }), [theme.spacing.md]);
 
@@ -45,13 +39,14 @@ export const MediaRow = memo(function MediaRow({ title, seeAllHref, items, onIte
     ({ item }: { item: V1MediaItem }) => (
       <MediaCard
         item={item}
+        width={cardWidth}
         onPress={() => onItemPress?.(item)}
         onLongPress={onItemLongPress ? () => onItemLongPress(item) : undefined}
         watchPercent={watchPercents?.[item.id ?? ""]}
         watched={item.id ? itemShowsWatched(item, watchedMap) : false}
       />
     ),
-    [onItemPress, onItemLongPress, watchPercents, watchedMap],
+    [onItemPress, onItemLongPress, watchPercents, watchedMap, cardWidth],
   );
 
   if (!items.length) return null;
@@ -61,7 +56,7 @@ export const MediaRow = memo(function MediaRow({ title, seeAllHref, items, onIte
       <View style={[styles.rowHeader, { marginBottom: theme.spacing.sm }]}>
         <RowTitle title={title} href={seeAllHref} style={titleStyle} />
         {seeAllHref && (
-          <Pressable onPress={() => router.push(seeAllHref as never)} style={{ paddingHorizontal: theme.spacing.md }} accessible={true} accessibilityLabel={t("common.seeAll", "See all")} accessibilityRole="button">
+          <Pressable onPress={() => router.push(seeAllHref as never)} style={[styles.seeAll, { paddingHorizontal: theme.spacing.md }]} accessible={true} accessibilityLabel={t("common.seeAll", "See all")} accessibilityRole="button">
             <Text style={{ color: theme.colors.accent, fontSize: FONT_SIZE.xs }}>{t("common.seeAll", "See all")}</Text>
           </Pressable>
         )}
@@ -87,5 +82,7 @@ function keyExtractor(item: V1MediaItem) {
 }
 
 const styles = StyleSheet.create({
+  // The negative margin keeps the row header as low as its title.
+  seeAll: { minHeight: 44, marginVertical: -10, justifyContent: "center" },
   rowHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 });

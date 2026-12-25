@@ -5,14 +5,11 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  Dimensions,
-  Alert,
   Modal,
   TextInput,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useRouter } from "expo-router";
@@ -22,6 +19,8 @@ import { useAuthStore } from "@evey/store";
 import { Skeleton } from "../../../src/components/Skeleton";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { SmartRulesEditor, COLLECTION_FIELDS, type SmartRule } from "../../../src/components/SmartRulesEditor";
+import { SheetFrame } from "../../../src/components/SheetFrame";
+import { AppAlert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useDemoLock, DEMO_LOCKED_OPACITY } from "../../../src/hooks/useDemoLock";
 import {
@@ -30,25 +29,25 @@ import {
   useDeleteCollection,
   type Collection,
 } from "../../../src/api/collections";
+import { usePosterGrid } from "../../../src/lib/posterGrid";
 import { collectionSubtitle, type CollectionSubtitleParts } from "@evey/client";
 
-const NUM_COLUMNS = 2;
 const SPACING = 12;
-const screenWidth = Dimensions.get("window").width;
-const ITEM_WIDTH =
-  (screenWidth - SPACING * (NUM_COLUMNS + 1)) / NUM_COLUMNS;
-const POSTER_HEIGHT = ITEM_WIDTH * 1.5;
 
 // Shared by the four clients: packages/client/src/lib/collectionSubtitle.ts.
 export { collectionSubtitle, type CollectionSubtitleParts };
 
 function CollectionCard({
   col,
+  width,
+  gap,
   theme,
   onPress,
   onLongPress,
 }: {
   col: Collection;
+  width: number;
+  gap: number;
   theme: ReturnType<typeof useTheme>;
   onPress: () => void;
   onLongPress?: () => void;
@@ -56,10 +55,11 @@ function CollectionCard({
   const { t } = useTranslation();
   const initial = col.name?.[0]?.toUpperCase() ?? "?";
   const subtitle = collectionSubtitle(col.kind, col.itemCount, t);
+  const height = width * 1.5;
 
   return (
     <TouchableOpacity
-      style={[styles.card, { width: ITEM_WIDTH, marginLeft: SPACING, marginBottom: SPACING }]}
+      style={{ width, marginLeft: gap, marginBottom: SPACING }}
       activeOpacity={0.7}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -70,8 +70,8 @@ function CollectionCard({
           style={[
             styles.poster,
             {
-              width: ITEM_WIDTH,
-              height: POSTER_HEIGHT,
+              width,
+              height,
               borderRadius: theme.radii.sm,
             },
           ]}
@@ -83,8 +83,8 @@ function CollectionCard({
           style={[
             styles.placeholder,
             {
-              width: ITEM_WIDTH,
-              height: POSTER_HEIGHT,
+              width,
+              height,
               borderRadius: theme.radii.sm,
               backgroundColor: theme.colors.surfaceRaised,
             },
@@ -95,13 +95,7 @@ function CollectionCard({
           </Text>
         </View>
       )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 }}>
-        <Text
-          style={[styles.name, { color: theme.colors.text, flex: 1 }]}
-          numberOfLines={2}
-        >
-          {col.name}
-        </Text>
+      <View style={styles.badges}>
         {subtitle.badge && (
           <View style={{ backgroundColor: theme.colors.surfaceRaised, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 }}>
             <Text style={{ color: theme.colors.textMuted, fontSize: 9, fontWeight: "700" }}>{subtitle.badge.toUpperCase()}</Text>
@@ -113,6 +107,9 @@ function CollectionCard({
           </View>
         )}
       </View>
+      <Text style={[styles.name, { color: theme.colors.text }]} numberOfLines={2}>
+        {col.name}
+      </Text>
       {subtitle.count && (
         <Text style={{ color: theme.colors.textMuted, fontSize: 11 }} numberOfLines={1}>
           {subtitle.count}
@@ -162,71 +159,19 @@ function CreateCollectionModal({
       handleClose();
       if (res.id) router.push(isSmart ? `/collections/smart/${res.id}` : `/collections/${res.id}`);
     } catch {
-      Alert.alert(t("common.error", "Error"), t("common.tryAgain", "Please try again."));
+      AppAlert.alert(t("common.error", "Error"), t("common.tryAgain", "Please try again."));
     }
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.modalOverlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
-        <View style={[styles.modalContent, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
-          <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-            {isSmart ? t("media.collections.newSmartCollection", "New Smart Collection") : t("media.collections.newCollection", "New Collection")}
-          </Text>
-
-          {/* Manual vs smart segmented toggle */}
-          <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-            {[{ smart: false, label: t("media.playlist.manual", "Manual") }, { smart: true, label: t("media.playlist.smart", "Smart") }].map((opt) => (
-              <TouchableOpacity
-                key={String(opt.smart)}
-                onPress={() => setIsSmart(opt.smart)}
-                style={{ flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: theme.radii.sm, backgroundColor: isSmart === opt.smart ? theme.colors.accent : theme.colors.surfaceRaised }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: isSmart === opt.smart }}
-                accessibilityLabel={opt.label}
-              >
-                <Text style={{ color: isSmart === opt.smart ? theme.colors.onAccent : theme.colors.text, fontWeight: "600", fontSize: 13 }}>{opt.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <TextInput
-            style={[styles.input, { color: theme.colors.text, borderColor: theme.colors.surfaceRaised, backgroundColor: theme.colors.bg }]}
-            placeholderTextColor={theme.colors.textMuted}
-            placeholder={t("common.name", "Name")}
-            value={name}
-            onChangeText={setName}
-            autoFocus
-          />
-
-          {isSmart ? (
-            <TouchableOpacity
-              onPress={() => setRulesOpen(true)}
-              style={[styles.input, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderColor: theme.colors.surfaceRaised, backgroundColor: theme.colors.bg }]}
-              accessibilityRole="button"
-              accessibilityLabel={t("media.playlist.smartRules", "Smart rules")}
-            >
-              <Text style={{ color: theme.colors.text }}>
-                {t("media.playlist.smartRules", "Smart rules")} ({rules.filter((r) => r.value.trim()).length})
-              </Text>
-              <Ionicons name="options-outline" size={18} color={theme.colors.accent} />
-            </TouchableOpacity>
-          ) : (
-            <TextInput
-              style={[styles.input, styles.inputMultiline, { color: theme.colors.text, borderColor: theme.colors.surfaceRaised, backgroundColor: theme.colors.bg }]}
-              placeholderTextColor={theme.colors.textMuted}
-              placeholder={t("common.description", "Description")}
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              numberOfLines={3}
-            />
-          )}
-
-          <View style={styles.modalButtons}>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={handleClose}>
+      <SheetFrame
+        placement="center"
+        maxWidth={400}
+        onClose={handleClose}
+        title={isSmart ? t("media.collections.newSmartCollection", "New Smart Collection") : t("media.collections.newCollection", "New Collection")}
+        footer={
+          <>
             <TouchableOpacity onPress={handleClose} style={[styles.modalBtn, { backgroundColor: theme.colors.surfaceRaised }]}>
               <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel", "Cancel")}</Text>
             </TouchableOpacity>
@@ -241,9 +186,58 @@ function CreateCollectionModal({
                 <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("common.create", "Create")}</Text>
               )}
             </TouchableOpacity>
-          </View>
+          </>
+        }
+      >
+        {/* Manual vs smart segmented toggle */}
+        <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
+          {[{ smart: false, label: t("media.playlist.manual", "Manual") }, { smart: true, label: t("media.playlist.smart", "Smart") }].map((opt) => (
+            <TouchableOpacity
+              key={String(opt.smart)}
+              onPress={() => setIsSmart(opt.smart)}
+              style={{ flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: theme.radii.sm, backgroundColor: isSmart === opt.smart ? theme.colors.accent : theme.colors.surfaceRaised }}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: isSmart === opt.smart }}
+              accessibilityLabel={opt.label}
+            >
+              <Text style={{ color: isSmart === opt.smart ? theme.colors.onAccent : theme.colors.text, fontWeight: "600", fontSize: 13 }}>{opt.label}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
-      </KeyboardAvoidingView>
+
+        <TextInput
+          style={[styles.input, { color: theme.colors.text, borderColor: theme.colors.surfaceRaised, backgroundColor: theme.colors.bg }]}
+          placeholderTextColor={theme.colors.textMuted}
+          placeholder={t("common.name", "Name")}
+          value={name}
+          onChangeText={setName}
+          autoFocus
+        />
+
+        {isSmart ? (
+          <TouchableOpacity
+            onPress={() => setRulesOpen(true)}
+            style={[styles.input, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderColor: theme.colors.surfaceRaised, backgroundColor: theme.colors.bg }]}
+            accessibilityRole="button"
+            accessibilityLabel={t("media.playlist.smartRules", "Smart rules")}
+          >
+            <Text style={{ color: theme.colors.text }}>
+              {t("media.playlist.smartRules", "Smart rules")} ({rules.filter((r) => r.value.trim()).length})
+            </Text>
+            <Ionicons name="options-outline" size={18} color={theme.colors.accent} />
+          </TouchableOpacity>
+        ) : (
+          <TextInput
+            style={[styles.input, styles.inputMultiline, { color: theme.colors.text, borderColor: theme.colors.surfaceRaised, backgroundColor: theme.colors.bg }]}
+            placeholderTextColor={theme.colors.textMuted}
+            placeholder={t("common.description", "Description")}
+            value={description}
+            onChangeText={setDescription}
+            multiline
+            numberOfLines={3}
+          />
+        )}
+      </SheetFrame>
       {isSmart && (
         <SmartRulesEditor
           visible={rulesOpen}
@@ -261,6 +255,8 @@ export default function CollectionsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const grid = usePosterGrid({ spacing: SPACING, phoneColumns: 2 });
   const { data, isLoading, isError, refetch } = useCollections();
   const deleteMut = useDeleteCollection();
   const isAdmin = useAuthStore((s) => s.isAdmin);
@@ -271,7 +267,7 @@ export default function CollectionsScreen() {
   const collections = data?.collections ?? [];
 
   function confirmDelete(col: Collection) {
-    Alert.alert(
+    AppAlert.alert(
       t("media.collections.deleteConfirm", "Delete this collection?"),
       col.name,
       [
@@ -290,7 +286,7 @@ export default function CollectionsScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -306,11 +302,11 @@ export default function CollectionsScreen() {
         }}
       />
       {isLoading ? (
-        <View style={styles.skeletonGrid}>
-          {Array.from({ length: 6 }).map((_, i) => (
-            <View key={i} style={{ marginLeft: SPACING, marginBottom: SPACING }}>
-              <Skeleton width={ITEM_WIDTH} height={POSTER_HEIGHT} borderRadius={theme.radii.sm} />
-              <Skeleton width={ITEM_WIDTH * 0.7} height={12} borderRadius={4} style={{ marginTop: 6 }} />
+        <View style={[styles.skeletonGrid, { paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }]}>
+          {Array.from({ length: grid.columns * 3 }).map((_, i) => (
+            <View key={i} style={{ marginLeft: grid.gap, marginBottom: SPACING }}>
+              <Skeleton width={grid.itemWidth} height={grid.itemWidth * 1.5} borderRadius={theme.radii.sm} />
+              <Skeleton width={grid.itemWidth * 0.7} height={12} borderRadius={4} style={{ marginTop: 6 }} />
             </View>
           ))}
         </View>
@@ -320,13 +316,16 @@ export default function CollectionsScreen() {
         <FlatList
           data={collections}
           keyExtractor={(item) => item.id}
-          numColumns={NUM_COLUMNS}
-          contentContainerStyle={{ paddingTop: SPACING }}
+          key={`grid-${grid.columns}`}
+          numColumns={grid.columns}
+          contentContainerStyle={{ paddingTop: SPACING, paddingBottom: insets.bottom + SPACING, paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }}
           refreshing={false}
           onRefresh={refetch}
           renderItem={({ item }) => (
             <CollectionCard
               col={item}
+              width={grid.itemWidth}
+              gap={grid.gap}
               theme={theme}
               onPress={() => {
                 if (item.rules && item.rules.length > 0) {
@@ -361,19 +360,10 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", paddingTop: 64 },
   skeletonGrid: { flexDirection: "row", flexWrap: "wrap", paddingTop: SPACING },
-  card: { alignItems: "center" },
   poster: { width: "100%" },
+  badges: { position: "absolute", top: 6, left: 6, flexDirection: "row", gap: 4 },
   placeholder: { justifyContent: "center", alignItems: "center" },
-  name: { fontSize: 13, fontWeight: "600", marginTop: 4, textAlign: "center" },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
-  modalContent: { width: "100%", maxWidth: 400, padding: 20 },
-  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 16 },
+  name: { fontSize: 13, fontWeight: "600", marginTop: 4 },
   input: {
     borderWidth: 1,
     borderRadius: 8,
@@ -383,6 +373,5 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   inputMultiline: { minHeight: 72, textAlignVertical: "top" },
-  modalButtons: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 4 },
-  modalBtn: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  modalBtn: { minHeight: 40, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8, alignItems: "center", justifyContent: "center" },
 });

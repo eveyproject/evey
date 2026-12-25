@@ -432,6 +432,7 @@ plugin:
   noLogs: "暂无日志。"
   hideLogs: "隐藏日志"
   uninstall: "卸载"
+  byAuthor: "作者：{{name}}"
   update: "从源更新…"
   previewUpdate: "预览"
   updateSourceLabel: "来源：ZIP 或仓库的 https 链接"
@@ -989,6 +990,7 @@ libraries:
   paths: "路径"
   pathsHint: "（输入容器内完整路径，如 /media/movies）"
   selectDirectory: "- 选择目录 -"
+  selectDirectoryTitle: "选择目录"
   enterCustomPath: "输入自定义路径..."
   chooseFromList: "从列表中选择"
   addPath: "+ 添加路径"
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: "播放历史"
     serverStats: "服务器统计"
+    stats: "统计"
   playHeaders:
     title: "标题"
     who: "谁"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} 位观众"
 
 feeds:
+  title: "首页"
   noSections: "未配置任何信息流分区"
 
 audit:

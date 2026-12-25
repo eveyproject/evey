@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Switch, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { eveyFetch, apiErrorMessage } from "@evey/api";
 import { toast } from "@evey/store";
 import { SERVER_SETTINGS_KEY, SERVER_SETTINGS_URL, useServerSettings } from "@evey/client";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { AppSwitch } from "../../AppSwitch";
 import { SettingRow } from "../settings/SettingRow";
 import { SettingsGroup } from "../settings/SettingsGroup";
 import { OptionGroup } from "../settings/OptionGroup";
@@ -98,7 +99,6 @@ export function EncodeSettingsGroup() {
   const forceable = Array.from(new Set([...detected, ["nvenc", "vaapi", "qsv", "rkmpp"].includes(hwMode) ? hwMode : ""].filter(Boolean)));
   const wslBlocked = (b: string) => isWsl && (b === "vaapi" || b === "qsv");
   const lowPowerCodecs = (calib.hw_features ?? []).filter((f) => f.startsWith("low_power_")).map((f) => f.slice("low_power_".length));
-  const track = { false: theme.colors.border, true: theme.colors.accent };
 
   const hwLabel = t("admin.calibration.hwEnableLabel", "Hardware acceleration");
   const backendLabel = t("admin.calibration.hwBackendLabel", "Backend");
@@ -117,13 +117,12 @@ export function EncodeSettingsGroup() {
         kind="toggle"
         testID="setting-row-hw-enable"
       >
-        <Switch
+        <AppSwitch
           value={hwEnabled}
           onValueChange={() => setMode.mutate(hwEnabled ? "off" : "auto")}
           disabled={setMode.isPending}
           accessibilityLabel={hwLabel}
           testID="hw-enable-toggle"
-          trackColor={track}
         />
       </SettingRow>
 
@@ -204,13 +203,12 @@ export function EncodeSettingsGroup() {
           kind="toggle"
           testID="setting-row-av1"
         >
-          <Switch
+          <AppSwitch
             value={av1Enabled}
             onValueChange={() => setAV1.mutate({ av1Enabled: !av1Enabled })}
             disabled={setAV1.isPending}
             accessibilityLabel={av1Label}
             testID="av1-enable-toggle"
-            trackColor={track}
           />
         </SettingRow>
       ) : null}
@@ -234,13 +232,12 @@ export function EncodeSettingsGroup() {
 
       {hwEnabled && lowPowerCodecs.length > 0 ? (
         <SettingRow label={lowPowerLabel} info={t("admin.calibration.lowPowerHint")} hint={`(${lowPowerCodecs.join(", ")})`} kind="toggle" testID="setting-row-low-power">
-          <Switch
+          <AppSwitch
             value={lowPowerEnabled}
             onValueChange={() => setLowPower.mutate(!lowPowerEnabled)}
             disabled={setLowPower.isPending}
             accessibilityLabel={lowPowerLabel}
             testID="low-power-toggle"
-            trackColor={track}
           />
         </SettingRow>
       ) : null}

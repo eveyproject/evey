@@ -7,7 +7,11 @@ import React from "react";
 // an id), and the saga overview was only ever read to pre-fill the admin
 // edit form - a normal viewer never saw it rendered anywhere.
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) =>

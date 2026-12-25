@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../providers/ThemeProvider";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 import { formatOffsetMs, stepOffsetMs } from "./audioSync";
+import { AppSwitch } from "../AppSwitch";
 import { useBarGesture } from "../../hooks/useBarGesture";
 import {
   DEFAULT_SUBTITLE_STYLE,
@@ -70,6 +71,8 @@ interface PlayerSettingsPanelProps {
   // (direct play, or not read yet) keeps the static ladder.
   availableQualities?: readonly QualityLevel[];
   style?: StyleProp<ViewStyle>;
+  // The room between the player's top and bottom bars.
+  maxHeight?: number;
   // Per-profile "auto-play next episode" toggle: optional, same convention
   // as onSubtitleStyleChange - a caller that doesn't pass
   // onAutoplayNextChange gets no row.
@@ -185,7 +188,7 @@ export function HSlider({ value, min, max, onChange, accessibilityLabel, announc
   announceScale?: number;
 }) {
   const theme = useTheme();
-  const { barProps } = useBarGesture((f) => onChange(min + f * (max - min)));
+  const { barProps } = useBarGesture((f) => onChange(min + f * (max - min)), { yieldToVertical: true });
   const fillPct = ((value - min) / (max - min)) * 100;
   return (
     <View
@@ -210,9 +213,9 @@ export function HSlider({ value, min, max, onChange, accessibilityLabel, announc
   );
 }
 
-// Copy of the web SettingsPanel: main menu (Quality as a direct list, then
-// Audio / Subtitles / Speed rows opening a submenu, and brightness at the
-// bottom), submenus with a back header. Anchors ABOVE the gear icon,
+// The web SettingsPanel, with Quality folded into a submenu like the others:
+// listed in full it hid every other row on a phone held sideways. Main menu,
+// submenus with a back header, brightness at the bottom. Anchors ABOVE the gear icon,
 // right-aligned, like the web popup.
 export function PlayerSettingsPanel({
   audioStreams,
@@ -241,6 +244,7 @@ export function PlayerSettingsPanel({
   onSelectExternalSubtitle,
   availableQualities,
   style,
+  maxHeight = Infinity,
   autoplayNext,
   onAutoplayNextChange,
   subtitleFont = "",
@@ -250,23 +254,28 @@ export function PlayerSettingsPanel({
   const theme = useTheme();
   const { height: screenH } = useWindowDimensions();
   const QUALITY_OPTIONS = useQualityOptions(availableQualities ?? []);
-  const [menu, setMenu] = useState<"main" | "audio" | "subtitles" | "speed" | "subtitle-style">("main");
+  const [menu, setMenu] = useState<"main" | "quality" | "audio" | "subtitles" | "speed" | "subtitle-style">("main");
+  const [scrollBox, setScrollBox] = useState({ viewport: 0, content: 0, offset: 0 });
+  const moreBelow = scrollBox.content - scrollBox.viewport - scrollBox.offset > 8;
 
   const select = (fn: () => void) => {
     fn();
     onClose();
   };
 
-  const currentAudioLabel =
-    audioStreams.find((s) => s.index === currentAudioIndex)?.title
-    ?? audioStreams.find((s) => s.index === currentAudioIndex)?.language
-    ?? (audioStreams.length > 0 ? t("media.track", { number: currentAudioIndex }) : "-");
+  const audioLabel = (s: AudioStream) =>
+    tagAudioTrackLabel(formatAudioTrackLabel(s, t("media.track", { number: s.index }), i18n.language), s, (k) => t(k));
+  const subtitleLabel = (s: SubtitleStream) => trackDisplayName(s, t("media.track", { number: s.index }), i18n.language);
 
+  const currentAudio = audioStreams.find((s) => s.index === currentAudioIndex);
+  const currentAudioLabel = currentAudio ? audioLabel(currentAudio) : t("media.track", { number: currentAudioIndex });
+
+  const currentSub = subtitleStreams.find((s) => s.index === currentSubtitleIndex);
   const currentSubLabel = currentSubtitleIndex === null
     ? (externalSubtitleActive && externalSubtitleName ? externalSubtitleName : t("player.settings.off"))
-    : (subtitleStreams.find((s) => s.index === currentSubtitleIndex)?.title
-      ?? subtitleStreams.find((s) => s.index === currentSubtitleIndex)?.language
-      ?? t("media.track", { number: currentSubtitleIndex }));
+    : currentSub ? subtitleLabel(currentSub) : t("media.track", { number: currentSubtitleIndex });
+
+  const currentQualityLabel = QUALITY_OPTIONS.find((q) => q.value === currentQuality)?.label ?? `${currentQuality}p`;
 
   const currentSpeedLabel = playbackSpeed === 1 ? t("player.settings.normal") : `${playbackSpeed}x`;
 
@@ -357,20 +366,16 @@ export function PlayerSettingsPanel({
           a maxHeight on the parent clips the content without bounding the
           scroll viewport (the ScrollView thinks it has the content's height
           and never scrolls). */}
-      <ScrollView style={{ maxHeight: screenH * 0.6 }}>
+      <ScrollView
+        key={menu}
+        onLayout={(e) => { const viewport = e.nativeEvent.layout.height; setScrollBox((b) => ({ ...b, viewport })); }}
+        onContentSizeChange={(_w, content) => setScrollBox((b) => ({ ...b, content, offset: 0 }))}
+        onScroll={(e) => { const offset = e.nativeEvent.contentOffset.y; setScrollBox((b) => ({ ...b, offset })); }}
+        scrollEventThrottle={64}
+        style={{ maxHeight: Math.max(120, Math.min(screenH * 0.6, maxHeight)) }}>
         {menu === "main" && (
           <>
-            <Text style={[styles.sectionHeader, { color: theme.colors.textMuted }]}>
-              {t("player.settings.quality")}
-            </Text>
-            {QUALITY_OPTIONS.map((q) => (
-              <OptionRow
-                key={q.value}
-                label={q.label}
-                active={q.value === currentQuality}
-                onPress={() => select(() => onQualityChange(q.value))}
-              />
-            ))}
+            <NavRow label={t("player.settings.quality")} value={currentQualityLabel} onPress={() => setMenu("quality")} />
             {audioStreams.length > 0 && (
               <>
                 <Divider />
@@ -400,11 +405,10 @@ export function PlayerSettingsPanel({
                   <Text style={[styles.optionLabel, { color: theme.colors.text }]}>
                     {t("player.settings.autoplayNext")}
                   </Text>
-                  <Switch
+                  <AppSwitch
                     value={autoplayNext ?? true}
                     onValueChange={onAutoplayNextChange}
                     accessibilityRole="switch"
-                    trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
                   />
                 </View>
               </>
@@ -431,6 +435,20 @@ export function PlayerSettingsPanel({
           </>
         )}
 
+        {menu === "quality" && (
+          <>
+            <SubMenuHeader label={t("player.settings.quality")} />
+            {QUALITY_OPTIONS.map((q) => (
+              <OptionRow
+                key={q.value}
+                label={q.label}
+                active={q.value === currentQuality}
+                onPress={() => select(() => onQualityChange(q.value))}
+              />
+            ))}
+          </>
+        )}
+
         {menu === "audio" && (
           <>
             <SubMenuHeader label={t("player.settings.audio")} />
@@ -447,7 +465,7 @@ export function PlayerSettingsPanel({
               </>
             )}
             {audioStreams.map((s) => {
-              const label = tagAudioTrackLabel(formatAudioTrackLabel(s, t("media.track", { number: s.index }), i18n.language), s, (k) => t(k));
+              const label = audioLabel(s);
               return (
                 <OptionRow
                   key={s.index}
@@ -469,7 +487,7 @@ export function PlayerSettingsPanel({
               onPress={() => select(() => onSubtitleChange(null))}
             />
             {subtitleStreams.map((s) => {
-              const label = trackDisplayName(s, t("media.track", { number: s.index }), i18n.language);
+              const label = subtitleLabel(s);
               return (
                 <OptionRow
                   key={s.index}
@@ -716,6 +734,12 @@ export function PlayerSettingsPanel({
           </>
         )}
       </ScrollView>
+      {/* The rows can end exactly at the edge: this is what says there are more. */}
+      {moreBelow && (
+        <View pointerEvents="none" style={[styles.more, { backgroundColor: theme.colors.surface }]}>
+          <Ionicons name="chevron-down" size={ICON_SIZE.sm} color={theme.colors.textMuted} />
+        </View>
+      )}
     </View>
   );
 }
@@ -743,18 +767,19 @@ const subtitleStyleStyles = StyleSheet.create({
   },
   swatchRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 10,
     marginTop: 4,
     marginBottom: 6,
   },
   swatch: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 3,
   },
   swatchBordered: {
-    borderRadius: 4,
+    borderRadius: 6,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -884,20 +909,20 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
   },
-  sectionHeader: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 4,
-    fontSize: FONT_SIZE.xs,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 1,
-  },
   sectionHeaderInline: {
     fontSize: FONT_SIZE.xs,
     fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: 1,
+  },
+  more: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
   },
   optionRow: {
     flexDirection: "row",

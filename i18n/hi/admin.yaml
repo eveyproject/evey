@@ -432,6 +432,7 @@ plugin:
   noLogs: "कोई लॉग उपलब्ध नहीं।"
   hideLogs: "लॉग छुपाएं"
   uninstall: "अनइंस्टॉल"
+  byAuthor: "{{name}} द्वारा"
   update: "स्रोत से अपडेट करें…"
   previewUpdate: "पूर्वावलोकन"
   updateSourceLabel: "स्रोत: ZIP या रिपॉज़िटरी का https लिंक"
@@ -989,6 +990,7 @@ libraries:
   paths: "पथ"
   pathsHint: "(कंटेनर के अंदर पूरा पथ दर्ज करें, जैसे /media/movies)"
   selectDirectory: "- एक डायरेक्टरी चुनें -"
+  selectDirectoryTitle: "डायरेक्टरी चुनें"
   enterCustomPath: "कस्टम पथ दर्ज करें..."
   chooseFromList: "सूची से चुनें"
   addPath: "+ पथ जोड़ें"
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: "प्ले इतिहास"
     serverStats: "सर्वर आंकड़े"
+    stats: "आंकड़े"
   playHeaders:
     title: "शीर्षक"
     who: "कौन"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} दर्शक"
 
 feeds:
+  title: "होम पेज"
   noSections: "कोई फ़ीड अनुभाग कॉन्फ़िगर नहीं है"
 
 audit:

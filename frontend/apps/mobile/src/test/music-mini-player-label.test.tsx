@@ -5,6 +5,7 @@ import React from "react";
 // The whole mini-player carried a hardcoded English accessibilityLabel
 // ("Music player") regardless of the app's language.
 
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("../components/music/MusicQueueSheet", () => ({ MusicQueueSheet: () => null }));
 vi.mock("react-native", () => ({
   View: ({ children, accessibilityLabel, ...p }: any) =>

@@ -9,8 +9,11 @@ vi.mock("react-native", () => ({
   Pressable: ({ children, onPress, accessibilityLabel }: any) =>
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
   StyleSheet: { create: (s: any) => s },
 }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+vi.mock("../SheetFrame", () => ({ SheetFrame: ({ children, footer }: any) => React.createElement("div", null, children, footer) }));
 vi.mock("expo-image", () => ({ Image: () => React.createElement("img", { alt: "" }) }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));

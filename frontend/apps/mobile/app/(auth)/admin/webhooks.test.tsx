@@ -52,10 +52,15 @@ vi.mock("expo-router", () => ({
 
 // --- i18next ------------------------------------------------------------------------------
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
+  useTranslation: () => ({
+    t: (key: string, fallback?: string | { defaultValue?: string }) => (typeof fallback === "string" ? fallback : fallback?.defaultValue ?? key),
+  }),
 }));
 
 // --- ThemeProvider --------------------------------------------------------------------
+vi.mock("../../../src/components/BottomSheet", () => ({
+  BottomSheet: ({ visible, title, children, footer }: any) => (visible ? React.createElement("div", { "data-testid": "modal" }, title, children, footer) : null),
+}));
 vi.mock("../../../src/providers/ThemeProvider", () => ({
   useTheme: () => ({
     colors: {

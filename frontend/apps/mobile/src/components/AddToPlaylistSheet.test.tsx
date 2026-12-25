@@ -6,7 +6,11 @@ import React from "react";
 // which invited the user to create one that already existed - the create
 // flow further down produced a real duplicate.
 
+vi.mock("./SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   Modal: ({ children, visible }: any) => (visible ? React.createElement("div", { "data-testid": "modal" }, children) : null),

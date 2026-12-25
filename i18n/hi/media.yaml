@@ -208,6 +208,8 @@ person:
   guestStar: अतिथि कलाकार
   yearsOld: वर्ष
 detail:
+  more: "और"
+  runtimeDays: "{{days}} दिन {{hours}} घंटे"
   shareLink: लिंक साझा करें
   downloadSeason: "सीज़न डाउनलोड करें"
   downloadSeries: "सीरीज़ डाउनलोड करें"

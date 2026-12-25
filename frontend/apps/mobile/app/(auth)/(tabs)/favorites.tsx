@@ -19,19 +19,17 @@ import { usePlaybackServiceMarkAsWatched, usePlaybackServiceMarkAsUnwatched } fr
 import { useAuthStore, useDemoStore, toast } from "@evey/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { invalidateWatchedState } from "@evey/client";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useDebounce } from "../../../src/hooks/useDebounce";
 import { useFavoritesList, type FavoriteItem } from "../../../src/hooks/useFavorite";
 import { BulkAddToPlaylistSheet, BulkAddToCollectionSheet } from "../../../src/components/library/BulkAddSheets";
-import { POSTER_GRID } from "../../../src/lib/posterGrid";
+import { usePosterGrid } from "../../../src/lib/posterGrid";
 
-const NUM_COLUMNS = POSTER_GRID.columns;
 const SPACING = 8;
-const ITEM_WIDTH = POSTER_GRID.itemWidth;
-const POSTER_HEIGHT = ITEM_WIDTH * 1.5;
-const ROW_HEIGHT = POSTER_HEIGHT + 30 + SPACING; // poster + text + margin
+const MARGIN = 16;
 
 type SortKey = "addedAt" | "titleAsc" | "titleDesc" | "yearNewest" | "yearOldest" | "rating";
 type TypeFilter = "all" | "MEDIA_ITEM_TYPE_MOVIE" | "MEDIA_ITEM_TYPE_SERIES";
@@ -40,20 +38,14 @@ function favKeyExtractor(item: FavoriteItem) {
   return item.mediaItemId;
 }
 
-// FlatList hands getItemLayout the ROW index when numColumns > 1, so dividing by
-// NUM_COLUMNS here divided it twice: consecutive rows reported the same offset,
-// and the grid scrolled in jumps instead of flowing. Same defect as the library
-// screen, fixed together on 2026-09-04.
-const favGetItemLayout = (_: unknown, index: number) => ({
-  length: ROW_HEIGHT,
-  offset: ROW_HEIGHT * index,
-  index,
-});
-
 export default function FavoritesScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const grid = usePosterGrid({ rail: true, margin: MARGIN });
+  const ITEM_WIDTH = grid.itemWidth;
+  const POSTER_HEIGHT = ITEM_WIDTH * 1.5;
   const authHeaders = useAuthHeaders();
   const serverUrl = useServerUrl();
   const { data: favorites, isLoading, isError, isRefetching, refetch } = useFavoritesList();
@@ -176,7 +168,7 @@ export default function FavoritesScreen() {
       const isSelected = bulkMode && selected.has(item.mediaItemId);
       return (
         <TouchableOpacity
-          style={[styles.gridItem, { width: ITEM_WIDTH, marginLeft: SPACING, marginBottom: SPACING, opacity: bulkMode && !isSelected ? 0.5 : 1 }]}
+          style={[styles.gridItem, { width: ITEM_WIDTH, marginLeft: grid.gap, marginBottom: SPACING, opacity: bulkMode && !isSelected ? 0.5 : 1 }]}
           activeOpacity={0.7}
           onPress={() => bulkMode ? toggleSelect(item.mediaItemId) : router.push(`/media/${item.mediaItemId}`)}
           // No bulk selection on the demo: its only actions (watched marks)
@@ -228,7 +220,7 @@ export default function FavoritesScreen() {
         </TouchableOpacity>
       );
     },
-    [theme, router, authHeaders, serverUrl, t, bulkMode, selected, toggleSelect, demo],
+    [theme, router, authHeaders, serverUrl, t, bulkMode, selected, toggleSelect, demo, ITEM_WIDTH, POSTER_HEIGHT, grid.gap],
   );
 
   if (isError) {
@@ -237,13 +229,13 @@ export default function FavoritesScreen() {
 
   if (isLoading) {
     return (
-      <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+      <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
         <Text style={[styles.header, { color: theme.colors.text, marginTop: theme.spacing.xl }]}>
           {t("media.favorites.title")}
         </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", paddingTop: SPACING }}>
-          {Array.from({ length: 9 }).map((_, i) => (
-            <View key={i} style={{ marginLeft: SPACING, marginBottom: SPACING, alignItems: "center", width: ITEM_WIDTH }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", paddingTop: SPACING, paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }}>
+          {Array.from({ length: grid.columns * 3 }).map((_, i) => (
+            <View key={i} style={{ marginLeft: grid.gap, marginBottom: SPACING, alignItems: "center", width: ITEM_WIDTH }}>
               <Skeleton width={ITEM_WIDTH} height={POSTER_HEIGHT} borderRadius={theme.radii.sm} />
               <Skeleton width={ITEM_WIDTH * 0.7} height={12} borderRadius={4} style={{ marginTop: 6 }} />
             </View>
@@ -253,9 +245,10 @@ export default function FavoritesScreen() {
     );
   }
 
-  return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
-      <Text style={[styles.header, { color: theme.colors.text, marginTop: theme.spacing.xl }]}>
+  // Scrolls with the grid: fixed, it left a phone on its side less than one row.
+  const listHeader = (
+    <View style={{ marginLeft: MARGIN - grid.paddingLeft, marginRight: MARGIN + insets.right - grid.paddingRight }}>
+      <Text style={[styles.listTitle, { color: theme.colors.text, marginTop: theme.spacing.xl }]}>
         {t("media.favorites.title")}
       </Text>
 
@@ -332,21 +325,27 @@ export default function FavoritesScreen() {
       </ScrollView>
 
       {displayItems.length > 0 && (
-        <Text style={{ color: theme.colors.textMuted, fontSize: 12, paddingHorizontal: 16, paddingTop: 8 }}>
+        <Text style={{ color: theme.colors.textMuted, fontSize: 12, paddingTop: 8 }}>
           {t("common.itemCount", "{{count}} items", { count: displayItems.length })}
         </Text>
       )}
+    </View>
+  );
 
+  return (
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
       <FlatList
         data={displayItems}
         keyExtractor={favKeyExtractor}
         renderItem={renderItem}
-        numColumns={NUM_COLUMNS}
-        contentContainerStyle={{ paddingTop: SPACING }}
+        key={`grid-${grid.columns}`}
+        numColumns={grid.columns}
+        ListHeaderComponent={listHeader}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: SPACING + insets.bottom, paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }}
         refreshing={isRefetching}
         onRefresh={refetch}
-        getItemLayout={favGetItemLayout}
-        initialNumToRender={9}
+        initialNumToRender={5}
         maxToRenderPerBatch={12}
         windowSize={5}
         removeClippedSubviews={true}
@@ -357,7 +356,7 @@ export default function FavoritesScreen() {
         }
       />
       {bulkMode && (
-        <View style={[styles.bulkBar, { backgroundColor: theme.colors.surfaceRaised, borderTopColor: theme.colors.border }]}>
+        <View style={[styles.bulkBar, { backgroundColor: theme.colors.surfaceRaised, borderTopColor: theme.colors.border, paddingBottom: insets.bottom + 10, paddingRight: insets.right + 16 }]}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>{t("common.selectedCount", "{{count}} selected", { count: selected.size })}</Text>
             <Pressable
@@ -415,23 +414,16 @@ const BULK_HIT_SLOP = { top: 8, bottom: 8, left: 6, right: 6 };
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { fontSize: 28, fontWeight: "700", paddingHorizontal: 16 },
+  header: { fontSize: 28, fontWeight: "700", paddingHorizontal: MARGIN },
+  listTitle: { fontSize: 28, fontWeight: "700" },
   searchInput: {
-    marginHorizontal: SPACING,
     marginTop: 8,
     marginBottom: 4,
     paddingHorizontal: 12,
     paddingVertical: 8,
     fontSize: 14,
   },
-  // flexShrink 0: the grid below always wants more height than the screen, and
-  // Yoga would otherwise squeeze the chip rows until they are clipped.
-  chipRow: {
-    paddingHorizontal: SPACING,
-    marginBottom: 4,
-    flexGrow: 0,
-    flexShrink: 0,
-  },
+  chipRow: { marginBottom: SPACING, flexGrow: 0 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,

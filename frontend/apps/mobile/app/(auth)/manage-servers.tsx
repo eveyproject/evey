@@ -1,16 +1,20 @@
 import { useState, useMemo, useCallback } from "react";
-import { View, Text, TextInput, Pressable, Alert, ScrollView, Modal, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ScrollView, Modal, ActivityIndicator, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SheetFrame } from "../../src/components/SheetFrame";
 import { setBaseURL } from "@evey/api";
 import { useAuthStore, useServerListStore, serverDisplayName, toast } from "@evey/store";
 import { setServerUrl, probeServerHealth } from "../../src/lib/server-config";
 import { initFetcher } from "../../src/lib/fetcher-setup";
 import { useTheme } from "../../src/providers/ThemeProvider";
+import { AppAlert as Alert } from "../../src/components/AppAlert";
 
 export default function ManageServersScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
 
   const servers = useServerListStore((s) => s.servers);
@@ -77,7 +81,7 @@ export default function ManageServersScreen() {
     try {
       // Reachability BEFORE switching: routing to /login against a server that
       // cannot answer produces failures the user cannot interpret, and nothing
-      // reaches the real server's logs (2026-07-29). Same gate as
+      // reaches the real server's logs. Same gate as
       // server-connect and the boot redirect - no path to /login skips it.
       const { probe, health } = await probeServerHealth(server.url);
       if (probe !== "ok") {
@@ -112,9 +116,7 @@ export default function ManageServersScreen() {
 
   return (
     <View style={s.root}>
-      <ScrollView style={s.scroll} contentContainerStyle={s.container}>
-        <Text style={s.title}>{t("mobile.servers.manageTitle", "Manage Servers")}</Text>
-
+      <ScrollView style={s.scroll} contentContainerStyle={[s.container, { paddingLeft: theme.spacing.md + insets.left, paddingRight: theme.spacing.md + insets.right }]}>
         {serverList.length === 0 ? (
           <Text style={s.empty}>{t("mobile.servers.noServers", "No saved servers yet")}</Text>
         ) : (
@@ -170,7 +172,7 @@ export default function ManageServersScreen() {
                   <View style={s.actions}>
                     <Pressable
                       onPress={() => openRename(server.id)}
-                      hitSlop={8}
+                      style={s.actionBtn}
                       accessible={true}
                       accessibilityLabel={t("mobile.servers.rename", "Rename")}
                       accessibilityRole="button"
@@ -179,11 +181,10 @@ export default function ManageServersScreen() {
                     </Pressable>
                     <Pressable
                       onPress={() => handleDelete(server.id)}
-                      hitSlop={8}
+                      style={s.actionBtn}
                       accessible={true}
                       accessibilityLabel={t("mobile.servers.delete", "Delete")}
                       accessibilityRole="button"
-                      style={{ marginLeft: theme.spacing.md }}
                     >
                       <Ionicons
                         name="trash-outline"
@@ -217,32 +218,36 @@ export default function ManageServersScreen() {
       <Modal
         visible={renameId !== null}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setRenameId(null)}
       >
-        <Pressable style={s.modalBackdrop} onPress={() => setRenameId(null)}>
-          <Pressable style={[s.modalBox, { backgroundColor: theme.colors.surface }]} onPress={() => {}}>
-            <Text style={[s.modalTitle, { color: theme.colors.text }]}>
-              {t("mobile.servers.rename", "Rename")}
-            </Text>
-            <TextInput
-              value={renameValue}
-              onChangeText={setRenameValue}
-              placeholder={t("mobile.servers.renamePlaceholder", "Server name")}
-              placeholderTextColor={theme.colors.textMuted}
-              autoFocus
-              style={[s.renameInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.bg }]}
-            />
-            <View style={s.modalActions}>
+        <SheetFrame
+          placement="center"
+          onClose={() => setRenameId(null)}
+          title={t("mobile.servers.rename", "Rename")}
+          footer={
+            <>
               <Pressable onPress={() => setRenameId(null)} style={[s.modalBtn, { borderColor: theme.colors.border }]}>
                 <Text style={{ color: theme.colors.text }}>{t("common.cancel")}</Text>
               </Pressable>
               <Pressable onPress={commitRename} style={[s.modalBtn, { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent }]}>
                 <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("common.save", "Save")}</Text>
               </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
+            </>
+          }
+        >
+          <TextInput
+            value={renameValue}
+            onChangeText={setRenameValue}
+            placeholder={t("mobile.servers.renamePlaceholder", "Server name")}
+            placeholderTextColor={theme.colors.textMuted}
+            autoFocus
+            disableFullscreenUI
+            style={[s.renameInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.bg }]}
+          />
+        </SheetFrame>
       </Modal>
     </View>
   );
@@ -252,13 +257,6 @@ const msStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.colors.bg },
   scroll: { flex: 1 },
   container: { padding: theme.spacing.md, paddingBottom: theme.spacing.xl * 2 },
-  title: {
-    fontSize: 24,
-    fontWeight: "700",
-    color: theme.colors.text,
-    marginBottom: theme.spacing.lg,
-    marginTop: theme.spacing.md,
-  },
   empty: { color: theme.colors.textMuted, fontSize: 15, textAlign: "center", marginTop: theme.spacing.xl },
   listSection: {
     borderRadius: theme.radii.md,
@@ -290,8 +288,9 @@ const msStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
   actions: {
     flexDirection: "row",
     alignItems: "center",
-    paddingRight: theme.spacing.md,
+    paddingRight: theme.spacing.xs,
   },
+  actionBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   addBtn: {
     flexDirection: "row",
     alignItems: "center",
@@ -303,27 +302,12 @@ const msStyles = (theme: ReturnType<typeof useTheme>) => StyleSheet.create({
     marginTop: theme.spacing.md,
   },
   addBtnText: { fontSize: 15, fontWeight: "600" },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: theme.spacing.xl,
-  },
-  modalBox: {
-    width: "100%",
-    borderRadius: theme.radii.md,
-    padding: theme.spacing.lg,
-    gap: theme.spacing.md,
-  },
-  modalTitle: { fontSize: 17, fontWeight: "700" },
   renameInput: {
     borderWidth: 1,
     borderRadius: theme.radii.md,
     padding: theme.spacing.sm + 4,
     fontSize: 15,
   },
-  modalActions: { flexDirection: "row", gap: theme.spacing.sm, justifyContent: "flex-end" },
   modalBtn: {
     paddingVertical: theme.spacing.sm,
     paddingHorizontal: theme.spacing.md,

@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { Redirect, Stack } from "expo-router";
 import { useAuthStore } from "@evey/store";
-import { RailFrame } from "../../../src/components/layout/RailFrame";
+import { RailFrame, RAIL_HEADER_OPTIONS } from "../../../src/components/layout/RailFrame";
 import { DemoReadOnlyNotice } from "../../../src/components/DemoReadOnlyNotice";
 
 // Admin screens sit beside the auto-hiding icon rail (web sidebar collapsed
@@ -16,7 +16,7 @@ export default function AdminLayout() {
     <RailFrame mode="admin">
       <View style={{ flex: 1 }}>
         <DemoReadOnlyNotice />
-        <Stack screenOptions={{ headerShown: false, headerLeft: () => null }} />
+        <Stack screenOptions={{ headerShown: false, headerLeft: () => null, ...RAIL_HEADER_OPTIONS }} />
       </View>
     </RailFrame>
   );

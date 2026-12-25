@@ -15,6 +15,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { lazyZustandStorage, registerPersistedStore } from "./storage";
 import { useLocaleStore } from "./locale";
+import { useServerListStore } from "./servers";
 
 function parseJwtPayload(token: string): Record<string, unknown> | null {
   try {
@@ -220,24 +221,11 @@ export const useAuthStore = create<AuthState>()(
   )
 );
 
-// Wire up: when useServerListStore activates a different server, sync shadow fields.
-// This import is deferred to break the circular dependency at module evaluation time.
-// The subscription is set up once when the auth store module is first imported.
-setTimeout(() => {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { useServerListStore } = require("./servers") as typeof import("./servers");
-    // Register the sync callback on the server store
-    useServerListStore.setState({
-      _syncActiveToAuth: () => {
-        const id = useServerListStore.getState().activeServerId;
-        useAuthStore.getState().syncFromServer(id);
-      },
-    });
-  } catch {
-    // no-op: server store not yet available (test environment)
-  }
-}, 0);
+// When useServerListStore activates a different server, sync the shadow fields.
+// Assigned, not setState: a persisted store writes itself on every setState,
+// and before its list is read back that write empties it on the device.
+useServerListStore.getState()._syncActiveToAuth = () =>
+  useAuthStore.getState().syncFromServer(useServerListStore.getState().activeServerId);
 
 // Late-storage rehydration (React Native): see storage.ts.
 registerPersistedStore(useAuthStore);

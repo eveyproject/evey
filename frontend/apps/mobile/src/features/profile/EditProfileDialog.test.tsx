@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import React from "react";
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   Modal: ({ children, visible }: any) => (visible ? React.createElement("div", null, children) : null),
@@ -20,6 +22,7 @@ vi.mock("react-native", () => ({
       onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChangeText?.(e.target.value),
     }),
   StyleSheet: { create: (s: any) => s },
+  useWindowDimensions: () => ({ width: 411, height: 914 }),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (_k: string, fallback?: string) => (typeof fallback === "string" ? fallback : _k), i18n: { language: "fr" } }) }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));

@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // --- React Native mock ----------------------------------------------------------------
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   Alert: { alert: vi.fn() },
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
@@ -79,6 +80,9 @@ vi.mock("expo-router", () => ({
 }));
 
 // --- react-native-safe-area-context ---------------------------------------------------
+vi.mock("../components/BottomSheet", () => ({
+  BottomSheet: ({ visible, children }: any) => (visible ? React.createElement("div", null, children) : null),
+}));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -186,6 +190,7 @@ describe("MediaDetailScreen add to collection", () => {
   it("shows the button for an admin and opens the sheet on the right id", () => {
     render(<MediaDetailScreen />, { wrapper: makeWrapper() });
 
+    fireEvent.click(screen.getByTestId("media-more-button"));
     const button = screen.getByTestId("add-to-collection-button");
     expect(button).toBeTruthy();
 
@@ -199,12 +204,16 @@ describe("MediaDetailScreen add to collection", () => {
     expect(collectionSheetProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ visible: true, mediaItemIds: [MOVIE_ID] }),
     );
+    // The menu leaves before the sheet it opened.
+    expect(screen.queryByTestId("add-to-collection-button")).toBeNull();
   });
 
   it("hides the button entirely for a non-admin", () => {
     isAdminRef.current = false;
     render(<MediaDetailScreen />, { wrapper: makeWrapper() });
 
+    fireEvent.click(screen.getByTestId("media-more-button"));
+    expect(screen.getByLabelText("media.rating.like")).toBeTruthy();
     expect(screen.queryByTestId("add-to-collection-button")).toBeNull();
     // Defense in depth: the sheet itself must not even mount for a non-admin,
     // not just be unreachable via the button.
@@ -217,6 +226,7 @@ describe("MediaDetailScreen add to collection", () => {
     demoRef.current = true;
     try {
       render(<MediaDetailScreen />, { wrapper: makeWrapper() });
+      expect(screen.queryByTestId("media-more-button")).toBeNull();
       expect(screen.queryByTestId("add-to-collection-button")).toBeNull();
     } finally {
       demoRef.current = false;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -31,6 +31,9 @@ export function SegmentPlayer({
   const theme = useTheme();
   const { t } = useTranslation();
   const s = styles(theme);
+  const win = useWindowDimensions();
+  const landscape = win.width > win.height;
+  const sideHeight = Math.round(win.height * 0.45);
   const [currentMs, setCurrentMs] = useState(0);
   const [durationMs, setDurationMs] = useState(durationMsFallback);
   const playerRef = useRef<ReturnType<typeof useVideoPlayer> | null>(null);
@@ -57,18 +60,20 @@ export function SegmentPlayer({
 
   return (
     <View style={{ gap: 10 }}>
-      <VideoView player={player} style={s.video} contentFit="contain" nativeControls />
+      <View style={landscape ? { flexDirection: "row", gap: 12 } : { gap: 10 }}>
+        <VideoView player={player} style={[s.video, landscape && { width: Math.round((sideHeight * 16) / 9), height: sideHeight }]} contentFit="contain" nativeControls />
 
-      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <Pressable onPress={() => markNow("start")} disabled={!selectedType} style={[s.markBtn, { borderColor: theme.colors.border, opacity: selectedType ? 1 : 0.4 }]}>
-          <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>{t("admin.segments.markStart", "Mark start")}</Text>
-        </Pressable>
-        <Pressable onPress={() => markNow("end")} disabled={!selectedType} style={[s.markBtn, { borderColor: theme.colors.border, opacity: selectedType ? 1 : 0.4 }]}>
-          <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>{t("admin.segments.markEnd", "Mark end")}</Text>
-        </Pressable>
-        {!selectedType ? (
-          <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("admin.segments.selectHint", "Select a segment to mark")}</Text>
-        ) : null}
+        <View style={landscape ? { flex: 1, gap: 8, justifyContent: "center" } : { flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <Pressable onPress={() => markNow("start")} disabled={!selectedType} style={[s.markBtn, { borderColor: theme.colors.border, opacity: selectedType ? 1 : 0.4 }]}>
+            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>{t("admin.segments.markStart", "Mark start")}</Text>
+          </Pressable>
+          <Pressable onPress={() => markNow("end")} disabled={!selectedType} style={[s.markBtn, { borderColor: theme.colors.border, opacity: selectedType ? 1 : 0.4 }]}>
+            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>{t("admin.segments.markEnd", "Mark end")}</Text>
+          </Pressable>
+          {!selectedType ? (
+            <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("admin.segments.selectHint", "Select a segment to mark")}</Text>
+          ) : null}
+        </View>
       </View>
 
       {/* Visual timeline: one bar per segment over the duration + a live playhead. */}
@@ -87,7 +92,7 @@ export function SegmentPlayer({
         })}
         <View style={{ position: "absolute", left: `${pct(currentMs)}%`, top: -3, bottom: -3, width: 2, backgroundColor: theme.colors.text }} />
       </View>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 14 }}>
         <Text style={{ color: theme.colors.textMuted, fontSize: 10 }}>{fmt(currentMs)}</Text>
         <Text style={{ color: theme.colors.textMuted, fontSize: 10 }}>{fmt(total)}</Text>
       </View>
@@ -103,6 +108,6 @@ function fmt(ms: number): string {
 const styles = (theme: ReturnType<typeof useTheme>) =>
   StyleSheet.create({
     video: { width: "100%", aspectRatio: 16 / 9, borderRadius: theme.radii.md, backgroundColor: "#000" },
-    markBtn: { borderWidth: 1, borderRadius: theme.radii.md, paddingHorizontal: 14, paddingVertical: 8 },
+    markBtn: { borderWidth: 1, borderRadius: theme.radii.md, paddingHorizontal: 14, minHeight: 40, alignItems: "center", justifyContent: "center" },
     track: { height: 10, borderRadius: 3, marginTop: 4 },
   });

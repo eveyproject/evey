@@ -208,6 +208,8 @@ person:
   guestStar: Gaststar
   yearsOld: Jahre alt
 detail:
+  more: "Mehr"
+  runtimeDays: "{{days}} T. {{hours}} Std."
   shareLink: Link teilen
   notFound: Medienelement nicht gefunden.
   play: Abspielen

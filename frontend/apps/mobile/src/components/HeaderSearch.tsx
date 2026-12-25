@@ -1,16 +1,17 @@
-import { useState, useRef, useCallback, useEffect } from "react";
-import { View, TextInput, Text, Pressable, Modal, Keyboard, StyleSheet, type TextInputInstance } from "react-native";
+import { useState, useRef, useCallback } from "react";
+import { View, TextInput, Text, Pressable, Modal, Keyboard, StyleSheet, useWindowDimensions, type TextInputInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useGlobalSearchParams, usePathname } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import * as SecureStore from "expo-secure-store";
 import type { V1MediaItem, V1Track } from "@evey/api";
 import { useTheme } from "../providers/ThemeProvider";
 import { useDebounce } from "../hooks/useDebounce";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import { useMusicQueueStore } from "../stores/musicQueue";
 import { searchTrackMusicSource } from "./music/musicSource";
-import { SearchDropdown } from "./SearchDropdown";
+import { SearchDropdown, SearchScopeTabs } from "./SearchDropdown";
 import { MAX_SEARCH_HISTORY, pushSearchHistory, removeSearchHistoryEntry } from "./library/searchHistory";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 
@@ -62,27 +63,13 @@ function saveSearchHistory(history: string[]) {
   }
 }
 
-// The Modal window does not resize with the soft keyboard (statusBarTranslucent
-// disables adjustResize on Android), so the overlay pads its bottom by the
-// measured keyboard height instead.
-function useKeyboardHeight(): number {
-  const [height, setHeight] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", (e) => setHeight(e.endCoordinates.height));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setHeight(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return height;
-}
-
 export function HeaderSearch() {
   const theme = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight();
+  const { width, height } = useWindowDimensions();
+  const short = width > height && height < 500;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"media" | "music">("media");
@@ -91,9 +78,17 @@ export function HeaderSearch() {
   const debouncedQuery = useDebounce(query.trim(), 250);
   const setQueue = useMusicQueueStore((s) => s.setQueue);
 
+  // On the search page this field is the page's own: it shows the query and
+  // changes it in place.
+  const onSearchPage = usePathname().endsWith("/search");
+  const params = useGlobalSearchParams<{ q?: string; kind?: string }>();
+  const pageQuery = onSearchPage && typeof params.q === "string" ? params.q : "";
+
   const openPanel = useCallback(() => {
+    setQuery(pageQuery);
+    if (onSearchPage) setKind(params.kind === "music" ? "music" : "media");
     setOpen(true);
-  }, []);
+  }, [onSearchPage, pageQuery, params.kind]);
 
   const focusInput = useCallback(() => {
     setTimeout(() => inputRef.current?.focus(), FOCUS_DELAY_MS);
@@ -132,11 +127,15 @@ export function HeaderSearch() {
     const trimmed = q.trim();
     addToHistory(trimmed);
     closeDropdown();
+    if (onSearchPage) {
+      router.setParams({ q: trimmed, kind: searchKind });
+      return;
+    }
     router.push({
       pathname: "/(auth)/(tabs)/search",
       params: { q: trimmed, ...(searchKind === "music" ? { kind: "music" } : {}) },
     });
-  }, [addToHistory, closeDropdown]);
+  }, [addToHistory, closeDropdown, onSearchPage]);
 
   const handleChangeText = useCallback((value: string) => {
     setQuery(value);
@@ -173,6 +172,7 @@ export function HeaderSearch() {
       {interactive ? (
         <>
           <TextInput
+            disableFullscreenUI
             ref={inputRef}
             value={query}
             onChangeText={handleChangeText}
@@ -187,6 +187,7 @@ export function HeaderSearch() {
           {query.length > 0 && (
             <Pressable
               onPress={() => { setQuery(""); inputRef.current?.focus(); }}
+              hitSlop={12}
               accessible
               accessibilityLabel={t("common.clear")}
               accessibilityRole="button"
@@ -196,8 +197,8 @@ export function HeaderSearch() {
           )}
         </>
       ) : (
-        <Text style={[styles.input, { color: theme.colors.textMuted }]} numberOfLines={1}>
-          {t("media.search.placeholder")}
+        <Text style={[styles.input, { color: pageQuery ? theme.colors.text : theme.colors.textMuted }]} numberOfLines={1}>
+          {pageQuery || t("media.search.placeholder")}
         </Text>
       )}
     </View>
@@ -239,11 +240,19 @@ export function HeaderSearch() {
               paddingBottom: Math.max(insets.bottom, keyboardHeight) + 8,
             }]}
           >
-            {inputRow(true)}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ flex: 1 }}>{inputRow(true)}</View>
+              {short && query.trim().length > 1 && (
+                <View style={{ backgroundColor: theme.colors.surfaceRaised, borderRadius: 8, padding: 2 }}>
+                  <SearchScopeTabs kind={kind} onKindChange={setKind} />
+                </View>
+              )}
+            </View>
             <SearchDropdown
               style={styles.panelInOverlay}
               query={debouncedQuery}
               visible={open}
+              short={short}
               kind={kind}
               onKindChange={setKind}
               recents={recents}
@@ -271,7 +280,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 40,
   },
   input: {
     flex: 1,

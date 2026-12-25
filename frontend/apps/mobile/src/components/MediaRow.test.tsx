@@ -9,7 +9,7 @@ vi.mock("react-native", () => ({
     React.createElement("div", null, (data ?? []).map((item: any) => React.createElement(React.Fragment, { key: keyExtractor(item) }, renderItem({ item })))),
   Pressable: ({ children, onPress, accessibilityLabel }: any) => React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
   StyleSheet: { create: (s: any) => s },
-  Dimensions: { get: () => ({ width: 400, height: 800 }) },
+  useWindowDimensions: () => ({ width: 400, height: 800 }),
 }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("expo-router", () => ({ router }));

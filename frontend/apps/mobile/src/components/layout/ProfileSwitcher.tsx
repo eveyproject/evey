@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { View, Text, Pressable, Modal, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, Modal, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
@@ -13,9 +14,13 @@ import type { V1Profile } from "@evey/api";
 import { useAuthStore, toast } from "@evey/store";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useServerUrl } from "../../hooks/useServerUrl";
+import { SheetFrame } from "../SheetFrame";
 import { PinPromptDialog } from "../../features/profile/PinPromptDialog";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 import { useAuthHeaders } from "../../hooks/useAuthenticatedImage";
+
+// Just under the avatar, inside the 56 dp header.
+const MENU_TOP = 50;
 
 const LAST_PROFILE_KEY = "evey:last_profile_id";
 
@@ -41,6 +46,7 @@ export function ProfileSwitcher({ profiles, activeProfileId, size = 30 }: Props)
   // it lands in caches and logs.
   const authHeaders = useAuthHeaders();
   const serverUrl = useServerUrl();
+  const insets = useSafeAreaInsets();
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const logout = useAuthStore((s) => s.logout);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -150,119 +156,79 @@ export function ProfileSwitcher({ profiles, activeProfileId, size = 30 }: Props)
       </Pressable>
 
       {/* Dropdown menu */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+      <Modal visible={menuOpen} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setMenuOpen(false)}>
         <Pressable style={s.backdrop} onPress={() => setMenuOpen(false)} />
-        <View style={[s.dropdown, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border, borderRadius: theme.radii.md }]}>
-          {others.length > 0 && (
-            <>
+        <View style={[s.menuFrame, { paddingTop: insets.top + MENU_TOP, paddingRight: insets.right + 12, paddingLeft: insets.left + 12, paddingBottom: insets.bottom + 8 }]}>
+          <View style={[s.dropdown, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border, borderRadius: theme.radii.md }]}>
+            <ScrollView style={{ flexGrow: 0 }} persistentScrollbar>
+              {others.length > 0 && (
+                <>
+                  <Pressable
+                    onPress={() => { setMenuOpen(false); setTimeout(() => setSwitchOpen(true), 50); }}
+                    style={s.menuItem}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("common.nav.switchProfile", "Switch profile")}
+                  >
+                    <Ionicons name="swap-horizontal-outline" size={ICON_SIZE.md} color={theme.colors.textMuted} />
+                    <Text style={[s.menuLabel, { color: theme.colors.text }]}>
+                      {t("common.nav.switchProfile", "Switch profile")}
+                    </Text>
+                  </Pressable>
+                  <View style={[s.divider, { backgroundColor: theme.colors.border }]} />
+                </>
+              )}
+
               <Pressable
-                onPress={() => { setMenuOpen(false); setTimeout(() => setSwitchOpen(true), 50); }}
+                onPress={() => { setMenuOpen(false); setTimeout(() => router.push("/(auth)/profile/manage"), 50); }}
                 style={s.menuItem}
                 accessibilityRole="button"
-                accessibilityLabel={t("common.nav.switchProfile", "Switch profile")}
+                accessibilityLabel={t("common.nav.manageProfiles", "Manage Profiles")}
               >
-                <Ionicons name="swap-horizontal-outline" size={ICON_SIZE.md} color={theme.colors.textMuted} />
+                <Ionicons name="people-outline" size={ICON_SIZE.md} color={theme.colors.textMuted} />
                 <Text style={[s.menuLabel, { color: theme.colors.text }]}>
-                  {t("common.nav.switchProfile", "Switch profile")}
+                  {t("common.nav.manageProfiles", "Manage Profiles")}
                 </Text>
               </Pressable>
+
               <View style={[s.divider, { backgroundColor: theme.colors.border }]} />
-            </>
-          )}
 
-          <Pressable
-            onPress={() => { setMenuOpen(false); setTimeout(() => router.push("/(auth)/profile/manage"), 50); }}
-            style={s.menuItem}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.nav.manageProfiles", "Manage Profiles")}
-          >
-            <Ionicons name="people-outline" size={ICON_SIZE.md} color={theme.colors.textMuted} />
-            <Text style={[s.menuLabel, { color: theme.colors.text }]}>
-              {t("common.nav.manageProfiles", "Manage Profiles")}
-            </Text>
-          </Pressable>
+              {items.map((item) => (
+                <Pressable
+                  key={item.key}
+                  onPress={item.action}
+                  style={s.menuItem}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                >
+                  <Ionicons name={item.icon} size={ICON_SIZE.md} color={theme.colors.textMuted} />
+                  <Text style={[s.menuLabel, { color: theme.colors.text }]}>{item.label}</Text>
+                </Pressable>
+              ))}
 
-          <View style={[s.divider, { backgroundColor: theme.colors.border }]} />
-
-          {items.map((item) => (
-            <Pressable
-              key={item.key}
-              onPress={item.action}
-              style={s.menuItem}
-              accessibilityRole="button"
-              accessibilityLabel={item.label}
-            >
-              <Ionicons name={item.icon} size={ICON_SIZE.md} color={theme.colors.textMuted} />
-              <Text style={[s.menuLabel, { color: theme.colors.text }]}>{item.label}</Text>
-            </Pressable>
-          ))}
-
-          <View style={[s.divider, { backgroundColor: theme.colors.border }]} />
-          <Pressable
-            onPress={handleLogout}
-            style={s.menuItem}
-            accessibilityRole="button"
-            accessibilityLabel={t("common.nav.signOut", "Sign out")}
-          >
-            <Ionicons name="log-out-outline" size={ICON_SIZE.md} color={theme.colors.error} />
-            <Text style={[s.menuLabel, { color: theme.colors.error }]}>
-              {t("common.nav.signOut", "Sign out")}
-            </Text>
-          </Pressable>
+              <View style={[s.divider, { backgroundColor: theme.colors.border }]} />
+              <Pressable
+                onPress={handleLogout}
+                style={s.menuItem}
+                accessibilityRole="button"
+                accessibilityLabel={t("common.nav.signOut", "Sign out")}
+              >
+                <Ionicons name="log-out-outline" size={ICON_SIZE.md} color={theme.colors.error} />
+                <Text style={[s.menuLabel, { color: theme.colors.error }]}>
+                  {t("common.nav.signOut", "Sign out")}
+                </Text>
+              </Pressable>
+            </ScrollView>
+          </View>
         </View>
       </Modal>
 
       {/* Switch profile modal */}
-      <Modal visible={switchOpen} transparent animationType="fade" onRequestClose={() => setSwitchOpen(false)}>
-        <View style={[s.sheetBackdrop, { backgroundColor: theme.colors.overlay }]}>
-          <View style={[s.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-            <Text style={[s.sheetTitle, { color: theme.colors.text }]}>
-              {t("common.nav.switchProfile", "Switch profile")}
-            </Text>
-            <View style={{ gap: theme.spacing.xs }}>
-              {profiles.map((p) => {
-                const isActive = p.id === active.id;
-                const avatarUrl = p.avatarPath && p.id && serverUrl && accessToken
-                  ? `${serverUrl}/api/v1/profiles/${p.id}/avatar`
-                  : null;
-                const itemInitial = (p.name ?? "?").charAt(0).toUpperCase();
-                return (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => void handleSwitch(p)}
-                    disabled={switching !== null || isActive}
-                    style={[s.item, { borderRadius: theme.radii.sm, opacity: isActive ? 0.85 : 1 }]}
-                    accessibilityRole="button"
-                    accessibilityLabel={p.name}
-                    accessibilityState={{ selected: isActive }}
-                  >
-                    <View style={[s.itemAvatar, { backgroundColor: theme.colors.accent }]}>
-                      {avatarUrl ? (
-                        <Image source={{ uri: avatarUrl, headers: authHeaders }} style={{ width: 36, height: 36, borderRadius: 18 }} contentFit="cover" />
-                      ) : (
-                        <Text style={{ color: theme.colors.onAccent, fontSize: FONT_SIZE.sm, fontWeight: "600" }}>{itemInitial}</Text>
-                      )}
-                    </View>
-                    <Text style={[s.itemName, { color: theme.colors.text }]} numberOfLines={1}>
-                      {p.name}
-                    </Text>
-                    {p.isKids && (
-                      <View style={[s.kidsBadge, { backgroundColor: theme.colors.success }]}>
-                        <Text style={[s.kidsBadgeText, { color: theme.colors.onAccent }]}>
-                          {t("auth.profile.manage.kidsBadge", "Kids")}
-                        </Text>
-                      </View>
-                    )}
-                    {isActive && (
-                      <Ionicons name="checkmark" size={ICON_SIZE.lg} color={theme.colors.accent} />
-                    )}
-                    {switching === p.id && (
-                      <ActivityIndicator size="small" color={theme.colors.accent} />
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+      <Modal visible={switchOpen} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setSwitchOpen(false)}>
+        <SheetFrame
+          placement="center"
+          title={t("common.nav.switchProfile", "Switch profile")}
+          onClose={() => setSwitchOpen(false)}
+          footer={
             <Pressable
               onPress={() => setSwitchOpen(false)}
               style={[s.closeBtn, { backgroundColor: theme.colors.bg, borderRadius: theme.radii.md }]}
@@ -271,8 +237,53 @@ export function ProfileSwitcher({ profiles, activeProfileId, size = 30 }: Props)
             >
               <Text style={[s.closeBtnText, { color: theme.colors.text }]}>{t("common.close", "Close")}</Text>
             </Pressable>
+          }
+        >
+          <View style={{ gap: theme.spacing.xs }}>
+            {profiles.map((p) => {
+              const isActive = p.id === active.id;
+              const avatarUrl = p.avatarPath && p.id && serverUrl && accessToken
+                ? `${serverUrl}/api/v1/profiles/${p.id}/avatar`
+                : null;
+              const itemInitial = (p.name ?? "?").charAt(0).toUpperCase();
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => void handleSwitch(p)}
+                  disabled={switching !== null || isActive}
+                  style={[s.item, { borderRadius: theme.radii.sm, opacity: isActive ? 0.85 : 1 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={p.name}
+                  accessibilityState={{ selected: isActive }}
+                >
+                  <View style={[s.itemAvatar, { backgroundColor: theme.colors.accent }]}>
+                    {avatarUrl ? (
+                      <Image source={{ uri: avatarUrl, headers: authHeaders }} style={{ width: 36, height: 36, borderRadius: 18 }} contentFit="cover" />
+                    ) : (
+                      <Text style={{ color: theme.colors.onAccent, fontSize: FONT_SIZE.sm, fontWeight: "600" }}>{itemInitial}</Text>
+                    )}
+                  </View>
+                  <Text style={[s.itemName, { color: theme.colors.text }]} numberOfLines={1}>
+                    {p.name}
+                  </Text>
+                  {p.isKids && (
+                    <View style={[s.kidsBadge, { backgroundColor: theme.colors.success }]}>
+                      <Text style={[s.kidsBadgeText, { color: theme.colors.onAccent }]}>
+                        {t("auth.profile.manage.kidsBadge", "Kids")}
+                      </Text>
+                    </View>
+                  )}
+                  {isActive && (
+                    <Ionicons name="checkmark" size={ICON_SIZE.lg} color={theme.colors.accent} />
+                  )}
+                  {switching === p.id && (
+                    <ActivityIndicator size="small" color={theme.colors.accent} />
+                  )}
+                </Pressable>
+              );
+            })}
           </View>
-        </View>
+        </SheetFrame>
       </Modal>
 
       {pinTarget && (
@@ -297,13 +308,16 @@ const styles = (t: ReturnType<typeof useTheme>) =>
       justifyContent: "center",
       overflow: "hidden",
     },
+    menuFrame: {
+      flex: 1,
+      alignItems: "flex-end",
+      pointerEvents: "box-none",
+    },
     backdrop: {
       ...StyleSheet.absoluteFill,
     },
     dropdown: {
-      position: "absolute",
-      top: 90,
-      right: 12,
+      flexShrink: 1,
       minWidth: 220,
       borderWidth: 1,
       paddingVertical: 4,
@@ -318,7 +332,7 @@ const styles = (t: ReturnType<typeof useTheme>) =>
       alignItems: "center",
       gap: 10,
       paddingHorizontal: 14,
-      paddingVertical: 11,
+      minHeight: 44,
     },
     menuLabel: {
       fontSize: FONT_SIZE.sm,
@@ -327,23 +341,6 @@ const styles = (t: ReturnType<typeof useTheme>) =>
     divider: {
       height: 1,
       marginVertical: 2,
-    },
-    sheetBackdrop: {
-      flex: 1,
-      justifyContent: "center",
-      alignItems: "center",
-      padding: t.spacing.lg,
-    },
-    sheet: {
-      width: "100%",
-      maxWidth: 420,
-      padding: t.spacing.lg,
-      gap: t.spacing.md,
-    },
-    sheetTitle: {
-      fontSize: FONT_SIZE.base,
-      fontWeight: "700",
-      marginBottom: 4,
     },
     item: {
       flexDirection: "row",
@@ -375,6 +372,7 @@ const styles = (t: ReturnType<typeof useTheme>) =>
       textTransform: "uppercase",
     },
     closeBtn: {
+      flex: 1,
       paddingVertical: 12,
       alignItems: "center",
       justifyContent: "center",

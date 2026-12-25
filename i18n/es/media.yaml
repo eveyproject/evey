@@ -208,6 +208,8 @@ person:
   guestStar: Estrella invitada
   yearsOld: años
 detail:
+  more: "Más"
+  runtimeDays: "{{days}} d {{hours}} h"
   shareLink: Compartir enlace
   notFound: Elemento multimedia no encontrado.
   play: Reproducir

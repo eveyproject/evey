@@ -10,6 +10,7 @@ import {
 } from "@evey/api";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { SheetFrame } from "../../SheetFrame";
 import { type PluginSignatureInfo, shortFingerprint, signatureKind } from "./pluginSignature";
 
 // The signature verdict on a plugin row, with the "Trust this key" action for a
@@ -69,19 +70,13 @@ export function PluginSignatureBadge({ signature, canTrust = true, onTrusted }: 
         </Pressable>
       ) : null}
 
-      <Modal visible={asking} transparent animationType="fade" onRequestClose={() => setAsking(false)}>
-        <View style={styles.backdrop}>
-          <View style={{ backgroundColor: theme.colors.surface, borderRadius: theme.radii.md, padding: theme.spacing.md, gap: theme.spacing.sm }}>
-            <Text style={{ color: theme.colors.text, fontSize: 16, fontWeight: "700" }}>{t("admin.plugin.signature.trustTitle", "Trust this key")}</Text>
-            <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace" }}>{fp}</Text>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder={t("admin.plugin.signature.trustNameLabel", "Publisher name")}
-              placeholderTextColor={theme.colors.textMuted}
-              style={{ backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md, padding: theme.spacing.sm + 2, borderWidth: 1, borderColor: theme.colors.border, fontSize: 13 }}
-            />
-            <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+      <Modal visible={asking} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setAsking(false)}>
+        <SheetFrame
+          placement="center"
+          onClose={() => setAsking(false)}
+          title={t("admin.plugin.signature.trustTitle", "Trust this key")}
+          footer={
+            <>
               <Pressable onPress={() => setAsking(false)} style={{ flex: 1, alignItems: "center", paddingVertical: theme.spacing.sm + 2, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}>
                 <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel")}</Text>
               </Pressable>
@@ -102,9 +97,20 @@ export function PluginSignatureBadge({ signature, canTrust = true, onTrusted }: 
                   <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("admin.plugin.signature.trustConfirm", "Trust")}</Text>
                 )}
               </Pressable>
-            </View>
+            </>
+          }
+        >
+          <View style={{ gap: theme.spacing.sm }}>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace" }}>{fp}</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder={t("admin.plugin.signature.trustNameLabel", "Publisher name")}
+              placeholderTextColor={theme.colors.textMuted}
+              style={{ backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md, padding: theme.spacing.sm + 2, borderWidth: 1, borderColor: theme.colors.border, fontSize: 13 }}
+            />
           </View>
-        </View>
+        </SheetFrame>
       </Modal>
     </>
   );
@@ -112,5 +118,4 @@ export function PluginSignatureBadge({ signature, canTrust = true, onTrusted }: 
 
 const styles = StyleSheet.create({
   badge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1 },
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 24 },
 });

@@ -8,9 +8,9 @@ import {
   ActivityIndicator,
   StyleSheet,
   Linking,
-  Dimensions,
+  Platform,
+  useWindowDimensions,
   Share,
-  Alert,
 } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -19,6 +19,7 @@ import { GenreDot } from "../../../src/components/GenreDot";
 import { useLocalSearchParams, router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import {
   useLibraryServiceGetMediaItem,
   useLibraryServiceListMediaItems,
@@ -36,6 +37,7 @@ import {
 import type { V1MediaItem } from "@evey/api";
 import { useAuthStore, useDemoStore } from "@evey/store";
 import { useQueryClient } from "@tanstack/react-query";
+import { AppAlert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
@@ -63,6 +65,8 @@ import { backdropWidthForViewport } from "../../../src/components/media/backdrop
 import { hasMediaFile } from "../../../src/components/media/mediaFile";
 import { buildPublicShareUrl } from "../../../src/components/media/shareLink";
 import { MetadataEditSheet } from "../../../src/components/media/MetadataEditSheet";
+import { ActionCell, ActionRow } from "../../../src/components/media/MediaActionButtons";
+import { BottomSheet } from "../../../src/components/BottomSheet";
 import { PlayOnSheet } from "../../../src/components/media/PlayOnSheet";
 import { SagaSection } from "../../../src/components/media/SagaSection";
 import { PluginSlot } from "../../../src/features/plugins/PluginSlot";
@@ -109,7 +113,7 @@ function formatRating(value: number, maxValue: number): string {
 
 // Aggregate runtime of a whole series, e.g. "2d 5h" (web parity:
 // formatSeriesRuntime). Empty when there is nothing to sum.
-function formatSeriesRuntime(totalMs?: string, episodeCount?: number): string {
+function formatSeriesRuntime(t: TFunction, totalMs?: string, episodeCount?: number): string {
   const ms = totalMs ? parseInt(totalMs, 10) : 0;
   const eps = episodeCount ?? 0;
   if (eps === 0 || isNaN(ms) || ms <= 0) return "";
@@ -117,7 +121,7 @@ function formatSeriesRuntime(totalMs?: string, episodeCount?: number): string {
   const days = Math.floor(totalMin / (60 * 24));
   const h = Math.floor((totalMin % (60 * 24)) / 60);
   const m = totalMin % 60;
-  if (days > 0) return `${days}d ${h}h`;
+  if (days > 0) return t("media.detail.runtimeDays", "{{days}}d {{hours}}h", { days, hours: h });
   if (h > 0) return m > 0 ? `${h}h ${m}min` : `${h}h`;
   return `${m}min`;
 }
@@ -129,29 +133,13 @@ export default function MediaDetailScreen() {
   const serverUrl = useServerUrl();
   const authHeaders = useAuthHeaders();
   const insets = useSafeAreaInsets();
-  const [screenW, setScreenW] = useState(() => Dimensions.get("window").width);
-  const [screenH, setScreenH] = useState(() => Dimensions.get("window").height);
-  const dimsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    const sub = Dimensions.addEventListener("change", ({ window }: { window: { width: number; height: number } }) => {
-      if (dimsTimer.current) clearTimeout(dimsTimer.current);
-      dimsTimer.current = setTimeout(() => {
-        setScreenW(window.width);
-        setScreenH(window.height);
-      }, 300);
-    });
-    return () => { sub.remove(); if (dimsTimer.current) clearTimeout(dimsTimer.current); };
-  }, []);
+  const { width: screenW, height: screenH, scale } = useWindowDimensions();
   const isLandscape = screenW > screenH;
   const heroHeight = isLandscape ? screenH * 0.55 : screenH * 0.4;
-  // Dimensions().scale IS the device pixel ratio for the window - reused here
-  // instead of importing PixelRatio separately since Dimensions is already
-  // pulled in above. Falls back to 1x if a test double's Dimensions mock
-  // omits it.
-  const pixelRatio = Dimensions.get("window").scale || 1;
+  const pixelRatio = scale || 1;
   const backdropWidth = backdropWidthForViewport(screenW, pixelRatio);
   // The poster is a 100dp thumbnail: ask for its device-pixel size, not the
-  // full-resolution original (audit perf 2026-08-25).
+  // full-resolution original.
   const posterWidth = Math.round(POSTER_WIDTH * pixelRatio);
   const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
   // Episodes render inside the screen's single outer ScrollView (see below), so a
@@ -219,13 +207,14 @@ export default function MediaDetailScreen() {
   const setThumbRating = useSetThumbRating(id);
   // A failed read leaves the thumbs on NEUTRAL, which is a statement ("no
   // opinion"), not an absence - and tapping from there writes it over an
-  // opinion the viewer was never shown. The server stopped pretending on
-  // 2026-08-24; the screens are catching up. Same guard on web and TV.
+  // opinion the viewer was never shown. Same guard on web and TV.
   const thumbsBusy = setThumbRating.isPending || ratingUnknown;
 
 
   const [playlistSheetOpen, setPlaylistSheetOpen] = useState(false);
   const [playOnSheetOpen, setPlayOnSheetOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [underBar, setUnderBar] = useState(false);
   const [collectionSheetOpen, setCollectionSheetOpen] = useState(false);
   const [metadataSheetOpen, setMetadataSheetOpen] = useState(false);
   // ?edit=1 (the library's long-press "Edit" on one title) opens the editor on
@@ -333,7 +322,7 @@ export default function MediaDetailScreen() {
 
   // One watch-history fetch feeds every EpisodeRow's badge/progress bar -
   // same source, shape and limits as library/[libraryId].tsx and
-  // useWatchedMap. Replaces one GetWatchProgress per row (audit 25-08 H3:
+  // useWatchedMap. Replaces one GetWatchProgress per row (
   // a season open fired a 20-request burst on the weak-NAS target).
   const { data: episodeHistory } = usePlaybackServiceGetWatchHistory(
     { limit: WATCH_HISTORY_OVERLAY_LIMIT },
@@ -390,7 +379,7 @@ export default function MediaDetailScreen() {
   // the old dead-end "already downloaded" toast - same dialog wording as the
   // Downloads screen so both paths read as one feature.
   const confirmDeleteDownload = useCallback((mediaItemId: string, title: string) => {
-    Alert.alert(
+    AppAlert.alert(
       t("downloads.deleteTitle", "Delete download"),
       t("downloads.deleteConfirm", "Remove \"{{title}}\" from this device?", { title }),
       [
@@ -592,7 +581,7 @@ export default function MediaDetailScreen() {
   // The download-progress callbacks below outlive this screen: startDownload
   // unsubscribes them when the DOWNLOAD settles, not when the screen unmounts,
   // so a download finishing minutes after navigation kept firing setState into
-  // a dead screen for its whole duration (audit 2026-08-09). Gate them here.
+  // a dead screen for its whole duration. Gate them here.
   const screenMountedRef = useRef(true);
   useEffect(() => () => { screenMountedRef.current = false; }, []);
 
@@ -658,6 +647,88 @@ export default function MediaDetailScreen() {
     );
   }
 
+  const handleDownload = async () => {
+    if (!id || !media?.title) return;
+    if (downloadProgress !== null) return;
+    const existing = await getDownloadPath(id);
+    if (existing) { confirmDeleteDownload(id, media.title); return; }
+    if (!(await confirmDownloadOnMobileData(t))) return;
+    // A 4K remux can be tens of gigabytes: when the server offers
+    // a lighter copy (and the operator turned the choice on), ask
+    // before spending the space rather than after failing on it.
+    const choice = await chooseDownloadQuality(t, id);
+    if (choice.quality === "cancel") return;
+    const sliced = choice.quality === "reduced" && !!choice.plan;
+    setDownloadProgress(NaN);
+    toast.info(t("media.detail.downloadStarted"), { onPress: () => router.push("/downloads") });
+    try {
+      if (sliced && choice.plan) {
+        // The sliced path builds its own file, so it reports
+        // through the same progress stream rather than returning
+        // one task to await.
+        const unsubscribe = subscribeToProgress(id, (p, b) => {
+          if (!screenMountedRef.current) return;
+          setDownloadProgress(p);
+          if (b) setDownloadBytes(b);
+        });
+        try {
+          await startReducedDownload(id, media.title, choice.plan.durationMs, choice.plan.slices, {
+            authContext: buildDownloadAuthContext(activeProfile, {
+              officialRating: media.officialRating,
+              certificationsByCountry: media.certificationsByCountry,
+            }),
+          });
+        } finally {
+          unsubscribe();
+        }
+        toast.success(t("media.detail.downloadComplete"));
+        return;
+      }
+      await startDownload(id, media.title,
+        (p, b) => { if (!screenMountedRef.current) return; setDownloadProgress(p); if (b) setDownloadBytes(b); },
+        {
+          ...buildDownloadAuthContext(activeProfile, {
+            officialRating: media.officialRating,
+            certificationsByCountry: media.certificationsByCountry,
+          }),
+          // Without the hint the extension falls back to ".mp4"
+          // even for Matroska bytes (the episode site always
+          // passed it; this one forgot) - which misnames the file
+          // for VLC and used to make the audio pass skip it.
+          formatHint: media.containerFormat,
+          audioCodecs: audioCodecsOf(media),
+          // The server stamps seriesTitle on episode payloads, so
+          // a lone episode downloaded from its own page still
+          // names its show on the offline list.
+          display: {
+            seriesTitle: media.seriesTitle,
+            seasonNumber: parentItem?.indexNumber,
+            episodeNumber: media.indexNumber,
+          },
+        },
+      );
+      toast.success(t("media.detail.downloadComplete"));
+    } catch (err) {
+      // Surface the real cause instead of a blanket "failed": a
+      // disk-space rejection right after the "started" toast reads
+      // as a contradictory success+error to the user (reported on
+      // a 2.8 GB file). The sliced path fails its own way - a slice
+      // the server never produced, a join the device refused - and
+      // only reducedDownloadMessage names those.
+      toast.error(t(sliced ? reducedDownloadMessage(err) : downloadErrorMessageKey(err)));
+    } finally {
+      setDownloadProgress(null);
+      setDownloadBytes(null);
+    }
+  };
+
+  // iOS cannot present a sheet while another one is leaving.
+  const fromMore = (action: () => void) => () => {
+    setMoreOpen(false);
+    if (Platform.OS === "ios") setTimeout(action, 300);
+    else action();
+  };
+
   const resumeMs = watchProgress?.positionMs;
   // A film seen before and watched again resumes too: see resumableMs.
   const hasProgress = resumableMs(watchProgress) > 0;
@@ -671,8 +742,22 @@ export default function MediaDetailScreen() {
     return 0;
   }).slice(0, 3);
 
+  // Explicit widths: flex shares computed across a rotation keep the previous
+  // orientation's basis, which pushes one column off screen or flattens it.
+  const contentW = screenW - insets.left - insets.right - theme.spacing.md * 2;
+  const leftW = isLandscape ? Math.round((contentW - theme.spacing.lg) * 0.4) : contentW;
+  const rightW = isLandscape ? contentW - theme.spacing.lg - leftW : contentW;
+  // Where the title block starts to slide under the clock.
+  const barAt = heroHeight - POSTER_HEIGHT * 0.5 - insets.top;
+
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingBottom: insets.bottom }}
+      scrollEventThrottle={32}
+      onScroll={(e) => setUnderBar(e.nativeEvent.contentOffset.y > barAt)}
+    >
       {/* Hero backdrop */}
       <MediaHeroBackdrop
         uri={serverUrl && id ? artworkUrl(serverUrl, id, "backdrop", backdropWidth, media) : undefined}
@@ -684,9 +769,9 @@ export default function MediaDetailScreen() {
       />
 
       {/* Content overlapping hero */}
-      <View style={{ paddingHorizontal: theme.spacing.md, marginTop: -POSTER_HEIGHT * 0.5, ...(isLandscape ? { flexDirection: "row", gap: theme.spacing.lg } : {}) }}>
+      <View style={{ paddingLeft: insets.left + theme.spacing.md, paddingRight: insets.right + theme.spacing.md, marginTop: -POSTER_HEIGHT * 0.5, flexDirection: isLandscape ? "row" : "column", gap: isLandscape ? theme.spacing.lg : 0 }}>
         {/* Left column (landscape) / full width (portrait) */}
-        <View style={isLandscape ? { flex: 3 } : {}}>
+        <View style={{ width: leftW }}>
         {/* Poster + title row */}
         <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
           {serverUrl && id ? (
@@ -760,7 +845,7 @@ export default function MediaDetailScreen() {
                 // Series: the whole-show aggregate ("2d 5h"); everything else:
                 // this item's own runtime.
                 const runtime = isSeries
-                  ? formatSeriesRuntime(seriesAggregate?.totalDurationMs, seriesAggregate?.episodeCount)
+                  ? formatSeriesRuntime(t, seriesAggregate?.totalDurationMs, seriesAggregate?.episodeCount)
                   : formatDurationMs(media.durationMs);
                 return runtime
                   ? <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>{runtime}</Text>
@@ -912,396 +997,74 @@ export default function MediaDetailScreen() {
           ) : null}
         </View>
 
+        {/* The everyday actions on one line, the rest behind "More". On the demo
+            the favourites, marks, playlists and collections are the shared
+            account's and the server refuses them: not offered. */}
+        <View style={{ flexDirection: "row", gap: 6, marginTop: theme.spacing.md }}>
+          {demo ? null : (
+            <>
+              <ActionCell
+                icon={isFavorite ? "heart" : "heart-outline"}
+                active={!!isFavorite}
+                label={t("media.detail.favorite")}
+                a11yLabel={isFavorite ? t("media.detail.favorited") : t("media.detail.favorite")}
+                onPress={() => toggleFavorite.mutate()}
+                disabled={toggleFavorite.isPending}
+              />
+              {/* On a series or a season the server marks every episode beneath. */}
+              <ActionCell
+                icon={watched ? "checkmark-circle" : "checkmark-circle-outline"}
+                active={watched}
+                label={t("common.watched", "Watched")}
+                a11yLabel={watched ? t("media.detail.markUnwatched") : t("media.detail.markWatched")}
+                busy={markWatched.isPending || markUnwatched.isPending}
+                disabled={markWatched.isPending || markUnwatched.isPending}
+                onPress={() => {
+                  if (!profileId) return;
+                  (watched ? markUnwatched : markWatched).mutate({ mediaItemId: id!, params: { profileId } });
+                }}
+              />
+              <ActionCell
+                icon="add"
+                label={t("common.playlists")}
+                a11yLabel={t("media.detail.addToPlaylist")}
+                onPress={() => setPlaylistSheetOpen(true)}
+              />
+            </>
+          )}
+          {!isSeries && !isSeason && hasMediaFile(media) ? (
+            <ActionCell
+              icon={downloadProgress !== null ? "cloud-download" : "download-outline"}
+              label={t("common.download")}
+              onPress={() => void handleDownload()}
+              disabled={downloadProgress !== null}
+              progress={downloadProgress}
+            />
+          ) : null}
+          {demo ? null : (
+            <ActionCell
+              icon="ellipsis-horizontal"
+              label={t("media.detail.more", "More")}
+              onPress={() => setMoreOpen(true)}
+              testID="media-more-button"
+            />
+          )}
+        </View>
+        {downloadProgress !== null && id ? (
+          <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 6 }}>
+            {/* Every "what is it doing right now" answer comes from one place,
+                shared with the Downloads screen. */}
+            {downloadStageLabel(t, id, downloadProgress, downloadBytes, 0, { formatSize: formatBytes })}
+          </Text>
+        ) : null}
+
         {!isSeries && !isSeason && media?.streams ? (
           <TrackPickChips streams={media.streams} pick={trackPick} onChange={setTrackPick} />
         ) : null}
-
-        {/* Action row: favorite, watched, playlist */}
-        <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.md, flexWrap: "wrap" }}>
-          {/* On the demo the favourites, ratings, watched marks, playlists and
-              collections are the shared account's and the server refuses
-              them: not offered there (the televisions do the same). */}
-          {demo ? null : (
-            <>
-          <Pressable
-            onPress={() => toggleFavorite.mutate()}
-            disabled={toggleFavorite.isPending}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: theme.colors.surface,
-              borderRadius: theme.radii.md,
-              paddingVertical: theme.spacing.sm,
-              paddingHorizontal: theme.spacing.md,
-              opacity: toggleFavorite.isPending ? 0.5 : 1,
-            }}
-            accessible={true}
-            accessibilityLabel={isFavorite ? t("media.detail.favorited") : t("media.detail.favorite")}
-            accessibilityRole="button"
-          >
-            <Ionicons
-              name={isFavorite ? "heart" : "heart-outline"}
-              size={20}
-              color={isFavorite ? theme.colors.accent : theme.colors.text}
-            />
-            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-              {isFavorite ? t("media.detail.favorited") : t("media.detail.favorite")}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setThumbRating.mutate(myRating === 1 ? 0 : 1)}
-            disabled={thumbsBusy}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: myRating === 1 ? theme.colors.success : theme.colors.surface,
-              borderRadius: theme.radii.md,
-              paddingVertical: theme.spacing.sm,
-              paddingHorizontal: theme.spacing.md,
-              opacity: thumbsBusy ? 0.5 : 1,
-            }}
-            accessible={true}
-            accessibilityLabel={myRating === 1 ? t("media.rating.removeLike") : t("media.rating.like")}
-            accessibilityRole="button"
-          >
-            <Ionicons
-              name={myRating === 1 ? "thumbs-up" : "thumbs-up-outline"}
-              size={20}
-              color={myRating === 1 ? theme.colors.onAccent : theme.colors.text}
-            />
-          </Pressable>
-
-          <Pressable
-            onPress={() => setThumbRating.mutate(myRating === -1 ? 0 : -1)}
-            disabled={thumbsBusy}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: myRating === -1 ? theme.colors.danger : theme.colors.surface,
-              borderRadius: theme.radii.md,
-              paddingVertical: theme.spacing.sm,
-              paddingHorizontal: theme.spacing.md,
-              opacity: thumbsBusy ? 0.5 : 1,
-            }}
-            accessible={true}
-            accessibilityLabel={myRating === -1 ? t("media.rating.removeDislike") : t("media.rating.dislike")}
-            accessibilityRole="button"
-          >
-            <Ionicons
-              name={myRating === -1 ? "thumbs-down" : "thumbs-down-outline"}
-              size={20}
-              color={myRating === -1 ? theme.colors.onAccent : theme.colors.text}
-            />
-          </Pressable>
-            </>
-          )}
-
-          {/* Offered on a series and a season too: the server marks every
-              episode beneath the id it is given, and unmarks them the same way. */}
-          {!demo && (
-            <Pressable
-              onPress={() => {
-                if (!profileId) return;
-                if (watched) {
-                  markUnwatched.mutate({ mediaItemId: id!, params: { profileId } });
-                } else {
-                  markWatched.mutate({ mediaItemId: id!, params: { profileId } });
-                }
-              }}
-              disabled={markWatched.isPending || markUnwatched.isPending}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.md,
-                paddingVertical: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-                opacity: (markWatched.isPending || markUnwatched.isPending) ? 0.5 : 1,
-              }}
-              accessible={true}
-              accessibilityLabel={watched ? t("media.detail.markUnwatched") : t("media.detail.markWatched")}
-              accessibilityRole="button"
-            >
-              {(markWatched.isPending || markUnwatched.isPending) ? (
-                <ActivityIndicator size={18} color={theme.colors.text} />
-              ) : (
-                <Ionicons
-                  name={watched ? "checkmark-circle" : "checkmark-circle-outline"}
-                  size={20}
-                  color={watched ? theme.colors.accent : theme.colors.text}
-                />
-              )}
-              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                {watched ? t("media.detail.markUnwatched") : t("media.detail.markWatched")}
-              </Text>
-            </Pressable>
-          )}
-
-          {demo ? null : (
-          <Pressable
-            onPress={() => setPlaylistSheetOpen(true)}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: theme.colors.surface,
-              borderRadius: theme.radii.md,
-              paddingVertical: theme.spacing.sm,
-              paddingHorizontal: theme.spacing.md,
-            }}
-            accessible={true}
-            accessibilityLabel={t("media.detail.addToPlaylist")}
-            accessibilityRole="button"
-          >
-            <Ionicons name="add" size={20} color={theme.colors.text} />
-            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-              {t("media.detail.addToPlaylist")}
-            </Text>
-          </Pressable>
-          )}
-
-          {/* Sends this title's loadAndPlay command to one of the user's other
-              connected Evey clients - the mobile counterpart to the web
-              player's Cast/RemotePlaybackMenu "Play on" section. */}
-          {/* Locked on the demo: every device there belongs to the shared account,
-              so "Play on" would reach another visitor's screen. */}
-          {demo ? null : (
-          <Pressable
-            onPress={() => setPlayOnSheetOpen(true)}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: theme.colors.surface,
-              borderRadius: theme.radii.md,
-              paddingVertical: theme.spacing.sm,
-              paddingHorizontal: theme.spacing.md,
-            }}
-            accessible={true}
-            accessibilityLabel={t("player.playOn.button")}
-            accessibilityRole="button"
-          >
-            <Ionicons name="tv-outline" size={20} color={theme.colors.text} />
-            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-              {t("player.playOn.title")}
-            </Text>
-          </Pressable>
-          )}
-          {/* Grouping a title into a saga is thought of here, on the title's own
-              page, not from a grid card - but only the library's bulk action bar
-              offered it. Admin-gated like the RPC (AddCollectionItem is RoleAdmin). */}
-          {!demo && isAdmin && id && (
-            <Pressable
-              onPress={() => setCollectionSheetOpen(true)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.md,
-                paddingVertical: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-              }}
-              accessible={true}
-              accessibilityLabel={t("media.contextMenu.addToCollection")}
-              accessibilityRole="button"
-              testID="add-to-collection-button"
-            >
-              <Ionicons name="albums-outline" size={20} color={theme.colors.text} />
-              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                {t("media.contextMenu.addToCollection")}
-              </Text>
-            </Pressable>
-          )}
-          {!isSeries && !isSeason && hasMediaFile(media) && (
-            <Pressable
-              onPress={async () => {
-                if (!id || !media?.title) return;
-                if (downloadProgress !== null) return;
-                const existing = await getDownloadPath(id);
-                if (existing) { confirmDeleteDownload(id, media.title); return; }
-                if (!(await confirmDownloadOnMobileData(t))) return;
-                // A 4K remux can be tens of gigabytes: when the server offers
-                // a lighter copy (and the operator turned the choice on), ask
-                // before spending the space rather than after failing on it.
-                const choice = await chooseDownloadQuality(t, id);
-                if (choice.quality === "cancel") return;
-                const sliced = choice.quality === "reduced" && !!choice.plan;
-                setDownloadProgress(NaN);
-                toast.info(t("media.detail.downloadStarted"), { onPress: () => router.push("/downloads") });
-                try {
-                  if (sliced && choice.plan) {
-                    // The sliced path builds its own file, so it reports
-                    // through the same progress stream rather than returning
-                    // one task to await.
-                    const unsubscribe = subscribeToProgress(id, (p, b) => {
-                      if (!screenMountedRef.current) return;
-                      setDownloadProgress(p);
-                      if (b) setDownloadBytes(b);
-                    });
-                    try {
-                      await startReducedDownload(id, media.title, choice.plan.durationMs, choice.plan.slices, {
-                        authContext: buildDownloadAuthContext(activeProfile, {
-                          officialRating: media.officialRating,
-                          certificationsByCountry: media.certificationsByCountry,
-                        }),
-                      });
-                    } finally {
-                      unsubscribe();
-                    }
-                    toast.success(t("media.detail.downloadComplete"));
-                    return;
-                  }
-                  await startDownload(id, media.title,
-                    (p, b) => { if (!screenMountedRef.current) return; setDownloadProgress(p); if (b) setDownloadBytes(b); },
-                    {
-                      ...buildDownloadAuthContext(activeProfile, {
-                        officialRating: media.officialRating,
-                        certificationsByCountry: media.certificationsByCountry,
-                      }),
-                      // Without the hint the extension falls back to ".mp4"
-                      // even for Matroska bytes (the episode site always
-                      // passed it; this one forgot) - which misnames the file
-                      // for VLC and used to make the audio pass skip it.
-                      formatHint: media.containerFormat,
-                      audioCodecs: audioCodecsOf(media),
-                      // The server stamps seriesTitle on episode payloads, so
-                      // a lone episode downloaded from its own page still
-                      // names its show on the offline list.
-                      display: {
-                        seriesTitle: media.seriesTitle,
-                        seasonNumber: parentItem?.indexNumber,
-                        episodeNumber: media.indexNumber,
-                      },
-                    },
-                  );
-                  toast.success(t("media.detail.downloadComplete"));
-                } catch (err) {
-                  // Surface the real cause instead of a blanket "failed": a
-                  // disk-space rejection right after the "started" toast reads
-                  // as a contradictory success+error to the user (reported on
-                  // a 2.8 GB file). The sliced path fails its own way - a slice
-                  // the server never produced, a join the device refused - and
-                  // only reducedDownloadMessage names those.
-                  toast.error(t(sliced ? reducedDownloadMessage(err) : downloadErrorMessageKey(err)));
-                } finally {
-                  setDownloadProgress(null);
-                  setDownloadBytes(null);
-                }
-              }}
-              disabled={downloadProgress !== null}
-              style={{
-                position: "relative",
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.md,
-                paddingVertical: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-                overflow: "hidden",
-                opacity: downloadProgress !== null ? 0.85 : 1,
-              }}
-              accessible={true}
-              accessibilityLabel={t("common.download") || "Download"}
-              accessibilityRole="button"
-            >
-              {downloadProgress !== null && Number.isFinite(downloadProgress) && (
-                <View style={{
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: `${Math.max(2, Math.min(100, downloadProgress * 100))}%`,
-                  backgroundColor: theme.colors.accent,
-                  opacity: 0.25,
-                }} />
-              )}
-              <Ionicons
-                name={downloadProgress !== null ? "cloud-download" : "download-outline"}
-                size={20}
-                color={theme.colors.text}
-              />
-              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                {downloadProgress === null || !id
-                  ? t("common.download") || "Download"
-                  // Every "what is it doing right now" answer - server-side
-                  // audio prep, 720p production, part N of M, assembling -
-                  // comes from one place, shared with the Downloads screen.
-                  : downloadStageLabel(t, id, downloadProgress, downloadBytes, 0, { formatSize: formatBytes })}
-              </Text>
-            </Pressable>
-          )}
-          {/* Share link, metadata editor and segment editor: locked on the demo,
-              and none of the three has a read-only view on the phone. */}
-          {/* A season or series link serves a ZIP. Same condition on the web. */}
-          {!demo && isAdmin && id && (isSeries || isSeason || hasMediaFile(media)) && (
-            <Pressable
-              onPress={() => createShareLink.mutate({ mediaItemId: id, data: { durationHours: 48 } })}
-              disabled={createShareLink.isPending}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.md,
-                paddingVertical: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-                opacity: createShareLink.isPending ? 0.6 : 1,
-              }}
-              accessible={true}
-              accessibilityLabel={t("media.library.shareLink")}
-              accessibilityRole="button"
-            >
-              <Ionicons name="share-social-outline" size={20} color={theme.colors.text} />
-              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                {t("media.library.shareLink")}
-              </Text>
-            </Pressable>
-          )}
-          {!demo && isAdmin && id && (
-            <Pressable
-              onPress={() => setMetadataSheetOpen(true)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.md,
-                paddingVertical: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-              }}
-              accessible={true}
-              accessibilityLabel={t("media.detail.editMetadata")}
-              accessibilityRole="button"
-            >
-              <Ionicons name="create-outline" size={20} color={theme.colors.text} />
-              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                {t("media.detail.editMetadata")}
-              </Text>
-            </Pressable>
-          )}
-          {!demo && isAdmin && id && (
-            <Pressable
-              onPress={() => router.push(`/admin/media/${id}` as never)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.md,
-                paddingVertical: theme.spacing.sm,
-                paddingHorizontal: theme.spacing.md,
-              }}
-              accessible={true}
-              accessibilityLabel={t("admin.segments.title", "Edit segments")}
-              accessibilityRole="button"
-            >
-              <Ionicons name="settings-outline" size={20} color={theme.colors.text} />
-              <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginLeft: 6 }}>
-                {t("admin.segments.title", "Edit segments")}
-              </Text>
-            </Pressable>
-          )}
-        </View>
         </View>{/* end left column */}
 
         {/* Right column (landscape) / continues below (portrait) */}
-        <View style={isLandscape ? { flex: 7 } : {}}>
+        <View style={{ width: rightW }}>
         {/* Tagline */}
         {media.tagline ? (
           <Text style={{ color: theme.colors.textMuted, fontSize: 13, fontStyle: "italic", marginTop: theme.spacing.md }}>
@@ -1344,7 +1107,7 @@ export default function MediaDetailScreen() {
         {sortedTrailers.length > 0 ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: theme.spacing.md }}>
             {sortedTrailers.map((tr, i) => (
-              <TrailerButton key={`${tr.key}-${i}`} trailer={tr} />
+              <TrailerButton key={`${tr.key}-${i}`} trailer={tr} position={sortedTrailers.length > 1 ? i + 1 : undefined} />
             ))}
           </View>
         ) : null}
@@ -1402,7 +1165,7 @@ export default function MediaDetailScreen() {
                 <Pressable
                   onPress={() => { void handleDownloadAllEpisodes(); }}
                   disabled={bulkDownload !== null}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4, opacity: bulkDownload !== null ? 0.6 : 1 }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, opacity: bulkDownload !== null ? 0.6 : 1 }}
                   accessible={true}
                   accessibilityLabel={t("media.detail.downloadAllEpisodes", "Download all")}
                   accessibilityRole="button"
@@ -1422,7 +1185,7 @@ export default function MediaDetailScreen() {
               {isSeries && seasons.length > 1 && bulkDownload === null ? (
                 <Pressable
                   onPress={() => { void handleDownloadSeries(); }}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40 }}
                   accessible={true}
                   accessibilityLabel={t("media.detail.downloadSeries", "Download series")}
                   accessibilityRole="button"
@@ -1513,6 +1276,53 @@ export default function MediaDetailScreen() {
         </View>{/* end right column */}
       </View>
 
+      <BottomSheet visible={moreOpen} onClose={() => setMoreOpen(false)} title={t("media.detail.more", "More")}>
+        <ActionRow
+          icon={myRating === 1 ? "thumbs-up" : "thumbs-up-outline"}
+          color={myRating === 1 ? theme.colors.success : undefined}
+          label={myRating === 1 ? t("media.rating.removeLike") : t("media.rating.like")}
+          onPress={() => setThumbRating.mutate(myRating === 1 ? 0 : 1)}
+          disabled={thumbsBusy}
+        />
+        <ActionRow
+          icon={myRating === -1 ? "thumbs-down" : "thumbs-down-outline"}
+          color={myRating === -1 ? theme.colors.danger : undefined}
+          label={myRating === -1 ? t("media.rating.removeDislike") : t("media.rating.dislike")}
+          onPress={() => setThumbRating.mutate(myRating === -1 ? 0 : -1)}
+          disabled={thumbsBusy}
+        />
+        <ActionRow icon="tv-outline" label={t("player.playOn.title")} onPress={fromMore(() => setPlayOnSheetOpen(true))} />
+        {isAdmin && id ? (
+          <>
+            <ActionRow
+              icon="albums-outline"
+              label={t("media.contextMenu.addToCollection")}
+              onPress={fromMore(() => setCollectionSheetOpen(true))}
+              testID="add-to-collection-button"
+            />
+            {/* A season or series link serves a ZIP. Same condition on the web. */}
+            {(isSeries || isSeason || hasMediaFile(media)) ? (
+              <ActionRow
+                icon="share-social-outline"
+                label={t("media.library.shareLink")}
+                onPress={fromMore(() => createShareLink.mutate({ mediaItemId: id, data: { durationHours: 48 } }))}
+                disabled={createShareLink.isPending}
+              />
+            ) : null}
+            <ActionRow
+              icon="create-outline"
+              label={t("media.detail.editMetadata")}
+              onPress={fromMore(() => setMetadataSheetOpen(true))}
+            />
+            <ActionRow
+              icon="settings-outline"
+              label={t("admin.segments.title", "Edit segments")}
+              onPress={fromMore(() => router.push(`/admin/media/${id}` as never))}
+            />
+          </>
+        ) : null}
+      </BottomSheet>
+
       {id ? (
         <AddToPlaylistSheet
           visible={playlistSheetOpen}
@@ -1563,5 +1373,12 @@ export default function MediaDetailScreen() {
         />
       ) : null}
     </ScrollView>
+      {underBar && insets.top > 0 ? (
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: theme.colors.bg }}
+        />
+      ) : null}
+    </View>
   );
 }

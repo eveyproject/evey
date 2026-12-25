@@ -9,6 +9,7 @@ import React from "react";
 // @evey/api formatter rather than a local copy.
 
 // --- React Native mock -----------------------------------------------------------------
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("./music/MusicQueueSheet", () => ({ MusicQueueSheet: () => null }));
 vi.mock("react-native", () => ({
   View: ({ children, ...p }: any) => React.createElement("div", p, children),

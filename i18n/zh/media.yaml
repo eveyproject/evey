@@ -208,6 +208,8 @@ person:
   guestStar: 特邀嘉宾
   yearsOld: 岁
 detail:
+  more: "更多"
+  runtimeDays: "{{days}}天{{hours}}小时"
   shareLink: 分享链接
   downloadSeason: "下载本季"
   downloadSeries: "下载剧集"

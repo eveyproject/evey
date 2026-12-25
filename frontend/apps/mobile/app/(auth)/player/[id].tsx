@@ -1865,26 +1865,23 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
               <Pressable onPress={handleBack} hitSlop={16} accessible={true} accessibilityLabel={t("common.back")} accessibilityRole="button">
                 <Ionicons name="chevron-back" size={28} color="#fff" />
               </Pressable>
-              <Text style={styles.title} numberOfLines={1}>
+              <Text style={styles.title} numberOfLines={2}>
                 {playerTitle}
               </Text>
+              {/* In the row, so the title stops before the buttons. */}
+              <PlayerTopRightCluster
+                syncConnected={syncPlay.state.connected}
+                castConnected={castConnected}
+                castAvailable={!!CastContext}
+                onCast={() => { void handleCast(); resetHideTimer(); }}
+                onSyncPress={() => {
+                  if (syncPlay.state.connected) void syncPlay.leaveRoom();
+                  else setActiveSheet("syncPlay");
+                  resetHideTimer();
+                }}
+                onPlayOnPress={() => { setActiveSheet("playOn"); resetHideTimer(); }}
+              />
             </View>
-
-            {/* Top-right cluster: watch-together, then cast (matches the web
-                player layout) - fades with the rest of the controls. */}
-            <PlayerTopRightCluster
-              syncConnected={syncPlay.state.connected}
-              castConnected={castConnected}
-              castAvailable={!!CastContext}
-              onCast={() => { void handleCast(); resetHideTimer(); }}
-              onSyncPress={() => {
-                if (syncPlay.state.connected) void syncPlay.leaveRoom();
-                else setActiveSheet("syncPlay");
-                resetHideTimer();
-              }}
-              onPlayOnPress={() => { setActiveSheet("playOn"); resetHideTimer(); }}
-              style={{ paddingTop: Math.max(16, insets.top), paddingRight: Math.max(20, insets.right) }}
-            />
 
             <View
               style={[styles.bottomControls, { paddingBottom: Math.max(20, insets.bottom), paddingLeft: Math.max(20, insets.left), paddingRight: Math.max(20, insets.right) }]}
@@ -2009,6 +2006,7 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
                 autoplayNext={autoplayNext}
                 onAutoplayNextChange={handleAutoplayNextChange}
                 onClose={() => setSettingsOpen(false)}
+                maxHeight={screenH - Math.max(16, insets.top) - TOP_BAR_HEIGHT - controlsHeight - 16}
                 style={{
                   position: "absolute",
                   right: Math.max(20, insets.right),
@@ -2136,6 +2134,9 @@ const { id, restart, audio, subtitle, room } = useLocalSearchParams<{ id: string
   );
 }
 
+// The round buttons of the top bar, and some air under them.
+const TOP_BAR_HEIGHT = 44;
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -2170,6 +2171,7 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: "row",
     alignItems: "center",
+    gap: 12,
     paddingTop: 16,
     paddingHorizontal: 20,
     zIndex: 2,

@@ -1,10 +1,11 @@
 import { useEffect, useState, type ComponentProps } from "react";
-import { View, Text, TextInput, Pressable, Switch, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { eveyFetch, apiErrorMessage, useLibraryServiceListLibraries } from "@evey/api";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { AppSwitch } from "../../AppSwitch";
 import { SettingRow } from "../settings/SettingRow";
 import { SaveButton } from "../settings/SaveButton";
 import { ChipSelect } from "./ChipSelect";
@@ -124,7 +125,6 @@ export function SsoSettingsCard() {
     incomplete: theme.colors.warning,
     disabled: theme.colors.textMuted,
   }[status.state];
-  const switchColors = { trackColor: { false: theme.colors.border, true: theme.colors.accent } };
 
   const field = (
     label: string,
@@ -137,6 +137,7 @@ export function SsoSettingsCard() {
   ) => (
     <SettingRow label={label} info={info} kind={kind} testID={`setting-row-${id}`}>
       <TextInput
+        disableFullscreenUI
         value={value}
         onChangeText={onChange}
         style={s.input}
@@ -151,7 +152,7 @@ export function SsoSettingsCard() {
 
   const switchRow = (label: string, info: string, value: boolean, onChange: (v: boolean) => void, testID: string, id: string) => (
     <SettingRow label={label} info={info} kind="toggle" testID={`setting-row-${id}`}>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} testID={testID} {...switchColors} />
+      <AppSwitch value={value} onValueChange={onChange} accessibilityLabel={label} testID={testID} />
     </SettingRow>
   );
 
@@ -166,7 +167,7 @@ export function SsoSettingsCard() {
   );
 
   return (
-    <View testID="sso-settings">
+    <View testID="sso-settings" style={{ paddingTop: 8, paddingBottom: 12 }}>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>{t("admin.sso.status")}</Text>
         <View style={[s.badge, { borderColor: statusColor }]}>
@@ -251,6 +252,7 @@ export function SsoSettingsCard() {
         </Text>
       ) : null}
 
+      <View style={{ height: 16 }} />
       <SaveButton
         onPress={() =>
           save.mutate({

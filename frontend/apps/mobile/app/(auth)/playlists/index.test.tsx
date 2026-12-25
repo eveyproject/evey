@@ -7,7 +7,11 @@ import React from "react";
 // resets the form; a row opens its list; a delete is confirmed by name and a
 // refused one is told; loading, failure (retry) and "none" are kept apart.
 const alerts = vi.hoisted(() => ({ last: null as any }));
+vi.mock("../../../src/components/SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) =>

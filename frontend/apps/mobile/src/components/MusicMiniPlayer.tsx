@@ -13,6 +13,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { useTranslation } from "react-i18next";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { eveyFetch, formatTime, getFreshAccessToken } from "@evey/api";
 import { toast } from "@evey/store";
 import { pollMusicRemoteCommands } from "@evey/client";
@@ -45,6 +46,7 @@ function MusicMiniPlayerImpl() {
   const openQueue = useMusicQueueUi((s) => s.setOpen);
   const theme = useTheme();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const serverUrl = useServerUrl();
 
   const queue = useMusicQueueStore((s) => s.queue);
@@ -326,7 +328,16 @@ function MusicMiniPlayerImpl() {
 
   return (
     <View
-      style={[styles.root, { backgroundColor: theme.colors.surfaceRaised, borderTopColor: theme.colors.border }]}
+      style={[
+        styles.root,
+        {
+          backgroundColor: theme.colors.surfaceRaised,
+          borderTopColor: theme.colors.border,
+          paddingLeft: 12 + insets.left,
+          paddingRight: 12 + insets.right,
+          paddingBottom: Math.max(8, insets.bottom),
+        },
+      ]}
       accessibilityLabel={t("media.music.miniPlayer")}
     >
       <View style={styles.seekRow}>
@@ -413,14 +424,11 @@ export const MusicMiniPlayer = memo(MusicMiniPlayerImpl);
 
 const styles = StyleSheet.create({
   queuePill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 32, borderRadius: 16, marginLeft: 10 },
+  // In the flow, under the screens: they shrink to make room for it, so no list
+  // has to reserve its height.
   root: {
-    position: "absolute",
-    bottom: 56,
-    left: 0,
-    right: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingTop: 8,
   },
   seekRow: {
     flexDirection: "row",

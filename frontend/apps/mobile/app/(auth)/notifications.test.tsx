@@ -95,7 +95,7 @@ describe("notifications screen (mobile)", () => {
     const first = render(<NotificationsScreen />);
     fireEvent.click(screen.getByRole("button", { name: "common.markAllRead" }));
     expect(api.markAll).toHaveBeenCalledWith({ data: {} });
-    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.clearAll" }));
     expect(api.deleteAll).not.toHaveBeenCalled();
     alerts.last.buttons.find((b: any) => b.style === "destructive").onPress();
     expect(api.deleteAll).toHaveBeenCalledWith({});

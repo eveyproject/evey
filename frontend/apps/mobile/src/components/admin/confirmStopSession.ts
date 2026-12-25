@@ -1,5 +1,5 @@
-import { Alert } from "react-native";
 import type { TFunction } from "i18next";
+import { AppAlert as Alert } from "../AppAlert";
 import type { V1ActiveSession } from "@evey/api";
 
 // Stopping someone's playback is not undoable: the Sessions screen and the

@@ -24,9 +24,7 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
   Modal: ({ children, visible }: any) => (visible ? React.createElement("div", { "data-testid": "modal" }, children) : null),
   ActivityIndicator: (p: any) => React.createElement("div", { "data-testid": "loading", ...p }),
-  Dimensions: {
-    get: () => ({ width: 390, height: 844 }),
-  },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
 }));
 
@@ -35,6 +33,7 @@ vi.mock("react-native", () => ({
 // album carousel does not, so an unconditional assignment would overwrite the
 // grid's callback with the carousel's undefined. A mock that ignores
 // onEndReached cannot see a pagination defect at all.
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("@legendapp/list/react-native", () => ({
   LegendList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListFooterComponent, onEndReached, horizontal }: any) => {
     if (onEndReached) gridState.onEndReached = onEndReached;

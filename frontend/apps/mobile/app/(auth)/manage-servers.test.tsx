@@ -20,7 +20,9 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, disabled, role: accessibilityRole, "aria-label": accessibilityLabel }, children),
   Alert: { alert: (title: string, message?: string, buttons?: any[]) => { alerts.last = { title, message, buttons }; } },
   StyleSheet: { create: (s: any) => s },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
 }));
+vi.mock("../../src/hooks/useKeyboardHeight", () => ({ useKeyboardHeight: () => 0 }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }));
 vi.mock("expo-router", () => ({ router }));

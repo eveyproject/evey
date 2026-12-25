@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, Modal, ScrollView, Switch, TextInput, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, Modal, ScrollView, TextInput, StyleSheet, ActivityIndicator, Platform } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -20,6 +21,8 @@ import { blocksFor, formatOpening, formatTime, nextRange, scheduleFromBlocks, we
 import { toast, useDemoStore } from "@evey/store";
 import { FONT_SIZE, ICON_SIZE } from "@evey/theme";
 import { useTheme } from "../../providers/ThemeProvider";
+import { useKeyboardHeight } from "../../hooks/useKeyboardHeight";
+import { AppSwitch } from "../../components/AppSwitch";
 
 interface Props {
   profileId: string;
@@ -32,13 +35,17 @@ interface Props {
 export function ProfileScheduleSheet({ profileId, profileName, onClose }: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
+  // iOS shows this as a card that clears its bars by itself.
+  const android = Platform.OS === "android";
   const { data } = useQuery({
     queryKey: profileScheduleKey(profileId),
     queryFn: ({ signal }) => getProfileSchedule(profileId, signal),
   });
   return (
     <Modal visible animationType="slide" onRequestClose={onClose} presentationStyle="pageSheet">
-      <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      <View style={{ flex: 1, backgroundColor: theme.colors.bg, paddingTop: android ? insets.top : 0, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: android ? keyboard || insets.bottom : 0 }}>
         <View style={[styles.header, { borderBottomColor: theme.colors.border }]}>
           <Text style={[styles.title, { color: theme.colors.text }]} numberOfLines={1}>
             {t("auth.profile.schedule.title", "Opening hours")} - {profileName}
@@ -129,12 +136,11 @@ function Editor({ profileId, state, onDone }: { profileId: string; state: Profil
         <Text style={{ flex: 1, color: theme.colors.text, fontSize: FONT_SIZE.sm, fontWeight: "500" }}>
           {t("auth.profile.schedule.enable", "Limit to opening hours")}
         </Text>
-        <Switch
+        <AppSwitch
           value={enabled}
           onValueChange={setEnabled}
           disabled={demo}
           accessibilityLabel={t("auth.profile.schedule.enable", "Limit to opening hours")}
-          trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
         />
       </View>
 
@@ -278,6 +284,7 @@ function TimeField({ label, minutes, onChange }: { label: string; minutes: numbe
     <View style={[styles.row, { gap: 6 }]}>
       <Text style={{ color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }}>{label}</Text>
       <TextInput
+        disableFullscreenUI
         value={text}
         onChangeText={(v) => {
           const digits = v.replace(/\D/g, "").slice(0, 4);
@@ -297,7 +304,7 @@ function TimeField({ label, minutes, onChange }: { label: string; minutes: numbe
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   title: { flex: 1, fontSize: FONT_SIZE.lg, fontWeight: "700" },
-  iconBtn: { padding: 8 },
+  iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center" },
   segment: { flexDirection: "row", alignSelf: "flex-start", borderWidth: 1, padding: 2 },
   segmentBtn: { paddingHorizontal: 12, paddingVertical: 8 },

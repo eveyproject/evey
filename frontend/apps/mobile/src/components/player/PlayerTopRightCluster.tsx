@@ -1,4 +1,4 @@
-import { View, Pressable, StyleSheet, type ViewStyle } from "react-native";
+import { View, Pressable, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../providers/ThemeProvider";
@@ -14,12 +14,11 @@ interface PlayerTopRightClusterProps {
   // "Play on" (send this title to another connected Evey client) - web exposes
   // it in the player's RemotePlaybackMenu alongside cast, so it belongs here too.
   onPlayOnPress?: () => void;
-  style?: ViewStyle;
 }
 
 // Mirrors web's HLSPlayer "Top-right cluster" (Watch together, then cast) -
-// moved out of the bottom transport row per the 2026-07-25 feedback that cast
-// and watch-together belonged top-right, not buried among the other buttons.
+// kept out of the bottom transport row, where they were buried among the other
+// buttons.
 // Fades with the rest of the controls (parent only renders this while
 // showControls is true) instead of staying pinned on screen during playback.
 export function PlayerTopRightCluster({
@@ -29,13 +28,12 @@ export function PlayerTopRightCluster({
   onCast,
   onSyncPress,
   onPlayOnPress,
-  style,
 }: PlayerTopRightClusterProps) {
   const theme = useTheme();
   const { t } = useTranslation();
 
   return (
-    <View style={[styles.cluster, style]}>
+    <View style={styles.cluster}>
       <Pressable
         onPress={onSyncPress}
         hitSlop={8}
@@ -63,7 +61,7 @@ export function PlayerTopRightCluster({
           {/* Invisible native cast button, mounted purely so the platform SDK can
               discover receivers - keep it rendered even though onCast (below)
               is the real tap target, exactly as it was in the bottom row before. */}
-          {CastButtonNative && <CastButtonNative style={{ width: 0, height: 0, opacity: 0 }} />}
+          {CastButtonNative && <CastButtonNative style={styles.nativeCast} />}
           <Pressable
             onPress={onCast}
             hitSlop={8}
@@ -82,14 +80,12 @@ export function PlayerTopRightCluster({
 
 const styles = StyleSheet.create({
   cluster: {
-    position: "absolute",
-    top: 0,
-    right: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    zIndex: 3,
   },
+  // Out of the row, or the gap would be counted twice around it.
+  nativeCast: { position: "absolute", width: 0, height: 0, opacity: 0 },
   button: {
     width: 36,
     height: 36,

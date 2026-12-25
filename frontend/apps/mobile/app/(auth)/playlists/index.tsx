@@ -7,15 +7,16 @@ import {
   StyleSheet,
   Modal,
   TextInput,
-  Alert,
-  Pressable,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { toast } from "@evey/store";
 import { Stack, useRouter } from "expo-router";
 import { Skeleton } from "../../../src/components/Skeleton";
 import { LoadFailed } from "../../../src/components/LoadFailed";
+import { SheetFrame } from "../../../src/components/SheetFrame";
+import { AppAlert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useDemoLock, DEMO_LOCKED_OPACITY, type DemoLockProps } from "../../../src/hooks/useDemoLock";
 import {
@@ -110,6 +111,8 @@ export default function PlaylistsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const sideInsets = { paddingLeft: theme.spacing.md + insets.left, paddingRight: theme.spacing.md + insets.right };
   const { data: playlists, isLoading, isError, refetch } = usePlaylistList();
   const createMutation = useCreatePlaylist();
   const deleteMutation = useDeletePlaylist();
@@ -142,12 +145,12 @@ export default function PlaylistsScreen() {
         router.push(`/playlists/${res.id}`);
       }
     } catch {
-      Alert.alert(t("common.error"), t("media.playlist.createError"));
+      AppAlert.alert(t("common.error"), t("media.playlist.createError"));
     }
   };
 
   const confirmDelete = (playlist: Playlist) => {
-    Alert.alert(
+    AppAlert.alert(
       t("common.delete"),
       t("media.playlist.confirmDelete", { name: playlist.name }),
       [
@@ -160,7 +163,7 @@ export default function PlaylistsScreen() {
               await deleteMutation.mutateAsync(playlist.id);
               toast.success(t("media.playlist.playlistDeleted"));
             } catch {
-              Alert.alert(t("common.error"), t("media.playlist.deleteError"));
+              AppAlert.alert(t("common.error"), t("media.playlist.deleteError"));
             }
           },
         },
@@ -191,7 +194,7 @@ export default function PlaylistsScreen() {
         }}
       />
       {isLoading ? (
-        <View style={{ padding: theme.spacing.md }}>
+        <View style={{ paddingVertical: theme.spacing.md, ...sideInsets }}>
           {Array.from({ length: 5 }).map((_, i) => (
             <View key={i} style={{ marginBottom: theme.spacing.sm }}>
               <Skeleton width="100%" height={64} borderRadius={theme.radii.md} />
@@ -204,7 +207,7 @@ export default function PlaylistsScreen() {
         <FlatList
           data={playlists ?? []}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={{ padding: theme.spacing.md }}
+          contentContainerStyle={{ paddingTop: theme.spacing.md, paddingBottom: theme.spacing.md + insets.bottom, ...sideInsets }}
           ItemSeparatorComponent={() => <View style={{ height: theme.spacing.sm }} />}
           refreshing={false}
           onRefresh={refetch}
@@ -231,78 +234,17 @@ export default function PlaylistsScreen() {
         visible={modalVisible}
         transparent
         animationType="fade"
+        statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setModalVisible(false)}
       >
-        <Pressable style={styles.overlay} onPress={() => setModalVisible(false)}>
-          <Pressable
-            style={[styles.modal, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}
-            onPress={() => {}}
-          >
-            <Text style={[styles.modalTitle, { color: theme.colors.text }]}>
-              {t("media.playlist.create")}
-            </Text>
-
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.colors.bg,
-                  color: theme.colors.text,
-                  borderColor: theme.colors.border,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-              placeholder={t("media.playlist.namePlaceholder")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={newName}
-              onChangeText={setNewName}
-              autoFocus
-            />
-
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  backgroundColor: theme.colors.bg,
-                  color: theme.colors.text,
-                  borderColor: theme.colors.border,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-              placeholder={t("media.playlist.descriptionPlaceholder")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={newDesc}
-              onChangeText={setNewDesc}
-            />
-
-            <View style={styles.typePicker}>
-              {(["manual", "smart"] as PlaylistType[]).map((type) => (
-                <TouchableOpacity
-                  key={type}
-                  onPress={() => setNewType(type)}
-                  style={[
-                    styles.typeBtn,
-                    {
-                      backgroundColor: newType === type ? theme.colors.accent : theme.colors.bg,
-                      borderColor: theme.colors.border,
-                      borderRadius: theme.radii.sm,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={{
-                      color: newType === type ? theme.colors.onAccent : theme.colors.text,
-                      fontWeight: "600",
-                      fontSize: 13,
-                    }}
-                  >
-                    {type === "manual" ? t("media.playlist.typeManual") : t("media.playlist.typeSmart")}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.modalActions}>
+        <SheetFrame
+          placement="center"
+          maxWidth={400}
+          onClose={() => setModalVisible(false)}
+          title={t("media.playlist.create")}
+          footer={
+            <>
               <TouchableOpacity
                 onPress={() => { setModalVisible(false); resetForm(); }}
                 style={[styles.actionBtn, { borderColor: theme.colors.border, borderRadius: theme.radii.sm }]}
@@ -320,13 +262,73 @@ export default function PlaylistsScreen() {
                   },
                 ]}
               >
-                <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
+                <Text style={{ color: newName.trim() ? theme.colors.onAccent : theme.colors.textMuted, fontWeight: "600" }}>
                   {createMutation.isPending ? "..." : t("common.create")}
                 </Text>
               </TouchableOpacity>
-            </View>
-          </Pressable>
-        </Pressable>
+            </>
+          }
+        >
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.bg,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.sm,
+              },
+            ]}
+            placeholder={t("media.playlist.namePlaceholder")}
+            placeholderTextColor={theme.colors.textMuted}
+            value={newName}
+            onChangeText={setNewName}
+            autoFocus
+          />
+
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: theme.colors.bg,
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+                borderRadius: theme.radii.sm,
+              },
+            ]}
+            placeholder={t("media.playlist.descriptionPlaceholder")}
+            placeholderTextColor={theme.colors.textMuted}
+            value={newDesc}
+            onChangeText={setNewDesc}
+          />
+
+          <View style={styles.typePicker}>
+            {(["manual", "smart"] as PlaylistType[]).map((type) => (
+              <TouchableOpacity
+                key={type}
+                onPress={() => setNewType(type)}
+                style={[
+                  styles.typeBtn,
+                  {
+                    backgroundColor: newType === type ? theme.colors.accent : theme.colors.bg,
+                    borderColor: theme.colors.border,
+                    borderRadius: theme.radii.sm,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: newType === type ? theme.colors.onAccent : theme.colors.text,
+                    fontWeight: "600",
+                    fontSize: 13,
+                  }}
+                >
+                  {type === "manual" ? t("media.playlist.typeManual") : t("media.playlist.typeSmart")}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </SheetFrame>
       </Modal>
     </View>
   );
@@ -339,18 +341,8 @@ const styles = StyleSheet.create({
   iconBox: { width: 40, height: 40, justifyContent: "center", alignItems: "center", marginRight: 12 },
   name: { fontSize: 16, fontWeight: "600" },
   desc: { fontSize: 12, marginTop: 2 },
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
-  modal: { width: "100%", maxWidth: 400, padding: 20 },
-  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 16 },
   input: { borderWidth: 1, padding: 12, fontSize: 15, marginBottom: 12 },
   typePicker: { flexDirection: "row", gap: 8, marginBottom: 16 },
   typeBtn: { flex: 1, paddingVertical: 10, alignItems: "center", borderWidth: 1 },
-  modalActions: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
   actionBtn: { paddingHorizontal: 20, paddingVertical: 10, borderWidth: 1, borderColor: "transparent" },
 });

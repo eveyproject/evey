@@ -12,7 +12,11 @@ const dl = vi.hoisted(() => ({ downloadAll: vi.fn(), ids: [] as string[] }));
 vi.mock("../../../src/hooks/usePlaylistDownloadAll", () => ({
   usePlaylistDownloadAll: (ids: string[]) => { dl.ids = ids; return { downloadAll: dl.downloadAll, downloading: false }; },
 }));
+vi.mock("../../../src/components/SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),

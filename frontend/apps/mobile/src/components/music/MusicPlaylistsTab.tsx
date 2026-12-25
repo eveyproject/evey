@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { formatTime } from "@evey/api";
-import { View, Text, FlatList, TouchableOpacity, Pressable, Alert, StyleSheet } from "react-native";
+import { View, Text, FlatList, TouchableOpacity, Pressable, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../providers/ThemeProvider";
 import { useAuthHeaders } from "../../hooks/useAuthenticatedImage";
 import { useServerUrl } from "../../hooks/useServerUrl";
@@ -14,6 +15,7 @@ import { TrackArt } from "./TrackArt";
 import type { Track } from "./musicTypes";
 import { shuffleArray } from "../../lib/shuffleArray";
 import { LoadFailed } from "../LoadFailed";
+import { AppAlert as Alert } from "../AppAlert";
 
 function toQueueTrack(tr: Track): QueueTrack {
   return { id: tr.id, title: tr.title, artist: tr.artist, album: tr.album, duration: tr.duration };
@@ -34,10 +36,13 @@ interface Props {
   // Enables the server-side "generate playlist" button (web parity); the
   // endpoint needs a music library to sample from.
   libraryId?: string;
+  // The music screen's own header, scrolled away with the list.
+  header?: ReactElement;
 }
 
-export function MusicPlaylistsTab({ libraryTracks, initialSelectedId = null, libraryId }: Props) {
+export function MusicPlaylistsTab({ header, libraryTracks, initialSelectedId = null, libraryId }: Props) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const authHeaders = useAuthHeaders();
   const serverUrl = useServerUrl();
@@ -144,9 +149,12 @@ export function MusicPlaylistsTab({ libraryTracks, initialSelectedId = null, lib
     [t, deletePlaylist],
   );
 
+  const listContent = { paddingRight: insets.right, paddingBottom: 16 + insets.bottom };
+
   if (selectedId) {
-    return (
-      <View style={{ flex: 1 }}>
+    const detailHeader = (
+      <>
+        {header}
         <View style={[styles.detailHeader, { paddingHorizontal: theme.spacing.md }]}>
           <Pressable onPress={() => setSelectedId(null)} hitSlop={8} accessibilityLabel={t("common.back")}>
             <Ionicons name="arrow-back" size={22} color={theme.colors.text} />
@@ -165,95 +173,101 @@ export function MusicPlaylistsTab({ libraryTracks, initialSelectedId = null, lib
             </TouchableOpacity>
           )}
         </View>
-        {detailLoading ? (
-          <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.loading")}</Text>
-        ) : detailFailed ? (
-          // Same distinction as the list above: "this playlist is empty" is a
-          // statement about the playlist, not about the network.
-          <LoadFailed inline onRetry={() => void refetchDetail?.()} />
-        ) : (
-          <FlatList
-            data={playlistTracks}
-            keyExtractor={(item, i) => `${item.id}-${i}`}
-            contentContainerStyle={{ paddingBottom: 32 }}
-            ListEmptyComponent={
-              <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.emptyPlaylist")}</Text>
-            }
-            renderItem={({ item, index }) => (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => handlePlay(index)}
-                style={[styles.trackRow, { borderBottomColor: theme.colors.surface }]}
-              >
-                <TrackArt trackID={item.id} size={36} authHeaders={authHeaders} serverUrl={serverUrl} theme={theme} />
-                <View style={styles.trackInfo}>
-                  <Text style={[styles.trackTitle, { color: theme.colors.text }]} numberOfLines={1}>
-                    {item.title || "-"}
-                  </Text>
-                  <Text style={{ color: theme.colors.textMuted, fontSize: 12 }} numberOfLines={1}>
-                    {item.artist || "-"}
-                  </Text>
-                </View>
-                {item.duration > 0 && (
-                  <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{formatTime(item.duration)}</Text>
-                )}
-                <Pressable
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    handleRemove(item.id);
-                  }}
-                  hitSlop={8}
-                  style={[styles.iconBtn, demo ? { opacity: DEMO_LOCKED_OPACITY } : null]}
-                  accessibilityLabel={t("common.delete")}
-                  {...lock}
-                >
-                  <Ionicons name="close-circle-outline" size={20} color={theme.colors.textMuted} />
-                </Pressable>
-              </TouchableOpacity>
-            )}
-          />
-        )}
-      </View>
+      </>
     );
-  }
-
-  if (listLoading) {
-    return <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.loading")}</Text>;
-  }
-
-  // Not the empty state: "you have no playlists" is a statement about the
-  // account, and a fetch that failed has not earned it. Same call as
-  // AddToPlaylistSheet, which already draws this distinction.
-  if (listFailed) {
-    return <LoadFailed inline onRetry={() => void refetchList?.()} />;
+    return (
+      <FlatList
+        key="playlist-detail"
+        data={detailLoading || detailFailed ? [] : playlistTracks}
+        keyExtractor={(item, i) => `${item.id}-${i}`}
+        ListHeaderComponent={detailHeader}
+        contentContainerStyle={listContent}
+        ListEmptyComponent={
+          detailLoading ? (
+            <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.loading")}</Text>
+          ) : detailFailed ? (
+            // Same distinction as the list below: "this playlist is empty" is a
+            // statement about the playlist, not about the network.
+            <LoadFailed inline onRetry={() => void refetchDetail?.()} />
+          ) : (
+            <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.emptyPlaylist")}</Text>
+          )
+        }
+        renderItem={({ item, index }) => (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => handlePlay(index)}
+            style={[styles.trackRow, { borderBottomColor: theme.colors.surface }]}
+          >
+            <TrackArt trackID={item.id} size={36} authHeaders={authHeaders} serverUrl={serverUrl} theme={theme} />
+            <View style={styles.trackInfo}>
+              <Text style={[styles.trackTitle, { color: theme.colors.text }]} numberOfLines={1}>
+                {item.title || "-"}
+              </Text>
+              <Text style={{ color: theme.colors.textMuted, fontSize: 12 }} numberOfLines={1}>
+                {item.artist || "-"}
+              </Text>
+            </View>
+            {item.duration > 0 && (
+              <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{formatTime(item.duration)}</Text>
+            )}
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                handleRemove(item.id);
+              }}
+              hitSlop={8}
+              style={[styles.iconBtn, demo ? { opacity: DEMO_LOCKED_OPACITY } : null]}
+              accessibilityLabel={t("common.delete")}
+              {...lock}
+            >
+              <Ionicons name="close-circle-outline" size={20} color={theme.colors.textMuted} />
+            </Pressable>
+          </TouchableOpacity>
+        )}
+      />
+    );
   }
 
   return (
     <FlatList
-      data={manualPlaylists}
+      key="playlists"
+      data={listLoading || listFailed ? [] : manualPlaylists}
       keyExtractor={(item) => item.id}
-      contentContainerStyle={{ padding: 16, gap: 8 }}
+      contentContainerStyle={{ ...listContent, gap: 8 }}
       ListHeaderComponent={
-        libraryId ? (
-          <TouchableOpacity
-            onPress={handleGenerate}
-            disabled={generate.isPending}
-            testID="generate-playlist-btn"
-            style={[
-              styles.generateBtn,
-              { backgroundColor: theme.colors.accent, borderRadius: theme.radii.sm, opacity: demo ? DEMO_LOCKED_OPACITY : generate.isPending ? 0.5 : 1 },
-            ]}
-            {...lock}
-          >
-            <Ionicons name="sparkles" size={16} color={theme.colors.onAccent} />
-            <Text style={{ color: theme.colors.onAccent, fontSize: 13, fontWeight: "600" }}>
-              {generate.isPending ? t("media.playlist.generating", "Generating...") : t("media.playlist.generate", "Generate playlist")}
-            </Text>
-          </TouchableOpacity>
-        ) : undefined
+        <>
+          {header}
+          {libraryId && !listLoading && !listFailed ? (
+            <TouchableOpacity
+              onPress={handleGenerate}
+              disabled={generate.isPending}
+              testID="generate-playlist-btn"
+              style={[
+                styles.generateBtn,
+                { backgroundColor: theme.colors.accent, borderRadius: theme.radii.sm, opacity: demo ? DEMO_LOCKED_OPACITY : generate.isPending ? 0.5 : 1 },
+              ]}
+              {...lock}
+            >
+              <Ionicons name="sparkles" size={16} color={theme.colors.onAccent} />
+              <Text style={{ color: theme.colors.onAccent, fontSize: 13, fontWeight: "600" }}>
+                {generate.isPending ? t("media.playlist.generating", "Generating...") : t("media.playlist.generate", "Generate playlist")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </>
       }
       ListEmptyComponent={
-        <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.noPlaylists")}</Text>
+        listLoading ? (
+          <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.loading")}</Text>
+        ) : listFailed ? (
+          // Not the empty state: "you have no playlists" is a statement about the
+          // account, and a fetch that failed has not earned it. Same call as
+          // AddToPlaylistSheet, which already draws this distinction.
+          <LoadFailed inline onRetry={() => void refetchList?.()} />
+        ) : (
+          <Text style={[styles.centerText, { color: theme.colors.textMuted }]}>{t("media.music.noPlaylists")}</Text>
+        )
       }
       renderItem={({ item }) => (
         <View style={[styles.playlistRow, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
@@ -294,6 +308,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 9,
+    marginHorizontal: 16,
     marginBottom: 8,
   },
   trackRow: {
@@ -307,6 +322,6 @@ const styles = StyleSheet.create({
   trackInfo: { flex: 1 },
   trackTitle: { fontSize: 14, fontWeight: "500" },
   iconBtn: { padding: 6 },
-  playlistRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12 },
+  playlistRow: { flexDirection: "row", alignItems: "center", marginHorizontal: 16, paddingHorizontal: 14, paddingVertical: 12 },
   playlistName: { fontSize: 15, fontWeight: "600" },
 });

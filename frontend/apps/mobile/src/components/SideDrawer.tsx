@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import { View, Text, Pressable, StyleSheet, Animated, Modal, ScrollView } from "react-native";
 import { router, usePathname } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "@evey/store";
@@ -112,6 +113,7 @@ export function SideDrawer() {
   const { t } = useTranslation();
   const { isOpen, close, dismiss, translateX } = useDrawer();
   const pathname = usePathname();
+  const insets = useSafeAreaInsets();
   const isAdmin = useAuthStore((s) => s.isAdmin);
   const { data: requestPolicy } = useMediaRequestServiceGetRequestPolicy();
   const pluginAdminEntries = usePluginSlotEntries("admin.nav");
@@ -148,7 +150,7 @@ export function SideDrawer() {
           size={ICON_SIZE.lg}
           color={active ? theme.colors.accent : theme.colors.textMuted}
         />
-        <Text style={[styles.navLabel, { color: active ? theme.colors.accent : theme.colors.text }]} numberOfLines={1}>
+        <Text style={[styles.navLabel, { color: active ? theme.colors.accent : theme.colors.text }]} numberOfLines={2}>
           {t(item.labelKey)}
         </Text>
       </Pressable>
@@ -157,7 +159,7 @@ export function SideDrawer() {
 
   return (
     // onRequestClose carries Back and a hardware keyboard's Escape on Android.
-    <Modal transparent animationType="none" visible={isOpen} onRequestClose={dismiss}>
+    <Modal transparent animationType="none" statusBarTranslucent navigationBarTranslucent visible={isOpen} onRequestClose={dismiss}>
       <Pressable style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]} onPress={dismiss} accessible accessibilityLabel={t("common.close", "Close")} accessibilityRole="button" />
       <Animated.View
         // Trap the screen reader inside the tray: a transparent iOS modal
@@ -168,7 +170,9 @@ export function SideDrawer() {
         style={[
           styles.drawer,
           {
-            width: DRAWER_WIDTH,
+            width: DRAWER_WIDTH + insets.left,
+            paddingLeft: insets.left,
+            paddingTop: insets.top + 16,
             backgroundColor: theme.colors.surface,
             borderRightColor: theme.colors.border,
             transform: [{ translateX }],
@@ -184,7 +188,7 @@ export function SideDrawer() {
             height. The user/logout entries live in the topbar UserMenu now.
             Inside /admin the tray swaps to the admin sections + "back to app",
             mirroring the web sidebar's two modes. */}
-        <ScrollView style={styles.nav} contentContainerStyle={styles.navContent} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.nav} contentContainerStyle={[styles.navContent, { paddingBottom: insets.bottom + 24 }]} showsVerticalScrollIndicator={false}>
           {isOnAdmin && isAdmin ? (
             <>
               <Pressable
@@ -195,7 +199,7 @@ export function SideDrawer() {
                 accessibilityRole="menuitem"
               >
                 <Ionicons name="arrow-back-outline" size={ICON_SIZE.lg} color={theme.colors.textMuted} />
-                <Text style={[styles.navLabel, { color: theme.colors.text }]} numberOfLines={1}>{t("common.nav.backToApp")}</Text>
+                <Text style={[styles.navLabel, { color: theme.colors.text }]} numberOfLines={2}>{t("common.nav.backToApp")}</Text>
               </Pressable>
               {ADMIN_SECTIONS.map((section) => (
                 <Fragment key={section.titleKey}>
@@ -233,7 +237,7 @@ export function SideDrawer() {
                               size={ICON_SIZE.lg}
                               color={active ? theme.colors.accent : theme.colors.textMuted}
                             />
-                            <Text style={[styles.navLabel, { color: active ? theme.colors.accent : theme.colors.text }]} numberOfLines={1}>
+                            <Text style={[styles.navLabel, { color: active ? theme.colors.accent : theme.colors.text }]} numberOfLines={2}>
                               {entry.name}
                             </Text>
                           </Pressable>
@@ -258,7 +262,7 @@ export function SideDrawer() {
                   accessibilityRole="menuitem"
                 >
                   <Ionicons name="settings-outline" size={ICON_SIZE.lg} color={theme.colors.textMuted} />
-                  <Text style={[styles.navLabel, { color: theme.colors.text }]} numberOfLines={1}>
+                  <Text style={[styles.navLabel, { color: theme.colors.text }]} numberOfLines={2}>
                     {t("common.nav.admin")}
                   </Text>
                 </Pressable>
@@ -289,15 +293,13 @@ const styles = StyleSheet.create({
   },
   logoRow: {
     paddingHorizontal: 20,
-    paddingTop: 52,
-    paddingBottom: 20,
+    paddingBottom: 16,
   },
   nav: {
     flex: 1,
   },
   navContent: {
     paddingHorizontal: 8,
-    paddingBottom: 24,
   },
   navItem: {
     flexDirection: "row",

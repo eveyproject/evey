@@ -2,7 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import React from "react";
 
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: ({ children, style }: any) => React.createElement("div", { "data-opacity": Array.isArray(style) ? undefined : style?.opacity, "data-bg": Array.isArray(style) ? style[1]?.backgroundColor : style?.backgroundColor }, children),
   Pressable: ({ children, onPress, accessibilityLabel, accessibilityRole, style }: any) =>
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, role: accessibilityRole, "data-top": style.top, "data-left": style.left }, children),

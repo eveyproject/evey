@@ -1,92 +1,81 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 
-// A dead music search request used to render as "no results", exactly what a
-// query with zero matches looks like - the music branch never destructured
-// isError, unlike the media branch right above it in the same screen.
-
 vi.mock("react-native", () => ({
-  View: ({ children, ...p }: any) => React.createElement("div", p, children),
-  Text: ({ children, ...p }: any) => React.createElement("span", p, children),
-  TextInput: ({ accessibilityLabel, onChangeText, ...p }: any) =>
-    React.createElement("input", {
-      "aria-label": accessibilityLabel,
-      onChange: (e: any) => onChangeText?.(e.target.value),
-      ...p,
-    }),
-  FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) =>
-    React.createElement(
-      "div",
-      null,
-      (data ?? []).length === 0
-        ? (ListEmptyComponent ?? null)
-        : data.map((item: any, i: number) =>
-            React.createElement(React.Fragment, { key: keyExtractor ? keyExtractor(item, i) : i }, renderItem({ item, index: i })),
-          ),
-    ),
-  TouchableOpacity: ({ children, onPress, accessibilityLabel, ...p }: any) =>
-    React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
-  Pressable: ({ children, onPress, accessibilityLabel, ...p }: any) =>
-    React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
-  ScrollView: ({ children, ...p }: any) => React.createElement("div", p, children),
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  View: ({ children }: any) => React.createElement("div", null, children),
+  Text: ({ children }: any) => React.createElement("span", null, children),
+  TextInput: ({ accessibilityLabel }: any) => React.createElement("input", { "aria-label": accessibilityLabel }),
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
+  ActivityIndicator: () => null,
+  Pressable: ({ children, onPress, accessibilityLabel }: any) => React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
+  TouchableOpacity: ({ children, onPress, accessibilityLabel }: any) => React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
+  FlatList: ({ data, renderItem, ListHeaderComponent, ListEmptyComponent }: any) =>
+    React.createElement("div", { "data-testid": "list" }, ListHeaderComponent, data.length ? data.map((item: any) => React.createElement("div", { key: item.id }, renderItem({ item }))) : ListEmptyComponent),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
-  PixelRatio: { get: () => 2 },
 }));
-vi.mock("expo-image", () => ({ Image: (p: any) => React.createElement("img", { alt: "", ...p }) }));
-vi.mock("@expo/vector-icons/Ionicons", () => ({ default: (p: any) => React.createElement("span", p) }));
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
+vi.mock("expo-image", () => ({ Image: () => null }));
+vi.mock("../../../src/components/Skeleton", () => ({ Skeleton: () => null }));
+const route = vi.hoisted(() => ({ params: {} as Record<string, string>, setParams: vi.fn(), push: vi.fn() }));
 vi.mock("expo-router", () => ({
-  useRouter: () => ({ push: vi.fn() }),
-  useLocalSearchParams: () => ({}),
+  useRouter: () => route,
+  useLocalSearchParams: () => route.params,
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
-vi.mock("expo-secure-store", () => ({ getItem: () => null, setItem: () => undefined }));
-vi.mock("../../../src/providers/ThemeProvider", () => ({
-  useTheme: () => ({
-    colors: { bg: "#000", text: "#fff", textMuted: "#888", accent: "#f00", onAccent: "#fff", surface: "#111", surfaceRaised: "#222", border: "#333" },
-    radii: { sm: 4, md: 8, lg: 12 },
-    spacing: { sm: 4, md: 8, lg: 12, xl: 16 },
-  }),
-}));
-vi.mock("../../../src/hooks/useAuthenticatedImage", () => ({ useAuthHeaders: () => ({}) }));
-vi.mock("../../../src/hooks/useServerUrl", () => ({ useServerUrl: () => "http://srv" }));
-vi.mock("../../../src/hooks/useDebounce", () => ({ useDebounce: (v: string) => v }));
+vi.mock("expo-secure-store", () => ({ getItem: () => JSON.stringify(["older"]), setItem: vi.fn() }));
+vi.mock("../../../src/providers/ThemeProvider", () => ({ useTheme: () => ({ colors: {}, radii: {}, spacing: {} }) }));
+vi.mock("../../../src/hooks/useServerUrl", () => ({ useServerUrl: () => "" }));
+vi.mock("../../../src/hooks/useAuthenticatedImage", () => ({ useAuthHeaders: () => undefined }));
 vi.mock("../../../src/hooks/useAllGenres", () => ({ useAllGenres: () => ({ data: [] }) }));
-vi.mock("../../../src/stores/musicQueue", () => ({
-  useMusicQueueStore: (sel: (s: any) => unknown) => sel({ setQueue: vi.fn() }),
-}));
-
-let mediaError = false;
-let musicError = false;
-const mediaRefetch = vi.fn();
-const musicRefetch = vi.fn();
-
+vi.mock("../../../src/stores/musicQueue", () => ({ useMusicQueueStore: () => vi.fn() }));
+vi.mock("../../../src/components/music/musicSource", () => ({ searchTrackMusicSource: vi.fn() }));
+const api = vi.hoisted(() => ({ items: [] as unknown[], media: vi.fn(), music: vi.fn() }));
 vi.mock("@evey/api", () => ({
-  displayTitle: (item: any) => item.title ?? "",
-  useLibraryServiceSearchMedia: () => ({ data: { items: [], totalHits: 0 }, isLoading: false, isError: mediaError, refetch: mediaRefetch }),
-  useMusicServiceSearchMusic: () => ({ data: { tracks: [] }, isLoading: false, isError: musicError, refetch: musicRefetch }),
+  displayTitle: (i: { title: string }) => i.title,
+  useLibraryServiceSearchMedia: (req: unknown, o: { query: { enabled: boolean } }) => { api.media(req, o.query.enabled); return { data: { items: api.items }, isLoading: false, isError: false, refetch: vi.fn() }; },
+  useMusicServiceSearchMusic: (req: unknown, o: { query: { enabled: boolean } }) => { api.music(req, o.query.enabled); return { data: { tracks: [] }, isLoading: false, isError: false, refetch: vi.fn() }; },
 }));
 
 import SearchScreen from "./search";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mediaError = false;
-  musicError = false;
+  route.params = { q: " avatar " };
+  api.items = [{ id: "m1", title: "Avatar", year: 2009, type: "MEDIA_ITEM_TYPE_MOVIE" }];
 });
 
-describe("SearchScreen - music scope, loading vs failure vs empty", () => {
-  it("shows LoadFailed with a retry, not 'no results', when the music search fails", () => {
-    musicError = true;
+describe("Search page", () => {
+  it("searches the query of the route and names the type in the viewer's language", () => {
     render(<SearchScreen />);
+    expect(api.media).toHaveBeenCalledWith(expect.objectContaining({ query: "avatar" }), true);
+    expect(screen.getByText("2009 · media.itemType.movie")).toBeTruthy();
+    expect(screen.queryByLabelText("media.search.placeholder")).toBeNull();
+  });
 
-    fireEvent.change(screen.getByLabelText("media.search.placeholder"), { target: { value: "abba" } });
-    fireEvent.click(screen.getByText("media.search.sectionMusic"));
+  it("scrolls the open filters with the results", () => {
+    render(<SearchScreen />);
+    fireEvent.click(screen.getByText("media.search.filters"));
+    const list = screen.getByTestId("list");
+    expect(list.contains(screen.getByLabelText("media.search.fromYear"))).toBe(true);
+    expect(list.contains(screen.getByText("Avatar"))).toBe(true);
+  });
 
-    expect(screen.getByText("common.loadError")).toBeTruthy();
-    expect(screen.queryByText("media.search.noResults")).toBeNull();
+  it("says that nothing was found inside the same list", () => {
+    api.items = [];
+    render(<SearchScreen />);
+    expect(screen.getByTestId("list").textContent).toContain("media.search.noResultsFor");
+  });
 
-    fireEvent.click(screen.getByText("common.retry"));
-    expect(musicRefetch).toHaveBeenCalledOnce();
+  it("follows the kind of the route, and offers past queries when there is none", () => {
+    route.params = { q: "queen", kind: "music" };
+    const { rerender } = render(<SearchScreen />);
+    expect(api.music).toHaveBeenLastCalledWith(expect.objectContaining({ query: "queen" }), true);
+    route.params = {};
+    rerender(<SearchScreen />);
+    fireEvent.click(screen.getByText("older"));
+    expect(route.setParams).toHaveBeenCalledWith({ q: "older" });
   });
 });

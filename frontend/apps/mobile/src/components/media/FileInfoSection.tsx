@@ -6,6 +6,25 @@ import { episodeFileRows, formatBytes, formatChannelLayout, formatDurationMs, la
 import { resolutionLabel } from "@evey/client";
 import { useTheme } from "../../providers/ThemeProvider";
 
+const STREAM_TYPE_KEYS: Record<string, string> = {
+  MEDIA_STREAM_TYPE_VIDEO: "media.streams.video",
+  MEDIA_STREAM_TYPE_AUDIO: "media.streams.audio",
+  MEDIA_STREAM_TYPE_SUBTITLE: "media.streams.subtitles",
+};
+
+const SUBTITLE_CODECS: Record<string, string> = {
+  hdmv_pgs_subtitle: "PGS",
+  dvd_subtitle: "VobSub",
+  dvb_subtitle: "DVB",
+  subrip: "SRT",
+  mov_text: "TX3G",
+  webvtt: "WebVTT",
+};
+
+function codecName(codec?: string): string | undefined {
+  return codec ? SUBTITLE_CODECS[codec.toLowerCase()] ?? codec.toUpperCase() : undefined;
+}
+
 function hdrLabel(s?: V1MediaStream): string | null {
   if (!s) return null;
   switch (s.colorTransfer?.trim().toLowerCase()) {
@@ -55,7 +74,7 @@ export function FileInfoSection({ item, episodes }: { item: V1MediaItem; episode
       )}
       <Pressable
         onPress={() => setOpen((v) => !v)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: theme.spacing.sm }}
+        style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40 }}
         accessible={true}
         accessibilityLabel={t("media.detail.fileInfo")}
         accessibilityRole="button"
@@ -97,7 +116,8 @@ export function FileInfoSection({ item, episodes }: { item: V1MediaItem; episode
           {item.streams && item.streams.length > 0 ? (
             <View style={{ gap: 4, marginTop: 4 }}>
               {item.streams.map((s, i) => {
-                const typeLabel = s.type?.replace("MEDIA_STREAM_TYPE_", "") ?? "";
+                const typeKey = s.type ? STREAM_TYPE_KEYS[s.type] : undefined;
+                const typeLabel = typeKey ? t(typeKey) : s.type?.replace("MEDIA_STREAM_TYPE_", "") ?? "";
                 // Same words as web: the tier then the frame, the language by name.
                 const tier = resolutionLabel(s);
                 const frame = s.width && s.height ? `${s.width}×${s.height}` : undefined;
@@ -106,11 +126,11 @@ export function FileInfoSection({ item, episodes }: { item: V1MediaItem; episode
                 const language = name && name.toLowerCase() !== s.title?.trim().toLowerCase() ? name : undefined;
                 return (
                   <View key={i} style={{ flexDirection: "row", gap: 8 }}>
-                    <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "600", width: 60 }}>
+                    <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "600", width: 72 }}>
                       {typeLabel}
                     </Text>
                     <Text style={{ color: theme.colors.textMuted, fontSize: 11, flex: 1 }} numberOfLines={1}>
-                      {[s.codec, language, s.title, res].filter(Boolean).join(" - ")}
+                      {[codecName(s.codec), language, s.title, res].filter(Boolean).join(" - ")}
                     </Text>
                   </View>
                 );

@@ -7,7 +7,11 @@ import React from "react";
 // in English regardless of the app's language.
 
 vi.mock("../hooks/usePlaylistDownloadAll", () => ({ usePlaylistDownloadAll: () => ({ downloadAll: vi.fn(), downloading: false }) }));
+vi.mock("../components/SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   TouchableOpacity: ({ children, onPress, accessibilityLabel, ...p }: any) =>

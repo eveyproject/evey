@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, FlatList, Pressable, Switch, Alert, ActivityIndicator, Modal, TextInput, StyleSheet, ScrollView, Share } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, TextInput, StyleSheet, ScrollView, Share } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -21,7 +21,11 @@ import {
   apiErrorMessage,
 } from "@evey/api";
 import { toast, useAuthStore, useDemoStore, demoLocks } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { BottomSheet } from "../../../src/components/BottomSheet";
+import { useKeyboardHeight } from "../../../src/hooks/useKeyboardHeight";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { type ConfigFieldSchema, normaliseOptions, pluginSettlingInterval, refreshPluginLists, useViewerListFollowsPluginStates, validateConfigField } from "@evey/client";
 import {
@@ -146,10 +150,9 @@ function SchemaField({
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{schema.description}</Text>
           ) : null}
         </View>
-        <Switch
+        <AppSwitch
           value={value === "true"}
           onValueChange={(v) => onChange(String(v))}
-          trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
         />
       </View>
     );
@@ -389,21 +392,16 @@ function PluginLogsSection({ pluginId, theme, t }: { pluginId: string; theme: Th
 
 // --- Install-from-URL preview -------------------------------------------
 
-function InstallPreviewPanel({ preview, theme, t, installing, onCancel, onConfirm, onKeyTrusted }: {
+function InstallPreviewPanel({ preview, theme, t, onKeyTrusted }: {
   preview: InstallPreview;
   theme: Theme;
   t: TFunction;
-  installing: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
   onKeyTrusted: (name: string) => void;
 }) {
-  const warn = installPreviewHasWarnings(preview);
   const issues = preview.analysis?.issues ?? [];
   const urls = preview.analysis?.urls ?? [];
   return (
     <>
-      <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "700" }}>{preview.name}</Text>
       <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
         v{preview.version}{preview.language ? ` - ${preview.language}` : ""}{preview.author ? ` - ${preview.author}` : ""}
       </Text>
@@ -460,34 +458,41 @@ function InstallPreviewPanel({ preview, theme, t, installing, onCancel, onConfir
           ))}
         </View>
       ) : null}
-      <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-        <Pressable
-          onPress={onCancel}
-          style={{ flex: 1, alignItems: "center", paddingVertical: theme.spacing.sm + 2, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}
-        >
-          <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel")}</Text>
-        </Pressable>
-        <Pressable
-          onPress={onConfirm}
-          disabled={installing}
-          style={{
-            flex: 1,
-            alignItems: "center",
-            paddingVertical: theme.spacing.sm + 2,
-            borderRadius: theme.radii.md,
-            backgroundColor: warn ? theme.colors.warning : theme.colors.accent,
-            opacity: installing ? 0.5 : 1,
-          }}
-        >
-          {installing ? (
-            <ActivityIndicator color={theme.colors.onAccent} size="small" />
-          ) : (
-            <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
-              {warn ? t("admin.plugins.installAnyway", "Install Anyway") : t("admin.plugins.install", "Install")}
-            </Text>
-          )}
-        </Pressable>
-      </View>
+    </>
+  );
+}
+
+function SheetActions({ theme, t, onCancel, label, onPress, disabled, busy, color }: {
+  theme: Theme;
+  t: TFunction;
+  onCancel: () => void;
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+  color?: string;
+}) {
+  return (
+    <>
+      <Pressable
+        onPress={onCancel}
+        accessibilityRole="button"
+        style={[styles.sheetBtn, { borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }]}
+      >
+        <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel")}</Text>
+      </Pressable>
+      <Pressable
+        onPress={onPress}
+        disabled={disabled || busy}
+        accessibilityRole="button"
+        style={[styles.sheetBtn, { borderRadius: theme.radii.md, backgroundColor: color ?? theme.colors.accent, opacity: disabled || busy ? 0.5 : 1 }]}
+      >
+        {busy ? (
+          <ActivityIndicator color={theme.colors.onAccent} size="small" />
+        ) : (
+          <Text style={{ color: theme.colors.onAccent, fontWeight: "600", textAlign: "center" }}>{label}</Text>
+        )}
+      </Pressable>
     </>
   );
 }
@@ -646,164 +651,132 @@ function PluginUpdateModal({
     (publisherBlock && !publisherAck);
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={onClose} />
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: theme.colors.surface,
-          borderTopLeftRadius: theme.radii.lg,
-          borderTopRightRadius: theme.radii.lg,
-          padding: theme.spacing.md,
-          paddingBottom: theme.spacing.xl,
-          maxHeight: "80%",
-        }}
-      >
-        <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "700", marginBottom: 8 }}>
-          {t("admin.plugin.updateDialog.title", { name: pluginName || pluginId, defaultValue: "Update {{name}}" })}
-        </Text>
+    <BottomSheet
+      visible
+      onClose={onClose}
+      title={t("admin.plugin.updateDialog.title", { name: pluginName || pluginId, defaultValue: "Update {{name}}" })}
+      footer={
+        <SheetActions
+          theme={theme}
+          t={t}
+          onCancel={onClose}
+          label={t("admin.plugin.updateDialog.apply", "Apply update")}
+          onPress={() => void handleApply()}
+          disabled={applyDisabled}
+          busy={phase === "applying"}
+        />
+      }
+    >
+      {phase === "previewing" ? (
+        <View style={{ alignItems: "center", paddingVertical: 24 }}>
+          <ActivityIndicator color={theme.colors.accent} size="large" />
+          <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>
+            {t("admin.plugin.updateDialog.analyzing", "Analyzing candidate...")}
+          </Text>
+        </View>
+      ) : null}
 
-        {phase === "previewing" ? (
-          <View style={{ alignItems: "center", paddingVertical: 24 }}>
-            <ActivityIndicator color={theme.colors.accent} size="large" />
-            <Text style={{ color: theme.colors.textMuted, marginTop: 8 }}>
-              {t("admin.plugin.updateDialog.analyzing", "Analyzing candidate...")}
+      {preview && phase !== "previewing" ? (
+        <View>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: 8 }}>
+            v{preview.currentVersion ?? "?"} {"->"} v{preview.candidateVersion ?? "?"}
+          </Text>
+          {needsPermAck ? (
+            <View style={[styles.noticeBox, { borderColor: theme.colors.error }]}>
+              <Text style={{ color: theme.colors.error, fontWeight: "700", fontSize: 12 }}>
+                {t("admin.plugin.updateDialog.bannerRequiresAck", "This update requests new permissions - review before applying")}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.noticeBox, { borderColor: theme.colors.success }]}>
+              <Text style={{ color: theme.colors.success, fontWeight: "700", fontSize: 12 }}>
+                {t("admin.plugin.updateDialog.bannerSafe", "No permission changes - safe update")}
+              </Text>
+            </View>
+          )}
+          <DiffRows theme={theme} label={t("admin.plugins.permissions", "Permissions")} added={preview.permissionsAdded} removed={preview.permissionsRemoved} />
+          <DiffRows theme={theme} label={t("admin.plugins.capabilities", "Capabilities")} added={preview.capabilitiesAdded} removed={preview.capabilitiesRemoved} />
+          <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabSlots", "Slots")} added={preview.slotsAdded} removed={preview.slotsRemoved} />
+          <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabExternalFetch", "External calls")} added={preview.externalFetchAdded} removed={preview.externalFetchRemoved} />
+
+          {/* New security findings introduced by the update. */}
+          <View style={{ marginTop: 10 }}>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
+              {t("admin.plugin.updateDialog.tabFindings", "Findings")}
+            </Text>
+            {(preview.newFindings?.length ?? 0) === 0 ? (
+              <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>{t("admin.plugin.updateDialog.noFindings", "No findings")}</Text>
+            ) : (
+              preview.newFindings!.map((f, i) => (
+                <View key={i} style={{ marginTop: 4 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <Text style={{ color: f.severity === "critical" ? theme.colors.error : theme.colors.warning, fontSize: 11, fontWeight: "700" }}>{(f.severity ?? "info").toUpperCase()}</Text>
+                    <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{f.category}</Text>
+                  </View>
+                  {f.description ? <Text style={{ color: theme.colors.text, fontSize: 11 }}>{f.description}</Text> : null}
+                  {f.file ? <Text style={{ color: theme.colors.textMuted, fontSize: 10 }}>{f.file}:{f.line ?? 0}</Text> : null}
+                </View>
+              ))
+            )}
+          </View>
+
+          {/* Signature status of the candidate. */}
+          <View style={{ marginTop: 10 }}>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
+              {t("admin.plugin.updateDialog.tabSignature", "Signature")}
+            </Text>
+            <Text style={{ fontSize: 12, marginTop: 2, fontWeight: "600", color: sigColor(theme, preview) }}>
+              {sigLabel(t, preview)}
+            </Text>
+            {preview.signature?.keyFingerprint ? (
+              <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace", marginTop: 2 }}>
+                {t("admin.plugin.signature.fingerprint", "Fingerprint")}: {preview.signature.keyFingerprint}
+              </Text>
+            ) : null}
+            <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: 2 }}>
+              {t("admin.plugin.signature.continuity", "Key continuity")}: {continuityLabel(t, preview.signature?.continuity)}
             </Text>
           </View>
-        ) : null}
-
-        {preview && phase !== "previewing" ? (
-          <ScrollView style={{ maxHeight: 320 }}>
-            <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginBottom: 8 }}>
-              v{preview.currentVersion ?? "?"} {"->"} v{preview.candidateVersion ?? "?"}
-            </Text>
-            {needsPermAck ? (
+          {publisherBlock ? (
+            <View style={{ marginTop: 12, gap: 8 }}>
               <View style={[styles.noticeBox, { borderColor: theme.colors.error }]}>
                 <Text style={{ color: theme.colors.error, fontWeight: "700", fontSize: 12 }}>
-                  {t("admin.plugin.updateDialog.bannerRequiresAck", "This update requests new permissions - review before applying")}
+                  {preview.signatureStatus === "signature-lost"
+                    ? t("admin.plugin.signature.bannerLost", "This update is no longer signed, the installed version was")
+                    : t("admin.plugin.signature.bannerChanged", "This update is signed by a different publisher than the installed version")}
                 </Text>
               </View>
-            ) : (
-              <View style={[styles.noticeBox, { borderColor: theme.colors.success }]}>
-                <Text style={{ color: theme.colors.success, fontWeight: "700", fontSize: 12 }}>
-                  {t("admin.plugin.updateDialog.bannerSafe", "No permission changes - safe update")}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <AppSwitch
+                  value={publisherAck}
+                  onValueChange={setPublisherAck}
+                  trackColor={{ true: theme.colors.error, false: theme.colors.surfaceRaised }}
+                  accessibilityLabel="publisher-ack"
+                />
+                <Text style={{ color: theme.colors.error, fontSize: 12, fontWeight: "600", flex: 1 }}>
+                  {preview.signatureStatus === "signature-lost"
+                    ? t("admin.plugin.signature.acceptSignatureLost", "The signature is gone, I accept an unsigned update")
+                    : t("admin.plugin.signature.acceptNewPublisher", "The publisher changed, I accept the new key")}
                 </Text>
               </View>
-            )}
-            <DiffRows theme={theme} label={t("admin.plugins.permissions", "Permissions")} added={preview.permissionsAdded} removed={preview.permissionsRemoved} />
-            <DiffRows theme={theme} label={t("admin.plugins.capabilities", "Capabilities")} added={preview.capabilitiesAdded} removed={preview.capabilitiesRemoved} />
-            <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabSlots", "Slots")} added={preview.slotsAdded} removed={preview.slotsRemoved} />
-            <DiffRows theme={theme} label={t("admin.plugin.updateDialog.tabExternalFetch", "External calls")} added={preview.externalFetchAdded} removed={preview.externalFetchRemoved} />
-
-            {/* New security findings introduced by the update. */}
-            <View style={{ marginTop: 10 }}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
-                {t("admin.plugin.updateDialog.tabFindings", "Findings")}
-              </Text>
-              {(preview.newFindings?.length ?? 0) === 0 ? (
-                <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 2 }}>{t("admin.plugin.updateDialog.noFindings", "No findings")}</Text>
-              ) : (
-                preview.newFindings!.map((f, i) => (
-                  <View key={i} style={{ marginTop: 4 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                      <Text style={{ color: f.severity === "critical" ? theme.colors.error : theme.colors.warning, fontSize: 11, fontWeight: "700" }}>{(f.severity ?? "info").toUpperCase()}</Text>
-                      <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{f.category}</Text>
-                    </View>
-                    {f.description ? <Text style={{ color: theme.colors.text, fontSize: 11 }}>{f.description}</Text> : null}
-                    {f.file ? <Text style={{ color: theme.colors.textMuted, fontSize: 10 }}>{f.file}:{f.line ?? 0}</Text> : null}
-                  </View>
-                ))
-              )}
             </View>
-
-            {/* Signature status of the candidate. */}
-            <View style={{ marginTop: 10 }}>
-              <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontWeight: "700", textTransform: "uppercase" }}>
-                {t("admin.plugin.updateDialog.tabSignature", "Signature")}
+          ) : null}
+          {needsPermAck ? (
+            <Pressable onPress={() => setAck((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
+              <Ionicons name={ack ? "checkbox" : "square-outline"} size={20} color={theme.colors.accent} />
+              <Text style={{ color: theme.colors.text, fontSize: 12, flex: 1 }}>
+                {t("admin.plugin.updateDialog.ackLabel", "I have reviewed the new permissions and agree to grant them to this plugin")}
               </Text>
-              <Text style={{ fontSize: 12, marginTop: 2, fontWeight: "600", color: sigColor(theme, preview) }}>
-                {sigLabel(t, preview)}
-              </Text>
-              {preview.signature?.keyFingerprint ? (
-                <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace", marginTop: 2 }}>
-                  {t("admin.plugin.signature.fingerprint", "Fingerprint")}: {preview.signature.keyFingerprint}
-                </Text>
-              ) : null}
-              <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginTop: 2 }}>
-                {t("admin.plugin.signature.continuity", "Key continuity")}: {continuityLabel(t, preview.signature?.continuity)}
-              </Text>
-            </View>
-            {publisherBlock ? (
-              <View style={{ marginTop: 12, gap: 8 }}>
-                <View style={[styles.noticeBox, { borderColor: theme.colors.error }]}>
-                  <Text style={{ color: theme.colors.error, fontWeight: "700", fontSize: 12 }}>
-                    {preview.signatureStatus === "signature-lost"
-                      ? t("admin.plugin.signature.bannerLost", "This update is no longer signed, the installed version was")
-                      : t("admin.plugin.signature.bannerChanged", "This update is signed by a different publisher than the installed version")}
-                  </Text>
-                </View>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Switch
-                    value={publisherAck}
-                    onValueChange={setPublisherAck}
-                    trackColor={{ true: theme.colors.error, false: theme.colors.surfaceRaised }}
-                    accessibilityLabel="publisher-ack"
-                  />
-                  <Text style={{ color: theme.colors.error, fontSize: 12, fontWeight: "600", flex: 1 }}>
-                    {preview.signatureStatus === "signature-lost"
-                      ? t("admin.plugin.signature.acceptSignatureLost", "The signature is gone, I accept an unsigned update")
-                      : t("admin.plugin.signature.acceptNewPublisher", "The publisher changed, I accept the new key")}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
-            {needsPermAck ? (
-              <Pressable onPress={() => setAck((v) => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
-                <Ionicons name={ack ? "checkbox" : "square-outline"} size={20} color={theme.colors.accent} />
-                <Text style={{ color: theme.colors.text, fontSize: 12, flex: 1 }}>
-                  {t("admin.plugin.updateDialog.ackLabel", "I have reviewed the new permissions and agree to grant them to this plugin")}
-                </Text>
-              </Pressable>
-            ) : null}
-            {error ? <Text style={{ color: theme.colors.error, fontSize: 12, marginTop: 8 }}>{error}</Text> : null}
-          </ScrollView>
-        ) : null}
-
-        {phase === "error" && !preview ? (
-          <Text style={{ color: theme.colors.error, fontSize: 13 }}>{error}</Text>
-        ) : null}
-
-        <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-          <Pressable
-            onPress={onClose}
-            style={{ flex: 1, alignItems: "center", paddingVertical: theme.spacing.sm + 2, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}
-          >
-            <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel")}</Text>
-          </Pressable>
-          <Pressable
-            onPress={handleApply}
-            disabled={applyDisabled}
-            style={{
-              flex: 1,
-              alignItems: "center",
-              paddingVertical: theme.spacing.sm + 2,
-              borderRadius: theme.radii.md,
-              backgroundColor: theme.colors.accent,
-              opacity: applyDisabled ? 0.5 : 1,
-            }}
-          >
-            {phase === "applying" ? (
-              <ActivityIndicator color={theme.colors.onAccent} size="small" />
-            ) : (
-              <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("admin.plugin.updateDialog.apply", "Apply update")}</Text>
-            )}
-          </Pressable>
+            </Pressable>
+          ) : null}
+          {error ? <Text style={{ color: theme.colors.error, fontSize: 12, marginTop: 8 }}>{error}</Text> : null}
         </View>
-      </View>
-    </Modal>
+      ) : null}
+
+      {phase === "error" && !preview ? (
+        <Text style={{ color: theme.colors.error, fontSize: 13 }}>{error}</Text>
+      ) : null}
+    </BottomSheet>
   );
 }
 
@@ -830,6 +803,7 @@ function PluginRow({
   const [showMetadata, setShowMetadata] = useState(false);
   const isMetadataProvider = plugin.capabilities?.includes("metadata.provider") ?? false;
   const [showLogs, setShowLogs] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
   const [showReport, setShowReport] = useState(false);
   const [showUpdateForm, setShowUpdateForm] = useState(false);
   const [updateSourceInput, setUpdateSourceInput] = useState("");
@@ -863,14 +837,13 @@ function PluginRow({
             <Text style={{ color: theme.colors.textMuted, fontSize: 12 }} numberOfLines={2}>{plugin.description}</Text>
           ) : null}
           {plugin.author ? (
-            <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>by {plugin.author}</Text>
+            <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{t("admin.plugin.byAuthor", { name: plugin.author, defaultValue: "by {{name}}" })}</Text>
           ) : null}
         </View>
-        <Switch
+        <AppSwitch
           value={plugin.enabled}
           onValueChange={onToggle}
           disabled={toggling}
-          trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
         />
       </View>
 
@@ -898,40 +871,54 @@ function PluginRow({
         </View>
       ) : null}
 
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-        <Pressable onPress={() => setShowConfig((v) => !v)} style={styles.chipBtn}>
-          <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+        <Pressable onPress={() => setShowConfig((v) => !v)} accessibilityRole="button" style={[styles.actionBtn, { borderColor: theme.colors.border }]}>
+          <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
             {showConfig ? t("admin.plugin.hideConfig", "Hide Config") : t("admin.plugin.config", "Config")}
           </Text>
         </Pressable>
-        {isMetadataProvider ? (
-          <Pressable onPress={() => setShowMetadata((v) => !v)} style={styles.chipBtn} testID="plugin-metadata-toggle">
-            <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-              {t("admin.plugin.metadata.title")}
-            </Text>
-          </Pressable>
-        ) : null}
-        <Pressable onPress={() => setShowLogs((v) => !v)} style={styles.chipBtn}>
-          <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
+        <Pressable onPress={() => setShowLogs((v) => !v)} accessibilityRole="button" style={[styles.actionBtn, { borderColor: theme.colors.border }]}>
+          <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
             {showLogs ? t("admin.plugin.hideLogs", "Hide Logs") : t("admin.plugin.logs", "Logs")}
           </Text>
         </Pressable>
         <Pressable
-          onPress={() => setShowUpdateForm((v) => !v)}
-          disabled={updateLocked}
-          accessibilityHint={updateLocked ? t("common.demo.locked") : undefined}
-          style={[styles.chipBtn, { opacity: updateLocked ? 0.4 : 1 }]}
+          onPress={() => setShowMenu(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t("admin.users.actionsFor", "Actions for {{name}}", { name: plugin.name })}
+          style={[styles.actionBtn, { borderColor: theme.colors.border, paddingHorizontal: 10 }]}
         >
-          <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-            {t("admin.plugin.update", "Update from source…")}
-          </Text>
-        </Pressable>
-        <Pressable onPress={onUninstall} style={styles.chipBtn}>
-          <Text style={{ color: theme.colors.error, fontSize: 12, fontWeight: "600" }}>
-            {t("admin.plugin.uninstall")}
-          </Text>
+          <Ionicons name="ellipsis-horizontal" size={18} color={theme.colors.text} />
         </Pressable>
       </View>
+
+      <BottomSheet visible={showMenu} onClose={() => setShowMenu(false)} title={plugin.name}>
+        {isMetadataProvider ? (
+          <Pressable
+            onPress={() => { setShowMenu(false); setShowMetadata((v) => !v); }}
+            accessibilityRole="button"
+            style={styles.menuRow}
+            testID="plugin-metadata-toggle"
+          >
+            <Ionicons name="pricetags-outline" size={20} color={theme.colors.text} />
+            <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{t("admin.plugin.metadata.title")}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={() => { setShowMenu(false); setShowUpdateForm((v) => !v); }}
+          disabled={updateLocked}
+          accessibilityRole="button"
+          accessibilityHint={updateLocked ? t("common.demo.locked") : undefined}
+          style={[styles.menuRow, { opacity: updateLocked ? 0.4 : 1 }]}
+        >
+          <Ionicons name="cloud-download-outline" size={20} color={theme.colors.text} />
+          <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1 }}>{t("admin.plugin.update", "Update from source…")}</Text>
+        </Pressable>
+        <Pressable onPress={() => { setShowMenu(false); onUninstall(); }} accessibilityRole="button" style={styles.menuRow}>
+          <Ionicons name="trash-outline" size={20} color={theme.colors.error} />
+          <Text style={{ color: theme.colors.error, fontSize: 15, flex: 1 }}>{t("admin.plugin.uninstall")}</Text>
+        </Pressable>
+      </BottomSheet>
 
       {showUpdateForm ? (
         <View style={{ borderTopWidth: 1, borderTopColor: theme.colors.border, marginTop: 10, paddingTop: 10, gap: 8 }}>
@@ -1038,6 +1025,7 @@ function PluginRow({
 
 export default function AdminPluginsScreen() {
   const theme = useTheme();
+  const keyboard = useKeyboardHeight();
   const { t } = useTranslation();
   const qc = useQueryClient();
 
@@ -1238,8 +1226,10 @@ export default function AdminPluginsScreen() {
     />
   ), [theme, t, enablePlugin.isPending, enablePlugin.variables, disablePlugin.isPending, disablePlugin.variables, handleToggle, handleUninstall]);
 
+  const installWarns = !!installPreview && installPreviewHasWarnings(installPreview);
+
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: keyboard }}>
       <Stack.Screen options={{
         headerShown: true,
         title: t("admin.plugins.title"),
@@ -1309,22 +1299,45 @@ export default function AdminPluginsScreen() {
         />
       )}
 
-      <Modal visible={installOpen} transparent animationType="fade" onRequestClose={closeInstallModal}>
-        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)" }} onPress={closeInstallModal} />
-        <ScrollView
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            maxHeight: "88%",
-            backgroundColor: theme.colors.surface,
-            borderTopLeftRadius: theme.radii.lg,
-            borderTopRightRadius: theme.radii.lg,
-          }}
-          contentContainerStyle={{ padding: theme.spacing.md, paddingBottom: theme.spacing.xl, gap: theme.spacing.sm }}
-          keyboardShouldPersistTaps="handled"
-        >
+      <BottomSheet
+        visible={installOpen}
+        onClose={closeInstallModal}
+        title={installPreview && escalationEntries.length === 0 ? installPreview.name ?? "" : t("admin.plugins.installFromUrl", "Install from URL")}
+        footer={
+          escalationEntries.length > 0 ? (
+            <SheetActions
+              theme={theme}
+              t={t}
+              onCancel={closeInstallModal}
+              label={t("admin.plugins.permissionEscalation.confirm", "Approve and install")}
+              onPress={handleConfirmEscalation}
+              busy={installPlugin.isPending || fileBusy}
+              color={theme.colors.warning}
+            />
+          ) : installPreview ? (
+            <SheetActions
+              theme={theme}
+              t={t}
+              onCancel={closeInstallModal}
+              label={installWarns ? t("admin.plugins.installAnyway", "Install Anyway") : t("admin.plugins.install", "Install")}
+              onPress={handleInstallPreviewed}
+              busy={installPlugin.isPending || fileBusy}
+              color={installWarns ? theme.colors.warning : undefined}
+            />
+          ) : (
+            <SheetActions
+              theme={theme}
+              t={t}
+              onCancel={closeInstallModal}
+              label={t("admin.plugins.previewInstall", "Preview & Install")}
+              onPress={() => void handlePreviewInstall()}
+              disabled={!installSource.trim() || previewLocked}
+              busy={previewing}
+            />
+          )
+        }
+      >
+        <View style={{ gap: theme.spacing.sm }}>
           {blockedIssues.length > 0 ? (
             <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
               <Ionicons name="shield-outline" size={20} color={theme.colors.error} />
@@ -1356,43 +1369,12 @@ export default function AdminPluginsScreen() {
                   <Text key={i} style={{ color: theme.colors.warning, fontSize: 12, fontFamily: "monospace" }}>{e}</Text>
                 ))}
               </View>
-              <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-                <Pressable
-                  onPress={closeInstallModal}
-                  style={{ flex: 1, alignItems: "center", paddingVertical: theme.spacing.sm + 2, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}
-                >
-                  <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel")}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleConfirmEscalation}
-                  disabled={installPlugin.isPending || fileBusy}
-                  style={{
-                    flex: 1,
-                    alignItems: "center",
-                    paddingVertical: theme.spacing.sm + 2,
-                    borderRadius: theme.radii.md,
-                    backgroundColor: theme.colors.warning,
-                    opacity: installPlugin.isPending || fileBusy ? 0.5 : 1,
-                  }}
-                >
-                  {installPlugin.isPending || fileBusy ? (
-                    <ActivityIndicator color={theme.colors.onAccent} size="small" />
-                  ) : (
-                    <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
-                      {t("admin.plugins.permissionEscalation.confirm", "Approve and install")}
-                    </Text>
-                  )}
-                </Pressable>
-              </View>
             </>
           ) : installPreview ? (
             <InstallPreviewPanel
               preview={installPreview}
               theme={theme}
               t={t}
-              installing={installPlugin.isPending || fileBusy}
-              onCancel={closeInstallModal}
-              onConfirm={handleInstallPreviewed}
               onKeyTrusted={(name) =>
                 setInstallPreview((p) =>
                   p?.signature ? { ...p, signature: { ...p.signature, trusted: true, publisher: name, keyPem: undefined } } : p,
@@ -1401,9 +1383,6 @@ export default function AdminPluginsScreen() {
             />
           ) : (
             <>
-              <Text style={{ color: theme.colors.text, fontSize: 17, fontWeight: "700" }}>
-                {t("admin.plugins.installFromUrl", "Install from URL")}
-              </Text>
               <Text style={{ color: theme.colors.textMuted, fontSize: 13 }}>
                 {t("admin.plugins.installFromUrlHint", "Paste the https link of a plugin .zip - optionally append #sha256:<hash> to verify the download.")}
               </Text>
@@ -1425,33 +1404,6 @@ export default function AdminPluginsScreen() {
                   fontSize: 14,
                 }}
               />
-              <View style={{ flexDirection: "row", gap: theme.spacing.sm, marginTop: theme.spacing.sm }}>
-                <Pressable
-                  onPress={closeInstallModal}
-                  style={{ flex: 1, alignItems: "center", paddingVertical: theme.spacing.sm + 2, borderRadius: theme.radii.md, borderWidth: 1, borderColor: theme.colors.border }}
-                >
-                  <Text style={{ color: theme.colors.text, fontWeight: "600" }}>{t("common.cancel")}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void handlePreviewInstall()}
-                  disabled={!installSource.trim() || previewing || previewLocked}
-                  style={{
-                    flex: 1,
-                    alignItems: "center",
-                    paddingVertical: theme.spacing.sm + 2,
-                    borderRadius: theme.radii.md,
-                    backgroundColor: theme.colors.accent,
-                    opacity: !installSource.trim() || previewing || previewLocked ? 0.5 : 1,
-                  }}
-                >
-                  {previewing ? (
-                    <ActivityIndicator color={theme.colors.onAccent} size="small" />
-                  ) : (
-                    <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("admin.plugins.previewInstall", "Preview & Install")}</Text>
-                  )}
-                </Pressable>
-              </View>
-
               {/* Install from a picked .zip (mirror web file mode). */}
               <Pressable
                 onPress={() => void handlePickFile()}
@@ -1463,8 +1415,8 @@ export default function AdminPluginsScreen() {
               </Pressable>
             </>
           )}
-        </ScrollView>
-      </Modal>
+        </View>
+      </BottomSheet>
     </View>
   );
 }
@@ -1473,7 +1425,9 @@ const styles = StyleSheet.create({
   card: { padding: 14 },
   runtimesCard: { padding: 14 },
   badge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, borderWidth: 1 },
-  chipBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6 },
+  actionBtn: { minHeight: 40, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center", flexShrink: 1 },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 48 },
+  sheetBtn: { flex: 1, minHeight: 44, paddingHorizontal: 8, alignItems: "center", justifyContent: "center" },
   smallBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   noticeBox: { borderWidth: 1, borderRadius: 6, padding: 8 },
   chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1 },

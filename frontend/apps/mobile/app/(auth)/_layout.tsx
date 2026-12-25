@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Redirect, Stack } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { useAuthStore, useServerListStore } from "@evey/store";
+import { useTheme } from "../../src/providers/ThemeProvider";
 import { ensureAccessToken } from "../../src/lib/auth-refresh";
 import { authGateDecision } from "../../src/lib/authGate";
 import { useOnlineStatus } from "../../src/hooks/useOnlineStatus";
@@ -32,6 +34,8 @@ function isTokenExpired(token: string): boolean {
 }
 
 export default function AuthLayout() {
+  const theme = useTheme();
+  const { t } = useTranslation();
   const accessToken = useAuthStore((s) => s.accessToken);
   const profileId = useAuthStore((s) => s.profileId);
   const expired = !!accessToken && isTokenExpired(accessToken);
@@ -103,10 +107,17 @@ export default function AuthLayout() {
 
   return (
     <DrawerProvider>
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          headerStyle: { backgroundColor: theme.colors.surface },
+          headerTintColor: theme.colors.text,
+          headerShadowVisible: false,
+        }}
+      >
         <Stack.Screen name="profile/manage" options={{ headerShown: true, title: "" }} />
         <Stack.Screen name="profile/settings" options={{ headerShown: true, title: "" }} />
-        <Stack.Screen name="manage-servers" options={{ headerShown: true, title: "" }} />
+        <Stack.Screen name="manage-servers" options={{ headerShown: true, title: t("mobile.servers.manageTitle", "Manage Servers") }} />
       </Stack>
       <SideDrawer />
       <MiniPlayer />

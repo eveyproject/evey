@@ -7,13 +7,15 @@ import {
   Pressable,
   ActivityIndicator,
   StyleSheet,
-  Alert,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
+import { mediaTypeLabelKey } from "@evey/client";
 import { toast } from "@evey/store";
 import { usePlaylistDownloadAll } from "../../../src/hooks/usePlaylistDownloadAll";
+import { AppAlert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useDemoLock, DEMO_LOCKED_OPACITY, type DemoLockProps } from "../../../src/hooks/useDemoLock";
 import { LoadFailed } from "../../../src/components/LoadFailed";
@@ -47,7 +49,8 @@ function PlaylistItemRow({
   lock: DemoLockProps;
 }) {
   // A track names its artist where a video names its type.
-  const typeLabel = item.media_type === "music" ? item.artist : item.type?.replace("MEDIA_ITEM_TYPE_", "").toLowerCase();
+  const typeKey = mediaTypeLabelKey(item.type);
+  const typeLabel = item.media_type === "music" ? item.artist : typeKey ? t(typeKey) : null;
 
   return (
     <TouchableOpacity
@@ -59,15 +62,15 @@ function PlaylistItemRow({
       accessibilityRole="button"
     >
       {isManual && (
-        <View style={{ alignItems: "center", marginRight: 4, gap: 2 }}>
-          <Pressable onPress={onMoveUp} disabled={index === 0} hitSlop={6} style={lock.disabled ? { opacity: DEMO_LOCKED_OPACITY } : undefined} accessible={true} accessibilityLabel={t("media.playlist.moveItemUp")} accessibilityRole="button" {...lock}>
-            <Ionicons name="chevron-up" size={16} color={index === 0 ? theme.colors.border : theme.colors.textMuted} />
+        <View style={{ alignItems: "center", marginRight: 8 }}>
+          <Pressable onPress={onMoveUp} disabled={index === 0} style={[styles.moveBtn, lock.disabled ? { opacity: DEMO_LOCKED_OPACITY } : null]} accessible={true} accessibilityLabel={t("media.playlist.moveItemUp")} accessibilityRole="button" {...lock}>
+            <Ionicons name="chevron-up" size={20} color={index === 0 ? theme.colors.border : theme.colors.textMuted} />
           </Pressable>
           <Text style={[styles.order, { color: theme.colors.accent }]}>
             {item.sort_order != null ? item.sort_order + 1 : index + 1}
           </Text>
-          <Pressable onPress={onMoveDown} disabled={index === total - 1} hitSlop={6} style={lock.disabled ? { opacity: DEMO_LOCKED_OPACITY } : undefined} accessible={true} accessibilityLabel={t("media.playlist.moveItemDown")} accessibilityRole="button" {...lock}>
-            <Ionicons name="chevron-down" size={16} color={index === total - 1 ? theme.colors.border : theme.colors.textMuted} />
+          <Pressable onPress={onMoveDown} disabled={index === total - 1} style={[styles.moveBtn, lock.disabled ? { opacity: DEMO_LOCKED_OPACITY } : null]} accessible={true} accessibilityLabel={t("media.playlist.moveItemDown")} accessibilityRole="button" {...lock}>
+            <Ionicons name="chevron-down" size={20} color={index === total - 1 ? theme.colors.border : theme.colors.textMuted} />
           </Pressable>
         </View>
       )}
@@ -104,6 +107,7 @@ export default function PlaylistDetailScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const setQueue = useMusicQueueStore((s) => s.setQueue);
   // A music track has no video page: /media/<track id> answers 404. It plays in
   // the music player with the playlist's other tracks, from the pressed one on,
@@ -135,7 +139,7 @@ export default function PlaylistDetailScreen() {
   const [showRulesEditor, setShowRulesEditor] = useState(false);
 
   const confirmDelete = () => {
-    Alert.alert(
+    AppAlert.alert(
       t("common.delete"),
       t("media.playlist.confirmDelete", { name: playlist?.name }),
       [
@@ -149,7 +153,7 @@ export default function PlaylistDetailScreen() {
               toast.success(t("media.playlist.playlistDeleted"));
               router.back();
             } catch {
-              Alert.alert(t("common.error"), t("media.playlist.deleteError"));
+              AppAlert.alert(t("common.error"), t("media.playlist.deleteError"));
             }
           },
         },
@@ -173,7 +177,7 @@ export default function PlaylistDetailScreen() {
 
   const handleRemove = useCallback((mediaItemId: string) => {
     if (!id) return;
-    Alert.alert(t("common.remove") || "Remove", t("media.playlist.confirmRemoveItem") || "Remove from playlist?", [
+    AppAlert.alert(t("common.remove") || "Remove", t("media.playlist.confirmRemoveItem") || "Remove from playlist?", [
       { text: t("common.cancel"), style: "cancel" },
       { text: t("common.remove") || "Remove", style: "destructive", onPress: () => removeMutation.mutate({ playlistId: id, mediaItemId }, {
         onSuccess: () => toast.success(t("media.playlist.removedFromPlaylist")),
@@ -259,7 +263,7 @@ export default function PlaylistDetailScreen() {
   const items = playlist.items ?? [];
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.container, { backgroundColor: theme.colors.bg, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -296,6 +300,7 @@ export default function PlaylistDetailScreen() {
         </Pressable>
       )}
       <FlatList
+        contentContainerStyle={{ paddingBottom: insets.bottom }}
         data={items}
         keyExtractor={(item) => item.media_item_id}
         renderItem={({ item, index }) => (
@@ -323,7 +328,7 @@ export default function PlaylistDetailScreen() {
         ListFooterComponent={
           items.length > 0 ? (
             <Text style={[styles.footer, { color: theme.colors.textMuted }]}>
-              {items.length} {items.length === 1 ? "item" : "items"}
+              {t("common.itemCount", "{{count}} items", { count: items.length })}
             </Text>
           ) : undefined
         }
@@ -352,8 +357,9 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   description: { fontSize: 13, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  order: { width: 32, fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  moveBtn: { width: 44, height: 36, alignItems: "center", justifyContent: "center" },
+  order: { minWidth: 32, textAlign: "center", fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
   itemTitle: { fontSize: 15, fontWeight: "500" },
   badge: { fontSize: 11 },
   footer: { fontSize: 12, textAlign: "center", paddingVertical: 16 },

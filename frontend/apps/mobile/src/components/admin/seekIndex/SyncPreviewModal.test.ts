@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 // under test is pure, so those imports are stubbed rather than exercised.
 vi.mock("expo-video", () => ({ useVideoPlayer: () => ({}), VideoView: () => null }));
 vi.mock("@evey/store", () => ({ useAuthStore: () => null, toast: {} }));
+vi.mock("../../SheetFrame", () => ({ SheetFrame: () => null }));
 vi.mock("../../../providers/ThemeProvider", () => ({ useTheme: () => ({}) }));
 
 import { suggestedShifts } from "./SyncPreviewModal";

@@ -432,6 +432,7 @@ plugin:
   noLogs: Keine Protokolle verfügbar.
   hideLogs: Protokolle ausblenden
   uninstall: Deinstallieren
+  byAuthor: "von {{name}}"
   update: "Aus Quelle aktualisieren …"
   previewUpdate: Vorschau
   updateSourceLabel: "Quelle: https-Link zum ZIP oder zum Repository"
@@ -989,6 +990,7 @@ libraries:
   paths: Pfade
   pathsHint: "(vollständigen Pfad im Container eingeben, z.B. /media/movies)"
   selectDirectory: "- Verzeichnis auswählen -"
+  selectDirectoryTitle: "Verzeichnis auswählen"
   enterCustomPath: "Benutzerdefinierten Pfad eingeben..."
   chooseFromList: Aus der Liste wählen
   addPath: "+ Pfad hinzufügen"
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: Wiedergabeverlauf
     serverStats: Serverstatistiken
+    stats: "Statistik"
   playHeaders:
     title: Titel
     who: "Wer"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} Zuschauer"
 
 feeds:
+  title: "Startseite"
   noSections: Keine Feed-Abschnitte konfiguriert
 
 audit:

@@ -18,6 +18,9 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, disabled, role: accessibilityRole, "aria-label": accessibilityLabel }, children),
   Alert: { alert: (title: string, message?: string, buttons?: any[]) => { alerts.last = { title, message, buttons }; } },
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
 }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }));

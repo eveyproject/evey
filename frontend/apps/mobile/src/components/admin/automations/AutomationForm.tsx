@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, Switch, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import {
   useAutomationServiceProbeAutomationTarget,
@@ -25,6 +25,8 @@ import {
   type InjectMode,
 } from "@evey/client";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
+import { AppSwitch } from "../../AppSwitch";
+import { TriggerField } from "./TriggerField";
 import { useTheme } from "../../../providers/ThemeProvider";
 
 interface Props {
@@ -172,15 +174,7 @@ export function AutomationForm({ existing, onSaved }: Props) {
     <View style={{ gap: 16 }}>
       <Field label={t("admin.automations.name")} value={d.name} onChangeText={(v) => set("name", v)} maxLength={80} autoCapitalize="sentences" />
 
-      <View style={{ gap: 4 }}>
-        <Choice
-          label={t("admin.automations.trigger")}
-          value={d.trigger}
-          onChange={(v) => set("trigger", v)}
-          options={(meta?.triggers ?? [d.trigger]).map((tr) => ({ value: tr, label: t(`admin.automations.triggerLabel.${tr.replaceAll(".", "_")}`, { defaultValue: tr }) }))}
-        />
-        <Text style={{ color: theme.colors.textMuted, fontSize: 11, fontFamily: "monospace" }}>{d.trigger}</Text>
-      </View>
+      <TriggerField value={d.trigger} triggers={meta?.triggers ?? [d.trigger]} onChange={(v) => set("trigger", v)} />
 
       <Text style={[styles.section, { color: theme.colors.text }]}>{t("admin.automations.filter")}</Text>
       <Choice
@@ -296,11 +290,10 @@ export function AutomationForm({ existing, onSaved }: Props) {
 
       <View style={styles.switchRow}>
         <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("admin.automations.enabled")}</Text>
-        <Switch
+        <AppSwitch
           value={d.enabled}
           onValueChange={(v) => set("enabled", v)}
           accessibilityLabel={t("admin.automations.enabled")}
-          trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
         />
       </View>
 

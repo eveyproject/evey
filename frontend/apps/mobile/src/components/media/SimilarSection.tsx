@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo } from "react";
-import { View, Text, FlatList, Dimensions } from "react-native";
+import { View, Text, FlatList, useWindowDimensions } from "react-native";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useFeedServiceSimilarItems, type V1MediaItem } from "@evey/api";
@@ -10,10 +10,11 @@ import { MediaCard } from "../MediaCard";
 export const SimilarSection = memo(function SimilarSection({ item }: { item: V1MediaItem }) {
   const { t } = useTranslation();
   const theme = useTheme();
-  const screenW = Dimensions.get("window").width;
+  const { width, height } = useWindowDimensions();
+  const screenW = Math.min(width, height);
   const { data: similarData } = useFeedServiceSimilarItems(item.id ?? "");
   // The server's list or nothing: a same-genre fallback filled the row with
-  // titles sharing one catch-all genre, which is not "similar" (2026-10-01).
+  // titles sharing one catch-all genre, which is not "similar".
   const cards: V1MediaItem[] = useMemo(() => feedItemsToCards(similarData?.items), [similarData?.items]);
 
   const renderCard = useCallback(

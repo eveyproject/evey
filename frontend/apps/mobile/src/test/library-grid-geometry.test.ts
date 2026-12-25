@@ -73,7 +73,7 @@ describe("library grid geometry", () => {
 
   // Edge to edge, the navigation bar covers the bottom of the screen.
   it("ends the grid above the system navigation bar", () => {
-    expect(source()).toMatch(/contentContainerStyle=\{\{ paddingTop: SPACING, paddingBottom: insets\.bottom \+ SPACING \}\}/);
+    expect(source()).toMatch(/contentContainerStyle=\{\{ paddingTop: SPACING, paddingBottom: insets\.bottom \+ SPACING, /);
   });
 
   it("pins the caption line height in MediaCard, so the total is arithmetic", () => {

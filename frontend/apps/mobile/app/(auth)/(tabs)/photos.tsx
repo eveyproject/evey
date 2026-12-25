@@ -7,14 +7,15 @@ import {
   Modal,
   Pressable,
   ActivityIndicator,
-  Dimensions,
   StyleSheet,
   ScrollView,
+  useWindowDimensions,
 } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { eveyFetch, hasMoreFromCursor } from "@evey/api";
 import { Skeleton } from "../../../src/components/Skeleton";
@@ -23,11 +24,12 @@ import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { prevLightboxIndex, nextLightboxIndex, rotateClockwise, rotateCounterClockwise } from "../../../src/lib/lightboxNav";
-import { posterGrid } from "../../../src/lib/posterGrid";
+import { usePosterGrid } from "../../../src/lib/posterGrid";
 
 // How close to the end of the loaded photos the viewer may get before the next
 // page is requested. Same margin as the web lightbox.
 const LIGHTBOX_PREFETCH_MARGIN = 5;
+const LIGHTBOX_BAR_HEIGHT = 48;
 
 interface LibraryItem {
   id: string;
@@ -68,15 +70,13 @@ interface PhotoDetail {
 }
 
 const SPACING = 2;
-const screenWidth = Dimensions.get("window").width;
-const { columns: NUM_PHOTO_COLS, itemWidth: PHOTO_SIZE } = posterGrid(screenWidth, SPACING);
 // A library with hundreds of albums used to mount every cover in a 2-column
 // grid that lived inside the outer list's header (scrollEnabled=false, never
 // windowed by RN), freezing the screen before first paint. Albums are now a
 // horizontal LegendList carousel - virtualized on its own axis, so only the
 // visible covers mount and there is no "show more" wall.
 // Capped so a tablet carousel does not show ~500 dp covers (phone is under the cap).
-const ALBUM_SIZE = Math.min((screenWidth - 32) / 2.4, 190);
+const albumSizeFor = (shortSide: number) => Math.min((shortSide - 32) / 2.4, 190);
 
 function photoKeyExtractor(item: Photo) {
   return item.id;
@@ -166,6 +166,14 @@ export default function PhotosScreen() {
   const { t } = useTranslation();
   const authHeaders = useAuthHeaders();
   const serverUrl = useServerUrl();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const landscape = windowWidth > windowHeight;
+  const insets = useSafeAreaInsets();
+  const grid = usePosterGrid({ rail: true, spacing: SPACING });
+  const photoSize = grid.itemWidth;
+  const albumSize = albumSizeFor(Math.min(windowWidth, windowHeight));
+  // The room the viewer leaves to the photo, beside or above its caption.
+  const [stage, setStage] = useState({ width: 0, height: 0 });
 
   const [selectedLibraryID, setSelectedLibraryID] = useState<string | undefined>(undefined);
   const [selectedAlbum, setSelectedAlbum] = useState<string | undefined>(undefined);
@@ -240,7 +248,7 @@ export default function PhotosScreen() {
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => setLightboxIndex(index)}
-          style={{ width: PHOTO_SIZE, height: PHOTO_SIZE, margin: SPACING / 2 }}
+          style={{ width: photoSize, height: photoSize, marginLeft: grid.gap, marginBottom: SPACING }}
           accessibilityRole="imagebutton"
           // Without this a screen reader announces a bare "button" for every
           // tile in the grid, with nothing to tell them apart - while the
@@ -255,19 +263,19 @@ export default function PhotosScreen() {
               // bitmap until the new one decodes.
               recyclingKey={item.id}
               source={{ uri, headers: authHeaders }}
-              style={{ width: PHOTO_SIZE, height: PHOTO_SIZE }}
+              style={{ width: photoSize, height: photoSize }}
               contentFit="cover"
               transition={150}
               placeholder={item.blurhash ? { blurhash: item.blurhash } : undefined}
               placeholderContentFit="cover"
             />
           ) : (
-            <View style={[styles.placeholder, { backgroundColor: theme.colors.surfaceRaised, width: PHOTO_SIZE, height: PHOTO_SIZE }]} />
+            <View style={[styles.placeholder, { backgroundColor: theme.colors.surfaceRaised, width: photoSize, height: photoSize }]} />
           )}
         </TouchableOpacity>
       );
     },
-    [photoThumbUrl, authHeaders, theme, t],
+    [photoThumbUrl, authHeaders, theme, t, photoSize, grid.gap],
   );
 
   const renderAlbum = useCallback(
@@ -277,7 +285,7 @@ export default function PhotosScreen() {
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => setSelectedAlbum(item.name)}
-          style={[styles.albumCard, { width: ALBUM_SIZE, backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
+          style={[styles.albumCard, { width: albumSize, backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
           accessibilityRole="button"
           accessibilityLabel={item.name}
         >
@@ -286,21 +294,21 @@ export default function PhotosScreen() {
               cachePolicy="memory-disk"
               recyclingKey={item.coverPhotoId || item.name}
               source={{ uri: coverUri, headers: authHeaders }}
-              style={{ width: ALBUM_SIZE, height: ALBUM_SIZE, borderRadius: theme.radii.md }}
+              style={{ width: albumSize, height: albumSize, borderRadius: theme.radii.md }}
               contentFit="cover"
               transition={150}
             />
           ) : (
-            <View style={[styles.placeholder, { width: ALBUM_SIZE, height: ALBUM_SIZE, borderRadius: theme.radii.md, backgroundColor: theme.colors.surfaceRaised }]}>
+            <View style={[styles.placeholder, { width: albumSize, height: albumSize, borderRadius: theme.radii.md, backgroundColor: theme.colors.surfaceRaised }]}>
               <Text style={{ fontSize: 32 }}>📷</Text>
             </View>
           )}
           <Text style={[styles.albumTitle, { color: theme.colors.text }]} numberOfLines={1}>{item.name}</Text>
-          <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{t("media.photos.photoCount", { count: item.photoCount })}</Text>
+          <Text style={[styles.albumCount, { color: theme.colors.textMuted }]}>{t("media.photos.photoCount", { count: item.photoCount })}</Text>
         </TouchableOpacity>
       );
     },
-    [photoThumbUrl, authHeaders, theme, t],
+    [photoThumbUrl, authHeaders, theme, t, albumSize],
   );
 
   if (libLoading) {
@@ -309,7 +317,7 @@ export default function PhotosScreen() {
         <Text style={[styles.header, { color: theme.colors.text, marginTop: theme.spacing.xl, paddingHorizontal: theme.spacing.md }]}>{t("media.photos.title")}</Text>
         <View style={styles.skeletonGrid}>
           {Array.from({ length: 9 }).map((_, i) => (
-            <Skeleton key={i} width={PHOTO_SIZE} height={PHOTO_SIZE} borderRadius={0} style={{ margin: SPACING / 2 }} />
+            <Skeleton key={i} width={photoSize} height={photoSize} borderRadius={0} style={{ marginLeft: grid.gap, marginBottom: SPACING }} />
           ))}
         </View>
       </View>
@@ -376,7 +384,7 @@ export default function PhotosScreen() {
           {albumsLoading ? (
             <View style={[styles.albumGrid, { paddingHorizontal: theme.spacing.md }]}>
               {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} width={ALBUM_SIZE} height={ALBUM_SIZE} borderRadius={theme.radii.md} style={{ marginRight: theme.spacing.sm }} />
+                <Skeleton key={i} width={albumSize} height={albumSize} borderRadius={theme.radii.md} style={{ marginRight: theme.spacing.sm }} />
               ))}
             </View>
           ) : !albums || albums.length === 0 ? (
@@ -388,7 +396,7 @@ export default function PhotosScreen() {
               renderItem={renderAlbum}
               horizontal
               recycleItems
-              estimatedItemSize={ALBUM_SIZE + 12}
+              estimatedItemSize={albumSize + 12}
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: theme.spacing.md, gap: theme.spacing.sm }}
             />
@@ -419,7 +427,7 @@ export default function PhotosScreen() {
         {photosLoading ? (
           <View style={styles.skeletonGrid}>
             {Array.from({ length: 12 }).map((_, i) => (
-              <Skeleton key={i} width={PHOTO_SIZE} height={PHOTO_SIZE} borderRadius={0} style={{ margin: SPACING / 2 }} />
+              <Skeleton key={i} width={photoSize} height={photoSize} borderRadius={0} style={{ marginLeft: grid.gap, marginBottom: SPACING }} />
             ))}
           </View>
         ) : photosError ? (
@@ -439,17 +447,19 @@ export default function PhotosScreen() {
     ) : null;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
       <LegendList
+        key={`photos-${grid.columns}`}
         data={photosLoading ? [] : photos}
         keyExtractor={photoKeyExtractor}
         renderItem={renderPhoto}
-        numColumns={NUM_PHOTO_COLS}
+        numColumns={grid.columns}
         recycleItems
-        estimatedItemSize={PHOTO_SIZE + SPACING}
+        extraData={photoSize + grid.gap}
+        estimatedItemSize={photoSize + SPACING}
         ListHeaderComponent={listHeader}
         ListFooterComponent={listFooter}
-        contentContainerStyle={{ paddingHorizontal: SPACING / 2 }}
+        contentContainerStyle={{ paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight, paddingBottom: insets.bottom }}
         onEndReachedThreshold={0.5}
         onEndReached={() => {
           if (hasMorePhotos && !loadingMorePhotos) void fetchMorePhotos();
@@ -458,59 +468,84 @@ export default function PhotosScreen() {
       />
 
       {/* Lightbox */}
-      <Modal visible={lightboxIndex !== null} transparent animationType="fade" onRequestClose={closeLightbox}>
-        <Pressable style={styles.lightboxBg} onPress={closeLightbox}>
-          <View style={styles.lightboxTopBar}>
+      <Modal visible={lightboxIndex !== null} transparent animationType="fade" onRequestClose={closeLightbox} statusBarTranslucent navigationBarTranslucent supportedOrientations={["portrait", "landscape"]}>
+        <Pressable
+          style={[
+            styles.lightboxBg,
+            {
+              flexDirection: landscape ? "row" : "column",
+              paddingTop: insets.top + (landscape ? 0 : LIGHTBOX_BAR_HEIGHT),
+              paddingBottom: insets.bottom,
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+            },
+          ]}
+          onPress={closeLightbox}
+        >
+          <View style={[styles.lightboxTopBar, { top: insets.top + 8, right: 16 + insets.right }]}>
             <TouchableOpacity
               onPress={(e) => { e.stopPropagation(); setRotation(rotateCounterClockwise); }}
-              hitSlop={10}
+              hitSlop={8}
               accessibilityLabel={t("common.rotateLeft")}
             >
               <Ionicons name="arrow-undo-outline" size={24} color="#fff" />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={(e) => { e.stopPropagation(); setRotation(rotateClockwise); }}
-              hitSlop={10}
+              hitSlop={8}
               accessibilityLabel={t("common.rotateRight")}
             >
               <Ionicons name="arrow-redo-outline" size={24} color="#fff" />
             </TouchableOpacity>
-            <TouchableOpacity onPress={closeLightbox} hitSlop={10} accessibilityLabel={t("common.aria.close")}>
+            <TouchableOpacity onPress={closeLightbox} hitSlop={8} accessibilityLabel={t("common.aria.close")}>
               <Ionicons name="close" size={28} color="#fff" />
             </TouchableOpacity>
           </View>
 
-          {lightboxIndex !== null && lightboxIndex > 0 && (
-            <TouchableOpacity
-              onPress={(e) => { e.stopPropagation(); prevPhoto(); }}
-              style={[styles.lightboxNav, { left: 8 }]}
-              hitSlop={10}
-              accessibilityLabel={t("common.previous")}
-            >
-              <Ionicons name="chevron-back" size={28} color="#fff" />
-            </TouchableOpacity>
-          )}
-          {lightboxIndex !== null && lightboxIndex < photos.length - 1 && (
-            <TouchableOpacity
-              onPress={(e) => { e.stopPropagation(); nextPhoto(); }}
-              style={[styles.lightboxNav, { right: 8 }]}
-              hitSlop={10}
-              accessibilityLabel={t("common.next")}
-            >
-              <Ionicons name="chevron-forward" size={28} color="#fff" />
-            </TouchableOpacity>
-          )}
+          <View
+            style={styles.lightboxStage}
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              setStage({ width, height });
+            }}
+          >
+            {lightboxIndex !== null && lightboxIndex > 0 && (
+              <TouchableOpacity
+                onPress={(e) => { e.stopPropagation(); prevPhoto(); }}
+                style={[styles.lightboxNav, { left: 8 }]}
+                hitSlop={8}
+                accessibilityLabel={t("common.previous")}
+              >
+                <Ionicons name="chevron-back" size={28} color="#fff" />
+              </TouchableOpacity>
+            )}
+            {lightboxIndex !== null && lightboxIndex < photos.length - 1 && (
+              <TouchableOpacity
+                onPress={(e) => { e.stopPropagation(); nextPhoto(); }}
+                style={[styles.lightboxNav, { right: 8 }]}
+                hitSlop={8}
+                accessibilityLabel={t("common.next")}
+              >
+                <Ionicons name="chevron-forward" size={28} color="#fff" />
+              </TouchableOpacity>
+            )}
 
-          {lightboxPhoto && serverUrl && (
-            <Image
-              source={{ uri: photoUrl(lightboxPhoto.id), headers: authHeaders }}
-              style={[styles.lightboxImage, { transform: [{ rotate: `${rotation}deg` }] }]}
-              contentFit="contain"
-            />
-          )}
+            {lightboxPhoto && serverUrl && (
+              <Image
+                source={{ uri: photoUrl(lightboxPhoto.id), headers: authHeaders }}
+                style={{
+                  // Turned a quarter, the photo needs the stage's sides swapped to fit it.
+                  width: rotation % 180 === 0 ? stage.width : stage.height,
+                  height: rotation % 180 === 0 ? stage.height : stage.width,
+                  transform: [{ rotate: `${rotation}deg` }],
+                }}
+                contentFit="contain"
+              />
+            )}
+          </View>
           {lightboxPhoto && (
-            <View style={styles.lightboxMeta}>
-              <Text style={styles.lightboxTitle} numberOfLines={1}>{lightboxPhoto.title || lightboxPhoto.album || ""}</Text>
+            <View style={[styles.lightboxMeta, landscape && styles.lightboxMetaSide]}>
+              <Text style={styles.lightboxTitle} numberOfLines={landscape ? 3 : 1}>{lightboxPhoto.title || lightboxPhoto.album || ""}</Text>
               <Text style={styles.lightboxInfo}>{(lightboxIndex ?? 0) + 1} / {photos.length}</Text>
               {photoDetail && (
                 <View style={{ gap: 2, marginTop: 6, alignItems: "center" }}>
@@ -549,10 +584,11 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
   header: { fontSize: 28, fontWeight: "700", marginBottom: 8 },
   sectionTitle: { fontSize: 18, fontWeight: "600", marginBottom: 10 },
-  skeletonGrid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SPACING / 2 },
+  skeletonGrid: { flexDirection: "row", flexWrap: "wrap" },
   albumGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   albumCard: { alignItems: "center", overflow: "hidden", paddingBottom: 6 },
   albumTitle: { fontSize: 13, fontWeight: "600", marginTop: 6, paddingHorizontal: 6, alignSelf: "stretch" },
+  albumCount: { fontSize: 11, paddingHorizontal: 6, alignSelf: "stretch" },
   placeholder: { justifyContent: "center", alignItems: "center" },
   libChip: { paddingHorizontal: 14, paddingVertical: 7 },
   lightboxBg: {
@@ -563,8 +599,6 @@ const styles = StyleSheet.create({
   },
   lightboxTopBar: {
     position: "absolute",
-    top: 48,
-    right: 16,
     flexDirection: "row",
     alignItems: "center",
     gap: 20,
@@ -579,23 +613,28 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.4)",
     zIndex: 1,
   },
-  lightboxImage: {
-    width: screenWidth,
-    height: screenWidth,
+  lightboxStage: {
+    flex: 1,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
   },
   lightboxMeta: {
-    position: "absolute",
-    bottom: 40,
-    left: 16,
-    right: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     alignItems: "center",
   },
+  // Under the three buttons of the bar, hence the width.
+  lightboxMetaSide: { width: 168 },
   lightboxTitle: {
+    textAlign: "center",
     color: "#fff",
     fontSize: 14,
     fontWeight: "500",
   },
   lightboxInfo: {
+    textAlign: "center",
     color: "rgba(255,255,255,0.6)",
     fontSize: 12,
   },

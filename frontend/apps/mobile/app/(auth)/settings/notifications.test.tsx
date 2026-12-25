@@ -7,6 +7,7 @@ import React from "react";
 // would overwrite them), so that state shows a retry and no Save at all.
 const alerts = vi.hoisted(() => ({ calls: [] as string[][] }));
 vi.mock("react-native", () => ({
+  Platform: { OS: "android" },
   View: ({ children }: any) => React.createElement("div", null, children),
   ScrollView: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),

@@ -16,9 +16,11 @@ vi.mock("react-native", () => ({
     React.createElement("input", { value, "aria-label": accessibilityLabel, disabled: editable === false, onChange: (e: any) => onChangeText(e.target.value) }),
   Pressable: ({ children, onPress, disabled, accessibilityRole, accessibilityLabel }: any) =>
     React.createElement("button", { onClick: onPress, disabled, role: accessibilityRole, "aria-label": accessibilityLabel }, children),
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   Alert: { alert: (_t: string, m: string) => { alerts.messages.push(m); } },
   StyleSheet: { create: (s: any) => s },
 }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 const replace = vi.hoisted(() => vi.fn());
 vi.mock("expo-router", () => ({ Stack: { Screen: () => null }, useRouter: () => ({ replace }) }));
