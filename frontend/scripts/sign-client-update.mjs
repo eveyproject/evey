@@ -10,7 +10,8 @@
 //
 // Both apps must be there, for every platform they are published for, built
 // from the commit checked out here, for the runtime each app declares at that
-// commit (checkUnsignedBundle has the rest).
+// commit and for the previous one frontend/previous-runtime/ names
+// (releaseRuntimes; checkUnsignedBundle has the rest).
 // Anything else in <in> is refused. <out> gets the layout the image copies.
 
 import { execFileSync } from "node:child_process";
@@ -18,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { checkUnsignedBundle, PLATFORMS, signManifest } from "./client-update-signing.mjs";
+import { checkUnsignedBundle, releaseRuntimes, signManifest } from "./client-update-signing.mjs";
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const APPS = ["mobile", "tv"];
@@ -66,18 +67,26 @@ const list = (dir) => {
 };
 if (list(input).join() !== APPS.join()) fail(`--in must hold exactly ${APPS.join(" and ")}`);
 
+let runtimes;
+try {
+  runtimes = releaseRuntimes(FRONTEND);
+} catch (err) {
+  fail(err.message);
+}
+
 // Every bundle is checked before the first signature is made.
 const bundles = APPS.flatMap((app) => {
-  const runtimeVersion = JSON.parse(read(path.join(FRONTEND, "apps", app, "app.json"), `apps/${app}/app.json`)).expo?.runtimeVersion;
-  if (typeof runtimeVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(runtimeVersion)) fail(`apps/${app}/app.json needs a plain string runtimeVersion`);
-  const platforms = [...PLATFORMS[app]].sort();
-  if (list(path.join(input, app)).join() !== platforms.join()) fail(`${app}: expected one bundle for each of ${platforms.join(" and ")}`);
-  return platforms.map((platform) => {
-    if (list(path.join(input, app, platform)).join() !== runtimeVersion) fail(`${app} ${platform}: expected one bundle, for runtime ${runtimeVersion}`);
-    const bundleDir = path.join(input, app, platform, runtimeVersion);
-    const problem = checkUnsignedBundle({ bundleDir, platform, runtimeVersion, commit, commitSeconds });
-    if (problem) fail(`${app} ${platform}: ${problem}`);
-    return { app, platform, runtimeVersion, bundleDir };
+  const platforms = [...new Set(runtimes[app].flatMap((runtime) => runtime.platforms))].sort();
+  if (list(path.join(input, app)).join() !== platforms.join()) fail(`${app}: expected bundles for ${platforms.join(" and ")}`);
+  return platforms.flatMap((platform) => {
+    const versions = runtimes[app].filter((runtime) => runtime.platforms.includes(platform)).map((runtime) => runtime.runtimeVersion).sort();
+    if (list(path.join(input, app, platform)).join() !== versions.join()) fail(`${app} ${platform}: expected one bundle for each runtime of ${versions.join(" and ")}`);
+    return versions.map((runtimeVersion) => {
+      const bundleDir = path.join(input, app, platform, runtimeVersion);
+      const problem = checkUnsignedBundle({ bundleDir, platform, runtimeVersion, commit, commitSeconds });
+      if (problem) fail(`${app} ${platform}: ${problem}`);
+      return { app, platform, runtimeVersion, bundleDir };
+    });
   });
 });
 

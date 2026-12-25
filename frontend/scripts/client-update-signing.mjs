@@ -18,6 +18,26 @@ const DAY_MS = 86_400_000;
 // while its image is still in use.
 export const MIN_REMAINING_DAYS = 30;
 
+// The runtimes a release publishes bundles for, app by app: the one the app
+// declares, and the previous one while frontend/previous-runtime/ is there.
+// Throws on a declaration no release may be built from.
+export function releaseRuntimes(frontend) {
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(frontend, file), "utf8"));
+  const previous = fs.existsSync(path.join(frontend, "previous-runtime")) ? read("previous-runtime/runtime.json").apps : {};
+  return Object.fromEntries(
+    Object.keys(PLATFORMS).map((app) => {
+      const runtimes = [{ runtimeVersion: read(`apps/${app}/app.json`).expo?.runtimeVersion, platforms: PLATFORMS[app], previous: false }];
+      if (previous[app]) runtimes.push({ runtimeVersion: previous[app].runtimeVersion, platforms: previous[app].platforms, previous: true });
+      for (const { runtimeVersion, platforms } of runtimes) {
+        if (typeof runtimeVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(runtimeVersion)) throw new Error(`${app}: a runtime version must be a plain string, got ${JSON.stringify(runtimeVersion)}`);
+        if (!Array.isArray(platforms) || platforms.length === 0 || platforms.some((platform) => !PLATFORMS[app].includes(platform))) throw new Error(`${app} ${runtimeVersion}: ${JSON.stringify(platforms)} are not platforms the app is published for`);
+      }
+      if (runtimes[1]?.runtimeVersion === runtimes[0].runtimeVersion) throw new Error(`${app}: previous-runtime/runtime.json names ${runtimes[0].runtimeVersion}, the runtime the app declares`);
+      return [app, runtimes];
+    }),
+  );
+}
+
 // The file the server reads: signature header, certificate in base64, then
 // the exact signed bytes.
 export function writeSignedManifest(file, { signature, certificate, manifest }) {

@@ -1,5 +1,5 @@
 ---
-source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # App-Updates von der Instanz { #app-updates-served-by-the-instance }
@@ -16,8 +16,8 @@ Code.
 ## Wie die Teile zusammenspielen { #how-it-fits-together }
 
 - **Das Image bringt die Bundles mit.** `make client-updates` baut ein
-  signiertes Bundle pro App und Plattform (das Telefon für Android und iOS,
-  der TV für Android) nach `client-updates/`, und das Image kopiert
+  signiertes Bundle pro App, Plattform (das Telefon für Android und iOS,
+  der TV für Android) und nativer Laufzeit nach `client-updates/`, und das Image kopiert
   dieses Verzeichnis nach `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`).
   Ein Image, das ohne diesen Schritt gebaut wurde, liefert kein Update aus,
   und die Apps behalten den Code, mit dem sie gebaut wurden.
@@ -57,6 +57,38 @@ in git, der Wert steht deshalb auch in
 Eine Instanz hat kein Bundle für eine Laufzeit, mit der sie nicht gebaut
 wurde: Ein älterer oder neuerer Store-Build behält einfach seinen eigenen
 Code.
+
+## Die vorherige native Laufzeit { #the-previous-native-runtime }
+
+Ein Store braucht Tage, um einen Build zu veröffentlichen, und die Geräte
+brauchen noch länger, um ihn zu installieren. Damit sie in der Zwischenzeit
+weiter den Code der App erhalten, bringt ein Release auch Bundles für die
+Laufzeit vor der deklarierten mit: derselbe Commit, gebaut mit den
+Abhängigkeiten, mit denen diese Store-Builds entstanden sind.
+
+`frontend/previous-runtime/` enthält das, was abweicht, und sonst nichts:
+
+- `runtime.json`: die vorherige Laufzeit jeder App, ihre Plattformen und die
+  auf ihre früheren Versionen festgelegten Abhängigkeiten;
+- `previous-pnpm-lock.yaml` und `patches/`: das Lockfile und die Patches dazu.
+
+`frontend/scripts/previous-runtime-tree.mjs` legt außerhalb des Repositorys eine
+Kopie des Frontends mit diesen Abhängigkeiten an, und
+`build-client-update.mjs --previous-runtime` baut daraus. Die CI tut beides bei
+jedem Pull Request und prüft dort die Typen der Apps: Code, der etwas braucht,
+das dem vorherigen nativen Build fehlt, scheitert vor dem Merge. Eine native
+Funktion muss deshalb zur Laufzeit gesucht und darf nie vorausgesetzt werden.
+
+- Führen Sie nach einer Änderung der Abhängigkeiten in den Apps
+  `make previous-runtime-lock` aus und committen Sie `previous-pnpm-lock.yaml`. Durch seinen
+  Namen sieht Dependabot es nicht: Prüfen Sie es mit dem Skript, das die Kopie
+  anlegt, und `pnpm audit`.
+- Wenn `runtimeVersion` steigt, ersetzen Sie den Inhalt des Ordners durch die
+  Versionen, das Lockfile und die Patches der Laufzeit, die verlassen wird. Nur
+  eine vorherige Laufzeit wird bedient: Ein Gerät, das zwei Laufzeiten
+  zurückliegt, behält seinen eigenen Code.
+- Wenn die Geräte nachgezogen haben, löschen Sie den Ordner. Sonst ändert sich
+  nichts.
 
 ## Release-Untergrenze { #release-floor }
 
@@ -223,8 +255,8 @@ ist der einzige Weg, früher einen Schnitt zu machen.
    dieselbe Ausgabe mitbringen. Das Werkzeug weigert sich, über ein neueres
    Release zu veröffentlichen.
 2. Bauen Sie das Image. Der Bau scheitert an einem Bundle, das unsigniert ist,
-   aus einem anderen Commit gebaut wurde oder für eine Laufzeit bestimmt ist,
-   die die Apps nicht mehr deklarieren.
+   aus einem anderen Commit gebaut wurde oder weder für die Laufzeit
+   bestimmt ist, die die Apps deklarieren, noch für die vorherige.
 
 Die CI tut das nur für Release-Tags (`v*.*.*`), in zwei Jobs
 (`.github/workflows/ci.yml`):
@@ -234,7 +266,7 @@ Die CI tut das nur für Release-Tags (`v*.*.*`), in zwei Jobs
 - einer signiert sie, mit dem Schlüssel und nichts als einem Checkout:
   `frontend/scripts/sign-client-update.mjs` lädt keine Abhängigkeit und lehnt
   ein Bundle ab, das nicht das des getaggten Commits ist, für die Laufzeiten,
-  die die Apps bei diesem Commit deklarieren, datiert durch diesen Commit, mit
+  die die Apps bei diesem Commit deklarieren, und für die vorherigen, datiert durch diesen Commit, mit
   Dateien, die dem entsprechen, was das Manifest sagt.
 
 Der Image-Bau jeder Architektur nimmt dann dieselbe signierte Ausgabe. Ein
@@ -266,5 +298,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

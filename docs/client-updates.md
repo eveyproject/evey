@@ -11,8 +11,8 @@ and keeps its own code in front of an older server.
 ## How it fits together
 
 - **The image ships the bundles.** `make client-updates` builds one signed
-  bundle per app and platform (the phone for Android and iOS, the TV for
-  Android) into `client-updates/`, and the image copies that directory
+  bundle per app, platform (the phone for Android and iOS, the TV for
+  Android) and native runtime into `client-updates/`, and the image copies that directory
   to `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`). An image built without
   that step serves no update and the apps keep the code they were built with.
 - **The server only hands bytes out.** `GET /api/v1/client-updates/{app}/manifest`
@@ -48,6 +48,34 @@ keeps its Android project in git, so the value also lives in
 
 An instance has no bundle for a runtime it was not built with: an older or
 newer store build simply keeps its own code.
+
+## The previous native runtime
+
+A store takes days to publish a build, and devices take longer to install it.
+So that they keep receiving the app's code meanwhile, a release also carries
+bundles for the runtime before the declared one: the same commit, built
+against the dependencies those store builds were made with.
+
+`frontend/previous-runtime/` holds what differs, and nothing else:
+
+- `runtime.json`: the previous runtime of each app, its platforms, and the
+  dependencies pinned to their earlier versions;
+- `previous-pnpm-lock.yaml` and `patches/`: the lockfile and the patches for them.
+
+`frontend/scripts/previous-runtime-tree.mjs` lays out a copy of the frontend
+with those dependencies, outside the repository, and
+`build-client-update.mjs --previous-runtime` builds from it. CI does both on
+every pull request, and type checks the apps there: code that needs something
+the previous native build lacks fails before it is merged. A native feature
+must therefore be looked for at run time, never assumed.
+
+- After a dependency change in the apps, run `make previous-runtime-lock` and
+  commit `previous-pnpm-lock.yaml`. Its name keeps it out of Dependabot's reach: audit it
+  with the layout script and `pnpm audit`.
+- When `runtimeVersion` goes up, replace the content of the folder with the
+  versions, lockfile and patches of the runtime being left. Only one previous
+  runtime is served: a device two runtimes behind keeps its own code.
+- When the devices have moved on, delete the folder. Nothing else changes.
 
 ## Release floor
 
@@ -190,7 +218,8 @@ cut-off.
    so every architecture of a release must ship the same output. The tool
    refuses to publish over a newer release.
 2. Build the image. The build fails on a bundle that is unsigned, was built
-   from another commit, or is for a runtime the apps no longer declare.
+   from another commit, or is for neither the runtime the apps declare nor the
+   previous one.
 
 CI does this for release tags (`v*.*.*`) only, in two jobs
 (`.github/workflows/ci.yml`):
@@ -200,7 +229,7 @@ CI does this for release tags (`v*.*.*`) only, in two jobs
 - one signs them, with the key and nothing but a checkout:
   `frontend/scripts/sign-client-update.mjs` loads no dependency, and refuses a
   bundle that is not the tagged commit's, for the runtimes the apps declare at
-  that commit, dated by that commit, with files that are what the manifest
+  that commit and the previous ones, dated by that commit, with files that are what the manifest
   says.
 
 Every architecture's image build then takes that same signed output. A tag
@@ -230,5 +259,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

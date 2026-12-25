@@ -1,5 +1,5 @@
 ---
-source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # 由实例提供的应用更新 { #app-updates-served-by-the-instance }
@@ -10,7 +10,7 @@ reviewed: true
 
 ## 各部分如何配合 { #how-it-fits-together }
 
-- **镜像带有 bundle。** `make client-updates` 为每个应用和平台（手机对应 Android 和 iOS，电视对应 Android）构建一个已签名的 bundle，放在 `client-updates/` 中，镜像把这个目录复制到 `/app/client-updates`（`EVEY_CLIENT_UPDATES_DIR`）。没有经过这一步构建的镜像不提供任何更新，应用保留构建时自带的代码。
+- **镜像带有 bundle。** `make client-updates` 为每个应用、平台（手机对应 Android 和 iOS，电视对应 Android）和原生运行时构建一个已签名的 bundle，放在 `client-updates/` 中，镜像把这个目录复制到 `/app/client-updates`（`EVEY_CLIENT_UPDATES_DIR`）。没有经过这一步构建的镜像不提供任何更新，应用保留构建时自带的代码。
 - **服务器只负责交出字节。** `GET /api/v1/client-updates/{app}/manifest` 和 `.../assets/{platform}/{runtime}/{name}` 使用 Expo Updates 协议（`internal/adapters/driving/http/client_update_handler.go`）。实例不持有任何密钥，不构建任何 manifest，也只打开该目录内的文件。
 - **应用负责验证。** 每个 bundle 都由项目签名，并随签名密钥的证书一起发送；应用用编译进自身的根证书 `frontend/client-updates/certificate.pem` 来校验这张证书。实例只能分发已发布的代码，其他任何内容都会在设备上被拒绝。
 - **应用从不回退。** 见下文“版本下限”。
@@ -23,6 +23,21 @@ reviewed: true
 **凡是原生部分有改动，都要在同一次修改中提高 `runtimeVersion`**：新增或升级原生模块、升级 Expo SDK 或 React Native、配置插件、Android manifest，或绑定进 `offline-audio` 的 Go 代码。手机应用的 Android 工程保存在 git 中，所以这个值同时也在 `frontend/apps/mobile/android/app/src/main/res/values/strings.xml` 里。
 
 实例没有为它构建时不包含的运行时准备 bundle：更旧或更新的商店构建只会保留自己的代码。
+
+## 上一个原生运行时 { #the-previous-native-runtime }
+
+商店发布一个构建需要数天，设备安装它则需要更久。为了让这些设备在此期间继续收到应用代码，每个版本还会带上所声明运行时的上一个运行时的 bundle：同一个 commit，使用当初制作那些商店构建时的依赖来构建。
+
+`frontend/previous-runtime/` 只保存有差异的内容：
+
+- `runtime.json`：每个应用的上一个运行时、对应的平台，以及固定在旧版本的依赖；
+- `previous-pnpm-lock.yaml` 和 `patches/`：与之对应的 lockfile 和补丁。
+
+`frontend/scripts/previous-runtime-tree.mjs` 在仓库之外准备一份带有这些依赖的 frontend 副本，`build-client-update.mjs --previous-runtime` 从中构建。CI 在每个 pull request 上都会执行这两步，并在那里检查应用的类型：如果代码需要上一个原生构建中没有的东西，就会在合并之前失败。因此，原生功能必须在运行时查找，绝不能假定它存在。
+
+- 应用的依赖改动之后，运行 `make previous-runtime-lock` 并提交 `previous-pnpm-lock.yaml`。它的文件名使 Dependabot 看不到它：请用准备副本的脚本和 `pnpm audit` 来审计。
+- 当 `runtimeVersion` 提高时，把该文件夹的内容换成即将离开的运行时的版本、lockfile 和补丁。只提供一个上一代运行时：落后两个运行时的设备会保留自己的代码。
+- 当设备都已更新后，删除该文件夹即可，其他都不用改。
 
 ## 版本下限 { #release-floor }
 
@@ -89,12 +104,12 @@ reviewed: true
 
 1. `EVEY_CLIENT_UPDATE_KEY_FILE=<signing key> EVEY_CLIENT_UPDATE_CERT_FILE=<signing certificate> make client-updates`
    执行一次，在发布的 commit 上，工作区干净，并且在构建镜像之前。Hermes 字节码不可复现：运行两次会得到两个不同的更新，所以一个版本的所有架构都必须带同一份输出。该工具拒绝在已有更新版本的情况下发布。
-2. 构建镜像。如果 bundle 未签名、来自另一个 commit，或对应应用已不再声明的运行时，构建会失败。
+2. 构建镜像。如果 bundle 未签名、来自另一个 commit，或对应的运行时既不是应用声明的，也不是上一个，构建会失败。
 
 CI 只对版本标签（`v*.*.*`）执行这些步骤，分为两个 job（`.github/workflows/ci.yml`）：
 
 - 一个构建未签名的 bundle，带有应用的全部依赖，没有任何密钥；
-- 一个对它们签名，只有密钥和一次 checkout：`frontend/scripts/sign-client-update.mjs` 不加载任何依赖，并且拒绝这样的 bundle：不属于打了标签的 commit、不对应应用在该 commit 声明的运行时、日期不是该 commit 的日期，或文件与 manifest 所述不符。
+- 一个对它们签名，只有密钥和一次 checkout：`frontend/scripts/sign-client-update.mjs` 不加载任何依赖，并且拒绝这样的 bundle：不属于打了标签的 commit、不对应应用在该 commit 声明的运行时或上一个运行时、日期不是该 commit 的日期，或文件与 manifest 所述不符。
 
 随后每个架构的镜像构建都使用同一份已签名的输出。如果某个标签的 bundle 无法签名，这次发布会失败，而不是不带 bundle 发布。
 
@@ -111,5 +126,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->

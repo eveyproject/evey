@@ -1,5 +1,5 @@
 ---
-source_sha: 8bd89cfe94a6201f75da95de6fe458f45bf4ca9266b34b9e2a09f2585f892d5c
+source_sha: a02c190493b2734604d42678e84b47efd66f022d54a29c1251ee233baa580278
 reviewed: true
 ---
 # Actualizaciones de las apps servidas por la instancia { #app-updates-served-by-the-instance }
@@ -15,8 +15,8 @@ conserva su propio código frente a un servidor más antiguo.
 ## Cómo encajan las piezas { #how-it-fits-together }
 
 - **La imagen lleva los bundles.** `make client-updates` construye un bundle
-  firmado por app y plataforma (el teléfono para Android e iOS, la TV para
-  Android) en `client-updates/`, y la imagen copia ese directorio a
+  firmado por app, plataforma (el teléfono para Android e iOS, la TV para
+  Android) y runtime nativo en `client-updates/`, y la imagen copia ese directorio a
   `/app/client-updates` (`EVEY_CLIENT_UPDATES_DIR`). Una imagen construida sin
   ese paso no sirve ninguna actualización, y las apps conservan el código con
   el que se construyeron.
@@ -56,6 +56,39 @@ Android en git, así que el valor también vive en
 Una instancia no tiene ningún bundle para un runtime con el que no se
 construyó: una compilación de la tienda más antigua o más reciente
 sencillamente conserva su propio código.
+
+## El runtime nativo anterior { #the-previous-native-runtime }
+
+Una tienda tarda días en publicar una compilación, y los dispositivos tardan
+aún más en instalarla. Para que mientras tanto sigan recibiendo el código de la
+app, una versión lleva también bundles para el runtime anterior al declarado:
+el mismo commit, construido con las dependencias con las que se hicieron esas
+compilaciones de la tienda.
+
+`frontend/previous-runtime/` contiene lo que difiere, y nada más:
+
+- `runtime.json`: el runtime anterior de cada app, sus plataformas y las
+  dependencias fijadas a sus versiones anteriores;
+- `previous-pnpm-lock.yaml` y `patches/`: el lockfile y los parches correspondientes.
+
+`frontend/scripts/previous-runtime-tree.mjs` prepara una copia del frontend con
+esas dependencias, fuera del repositorio, y
+`build-client-update.mjs --previous-runtime` construye a partir de ella. La CI
+hace ambas cosas en cada pull request y comprueba allí los tipos de las apps:
+un código que necesita algo que falta en la compilación nativa anterior falla
+antes de fusionarse. Por eso una función nativa se busca en tiempo de
+ejecución, nunca se da por supuesta.
+
+- Tras un cambio de dependencias en las apps, ejecuta
+  `make previous-runtime-lock` y haz commit de `previous-pnpm-lock.yaml`. Su nombre lo deja
+  fuera del alcance de Dependabot: audítalo con el script de preparación y
+  `pnpm audit`.
+- Cuando suba `runtimeVersion`, sustituye el contenido de la carpeta por las
+  versiones, el lockfile y los parches del runtime que se deja atrás. Solo se
+  sirve un runtime anterior: un dispositivo con dos runtimes de retraso conserva
+  su propio código.
+- Cuando los dispositivos se hayan actualizado, borra la carpeta. No cambia nada
+  más.
 
 ## Suelo de versión { #release-floor }
 
@@ -217,8 +250,8 @@ versiones fechadas antes. Sustituir la raíz es el único corte más temprano.
    versión deben llevar la misma salida. La herramienta se niega a publicar
    por encima de una versión más reciente.
 2. Construye la imagen. La construcción falla con un bundle sin firmar,
-   construido desde otro commit, o destinado a un runtime que las apps ya no
-   declaran.
+   construido desde otro commit, o destinado a un runtime que no es
+   ni el que las apps declaran ni el anterior.
 
 La CI lo hace solo para las etiquetas de versión (`v*.*.*`), en dos jobs
 (`.github/workflows/ci.yml`):
@@ -228,7 +261,7 @@ La CI lo hace solo para las etiquetas de versión (`v*.*.*`), en dos jobs
 - otro los firma, con la clave y nada más que un checkout:
   `frontend/scripts/sign-client-update.mjs` no carga ninguna dependencia, y
   rechaza un bundle que no sea el del commit etiquetado, para los runtimes que
-  las apps declaran en ese commit, fechado por ese commit, con archivos que
+  las apps declaran en ese commit y para los anteriores, fechado por ese commit, con archivos que
   son lo que dice el manifiesto.
 
 La construcción de la imagen de cada arquitectura toma después esa misma
@@ -259,5 +292,5 @@ routes and what the server serves: internal/adapters/driving/http/client_update_
 following the active server, restart prompt, launch guard: frontend/packages/client/src/native/clientUpdates.ts - followClientUpdateSource, clientUpdateBootGuard, clientUpdateMarkSettled ; frontend/packages/client/src/native/clientUpdates.test.ts ; i18n common.clientUpdate.*
 floor, launch by release, certificates, dropped inputs: frontend/patches - the expo-updates patch
 build checks: frontend/scripts/check-expo-updates-patch.mjs ; Dockerfile
-keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
+keys and publication: frontend/scripts/client-update-certificate.sh ; frontend/scripts/build-client-update.mjs ; frontend/scripts/previous-runtime-tree.mjs ; frontend/previous-runtime/runtime.json ; frontend/scripts/sign-client-update.mjs ; .github/workflows/ci.yml (client-updates-build, client-updates-sign)
 -->
