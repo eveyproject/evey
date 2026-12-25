@@ -4,7 +4,7 @@ import type { V1StreamInfo } from "@evey/api";
 import { eveyFetch, playbackServiceGetStreamInfo } from "@evey/api";
 import { setAudioBoost } from "../lib/audioBoost";
 import { fetchStreamToken } from "./usePlaySession";
-import { askReceiverCaps, buildCastStreamUrl, castProfileFor, castStreamInfoParams, type CapsAnswer } from "@evey/media-caps";
+import { askReceiverCaps, buildCastStreamUrl, castProfileFor, castStreamInfoParams, withCastPlaylist, type CapsAnswer, type CastPlaylistRef } from "@evey/media-caps";
 import { buildCastCustomData } from "@evey/media-caps/launch";
 import { ensureNotificationPermission } from "../lib/notificationPermission";
 import { describeCastTracks, shouldReportTracks } from "../lib/castTrackBeacon";
@@ -61,6 +61,8 @@ interface UseCastSessionArgs {
   // casting the phone-negotiated streamUrl as-is (see @evey/media-caps castUrl).
   streamInfo: V1StreamInfo | null;
   serverUrl: string | null;
+  /** The playlist the title was started from: the receiver follows it. */
+  playlistRef?: CastPlaylistRef;
 }
 
 export function useCastSession({
@@ -73,6 +75,7 @@ export function useCastSession({
   fallbackDurationSec,
   streamInfo,
   serverUrl,
+  playlistRef,
 }: UseCastSessionArgs) {
   const castState = useCastStateHook();
   const castClient = useRemoteMediaClientHook();
@@ -118,7 +121,7 @@ export function useCastSession({
 
   // Tell the server what the SENDER sees when the receiver stops answering -
   // a PLAYING position frozen for CAST_STALL_SEC, or an IDLE state carrying a
-  // reason - one beacon per situation. The 2026-08-31 receiver death left the
+  // reason - one beacon per situation. A receiver that died left the
   // phone spinning with nothing in the logs about the sender's side; this is
   // the evidence a recovery gesture needs before it can be designed. Ticks
   // every 5 s because a frozen status delivers no re-render on its own.
@@ -190,7 +193,7 @@ export function useCastSession({
     // Re-loading the SAME title (re-cast from the button, a re-negotiated URL)
     // resumes where the television is, not where the muted local player was
     // parked - which is the position the cast started from, i.e. zero for a
-    // film cast from the start. Live 2026-08-31: a mid-cast re-login re-loaded
+    // film cast from the start. A mid-cast re-login re-loaded
     // the receiver at 0 after 54 minutes of film.
     const resumeFromReceiver = castLoadedForMedia.current === mediaId ? lastCastPositionRef.current : null;
     const startTime = resumeFromReceiver ?? currentTime;
@@ -199,7 +202,7 @@ export function useCastSession({
     // The device comes from the LIVE session, not the useCastDevice hook: the
     // hook only delivers on a later render, and the auto-load fires right on
     // connection - reading it here reported model=unknown for a real TV and
-    // silently floored the capability profile (prod, 2026-07-25 00:51).
+    // silently floored the capability profile (prod).
     const modelName = (await getConnectedDeviceModelName()) ?? castDevice?.modelName ?? null;
     // The profile table keys on modelName SUBSTRINGS whose exact 2024-device
     // values (Chromecast HD, Google TV Streamer) are published nowhere - this
@@ -249,9 +252,9 @@ export function useCastSession({
         const profile = castProfileFor(answer?.caps ?? null, modelName);
         const receiverInfo = await playbackServiceGetStreamInfo(mediaId, castStreamInfoParams(profile)).catch(() => null);
         if (stale()) return;
-        castUrl = buildCastStreamUrl(serverUrl, mediaId, receiverInfo, castToken, profile);
+        castUrl = buildCastStreamUrl(serverUrl, mediaId, receiverInfo, castToken, profile, { playlist: playlistRef });
       } else {
-        castUrl = withCastToken(streamUrl, castToken);
+        castUrl = withCastPlaylist(withCastToken(streamUrl, castToken), playlistRef);
       }
     } catch (err) {
       console.warn("[Cast] cast token mint failed, casting with native token:", err);
@@ -259,7 +262,7 @@ export function useCastSession({
     if (stale()) return;
     // Never the full URL in a release build: a cast token is minted for 12
     // hours and rides in the query string, so this line put a ready-to-use
-    // stream link into Logcat on every cast - readable by adb, by an OEM
+    // stream link into the device log on every cast - readable by adb, by a vendor's
     // "send logs to support" flow, or by anything on a rooted device. The
     // media id is what debugging actually needs.
     if (process.env.NODE_ENV !== "production") {
@@ -274,7 +277,7 @@ export function useCastSession({
         mediaInfo: {
           // The Default Media Receiver PLAYS contentId - handing it the raw
           // media UUID left the TV spinning forever without a single request
-          // to the server (first real-device test, a series episode, 2026-07-25).
+          // to the server (first real-device test, a series episode).
           // The web sender that works on this TV sends the URL as contentId;
           // do exactly the same, contentUrl kept for CAF receivers.
           contentId: castUrl,
@@ -284,7 +287,7 @@ export function useCastSession({
           metadata: { type: "movie", title },
           // Our HLS segments are fMP4: without these hints the receiver
           // assumes MPEG2-TS and loads forever with no picture - the exact
-          // web fix validated on this TV on 2026-07-22 (b9bc22c98), ported.
+          // web fix validated on this TV (b9bc22c98), ported.
           ...(isHls ? { hlsSegmentFormat: "FMP4", hlsVideoSegmentFormat: "FMP4" } : {}),
           // Cast Connect: what an Evey TV app needs to play this with its OWN
           // player - a media id and a position, never a URL. The Web Receiver
@@ -292,13 +295,14 @@ export function useCastSession({
           customData: buildCastCustomData({
             mediaId,
             positionSec: startTime,
+            playlist: playlistRef,
             serverOrigin: serverUrl ?? "",
           }),
         },
         startTime,
       });
     } catch (e) { console.warn("[CAST] loadMedia failed:", e); }
-  }, [streamUrl, title, mediaId, currentTime, muteLocalPlayer, streamInfo, serverUrl, castDevice?.modelName]);
+  }, [streamUrl, title, mediaId, currentTime, muteLocalPlayer, streamInfo, serverUrl, castDevice?.modelName, playlistRef]);
 
   const handleCast = useCallback(async () => {
     if (!CastContext) return;
@@ -323,7 +327,7 @@ export function useCastSession({
   // play session is re-issued (a token refresh refused mid-cast logs the app
   // out, the saved credentials log it back in, StartStream runs again): keyed
   // on the URL, that re-issue re-LOADed the receiver, which interrupted the
-  // running film and restarted it from zero (live, 2026-08-31, 54 min in).
+  // running film and restarted it from zero (live, 54 min in).
   // The receiver holds its own 12-hour cast token; a new sender URL changes
   // nothing for it.
   useEffect(() => {

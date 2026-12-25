@@ -152,6 +152,7 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 		encoderReorderProbe:  s.EncoderReorderProbe,
 		castProgress:         s.CastProgress,
 		castResume:           s.CastResume,
+		castSeriesTarget:     s.CastSeriesTarget,
 		profilePrefs:         s.ProfilePrefs,
 		audioNormalizeGetter: s.AudioNormalizeGetter,
 		audioEncoderIDGetter: s.AudioEncoderIDGetter,
@@ -245,6 +246,13 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 			return s.Cfg.Metadata.Language
 		},
 	}
+	// Assigned only when wired: a nil *Service in the interface is not nil.
+	if s.PlaylistSvc != nil {
+		h.castPlaylists = s.PlaylistSvc
+	}
+	if s.LibQuerySvc != nil {
+		h.castLibrary = s.LibQuerySvc
+	}
 
 	// Build the software producer: ONE long-lived, input-paced (-readrate 1.5),
 	// single-rendition ffmpeg per DecisionHash - the sane model for a weak
@@ -287,8 +295,8 @@ func newHLSVODServe(s *HTTPServer, libSvc MediaStreamsGetter, libAccess LibraryA
 	// preceding cue/DTS-heuristic point, not the requested keyframe (fixed:
 	// seek-landing probe + SeekTargetSec); (5) accurate-seek discarded the
 	// audio between landing and target while labeling it at the landing →
-	// audio early by a GOP (fixed: -noaccurate_seek). Validated end-to-end
-	// 2026-06-10: prod segments byte-aligned with the playlist in every seek
+	// audio early by a GOP (fixed: -noaccurate_seek). Validated end-to-end:
+	// segments byte-aligned with the playlist in every seek
 	// region (video at the playlist position to the ms, audio in the same
 	// segment within ~60 ms) + a clean user listen test (start, deep seeks,
 	// seek-back). A request still only routes here when it is copy-eligible

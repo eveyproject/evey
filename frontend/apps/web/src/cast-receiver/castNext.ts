@@ -1,7 +1,7 @@
 // castNext.ts - the receiver's next-episode logic, pure and testable.
 //
 // A Chromecast has no user input: when an episode ends, the viewer used to
-// have to wake the phone to chain the next one (real complaint, 2026-08-07).
+// have to wake the phone to chain the next one (real complaint).
 // The receiver now asks the server itself - POST /cast-next, authenticated by
 // the cast stream token it already holds - and self-loads the returned
 // episode. main.ts owns the timers and the CAF calls; everything decidable
@@ -18,6 +18,8 @@ export interface CastNextInfo {
   seriesTitle: string;
   /** Where the casting profile left this episode, in ms; 0 starts it from the top. */
   resumePositionMs: number;
+  /** The playlist entry it comes from; empty outside a playlist. */
+  playlistEntryId: string;
 }
 
 // buildCastNextUrl derives the cast-next endpoint from the playing master's
@@ -55,6 +57,7 @@ export function parseCastNextResponse(data: unknown): CastNextInfo | null {
       typeof d.resume_position_ms === "number" && Number.isFinite(d.resume_position_ms) && d.resume_position_ms > 0
         ? d.resume_position_ms
         : 0,
+    playlistEntryId: typeof d.playlist_entry_id === "string" ? d.playlist_entry_id : "",
   };
 }
 
@@ -64,7 +67,7 @@ export function parseCastNextResponse(data: unknown): CastNextInfo | null {
 // Receiver-negotiated leftovers are dropped: abr=floor was the PREVIOUS
 // episode's starvation rescue, maxKbps its throughput fit - the LOAD
 // interceptor re-derives both for the new episode.
-export function buildNextMasterUrl(streamUrl: string, next: Pick<CastNextInfo, "nextMediaItemId" | "token">): string | null {
+export function buildNextMasterUrl(streamUrl: string, next: Pick<CastNextInfo, "nextMediaItemId" | "token"> & Partial<Pick<CastNextInfo, "playlistEntryId">>): string | null {
   try {
     const u = new URL(streamUrl);
     if (!/\/api\/v1\/media\/[^/]+\//.test(u.pathname + "/")) return null;
@@ -73,6 +76,7 @@ export function buildNextMasterUrl(streamUrl: string, next: Pick<CastNextInfo, "
       `/api/v1/media/${encodeURIComponent(next.nextMediaItemId)}/hls/master.m3u8`,
     );
     u.searchParams.set("token", next.token);
+    if (next.playlistEntryId) u.searchParams.set("entry", next.playlistEntryId);
     u.searchParams.delete("abr");
     u.searchParams.delete("maxKbps");
     // The audio and subtitle indexes the sender baked name positions in the

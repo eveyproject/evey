@@ -58,7 +58,7 @@ import { useOverlayTime } from "./hooks/useOverlayTime";
 import { useCasting } from "@/hooks/useCasting";
 import { useRemotePlayback } from "@/hooks/useRemotePlayback";
 // Admin message on screen: the same 12 s as the other players and the cast receiver.
-import { ADMIN_MESSAGE_MS, noteViewerActivity, pickedAudioStream, servedVariant, usePlayerProfilePrefs } from "@evey/client";
+import { ADMIN_MESSAGE_MS, noteViewerActivity, pickedAudioStream, servedVariant, usePlayerProfilePrefs, type PlaylistRef } from "@evey/client";
 
 
 export type { AudioStream, SubtitleStream };
@@ -105,6 +105,8 @@ interface HLSPlayerProps {
   /** Started from a playlist: the titles around this one, in its order. They
    *  replace the season's for previous, next and the auto-advance. */
   playOrder?: EpisodeNavItem[];
+  /** The playlist itself, for a cast receiver to follow it on its own. */
+  playlistRef?: PlaylistRef;
   onSeasonChange?: (id: string) => void;
   onEpisodeChange?: (id: string) => void;
   chapters?: Chapter[];
@@ -142,6 +144,7 @@ export function HLSPlayer({
   episodes,
   currentEpisodeId,
   playOrder,
+  playlistRef,
   onSeasonChange,
   onEpisodeChange,
   chapters = [],
@@ -505,10 +508,10 @@ export function HLSPlayer({
     // (the master) inside planCastLoad.
     const verdict = await playbackServiceGetStreamInfo(mediaId, castStreamInfoParams(profile)).catch(() => null);
     const origin = localStorage.getItem("cast_base_url") || window.location.origin;
-    const plan = planCastLoad(origin, mediaId, token, profile, verdict, audioTrack, positionRef.current, gapless);
+    const plan = planCastLoad(origin, mediaId, token, profile, verdict, audioTrack, positionRef.current, gapless, playlistRef);
     if (import.meta.env.DEV) console.log("[Cast] url:", plan.url, "target:", target.kind, "verdict:", verdict?.playMethod ?? "none");
     return { url: plan.url, castResumeSec: plan.resumeSec };
-  }, [streamInfo.directPlayUrl, mediaId, currentTrackIndex, onCastTokenRequest, gapless, reportCastEvent]);
+  }, [streamInfo.directPlayUrl, mediaId, currentTrackIndex, onCastTokenRequest, gapless, playlistRef, reportCastEvent]);
 
   // Chrome Android: neither browser cast path is reliable here - the Cast SDK
   // claims ready but cannot complete a session, and the Remote Playback fling
@@ -586,6 +589,7 @@ export function HLSPlayer({
         mediaId,
         audioTrack: audioTrackOverrideRef.current ?? currentTrackIndex,
         subtitleTrack: currentSubtitle ?? "off",
+        playlist: playlistRef,
       },
     });
     if (outcome === "no-devices") {
@@ -599,7 +603,7 @@ export function HLSPlayer({
     // platform routing above already picks the path that works here; if it
     // failed, say so honestly instead of opening a door that cannot open.
     toast.error(t("player.cast.connectFailed"));
-  }, [castConnected, stopCast, startCast, resolveCastUrl, title, t, castUserId, castProfileId, mediaId, currentTrackIndex, currentSubtitle]);
+  }, [castConnected, stopCast, startCast, resolveCastUrl, title, t, castUserId, castProfileId, mediaId, currentTrackIndex, currentSubtitle, playlistRef]);
 
 
   const [playbackSpeed, setPlaybackSpeed] = useState(1);

@@ -172,6 +172,10 @@ type hlsVODServe struct {
 	castProgress CastFetchObserver
 	// castResume reads the saved position cast-next hands the receiver.
 	castResume CastResumeReader
+	// What follows a title cast from a playlist (cast_next_playlist.go).
+	castPlaylists    castPlaylistReader
+	castLibrary      castLibraryReader
+	castSeriesTarget CastSeriesTarget
 
 	// onDemandEncrypt AES-128-encrypts the on-demand rung's media segments
 	// (behind transcoding.hls_ondemand_encrypt). Off by default; requires
@@ -288,7 +292,7 @@ type hlsVODServe struct {
 	// without a transcode). Default OFF.
 	//
 	// A low-end operator box died twice mid-film, ~2min30 in, with the sound working and
-	// both memory figures we can read flat and tiny (2026-07-30). The decoder
+	// both memory figures we can read flat and tiny. The decoder
 	// measured 3.13x real time on that box, so the path buys it NOTHING anyway -
 	// the AAC rendition plays the same film with sound from the first second.
 	// Until the death is explained, a TV does not run our wasm decoder, and the
@@ -621,7 +625,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 	// the film nobody uses. The cast receiver keeps the full head start.
 	// Nor for a simulated viewer of the load test (X-Evey-Load-Test, set by
 	// internal/app/loadtest): a run queued 32 full reads that went on at full
-	// speed long after it ended (2026-10-05). The header only ever skips a
+	// speed long after it ended. The header only ever skips a
 	// convenience, so a client faking it costs itself, nobody else.
 	if h.subtitlePrewarm != nil && item != nil && item.File != nil && r.Header.Get("X-Evey-Load-Test") == "" {
 		packagerServes := readsSubtitleRenditions(r.UserAgent()) && len(h.planSubtitleRenditions(r, mediaID, item, streams, rp)) > 0
@@ -731,8 +735,8 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 	_, _ = w.Write([]byte(out))
 
 	// The decision hash rides the log line: it names the ffmpeg sessions and
-	// the cache directory this master's segments resolve to. During the
-	// 2026-07-15 incident, correlating "master served, 3 profiles" with the
+	// the cache directory this master's segments resolve to. During an
+	// incident, correlating "master served, 3 profiles" with the
 	// sessions that actually ran took inference - one field ends that. Same
 	// value the manifest just sealed into its URIs.
 	slog.Info("hls-vod: master served",
@@ -798,7 +802,7 @@ func videoBackendLabel(hwAccel string) string {
 // decision hash of THIS moment. A mismatch means the ladder reshaped since the
 // player fetched its master (capability flap, admission pin gone cold): the
 // URL's index now names a DIFFERENT rendition, and serving it would hand the
-// decoder a stranger's bytes - the 2026-07-15 rainbow screen. Refuse with 410;
+// decoder a stranger's bytes - a rainbow screen. Refuse with 410;
 // the player refetches the master and rebuilds coherently. A URL with no fp
 // (pre-feature client, cached link) is served as before: degrade open.
 //
@@ -1074,7 +1078,7 @@ func (h *hlsVODServe) serveSegment(w http.ResponseWriter, r *http.Request, media
 		// but the session covers all rungs anyway.
 		// Every rafale writes the same init, so ensure it where playback is:
 		// ensuring segment 0 opened, or kept alive, a second GPU encoder at 0
-		// next to the one being drained (prod 2026-09-09).
+		// next to the one being drained.
 		durSec := 0.0
 		if item.File != nil {
 			durSec = item.File.Duration.Seconds()
@@ -1092,7 +1096,7 @@ func (h *hlsVODServe) serveSegment(w http.ResponseWriter, r *http.Request, media
 	// Disk guard (belt and braces): before spawning ffmpeg for a segment that is
 	// not already on disk, confirm the cache filesystem can hold it. A full cache
 	// otherwise spawns an encoder that dies on ENOSPC and the next request spawns
-	// another - the respawn storm of 2026-10-08. AdmitWrite fails open, gates only
+	// another - a respawn storm. AdmitWrite fails open, gates only
 	// a NON-copy, MISSING segment, and a cached segment is served below regardless.
 	if !rp.IsCopy && !h.cache.IsReady(key, fp.UseFMP4) {
 		if err := h.cache.AdmitWrite(); errors.Is(err, apptranscoding.ErrCacheFull) {
@@ -1109,7 +1113,7 @@ func (h *hlsVODServe) serveSegment(w http.ResponseWriter, r *http.Request, media
 			// A cross-rung ABR probe while the viewer's rung is actively
 			// encoding: answered FAST so the player abandons the up-switch
 			// (Shaka blacklists the variant briefly) instead of hanging the
-			// wait budget and churning the active encoder (prod 2026-07-29).
+			// wait budget and churning the active encoder.
 			slog.InfoContext(r.Context(), "hls-vod: refusing cross-rung probe, active rung protected",
 				slog.String("media_id", mediaID),
 				slog.Int("variant", variantIdx),

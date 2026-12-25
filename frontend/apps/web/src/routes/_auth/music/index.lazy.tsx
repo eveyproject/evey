@@ -95,7 +95,7 @@ function MusicPage() {
   }
 
   const tabClass = (active: boolean) =>
-    `px-4 py-1.5 rounded-[var(--radius-sm)] border-none cursor-pointer text-sm transition-colors-fast ${
+    `px-4 py-1.5 phone:px-1 phone:flex-1 phone:min-h-10 rounded-[var(--radius-sm)] border-none cursor-pointer text-sm transition-colors-fast ${
       active
         ? "font-semibold bg-[var(--accent)] text-[var(--filter-active-text)]"
         : "font-normal bg-transparent text-[var(--text-secondary)]"
@@ -129,8 +129,8 @@ function MusicPage() {
   }
 
   return (
-    <div className={`flex-1 p-6 ${playing ? "pb-[120px] sm:pb-[80px]" : ""}`}>
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
+    <div className={`flex-1 p-6 phone:px-0 phone:pt-0 ${playing ? "pb-[160px] sm:pb-[80px]" : ""}`}>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4 phone:gap-3 mb-4 phone:mb-3">
         <h1 className="text-2xl font-bold text-[var(--text)]">
           {t("media.music.title")}
         </h1>
@@ -148,6 +148,7 @@ function MusicPage() {
           </select>
         )}
 
+        <div className="contents phone:flex phone:gap-2 phone-land:ml-auto">
         <button
           type="button"
           onClick={() => {
@@ -155,7 +156,7 @@ function MusicPage() {
             else setQueueOpen((v) => !v);
           }}
           aria-expanded={queueOpen}
-          className="lg:hidden sm:ml-auto inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-sm)] text-sm border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] cursor-pointer"
+          className="lg:hidden sm:ml-auto phone:flex-1 phone:justify-center phone:min-h-10 whitespace-nowrap inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-sm)] text-sm border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] cursor-pointer"
         >
           <ListMusic size={ICON.md} aria-hidden="true" />
           {t("media.music.queue")} ({queueLength})
@@ -166,19 +167,20 @@ function MusicPage() {
             type="button"
             onClick={() => { void playRandom(); }}
             data-testid="music-shuffle-play"
-            className="lg:ml-auto inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-sm)] text-sm font-medium bg-[var(--accent)] text-[var(--filter-active-text)] border-none cursor-pointer"
+            className="lg:ml-auto phone:flex-1 phone:justify-center phone:min-h-10 whitespace-nowrap inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-sm)] text-sm font-medium bg-[var(--accent)] text-[var(--filter-active-text)] border-none cursor-pointer"
           >
             <Shuffle size={ICON.md} aria-hidden="true" />
             {t("media.music.playRandom")}
           </button>
         )}
+        </div>
       </div>
 
       {queueOpen && <QueueSidebar className="lg:hidden mb-6" />}
 
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_320px] lg:gap-6 lg:items-start">
       <div className="min-w-0">
-      <div className="flex flex-wrap gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6 phone:flex-nowrap phone:gap-1 phone:mb-4">
         {(["albums", "tracks", "artists", "playlists"] as Tab[]).map((tabKey) => (
           <button key={tabKey} className={tabClass(tab === tabKey)} onClick={() => setTab(tabKey)}>
             {t(`media.music.${tabKey}`)}

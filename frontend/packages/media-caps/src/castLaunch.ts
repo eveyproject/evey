@@ -8,7 +8,7 @@
 //      LAUNCH, before any media. The Evey TV app's LaunchRequestChecker reads
 //      them to answer one question - "should I take this cast at all?" - and
 //      a "no" is what makes the platform fall back to our Web Receiver. The
-//      sharp case is the one that bit us on 2026-09-19: the television logged
+//      sharp case is the one that bit us: the television logged
 //      into the DEV server while the phone was on prod. Handing that TV a
 //      media id from another instance would open the wrong film, or nothing.
 //      So the origin rides here, not in the media payload: by the time a LOAD
@@ -49,6 +49,8 @@ export interface CastMediaPayload {
   audioTrack?: number;
   /** A subtitle index, or "off" for an explicit none. Absent = let the TV decide. */
   subtitleTrack?: number | "off";
+  /** The playlist the title was started from, and the entry playing. */
+  playlist?: { playlistId: string; entryId: string };
   /** Repeated here so a LOAD can be rejected if it somehow crossed instances. */
   serverOrigin: string;
 }
@@ -97,6 +99,7 @@ export function buildCastCustomData(p: {
   positionSec?: number;
   audioTrack?: number | null;
   subtitleTrack?: number | "off" | null;
+  playlist?: { playlistId: string; entryId: string };
   serverOrigin: string;
 }): Record<string, CastMediaPayload> {
   const payload: CastMediaPayload = {
@@ -113,6 +116,7 @@ export function buildCastCustomData(p: {
   if (p.subtitleTrack === "off" || (typeof p.subtitleTrack === "number" && Number.isInteger(p.subtitleTrack) && p.subtitleTrack >= 0)) {
     payload.subtitleTrack = p.subtitleTrack;
   }
+  if (p.playlist) payload.playlist = p.playlist;
   return { [CAST_CUSTOM_DATA_KEY]: payload };
 }
 
@@ -138,6 +142,10 @@ export function parseCastCustomData(raw: unknown): CastMediaPayload | null {
   if (obj.subtitleTrack === "off" || (typeof obj.subtitleTrack === "number" && Number.isInteger(obj.subtitleTrack) && obj.subtitleTrack >= 0)) {
     out.subtitleTrack = obj.subtitleTrack as number | "off";
   }
+  const playlist = asObject(obj.playlist);
+  const playlistId = str(playlist?.playlistId);
+  const entryId = str(playlist?.entryId);
+  if (playlistId && entryId) out.playlist = { playlistId, entryId };
   return out;
 }
 
