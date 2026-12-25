@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { View, Text, Pressable, ActivityIndicator, ScrollView, Switch, Share } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, ScrollView, Share } from "react-native";
 import { useTranslation } from "react-i18next";
 import { diagnosticFilename, diagnosticText, useDiagnosticReport } from "@evey/client";
 import { toast } from "@evey/store";
 import { useTheme } from "../../providers/ThemeProvider";
+import { AppSwitch } from "../AppSwitch";
 import { BottomSheet } from "../BottomSheet";
 import { LoadFailed } from "../LoadFailed";
 import { saveDiagnosticFile } from "./diagnosticFile";
@@ -72,7 +73,7 @@ export function DiagnosticExportModal({ onClose }: { onClose: () => void }) {
             <Text style={{ color: theme.colors.text, fontSize: 13 }}>{t("admin.systemHealth.diagnostic.ffmpeg")}</Text>
             <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("admin.systemHealth.diagnostic.ffmpegHint")}</Text>
           </View>
-          <Switch value={withFFmpeg} onValueChange={setWithFFmpeg} accessibilityLabel={t("admin.systemHealth.diagnostic.ffmpeg")} />
+          <AppSwitch value={withFFmpeg} onValueChange={setWithFFmpeg} accessibilityLabel={t("admin.systemHealth.diagnostic.ffmpeg")} />
         </View>
         {withFFmpeg ? (
           <Text style={{ color: theme.colors.warning, fontSize: 12 }}>{t("admin.systemHealth.diagnostic.ffmpegWarning")}</Text>

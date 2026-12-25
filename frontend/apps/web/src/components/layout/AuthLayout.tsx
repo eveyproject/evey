@@ -72,67 +72,69 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   if (isPlayer) return <>{children}<ProfileLockOverlay /></>;
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden">
       <OfflineBanner />
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:z-popover focus:top-2 focus:left-2 focus:px-4 focus:py-2 focus:rounded-[var(--radius-md)] focus:bg-[var(--accent)] focus:text-[var(--filter-active-text)] focus:text-sm focus:font-medium"
-      >
-        {t("common.aria.skipToContent")}
-      </a>
-
-      {/* Desktop sidebar */}
-      <div className="hidden md:block">
-        <Sidebar />
-      </div>
-
-      {/* Mobile sidebar overlay - above the chrome row, which also sits at
-          z-sidebar and comes later in the DOM: at the same level the TopBar
-          painted over the drawer's header and cut the logo. */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-overlay md:hidden">
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setSidebarOpen(false)}
-            role="button"
-            aria-label={t("common.aria.closeMenu")}
-            tabIndex={0}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSidebarOpen(false); }}
-            data-testid="close-sidebar-overlay"
-          />
-          <div ref={drawerRef} className="relative z-overlay h-full w-56">
-            <Sidebar onNavigate={() => setSidebarOpen(false)} />
-          </div>
-        </div>
-      )}
-
-      <div className="flex flex-col flex-1 overflow-hidden">
-        {/* Hamburger + TopBar - chrome level (z-sidebar) so the TopBar's
-            absolutely-positioned dropdowns (notification bell, search results)
-            paint above <main> content but below modals/popovers. Without a
-            stacking position here, <main> (the next DOM sibling, an overflow
-            scroll container) renders over the dropdowns and hides them. */}
-        <div className="relative z-sidebar">
-          <TopBar
-            leading={
-              <button
-                className="md:hidden -ml-1 mr-2 p-2 shrink-0 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast"
-                onClick={() => setSidebarOpen(true)}
-                aria-label={t("common.aria.openMenu")}
-                data-testid="open-sidebar-btn"
-              >
-                <Menu size={24} />
-              </button>
-            }
-          />
-        </div>
-        <main
-          id="main-content"
-          ref={mainRef}
-          className={`flex-1 min-h-0 overflow-y-auto${isHome ? "" : " p-4 sm:p-6"}${musicActive ? " pb-24" : ""}`}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:z-popover focus:top-2 focus:left-2 focus:px-4 focus:py-2 focus:rounded-[var(--radius-md)] focus:bg-[var(--accent)] focus:text-[var(--filter-active-text)] focus:text-sm focus:font-medium"
         >
-          {children}
-        </main>
+          {t("common.aria.skipToContent")}
+        </a>
+
+        {/* Desktop sidebar */}
+        <div className="hidden md:block">
+          <Sidebar />
+        </div>
+
+        {/* Mobile sidebar overlay - above the chrome row, which also sits at
+            z-sidebar and comes later in the DOM: at the same level the TopBar
+            painted over the drawer's header and cut the logo. */}
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-overlay md:hidden">
+            <div
+              className="absolute inset-0 bg-black/50"
+              onClick={() => setSidebarOpen(false)}
+              role="button"
+              aria-label={t("common.aria.closeMenu")}
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setSidebarOpen(false); }}
+              data-testid="close-sidebar-overlay"
+            />
+            <div ref={drawerRef} className="relative z-overlay h-full w-56">
+              <Sidebar onNavigate={() => setSidebarOpen(false)} />
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-col flex-1 overflow-hidden">
+          {/* Hamburger + TopBar - chrome level (z-sidebar) so the TopBar's
+              absolutely-positioned dropdowns (notification bell, search results)
+              paint above <main> content but below modals/popovers. Without a
+              stacking position here, <main> (the next DOM sibling, an overflow
+              scroll container) renders over the dropdowns and hides them. */}
+          <div className="relative z-sidebar">
+            <TopBar
+              leading={
+                <button
+                  className="md:hidden -ml-1 mr-2 p-2 shrink-0 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors-fast"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label={t("common.aria.openMenu")}
+                  data-testid="open-sidebar-btn"
+                >
+                  <Menu size={24} />
+                </button>
+              }
+            />
+          </div>
+          <main
+            id="main-content"
+            ref={mainRef}
+            className={`relative flex-1 min-h-0 overflow-y-auto${isHome ? "" : " p-4 sm:p-6"}${musicActive ? " pb-24" : ""}`}
+          >
+            {children}
+          </main>
+        </div>
       </div>
 
       <KeyboardShortcutsHelp open={showHelp} onClose={() => setShowHelp(false)} />

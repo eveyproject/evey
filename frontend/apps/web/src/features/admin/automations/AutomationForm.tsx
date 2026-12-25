@@ -176,13 +176,13 @@ export function AutomationForm({ existing, onSaved }: Props) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex gap-2 items-end">
+        <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-end">
           {d.action === "http" && (
-            <div className="w-28">
+            <div className="sm:w-28">
               <Select label={t("admin.automations.method")} value={d.method} onChange={(v) => set("method", v)} options={HTTP_METHODS.map((m) => ({ value: m, label: m }))} />
             </div>
           )}
-          <div className="flex-1">
+          <div className="min-w-0 sm:flex-1">
             <Input
               label={t("admin.automations.url")}
               value={d.url}

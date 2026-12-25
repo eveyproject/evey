@@ -38,6 +38,7 @@ import {
   splitCodecs,
   noteViewerActivity,
   type PlayingVariant,
+  type PlaylistRef,
 } from "@evey/client";
 import {
   DEFAULT_SUBTITLE_STYLE,
@@ -84,11 +85,13 @@ const TV_DEVICE = { deviceId: "tv-browser", deviceName: "TV Browser", clientName
 // down opens the settings (audio, subtitles, quality, speed, chapters),
 // back leaves. hls.js on MSE with the master the shared session negotiated;
 // a track or quality change restarts the session, as on the Android app.
-function PlayerView({ mediaId, restart, audio, subtitle, roomId }: {
+function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
   mediaId: string;
   restart: boolean;
   /** A watch-together room joined from the code screen. */
   roomId?: string;
+  /** The playlist the title was started from. */
+  playlist?: PlaylistRef;
   /** The tracks the title page chose before playing, as on the television. */
   audio?: number;
   subtitle?: number | "off";
@@ -264,15 +267,18 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId }: {
   const toggleAutoplay = useCallback(() => { void setAutoplayNext(!autoAdvance); }, [setAutoplayNext, autoAdvance]);
   // Past 90% the title is watched: the rule every player shares.
   useAutoMarkWatched(mediaId, time, duration);
+  const playlistRefForRef = useRef<(id: string) => PlaylistRef | undefined>(() => undefined);
   const nextEp = useNextEpisode({
     media,
     currentTime: time,
     duration,
     autoAdvance,
-    onNavigate: (id) => replace({ name: "player", mediaId: id }),
+    onNavigate: (id) => replace({ name: "player", mediaId: id, playlist: playlistRefForRef.current(id) }),
+    playlist,
     // The player leaves for a black screen in its place (screens/Sleep.tsx).
     onStillWatchingTimeout: () => replace({ name: "sleep" }),
   });
+  playlistRefForRef.current = nextEp.playlistRefFor;
 
   // The sleep timer the television has: a number of minutes, or the end of
   // this episode. Both stop the picture where it is.
@@ -474,7 +480,12 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId }: {
     const onDur = () => setDuration(Number.isFinite(video.duration) ? video.duration : 0);
     const onPlay = () => setPaused(false);
     const onPause = () => setPaused(true);
-    const onEnded = () => { if (!nextEp.nextEpisode) goBack(); };
+    const onEnded = () => {
+      if (!nextEp.nextEpisode) { goBack(); return; }
+      // The last tick shown can be up to a second short: pin the clock on the
+      // end, which is what starts the up-next countdown.
+      if (Number.isFinite(video.duration)) { committedTimeRef.current = video.duration; setTime(video.duration); }
+    };
     video.addEventListener("timeupdate", onTime);
     video.addEventListener("durationchange", onDur);
     video.addEventListener("play", onPlay);
@@ -755,12 +766,12 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId }: {
       action: () => cycleSpeedRef.current(),
     });
     if (nextEp.previousEpisode) {
-      out.push({ key: "previous", label: t("player.controls.previousEpisode"), value: "", choices: [], onPick: () => {}, action: nextEp.playPrevious });
+      out.push({ key: "previous", label: t(playlist ? "player.controls.previousItem" : "player.controls.previousEpisode"), value: "", choices: [], onPick: () => {}, action: nextEp.playPrevious });
     }
     if (nextEp.nextEpisode) {
-      out.push({ key: "next", label: t("player.controls.nextEpisode"), value: "", choices: [], onPick: () => {}, action: nextEp.playNow });
+      out.push({ key: "next", label: t(playlist ? "player.controls.nextItem" : "player.controls.nextEpisode"), value: "", choices: [], onPick: () => {}, action: nextEp.playNow });
     }
-    if (media?.type === "MEDIA_ITEM_TYPE_EPISODE") {
+    if (playlist || media?.type === "MEDIA_ITEM_TYPE_EPISODE") {
       out.push({
         key: "autoplay",
         label: t("player.settings.autoplayNext"),
@@ -829,7 +840,7 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId }: {
       });
     }
     return out;
-  }, [audioStreams, subtitleStreams, selectedAudio, selectedSubtitle, burnIn, quality, speed, chapters, panel, time, t, restartKeepingPlace, seekTo, sleep, clientSubtitle, subtitleStyle, applySubtitleStyle, volume, nextEp, media?.type, autoAdvance, toggleAutoplay, streamInfo, subtitleLabel, audioLabel]);
+  }, [playlist, audioStreams, subtitleStreams, selectedAudio, selectedSubtitle, burnIn, quality, speed, chapters, panel, time, t, restartKeepingPlace, seekTo, sleep, clientSubtitle, subtitleStyle, applySubtitleStyle, volume, nextEp, media?.type, autoAdvance, toggleAutoplay, streamInfo, subtitleLabel, audioLabel]);
 
   // --- bar -------------------------------------------------------------------
   const cycleSpeed = useCallback(() => {
@@ -939,6 +950,7 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId }: {
           raised={nextEp.visible}
           onSkip={(sec) => seekTo(sec)}
           onNextEpisode={nextEp.nextEpisode ? nextEp.playNow : undefined}
+          nextLabel={playlist ? t("player.controls.nextItem") : undefined}
         />
       ) : null}
       {nextEp.visible ? <NextEpisodeCard nextEp={nextEp} /> : null}

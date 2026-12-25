@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { View, Text, FlatList, Pressable, TextInput, Modal, Alert, ActivityIndicator, ScrollView, Share, StyleSheet, Linking } from "react-native";
+import { View, Text, FlatList, Pressable, TextInput, Modal, ActivityIndicator, Share, StyleSheet, Linking } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,9 @@ import {
   getUserServiceListAPIKeysQueryKey,
 } from "@evey/api";
 import { toast } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { BottomSheet } from "../../../src/components/BottomSheet";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { useServerUrlNullable } from "../../../src/hooks/useServerUrl";
 
@@ -220,63 +222,65 @@ export default function AdminAPIKeysScreen() {
         </Modal>
       )}
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={closeCreate}>
-        <Pressable style={styles.backdrop} onPress={closeCreate} />
-        <View style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-          <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", marginBottom: 16 }}>{t("auth.apiKeys.newKeyTitle")}</Text>
-          <TextInput
-            placeholder={t("auth.apiKeys.name")}
-            placeholderTextColor={theme.colors.textMuted}
-            value={keyName}
-            onChangeText={setKeyName}
-            style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-          />
-          <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginBottom: 4 }}>
-            {t("auth.apiKeys.scopes")}
-          </Text>
-          <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginBottom: 8 }}>
-            {t("auth.apiKeys.scopesHint")}
-          </Text>
-          <ScrollView style={{ maxHeight: 240 }} contentContainerStyle={{ gap: 6, paddingBottom: 4 }}>
-            {SCOPE_OPTIONS.map((sc) => {
-              const checked = selectedScopes.has(sc);
-              return (
-                <Pressable
-                  key={sc}
-                  onPress={() => toggleScope(sc)}
-                  style={[styles.scopeRow, { borderColor: theme.colors.border }]}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked }}
-                >
-                  <Ionicons
-                    name={checked ? "checkbox" : "square-outline"}
-                    size={20}
-                    color={checked ? theme.colors.accent : theme.colors.textMuted}
-                  />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: theme.colors.text, fontSize: 12, fontFamily: "monospace" }}>{sc}</Text>
-                    <Text style={{ color: theme.colors.textMuted, fontSize: 10 }}>
-                      {t(`auth.apiKeys.scopeLabels.${sc}`)}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-          {selectedScopes.has("qoe:read") && (
-            <Text accessibilityRole="alert" style={{ color: theme.colors.warning, fontSize: 12, marginTop: 8 }}>
-              {t("auth.apiKeys.qoeReadWarning")}
-            </Text>
-          )}
+      <BottomSheet
+        visible={showCreate}
+        onClose={closeCreate}
+        title={t("auth.apiKeys.newKeyTitle")}
+        footer={
           <Pressable
             onPress={handleCreate}
             disabled={createKey.isPending || !keyName.trim()}
-            style={[styles.createBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: !keyName.trim() ? 0.5 : 1 }]}
+            style={[styles.createBtn, { flex: 1, backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: !keyName.trim() ? 0.5 : 1 }]}
           >
             <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>{t("common.create")}</Text>
           </Pressable>
+        }
+      >
+        <TextInput
+          placeholder={t("auth.apiKeys.name")}
+          placeholderTextColor={theme.colors.textMuted}
+          value={keyName}
+          onChangeText={setKeyName}
+          style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+        />
+        <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginBottom: 4 }}>
+          {t("auth.apiKeys.scopes")}
+        </Text>
+        <Text style={{ color: theme.colors.textMuted, fontSize: 11, marginBottom: 8 }}>
+          {t("auth.apiKeys.scopesHint")}
+        </Text>
+        <View style={{ gap: 6, paddingBottom: 4 }}>
+          {SCOPE_OPTIONS.map((sc) => {
+            const checked = selectedScopes.has(sc);
+            return (
+              <Pressable
+                key={sc}
+                onPress={() => toggleScope(sc)}
+                style={[styles.scopeRow, { borderColor: theme.colors.border }]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+              >
+                <Ionicons
+                  name={checked ? "checkbox" : "square-outline"}
+                  size={20}
+                  color={checked ? theme.colors.accent : theme.colors.textMuted}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.colors.text, fontSize: 12, fontFamily: "monospace" }}>{sc}</Text>
+                  <Text style={{ color: theme.colors.textMuted, fontSize: 10 }}>
+                    {t(`auth.apiKeys.scopeLabels.${sc}`, { nsSeparator: false })}
+                  </Text>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
-      </Modal>
+        {selectedScopes.has("qoe:read") && (
+          <Text accessibilityRole="alert" style={{ color: theme.colors.warning, fontSize: 12, marginTop: 8 }}>
+            {t("auth.apiKeys.qoeReadWarning")}
+          </Text>
+        )}
+      </BottomSheet>
     </View>
   );
 }
@@ -285,9 +289,8 @@ const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center" },
   keyModal: { padding: 24, marginHorizontal: 24, width: "85%" },
-  sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32, maxHeight: "85%" },
   input: { paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, marginBottom: 12 },
-  createBtn: { paddingVertical: 14, alignItems: "center", marginTop: 12 },
+  createBtn: { paddingVertical: 14, alignItems: "center" },
   chip: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   scopeRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, paddingHorizontal: 4 },
   docsLink: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 12 },

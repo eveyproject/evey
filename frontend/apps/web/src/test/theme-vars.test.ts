@@ -30,5 +30,11 @@ describe("theme CSS is generated from themeVars (no drift)", () => {
       const generated = parseVars(themeCSS(name, THEME_TITLES[name]));
       expect(committed).toEqual(generated);
     });
+
+    it(`${name}.css tells native controls whether it is dark or light`, () => {
+      const scheme = `color-scheme: ${name.startsWith("light-") ? "light" : "dark"};`;
+      expect(readFileSync(join(themesDir, `${name}.css`), "utf8")).toContain(scheme);
+      expect(themeCSS(name, THEME_TITLES[name])).toContain(scheme);
+    });
   }
 });

@@ -1,4 +1,4 @@
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { useToastStore } from "@evey/store";
@@ -122,9 +122,15 @@ vi.mock("@/utils/codec", () => ({
 }));
 
 // Captured so a test can pick an audio track the way the menu does.
-let lastControlsProps: { onAudioChange?: (index: number) => void } | null = null;
+interface ControlsProps {
+  onAudioChange?: (index: number) => void;
+  onPanelOpenChange?: (open: boolean) => void;
+  closePanelRef?: { current: (() => void) | null };
+  controlsToggleRef?: { current: (() => void) | null };
+}
+let lastControlsProps: ControlsProps | null = null;
 vi.mock("./PlayerControls", () => ({
-  PlayerControls: (props: { onAudioChange?: (index: number) => void }) => {
+  PlayerControls: (props: ControlsProps) => {
     lastControlsProps = props;
     return <div data-testid="player-controls" />;
   },
@@ -161,7 +167,7 @@ const DEFAULT_STREAM_INFO = {
   mediaStreams: [],
 };
 
-function renderPlayer(streamInfo = DEFAULT_STREAM_INFO, opts: { onStreamTokenRefresh?: () => Promise<string>; streamToken?: string; startPositionMs?: number } = {}) {
+function renderPlayer(streamInfo = DEFAULT_STREAM_INFO, opts: { onStreamTokenRefresh?: () => Promise<string>; streamToken?: string; startPositionMs?: number; onEnded?: () => void; playOrder?: { id: string }[] } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
@@ -172,6 +178,9 @@ function renderPlayer(streamInfo = DEFAULT_STREAM_INFO, opts: { onStreamTokenRef
         streamToken={opts.streamToken ?? "test-token"}
         onStreamTokenRefresh={opts.onStreamTokenRefresh ?? (() => Promise.resolve("new-token"))}
         startPositionMs={opts.startPositionMs ?? 0}
+        currentEpisodeId="media-1"
+        onEnded={opts.onEnded}
+        playOrder={opts.playOrder}
       />
     </QueryClientProvider>,
   );
@@ -210,6 +219,33 @@ describe("HLSPlayer", () => {
   it("renders player controls", () => {
     renderPlayer();
     expect(screen.getByTestId("player-controls")).toBeInTheDocument();
+  });
+
+  it("a tap on the picture closes an open panel, and toggles the bars otherwise", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = renderPlayer();
+      const closePanel = vi.fn();
+      const toggleBars = vi.fn();
+      lastControlsProps!.closePanelRef!.current = closePanel;
+      lastControlsProps!.controlsToggleRef!.current = toggleBars;
+      const box = container.querySelector("[data-player-container]")!;
+      const tap = () => {
+        const touch = { clientX: 40, clientY: 60 };
+        fireEvent.touchStart(box, { touches: [touch] });
+        fireEvent.touchEnd(box, { changedTouches: [touch] });
+        act(() => { vi.advanceTimersByTime(1000); });
+      };
+      lastControlsProps!.onPanelOpenChange!(true);
+      tap();
+      expect(closePanel).toHaveBeenCalledOnce();
+      expect(toggleBars).not.toHaveBeenCalled();
+      lastControlsProps!.onPanelOpenChange!(false);
+      tap();
+      expect(toggleBars).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not show fatal error overlay initially", () => {
@@ -268,6 +304,20 @@ describe("HLSPlayer", () => {
     const video = document.querySelector("video");
     expect(video).toBeTruthy();
     expect(video!.src).toContain("/api/v1/media/media-1/stream");
+  });
+
+  // It left at once whatever followed, before the up-next countdown could run.
+  it("leaves at the end of the title only when nothing follows", () => {
+    const direct = { ...DEFAULT_STREAM_INFO, playMethod: "PLAY_METHOD_DIRECT_PLAY", directPlayUrl: "/api/v1/media/media-1/stream?token=test" };
+    const end = () => fireEvent(document.querySelector("video")!, new Event("ended"));
+    const onEnded = vi.fn();
+    const { unmount } = renderPlayer(direct, { onEnded, playOrder: [{ id: "media-1" }, { id: "media-2" }] });
+    end();
+    expect(onEnded).not.toHaveBeenCalled();
+    unmount();
+    renderPlayer(direct, { onEnded, playOrder: [{ id: "media-0" }, { id: "media-1" }] });
+    end();
+    expect(onEnded).toHaveBeenCalledTimes(1);
   });
 
   // direct_stream is a container-only remux: the server's HLS copy rung

@@ -16,6 +16,7 @@ vi.mock("expo-secure-store", () => ({
 const authState = { setTokens: vi.fn() };
 vi.mock("@evey/store", () => ({
   useAuthStore: { getState: () => authState },
+  useServerListStore: { getState: () => ({ activeServerId: "s", servers: {} }), subscribe: () => () => {} },
 }));
 
 const refreshCall = vi.fn();

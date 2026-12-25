@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, FlatList, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, Modal, FlatList, Platform, StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
@@ -97,10 +98,13 @@ export function IdentifyMetadataSheet({ visible, onClose, mediaItemId, initialQu
   }
 
   const s = styles(theme);
+  const insets = useSafeAreaInsets();
+  // On iOS the page sheet already starts below the status bar.
+  const topInset = Platform.OS === "ios" ? 0 : insets.top;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleClose}>
-      <View style={[s.container, { backgroundColor: theme.colors.bg }]}>
+      <View style={[s.container, { backgroundColor: theme.colors.bg, paddingTop: topInset, paddingLeft: insets.left, paddingRight: insets.right }]}>
         <View style={[s.header, { borderBottomColor: theme.colors.divider }]}>
           <Text style={[s.headerTitle, { color: theme.colors.text }]}>{t("media.detail.identify.title", "Identify on TMDB")}</Text>
           <Pressable onPress={handleClose} hitSlop={12} disabled={applyingId !== null} accessibilityRole="button" accessibilityLabel={t("common.close", "Close")}>
@@ -142,7 +146,8 @@ export function IdentifyMetadataSheet({ visible, onClose, mediaItemId, initialQu
         <FlatList
           data={results}
           keyExtractor={(r, idx) => `${r.tmdb_id ?? "noid"}-${idx}`}
-          contentContainerStyle={s.list}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[s.list, { paddingBottom: insets.bottom + theme.spacing.md }]}
           renderItem={({ item: r }) => {
             const applyId = r.tmdb_id || r.imdb_id;
             const canApply = !!applyId && applyingId === null;

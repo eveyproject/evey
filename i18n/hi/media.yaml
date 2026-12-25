@@ -208,6 +208,8 @@ person:
   guestStar: अतिथि कलाकार
   yearsOld: वर्ष
 detail:
+  more: "और"
+  runtimeDays: "{{days}} दिन {{hours}} घंटे"
   shareLink: लिंक साझा करें
   downloadSeason: "सीज़न डाउनलोड करें"
   downloadSeries: "सीरीज़ डाउनलोड करें"
@@ -579,6 +581,7 @@ playlist:
   noItemsManual: मीडिया विवरण पृष्ठ से आइटम जोड़ें।
   removedFromPlaylist: प्लेलिस्ट से हटाया गया
   failedRemove: हटाने में विफल
+  playFrom: "यहाँ से चलाएँ"
   moveItemUp: ऊपर ले जाएं
   moveItemDown: नीचे ले जाएं
   removeItem: हटाएं

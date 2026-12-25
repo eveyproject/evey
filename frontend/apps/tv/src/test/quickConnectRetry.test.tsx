@@ -4,7 +4,7 @@ import React from "react";
 
 // The code request runs on mount, so a failure leaves no gesture to repeat -
 // and a remote cannot reload the screen. Without a way out the spinner spun for
-// ever (audited 2026-08-04).
+// ever.
 
 const initiateMutate = vi.fn();
 let isError = false;
@@ -36,8 +36,11 @@ vi.mock("@evey/api", () => ({
 vi.mock("@evey/store", () => ({
   useAuthStore: (sel: (s: { setTokens: () => void }) => unknown) => sel({ setTokens: vi.fn() }),
   // The server url hook reads the active server from this store first.
-  useServerListStore: (sel: (s: { getActiveServer: () => { url: string } | null }) => unknown) =>
-    sel({ getActiveServer: () => ({ url: "http://srv.test" }) }),
+  useServerListStore: Object.assign(
+    (sel: (s: { getActiveServer: () => { url: string } | null }) => unknown) =>
+      sel({ getActiveServer: () => ({ url: "http://srv.test" }) }),
+    { subscribe: () => () => {} },
+  ),
 }));
 
 vi.mock("expo-router", () => ({ router: { back: vi.fn(), replace: vi.fn() } }));

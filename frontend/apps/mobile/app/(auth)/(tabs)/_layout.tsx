@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { useNotificationServiceGetUnreadCount } from "@evey/api";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { HeaderSearch } from "../../../src/components/HeaderSearch";
-import { RailFrame } from "../../../src/components/layout/RailFrame";
+import { RailFrame, RAIL_HEADER_OPTIONS } from "../../../src/components/layout/RailFrame";
 import { UserMenu } from "../../../src/components/layout/UserMenu";
 
 function HeaderRight({ theme }: { theme: ReturnType<typeof useTheme> }) {
@@ -23,6 +23,7 @@ function HeaderRight({ theme }: { theme: ReturnType<typeof useTheme> }) {
       <Pressable
         onPress={() => router.push("/notifications")}
         style={{ padding: 6 }}
+        hitSlop={{ top: 6, bottom: 6 }}
         accessibilityRole="button"
         accessibilityLabel={t("common.notifications.title")}
       >
@@ -42,11 +43,14 @@ export default function TabsLayout() {
   const theme = useTheme();
 
   const sharedOptions = {
+    ...RAIL_HEADER_OPTIONS,
     headerStyle: { backgroundColor: theme.colors.surface },
     headerShadowVisible: false,
     // The rail carries the brand and the navigation - the header keeps only
     // search and the user cluster, like the web topbar next to the sidebar.
     headerLeft: () => null,
+    headerBackVisible: false,
+    headerTintColor: theme.colors.text,
     headerTitle: () => <HeaderSearch />,
     headerRight: () => <HeaderRight theme={theme} />,
     headerTitleContainerStyle: { flex: 1, paddingHorizontal: 8 },

@@ -7,15 +7,17 @@ import {
   Pressable,
   ActivityIndicator,
   StyleSheet,
-  Alert,
 } from "react-native";
 import { Stack } from "expo-router";
 import { useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { useLibraryServiceGetMediaItem, itemLabel, eveyFetch } from "@evey/api";
 import { toast } from "@evey/store";
+import { AppAlert as Alert } from "../../../../src/components/AppAlert";
 import { useTheme } from "../../../../src/providers/ThemeProvider";
 import { HeaderBack } from "../../../../src/components/layout/HeaderBack";
+import { useKeyboardHeight } from "../../../../src/hooks/useKeyboardHeight";
 import { useServerUrl } from "../../../../src/hooks/useServerUrl";
 import { SegmentPlayer } from "../../../../src/components/admin/SegmentPlayer";
 import {
@@ -50,6 +52,10 @@ function mmSsToMs(value: string): number | null {
   return (m * 60 + s) * 1000;
 }
 
+function segmentLabel(t: TFunction, type: string): string {
+  return t(`admin.segments.type.${type}`, { defaultValue: type.replace(/_/g, " ") });
+}
+
 function isManualSource(source: string): boolean {
   return source === "manual" || source === "manual_propagated";
 }
@@ -58,6 +64,7 @@ export default function AdminMediaSegmentsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const theme = useTheme();
   const { t } = useTranslation();
+  const keyboard = useKeyboardHeight();
 
   const { data: mediaItem, isLoading: itemLoading } = useLibraryServiceGetMediaItem(id ?? "");
   const { data: serverSegments, isLoading: segLoading } = useAdminMediaSegments(id);
@@ -159,7 +166,7 @@ export default function AdminMediaSegmentsScreen() {
   function handleDelete(seg: LocalSegment) {
     Alert.alert(
       t("common.delete", "Delete"),
-      t("admin.segments.delete", "Delete segment") + ` "${seg.type.replace(/_/g, " ")}"?`,
+      t("admin.segments.delete", "Delete segment") + ` "${segmentLabel(t, seg.type)}"?`,
       [
         { text: t("common.cancel", "Cancel"), style: "cancel" },
         {
@@ -207,7 +214,7 @@ export default function AdminMediaSegmentsScreen() {
   const s = makeStyles(theme);
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={s.content}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={[s.container, { marginBottom: keyboard }]} contentContainerStyle={s.content}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -293,7 +300,7 @@ export default function AdminMediaSegmentsScreen() {
                     style={s.addChip}
                     onPress={() => handleAddSegment(type)}
                   >
-                    <Text style={s.addChipText}>{type.replace(/_/g, " ")}</Text>
+                    <Text style={s.addChipText}>{segmentLabel(t, type)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -375,13 +382,13 @@ function SegmentRow({
   return (
     <View style={s.segCard}>
       <View style={s.segHeader}>
-        <Text style={s.segType}>{seg.type.replace(/_/g, " ")}</Text>
+        <Text style={s.segType}>{segmentLabel(t, seg.type)}</Text>
         {isManual && (
           <View style={s.lockBadge}>
             <Text style={s.lockText}>{t("admin.segments.locked", "locked")}</Text>
           </View>
         )}
-        <Text style={s.segSource}>{seg.source}</Text>
+        <Text style={s.segSource}>{t(`admin.segments.source.${seg.source}`, { defaultValue: seg.source })}</Text>
       </View>
 
       <View style={s.inputRow}>
@@ -470,7 +477,7 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       marginBottom: 14,
     },
     segHeader: { flexDirection: "row", alignItems: "center", marginBottom: 10, gap: 8 },
-    segType: { color: theme.colors.text, fontWeight: "700", fontSize: 15, flex: 1, textTransform: "capitalize" },
+    segType: { color: theme.colors.text, fontWeight: "700", fontSize: 15, flex: 1 },
     lockBadge: {
       backgroundColor: theme.colors.warning,
       borderRadius: theme.radii.sm,
@@ -530,7 +537,7 @@ function makeStyles(theme: ReturnType<typeof useTheme>) {
       borderWidth: 1,
       borderColor: theme.colors.border,
     },
-    addChipText: { color: theme.colors.text, fontSize: 13, textTransform: "capitalize" },
+    addChipText: { color: theme.colors.text, fontSize: 13 },
     lockedHint: {
       color: theme.colors.textMuted,
       fontSize: 11,

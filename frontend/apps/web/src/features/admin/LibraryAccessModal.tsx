@@ -129,9 +129,9 @@ export function LibraryAccessModal({
           />
 
           {showNoLibrary ? (
-            <Badge variant="warning">{t("admin.users.noLibraries")}</Badge>
+            <Badge variant="warning" className="self-start">{t("admin.users.noLibraries")}</Badge>
           ) : isUnrestricted ? (
-            <Badge variant="success">{t("admin.users.unrestricted")}</Badge>
+            <Badge variant="success" className="self-start">{t("admin.users.unrestricted")}</Badge>
           ) : null}
 
           {!isUnrestricted && (

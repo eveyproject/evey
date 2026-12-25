@@ -77,20 +77,20 @@ export function ArtistsTab({
               role="button"
               tabIndex={0}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onArtistClick(a); } }}
-              className="flex items-center justify-between px-4 py-3 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] cursor-pointer hover:border-[var(--accent)] transition-colors-fast mb-1"
+              className="flex items-center gap-3 px-4 py-3 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] cursor-pointer hover:border-[var(--accent)] transition-colors-fast mb-1"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="w-12 h-12 rounded-full bg-cover bg-center bg-[var(--surface)] flex items-center justify-center flex-shrink-0"
-                  style={{ backgroundImage: a.CoverArtURL ? `url(${coverArtSrc(a.CoverArtURL, tokenParam, 96)})` : undefined }}
-                >
-                  {!a.CoverArtURL && <Music size={ICON.lg} className="opacity-30 text-[var(--text-muted)]" />}
-                </div>
-                <span className="font-medium text-[var(--text)] truncate">{a.Name}</span>
+              <div
+                className="w-12 h-12 rounded-full bg-cover bg-center bg-[var(--surface)] flex items-center justify-center flex-shrink-0"
+                style={{ backgroundImage: a.CoverArtURL ? `url(${coverArtSrc(a.CoverArtURL, tokenParam, 96)})` : undefined }}
+              >
+                {!a.CoverArtURL && <Music size={ICON.lg} className="opacity-30 text-[var(--text-muted)]" />}
               </div>
-              <span className="text-sm text-[var(--text-muted)]">
-                {t("media.music.albumCount", { count: a.AlbumCount })} · {t("media.music.trackCount", { count: a.TrackCount })}
-              </span>
+              <div className="flex-1 min-w-0 flex max-sm:flex-col sm:items-center sm:justify-between sm:gap-3">
+                <span className="font-medium text-[var(--text)] truncate">{a.Name}</span>
+                <span className="shrink-0 whitespace-nowrap text-sm text-[var(--text-muted)]">
+                  {t("media.music.albumCount", { count: a.AlbumCount })} · {t("media.music.trackCount", { count: a.TrackCount })}
+                </span>
+              </div>
             </div>
           </div>
         );

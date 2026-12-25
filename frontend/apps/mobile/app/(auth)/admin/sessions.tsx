@@ -7,6 +7,7 @@ import { eveyFetch, type V1ActiveSession } from "@evey/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@evey/store";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { SessionCard } from "../../../src/components/admin/SessionCard";
 import { confirmStopSession } from "../../../src/components/admin/confirmStopSession";
 import { LoadFailed } from "../../../src/components/LoadFailed";
@@ -91,7 +92,7 @@ export default function AdminSessionsScreen() {
   ), [theme, handleKill, handleCommand, t]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame rail>
       <Stack.Screen options={{
         headerShown: true,
         title: t("admin.sessions.title", "Sessions"),
@@ -128,7 +129,7 @@ export default function AdminSessionsScreen() {
           )
         }
       />
-    </View>
+    </ScreenFrame>
   );
 }
 

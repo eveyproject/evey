@@ -8,11 +8,12 @@ import * as SecureStore from "expo-secure-store";
 import { setZustandStorage } from "@evey/store";
 import { queryClient } from "../src/lib/query-client";
 import { ThemeProvider, useTheme } from "../src/providers/ThemeProvider";
+import { AppAlertHost } from "../src/components/AppAlert";
 import { ToastContainer } from "../src/components/ToastContainer";
 import { ErrorBoundary } from "../src/components/ErrorBoundary";
 import { initFetcher } from "../src/lib/fetcher-setup";
-import { getServerUrl, resolveServerUrl } from "../src/lib/server-config";
-import { migrateFromSingleServer, useAuthStore, useServerListStore } from "@evey/store";
+import { resolveServerUrl } from "../src/lib/server-config";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import Constants from "expo-constants";
 import { runningUpdateId } from "../src/lib/clientUpdates";
 import { persistQueryCache, queryCacheScope, restoreQueryCache, jsBundleVersion, setAutoUiDeviceProfile, setUiChoiceHost } from "@evey/client";
@@ -21,6 +22,7 @@ import { fileQueryStorage } from "@evey/client/native/queryPersistStorage";
 import { applyServerLanguage, initI18n, storeHydrated } from "../src/i18n";
 import { configureAudioSession } from "../src/lib/audio-session";
 import { refreshAccessTokenIfNeeded } from "../src/lib/auth-refresh";
+import { restoreServers } from "../src/lib/restoreServers";
 import { purgeOrphanedDownloads, rehydrateBackgroundDownloads } from "../src/lib/downloads";
 
 // Wire Zustand persist to expo-secure-store (must run before stores are accessed)
@@ -53,9 +55,8 @@ export default function RootLayout() {
   useEffect(() => {
     async function bootstrap() {
       await configureAudioSession();
-      // Migrate single-server users to the multi-server store (idempotent)
       try {
-        await migrateFromSingleServer({ readLegacyServerUrl: getServerUrl });
+        await restoreServers();
       } catch (err) {
         console.error("server migration failed:", err);
       }
@@ -70,7 +71,7 @@ export default function RootLayout() {
       const serverUrl = await resolveServerUrl(useServerListStore.getState().getActiveServer()?.url);
       // ALWAYS initialise i18n - even with no server yet. Without this the
       // first-launch screens (server-connect, then login) rendered raw keys
-      // until the app was restarted (2026-07-29). With no server the embedded
+      // until the app was restarted. With no server the embedded
       // English floor answers; the instance catalogue merges over it as soon
       // as a server is set.
       // Bounded: the catalogue is fetched over HTTP with no timeout of its
@@ -133,6 +134,7 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <ThemeProvider>
             <RootStack />
+            <AppAlertHost />
             <ToastContainer />
           </ThemeProvider>
         </SafeAreaProvider>

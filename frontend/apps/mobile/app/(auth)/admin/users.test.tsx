@@ -84,6 +84,9 @@ vi.mock("react-i18next", () => ({
 }));
 
 // --- ThemeProvider --------------------------------------------------------------------
+vi.mock("../../../src/components/BottomSheet", () => ({
+  BottomSheet: ({ visible, title, children, footer }: any) => (visible ? React.createElement("div", { "data-testid": "modal" }, title, children, footer) : null),
+}));
 vi.mock("../../../src/providers/ThemeProvider", () => ({
   useTheme: () => ({
     colors: {

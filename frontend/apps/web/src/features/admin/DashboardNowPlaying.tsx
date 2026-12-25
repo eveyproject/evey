@@ -221,16 +221,16 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
           </div>
         )}
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 phone:flex-wrap">
           <ProfileAvatar profileName={session.profileName} size={24} />
-          <span className="text-xs truncate text-[var(--text-muted)] flex items-center gap-1 min-w-0">
+          <span className="text-xs truncate text-[var(--text-muted)] flex items-center gap-1 min-w-0 phone:flex-wrap phone:basis-[calc(100%-2rem)]">
             <span className="truncate">
               {session.profileName}
               {session.deviceName ? ` - ${session.deviceName}` : ""}
             </span>
             {session.castDeviceName && (
               <span
-                className="inline-flex items-center gap-0.5 shrink-0 text-[var(--accent)]"
+                className="inline-flex items-center gap-0.5 shrink-0 phone:shrink phone:min-w-0 phone:whitespace-normal text-[var(--accent)]"
                 title={t("admin.sessions.castingTo", { device: session.castDeviceName })}
               >
                 <Cast size={12} aria-hidden="true" />
@@ -238,7 +238,7 @@ function NowPlayingCard({ session }: { session: V1ActiveSession }) {
               </span>
             )}
           </span>
-          <div className="ml-auto flex items-center gap-2 shrink-0">
+          <div className="ml-auto phone:ml-8 flex items-center gap-2 shrink-0">
             {/* The live decisions outrank the play method the client declared
                 at start: a cast begins on the server's AAC transcode, then the
                 TV's wasm decoder takes over and the server ffmpeg dies - the

@@ -110,9 +110,9 @@ export function BackgroundTasksPanel({ theme, showCoverage = false }: { theme: R
   return (
     <View style={[styles.card, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
       <View style={styles.headerRow}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
           <Ionicons name="pulse-outline" size={16} color={theme.colors.accent} />
-          <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>{t("admin.backgroundTasks.title")}</Text>
+          <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600", flexShrink: 1 }}>{t("admin.backgroundTasks.title")}</Text>
         </View>
         <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
           {runningCount > 0 ? t("admin.backgroundTasks.runningCount", { count: runningCount }) : t("admin.backgroundTasks.allIdle")}
@@ -137,7 +137,7 @@ export function BackgroundTasksPanel({ theme, showCoverage = false }: { theme: R
 
 const styles = StyleSheet.create({
   card: { padding: 14 },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  headerRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 2, justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   dot: { width: 8, height: 8, borderRadius: 4 },
   progressRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },

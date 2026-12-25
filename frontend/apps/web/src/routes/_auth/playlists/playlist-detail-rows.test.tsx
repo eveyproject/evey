@@ -5,14 +5,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const playlistDetail = vi.fn();
 const remove = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const startTokenDownload = vi.hoisted(() => vi.fn());
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 const auth = vi.hoisted(() => ({ accessToken: "tok" as string | null }));
 const play = vi.hoisted(() => vi.fn());
+const navigate = vi.hoisted(() => vi.fn());
+const getItem = vi.hoisted(() => vi.fn());
+vi.mock("@evey/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@evey/api")>()),
+  libraryServiceGetMediaItem: (id: string) => getItem(id),
+}));
 
 vi.mock("@tanstack/react-router", () => ({
   createLazyFileRoute: () => (def: { component: React.ComponentType }) => ({ ...def, useParams: () => ({ playlistId: "pl-1" }) }),
   Link: ({ children, params }: any) => React.createElement("a", { href: `/media/${params?.mediaId}` }, children),
-  useRouter: () => ({ history: { back: vi.fn() }, navigate: vi.fn() }),
+  useRouter: () => ({ history: { back: vi.fn() }, navigate }),
   useCanGoBack: () => false,
 }));
 vi.mock("@/features/playlist/api", () => ({
@@ -64,7 +70,7 @@ describe("PlaylistDetail rows and actions", () => {
     expect(screen.getByText("Evening")).toBeInTheDocument();
     expect(screen.getByText("1")).toBeInTheDocument();
     expect(screen.getByText("5")).toBeInTheDocument();
-    expect(screen.getByText("movie")).toBeInTheDocument();
+    expect(screen.getByText("media.itemType.movie")).toBeInTheDocument();
     expect(screen.getByText("1999")).toBeInTheDocument();
     expect(screen.getByText("m2").closest("a")?.getAttribute("href")).toBe("/media/m2");
     expect(screen.getByText("common.item:2")).toBeInTheDocument();
@@ -104,6 +110,17 @@ describe("PlaylistDetail rows and actions", () => {
     loaded({ name: "Full", type: "manual", items: [{ media_item_id: "m1" }] });
     await renderPage();
     expect(screen.queryByTestId("playlist-download-btn")).toBeNull();
+  });
+
+  it("plays the videos from the first one, or from the row asked for", async () => {
+    getItem.mockImplementation(async (id: string) => ({ id, type: "MEDIA_ITEM_TYPE_MOVIE" }));
+    loaded({ name: "Films", type: "manual", items: [{ media_item_id: "m1", title: "One" }, { media_item_id: "m2", title: "Two" }] });
+    await renderPage();
+    const to = (id: string) => ({ to: "/player/$mediaId", params: { mediaId: id }, search: { playlist: "pl-1", entry: id } });
+    fireEvent.click(screen.getByRole("button", { name: "common.playAll" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(to("m1")));
+    fireEvent.click(screen.getByRole("button", { name: "media.playlist.playFrom: Two" }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(to("m2")));
   });
 
   // A track of a mixed playlist linked to /media/<track id>, which answers

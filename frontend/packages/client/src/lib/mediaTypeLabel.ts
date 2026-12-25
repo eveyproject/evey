@@ -1,7 +1,6 @@
 // i18n key for a media item's type, the way library.tsx already maps library
 // types. Stripping the enum prefix and lowercasing it showed raw English
-// ("2024 · movie") to every viewer, in every language (seen on device,
-// 2026-08-03).
+// ("2024 · movie") to every viewer, in every language (seen on device).
 const KEYS: Record<string, string> = {
   MEDIA_ITEM_TYPE_MOVIE: "media.itemType.movie",
   MEDIA_ITEM_TYPE_SERIES: "media.itemType.series",
@@ -17,5 +16,6 @@ const KEYS: Record<string, string> = {
 // than a key or a raw enum.
 export function mediaTypeLabelKey(type?: string): string | null {
   if (!type) return null;
-  return KEYS[type] ?? null;
+  // The playlist answer carries the short form ("movie").
+  return KEYS[type] ?? KEYS[`MEDIA_ITEM_TYPE_${type.toUpperCase()}`] ?? null;
 }

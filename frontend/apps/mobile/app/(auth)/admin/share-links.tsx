@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, Pressable, Alert, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,7 @@ import {
   type shareServiceListShareLinks,
 } from "@evey/api";
 import { toast } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 

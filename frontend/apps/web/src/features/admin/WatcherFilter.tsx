@@ -34,7 +34,7 @@ export function WatcherFilter({ value, onChange }: { value: Watcher; onChange: (
         aria-label={t("admin.activity.watcher")}
         value={encodeWatcher(value)}
         onChange={(e) => onChange(decodeWatcher(e.target.value))}
-        className="rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[var(--text)]"
+        className="min-w-0 max-w-full phone:flex-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-[var(--text)] phone:min-h-10"
       >
         <option value="">{t("admin.activity.watcherAll")}</option>
         {users.map((u) => (

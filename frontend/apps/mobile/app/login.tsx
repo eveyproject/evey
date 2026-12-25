@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, Linking, ScrollView } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, Linking } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -15,16 +15,25 @@ import {
 } from "@evey/api";
 import { useAuthStore, useServerListStore, useDemoStore, isDefaultServerName, prefillDemoLogin, toast } from "@evey/store";
 import { useTheme } from "../src/providers/ThemeProvider";
+import { AppAlert as Alert } from "../src/components/AppAlert";
 import { useServerUrl } from "../src/hooks/useServerUrl";
 import { setRefreshToken } from "../src/lib/refresh-token";
 import { isAccessExpired, renewOnSignInScreen } from "../src/lib/auth-refresh";
 import { setSsoPollToken } from "../src/lib/ssoFlow";
 import { canSaveCredentials, getSavedCredentials, saveCredentials, clearSavedCredentials } from "../src/lib/saved-credentials";
 import { useBiometricAvailable, useBiometricEnabled, authenticateBiometric } from "../src/hooks/useBiometric";
+import { FormScreen } from "../src/components/FormScreen";
 import { PasswordInput } from "../src/components/PasswordInput";
 import { writeGuestSession } from "../src/features/syncplay/guestSession";
 
+// One form per server: switching server while this screen is open, or while it
+// waits under the server picker, drops what was typed or filled for the other.
 export default function Login() {
+  const serverId = useServerListStore((s) => s.activeServerId);
+  return <LoginForm key={serverId ?? ""} serverId={serverId} />;
+}
+
+function LoginForm({ serverId }: { serverId: string | null }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
@@ -56,17 +65,22 @@ export default function Login() {
   // lands on its own; and only while focused, as Quick Connect is pushed on
   // top and lands on the picker itself.
   const ownSignIn = useRef(false);
+  const focused = useRef(false);
   useFocusEffect(useCallback(() => {
+    focused.current = true;
     const unsubscribe = useAuthStore.subscribe((s, prev) => {
       if (s.accessToken === prev.accessToken || ownSignIn.current) return;
       if (!isAccessExpired(s.accessToken)) router.replace("/profile-select");
     });
     void renewOnSignInScreen();
-    return unsubscribe;
+    return () => {
+      focused.current = false;
+      unsubscribe();
+    };
   }, []));
 
   useEffect(() => {
-    if (canUseBiometric) {
+    if (canUseBiometric && focused.current) {
       void handleBiometricLogin();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- prompt once when biometric becomes usable; the handler is rebuilt every render
@@ -76,11 +90,12 @@ export default function Login() {
   // bounced to this screen (expired session, server hiccup) shouldn't mean
   // retyping credentials every time.
   useEffect(() => {
+    if (!serverId) return;
     let cancelled = false;
     void canSaveCredentials().then((ok) => {
       if (!cancelled) setCanRemember(ok);
     });
-    void getSavedCredentials().then((saved) => {
+    void getSavedCredentials(serverId).then((saved) => {
       if (cancelled || !saved) return;
       setUsername((u) => u || saved.username);
       setPassword((p) => p || saved.password);
@@ -88,17 +103,21 @@ export default function Login() {
       setHasSavedCreds(true);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [serverId]);
+
+  // Requests go to the active server, which can change during a prompt or a
+  // slow answer: past that point this form must send and store nothing.
+  const serverLeft = () => useServerListStore.getState().activeServerId !== serverId;
 
   async function handleBiometricLogin() {
     const success = await authenticateBiometric(t("mobile.auth.biometricPrompt") || "Unlock Evey");
-    if (!success) return;
+    if (!success || serverLeft()) return;
     if (accessToken) {
       router.replace("/profile-select");
       return;
     }
-    const saved = await getSavedCredentials();
-    if (saved) signIn(saved.username, saved.password);
+    const saved = serverId ? await getSavedCredentials(serverId) : null;
+    if (saved && !serverLeft()) signIn(saved.username, saved.password);
   }
 
   const oidcConfig = useQuery<{ enabled: boolean; buttonLabel?: string }>({
@@ -115,11 +134,10 @@ export default function Login() {
   // The same answer names the instance: show it over the host, and keep the
   // saved-server row current so a rename made in the admin reaches the list.
   const advertisedName = setupStatus.data?.serverName?.trim();
-  const activeServerId = useServerListStore((s) => s.activeServerId);
   const setServerName = useServerListStore((s) => s.setServerName);
   useEffect(() => {
-    if (activeServerId && setupStatus.data) setServerName(activeServerId, advertisedName);
-  }, [activeServerId, advertisedName, setupStatus.data, setServerName]);
+    if (serverId && setupStatus.data) setServerName(serverId, advertisedName);
+  }, [serverId, advertisedName, setupStatus.data, setServerName]);
   // Known BEFORE the login lands: the locale claim of the shared demo
   // profile arrives with the token and must not override this device's pick.
   const demoMode = setupStatus.data?.demoMode === true;
@@ -160,22 +178,22 @@ export default function Login() {
   const { mutate: login, isPending } = useUserServiceLogin({
     mutation: {
       onSettled: () => { ownSignIn.current = false; },
-      onSuccess: async (data) => {
-        if (data.accessToken) {
+      onSuccess: async (data, { data: sent }) => {
+        if (data.accessToken && !serverLeft()) {
           setTokens(data.accessToken);
           if (data.refreshToken) await setRefreshToken(data.refreshToken);
-          if (remember && canRemember) {
-            if (!(await saveCredentials(username.trim(), password.trim()))) {
+          if (serverId && remember && canRemember) {
+            if (!(await saveCredentials(serverId, sent.username ?? "", sent.password ?? ""))) {
               toast.error(t("mobile.auth.rememberFailed", "This device could not remember your login"));
             }
-          } else await clearSavedCredentials();
+          } else if (serverId) await clearSavedCredentials(serverId);
           router.replace("/profile-select");
         }
       },
       onError: (err) => {
         // A rate-limited login is NOT a wrong password: telling the user to
         // check their credentials sends them retrying into the wall. Name the
-        // block and the wait (2026-07-29).
+        // block and the wait.
         const status = (err as { httpStatus?: number })?.httpStatus;
         const limited = parseRateLimit(status ?? 0, null, err);
         if (limited) {
@@ -188,7 +206,7 @@ export default function Login() {
         }
         // A gated server refuses EVERY route to an off-LAN client - that is
         // not a wrong password, and telling the user to check credentials
-        // sent one beta tester chasing a typo for two days (2026-07-29).
+        // sent one beta tester chasing a typo for two days.
         if (isRemoteAccessDisabled(err)) {
           const { title, body } = remoteAccessDisabledMessage(t);
           Alert.alert(title, body);
@@ -248,23 +266,19 @@ export default function Login() {
   }), [theme]);
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: theme.spacing.xl }}
-    >
+    <FormScreen>
       <Text style={{ fontSize: 24, fontWeight: "bold", color: theme.colors.text, marginBottom: 4 }}>
         {t("auth.login.signIn")}
       </Text>
       {serverUrl && (
         <Pressable
           onPress={() => router.push("/server-connect")}
-          style={{ marginBottom: theme.spacing.lg, flexDirection: "row", alignItems: "center", gap: 4 }}
+          style={{ marginBottom: theme.spacing.sm, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4 }}
           accessible={true}
           accessibilityLabel={t("mobile.settings.changeServer", "Change server")}
           accessibilityRole="button"
         >
-          <Text style={{ color: theme.colors.textMuted, fontSize: 12 }} numberOfLines={1}>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 12, flexShrink: 1 }} numberOfLines={1}>
             {isDefaultServerName(advertisedName)
               ? serverUrl.replace(/^https?:\/\//, "")
               : `${advertisedName} - ${serverUrl.replace(/^https?:\/\//, "")}`}
@@ -283,6 +297,7 @@ export default function Login() {
         </Text>
       )}
       <TextInput
+        disableFullscreenUI
         placeholder={t("auth.login.username")}
         placeholderTextColor={theme.colors.textMuted}
         value={username}
@@ -343,7 +358,7 @@ export default function Login() {
       {setupStatus.data?.passwordRecoveryEnabled && (
         <Pressable
           onPress={() => router.push("/forgot-password")}
-          style={{ marginTop: theme.spacing.md }}
+          style={{ marginTop: theme.spacing.sm, minHeight: 44, justifyContent: "center" }}
           accessible={true}
           accessibilityLabel={t("auth.login.forgotPassword")}
           accessibilityRole="button"
@@ -353,7 +368,7 @@ export default function Login() {
       )}
       <Pressable
         onPress={() => router.push("/register")}
-        style={{ marginTop: theme.spacing.sm }}
+        style={{ marginTop: theme.spacing.xs, minHeight: 44, justifyContent: "center" }}
         accessible={true}
         accessibilityLabel={t("mobile.auth.haveInvite", "Have an invite? Sign up")}
         accessibilityRole="button"
@@ -366,7 +381,7 @@ export default function Login() {
       {canUseBiometric && (
         <Pressable
           onPress={handleBiometricLogin}
-          style={{ marginTop: theme.spacing.md, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+          style={{ marginTop: theme.spacing.xs, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
           accessible={true}
           accessibilityLabel={t("mobile.auth.unlockBiometric") || "Unlock with biometrics"}
           accessibilityRole="button"
@@ -378,7 +393,7 @@ export default function Login() {
         </Pressable>
       )}
 
-      <View style={{ marginTop: theme.spacing.xl, alignItems: "center" }}>
+      <View style={{ marginTop: theme.spacing.md, alignItems: "center" }}>
         <View style={{ width: "80%", height: 1, backgroundColor: theme.colors.border, marginBottom: theme.spacing.lg }} />
         <Pressable
           onPress={() => router.push("/quick-connect")}
@@ -460,6 +475,7 @@ export default function Login() {
               {t("auth.login.guestJoinDesc", "Enter the code - no account needed.")}
             </Text>
             <TextInput
+              disableFullscreenUI
               value={guestCode}
               onChangeText={(v) => { setGuestCode(v); setGuestError(false); }}
               placeholder="ABC123"
@@ -492,6 +508,6 @@ export default function Login() {
           </View>
         )}
       </View>
-    </ScrollView>
+    </FormScreen>
   );
 }

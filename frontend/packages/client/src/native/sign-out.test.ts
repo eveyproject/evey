@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const api = vi.hoisted(() => ({ eveyFetch: vi.fn() }));
 vi.mock("@evey/api", () => ({ eveyFetch: (...a: unknown[]) => api.eveyFetch(...a) }));
 const store = vi.hoisted(() => ({ accessToken: "acc" as string | null }));
-vi.mock("@evey/store", () => ({ useAuthStore: { getState: () => ({ accessToken: store.accessToken }) } }));
+vi.mock("@evey/store", () => ({
+  useAuthStore: { getState: () => ({ accessToken: store.accessToken }) },
+  useServerListStore: { getState: () => ({ activeServerId: "s" }) },
+}));
 const tokens = vi.hoisted(() => ({ get: vi.fn(), clear: vi.fn() }));
 vi.mock("./refresh-token", () => ({
   getRefreshToken: () => tokens.get(),

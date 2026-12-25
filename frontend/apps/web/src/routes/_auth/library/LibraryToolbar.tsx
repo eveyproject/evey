@@ -15,7 +15,7 @@ export function SortOrderButton({
     <button
       type="button"
       onClick={() => onChange(isAsc ? "SORT_ORDER_DESC" : "SORT_ORDER_ASC")}
-      className="p-2 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors-fast"
+      className="p-2 phone:w-10 phone:h-10 phone:flex phone:items-center phone:justify-center phone:shrink-0 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors-fast"
       title={isAsc ? t("common.sortAscending") : t("common.sortDescending")}
       aria-label={isAsc ? t("common.sortAscending") : t("common.sortDescending")}
     >
@@ -36,7 +36,7 @@ export function ViewToggleButton({
     <button
       type="button"
       onClick={() => onChange(mode === "grid" ? "list" : "grid")}
-      className="p-2 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors-fast"
+      className="p-2 phone:w-10 phone:h-10 phone:flex phone:items-center phone:justify-center phone:shrink-0 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] transition-colors-fast"
       title={mode === "grid" ? t("common.switchToListView") : t("common.switchToGridView")}
       aria-label={mode === "grid" ? t("common.switchToListView") : t("common.switchToGridView")}
       data-testid="view-toggle"

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { View, Text, ScrollView, Pressable, TextInput, Alert, ActivityIndicator, Switch, StyleSheet } from "react-native";
+import { View, Text, ScrollView, Pressable, TextInput, ActivityIndicator, StyleSheet } from "react-native";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
@@ -10,6 +10,9 @@ import {
 } from "@evey/api";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { useActiveProfile } from "../../../src/hooks/useActiveProfile";
 
 const AGE_OPTIONS = ["", "0", "6", "7", "10", "12", "13", "14", "15", "16", "17", "18"];
@@ -72,6 +75,9 @@ export default function ParentalSettingsScreen() {
     updateParental.mutate(body, { onSuccess: () => setMaxAge(age) });
   }
 
+  const pinIncomplete =
+    !enabled || pin.length < 4 || (hasPin && currentPin.length < 4) || (!hasPin && password === "");
+
   function handleSavePin() {
     if (pin.length !== 4) {
       Alert.alert(t("auth.settings.parental.pin.mustBe4", "PIN must be 4 digits"));
@@ -113,75 +119,98 @@ export default function ParentalSettingsScreen() {
   const s = styles(theme);
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: t("auth.settings.tabs.parental", "Parental"),
-          headerStyle: { backgroundColor: theme.colors.surface },
-          headerTintColor: theme.colors.text,
-        }}
-      />
+    <ScreenFrame>
+      <ScrollView keyboardShouldPersistTaps="handled" style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: t("auth.settings.tabs.parental", "Parental"),
+            headerStyle: { backgroundColor: theme.colors.surface },
+            headerTintColor: theme.colors.text,
+          }}
+        />
 
-      {/* Enable toggle */}
-      <Text style={s.sectionTitle}>{t("auth.settings.parental.enable", "Enable parental controls")}</Text>
-      <View style={s.section}>
-        <View style={s.row}>
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={s.label}>{t("auth.settings.parental.enable", "Enable parental controls")}</Text>
-            <Text style={s.hint}>{t("auth.settings.parental.enableDesc", "Filter content by rating")}</Text>
+        {/* Enable toggle */}
+        <Text style={s.sectionTitle}>{t("auth.settings.parental.enable", "Enable parental controls")}</Text>
+        <View style={s.section}>
+          <View style={s.row}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={s.label}>{t("auth.settings.parental.enable", "Enable parental controls")}</Text>
+              <Text style={s.hint}>{t("auth.settings.parental.enableDesc", "Filter content by rating")}</Text>
+            </View>
+            <AppSwitch
+              value={enabled}
+              onValueChange={handleToggle}
+            />
           </View>
-          <Switch
-            value={enabled}
-            onValueChange={handleToggle}
-            trackColor={{ true: theme.colors.accent, false: theme.colors.border }}
-          />
         </View>
-      </View>
 
-      {/* Max age */}
-      <Text style={s.sectionTitle}>{t("auth.settings.parental.maxAge", "Max age")}</Text>
-      <View style={s.section}>
-        {AGE_OPTIONS.map((age) => (
-          <Pressable
-            key={age || "none"}
-            style={s.row}
-            onPress={() => handleSaveAge(age)}
-            disabled={!enabled}
-          >
-            <Text style={[s.label, !enabled && { opacity: 0.4 }]}>
-              {age === "" ? t("auth.settings.parental.noRestriction", "No restriction") : `${age}+`}
-            </Text>
-            {maxAge === age && (
-              <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "600" }}>
-                {"\u2713"}
+        {/* Max age */}
+        <Text style={s.sectionTitle}>{t("auth.settings.parental.maxAge", "Max age")}</Text>
+        <View style={s.section}>
+          {AGE_OPTIONS.map((age) => (
+            <Pressable
+              key={age || "none"}
+              style={s.row}
+              onPress={() => handleSaveAge(age)}
+              disabled={!enabled}
+            >
+              <Text style={[s.label, !enabled && { opacity: 0.4 }]}>
+                {age === "" ? t("auth.settings.parental.noRestriction", "No restriction") : `${age}+`}
               </Text>
-            )}
-          </Pressable>
-        ))}
-      </View>
+              {maxAge === age && (
+                <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "600" }}>
+                  {"\u2713"}
+                </Text>
+              )}
+            </Pressable>
+          ))}
+        </View>
 
-      {/* PIN */}
-      <Text style={s.sectionTitle}>
-        {hasPin
-          ? t("auth.settings.parental.pin.changeTitle", "Change PIN")
-          : t("auth.settings.parental.pin.title", "Set PIN")}
-      </Text>
-      <View style={s.section}>
-        <View style={{ padding: theme.spacing.md }}>
-          <Text style={s.hint}>
-            {t("auth.settings.parental.pin.description", "4-digit PIN to unlock restricted content.")}
-          </Text>
-          {hasPin && (
+        {/* PIN */}
+        <Text style={s.sectionTitle}>
+          {hasPin
+            ? t("auth.settings.parental.pin.changeTitle", "Change PIN")
+            : t("auth.settings.parental.pin.title", "Set PIN")}
+        </Text>
+        <View style={s.section}>
+          <View style={{ padding: theme.spacing.md }}>
+            <Text style={s.hint}>
+              {t("auth.settings.parental.pin.description", "4-digit PIN to unlock restricted content.")}
+            </Text>
+            {hasPin && (
+              <TextInput
+                disableFullscreenUI
+                secureTextEntry
+                keyboardType="number-pad"
+                maxLength={4}
+                value={currentPin}
+                onChangeText={(v) => setCurrentPin(v.replace(/\D/g, "").slice(0, 4))}
+                placeholder={t("auth.settings.parental.pin.currentPin", "Current PIN")}
+                placeholderTextColor={theme.colors.textMuted}
+                accessibilityLabel={t("auth.settings.parental.pin.currentPin", "Current PIN")}
+                editable={enabled}
+                style={[
+                  s.input,
+                  {
+                    backgroundColor: theme.colors.bg,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                  !enabled && { opacity: 0.4 },
+                ]}
+              />
+            )}
             <TextInput
+              disableFullscreenUI
               secureTextEntry
               keyboardType="number-pad"
               maxLength={4}
-              value={currentPin}
-              onChangeText={(v) => setCurrentPin(v.replace(/\D/g, "").slice(0, 4))}
-              placeholder={t("auth.settings.parental.pin.currentPin", "Current PIN")}
+              value={pin}
+              onChangeText={(v) => setPin(v.replace(/\D/g, "").slice(0, 4))}
+              placeholder={t("auth.settings.parental.pin.newPin", "New PIN")}
               placeholderTextColor={theme.colors.textMuted}
-              accessibilityLabel={t("auth.settings.parental.pin.currentPin", "Current PIN")}
+              accessibilityLabel={t("auth.settings.parental.pin.newPin", "New PIN")}
               editable={enabled}
               style={[
                 s.input,
@@ -193,63 +222,20 @@ export default function ParentalSettingsScreen() {
                 !enabled && { opacity: 0.4 },
               ]}
             />
-          )}
-          <TextInput
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={4}
-            value={pin}
-            onChangeText={(v) => setPin(v.replace(/\D/g, "").slice(0, 4))}
-            placeholder={t("auth.settings.parental.pin.newPin", "New PIN")}
-            placeholderTextColor={theme.colors.textMuted}
-            accessibilityLabel={t("auth.settings.parental.pin.newPin", "New PIN")}
-            editable={enabled}
-            style={[
-              s.input,
-              {
-                backgroundColor: theme.colors.bg,
-                color: theme.colors.text,
-                borderColor: theme.colors.border,
-              },
-              !enabled && { opacity: 0.4 },
-            ]}
-          />
-          <TextInput
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={4}
-            value={confirmPin}
-            onChangeText={(v) => setConfirmPin(v.replace(/\D/g, "").slice(0, 4))}
-            placeholder={t("auth.settings.parental.pin.confirmPin", "Confirm PIN")}
-            placeholderTextColor={theme.colors.textMuted}
-            accessibilityLabel={t("auth.settings.parental.pin.confirmPin", "Confirm PIN")}
-            editable={enabled}
-            style={[
-              s.input,
-              {
-                backgroundColor: theme.colors.bg,
-                color: theme.colors.text,
-                borderColor: theme.colors.border,
-              },
-              !enabled && { opacity: 0.4 },
-            ]}
-          />
-          {!hasPin && (
             <TextInput
+              disableFullscreenUI
               secureTextEntry
-              autoComplete="current-password"
-              value={password}
-              onChangeText={setPassword}
-              placeholder={t("auth.settings.parental.pin.passwordReauth", "Account password")}
+              keyboardType="number-pad"
+              maxLength={4}
+              value={confirmPin}
+              onChangeText={(v) => setConfirmPin(v.replace(/\D/g, "").slice(0, 4))}
+              placeholder={t("auth.settings.parental.pin.confirmPin", "Confirm PIN")}
               placeholderTextColor={theme.colors.textMuted}
-              accessibilityLabel={t("auth.settings.parental.pin.passwordReauth", "Account password")}
+              accessibilityLabel={t("auth.settings.parental.pin.confirmPin", "Confirm PIN")}
               editable={enabled}
               style={[
                 s.input,
                 {
-                  fontFamily: undefined,
-                  letterSpacing: 0,
-                  textAlign: "left",
                   backgroundColor: theme.colors.bg,
                   color: theme.colors.text,
                   borderColor: theme.colors.border,
@@ -257,43 +243,56 @@ export default function ParentalSettingsScreen() {
                 !enabled && { opacity: 0.4 },
               ]}
             />
-          )}
-          <Pressable
-            onPress={handleSavePin}
-            disabled={
-              !enabled ||
-              pin.length < 4 ||
-              (hasPin && currentPin.length < 4) ||
-              (!hasPin && password === "") ||
-              updateParental.isPending
-            }
-            style={[
-              s.saveBtn,
-              {
-                backgroundColor:
-                  !enabled ||
-                  pin.length < 4 ||
-                  (hasPin && currentPin.length < 4) ||
-                  (!hasPin && password === "")
-                    ? theme.colors.border
-                    : theme.colors.accent,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            {updateParental.isPending ? (
-              <ActivityIndicator color={theme.colors.onAccent} size="small" />
-            ) : (
-              <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
-                {hasPin
-                  ? t("auth.settings.parental.pin.updatePin", "Update PIN")
-                  : t("auth.settings.parental.pin.savePin", "Save PIN")}
-              </Text>
+            {!hasPin && (
+              <TextInput
+                disableFullscreenUI
+                secureTextEntry
+                autoComplete="current-password"
+                value={password}
+                onChangeText={setPassword}
+                placeholder={t("auth.settings.parental.pin.passwordReauth", "Account password")}
+                placeholderTextColor={theme.colors.textMuted}
+                accessibilityLabel={t("auth.settings.parental.pin.passwordReauth", "Account password")}
+                editable={enabled}
+                style={[
+                  s.input,
+                  {
+                    fontFamily: undefined,
+                    letterSpacing: 0,
+                    textAlign: "left",
+                    backgroundColor: theme.colors.bg,
+                    color: theme.colors.text,
+                    borderColor: theme.colors.border,
+                  },
+                  !enabled && { opacity: 0.4 },
+                ]}
+              />
             )}
-          </Pressable>
+            <Pressable
+              onPress={handleSavePin}
+              disabled={pinIncomplete || updateParental.isPending}
+              style={[
+                s.saveBtn,
+                {
+                  backgroundColor: pinIncomplete ? theme.colors.border : theme.colors.accent,
+                  borderRadius: theme.radii.md,
+                },
+              ]}
+            >
+              {updateParental.isPending ? (
+                <ActivityIndicator color={theme.colors.onAccent} size="small" />
+              ) : (
+                <Text style={{ color: pinIncomplete ? theme.colors.textMuted : theme.colors.onAccent, fontWeight: "600" }}>
+                  {hasPin
+                    ? t("auth.settings.parental.pin.updatePin", "Update PIN")
+                    : t("auth.settings.parental.pin.savePin", "Save PIN")}
+                </Text>
+              )}
+            </Pressable>
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </ScreenFrame>
   );
 }
 

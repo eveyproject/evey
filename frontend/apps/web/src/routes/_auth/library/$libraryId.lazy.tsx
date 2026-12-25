@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { Folder, ChevronRight, Shuffle } from "lucide-react";
+import { CheckCheck, Folder, ChevronRight, Shuffle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { createLazyFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -461,8 +461,8 @@ function LibraryPage() {
   }, [randomLoading, libraryId, hasActiveFilters, searchActive, displayItems, typeFilter, genreFilter, playRandomPick, t]);
 
   return (
-    <div data-testid="library-page">
-      <nav className="flex items-center gap-1.5 text-sm mb-3" aria-label={t("common.aria.breadcrumb")}>
+    <div data-testid="library-page" className={bulkMode ? "phone:pb-16" : undefined}>
+      <nav className="flex phone-land:hidden items-center gap-1.5 text-sm mb-3" aria-label={t("common.aria.breadcrumb")}>
         <Link to="/library" className="hover:underline text-[var(--text-muted)]">
           {t("media.library.libraries")}
         </Link>
@@ -481,8 +481,10 @@ function LibraryPage() {
         </span>
       </div>
 
-      <div className="flex items-end gap-3 mb-6 flex-wrap">
-        <div className="w-48">
+      {/* Portrait: the search and the type on one line, the other controls on the next. */}
+      <div className="flex items-end gap-3 mb-6 phone:mb-4 phone:gap-2 flex-wrap">
+        <div className="contents max-sm:flex max-sm:w-full max-sm:gap-2">
+        <div className="w-48 max-sm:w-auto max-sm:flex-1 max-sm:min-w-0 phone:[&_input]:h-10">
           <Input
             type="search"
             placeholder={t("media.library.filterByName")}
@@ -496,14 +498,16 @@ function LibraryPage() {
             value={typeFilter ?? ""}
             onChange={(v) => updateSearch({ type: (v as LibraryServiceListMediaItemsType) || undefined })}
             options={typeOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-            className="w-auto"
+            className="w-auto phone:h-10 phone:py-0"
           />
         )}
+        </div>
+        <div className="contents max-sm:flex max-sm:w-full max-sm:gap-1.5 max-sm:[&>:first-child]:flex-1 max-sm:[&>:first-child]:min-w-0">
         <Select
           value={sortField}
           onChange={(v) => updateSearch({ sortField: v as LibraryServiceListMediaItemsSortField })}
           options={SORT_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-          className="w-auto"
+          className="w-auto max-sm:w-full phone:h-10 phone:py-0"
         />
         <SortOrderButton
           order={sortOrder}
@@ -514,26 +518,32 @@ function LibraryPage() {
           onClick={handleRandomPlay}
           loading={randomLoading}
           title={t("common.shufflePlay")}
+          aria-label={t("common.shufflePlay")}
+          className="phone:w-10 phone:h-10 phone:p-0 phone:shrink-0"
           data-testid="library-shuffle-play"
         >
           <Shuffle size={16} />
-          {t("common.shufflePlay")}
+          <span className="phone:hidden">{t("common.shufflePlay")}</span>
         </Button>
         <LibraryFilterToggle search={search} resultCount={hasLocalFilters || hasServerFilters ? displayCount : undefined} onClick={() => setFiltersOpen((v) => !v)} />
         <ViewToggleButton mode={viewMode} onChange={setViewMode} />
         <button
           type="button"
           onClick={() => { setBulkMode((v) => !v); setSelectedIds(new Set()); }}
-          className="p-2 rounded-[var(--radius-md)] border transition-colors-fast text-sm"
+          className="p-2 phone:w-10 phone:h-10 phone:shrink-0 rounded-[var(--radius-md)] border transition-colors-fast text-sm"
           style={{
             backgroundColor: bulkMode ? "var(--accent)" : "var(--surface-raised)",
             color: bulkMode ? "var(--filter-active-text)" : "var(--text-muted)",
             borderColor: bulkMode ? "var(--accent)" : "var(--border)",
           }}
           title={bulkMode ? t("common.exit") : t("common.select")}
+          aria-label={t("common.select")}
+          aria-pressed={bulkMode}
         >
-          {t("common.select")}
+          <CheckCheck size={16} className="hidden phone:block mx-auto" aria-hidden="true" />
+          <span className="phone:hidden">{t("common.select")}</span>
         </button>
+        </div>
       </div>
 
       {bulkPlaylistOpen && (
@@ -563,7 +573,7 @@ function LibraryPage() {
       {bulkMode && (
         <>
           <div
-            className="sticky top-0 z-raised flex items-center gap-2 px-4 py-2 mb-4 rounded-[var(--radius-md)] flex-wrap bg-[var(--surface)] border border-[var(--accent)]"
+            className="sticky top-0 z-raised flex phone:hidden items-center gap-2 px-4 py-2 mb-4 rounded-[var(--radius-md)] flex-wrap bg-[var(--surface)] border border-[var(--accent)]"
           >
             <span
               className="text-sm font-semibold px-2 py-0.5 rounded-full mr-1 bg-[var(--accent)] text-[var(--filter-active-text)]"
@@ -607,6 +617,10 @@ function LibraryPage() {
             </div>
           </div>
           <BulkActionBar
+            active
+            onSelectAll={() => setSelectedIds(new Set(displayItems.map((i) => i.id ?? "").filter(Boolean)))}
+            onAddToFavorites={() => void bulkAddFavorites()}
+            addToFavoritesPending={bulkFavPending}
             count={selectedIds.size}
             onClear={() => { setSelectedIds(new Set()); setBulkMode(false); }}
             onMarkWatched={() => void bulkMarkWatched(true)}
@@ -635,6 +649,8 @@ function LibraryPage() {
               search={search}
               availableGenres={genres}
               availableOptions={availableOptions}
+              resultCount={displayCount}
+              onClose={() => setFiltersOpen(false)}
               onUpdate={(patch) => updateSearch(patch)}
             />
           </div>

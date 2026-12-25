@@ -43,7 +43,7 @@ export function LiveTimeLabel({ castTimeSec, effectiveDuration }: LiveTimeLabelP
   const time = usePlayerTime();
   const absoluteTime = castTimeSec ?? time.absoluteTime;
   return (
-    <span className="text-[var(--overlay-text)] text-xs tabular-nums">
+    <span className="max-sm:absolute max-sm:bottom-full max-sm:right-1 max-sm:mb-2 phone:px-1 whitespace-nowrap text-[var(--overlay-text)] text-xs tabular-nums">
       {formatTime(absoluteTime)} / {formatTime(effectiveDuration)}
     </span>
   );

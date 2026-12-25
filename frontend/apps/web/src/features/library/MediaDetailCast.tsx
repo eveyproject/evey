@@ -3,11 +3,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { V1MediaPerson } from "@evey/api";
+import { PERSON_ROLE_KEYS, creditDetail } from "./personRoles";
 
 function CastCard({ person }: { person: V1MediaPerson }) {
   const initial = person.name ? person.name[0].toUpperCase() : "?";
-  const personType = person.type?.replace("PERSON_TYPE_", "") ?? "";
-  const roleLabel = personType.charAt(0) + personType.slice(1).toLowerCase();
+  const { t } = useTranslation();
+  const roleKey = person.type === "PERSON_TYPE_ACTOR" ? undefined : PERSON_ROLE_KEYS[person.type ?? ""];
+  const subtitle = creditDetail(person) || (roleKey ? t(roleKey) : "");
 
   return (
     <Link to="/person/$personId" params={{ personId: person.id ?? "" }} className="flex-shrink-0 w-40 text-center group">
@@ -38,11 +40,7 @@ function CastCard({ person }: { person: V1MediaPerson }) {
       <p className="text-sm font-medium truncate group-hover:underline text-[var(--text)]">
         {person.name}
       </p>
-      {person.role ? (
-        <p className="text-xs truncate text-[var(--text-muted)]">{person.role}</p>
-      ) : personType && personType !== "ACTOR" ? (
-        <p className="text-xs truncate text-[var(--text-muted)]">{roleLabel}</p>
-      ) : null}
+      {subtitle && <p className="text-xs truncate text-[var(--text-muted)]">{subtitle}</p>}
     </Link>
   );
 }

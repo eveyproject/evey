@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { View, Text, FlatList, Pressable, Alert, RefreshControl, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, RefreshControl, StyleSheet } from "react-native";
 import { router, Stack } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
@@ -15,6 +15,8 @@ import {
 } from "@evey/api";
 import type { V1Notification } from "@evey/api";
 import { toast, useDemoStore } from "@evey/store";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppAlert as Alert } from "../../src/components/AppAlert";
 import { useTheme } from "../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../src/components/LoadFailed";
 import { Skeleton } from "../../src/components/Skeleton";
@@ -58,6 +60,7 @@ function iconForType(type: string | undefined): keyof typeof Ionicons.glyphMap {
 function NotificationItem({ item, onPress, onMarkRead }: { item: V1Notification; onPress: () => void; onMarkRead?: () => void }) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   const isUnread = !item.readAt;
 
   return (
@@ -67,6 +70,8 @@ function NotificationItem({ item, onPress, onMarkRead }: { item: V1Notification;
         flexDirection: "row",
         alignItems: "center",
         padding: theme.spacing.md,
+        paddingLeft: theme.spacing.md + insets.left,
+        paddingRight: theme.spacing.md + insets.right,
         gap: theme.spacing.sm,
         borderBottomWidth: StyleSheet.hairlineWidth,
         borderBottomColor: theme.colors.border,
@@ -120,10 +125,9 @@ function NotificationItem({ item, onPress, onMarkRead }: { item: V1Notification;
       {isUnread && onMarkRead && (
         <Pressable
           onPress={(e) => { e.stopPropagation(); onMarkRead(); }}
-          hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={t("common.notifications.markRead")}
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: 4 }}
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minWidth: 44, minHeight: 44 }}
         >
           <Ionicons name="checkmark-outline" size={20} color={theme.colors.accent} />
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent }} />
@@ -133,6 +137,8 @@ function NotificationItem({ item, onPress, onMarkRead }: { item: V1Notification;
   );
 }
 
+const headerIcon = { width: 44, height: 44, alignItems: "center", justifyContent: "center" } as const;
+
 function notifKeyExtractor(item: V1Notification) {
   return item.id ?? "";
 }
@@ -141,6 +147,7 @@ export default function NotificationsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
 
   // Notification types hidden from the user-facing list - average user
@@ -237,11 +244,12 @@ export default function NotificationsScreen() {
         headerStyle: { backgroundColor: theme.colors.surface },
         headerTintColor: theme.colors.text,
         headerRight: () => (
-          <View style={{ flexDirection: "row", gap: theme.spacing.sm }}>
+          <View style={{ flexDirection: "row", gap: theme.spacing.md }}>
             {hasUnread && (
               <Pressable
                 onPress={() => markAllRead.mutate({ data: {} })}
                 disabled={markAllRead.isPending}
+                style={headerIcon}
                 accessible
                 accessibilityLabel={t("common.markAllRead")}
                 accessibilityRole="button"
@@ -250,7 +258,7 @@ export default function NotificationsScreen() {
               </Pressable>
             )}
             {!demo && notifications.length > 0 && (
-              <Pressable onPress={handleClearAll} hitSlop={12} accessible accessibilityLabel="Clear all" accessibilityRole="button">
+              <Pressable onPress={handleClearAll} style={headerIcon} accessible accessibilityLabel={t("common.clearAll")} accessibilityRole="button">
                 <Ionicons name="trash-outline" size={22} color={theme.colors.textMuted} />
               </Pressable>
             )}
@@ -283,7 +291,7 @@ export default function NotificationsScreen() {
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />
           }
-          contentContainerStyle={{ paddingBottom: theme.spacing.xl }}
+          contentContainerStyle={{ paddingBottom: theme.spacing.xl + insets.bottom }}
           initialNumToRender={10}
           maxToRenderPerBatch={10}
           windowSize={5}

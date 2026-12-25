@@ -52,6 +52,7 @@ export default function AuthLayout() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const profileId = useAuthStore((s) => s.profileId);
   const logout = useAuthStore((s) => s.logout);
+  const hasServer = useServerListStore((s) => s.activeServerId !== null);
   const pathname = usePathname();
   const musicBarShown = useMusicQueueStore((s) => s.currentIndex >= 0 && s.currentIndex < s.queue.length);
   // Register this client as a Play On target. No-ops when not
@@ -154,7 +155,8 @@ export default function AuthLayout() {
   }
   if (!accessToken) {
     authLog.warn("leaving for login: no token");
-    return <Redirect href="/login" />;
+    // No active server left: it was just removed, there is nothing to sign in to.
+    return <Redirect href={hasServer ? "/login" : "/server-connect"} />;
   }
   if (!profileId) return <Redirect href="/profile-select" />;
 

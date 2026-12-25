@@ -67,7 +67,7 @@ describe("DrawerProvider", () => {
     expect(anim.springs.at(-1)?.toValue).toBe(0);
 
     fireEvent.click(screen.getByText("close"));
-    expect(anim.springs.at(-1)?.toValue).toBe(-280);
+    expect(anim.springs.at(-1)?.toValue).toBe(-400);
     expect(screen.getByTestId("state").textContent).toBe("open");
     act(() => anim.springs.at(-1)!.done!());
     expect(screen.getByTestId("state").textContent).toBe("closed");
@@ -96,7 +96,7 @@ describe("DrawerProvider", () => {
     fireEvent.click(screen.getByText("toggle"));
     expect(screen.getByTestId("state").textContent).toBe("open");
     fireEvent.click(screen.getByText("toggle"));
-    expect(anim.springs.at(-1)?.toValue).toBe(-280);
+    expect(anim.springs.at(-1)?.toValue).toBe(-400);
     act(() => anim.springs.at(-1)!.done!());
     expect(screen.getByTestId("state").textContent).toBe("closed");
   });

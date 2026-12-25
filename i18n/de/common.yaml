@@ -70,6 +70,7 @@ item_other: "{{count}} Elemente"
 filtered: "(gefiltert)"
 noItemsMatch: Keine Elemente entsprechen dem aktuellen Filter.
 showLess: Weniger anzeigen
+showAll: "Alles anzeigen"
 readMore: Mehr lesen
 noPoster: Kein Poster
 noItems: Keine Elemente

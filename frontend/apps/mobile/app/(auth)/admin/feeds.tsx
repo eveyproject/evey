@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, ScrollView, Switch, Pressable, ActivityIndicator, StyleSheet, RefreshControl, TextInput } from "react-native";
+import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet, RefreshControl, TextInput } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -15,6 +15,8 @@ import {
 import { toast } from "@evey/store";
 import { pluginFillsSlot } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { useKeyboardHeight } from "../../../src/hooks/useKeyboardHeight";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 
 interface FeedRow {
@@ -55,6 +57,7 @@ export default function AdminFeedsScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const keyboard = useKeyboardHeight();
 
   const { data, isLoading, isError, refetch } = useFeedServiceGetAdminFeedConfigs();
   const { data: librariesData } = useLibraryServiceListLibraries();
@@ -157,13 +160,13 @@ export default function AdminFeedsScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
+      style={{ flex: 1, backgroundColor: theme.colors.bg, marginBottom: keyboard }}
       contentContainerStyle={{ paddingBottom: 40 }}
       refreshControl={<RefreshControl refreshing={false} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
     >
       <Stack.Screen options={{
         headerShown: true,
-        title: t("common.feeds.title"),
+        title: t("admin.feeds.title", "Home page"),
         headerStyle: { backgroundColor: theme.colors.surface },
         headerTintColor: theme.colors.text,
         headerRight: dirty ? () => (
@@ -229,19 +232,18 @@ export default function AdminFeedsScreen() {
                 )}
               </View>
 
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={{ gap: 2 }}>
-                  <Pressable onPress={() => moveUp(i)} disabled={i === 0} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("common.feeds.moveUp")}>
-                    <Ionicons name="chevron-up" size={16} color={i === 0 ? theme.colors.border : theme.colors.textMuted} />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <View style={{ flexDirection: "row" }}>
+                  <Pressable onPress={() => moveUp(i)} disabled={i === 0} style={styles.moveBtn} accessibilityRole="button" accessibilityLabel={t("common.feeds.moveUp")}>
+                    <Ionicons name="chevron-up" size={20} color={i === 0 ? theme.colors.border : theme.colors.textMuted} />
                   </Pressable>
-                  <Pressable onPress={() => moveDown(i)} disabled={i >= rows.length - 1} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("common.feeds.moveDown")}>
-                    <Ionicons name="chevron-down" size={16} color={i >= rows.length - 1 ? theme.colors.border : theme.colors.textMuted} />
+                  <Pressable onPress={() => moveDown(i)} disabled={i >= rows.length - 1} style={styles.moveBtn} accessibilityRole="button" accessibilityLabel={t("common.feeds.moveDown")}>
+                    <Ionicons name="chevron-down" size={20} color={i >= rows.length - 1 ? theme.colors.border : theme.colors.textMuted} />
                   </Pressable>
                 </View>
-                <Switch
+                <AppSwitch
                   value={row.enabled}
                   onValueChange={() => toggle(i)}
-                  trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
                 />
               </View>
             </View>
@@ -255,6 +257,7 @@ export default function AdminFeedsScreen() {
 
 const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
+  moveBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
   maxItemsInput: {
     width: 44,
     fontSize: 12,

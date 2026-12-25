@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { View, Text, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, ActivityIndicator, useWindowDimensions } from "react-native";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import QRCode from "react-native-qrcode-svg";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import { useAuthStore } from "@evey/store";
 import { useTheme } from "../src/providers/ThemeProvider";
 import { useServerUrlNullable } from "../src/hooks/useServerUrl";
 import { setRefreshToken } from "../src/lib/refresh-token";
+import { FormScreen } from "../src/components/FormScreen";
 import { LoadFailed } from "../src/components/LoadFailed";
 
 const REFRESH_INTERVAL_S = 120;
@@ -116,53 +118,60 @@ export default function QuickConnectScreen() {
   const displayCode = code ? code.slice(-6).toUpperCase() : null;
   const qrValue = code && serverUrl ? `${serverUrl}/quickconnect?code=${code}` : null;
 
-  return (
-    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: theme.spacing.xl, backgroundColor: theme.colors.bg }}>
-      <Text style={{ fontSize: 24, fontWeight: "bold", color: theme.colors.text, marginBottom: theme.spacing.lg }}>
+  const { width, height } = useWindowDimensions();
+  const wide = width > height;
+
+  const heading = (
+    <>
+      <Text style={{ fontSize: 24, fontWeight: "bold", color: theme.colors.text, marginBottom: theme.spacing.sm, textAlign: "center" }}>
         {t("auth.settings.quickConnect.title")}
       </Text>
-
-      <Text style={{ color: theme.colors.textMuted, fontSize: 14, textAlign: "center", marginBottom: theme.spacing.lg, maxWidth: 280 }}>
+      <Text style={{ color: theme.colors.textMuted, fontSize: 14, textAlign: "center", marginBottom: wide ? 0 : theme.spacing.lg, maxWidth: 280 }}>
         {t("auth.settings.quickConnect.scanInstruction")}
       </Text>
+    </>
+  );
 
-      <View style={{
-        backgroundColor: theme.colors.surface,
-        borderRadius: theme.radii.md,
-        padding: theme.spacing.xl,
-        alignItems: "center",
-        minWidth: 200,
-        gap: theme.spacing.md,
-      }}>
-        {qrValue ? (
-          <View style={{ backgroundColor: "#fff", padding: 12, borderRadius: 8 }}>
-            <QRCode value={qrValue} size={160} />
-          </View>
-        ) : initiate.isError ? (
-          <LoadFailed inline onRetry={doInitiate} />
-        ) : (
-          <ActivityIndicator color={theme.colors.accent} size="large" />
-        )}
-        {displayCode ? (
-          <Text style={{ fontSize: 32, fontWeight: "bold", fontFamily: "monospace", letterSpacing: 8, color: theme.colors.text }}>
-            {displayCode}
-          </Text>
-        ) : null}
-      </View>
+  const card = (
+    <View style={{
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.radii.md,
+      padding: wide ? theme.spacing.md : theme.spacing.xl,
+      alignItems: "center",
+      minWidth: 200,
+      gap: theme.spacing.md,
+    }}>
+      {qrValue ? (
+        <View style={{ backgroundColor: "#fff", padding: 12, borderRadius: 8 }}>
+          <QRCode value={qrValue} size={160} />
+        </View>
+      ) : initiate.isError ? (
+        <LoadFailed inline onRetry={doInitiate} />
+      ) : (
+        <ActivityIndicator color={theme.colors.accent} size="large" />
+      )}
+      {displayCode ? (
+        <Text style={{ fontSize: 32, fontWeight: "bold", fontFamily: "monospace", letterSpacing: 8, color: theme.colors.text }}>
+          {displayCode}
+        </Text>
+      ) : null}
+    </View>
+  );
 
+  const actions = (
+    <>
       {code && (
         <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginTop: theme.spacing.md }}>
           {t("auth.settings.quickConnect.expiresIn", { seconds: secondsLeft })}
         </Text>
       )}
-
       <Pressable
         onPress={() => router.push("/(auth)/qr-scan")}
         style={{
-          marginTop: theme.spacing.lg,
+          marginTop: wide ? theme.spacing.md : theme.spacing.lg,
           backgroundColor: theme.colors.accent,
           borderRadius: theme.radii.md,
-          paddingVertical: 12,
+          minHeight: 48,
           paddingHorizontal: 24,
           flexDirection: "row",
           alignItems: "center",
@@ -172,19 +181,38 @@ export default function QuickConnectScreen() {
         accessibilityLabel={t("auth.settings.quickConnect.scanQr")}
         accessibilityRole="button"
       >
-        <Text style={{ fontSize: 16 }}>📷</Text>
+        <Ionicons name="qr-code-outline" size={18} color={theme.colors.onAccent} />
         <Text style={{ color: theme.colors.onAccent, fontSize: 15, fontWeight: "600" }}>{t("auth.settings.quickConnect.scanQr") || "Scan QR Code"}</Text>
       </Pressable>
-
       <Pressable
         onPress={() => router.back()}
-        style={{ marginTop: theme.spacing.md }}
+        style={{ marginTop: theme.spacing.xs, minHeight: 44, paddingHorizontal: theme.spacing.md, justifyContent: "center" }}
         accessible={true}
         accessibilityLabel={t("auth.forgotPassword.backToLogin")}
         accessibilityRole="button"
       >
         <Text style={{ color: theme.colors.accent, fontSize: 16 }}>{t("common.back")}</Text>
       </Pressable>
-    </View>
+    </>
+  );
+
+  return (
+    <FormScreen maxWidth={wide ? 720 : 420}>
+      {wide ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.xl }}>
+          {card}
+          <View style={{ flex: 1, alignItems: "center" }}>
+            {heading}
+            {actions}
+          </View>
+        </View>
+      ) : (
+        <View style={{ alignItems: "center" }}>
+          {heading}
+          {card}
+          {actions}
+        </View>
+      )}
+    </FormScreen>
   );
 }

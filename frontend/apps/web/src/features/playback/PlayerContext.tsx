@@ -70,6 +70,7 @@ export interface PlayerState {
   currentSeasonId: string;
   episodes: EpisodeNavItem[];
   currentEpisodeId: string;
+  playOrder?: EpisodeNavItem[];
 
   subtitleStyle?: SubtitleStyle;
   subtitleOffsetMs?: number;
@@ -141,6 +142,8 @@ export interface PlayerProviderProps {
   currentSeasonId?: string;
   episodes?: EpisodeNavItem[];
   currentEpisodeId?: string;
+  /** Previous and next follow this order instead of the season's (a playlist). */
+  playOrder?: EpisodeNavItem[];
   subtitleStyle?: SubtitleStyle;
   subtitleOffsetMs?: number;
   onSubtitleOffsetChange?: (ms: number) => void;
@@ -181,6 +184,7 @@ export function PlayerProvider({
   currentSeasonId = "",
   episodes = EMPTY_EPISODES,
   currentEpisodeId = "",
+  playOrder,
   subtitleStyle,
   subtitleOffsetMs,
   onSubtitleOffsetChange,
@@ -325,7 +329,7 @@ export function PlayerProvider({
     transcodeOffset,
     skipForwardSeconds,
     skipBackwardSeconds,
-    episodes,
+    episodes: playOrder ?? episodes,
     currentEpisodeId,
     onPlayEpisode,
     remoteActive: remotePlaybackActive,
@@ -365,6 +369,7 @@ export function PlayerProvider({
     currentSeasonId,
     episodes,
     currentEpisodeId,
+    playOrder,
     subtitleStyle,
     subtitleOffsetMs,
     onSubtitleOffsetChange,
@@ -405,6 +410,7 @@ export function PlayerProvider({
     currentSeasonId,
     episodes,
     currentEpisodeId,
+    playOrder,
     subtitleStyle,
     subtitleOffsetMs,
     onSubtitleOffsetChange,

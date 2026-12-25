@@ -1,4 +1,4 @@
-import { View, Text, FlatList, Pressable, ActivityIndicator, StyleSheet, Share, Alert } from "react-native";
+import { View, Text, FlatList, Pressable, ScrollView, ActivityIndicator, StyleSheet, Share } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useState, useCallback, useEffect, useRef } from "react";
@@ -48,6 +48,8 @@ interface AuditEntry {
   details?: string;
   createdAt?: string;
 }
+import { timeAgo } from "../../../src/lib/timeAgo";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { WatcherChips, type Watcher } from "../../../src/features/admin/WatcherChips";
@@ -61,18 +63,6 @@ function playEntryLink(e: PlayEntry): string | null {
 }
 function auditEntryLink(e: AuditEntry): string | null {
   return (e.resourceType === "media" || e.resourceType === "media_item") && e.resourceId ? `/media/${e.resourceId}` : null;
-}
-
-function timeAgo(d?: string): string {
-  if (!d) return "-";
-  const diff = Date.now() - new Date(d).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
 }
 
 function PlayHistoryTab({ watcher }: { watcher: Watcher }) {
@@ -128,7 +118,7 @@ function PlayHistoryTab({ watcher }: { watcher: Watcher }) {
             {item.username ? ` · ${item.username}` : ""}
           </Text>
           <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-            {item.deviceName ?? item.clientName ?? "-"} · {timeAgo(item.startedAt)}
+            {item.deviceName ?? item.clientName ?? "-"} · {timeAgo(t, item.startedAt)}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
             <View style={[styles.progressBar, { backgroundColor: theme.colors.border }]}>
@@ -215,7 +205,7 @@ function AuditLogTab({ watcher }: { watcher: Watcher }) {
           <View style={[styles.badge, { backgroundColor: theme.colors.accent + "20" }]}>
             <Text style={{ color: theme.colors.accent, fontSize: 11, fontWeight: "600" }}>{item.action ?? "-"}</Text>
           </View>
-          <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{timeAgo(item.createdAt)}</Text>
+          <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{timeAgo(t, item.createdAt)}</Text>
         </View>
         <Text style={{ color: theme.colors.text, fontSize: 13, marginTop: 4 }} numberOfLines={2}>
           {item.username ?? "system"}
@@ -236,7 +226,7 @@ function AuditLogTab({ watcher }: { watcher: Watcher }) {
       </View>
       {auditEntryLink(item) ? <Ionicons name="chevron-forward" size={16} color={theme.colors.textMuted} /> : null}
     </Pressable>
-  ), [theme]);
+  ), [theme, t]);
 
   const loadMore = useCallback(() => {
     if (hasMore) setPage((p) => p + 1);
@@ -375,7 +365,7 @@ function StatsTab() {
             {cards.map((card) => (
               <View key={card.label} style={[styles.statCard, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
                 <Ionicons name={card.icon as never} size={24} color={theme.colors.accent} />
-                <Text style={[styles.statValue, { color: theme.colors.text }]}>{card.value}</Text>
+                <Text style={[styles.statValue, { color: theme.colors.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{card.value}</Text>
                 <Text style={[styles.statLabel, { color: theme.colors.textMuted }]}>{card.label}</Text>
               </View>
             ))}
@@ -493,7 +483,7 @@ export default function AdminActivityScreen() {
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: "play" as Tab, label: t("admin.activity.tabs.playHistory", "Play History") },
     { id: "audit" as Tab, label: t("admin.audit.title", "Audit Log") },
-    { id: "stats" as Tab, label: t("admin.activity.tabs.serverStats", "Stats") },
+    { id: "stats" as Tab, label: t("admin.activity.tabs.stats", "Stats") },
   ].filter((tb) => !(demo && tb.id === "audit"));
 
   return (
@@ -520,7 +510,12 @@ export default function AdminActivityScreen() {
         ),
       }} />
 
-      <View style={[styles.tabBar, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.tabBar, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}
+        contentContainerStyle={styles.tabBarContent}
+      >
         {tabs.map(({ id, label }) => (
           <Pressable
             key={id}
@@ -532,13 +527,15 @@ export default function AdminActivityScreen() {
                 borderRadius: theme.radii.sm,
               },
             ]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === id }}
           >
-            <Text style={{ color: tab === id ? theme.colors.onAccent : theme.colors.textMuted, fontSize: 13, fontWeight: "600" }}>
+            <Text numberOfLines={1} style={{ color: tab === id ? theme.colors.onAccent : theme.colors.textMuted, fontSize: 13, fontWeight: "600" }}>
               {label}
             </Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {tab !== "stats" && <WatcherChips value={watcher} onChange={setWatcher} />}
 
@@ -553,15 +550,16 @@ export default function AdminActivityScreen() {
 }
 
 const styles = StyleSheet.create({
-  tabBar: { flexDirection: "row", padding: 8, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
-  tabBtn: { flex: 1, paddingVertical: 8, alignItems: "center" },
+  tabBar: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  tabBarContent: { flexGrow: 1, padding: 8, gap: 4 },
+  tabBtn: { flexGrow: 1, minHeight: 40, paddingHorizontal: 10, alignItems: "center", justifyContent: "center" },
   card: { padding: 14, gap: 8, flexDirection: "row", alignItems: "center" },
   badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
   progressBar: { flex: 1, height: 4, borderRadius: 2, overflow: "hidden" },
   progressFill: { height: 4, borderRadius: 2 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   statCard: { flex: 1, minWidth: "45%", padding: 16, alignItems: "center", gap: 4 },
-  statValue: { fontSize: 28, fontWeight: "700" },
+  statValue: { fontSize: 28, fontWeight: "700", textAlign: "center", alignSelf: "stretch" },
   statLabel: { fontSize: 12, textAlign: "center" },
   section: { overflow: "hidden", padding: 16 },
   sectionTitle: { fontSize: 15, fontWeight: "600", marginBottom: 12 },

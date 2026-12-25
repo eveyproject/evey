@@ -86,7 +86,7 @@ export function PlaybackSettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 phone:gap-2 phone:relative phone:[&_label]:sr-only">
         <h3 className="text-sm font-semibold text-[var(--text)]">{t("auth.settings.playback.dataSaverTitle")}</h3>
         <p className="text-xs text-[var(--text-muted)]">{t("auth.settings.playback.dataSaverDesc")}</p>
         <Select
@@ -97,7 +97,7 @@ export function PlaybackSettings() {
         />
       </div>
 
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 phone:gap-2 phone:relative phone:[&_label]:sr-only">
         <h3 className="text-sm font-semibold text-[var(--text)]">{t("auth.settings.playback.bitrateTitle")}</h3>
         <p className="text-xs text-[var(--text-muted)]">{t("auth.settings.playback.bitrateDesc")}</p>
         <Select
@@ -133,7 +133,7 @@ export function PlaybackSettings() {
         disabled={!activeProfile}
       />
 
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 phone:gap-2 phone:relative phone:[&_label]:sr-only">
         <h3 className="text-sm font-semibold text-[var(--text)]">{t("auth.settings.playback.subtitleBurnIn")}</h3>
         <p className="text-xs text-[var(--text-muted)]">{t("auth.settings.playback.subtitleBurnInDesc")}</p>
         <Select

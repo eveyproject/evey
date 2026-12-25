@@ -52,7 +52,9 @@ const store = vi.hoisted(() => ({
   },
 }));
 const renew = vi.hoisted(() => ({ fn: vi.fn(async () => false) }));
+const list = vi.hoisted(() => ({ active: "a" }));
 vi.mock("@evey/store", () => ({
+  useServerListStore: { getState: () => ({ activeServerId: list.active, servers: {} }), subscribe: () => () => {} },
   useAuthStore: Object.assign(
     (sel: (s: { setTokens: (t: string) => void }) => unknown) => sel({ setTokens: () => { order.calls.push("access"); } }),
     {
@@ -117,6 +119,19 @@ describe("tv login screen - a session the server may still honour", () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it("keeps nothing of an answer that lands after a change of server", async () => {
+    render(<Login />);
+    fireEvent.change(screen.getByLabelText("auth.login.username"), { target: { value: "ann" } });
+    fireEvent.change(screen.getByLabelText("auth.login.password"), { target: { value: "pw" } });
+    fireEvent.click(signIn());
+    order.calls.length = 0;
+    list.active = "b";
+    await api.opts.onSuccess({ accessToken: "acc", refreshToken: "ref" });
+    list.active = "a";
+    expect(order.calls).toEqual([]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it("lets its own sign-in land on its own: one navigation, not two", async () => {
     render(<Login />);
     fireEvent.change(screen.getByLabelText("auth.login.username"), { target: { value: "ann" } });
@@ -133,7 +148,7 @@ describe("tv login screen - a session the server may still honour", () => {
 
 // Once a server is chosen this screen is the root: the remote's BACK key
 // used to leave the app for the Android home, and a viewer who picked the
-// wrong server from the LAN scan (a dev box, 2026-09-19) had no way back.
+// wrong server from the LAN scan (a dev box) had no way back.
 // A viewer invited to a room has no account to sign in with: the login
 // screen is the only one they can reach, so the way in is offered there.
 describe("tv login screen - guest way into a room", () => {
@@ -196,7 +211,7 @@ describe("tv login screen", () => {
     expect(api.mutate).toHaveBeenCalledWith({ data: { username: "bob", password: "pw" } });
   });
 
-  // Production, 2026-09-22: every attempt of one account arrived TWICE within
+  // In production, every attempt of one account arrived TWICE within
   // the same second (two request ids), because the password field's submit
   // and the Sign in button both fire on the same OK press. The server locks
   // an account after five failures in fifteen minutes, so a viewer typing on

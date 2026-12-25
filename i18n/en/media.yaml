@@ -208,6 +208,8 @@ person:
   guestStar: Guest Star
   yearsOld: years old
 detail:
+  more: "More"
+  runtimeDays: "{{days}}d {{hours}}h"
   shareLink: Share link
   notFound: Media item not found.
   play: Play
@@ -579,6 +581,7 @@ playlist:
   noItemsManual: Add items from the media detail page.
   removedFromPlaylist: Removed from playlist
   failedRemove: Failed to remove
+  playFrom: "Play from here"
   moveItemUp: Move up
   moveItemDown: Move down
   removeItem: Remove

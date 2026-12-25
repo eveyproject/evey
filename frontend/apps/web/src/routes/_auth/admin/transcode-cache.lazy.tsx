@@ -166,7 +166,7 @@ function TranscodeCachePage() {
                 <tbody>
                   {files.map((file) => (
                     <tr key={file.name} className="border-b border-[var(--border)]">
-                      <td className="px-4 py-3 font-mono text-xs truncate max-w-[200px] sm:max-w-[400px] text-[var(--text)]" title={file.name} data-label={t("admin.transcodeCache.tableHeaders.file")}>
+                      <td className="px-4 py-3 font-mono text-xs truncate max-w-[200px] sm:max-w-[400px] phone:max-w-none phone:break-all text-[var(--text)]" title={file.name} data-label={t("admin.transcodeCache.tableHeaders.file")}>
                         {file.name}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap text-[var(--text-muted)]" data-label={t("admin.transcodeCache.tableHeaders.size")}>

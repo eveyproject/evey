@@ -1,5 +1,6 @@
 /* Evey - Light Blue theme (generated from themeVars.ts - do not edit) */
 :root {
+  color-scheme: light;
   --bg: #f0f4f8;
   --surface: #f7f9fc;
   --surface-raised: #e2e8f0;

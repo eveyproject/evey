@@ -12,7 +12,9 @@ vi.mock("react-native", () => ({
   Pressable: ({ children, onPress, disabled, style }: any) =>
     React.createElement("button", { onClick: onPress, disabled, "data-left": flat(style).left, "data-w": flat(style).width, "data-bg": flat(style).backgroundColor }, children),
   StyleSheet: { create: (s: any) => s },
+  useWindowDimensions: () => win.current,
 }));
+const win = vi.hoisted(() => ({ current: { width: 411, height: 914 } }));
 const video = vi.hoisted(() => {
   const listeners = new Set<(ev: { currentTime: number }) => void>();
   return {
@@ -37,7 +39,7 @@ vi.mock("expo-video", () => ({
     setup?.(video.player);
     return video.player;
   },
-  VideoView: () => React.createElement("div", { "data-testid": "video" }),
+  VideoView: ({ style }: any) => React.createElement("div", { "data-testid": "video", "data-w": flat(style).width, "data-h": flat(style).height }),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (_k: string, f?: string) => (typeof f === "string" ? f : _k) }) }));
 vi.mock("../../providers/ThemeProvider", () => ({
@@ -53,6 +55,7 @@ const segments = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  win.current = { width: 411, height: 914 };
   video.player.currentTime = 0;
   video.player.duration = 0;
   video.player.timeUpdateEventInterval = 0;
@@ -82,6 +85,16 @@ describe("SegmentPlayer", () => {
     expect(screen.getByText("Select a segment to mark")).toBeTruthy();
     fireEvent.click(mark);
     expect(onMark).not.toHaveBeenCalled();
+  });
+
+  it("keeps the picture under half the window on its side, so the mark buttons stay in view", () => {
+    const props = { streamUrl: "http://x/stream", durationMsFallback: 200_000, segments, selectedType: "intro", onSelectType: vi.fn(), onMark: vi.fn() };
+    const { rerender } = render(<SegmentPlayer {...props} />);
+    expect(screen.getByTestId("video").getAttribute("data-w")).toBe("100%");
+    win.current = { width: 914, height: 411 };
+    rerender(<SegmentPlayer {...props} onMark={vi.fn()} />);
+    expect(Number(screen.getByTestId("video").getAttribute("data-h"))).toBeLessThan(411 / 2);
+    expect(Number(screen.getByTestId("video").getAttribute("data-w"))).toBeLessThan(914 / 2);
   });
 
   it("marks from the live playhead once a segment is selected, and follows the player's duration", () => {

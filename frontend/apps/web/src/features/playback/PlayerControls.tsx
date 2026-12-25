@@ -11,15 +11,19 @@ import { EpisodesPanel } from "./PlayerEpisodesPanel";
 import type { EpisodeNavItem, SeasonNavItem } from "./PlayerEpisodesPanel";
 import { SettingsPanel } from "./PlayerSettingsPanel";
 import { StreamInfoPanel } from "./StreamInfoPanel";
-import type { ServedVariant } from "@evey/client";
+import { upNextLine, type ServedVariant } from "@evey/client";
 import { usePlayerContext, usePlayerTimeRef } from "./PlayerContext";
 import { LiveProgressBar, LiveTimeLabel, LiveChaptersPanel, useActiveChapterIndex } from "./PlayerLiveControls";
 import { useDocumentPiP } from "./hooks/useDocumentPiP";
 import { toggleFullscreenFrom } from "./fullscreenTarget";
-import { episodeLabel, type V1PlayedState, type V1ServedLeg, type V1StreamInfo } from "@evey/api";
+import { type V1PlayedState, type V1ServedLeg, type V1StreamInfo } from "@evey/api";
 import { ICON } from "@/constants/iconSizes";
+import { PHONE_TAP } from "./playerPhone";
 
 export type { EpisodeNavItem, SeasonNavItem };
+
+const BAR_BUTTON =
+  `${PHONE_TAP} text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded`;
 
 interface PlayerControlsProps {
   onClose?: () => void;
@@ -34,6 +38,10 @@ interface PlayerControlsProps {
   onExternalSubtitle?: (blobUrl: string, label: string) => void;
   onSubtitleStyleChange?: (patch: Partial<SubtitleStyle>) => void;
   onPanelOpenChange?: (anyOpen: boolean) => void;
+  /** A panel or the phone's "more" row is open, over the skip button's corner. */
+  onMenuOpenChange?: (open: boolean) => void;
+  /** The caller draws a button in the top right corner: a phone keeps it clear of the title. */
+  reserveTopRight?: boolean;
   closePanelRef?: React.MutableRefObject<(() => void) | null>;
   onActionFlash?: (action: "play" | "pause") => void;
   onBrightnessChange?: (value: number) => void;
@@ -99,6 +107,8 @@ function PlayerControlsInner({
   onExternalSubtitle,
   onSubtitleStyleChange,
   onPanelOpenChange,
+  onMenuOpenChange,
+  reserveTopRight,
   closePanelRef,
   onActionFlash,
   onBrightnessChange,
@@ -141,7 +151,7 @@ function PlayerControlsInner({
     currentSubtitleTrackIndex, playbackSpeed, autoQuality, autoQualityLabel,
     availableQualities, chapters, mediaId, mediaType,
     title, brightness, skipForwardSeconds, skipBackwardSeconds,
-    seasons, currentSeasonId, episodes, currentEpisodeId, subtitleStyle,
+    seasons, currentSeasonId, episodes, currentEpisodeId, playOrder, subtitleStyle,
     subtitleOffsetMs, onSubtitleOffsetChange, audioOffsetMs, onAudioOffsetChange, audioOffsetAvailable,
   } = ctx;
 
@@ -153,7 +163,7 @@ function PlayerControlsInner({
   // or a Remote Playback fling. Nothing in this file may start the local
   // element while it holds - not even for the instant it takes the structural
   // guard in HLSPlayer to re-pause it, because that instant is audible and
-  // visible (reported 2026-09-19). Deliberately wider than `isCasting`: a
+  // visible. Deliberately wider than `isCasting`: a
   // session whose media has not loaded yet owns the playback all the same,
   // and that window is exactly when a tap used to fall through to the local
   // video.
@@ -179,8 +189,8 @@ function PlayerControlsInner({
   const [visible, setVisible] = useState(true);
   const parked = useFadeParked(visible, CONTROLS_FADE_MS);
   const [openPanel, setOpenPanel] = useState<"settings" | "episodes" | "chapters" | "streaminfo" | "remote" | null>(null);
-  // On phones the secondary controls collapse behind a "⋯" button; this tracks
-  // whether that overflow row is revealed. Inline (no overflow) from sm up.
+  // On narrow phones the secondary controls collapse behind a "⋯" button; this
+  // tracks whether that overflow row is revealed.
   const [overflowOpen, setOverflowOpen] = useState(false);
   const settingsOpen = openPanel === "settings";
   const episodesOpen = openPanel === "episodes";
@@ -189,6 +199,10 @@ function PlayerControlsInner({
   useEffect(() => {
     onPanelOpenChange?.(openPanel !== null);
   }, [openPanel, onPanelOpenChange]);
+
+  useEffect(() => {
+    onMenuOpenChange?.(openPanel !== null || overflowOpen);
+  }, [openPanel, overflowOpen, onMenuOpenChange]);
 
   // Mirror the visibility to the parent so overlays outside this component (the
   // top-right Watch-together / cast cluster) fade with the bars instead of
@@ -235,7 +249,7 @@ function PlayerControlsInner({
     // frozen local frame and the bar is the only thing saying a TV is playing
     // and the only way to drive it - fading it after 3s of stillness left the
     // viewer in front of a dead screenshot ("je ne vois pas la barre de
-    // contrôle", 2026-09-19).
+    // contrôle").
     if (remoteActive) return;
     hideTimer.current = setTimeout(function tick() {
       if (keyboardFocusWithin()) {
@@ -360,12 +374,12 @@ function PlayerControlsInner({
     seekTo(Math.max(0, currentAbsoluteTime() - skipBackwardSeconds));
   }
 
-  const prevEpisode = (() => {
-    if (!episodes || !currentEpisodeId) return null;
-    const idx = episodes.findIndex((e) => e.id === currentEpisodeId);
-    if (idx <= 0) return null;
-    return episodes[idx - 1];
+  const { prevEpisode, nextEpisode } = (() => {
+    const order = playOrder ?? episodes;
+    const idx = currentEpisodeId ? order.findIndex((e) => e.id === currentEpisodeId) : -1;
+    return { prevEpisode: idx > 0 ? order[idx - 1] : null, nextEpisode: idx >= 0 ? order[idx + 1] ?? null : null };
   })();
+  const neighbourTitle = (e: EpisodeNavItem) => (e.title ? upNextLine(e, !!playOrder, t) : undefined);
 
   function handleVolume(e: React.ChangeEvent<HTMLInputElement>) {
     const val = Number(e.target.value); // 0..2
@@ -527,7 +541,7 @@ function PlayerControlsInner({
         <button
           onClick={onClose}
           aria-label={t("common.back")}
-          className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+          className="phone:-my-2 phone:-ml-2 phone:min-w-10 phone:min-h-10 phone:shrink-0 phone:inline-flex phone:items-center phone:justify-center text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
         >
           <ArrowLeft size={ICON.xl}  aria-hidden="true" />
         </button>
@@ -538,6 +552,7 @@ function PlayerControlsInner({
             {castDeviceName}
           </span>
         )}
+        {reserveTopRight && <span className="hidden phone:block ml-auto w-10 shrink-0" aria-hidden="true" />}
       </div>
 
       {/* bottom controls */}
@@ -560,20 +575,23 @@ function PlayerControlsInner({
         />
 
         {/* current chapter label */}
-        {currentChapter && (
-          <div className="text-xs truncate px-1 text-[var(--text-muted)]">
+        {currentChapter ? (
+          <div className="text-xs truncate px-1 max-sm:pr-36 text-[var(--text-muted)]">
             {currentChapter.title}
           </div>
+        ) : (
+          // The time label sits on this line on a narrow phone.
+          <div className="sm:hidden h-4" aria-hidden="true" />
         )}
 
-        <div className="relative flex items-center gap-2 sm:gap-3">
+        <div className="relative flex items-center gap-2 sm:gap-3 phone:gap-1">
           {/* previous episode */}
           {prevEpisode && onEpisodeChange && (
             <button
               onClick={() => onEpisodeChange(prevEpisode.id)}
-              aria-label={t("player.controls.previousEpisode")}
-              className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
-              title={prevEpisode.title ? episodeLabel({ seasonNumber: prevEpisode.seasonIndexNumber, episodeNumber: prevEpisode.indexNumber, title: prevEpisode.title }) : undefined}
+              aria-label={t(playOrder ? "player.controls.previousItem" : "player.controls.previousEpisode")}
+              className={BAR_BUTTON}
+              title={neighbourTitle(prevEpisode)}
             >
               <SkipBack size={ICON.xl} fill="currentColor"  aria-hidden="true" />
             </button>
@@ -584,7 +602,7 @@ function PlayerControlsInner({
             <button
               onClick={skipToPrevChapter}
               aria-label={t("player.controls.chapters")}
-              className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+              className="phone:hidden text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
             >
               <ChevronFirst size={ICON.xl}  aria-hidden="true" />
             </button>
@@ -595,7 +613,7 @@ function PlayerControlsInner({
             onClick={skipBackward}
             aria-label={t("player.controls.rewind", { seconds: skipBackwardSeconds })}
             title={`${t("player.controls.rewind", { seconds: skipBackwardSeconds })} (J)`}
-            className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+            className={BAR_BUTTON}
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <path d="M11.99 5V1l-5 5 5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6h-2c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" />
@@ -608,7 +626,7 @@ function PlayerControlsInner({
             onClick={togglePlay}
             aria-label={playing ? t("player.controls.pause") : t("player.controls.play")}
             title={playing ? `${t("player.controls.pause")} (K)` : `${t("player.controls.play")} (K)`}
-            className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+            className={BAR_BUTTON}
           >
             {playing ? (
               <Pause size={ICON["2xl"]} fill="currentColor"  aria-hidden="true" />
@@ -622,7 +640,7 @@ function PlayerControlsInner({
             onClick={skipForward}
             aria-label={t("player.controls.forward", { seconds: skipForwardSeconds })}
             title={`${t("player.controls.forward", { seconds: skipForwardSeconds })} (L)`}
-            className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+            className={BAR_BUTTON}
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
               <path d="M12.01 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z" />
@@ -635,28 +653,23 @@ function PlayerControlsInner({
             <button
               onClick={skipToNextChapter}
               aria-label={t("player.controls.chapters")}
-              className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+              className="phone:hidden text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
             >
               <ChevronLast size={ICON.xl}  aria-hidden="true" />
             </button>
           )}
 
           {/* next episode */}
-          {episodes && episodes.length > 0 && onEpisodeChange && (() => {
-            const idx = episodes.findIndex((e) => e.id === currentEpisodeId);
-            const next = idx >= 0 && idx < episodes.length - 1 ? episodes[idx + 1] : null;
-            if (!next) return null;
-            return (
-              <button
-                onClick={() => onEpisodeChange(next.id)}
-                aria-label={t("player.controls.nextEpisode")}
-                className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
-                title={next.title ? episodeLabel({ seasonNumber: next.seasonIndexNumber, episodeNumber: next.indexNumber, title: next.title }) : undefined}
-              >
-                <SkipForward size={ICON.xl} fill="currentColor"  aria-hidden="true" />
-              </button>
-            );
-          })()}
+          {nextEpisode && onEpisodeChange && (
+            <button
+              onClick={() => onEpisodeChange(nextEpisode.id)}
+              aria-label={t(playOrder ? "player.controls.nextItem" : "player.controls.nextEpisode")}
+              className={BAR_BUTTON}
+              title={neighbourTitle(nextEpisode)}
+            >
+              <SkipForward size={ICON.xl} fill="currentColor"  aria-hidden="true" />
+            </button>
+          )}
 
           {/* time - subscribes to PlayerTimeContext on its own */}
           <LiveTimeLabel castTimeSec={castTimeSec} effectiveDuration={effectiveDuration} />
@@ -676,21 +689,21 @@ function PlayerControlsInner({
 
           <div className="flex-1" />
 
-          {/* Overflow toggle - phones only. Taps reveal the secondary controls
-              as a floating row above the bar; from sm up they stay inline. */}
+          {/* Overflow toggle - narrow phones only. Taps reveal the secondary
+              controls as a floating row above the seek bar. */}
           <button
             onClick={() => setOverflowOpen((v) => !v)}
             aria-label={t("player.controls.more")}
             aria-expanded={overflowOpen}
-            className="sm:hidden text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+            className="hidden phone:max-md:inline-flex items-center justify-center min-w-10 min-h-10 shrink-0 text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
           >
             <MoreHorizontal size={ICON.lg} aria-hidden="true" />
           </button>
 
-          {/* Secondary controls. Below sm they live behind the ⋯ toggle as a
-              floating row; from sm up the sm:* utilities reset them to inline. */}
+          {/* Secondary controls: inline, or behind the ⋯ toggle where the bar
+              is too narrow for them. */}
           <div
-            className={`items-center gap-2 sm:gap-3 sm:flex sm:static sm:bottom-auto sm:right-auto sm:mb-0 sm:p-0 sm:bg-transparent sm:shadow-none ${overflowOpen ? "flex absolute bottom-full right-0 mb-2 px-3 py-2 rounded-[var(--radius-md)] bg-[var(--overlay-bg-strong)] shadow-2xl" : "hidden"}`}
+            className={`flex items-center gap-2 sm:gap-3 phone:gap-1 ${overflowOpen ? "phone:max-md:absolute phone:max-md:bottom-full phone:max-md:right-0 phone:max-md:mb-16 phone:max-md:p-1 phone:max-md:rounded-[var(--radius-md)] phone:max-md:bg-[var(--overlay-bg-strong)] phone:max-md:shadow-2xl" : "phone:max-md:hidden"}`}
           >
           {/* Chapters panel */}
           {chapters.length > 0 && (
@@ -797,7 +810,7 @@ function PlayerControlsInner({
                   ? `${t("player.controls.exitPip")} (P)`
                   : `${t("player.controls.pip")} (P)`
               }
-              className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+              className={BAR_BUTTON}
             >
               {docPiP.isOpen || isPip ? (
                 <PictureInPicture2 size={ICON.lg}  aria-hidden="true" />
@@ -812,7 +825,7 @@ function PlayerControlsInner({
             onClick={toggleFullscreen}
             aria-label={fullscreen ? t("player.controls.exitFullscreen") : t("player.controls.fullscreen")}
             title={fullscreen ? `${t("player.controls.exitFullscreen")} (F)` : `${t("player.controls.fullscreen")} (F)`}
-            className="text-[var(--overlay-text)] hover:text-[var(--accent)] transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded"
+            className={BAR_BUTTON}
           >
             {fullscreen ? (
               <Minimize size={ICON.lg}  aria-hidden="true" />

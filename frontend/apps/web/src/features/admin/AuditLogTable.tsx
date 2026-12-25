@@ -51,16 +51,16 @@ export function AuditLogTable({
       <div
         className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--border)]"
       >
-        <table className="w-full text-sm">
+        <table className="w-full text-sm table-cards">
           <thead>
             <tr className="bg-[var(--surface)] border-b border-[var(--border)]">
               <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)]">{t("admin.audit.tableHeaders.time")}</th>
-              <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)] hidden sm:table-cell">{t("admin.audit.tableHeaders.user")}</th>
+              <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)]">{t("admin.audit.tableHeaders.user")}</th>
               <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)]">{t("admin.audit.tableHeaders.action")}</th>
-              <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)] hidden md:table-cell">{t("admin.audit.tableHeaders.resource")}</th>
+              <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)]">{t("admin.audit.tableHeaders.resource")}</th>
               <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)] hidden lg:table-cell">{t("admin.audit.tableHeaders.details")}</th>
               <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)] hidden lg:table-cell">{t("admin.audit.tableHeaders.device", "Device")}</th>
-              <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)] hidden md:table-cell">{t("admin.audit.tableHeaders.ip")}</th>
+              <th className="px-4 py-2 text-left font-medium text-[var(--text-muted)]">{t("admin.audit.tableHeaders.ip")}</th>
             </tr>
           </thead>
           <tbody>
@@ -76,23 +76,25 @@ export function AuditLogTable({
                   key={entry.id}
                   className="border-b border-[var(--border)] hover:bg-[var(--surface-raised)] transition-colors-fast"
                 >
-                  <td className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)]">
+                  <td data-label={t("admin.audit.tableHeaders.time")} className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)]">
                     {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "-"}
                   </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-[var(--text)] hidden sm:table-cell">
+                  <td data-label={t("admin.audit.tableHeaders.user")} className="px-4 py-2 whitespace-nowrap text-[var(--text)]">
+                    <div>
                     {entry.username ?? entry.userId ?? "-"}
                     {/* The profile is the half that tells two people on one
                         household account apart; server-side actions have none. */}
                     {entry.profileName && (
                       <span className="block text-xs text-[var(--text-muted)]">{entry.profileName}</span>
                     )}
+                    </div>
                   </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-[var(--text)]">
+                  <td data-label={t("admin.audit.tableHeaders.action")} className="px-4 py-2 whitespace-nowrap text-[var(--text)]">
                     {entry.action?.replace(/_/g, " ") ?? "-"}
                   </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)] hidden md:table-cell">
+                  <td data-label={t("admin.audit.tableHeaders.resource")} className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)]">
                     {entry.resourceType ? (
-                      <>
+                      <span>
                         {entry.resourceType.replace(/_/g, " ")}
                         {entry.resourceName && ": "}
                         {entry.resourceName && isMediaResource(entry.resourceType) && entry.resourceId ? (
@@ -102,18 +104,18 @@ export function AuditLogTable({
                         ) : (
                           entry.resourceName
                         )}
-                      </>
+                      </span>
                     ) : (
                       "-"
                     )}
                   </td>
-                  <td className="px-4 py-2 text-[var(--text-muted)] hidden lg:table-cell">
+                  <td data-label={t("admin.audit.tableHeaders.details")} className="px-4 py-2 text-[var(--text-muted)] hidden lg:table-cell">
                     {formatDetails(entry.details) || "-"}
                   </td>
-                  <td className="px-4 py-2 text-[var(--text-muted)] hidden lg:table-cell max-w-[200px] truncate" title={entry.userAgent ?? undefined}>
+                  <td data-label={t("admin.audit.tableHeaders.device", "Device")} className="px-4 py-2 text-[var(--text-muted)] hidden lg:table-cell max-w-[200px] truncate" title={entry.userAgent ?? undefined}>
                     {entry.deviceName || entry.userAgent || "-"}
                   </td>
-                  <td className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)] hidden md:table-cell">
+                  <td data-label={t("admin.audit.tableHeaders.ip")} className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)]">
                     {entry.ipAddress ?? "-"}
                   </td>
                 </tr>

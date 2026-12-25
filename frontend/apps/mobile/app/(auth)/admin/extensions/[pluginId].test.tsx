@@ -26,6 +26,8 @@ vi.mock("../../../../src/features/plugins/PluginSlot", () => ({
   PluginSlot: ({ name, pluginId }: { name: string; pluginId?: string }) =>
     React.createElement("div", { "data-testid": "plugin-slot", "data-slot": name, "data-plugin": pluginId ?? "" }),
 }));
+const list = { isSuccess: true };
+vi.mock("@evey/client", () => ({ usePluginList: () => list }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (_k: string, fallback?: string) => fallback ?? _k }) }));
 
 async function renderScreen() {
@@ -36,6 +38,7 @@ async function renderScreen() {
 beforeEach(() => {
   params.current = { pluginId: "stats" };
   entries.current = [];
+  list.isSuccess = true;
 });
 
 describe("admin plugin extension screen (mobile)", () => {
@@ -48,10 +51,18 @@ describe("admin plugin extension screen (mobile)", () => {
     expect(screen.getByTestId("screen-title").textContent).toBe("Stats");
   });
 
-  it("falls back to a generic title for a plugin the slot does not know", async () => {
+  it("falls back to a generic title while the plugin list has not answered", async () => {
+    list.isSuccess = false;
     await renderScreen();
     expect(screen.getByTestId("screen-title").textContent).toBe("Plugin");
     expect(screen.getByTestId("plugin-slot").getAttribute("data-plugin")).toBe("stats");
+  });
+
+  it("shows a notice when the plugin is stopped or has no admin page", async () => {
+    entries.current = [{ pluginId: "other", name: "Other" }];
+    await renderScreen();
+    expect(screen.queryByTestId("plugin-slot")).toBeNull();
+    expect(screen.getByText(/not installed, enabled, or has no admin page/)).toBeTruthy();
   });
 
   it("shows a notice instead of a slot when the route carries no id", async () => {

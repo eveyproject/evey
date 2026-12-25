@@ -53,7 +53,7 @@ function PluginExtensionPage() {
   const canGaps = !!entry?.hostPermissions?.includes("media.gaps");
 
   return (
-    <div className="p-6">
+    <div className="p-6 phone:p-0">
       <Link
         to="/admin/plugins"
         className="inline-flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)] mb-4"

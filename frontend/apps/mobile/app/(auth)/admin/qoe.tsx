@@ -1,11 +1,12 @@
 import { useCallback, useState } from "react";
-import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, StyleSheet, Alert } from "react-native";
+import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { eveyFetch, apiErrorMessage } from "@evey/api";
 import { toast } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { formatPct, formatInt, formatRelative, qualityStatus, type HealthLevel } from "../../../src/components/admin/qoeHelpers";
 
@@ -364,7 +365,7 @@ export default function AdminQoEScreen() {
 
 const styles = StyleSheet.create({
   statsGrid: { flexDirection: "row", flexWrap: "wrap", padding: 16, gap: 12 },
-  statCard: { flex: 1, minWidth: "45%", padding: 16, alignItems: "center", gap: 4 },
+  statCard: { flex: 1, minWidth: "40%", padding: 16, alignItems: "center", gap: 4 },
   statValue: { fontSize: 22, fontWeight: "700" },
   statLabel: { fontSize: 12, textAlign: "center" },
   card: { padding: 12 },

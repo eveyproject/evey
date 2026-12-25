@@ -185,7 +185,7 @@ export const MediaCard = memo(function MediaCard({
   const quality = qualityOf(item.streams, resolution, isHdr);
 
   return (
-    <div className="relative w-fit">
+    <div className="relative w-fit phone:in-[.evey-media-grid]:w-full">
     {ctxMenu && item.id && (
       <CardContextMenu
         mediaId={item.id}
@@ -199,7 +199,7 @@ export const MediaCard = memo(function MediaCard({
     <Link
       to={linkTo}
       params={linkParams as never}
-      className={`evey-media-card group block flex-shrink-0 w-40 sm:w-48 relative${selected ? " ring-2 ring-[var(--accent)] rounded-[var(--radius-md)]" : ""}`}
+      className={`evey-media-card group block flex-shrink-0 w-40 sm:w-48 phone-land:w-32 phone:in-[.evey-media-grid]:w-full! relative${selected ? " ring-2 ring-[var(--accent)] rounded-[var(--radius-md)]" : ""}`}
       data-evey="media-card"
       data-testid="media-card"
       onMouseEnter={() => {

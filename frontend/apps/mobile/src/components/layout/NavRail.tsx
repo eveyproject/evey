@@ -66,7 +66,9 @@ export function NavRail({ mode }: { mode: "main" | "admin" }) {
       style={[
         styles.rail,
         {
-          width: RAIL_WIDTH,
+          // The rail carries the camera cutout for everything beside it.
+          width: RAIL_WIDTH + insets.left,
+          paddingLeft: insets.left,
           backgroundColor: theme.colors.surface,
           borderRightColor: theme.colors.border,
           paddingTop: insets.top + 8,

@@ -15,6 +15,7 @@ import { CollectionDialog } from "@/features/collection/CollectionDialog";
 import type { EditableCollection } from "@/features/collection/CollectionDialog";
 import { collectionSubtitle, type CollectionSubtitleParts } from "@evey/client";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { useRuleText } from "@/features/playlist/rules";
 
 export const Route = createLazyFileRoute("/_auth/collections/")({
   component: CollectionsPage,
@@ -83,7 +84,7 @@ function CollectionPosterCard({ col, onEdit }: { col: Collection; onEdit: (col: 
       </Link>
 
       {isAdmin && (
-        <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity-fast">
+        <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity-fast">
           <button
             {...lock}
             onClick={(e) => {
@@ -91,7 +92,7 @@ function CollectionPosterCard({ col, onEdit }: { col: Collection; onEdit: (col: 
               e.stopPropagation();
               onEdit(col);
             }}
-            className="p-1.5 rounded-full bg-black/60 text-[var(--overlay-text)]"
+            className="p-1.5 [@media(hover:none)]:p-2.5 rounded-full bg-black/60 text-[var(--overlay-text)]"
             aria-label={t("common.edit")}
             data-testid={`collection-edit-${col.id}`}
           >
@@ -106,7 +107,7 @@ function CollectionPosterCard({ col, onEdit }: { col: Collection; onEdit: (col: 
                 deleteMut.mutate(col.id);
               }
             }}
-            className="p-1.5 rounded-full bg-black/60 text-[var(--overlay-text)]"
+            className="p-1.5 [@media(hover:none)]:p-2.5 rounded-full bg-black/60 text-[var(--overlay-text)]"
             aria-label={t("common.delete")}
             data-testid={`collection-delete-${col.id}`}
           >
@@ -132,16 +133,8 @@ function SmartFilterCard({ col, onEdit, onDelete }: { col: Collection; onEdit: (
   const { t } = useTranslation();
   const { lock } = useDemoLock();
   const isAdmin = useAuthStore((s) => s.isAdmin);
-  const rulesLabel = (col.rules ?? [])
-    .map((r) => {
-      if (r.field === "genre") return `genre = ${r.value}`;
-      if (r.field === "year") return `year ${r.operator} ${r.value}`;
-      if (r.field === "rating_gte") return `rating >= ${r.value}`;
-      if (r.field === "library_id") return `library = ${r.value}`;
-      const typeLabel = r.value.replace("MEDIA_ITEM_TYPE_", "").toLowerCase();
-      return `type = ${typeLabel}`;
-    })
-    .join(", ");
+  const ruleText = useRuleText();
+  const rulesLabel = (col.rules ?? []).map(ruleText).join(", ");
 
   return (
     <div
@@ -165,7 +158,7 @@ function SmartFilterCard({ col, onEdit, onDelete }: { col: Collection; onEdit: (
               onClick={onEdit}
               aria-label={t("common.edit")}
               data-testid={`smart-edit-${col.id}`}
-              className="p-1.5 rounded hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
+              className="p-1.5 phone:p-3 rounded hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
             >
               <Pencil size={16} strokeWidth={1.5}  aria-hidden="true" />
             </button>
@@ -174,7 +167,7 @@ function SmartFilterCard({ col, onEdit, onDelete }: { col: Collection; onEdit: (
               onClick={onDelete}
               aria-label={t("common.delete")}
               data-testid={`smart-delete-${col.id}`}
-              className="p-1.5 rounded hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
+              className="p-1.5 phone:p-3 rounded hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
             >
               <Trash2 size={16} strokeWidth={1.5}  aria-hidden="true" />
             </button>
@@ -223,12 +216,12 @@ function CollectionsPage() {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex items-center justify-between phone:flex-wrap phone:gap-3">
         <h1 className="text-2xl font-bold text-[var(--text)]">
           {t("media.collections.title")}
         </h1>
         {isAdmin && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 max-sm:w-full max-sm:flex-col">
             <Button {...lock} variant="secondary" onClick={openCreateCollection} data-testid="new-collection">
               <Plus size={16} />
               {t("media.collections.newCollection")}

@@ -167,8 +167,8 @@ function SearchTab({ myRequests }: { myRequests: V1MediaRequestProto[] }) {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 items-end">
-        <div className="flex-1">
+      <div className="flex flex-wrap phone:flex-nowrap gap-2 items-end phone:items-stretch">
+        <div className="flex-1 min-w-0">
           {/* Locked on the demo: every search spends the operator's TMDB key. */}
           <Input
             {...lock}
@@ -432,7 +432,7 @@ function RequestsPage() {
   }
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-6">
+    <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 phone:p-0 flex flex-col gap-6 phone:gap-4">
       <div>
         <h1 className="text-2xl font-bold text-[var(--text)]">{t("requests.title")}</h1>
         <p className="text-sm text-[var(--text-muted)] mt-1">{t("requests.subtitle")}</p>

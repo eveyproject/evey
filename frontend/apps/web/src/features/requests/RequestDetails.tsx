@@ -37,7 +37,10 @@ export function ExternalTitleLink({ title, children, className = "" }: { title: 
   );
 }
 
-/** Release date and rating on one muted line; nothing when both are unknown. */
+/**
+ * Release date and rating on one muted line; nothing when both are unknown.
+ * Each fact is positioned: its sr-only text would otherwise lengthen the page.
+ */
 export function RequestFacts({ releaseDate, rating, className = "" }: { releaseDate?: string; rating?: number; className?: string }) {
   const { t, i18n } = useTranslation();
   const date = formatReleaseDate(releaseDate, i18n?.language);
@@ -46,14 +49,14 @@ export function RequestFacts({ releaseDate, rating, className = "" }: { releaseD
   return (
     <p className={`flex items-center gap-3 text-xs text-[var(--text-muted)] ${className}`} data-testid="request-facts">
       {date && (
-        <span className="inline-flex items-center gap-1" title={t("requests.releaseDateLabel", { date })}>
+        <span className="relative inline-flex items-center gap-1" title={t("requests.releaseDateLabel", { date })}>
           <CalendarDays size={ICON.xs} aria-hidden="true" />
           <span className="sr-only">{t("requests.releaseDateLabel", { date })}</span>
           <span aria-hidden="true">{date}</span>
         </span>
       )}
       {score && (
-        <span className="inline-flex items-center gap-1" title={t("requests.ratingLabel", { rating: score })}>
+        <span className="relative inline-flex items-center gap-1" title={t("requests.ratingLabel", { rating: score })}>
           <Star size={ICON.xs} aria-hidden="true" className="fill-current" />
           <span className="sr-only">{t("requests.ratingLabel", { rating: score })}</span>
           <span aria-hidden="true">{score}</span>

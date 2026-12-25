@@ -10,6 +10,10 @@ import { coverArtSrc } from "../../lib/coverArtSrc";
 
 type SearchKind = "media" | "music";
 
+// Wider than the field on a phone, and never taller than what is left under it.
+const PANEL_CLASS =
+  "absolute left-0 right-0 phone:right-auto phone:w-[min(24rem,calc(100vw-4.5rem))] top-full mt-1 max-h-[calc(100dvh-4.5rem)] flex flex-col rounded-[var(--radius-md)] border border-[var(--border)] shadow-xl z-overlay overflow-hidden animate-fade-in bg-[var(--surface-raised)]";
+
 interface SearchDropdownProps {
   query: string;
   visible: boolean;
@@ -138,9 +142,9 @@ export const SearchDropdown = memo(function SearchDropdown({
         id="search-results"
         role="listbox"
         data-testid="search-dropdown-recents"
-        className="absolute left-0 right-0 top-full mt-1 rounded-[var(--radius-md)] border border-[var(--border)] shadow-xl z-overlay overflow-hidden animate-fade-in bg-[var(--surface-raised)]"
+        className={PANEL_CLASS}
       >
-        <div className="flex items-center justify-between px-3 pt-2.5 pb-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-3 pt-2.5 pb-1">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
             <Clock size={14} />
             {t("media.search.recentSearches")}
@@ -154,13 +158,13 @@ export const SearchDropdown = memo(function SearchDropdown({
             </button>
           )}
         </div>
-        <ul className="py-1">
+        <ul className="py-1 min-h-0 overflow-y-auto overscroll-contain">
           {recents.map((r) => (
             <li key={r} role="option" className="flex items-center gap-1 px-2">
               <button
                 data-search-item
                 onClick={() => { onNavigateToSearch(r); onClose(); }}
-                className="flex-1 flex items-center gap-2 px-2 py-2 text-left hover:bg-[var(--surface)] focus:bg-[var(--surface)] focus:outline-none transition-colors-fast cursor-pointer rounded text-[var(--text)]"
+                className="flex-1 min-w-0 flex items-center gap-2 px-2 py-2 text-left hover:bg-[var(--surface)] focus:bg-[var(--surface)] focus:outline-none transition-colors-fast cursor-pointer rounded text-[var(--text)]"
               >
                 <Clock size={14} className="shrink-0 text-[var(--text-muted)]" />
                 <span className="text-sm truncate">{r}</span>
@@ -168,7 +172,7 @@ export const SearchDropdown = memo(function SearchDropdown({
               {onRemoveRecent && (
                 <button
                   onClick={() => onRemoveRecent(r)}
-                  className="p-1 rounded hover:bg-[var(--surface)] transition-colors-fast cursor-pointer text-[var(--text-muted)]"
+                  className="shrink-0 p-1 phone:p-2.5 rounded hover:bg-[var(--surface)] transition-colors-fast cursor-pointer text-[var(--text-muted)]"
                   aria-label={t("common.removeItem", { item: r })}
                 >
                   <X size={12}  aria-hidden="true" />
@@ -187,7 +191,7 @@ export const SearchDropdown = memo(function SearchDropdown({
       id="search-results"
       role="listbox"
       data-testid="search-dropdown"
-      className="absolute left-0 right-0 top-full mt-1 rounded-[var(--radius-md)] border border-[var(--border)] shadow-xl z-overlay overflow-hidden animate-fade-in bg-[var(--surface-raised)]"
+      className={PANEL_CLASS}
     >
       <div role="status" aria-live="polite" className="sr-only">
         {!isLoading && !isError && items.length > 0
@@ -198,14 +202,14 @@ export const SearchDropdown = memo(function SearchDropdown({
       </div>
 
       {/* Scope selector: video catalog (default) or music. */}
-      <div className="flex gap-1 px-2 pt-2 pb-1 border-b border-[var(--border)]" role="tablist" aria-label={t("common.search")}>
+      <div className="shrink-0 flex gap-1 px-2 pt-2 pb-1 border-b border-[var(--border)]" role="tablist" aria-label={t("common.search")}>
         {(["media", "music"] as const).map((k) => (
           <button
             key={k}
             role="tab"
             aria-selected={kind === k}
             onClick={() => onKindChange?.(k)}
-            className={`px-2.5 py-1 rounded-[var(--radius-sm)] text-xs font-medium cursor-pointer transition-colors-fast ${
+            className={`px-2.5 py-1 phone:px-3 phone:py-2 rounded-[var(--radius-sm)] text-xs font-medium cursor-pointer transition-colors-fast ${
               kind === k
                 ? "bg-[var(--accent)] text-[var(--filter-active-text)]"
                 : "bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]"
@@ -253,7 +257,7 @@ export const SearchDropdown = memo(function SearchDropdown({
 
       {kind === "media" && items.length > 0 && (
         <>
-          <ul className="py-1">
+          <ul className="py-1 min-h-0 overflow-y-auto overscroll-contain">
             {items.map((item) => (
               <li key={item.id} role="option">
                 <button
@@ -320,7 +324,7 @@ export const SearchDropdown = memo(function SearchDropdown({
                 onClose();
                 onNavigateToSearch(trimmed);
               }}
-              className="w-full px-3 py-2.5 text-sm font-medium border-t border-[var(--border)] hover:bg-[var(--surface)] focus:bg-[var(--surface)] focus:outline-none transition-colors-fast cursor-pointer text-center text-[var(--accent)]"
+              className="shrink-0 w-full px-3 py-2.5 text-sm font-medium border-t border-[var(--border)] hover:bg-[var(--surface)] focus:bg-[var(--surface)] focus:outline-none transition-colors-fast cursor-pointer text-center text-[var(--accent)]"
             >
               {t("media.search.viewAllResults", { count: totalHits })}
             </button>
@@ -329,7 +333,7 @@ export const SearchDropdown = memo(function SearchDropdown({
       )}
 
       {kind === "music" && musicItems.length > 0 && (
-        <div data-testid="search-dropdown-music">
+        <div data-testid="search-dropdown-music" className="min-h-0 overflow-y-auto overscroll-contain">
           <ul className="py-1">
             {musicItems.map((track) => (
               <li key={track.id} role="option">

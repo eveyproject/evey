@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { View, Text, FlatList, Pressable, TextInput, Modal, Switch, Alert, ActivityIndicator, ScrollView, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, TextInput, ActivityIndicator, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,11 @@ import {
 import type { V1WebhookConfig } from "@evey/api";
 import { WEBHOOK_EVENT_TYPES } from "@evey/client";
 import { toast, useDemoStore, demoLocks } from "@evey/store";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { BottomSheet } from "../../../src/components/BottomSheet";
+import { triggerLabel } from "../../../src/components/admin/automations/triggerLabel";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 
 const QUERY_KEY = getWebhookServiceListWebhooksQueryKey();
@@ -65,7 +69,7 @@ function WebhookRow({
         ) : null}
         {(webhook.events?.length ?? 0) > 0 && (
           <Text style={{ color: theme.colors.textMuted, fontSize: 10 }} numberOfLines={1}>
-            {webhook.events!.join(", ")}
+            {webhook.events!.map((e) => (e === "*" ? t("admin.webhooks.form.allEvents", "All events") : triggerLabel(t, e))).join(", ")}
           </Text>
         )}
       </Pressable>
@@ -83,12 +87,7 @@ function WebhookRow({
           <Ionicons name="paper-plane-outline" size={18} color={theme.colors.accent} />
         )}
       </Pressable>
-      <Switch
-        value={webhook.enabled}
-        onValueChange={() => onToggle(webhook)}
-        disabled={updateLocked}
-        trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
-      />
+      <AppSwitch value={webhook.enabled} onValueChange={() => onToggle(webhook)} disabled={updateLocked} />
       <Pressable
         onPress={() => onDelete(webhook)}
         hitSlop={8}
@@ -279,112 +278,106 @@ export default function AdminWebhooksScreen() {
         />
       )}
 
-      <Modal visible={showForm} transparent animationType="slide" onRequestClose={closeForm}>
-        <Pressable style={styles.backdrop} onPress={closeForm} />
-        <View style={[styles.sheet, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg }]}>
-          <Text style={{ color: theme.colors.text, fontSize: 18, fontWeight: "700", marginBottom: 16 }}>
-            {editTarget ? t("admin.webhooks.editWebhook", "Edit Webhook") : t("admin.webhooks.createWebhook", "Create Webhook")}
-          </Text>
-          <ScrollView style={{ maxHeight: 480 }} keyboardShouldPersistTaps="handled">
-            <TextInput
-              placeholder={t("admin.webhooks.form.name", "Name")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={formName}
-              onChangeText={setFormName}
-              style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-            />
-            <TextInput
-              placeholder={t("admin.webhooks.form.url", "URL")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={formUrl}
-              onChangeText={setFormUrl}
-              autoCapitalize="none"
-              keyboardType="url"
-              style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-            />
-            <TextInput
-              placeholder={t("admin.webhooks.form.secret", "Secret")}
-              placeholderTextColor={theme.colors.textMuted}
-              value={formSecret}
-              onChangeText={setFormSecret}
-              autoCapitalize="none"
-              style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
-            />
-
-            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginBottom: 8 }}>
-              {t("admin.webhooks.form.events", "Events")}
-            </Text>
-            <Pressable
-              onPress={() => setAllEvents((v) => !v)}
-              style={[styles.scopeRow, { borderColor: theme.colors.border }]}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: allEvents }}
-            >
-              <Ionicons
-                name={allEvents ? "checkbox" : "square-outline"}
-                size={20}
-                color={allEvents ? theme.colors.accent : theme.colors.textMuted}
-              />
-              <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-                {t("admin.webhooks.form.allEvents", "All events")}
-              </Text>
-            </Pressable>
-
-            {!allEvents && (
-              <View style={{ marginTop: 4 }}>
-                {WEBHOOK_EVENT_TYPES.map((evt) => {
-                  const checked = selectedEvents.has(evt);
-                  return (
-                    <Pressable
-                      key={evt}
-                      onPress={() => toggleEvent(evt)}
-                      style={[styles.scopeRow, { borderColor: theme.colors.border }]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked }}
-                    >
-                      <Ionicons
-                        name={checked ? "checkbox" : "square-outline"}
-                        size={20}
-                        color={checked ? theme.colors.accent : theme.colors.textMuted}
-                      />
-                      <Text style={{ color: theme.colors.text, fontSize: 12, fontFamily: "monospace" }}>{evt}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 16 }}>
-              <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("common.enabled", "Enabled")}</Text>
-              <Switch
-                value={formEnabled}
-                onValueChange={setFormEnabled}
-                trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
-              />
-            </View>
-          </ScrollView>
-
+      <BottomSheet
+        visible={showForm}
+        onClose={closeForm}
+        title={editTarget ? t("admin.webhooks.editWebhook", "Edit Webhook") : t("admin.webhooks.createWebhook", "Create Webhook")}
+        footer={
           <Pressable
             onPress={handleSubmit}
             disabled={createWebhook.isPending || updateWebhook.isPending || !formUrl.trim() || submitLocked}
             accessibilityHint={submitLocked ? t("common.demo.locked") : undefined}
-            style={[styles.submitBtn, { backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: !formUrl.trim() || submitLocked ? 0.5 : 1 }]}
+            style={[styles.submitBtn, { flex: 1, backgroundColor: theme.colors.accent, borderRadius: theme.radii.md, opacity: !formUrl.trim() || submitLocked ? 0.5 : 1 }]}
           >
             <Text style={{ color: theme.colors.onAccent, fontWeight: "600" }}>
               {editTarget ? t("common.save", "Save") : t("common.create", "Create")}
             </Text>
           </Pressable>
+        }
+      >
+        <TextInput
+          placeholder={t("admin.webhooks.form.name", "Name")}
+          placeholderTextColor={theme.colors.textMuted}
+          value={formName}
+          onChangeText={setFormName}
+          style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+        />
+        <TextInput
+          placeholder={t("admin.webhooks.form.url", "URL")}
+          placeholderTextColor={theme.colors.textMuted}
+          value={formUrl}
+          onChangeText={setFormUrl}
+          autoCapitalize="none"
+          keyboardType="url"
+          style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+        />
+        <TextInput
+          placeholder={t("admin.webhooks.form.secret", "Secret")}
+          placeholderTextColor={theme.colors.textMuted}
+          value={formSecret}
+          onChangeText={setFormSecret}
+          autoCapitalize="none"
+          style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]}
+        />
+
+        <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", marginBottom: 8 }}>
+          {t("admin.webhooks.form.events", "Events")}
+        </Text>
+        <Pressable
+          onPress={() => setAllEvents((v) => !v)}
+          style={[styles.scopeRow, { borderColor: theme.colors.border }]}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: allEvents }}
+        >
+          <Ionicons
+            name={allEvents ? "checkbox" : "square-outline"}
+            size={20}
+            color={allEvents ? theme.colors.accent : theme.colors.textMuted}
+          />
+          <Text style={{ color: theme.colors.text, fontSize: 13 }}>
+            {t("admin.webhooks.form.allEvents", "All events")}
+          </Text>
+        </Pressable>
+
+        {!allEvents && (
+          <View style={{ marginTop: 4 }}>
+            {WEBHOOK_EVENT_TYPES.map((evt) => {
+              const checked = selectedEvents.has(evt);
+              return (
+                <Pressable
+                  key={evt}
+                  onPress={() => toggleEvent(evt)}
+                  style={[styles.scopeRow, { borderColor: theme.colors.border }]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                >
+                  <Ionicons
+                    name={checked ? "checkbox" : "square-outline"}
+                    size={20}
+                    color={checked ? theme.colors.accent : theme.colors.textMuted}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: theme.colors.text, fontSize: 13 }}>{triggerLabel(t, evt)}</Text>
+                    <Text style={{ color: theme.colors.textMuted, fontSize: 10, fontFamily: "monospace" }}>{evt}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 16 }}>
+          <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("common.enabled", "Enabled")}</Text>
+          <AppSwitch value={formEnabled} onValueChange={setFormEnabled} />
         </View>
-      </Modal>
+      </BottomSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: { flexDirection: "row", alignItems: "center", padding: 14, gap: 12 },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
-  sheet: { position: "absolute", bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32, maxHeight: "90%" },
   input: { paddingHorizontal: 14, paddingVertical: 12, fontSize: 15, marginBottom: 12 },
-  submitBtn: { paddingVertical: 14, alignItems: "center", marginTop: 8 },
+  submitBtn: { paddingVertical: 14, alignItems: "center" },
   scopeRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, paddingHorizontal: 4 },
 });

@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { useServerListStore } from "@evey/store";
 import { parseEveyHealth, type EveyHealth } from "../lib/serverIdentity";
 
 const SERVER_URL_KEY = "evey-server-url";
@@ -15,7 +16,7 @@ export async function getServerUrl(): Promise<string | null> {
 // migration - left the API layer pointed at nothing (or at the wrong host)
 // while the rest of the app looked healthy: every call then failed with a bare
 // network error and, crucially, NOTHING reached the real server's logs
-// (2026-07-29). One resolver, one answer.
+// One resolver, one answer.
 export async function resolveServerUrl(
   activeServerUrl: string | null | undefined,
 ): Promise<string | null> {
@@ -31,6 +32,18 @@ export async function setServerUrl(url: string): Promise<void> {
 export async function clearServerUrl(): Promise<void> {
   await SecureStore.deleteItemAsync(SERVER_URL_KEY);
 }
+
+// The address outlives the saved list, and is what a boot without an active
+// server falls back on: left behind, a removed server came back as the one to
+// sign in to.
+useServerListStore.subscribe((state, prev) => {
+  if (state.servers === prev.servers || state.activeServerId) return;
+  const removed = Object.values(prev.servers).filter((s) => !state.servers[s.id]);
+  if (removed.length === 0) return;
+  void getServerUrl()
+    .then((url) => (removed.some((s) => s.url === url) ? clearServerUrl() : undefined))
+    .catch((err) => console.warn("address of a removed server not cleared", err));
+});
 
 // pingServer answers "is an EVEY server reachable at url" - not merely "does
 // something answer 200 there". See serverIdentity.ts for why the distinction

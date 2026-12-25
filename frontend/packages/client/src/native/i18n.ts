@@ -3,10 +3,11 @@ import { initReactI18next } from "react-i18next";
 import HttpBackend from "i18next-http-backend";
 import { getLocales } from "expo-localization";
 import { useAuthStore, useLocaleStore } from "@evey/store";
+import { storeHydrated } from "../lib/storeHydrated";
 
 // The translation boot of the two native apps. The phone and the television
-// kept a copy each until 2026-09-24; the television's had missed the phone's
-// 2026-08-09 fix: its init returned at once when already initialised, so a
+// kept a copy each; the television's had missed the phone's
+// fix: its init returned at once when already initialised, so a
 // boot whose one catalogue fetch failed (a sleeping NAS) or a switch to another
 // server never loaded the server's translations for the rest of the session.
 // Each app still brings its own offline floor (NativeI18nConfig).
@@ -29,7 +30,7 @@ export function detectLanguage(): string {
   const { locale: stored, source } = useLocaleStore.getState();
   const storedLang = stored ? stored.split("-")[0] : undefined;
   const storedOk = isSupportedLanguage(storedLang);
-  // Precedence (user decision 2026-08-05): profile > user pick > device >
+  // Precedence (user decision): profile > user pick > device >
   // server default. A stored profile claim or explicit pick wins outright;
   // a mere server-default echo ranks BELOW the device language.
   if (storedOk && (source === "profile" || source === "user")) return storedLang!;
@@ -39,28 +40,7 @@ export function detectLanguage(): string {
   return "en";
 }
 
-// The persisted stores rehydrate ASYNCHRONOUSLY (SecureStore), so reading
-// them at boot races the storage: deciding before they land is how the server
-// default used to beat a known profile. The timeout keeps a broken storage
-// from hanging the boot forever.
-export async function storeHydrated(store: {
-  persist?: { hasHydrated: () => boolean; onFinishHydration: (cb: () => void) => () => void };
-}): Promise<void> {
-  const p = store.persist;
-  if (!p || p.hasHydrated()) return;
-  await new Promise<void>((resolve) => {
-    let unsub: (() => void) | undefined;
-    const timer = setTimeout(() => {
-      unsub?.();
-      resolve();
-    }, 3000);
-    unsub = p.onFinishHydration(() => {
-      clearTimeout(timer);
-      unsub?.();
-      resolve();
-    });
-  });
-}
+export { storeHydrated };
 
 // Translations actually IN MEMORY, not merely i18next constructed: a failed
 // HTTP load leaves it "initialized" with an EMPTY catalogue.
@@ -202,7 +182,7 @@ export async function applyServerLanguage(serverUrl: string): Promise<void> {
 
 // A profile EDIT that changes the locale must show at once when it touches the
 // profile the session runs as - the JWT claim only reapplies it at the next
-// login or profile switch (reported 2026-08-28).
+// login or profile switch.
 export async function applyEditedProfileLocale(
   profile: { id?: string; isDefault?: boolean },
   locale: string,

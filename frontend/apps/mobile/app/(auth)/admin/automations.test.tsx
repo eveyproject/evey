@@ -40,6 +40,8 @@ vi.mock("@evey/api", () => ({
 }));
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock("@evey/store", () => ({ toast: { success: vi.fn(), error: vi.fn() }, useDemoStore: (sel: (s: unknown) => unknown) => sel({}), demoLocks: () => false }));
+vi.mock("../../../src/hooks/useKeyboardHeight", () => ({ useKeyboardHeight: () => 0 }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("../../../src/providers/ThemeProvider", () => ({
   useTheme: () => ({ colors: { bg: "#000", surface: "#111", surfaceRaised: "#222", text: "#fff", textMuted: "#888", accent: "#f00", onAccent: "#000", border: "#333", error: "#f33", warning: "#fa0", success: "#0f0" }, radii: { md: 8 } }),
 }));

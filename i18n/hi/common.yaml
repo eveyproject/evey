@@ -212,6 +212,7 @@ feeds:
     most_popular: "सबसे लोकप्रिय"
     collections: "संग्रह"
 showLess: कम दिखाएं
+showAll: "सब दिखाएं"
 readMore: और पढ़ें
 noPoster: कोई पोस्टर नहीं
 noItems: कोई आइटम नहीं

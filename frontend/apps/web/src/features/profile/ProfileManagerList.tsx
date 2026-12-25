@@ -71,7 +71,7 @@ export function ProfileManagerList({ userId, profiles, canSetDefault = false }: 
           return (
             <li
               key={p.id}
-              className="flex items-center gap-3 p-3 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)]"
+              className="flex items-center gap-3 phone:flex-wrap p-3 rounded-[var(--radius-md)] bg-[var(--surface-raised)] border border-[var(--border)]"
             >
               <div className="w-10 h-10 rounded-full bg-[var(--accent)] text-[var(--filter-active-text)] flex items-center justify-center font-semibold overflow-hidden shrink-0">
                 {avatarUrl ? (
@@ -80,8 +80,8 @@ export function ProfileManagerList({ userId, profiles, canSetDefault = false }: 
                   initial
                 )}
               </div>
-              <div className="flex-1 min-w-0 flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-[var(--text)] truncate">{p.name}</span>
+              <div className="flex-1 min-w-0 phone:min-w-24 flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-[var(--text)] truncate phone:whitespace-normal phone:break-words">{p.name}</span>
                 {isDefault && (
                   <Badge variant="info">{t("auth.profile.manage.defaultProfileBadge", "Default")}</Badge>
                 )}
@@ -89,6 +89,7 @@ export function ProfileManagerList({ userId, profiles, canSetDefault = false }: 
                   <Badge variant="success">{t("auth.profile.manage.kidsBadge", "Kids")}</Badge>
                 )}
               </div>
+              <div className="flex items-center gap-3 phone:gap-1 phone:ml-auto">
               {canSetDefault && !isDefault && (
                 <Button
                   {...lock}
@@ -140,6 +141,7 @@ export function ProfileManagerList({ userId, profiles, canSetDefault = false }: 
                   <Trash2 size={16} aria-hidden="true" />
                 </Button>
               </span>
+              </div>
             </li>
           );
         })}

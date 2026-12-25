@@ -18,6 +18,7 @@ export function AddToPlaylistButton({ trackID }: { trackID: string }) {
   const { lock } = useDemoLock();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const { data: playlistsData } = usePlaylistServiceListPlaylists(undefined, {
     query: { enabled: open, staleTime: 30_000 },
@@ -37,6 +38,11 @@ export function AddToPlaylistButton({ trackID }: { trackID: string }) {
   const playlists = (playlistsData?.playlists ?? []).filter(
     (p) => p.type !== V1PlaylistType.PLAYLIST_TYPE_SMART,
   );
+
+  // On a phone the menu of a low row opens under the edge of the screen.
+  useEffect(() => {
+    if (open && window.matchMedia?.("(pointer: coarse)").matches) menuRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [open, playlists.length]);
 
   async function addToPlaylist(playlistId: string) {
     try {
@@ -94,7 +100,8 @@ export function AddToPlaylistButton({ trackID }: { trackID: string }) {
       </button>
       {open && (
         <div
-          className="absolute right-0 mt-1 z-popover min-w-[200px] max-h-[300px] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] shadow-lg"
+          ref={menuRef}
+          className="absolute right-0 mt-1 z-popover scroll-mb-24 flex flex-col min-w-[200px] w-max max-w-[min(18rem,calc(100vw-3rem))] whitespace-normal text-left max-h-[300px] overflow-y-auto rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] shadow-lg"
           role="menu"
         >
           {playlists.length === 0 && (
@@ -108,7 +115,7 @@ export function AddToPlaylistButton({ trackID }: { trackID: string }) {
               type="button"
               role="menuitem"
               onClick={() => p.id && addToPlaylist(p.id)}
-              className="w-full text-left px-3 py-2 text-sm bg-transparent border-none cursor-pointer text-[var(--text)] hover:bg-[var(--surface)]"
+              className="w-full shrink-0 text-left break-words px-3 py-2 phone:py-2.5 text-sm bg-transparent border-none cursor-pointer text-[var(--text)] hover:bg-[var(--surface)]"
             >
               {p.name || "-"}
             </button>
@@ -117,7 +124,7 @@ export function AddToPlaylistButton({ trackID }: { trackID: string }) {
             type="button"
             role="menuitem"
             onClick={createAndAdd}
-            className="w-full text-left px-3 py-2 text-sm border-t border-[var(--border)] bg-transparent border-l-0 border-r-0 border-b-0 cursor-pointer text-[var(--accent)] hover:bg-[var(--surface)]"
+            className="w-full shrink-0 text-left px-3 py-2 phone:py-2.5 text-sm border-t border-[var(--border)] bg-transparent border-l-0 border-r-0 border-b-0 cursor-pointer text-[var(--accent)] hover:bg-[var(--surface)]"
           >
             {t("media.music.newPlaylist")}
           </button>

@@ -14,6 +14,29 @@ const emptyOptions = { resolutions: [], codecs: [], audioLangs: [], subLangs: []
 
 const baseSearch = {};
 
+describe("LibraryFiltersPanel as a sheet", () => {
+  const props = {
+    search: {},
+    availableGenres: [],
+    availableOptions: { resolutions: [], codecs: [], audioLangs: [], subLangs: [] },
+    onUpdate: vi.fn(),
+  };
+
+  it("closes from its cross and from the button naming the results", () => {
+    const onClose = vi.fn();
+    render(<LibraryFiltersPanel {...props} resultCount={12} onClose={onClose} />);
+        fireEvent.click(screen.getByTestId("filter-sheet-close"));
+    fireEvent.click(screen.getByText("View all 12 results"));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("has neither when it sits beside the grid", () => {
+    render(<LibraryFiltersPanel {...props} />);
+    expect(screen.queryByTestId("filter-sheet-close")).toBeNull();
+    expect(screen.queryByText(/View all/)).toBeNull();
+  });
+});
+
 describe("LibraryFiltersPanel", () => {
   it("year_from input calls onUpdate with yearFrom when changed", () => {
     const onUpdate = vi.fn();

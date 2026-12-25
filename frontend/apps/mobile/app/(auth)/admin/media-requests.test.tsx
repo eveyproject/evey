@@ -60,6 +60,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 // --- ThemeProvider --------------------------------------------------------------------
+vi.mock("../../../src/hooks/useKeyboardHeight", () => ({ useKeyboardHeight: () => 0 }));
 vi.mock("../../../src/providers/ThemeProvider", () => ({
   useTheme: () => ({
     colors: {

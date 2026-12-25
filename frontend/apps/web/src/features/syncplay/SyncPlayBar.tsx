@@ -65,7 +65,7 @@ export const SyncPlayBar = memo(function SyncPlayBar({ roomId, roomCode, isHost,
 
   return (
     <div
-      className="flex items-center gap-3 px-4 py-2 text-sm bg-[var(--overlay-bg-strong)] border-t border-[var(--overlay-border-subtle)] text-[var(--overlay-text)]"
+      className="flex items-center gap-3 max-sm:flex-wrap max-sm:gap-y-2 px-4 py-2 text-sm bg-[var(--overlay-bg-strong)] border-t border-[var(--overlay-border-subtle)] text-[var(--overlay-text)]"
     >
       <span
         role="img"
@@ -75,46 +75,48 @@ export const SyncPlayBar = memo(function SyncPlayBar({ roomId, roomCode, isHost,
         title={connected ? t("media.syncplay.connected") : t("media.syncplay.connecting")}
       />
       <span className="flex-1 truncate">{watchingWith}</span>
-      {isHost && roomCode && (
+      <div className="contents max-sm:order-last max-sm:flex max-sm:flex-wrap max-sm:gap-2 max-sm:basis-full">
+        {isHost && roomCode && (
+          <button
+            onClick={handleCopyCode}
+            className="px-3 py-1 phone:py-2.5 max-sm:grow rounded text-xs font-bold hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)] tracking-[0.15em]"
+            title={t("media.syncplay.copyCode")}
+            aria-label={t("media.syncplay.copyCode")}
+          >
+            {codeCopied ? t("common.copied") : roomCode}
+          </button>
+        )}
         <button
-          onClick={handleCopyCode}
-          className="px-3 py-1 rounded text-xs font-bold hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)] tracking-[0.15em]"
-          title={t("media.syncplay.copyCode")}
-          aria-label={t("media.syncplay.copyCode")}
+          onClick={handleCopy}
+          className="px-3 py-1 phone:py-2.5 max-sm:grow rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)]"
+          aria-label={t("media.syncplay.shareLink")}
         >
-          {codeCopied ? t("common.copied") : roomCode}
+          {copied ? t("common.copied") : t("media.syncplay.shareLink")}
         </button>
-      )}
-      <button
-        onClick={handleCopy}
-        className="px-3 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)]"
-        aria-label={t("media.syncplay.shareLink")}
-      >
-        {copied ? t("common.copied") : t("media.syncplay.shareLink")}
-      </button>
-      {onCatchUp && (
-        <button
-          onClick={onCatchUp}
-          className="px-3 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)]"
-          title={t("media.syncplay.catchUpHint")}
-          aria-label={t("media.syncplay.catchUp")}
-        >
-          {t("media.syncplay.catchUp")}
-        </button>
-      )}
-      {onResync && (
-        <button
-          onClick={onResync}
-          className="px-3 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)]"
-          title={t("media.syncplay.resyncAll", "Sync everyone to my position")}
-          aria-label={t("media.syncplay.resyncAll", "Sync everyone to my position")}
-        >
-          {t("media.syncplay.resyncAll", "Sync everyone")}
-        </button>
-      )}
+        {onCatchUp && (
+          <button
+            onClick={onCatchUp}
+            className="px-3 py-1 phone:py-2.5 max-sm:grow rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)]"
+            title={t("media.syncplay.catchUpHint")}
+            aria-label={t("media.syncplay.catchUp")}
+          >
+            {t("media.syncplay.catchUp")}
+          </button>
+        )}
+        {onResync && (
+          <button
+            onClick={onResync}
+            className="px-3 py-1 phone:py-2.5 max-sm:grow rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[var(--overlay-btn-bg)]"
+            title={t("media.syncplay.resyncAll", "Sync everyone to my position")}
+            aria-label={t("media.syncplay.resyncAll", "Sync everyone to my position")}
+          >
+            {t("media.syncplay.resyncAll", "Sync everyone")}
+          </button>
+        )}
+      </div>
       <button
         onClick={onLeave}
-        className="px-3 py-1 rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[color-mix(in_srgb,var(--color-danger)_30%,transparent)]"
+        className="px-3 py-1 phone:py-2.5 rounded text-xs font-medium hover:opacity-80 transition-opacity-fast flex-shrink-0 bg-[color-mix(in_srgb,var(--color-danger)_30%,transparent)]"
         aria-label={t("media.syncplay.leave")}
       >
         {t("media.syncplay.leave")}

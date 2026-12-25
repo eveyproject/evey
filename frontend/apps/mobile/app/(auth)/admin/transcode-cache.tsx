@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { View, Text, FlatList, Pressable, Alert, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,8 @@ import { eveyFetch, useAdminSystemServiceGetSystemInfo, formatBytes, apiErrorMes
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@evey/store";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppAlert as Alert } from "../../../src/components/AppAlert";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { ServerSettingsGroup } from "../../../src/components/admin/settings/ServerSettingsGroup";
 
 interface CacheFile {
@@ -136,7 +138,7 @@ export default function AdminTranscodeCacheScreen() {
   ), [theme, deletingFile, handleDeleteFile, t]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame rail>
       <Stack.Screen options={{
         headerShown: true,
         title: t("admin.transcodeCache.title", "Transcode Cache"),
@@ -184,7 +186,7 @@ export default function AdminTranscodeCacheScreen() {
                     <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: i > 0 ? 6 : 0 }}>
                       <Ionicons name="hardware-chip-outline" size={16} color={theme.colors.accent} />
                       <Text style={{ color: theme.colors.text, fontSize: 13 }}>
-                        {d.type?.replace("HW_ACCEL_TYPE_", "")} - {d.name ?? "unknown"}
+                        {[d.type?.replace("HW_ACCEL_TYPE_", ""), d.name].filter(Boolean).join(" - ")}
                       </Text>
                     </View>
                   ))}
@@ -226,7 +228,7 @@ export default function AdminTranscodeCacheScreen() {
           }
         />
       )}
-    </View>
+    </ScreenFrame>
   );
 }
 

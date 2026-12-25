@@ -123,7 +123,7 @@ export function LanguageSettings() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 phone:relative phone:[&_label]:sr-only">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text)]">{t("common.language")}</h3>
           <p className="text-xs text-[var(--text-muted)] mt-1">
@@ -138,7 +138,7 @@ export function LanguageSettings() {
         />
       </div>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 phone:relative phone:[&_label]:sr-only">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text)]">{t("common.audioLanguage")}</h3>
           <p className="text-xs text-[var(--text-muted)] mt-1">
@@ -154,7 +154,7 @@ export function LanguageSettings() {
         />
       </div>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 phone:relative phone:[&_label]:sr-only">
         <div>
           <h3 className="text-sm font-semibold text-[var(--text)]">{t("common.subtitleLanguage")}</h3>
           <p className="text-xs text-[var(--text-muted)] mt-1">

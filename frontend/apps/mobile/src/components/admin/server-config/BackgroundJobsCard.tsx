@@ -1,7 +1,8 @@
-import { View, Text, TextInput, Switch, StyleSheet } from "react-native";
+import { View, Text, TextInput, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { toast } from "@evey/store";
 import { useTheme } from "../../../providers/ThemeProvider";
+import { AppSwitch } from "../../AppSwitch";
 import { SettingRow } from "../settings/SettingRow";
 import { SaveButton } from "../settings/SaveButton";
 import { BACKGROUND_JOB_RATES, BACKGROUND_JOB_TOGGLES, useBackgroundJobsForm } from "@evey/client";
@@ -42,7 +43,7 @@ export function BackgroundJobsCard({ entries, saveEntry, deleteEntry, quietSaveE
   });
 
   return (
-    <View>
+    <View style={{ paddingTop: 8, paddingBottom: 12 }}>
       <Text style={{ color: theme.colors.textMuted, fontSize: 12, paddingBottom: 4 }}>
         {t(
           "admin.serverConfig.backgroundJobs.restartWarning",
@@ -52,13 +53,12 @@ export function BackgroundJobsCard({ entries, saveEntry, deleteEntry, quietSaveE
 
       {BACKGROUND_JOB_TOGGLES.map((field) => (
         <SettingRow key={field.key} label={t(field.labelKey)} info={t(field.descKey)} restart kind="toggle">
-          <Switch
+          <AppSwitch
             testID={`bg-toggle-${field.key}`}
             accessibilityLabel={t(field.labelKey)}
             value={isEnabled(field.key)}
             onValueChange={() => toggle(field.key, !isEnabled(field.key))}
             disabled={saving}
-            trackColor={{ true: theme.colors.accent, false: theme.colors.surfaceRaised }}
           />
         </SettingRow>
       ))}
@@ -73,6 +73,7 @@ export function BackgroundJobsCard({ entries, saveEntry, deleteEntry, quietSaveE
         {BACKGROUND_JOB_RATES.map((field) => (
           <SettingRow key={field.key} label={t(field.labelKey)} info={t(paceInfoKey(field.key))} restart>
             <TextInput
+              disableFullscreenUI
               testID={`bg-rate-${field.key}`}
               accessibilityLabel={t(field.labelKey)}
               style={[

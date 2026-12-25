@@ -1,3 +1,8 @@
+import { vi } from "vitest";
+
+// Insets and keyboard are the device's: a screen test renders the body only.
+vi.mock("../components/ScreenFrame", () => ({ ScreenFrame: ({ children }: { children: unknown }) => children }));
+
 // Screen tests render react-native primitives through per-file DOM mocks
 // (`vi.mock("react-native", ...)`: View -> div, Pressable -> button, every
 // prop forwarded). React then complains about props that only exist in

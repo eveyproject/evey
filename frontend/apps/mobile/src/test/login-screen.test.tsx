@@ -18,6 +18,10 @@ vi.mock("react-native", () => ({
   Alert: { alert: vi.fn() },
   Linking: { addEventListener: () => ({ remove: vi.fn() }), openURL: vi.fn() },
   ScrollView: ({ children, ...p }: any) => React.createElement("div", { "data-testid": "scroll-view", ...p }, children),
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
+  StyleSheet: { create: (s: any) => s },
 }));
 
 vi.mock("@expo/vector-icons/Ionicons", () => ({
@@ -71,7 +75,10 @@ vi.mock("@evey/store", async (importOriginal) => ({
       subscribe: (l: (typeof store.listeners)[number]) => { store.listeners.push(l); return () => { store.listeners.splice(store.listeners.indexOf(l), 1); }; },
     },
   ),
-  useServerListStore: (selector: (s: any) => unknown) => selector({ activeServerId: null, setServerName: vi.fn() }),
+  useServerListStore: Object.assign(
+    (selector: (s: any) => unknown) => selector({ activeServerId: "srv-1", setServerName: vi.fn() }),
+    { getState: () => ({ activeServerId: "srv-1" }), subscribe: () => () => {} },
+  ),
 }));
 
 vi.mock("../providers/ThemeProvider", () => ({

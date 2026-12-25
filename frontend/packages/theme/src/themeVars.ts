@@ -429,7 +429,9 @@ export const themeVars: Record<ThemeCSSName, Record<string, string>> = {
 export function themeCSS(name: ThemeCSSName, title: string): string {
   const vars = themeVars[name];
   const body = VAR_ORDER.map((v) => `  ${v}: ${vars[v]};`).join("\n");
-  return `/* Evey - ${title} (generated from themeVars.ts - do not edit) */\n:root {\n${body}\n}\n`;
+  // Native controls (date pickers, select lists) follow the theme, not the system.
+  const scheme = name.startsWith("light-") ? "light" : "dark";
+  return `/* Evey - ${title} (generated from themeVars.ts - do not edit) */\n:root {\n  color-scheme: ${scheme};\n${body}\n}\n`;
 }
 
 export const THEME_TITLES: Record<ThemeCSSName, string> = {

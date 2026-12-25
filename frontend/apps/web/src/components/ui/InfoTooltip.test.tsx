@@ -90,4 +90,23 @@ describe("InfoTooltip", () => {
     fireEvent.click(document.querySelector(".fixed.inset-0") as HTMLElement);
     expect(parent).not.toHaveBeenCalled();
   });
+
+  it("stays inside the screen: slides left at the right edge, opens upwards at the bottom", () => {
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(window.innerWidth - 40, window.innerHeight - 40, 18, 18),
+    );
+    const w = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(320);
+    const h = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(150);
+    try {
+      render(<InfoTooltip label="More info">Detail</InfoTooltip>);
+      fireEvent.click(screen.getByRole("button", { name: "More info" }));
+      const panel = screen.getByRole("dialog");
+      expect(panel.style.left).toBe("-296px");
+      expect(panel.style.bottom).toBe("100%");
+    } finally {
+      rect.mockRestore();
+      w.mockRestore();
+      h.mockRestore();
+    }
+  });
 });

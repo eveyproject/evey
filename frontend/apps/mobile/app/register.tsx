@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, ScrollView } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useUserServiceRegisterWithInvite, eveyFetch } from "@evey/api";
 import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@evey/store";
 import { useTheme } from "../src/providers/ThemeProvider";
+import { AppAlert as Alert } from "../src/components/AppAlert";
+import { FormScreen } from "../src/components/FormScreen";
 import { PasswordInput } from "../src/components/PasswordInput";
 
 export default function Register() {
@@ -129,11 +131,7 @@ export default function Register() {
   }
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: theme.spacing.xl }}
-    >
+    <FormScreen>
       <Text style={{ fontSize: 24, fontWeight: "bold", color: theme.colors.text, marginBottom: theme.spacing.sm }}>
         {t("auth.register.createAccount")}
       </Text>
@@ -142,6 +140,7 @@ export default function Register() {
       </Text>
 
       <TextInput
+        disableFullscreenUI
         placeholder={t("auth.register.inviteCode")}
         placeholderTextColor={theme.colors.textMuted}
         value={inviteCode}
@@ -153,6 +152,7 @@ export default function Register() {
         accessibilityLabel={t("auth.register.inviteCode")}
       />
       <TextInput
+        disableFullscreenUI
         placeholder={t("auth.register.username")}
         placeholderTextColor={theme.colors.textMuted}
         value={username}
@@ -164,6 +164,7 @@ export default function Register() {
         accessibilityLabel={t("auth.register.username")}
       />
       <TextInput
+        disableFullscreenUI
         placeholder={t("auth.register.email")}
         placeholderTextColor={theme.colors.textMuted}
         value={email}
@@ -220,7 +221,7 @@ export default function Register() {
         {isPending ? (
           <ActivityIndicator color={theme.colors.text} />
         ) : (
-          <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 16 }}>
+          <Text style={{ color: canSubmit ? theme.colors.onAccent : theme.colors.textMuted, fontWeight: "600", fontSize: 16 }}>
             {t("auth.register.createAccountBtn")}
           </Text>
         )}
@@ -228,7 +229,7 @@ export default function Register() {
 
       <Pressable
         onPress={() => router.back()}
-        style={{ marginTop: theme.spacing.md }}
+        style={{ marginTop: theme.spacing.xs, minHeight: 44, justifyContent: "center" }}
         accessible={true}
         accessibilityLabel={`${t("auth.register.alreadyHaveAccount")} ${t("auth.register.signIn")}`}
         accessibilityRole="button"
@@ -237,6 +238,6 @@ export default function Register() {
           {t("auth.register.alreadyHaveAccount")} {t("auth.register.signIn")}
         </Text>
       </Pressable>
-    </ScrollView>
+    </FormScreen>
   );
 }

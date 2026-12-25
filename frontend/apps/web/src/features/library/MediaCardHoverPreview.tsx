@@ -13,7 +13,7 @@ export const HoverPreview = memo(function HoverPreview({ item }: { item: MediaCa
 
   return (
     <div
-      className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-56 rounded-lg p-3 shadow-xl z-overlay pointer-events-none transition-opacity-fast duration-200 hidden sm:block bg-[var(--surface)] border border-[var(--border)]"
+      className="absolute left-1/2 -translate-x-1/2 bottom-full mb-2 w-56 rounded-lg p-3 shadow-xl z-overlay pointer-events-none transition-opacity-fast duration-200 hidden sm:block [@media(hover:none)]:hidden bg-[var(--surface)] border border-[var(--border)]"
     >
       <p className="text-sm font-semibold mb-1 truncate text-[var(--text)]">
         {itemLabel(item, t)}

@@ -12,6 +12,7 @@ import {
 import { toast } from "@evey/store";
 import { SERVER_SETTINGS_KEY, UPDATE_STATUS_QUERY_KEY } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { SectionTabs } from "../../../src/components/admin/settings/SectionTabs";
 import {
   SERVER_CONFIG_SECTIONS,
@@ -125,7 +126,7 @@ export default function AdminServerConfigScreen() {
   }, [qc, refetch]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <ScreenFrame rail>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -160,7 +161,7 @@ export default function AdminServerConfigScreen() {
           ))}
         </View>
       </ScrollView>
-    </View>
+    </ScreenFrame>
   );
 }
 

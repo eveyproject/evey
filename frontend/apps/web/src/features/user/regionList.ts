@@ -1,6 +1,5 @@
-// Fallback ISO 3166-1 alpha-2 list used when Intl.supportedValuesOf("region")
-// is unavailable. This is the CLDR-derived list as of early 2024. Intended
-// to be exhaustive enough that every real user can find their country.
+// ISO 3166-1 alpha-2 codes: Intl.supportedValuesOf has no "region" key, so the
+// browser cannot list them.
 export const ISO_REGIONS = [
   "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AR", "AS", "AT", "AU", "AW", "AX", "AZ",
   "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN", "BO", "BQ", "BR",
@@ -34,3 +33,15 @@ export const ISO_REGIONS = [
   "YE", "YT",
   "ZA", "ZM", "ZW",
 ] as const;
+
+/** Every country as a select option, named and sorted in the given language. */
+export function regionOptions(locale: string): { value: string; label: string }[] {
+  try {
+    const names = new Intl.DisplayNames([locale || "en"], { type: "region" });
+    return ISO_REGIONS
+      .map((c) => ({ value: c as string, label: names.of(c) ?? c }))
+      .sort((a, b) => a.label.localeCompare(b.label, locale || "en"));
+  } catch {
+    return ISO_REGIONS.map((c) => ({ value: c, label: c }));
+  }
+}

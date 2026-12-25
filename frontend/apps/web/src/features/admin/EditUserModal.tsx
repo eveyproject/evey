@@ -219,7 +219,7 @@ export function EditUserModal({ user, open, onClose }: { user: V1User; open: boo
           ) : libraries.length > 0 ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium text-[var(--text)]">
-                {t("admin.users.libraryAccessTitle", { name: "" }).replace(/\s*$/, "")}
+                {t("admin.users.libraryAccess")}
               </p>
               <p className="text-sm text-[var(--text-muted)]">
                 {libMode === "all"
@@ -238,9 +238,9 @@ export function EditUserModal({ user, open, onClose }: { user: V1User; open: boo
                 onChange={handleLibMode}
               />
               {libMode === "all" ? (
-                <Badge variant="success">{t("admin.users.unrestricted")}</Badge>
+                <Badge variant="success" className="self-start">{t("admin.users.unrestricted")}</Badge>
               ) : selectedLibs.size === 0 ? (
-                <Badge variant="warning">{t("admin.users.noLibraries")}</Badge>
+                <Badge variant="warning" className="self-start">{t("admin.users.noLibraries")}</Badge>
               ) : null}
               {libMode === "selected" && (
                 <div className="flex flex-col gap-2">

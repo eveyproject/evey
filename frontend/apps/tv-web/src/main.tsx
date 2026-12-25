@@ -261,7 +261,7 @@ function renderScreen(effective: Route) {
     case "media":
       return <MediaDetailScreen mediaId={effective.mediaId} />;
     case "player":
-      return <PlayerScreen mediaId={effective.mediaId} restart={!!effective.restart} audio={effective.audio} subtitle={effective.subtitle} roomId={effective.roomId} />;
+      return <PlayerScreen mediaId={effective.mediaId} restart={!!effective.restart} audio={effective.audio} subtitle={effective.subtitle} roomId={effective.roomId} playlist={effective.playlist} />;
     case "settings":
       return <SettingsScreen />;
     case "search":

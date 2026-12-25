@@ -19,7 +19,7 @@ type SearchKind = "media" | "music";
 // Same i18n key namespace as TV's mediaTypeLabel.ts (frontend/apps/tv/src/lib/mediaTypeLabel.ts):
 // stripping the enum prefix and lowercasing it shows raw English ("2024 · movie")
 // to every viewer, in every language.
-const ITEM_TYPE_KEYS: Record<string, string> = {
+export const ITEM_TYPE_KEYS: Record<string, string> = {
   MEDIA_ITEM_TYPE_MOVIE: "media.itemType.movie",
   MEDIA_ITEM_TYPE_SERIES: "media.itemType.series",
   MEDIA_ITEM_TYPE_SEASON: "media.itemType.season",
@@ -47,6 +47,30 @@ interface SearchDropdownProps {
   onSelectMedia: (item: V1MediaItem) => void;
   onSelectTrack: (track: V1Track) => void;
   onSeeAll: () => void;
+  /** Landscape phone: the caller shows the scope tabs beside the field. */
+  short?: boolean;
+}
+
+export function SearchScopeTabs({ kind, onKindChange }: Pick<SearchDropdownProps, "kind" | "onKindChange">) {
+  const theme = useTheme();
+  const { t } = useTranslation();
+  return (
+    <View style={styles.scopeTabs} accessibilityRole="tablist">
+      {(["media", "music"] as const).map((k) => (
+        <Pressable
+          key={k}
+          onPress={() => onKindChange(k)}
+          style={[styles.scopeChip, { backgroundColor: kind === k ? theme.colors.accent : "transparent" }]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: kind === k }}
+        >
+          <Text style={{ color: kind === k ? theme.colors.onAccent : theme.colors.textMuted, fontSize: FONT_SIZE.xs, fontWeight: "600" }}>
+            {k === "media" ? t("media.search.sectionMedia") : t("media.search.sectionMusic")}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 export function SearchDropdown({
@@ -62,6 +86,7 @@ export function SearchDropdown({
   onSelectMedia,
   onSelectTrack,
   onSeeAll,
+  short = false,
 }: SearchDropdownProps) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -108,7 +133,7 @@ export function SearchDropdown({
   if (showRecents) {
     return (
       <View
-        style={[styles.panel, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border, shadowColor: theme.colors.shadow }, style]}
+        style={[styles.panel, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border, shadowColor: theme.colors.shadow }, short && styles.shortPanel, style]}
       >
         <View style={[styles.recentsHeader, { borderBottomColor: theme.colors.border }]}>
           <View style={styles.recentsHeaderTitle}>
@@ -117,7 +142,7 @@ export function SearchDropdown({
               {t("media.search.recentSearches")}
             </Text>
           </View>
-          <Pressable onPress={onClearRecents} accessibilityRole="button" accessibilityLabel={t("media.search.clearAll")}>
+          <Pressable onPress={onClearRecents} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("media.search.clearAll")}>
             <Text style={{ color: theme.colors.textMuted, fontSize: FONT_SIZE.xs }}>{t("media.search.clearAll")}</Text>
           </Pressable>
         </View>
@@ -154,24 +179,14 @@ export function SearchDropdown({
 
   return (
     <View
-      style={[styles.panel, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border, shadowColor: theme.colors.shadow }, style]}
+      style={[styles.panel, { backgroundColor: theme.colors.surfaceRaised, borderColor: theme.colors.border, shadowColor: theme.colors.shadow }, short && styles.shortPanel, style]}
     >
       {/* Scope selector: video catalog (default) vs music. */}
-      <View style={[styles.scopeRow, { borderBottomColor: theme.colors.border }]} accessibilityRole="tablist">
-        {(["media", "music"] as const).map((k) => (
-          <Pressable
-            key={k}
-            onPress={() => onKindChange(k)}
-            style={[styles.scopeChip, { backgroundColor: kind === k ? theme.colors.accent : "transparent" }]}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: kind === k }}
-          >
-            <Text style={{ color: kind === k ? theme.colors.onAccent : theme.colors.textMuted, fontSize: FONT_SIZE.xs, fontWeight: "600" }}>
-              {k === "media" ? t("media.search.sectionMedia") : t("media.search.sectionMusic")}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {!short && (
+        <View style={[styles.scopeRow, { borderBottomColor: theme.colors.border }]}>
+          <SearchScopeTabs kind={kind} onKindChange={onKindChange} />
+        </View>
+      )}
 
       <ScrollView keyboardShouldPersistTaps="handled" style={styles.resultsScroll}>
         {activeLoading ? (
@@ -265,18 +280,23 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     maxHeight: "70%",
   },
+  shortPanel: { maxHeight: "100%" },
   resultsScroll: {
     flexGrow: 0,
   },
   scopeRow: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+  },
+  scopeTabs: {
     flexDirection: "row",
     gap: 6,
-    padding: 8,
-    borderBottomWidth: 1,
   },
   scopeChip: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    minHeight: 36,
+    justifyContent: "center",
     borderRadius: 6,
   },
   centerRow: {

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import React from "react";
 
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 vi.mock("react-native", () => ({
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
@@ -15,6 +16,11 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, ...p }, children),
   ActivityIndicator: (p: any) => React.createElement("div", { "data-testid": "loading", ...p }),
   StyleSheet: { create: (styles: any) => styles },
+  Platform: { OS: "android" },
+  Keyboard: { addListener: () => ({ remove: () => {} }) },
+  useWindowDimensions: () => ({ width: 400, height: 900 }),
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
+  Alert: { alert: vi.fn() },
 }));
 
 vi.mock("react-native-qrcode-svg", () => ({

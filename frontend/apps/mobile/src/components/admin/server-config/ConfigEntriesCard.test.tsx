@@ -55,6 +55,14 @@ describe("ConfigEntriesCard", () => {
     expect(deleteEntry).toHaveBeenCalledWith("transcoding.some_flag");
   });
 
+  it("folds a long value and unfolds it on demand", () => {
+    const long = { key: "transcoding.blob", value: "x".repeat(500) };
+    render(<ConfigEntriesCard entries={[...ENTRIES, long]} saveEntry={saveEntry} deleteEntry={deleteEntry} saving={false} />);
+    expect(screen.queryByTestId("entry-expand-transcoding.some_flag")).toBeNull();
+    fireEvent.click(screen.getByText("Show all"));
+    expect(screen.getByText("Show less")).toBeTruthy();
+  });
+
   it("adds a new trimmed entry and requires a key", () => {
     render(<ConfigEntriesCard entries={[]} saveEntry={saveEntry} deleteEntry={deleteEntry} saving={false} />);
     fireEvent.click(screen.getByTestId("entry-add"));

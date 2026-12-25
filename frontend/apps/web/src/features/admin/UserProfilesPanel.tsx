@@ -56,23 +56,23 @@ export function UserProfilesPanel({ user, profiles }: { user: V1User; profiles: 
       {profiles.map((p) => (
         <li
           key={p.id}
-          className="flex items-center gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2"
+          className="flex items-center gap-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 phone:w-full max-sm:flex-wrap"
         >
           <Avatar initial={(p.name ?? "?").charAt(0).toUpperCase()} imageUrl={avatarUrl(p)} size={32} />
-          <div className="flex min-w-0 flex-col">
+          <div className="flex min-w-0 flex-col phone:flex-1">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className="font-medium text-[var(--text)]">{p.name}</span>
               {p.isDefault && <Badge>{t("admin.users.defaultProfile")}</Badge>}
               {p.isKids && <Badge variant="warning">{t("admin.users.kidsProfile")}</Badge>}
               {p.maxRating && <Badge variant="default">{p.maxRating}</Badge>}
             </span>
-            <span className="whitespace-nowrap text-xs text-[var(--text-muted)]">
+            <span className="whitespace-nowrap phone:whitespace-normal text-xs text-[var(--text-muted)]">
               {t("admin.users.lastActive")}
               {": "}
               {p.lastActiveAt ? new Date(p.lastActiveAt).toLocaleString() : t("admin.users.never")}
             </span>
           </div>
-          <div className="ml-1 flex gap-1">
+          <div className="ml-1 flex gap-1 max-sm:ml-0 max-sm:w-full max-sm:flex-wrap phone-land:shrink-0">
             {user.enabled !== false && (
               <Button
                 variant="secondary"

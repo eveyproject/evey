@@ -114,6 +114,24 @@ describe("deleting the collection itself", () => {
   });
 });
 
+describe("arranging without a hover", () => {
+  it("toggles the mode that shows the arrows and the cross", async () => {
+    const { Route } = await import("./$collectionId.lazy");
+    render(React.createElement((Route as unknown as { component: React.ComponentType }).component));
+    const arrange = screen.getByTestId("collection-arrange-btn");
+    expect(arrange).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(arrange);
+    expect(arrange).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("is not offered to a non-admin", async () => {
+    isAdmin.value = false;
+    const { Route } = await import("./$collectionId.lazy");
+    render(React.createElement((Route as unknown as { component: React.ComponentType }).component));
+    expect(screen.queryByTestId("collection-arrange-btn")).toBeNull();
+  });
+});
+
 describe("reordering a collection", () => {
   it("sends the full new order with the moved title one place earlier", async () => {
     const { Route } = await import("./$collectionId.lazy");

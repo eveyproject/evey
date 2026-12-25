@@ -90,7 +90,7 @@ export function AlbumHeader({
               style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 8, borderRadius: theme.radii.sm, borderWidth: 1, borderColor: theme.colors.border }}
             >
               <Ionicons name="add" size={16} color={theme.colors.text} />
-              <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>{t("media.music.addToQueue")}</Text>
+              <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600", flexShrink: 1 }}>{t("media.music.addToQueue")}</Text>
             </TouchableOpacity>
           )}
         </View>

@@ -12,7 +12,21 @@ const dl = vi.hoisted(() => ({ downloadAll: vi.fn(), ids: [] as string[] }));
 vi.mock("../../../src/hooks/usePlaylistDownloadAll", () => ({
   usePlaylistDownloadAll: (ids: string[]) => { dl.ids = ids; return { downloadAll: dl.downloadAll, downloading: false }; },
 }));
+const gate = vi.hoisted(() => ({ needsPin: false }));
+vi.mock("../../../src/hooks/useParentalGate", () => ({ useParentalGate: () => ({ needsPinFor: () => gate.needsPin, profileId: "prf-1" }) }));
+vi.mock("../../../src/components/ParentalPINModal", () => ({
+  ParentalPINModal: ({ visible, onVerified }: any) => (visible ? React.createElement("button", { onClick: onVerified }, "verify-pin") : null),
+}));
+const getItem = vi.hoisted(() => vi.fn());
+vi.mock("@evey/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@evey/api")>()),
+  libraryServiceGetMediaItem: (id: string) => getItem(id),
+}));
+vi.mock("../../../src/components/SheetFrame", () => ({
+  SheetFrame: ({ title, children, footer }: any) => React.createElement("div", null, title, children, footer),
+}));
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),
@@ -60,7 +74,7 @@ vi.mock("../../../src/stores/musicQueue", () => ({
   trackToQueueTrack: (t: { id?: string; title?: string; artist?: string }) => ({ id: t.id ?? "", title: t.title ?? "", artist: t.artist ?? "" }),
 }));
 
-import { useDemoStore } from "@evey/store";
+import { toast, useDemoStore } from "@evey/store";
 import PlaylistDetailScreen from "./[id]";
 
 const manual = { id: "pl-1", name: "Mix", type: "manual", items: [{ media_item_id: "m1", title: "One" }, { media_item_id: "m2", title: "Two" }, { media_item_id: "m3", title: "Three" }] };
@@ -68,6 +82,8 @@ const manual = { id: "pl-1", name: "Mix", type: "manual", items: [{ media_item_i
 beforeEach(() => {
   vi.clearAllMocks();
   alerts.last = null;
+  gate.needsPin = false;
+  getItem.mockImplementation(async (id: string) => ({ id, type: "MEDIA_ITEM_TYPE_MOVIE", officialRating: "R" }));
   api.detail = { data: manual, isLoading: false, isError: false, refetch: vi.fn() };
   api.del.mockResolvedValue({});
   useDemoStore.getState().setDemoMode(false);
@@ -176,6 +192,33 @@ describe("playlist detail screen (mobile)", () => {
     api.detail = { data: undefined, isLoading: true, isError: false, refetch: vi.fn() };
     render(<PlaylistDetailScreen />);
     expect(screen.getByTestId("spinner")).toBeTruthy();
+  });
+
+  it("plays the videos from the first one, or from the row asked for", async () => {
+    render(<PlaylistDetailScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "common.playAll" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/(auth)/player/m1?playlist=pl-1&entry=m1"));
+    fireEvent.click(screen.getByRole("button", { name: "media.playlist.playFrom: Two" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/(auth)/player/m2?playlist=pl-1&entry=m2"));
+  });
+
+  // The title's own page, where the PIN is asked, is not on the way.
+  it("asks for the parental PIN before it plays", async () => {
+    gate.needsPin = true;
+    render(<PlaylistDetailScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "common.playAll" }));
+    fireEvent.click(await screen.findByText("verify-pin"));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith("/(auth)/player/m1?playlist=pl-1&entry=m1");
+  });
+
+  it("says so when nothing in the playlist can be played any more", async () => {
+    getItem.mockRejectedValue(Object.assign(new Error("gone"), { httpStatus: 404 }));
+    const info = vi.spyOn(toast, "info");
+    render(<PlaylistDetailScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "common.playAll" }));
+    await waitFor(() => expect(info).toHaveBeenCalledWith("common.playAllEmpty"));
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   // A track of a mixed playlist opened the video page under its own id, which

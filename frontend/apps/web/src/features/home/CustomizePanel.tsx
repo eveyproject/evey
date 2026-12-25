@@ -280,24 +280,24 @@ export function CustomizePanel({ open, onClose }: { open: boolean; onClose: () =
         role="dialog"
         aria-modal={true}
         aria-label={t("common.feeds.customizeTitle")}
-        className="w-80 h-full overflow-y-auto animate-fade-in bg-[var(--surface)] border-l border-[var(--border)]"
+        className="w-80 phone:w-[min(28rem,calc(100vw-1.5rem))] h-full overflow-y-auto animate-fade-in bg-[var(--surface)] border-l border-[var(--border)]"
         data-testid="customize-panel"
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
           <h2 className="text-base font-semibold text-[var(--text)]">
             {t("common.feeds.customizeTitle")}
           </h2>
-          <button onClick={onClose} className="p-1 rounded hover:opacity-80 text-[var(--text-muted)]" aria-label={t("common.aria.close")}>
+          <button onClick={onClose} className="p-1 phone:p-2.5 phone:-my-1.5 phone:-mr-2 rounded hover:opacity-80 text-[var(--text-muted)]" aria-label={t("common.aria.close")}>
             <X size={ICON.lg}  aria-hidden="true" />
           </button>
         </div>
 
-        <div className="p-4 space-y-1">
+        <div className="p-4 phone:px-2 space-y-1">
           {rows.map((row, i) => (
             <div
               key={row.feedType}
               data-dragidx={i}
-              className="flex items-center gap-2 px-3 py-2.5 rounded-[var(--radius-md)] transition-all"
+              className="flex items-center gap-2 phone:gap-1 px-3 phone:pl-0.5 py-2.5 phone:py-1.5 rounded-[var(--radius-md)] transition-all"
               style={{
                 backgroundColor: overIdx === i && dragIdx !== null && dragIdx !== i ? "var(--accent-subtle)" : "var(--bg)",
                 opacity: dragIdx === i ? 0.5 : 1,
@@ -308,7 +308,7 @@ export function CustomizePanel({ open, onClose }: { open: boolean; onClose: () =
                 onPointerDown={(e) => startPointerDrag(i, e)}
                 style={{ touchAction: "none" }}
                 aria-hidden="true"
-                className="flex-shrink-0 cursor-grab active:cursor-grabbing text-[var(--text-muted)]"
+                className="flex-shrink-0 phone:h-10 phone:w-8 phone:p-2 cursor-grab active:cursor-grabbing text-[var(--text-muted)]"
               />
 
               {/* Keyboard path to the same reorder. The grip is pointer-only by
@@ -323,7 +323,7 @@ export function CustomizePanel({ open, onClose }: { open: boolean; onClose: () =
                 disabled={i === 0}
                 aria-label={t("common.feeds.moveUp")}
                 title={t("common.feeds.moveUp")}
-                className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                className="shrink-0 p-0.5 phone:p-2.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
               >
                 <ChevronUp size={14} />
               </button>
@@ -333,13 +333,13 @@ export function CustomizePanel({ open, onClose }: { open: boolean; onClose: () =
                 disabled={i === rows.length - 1}
                 aria-label={t("common.feeds.moveDown")}
                 title={t("common.feeds.moveDown")}
-                className="p-0.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                className="shrink-0 p-0.5 phone:p-2.5 text-[var(--text-muted)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer disabled:cursor-default"
               >
                 <ChevronDown size={14} />
               </button>
 
               <span
-                className="flex-1 text-sm select-none"
+                className="flex-1 min-w-0 phone:px-1 text-sm break-words select-none"
                 style={{ color: row.enabled ? "var(--text)" : "var(--text-muted)" }}
               >
                 {feedLabel(t, row.feedType, libraryNames, pluginNames)}
@@ -357,7 +357,7 @@ export function CustomizePanel({ open, onClose }: { open: boolean; onClose: () =
         <div className="px-4 pb-4">
           <button
             onClick={resetAll}
-            className="flex items-center gap-2 text-sm hover:opacity-80 transition-opacity-fast text-[var(--text-muted)]"
+            className="flex items-center gap-2 phone:py-2 text-sm hover:opacity-80 transition-opacity-fast text-[var(--text-muted)]"
             data-testid="customize-reset-btn"
           >
             <RotateCcw size={14} />

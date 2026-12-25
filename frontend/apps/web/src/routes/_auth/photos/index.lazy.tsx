@@ -181,6 +181,7 @@ function Lightbox({ photos, index, onClose, onPrev, onNext }: LightboxProps) {
   const tokenParam = accessToken ? `?token=${encodeURIComponent(accessToken)}` : "";
   const [rotation, setRotation] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const { data: cameraModel } = usePhotoCameraModel(photo?.ID);
 
   useFocusTrap(dialogRef, Boolean(photo));
@@ -211,10 +212,10 @@ function Lightbox({ photos, index, onClose, onPrev, onNext }: LightboxProps) {
       aria-modal="true"
       aria-label={t("media.photos.lightbox", "Photo viewer")}
     >
-      <div className="absolute top-4 right-4 flex items-center gap-3 z-raised">
+      <div className="absolute top-4 right-4 phone:top-2 phone:right-2 flex items-center gap-3 phone:gap-1 z-raised">
         <button
           onClick={(e) => { e.stopPropagation(); setRotation((r) => (r + 270) % 360); }}
-          className="transition-colors-fast text-[var(--overlay-text)]"
+          className="phone:min-w-10 phone:min-h-10 phone:inline-flex phone:items-center phone:justify-center transition-colors-fast text-[var(--overlay-text)]"
           aria-label={t("common.rotateLeft")}
           title={`${t("common.rotateLeft")} (Shift+R)`}
         >
@@ -222,7 +223,7 @@ function Lightbox({ photos, index, onClose, onPrev, onNext }: LightboxProps) {
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); setRotation((r) => (r + 90) % 360); }}
-          className="transition-colors-fast text-[var(--overlay-text)]"
+          className="phone:min-w-10 phone:min-h-10 phone:inline-flex phone:items-center phone:justify-center transition-colors-fast text-[var(--overlay-text)]"
           aria-label={t("common.rotateRight")}
           title={`${t("common.rotateRight")} (R)`}
         >
@@ -230,7 +231,7 @@ function Lightbox({ photos, index, onClose, onPrev, onNext }: LightboxProps) {
         </button>
         <button
           onClick={(e) => { e.stopPropagation(); onClose(); }}
-          className="transition-colors-fast text-[var(--overlay-text)]"
+          className="phone:min-w-10 phone:min-h-10 phone:inline-flex phone:items-center phone:justify-center transition-colors-fast text-[var(--overlay-text)]"
           aria-label={t("common.aria.close")}
         >
           <X size={ICON["2xl"]}  aria-hidden="true" />
@@ -257,19 +258,25 @@ function Lightbox({ photos, index, onClose, onPrev, onNext }: LightboxProps) {
         </button>
       )}
 
-      <div className="max-w-[90vw] max-h-[90vh] flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
-        <img
-          src={`/api/v1/photos/${photo.ID}/serve${tokenParam}`}
-          alt={photo.Title}
-          className="max-w-full max-h-[80vh] object-contain rounded transition-transform"
-          style={{ transform: `rotate(${rotation}deg)` }}
-        />
-        <div className="text-white text-sm text-center">
+      <div
+        className="max-w-[90vw] max-h-[90vh] phone:w-[90vw] phone:h-dvh phone:max-h-none phone:pt-14 phone:pb-4 phone-land:pt-3 phone-land:pb-2 flex flex-col items-center gap-3 phone-land:gap-1.5"
+        onClick={(e) => { if (e.target !== frameRef.current) e.stopPropagation(); }}
+      >
+        <div ref={frameRef} className="contents phone:flex phone:items-center phone:justify-center phone:w-full phone:flex-1 phone:min-h-0 phone:[container-type:size]">
+          <img
+            src={`/api/v1/photos/${photo.ID}/serve${tokenParam}`}
+            alt={photo.Title}
+            // Turned on its side, the picture swaps its width and height limits.
+            className={`max-w-full max-h-[80vh] object-contain rounded transition-transform ${rotation % 180 ? "phone:max-w-[100cqh] phone:max-h-[100cqw]" : "phone:max-w-[100cqw] phone:max-h-[100cqh]"}`}
+            style={{ transform: `rotate(${rotation}deg)` }}
+          />
+        </div>
+        <div className="text-white text-sm text-center max-w-full [overflow-wrap:anywhere]">
           <span className="font-medium">{photo.Title}</span>
           {photo.Album && <span className="ml-2 text-[var(--text-muted)]">- {photo.Album}</span>}
           <span className="ml-2 text-[var(--text-muted)]">{index + 1} / {photos.length}</span>
         </div>
-        <div className="flex flex-col items-center gap-0.5 text-xs text-[var(--text-muted)]">
+        <div className="flex flex-col phone-land:flex-row phone-land:flex-wrap phone-land:justify-center phone-land:gap-x-3 items-center gap-0.5 text-xs text-[var(--text-muted)]">
           {photo.Width > 0 && photo.Height > 0 && (
             <span>{photo.Width} x {photo.Height}</span>
           )}

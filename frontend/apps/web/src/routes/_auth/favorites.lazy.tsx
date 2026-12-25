@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
-import { Folder } from "lucide-react";
+import { CheckCheck, Folder } from "lucide-react";
 import { createLazyFileRoute } from "@tanstack/react-router";
 import { usePlaybackServiceMarkAsWatched, usePlaybackServiceMarkAsUnwatched } from "@evey/api";
 import { useTranslation } from "react-i18next";
@@ -26,9 +26,9 @@ export const Route = createLazyFileRoute("/_auth/favorites")({
 type SortKey = "dateAdded" | "titleAZ" | "titleZA" | "yearNewest" | "rating";
 type TypeFilter = "all" | "MEDIA_ITEM_TYPE_MOVIE" | "MEDIA_ITEM_TYPE_SERIES";
 
-const selectClass = "px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] text-[0.8rem] cursor-pointer";
+const selectClass = "px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] text-[0.8rem] phone:h-10 phone:px-3 phone:text-base cursor-pointer";
 
-const searchInputClass = "px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] text-[0.8rem] outline-none w-40";
+const searchInputClass = "px-2 py-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] text-[var(--text)] text-[0.8rem] phone:h-10 phone:px-3 phone:text-base outline-none w-40 max-sm:w-full";
 
 function BulkPlaylistModal({
   open,
@@ -161,7 +161,7 @@ function FavoritesPage() {
 
 
   return (
-    <div>
+    <div className={bulkMode ? "phone:pb-16" : undefined}>
       {bulkPlaylistOpen && (
         <BulkPlaylistModal
           open={bulkPlaylistOpen}
@@ -182,7 +182,7 @@ function FavoritesPage() {
           {t("media.favorites.title")}
         </h1>
         {!isLoading && favorites && favorites.length > 0 && (
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap max-sm:w-full">
             <span className="text-sm text-[var(--text-muted)]">
               {t("common.itemCount", { count: filtered.length })}
             </span>
@@ -199,7 +199,7 @@ function FavoritesPage() {
               <option value="MEDIA_ITEM_TYPE_MOVIE">{t("media.favorites.movies")}</option>
               <option value="MEDIA_ITEM_TYPE_SERIES">{t("media.favorites.series")}</option>
             </select>
-            <select className={selectClass} value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label={t("media.favorites.sortBy", "Sort by")}>
+            <select className={`${selectClass} max-sm:flex-1 max-sm:min-w-0`} value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label={t("media.favorites.sortBy", "Sort by")}>
               <option value="dateAdded">{t("media.favorites.recentlyAdded")}</option>
               <option value="titleAZ">{t("media.favorites.titleAZ")}</option>
               <option value="titleZA">{t("media.favorites.titleZA")}</option>
@@ -209,7 +209,7 @@ function FavoritesPage() {
             <button
               type="button"
               onClick={() => { setBulkMode((v) => !v); clear(); }}
-              className="px-2 py-1 rounded-[var(--radius-md)] border text-xs transition-colors-fast"
+              className="px-2 py-1 phone:w-10 phone:h-10 phone:p-0 phone:shrink-0 rounded-[var(--radius-md)] border text-xs transition-colors-fast"
               style={{
                 backgroundColor: bulkMode ? "var(--accent)" : "var(--surface-raised)",
                 color: bulkMode ? "var(--filter-active-text)" : "var(--text-muted)",
@@ -218,13 +218,14 @@ function FavoritesPage() {
               aria-label={t("common.select")}
               aria-pressed={bulkMode}
             >
-              {t("common.select")}
+              <CheckCheck size={16} className="hidden phone:block mx-auto" aria-hidden="true" />
+              <span className="phone:hidden">{t("common.select")}</span>
             </button>
             {bulkMode && (
               <button
                 type="button"
                 onClick={() => selectAll(filtered.map((f) => f.mediaItemId))}
-                className="text-xs hover:underline text-[var(--accent)]"
+                className="text-xs phone:hidden hover:underline text-[var(--accent)]"
                 aria-label={t("common.selectAll")}
               >
                 {t("common.selectAll")}
@@ -273,6 +274,8 @@ function FavoritesPage() {
       )}
 
       <BulkActionBar
+        active={bulkMode}
+        onSelectAll={() => selectAll(filtered.map((f) => f.mediaItemId))}
         count={count}
         onClear={() => { clear(); setBulkMode(false); }}
         onMarkWatched={() => void bulkMarkWatchedFn(true)}

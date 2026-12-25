@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { PHONE_SHEET, PHONE_TAP, keepTouch } from "./playerPhone";
 import { Tv, Smartphone, MonitorSpeaker, Loader, Cast } from "lucide-react";
 import { toast } from "@evey/store";
 import { usePlayOnDevices, usePlayOnCommand, type PlayOnDevice } from "@/hooks/usePlayOnDevices";
@@ -106,15 +107,16 @@ export function RemotePlaybackMenu({
         aria-expanded={open}
         aria-haspopup="true"
         title={isCasting && castDeviceName ? castDeviceName : undefined}
-        className={`transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded hover:text-[var(--accent)] ${isCasting ? "text-[var(--accent)]" : "text-[var(--overlay-text)]"}`}
+        className={`${PHONE_TAP} transition-colors-fast p-1 focus:outline-none focus:ring-2 focus:ring-[var(--accent)] focus:ring-offset-1 rounded hover:text-[var(--accent)] ${isCasting ? "text-[var(--accent)]" : "text-[var(--overlay-text)]"}`}
       >
         <Cast size={ICON.lg} aria-hidden="true" />
       </button>
       {open && (
         <div
-          className="absolute bottom-full right-0 mb-2 min-w-[220px] rounded-[var(--radius-md)] shadow-lg z-popover"
+          className={`absolute bottom-full right-0 mb-2 min-w-[220px] rounded-[var(--radius-md)] shadow-lg z-popover ${PHONE_SHEET} phone:overflow-y-auto`}
           style={{ backgroundColor: "var(--overlay-bg-strong)", border: "1px solid var(--overlay-border-subtle)" }}
           onClick={(e) => e.stopPropagation()}
+          onTouchStart={keepTouch}
         >
           {castAvailable && (
             <>

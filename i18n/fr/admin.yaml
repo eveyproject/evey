@@ -115,7 +115,7 @@ artworks:
   statsUnavailable: "Statistiques indisponibles"
   downloadSection: "Télécharger les artworks manquants"
   downloadDesc: "Télécharge tous les artworks disposant d'une URL TMDB mais sans copie locale. Stockés dans /data/artworks et servis en WebP."
-  downloadMissing: "Télécharger les artworks manquants"
+  downloadMissing: "Lancer le téléchargement"
   downloading: "Téléchargement..."
   downloadAgain: "Retélécharger"
   downloadComplete: "Téléchargement des artworks terminé"
@@ -431,6 +431,7 @@ plugin:
   noLogs: Aucun log disponible.
   hideLogs: Masquer les logs
   uninstall: Désinstaller
+  byAuthor: "par {{name}}"
   update: "Mettre à jour depuis la source…"
   previewUpdate: Aperçu
   updateSourceLabel: "Source : lien https du ZIP ou du dépôt"
@@ -988,6 +989,7 @@ libraries:
   paths: "Chemins"
   pathsHint: "(entrez le chemin complet dans le conteneur, ex. /media/movies)"
   selectDirectory: "- sélectionner un répertoire -"
+  selectDirectoryTitle: "Sélectionner un répertoire"
   enterCustomPath: "Entrer un chemin personnalisé..."
   chooseFromList: Choisir dans la liste
   addPath: "+ Ajouter un chemin"
@@ -1121,7 +1123,7 @@ webhooks:
   testPingSent: "Ping de test envoyé"
   testPingFailed: "Échec du ping de test"
   deleteTitle: "Supprimer le Webhook"
-  deleteConfirm: "Supprimer <strong>{{name}}</strong> ? Cette action est irréversible."
+  deleteConfirm: "Supprimer {{name}} ? Cette action est irréversible."
   deleteConfirmPlain: "Supprimer « {{name}} » ? Cette action est irréversible."
   noWebhooks: "Aucun Webhook configuré."
   tableHeaders:
@@ -1189,6 +1191,7 @@ activity:
   tabs:
     playHistory: "Historique de lecture"
     serverStats: "Statistiques du serveur"
+    stats: "Stats"
   playHeaders:
     title: "Titre"
     who: "Qui"
@@ -1220,6 +1223,7 @@ activity:
   viewers_other: "{{count}} spectateurs"
 
 feeds:
+  title: "Page d'accueil"
   noSections: "Aucune section de flux configurée"
 
 audit:
@@ -2038,6 +2042,18 @@ qoe:
     recoInsufficient: "Collecte de mesures en cours - revenez après quelques sessions de lecture."
 
 segments:
+  type:
+    intro: "Intro"
+    recap: "Résumé"
+    end_credits: "Générique de fin"
+    studio_logo: "Logo du studio"
+  source:
+    manual: "réglé à la main"
+    manual_propagated: "repris d'un autre épisode"
+    audio: "audio"
+    audio_cluster: "audio"
+    blackdetect: "images noires"
+    mkv_chapter: "chapitres du fichier"
   empty: "Aucun segment détecté. Ajoutez-en un ci-dessous ou lancez la détection automatique."
   title: "Segments du média"
   markStart: "Marquer début ici"

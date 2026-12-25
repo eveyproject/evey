@@ -133,6 +133,21 @@ describe("TrailerPlayer (via TrailerSection)", () => {
     expect(container.querySelector("a, button")).toBeNull();
   });
 
+  it("tells several trailers apart by language, numbered when it repeats", () => {
+    render(<TrailerSection trailers={[makeTrailer({ key: "a" }), makeTrailer({ key: "b" }), makeTrailer({ key: "c", language: "fr" })]} />);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      expect.stringContaining("English 1"),
+      expect.stringContaining("English 2"),
+      expect.stringContaining("French"),
+    ]);
+  });
+
+  it("opens outside the page's own stacking context", () => {
+    const { container } = render(<TrailerSection trailers={[makeTrailer()]} />);
+    fireEvent.click(screen.getByRole("button"));
+    expect(container).not.toContainElement(screen.getByRole("dialog"));
+  });
+
   it("adds subtitle params for YouTube when language differs", () => {
     render(<TrailerSection trailers={[makeTrailer({ key: "sub1", site: "YouTube", language: "fr" })]} />);
     fireEvent.click(screen.getByRole("button"));

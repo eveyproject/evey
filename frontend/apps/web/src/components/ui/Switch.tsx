@@ -16,7 +16,7 @@ export function Switch({ checked, onChange, label, disabled, "data-testid": test
       data-testid={testId}
       disabled={disabled}
       onClick={onChange}
-      className="w-10 h-5 rounded-full relative transition-colors-fast disabled:opacity-60 disabled:cursor-not-allowed"
+      className="w-10 h-5 shrink-0 rounded-full relative pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2 pointer-coarse:after:content-[''] transition-colors-fast disabled:opacity-60 disabled:cursor-not-allowed"
       style={{
         backgroundColor: checked ? "var(--accent)" : "var(--surface-raised)",
       }}

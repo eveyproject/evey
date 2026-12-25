@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Pressable, Dimensions, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useLocalSearchParams, router, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -11,12 +12,9 @@ import { useTheme } from "../../../src/providers/ThemeProvider";
 import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { artworkUrl } from "../../../src/lib/artwork";
-import { posterGrid } from "../../../src/lib/posterGrid";
+import { usePosterGrid } from "../../../src/lib/posterGrid";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
-// 3 on a phone, more on a tablet (the cell would otherwise be ~426 dp at 1280 dp).
-const NUM_COLUMNS = posterGrid(SCREEN_WIDTH).columns;
 const GAP = 8;
 // Keyset page: 30 posters per fetch, streamed in as the grid scrolls. A
 // prolific actor used to mount up to 500 posters at once (the old fetch cap),
@@ -24,13 +22,6 @@ const GAP = 8;
 // the ~visible rows and pages the DB by opaque cursor (constant per-page cost,
 // stable while a scan inserts rows underneath).
 const PAGE_SIZE = 30;
-
-const CELL_WIDTH = SCREEN_WIDTH / NUM_COLUMNS;
-const POSTER_WIDTH = CELL_WIDTH - GAP;
-const POSTER_HEIGHT = POSTER_WIDTH * 1.5;
-// Cell = poster + a 2-line label (~34) + the bottom gap. Feeds LegendList's
-// estimatedItemSize so it can place rows without measuring every cell first.
-const CELL_HEIGHT = POSTER_HEIGHT + 34 + GAP;
 
 function personKeyExtractor(item: V1MediaItem) {
   return item.id ?? "";
@@ -62,6 +53,14 @@ export default function PersonDetailScreen() {
   const serverUrl = useServerUrl();
   const authHeaders = useAuthHeaders();
   const [bioExpanded, setBioExpanded] = useState(false);
+  const insets = useSafeAreaInsets();
+  // Each LegendList column carries half the gap on both sides, so the content
+  // gives that half back to line the posters up with the text.
+  const grid = usePosterGrid({ margin: theme.spacing.md });
+  const listInsets = {
+    paddingLeft: insets.left + theme.spacing.md - GAP / 2,
+    paddingRight: insets.right + theme.spacing.md - GAP / 2,
+  };
   const personId = id ?? "";
 
   // Keyset infinite scroll, same contract as library/[libraryId].tsx: accumulate
@@ -141,6 +140,7 @@ export default function PersonDetailScreen() {
         onToggleBio={() => setBioExpanded((p) => !p)}
         filmographyCount={filmographyCount}
         showCount={items.length > 0}
+        padH={GAP / 2}
       />
     ),
     [person, name, theme, t, bioExpanded, filmographyCount, items.length],
@@ -160,7 +160,7 @@ export default function PersonDetailScreen() {
       />
       {initialLoading ? (
         <>
-          {header}
+          <View style={listInsets}>{header}</View>
           <View style={{ paddingVertical: 40, alignItems: "center" }}>
             <ActivityIndicator size="large" color={theme.colors.accent} />
           </View>
@@ -172,9 +172,11 @@ export default function PersonDetailScreen() {
           data={items}
           renderItem={renderItem}
           keyExtractor={personKeyExtractor}
-          numColumns={NUM_COLUMNS}
+          key={`grid-${grid.columns}`}
+          numColumns={grid.columns}
           recycleItems
-          estimatedItemSize={CELL_HEIGHT}
+          // Poster, a 2-line label (~34) and the bottom gap.
+          estimatedItemSize={grid.itemWidth * 1.5 + 34 + GAP}
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.5}
           ListHeaderComponent={header}
@@ -194,7 +196,7 @@ export default function PersonDetailScreen() {
               </Text>
             )
           }
-          contentContainerStyle={{ paddingBottom: theme.spacing.xl * 2 }}
+          contentContainerStyle={{ paddingBottom: theme.spacing.xl * 2, ...listInsets }}
           style={{ flex: 1 }}
         />
       )}
@@ -217,7 +219,7 @@ const PosterCard = memo(function PosterCard({
   return (
     <Pressable
       onPress={() => router.push(`/(auth)/media/${item.id}`)}
-      style={{ width: CELL_WIDTH, paddingHorizontal: GAP / 2, paddingBottom: GAP }}
+      style={{ width: "100%", paddingHorizontal: GAP / 2, paddingBottom: GAP }}
     >
       <Image
         cachePolicy="memory-disk"
@@ -227,19 +229,19 @@ const PosterCard = memo(function PosterCard({
         recyclingKey={item.id}
         source={uri ? { uri, headers: authHeaders } : undefined}
         style={{
-          width: POSTER_WIDTH,
-          height: POSTER_HEIGHT,
+          width: "100%",
+          aspectRatio: 2 / 3,
           borderRadius: theme.radii.sm,
           backgroundColor: theme.colors.surface,
         }}
         contentFit="cover"
         transition={200}
       />
-      <Text style={{ color: theme.colors.text, fontSize: 12, marginTop: 4, width: POSTER_WIDTH }} numberOfLines={1}>
+      <Text style={{ color: theme.colors.text, fontSize: 12, marginTop: 4 }} numberOfLines={1}>
         {item.title}
       </Text>
       {item.year ? (
-        <Text style={{ color: theme.colors.textMuted, fontSize: 11, width: POSTER_WIDTH }}>{item.year}</Text>
+        <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>{item.year}</Text>
       ) : null}
     </Pressable>
   );
@@ -254,6 +256,7 @@ function PersonHeader({
   onToggleBio,
   filmographyCount,
   showCount,
+  padH,
 }: {
   person: PersonInfo | undefined;
   name: string;
@@ -263,9 +266,9 @@ function PersonHeader({
   onToggleBio: () => void;
   filmographyCount: number;
   showCount: boolean;
+  padH: number;
 }) {
   const initial = name[0]?.toUpperCase() ?? "?";
-  const padH = theme.spacing.md;
   return (
     <View>
       <View style={{ alignItems: "center", paddingTop: theme.spacing.xl, paddingHorizontal: padH }}>
@@ -308,7 +311,7 @@ function PersonHeader({
             {new Date(person.birthday).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}
             {person.deathday
               ? ` - ${new Date(person.deathday).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}`
-              : ` (${Math.floor((Date.now() - new Date(person.birthday).getTime()) / 31557600000)} years old)`}
+              : ` (${Math.floor((Date.now() - new Date(person.birthday).getTime()) / 31557600000)} ${t("media.person.yearsOld")})`}
           </Text>
         ) : null}
         {person?.placeOfBirth ? (

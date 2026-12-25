@@ -95,8 +95,8 @@ function MetricCard({ label, value, history, sub }: MetricCardProps) {
     <div
       className="p-4 rounded-[var(--radius-lg)] flex flex-col gap-3 bg-[var(--surface)] border border-[var(--border)]"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="flex items-center justify-between phone:gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] phone:min-w-0">
           {label}
         </span>
         <span className={`text-xl font-bold ${textClass}`}>{pct.toFixed(1)}%</span>
@@ -137,11 +137,11 @@ function BandwidthCard({ bps, theoreticalBps, totalBytes, history }: BandwidthCa
       className="p-4 rounded-[var(--radius-lg)] flex flex-col gap-3 bg-[var(--surface)] border border-[var(--border)]"
       data-testid="bandwidth-card"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="flex items-center justify-between phone:gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] phone:min-w-0">
           {t("admin.systemHealth.bandwidth")}
         </span>
-        <span className="text-xl font-bold text-[var(--text)]">
+        <span className="text-xl font-bold text-[var(--text)] phone:whitespace-nowrap">
           {bps >= 0 ? formatBps(bps) : "-"}
         </span>
       </div>
@@ -214,9 +214,9 @@ function StorageCard({ path, paths, usedBytes, totalBytes, freeBytes }: StorageC
 function InfoRow({ label, value }: { label: string; value: string | undefined }) {
   if (!value) return null;
   return (
-    <div>
+    <div className="phone:min-w-0">
       <dt className="text-xs font-medium uppercase tracking-wide mb-0.5 text-[var(--text-muted)]">{label}</dt>
-      <dd className="text-sm font-mono text-[var(--text)]">{value}</dd>
+      <dd className="text-sm font-mono text-[var(--text)] phone:break-all">{value}</dd>
     </div>
   );
 }
@@ -319,11 +319,11 @@ function VideoCapacityCard({ capacity }: { capacity: VideoSessionCapacity }) {
       className="p-4 rounded-[var(--radius-lg)] flex flex-col gap-2 bg-[var(--surface)] border border-[var(--border)]"
       data-testid="video-capacity-card"
     >
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="flex items-center justify-between phone:gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] phone:min-w-0">
           {t("admin.systemHealth.videoCapacityTitle")}
         </span>
-        <span className="text-xl font-bold text-[var(--text)]">
+        <span className="text-xl font-bold text-[var(--text)] phone:whitespace-nowrap">
           {t("admin.systemHealth.videoCapacityRatio", { active, limit })}
         </span>
       </div>
@@ -371,7 +371,7 @@ function ServerInfoPanel({ info }: { info: V1SystemInfo }) {
                 key={i}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-[var(--surface-raised)] text-[var(--accent)]"
               >
-                {d.type?.replace("HW_ACCEL_TYPE_", "") ?? "?"} - {d.name ?? "unknown"}
+                {[d.type?.replace("HW_ACCEL_TYPE_", "") ?? "?", d.name].filter(Boolean).join(" - ")}
               </span>
             ))}
           </div>
@@ -402,8 +402,8 @@ function FineCard({ title, value, lines, testId }: { title: string; value: strin
       data-testid={testId}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{title}</span>
-        <span className="text-xl font-bold tabular-nums text-[var(--text)]">{value}</span>
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] phone:min-w-0">{title}</span>
+        <span className="text-xl font-bold tabular-nums text-[var(--text)] phone:whitespace-nowrap">{value}</span>
       </div>
       {lines.map((l) => (
         <span key={l} className="text-xs text-[var(--text-muted)]">{l}</span>
@@ -424,8 +424,8 @@ function LoadCard({ load }: { load: SystemMetrics["load"] }) {
       data-testid="load-card"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{t("admin.systemHealth.load")}</span>
-        <span className={`text-xl font-bold tabular-nums ${load.known ? getUsageTextColor(pct) : "text-[var(--text-muted)]"}`}>
+        <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] phone:min-w-0">{t("admin.systemHealth.load")}</span>
+        <span className={`text-xl font-bold tabular-nums phone:whitespace-nowrap ${load.known ? getUsageTextColor(pct) : "text-[var(--text-muted)]"}`}>
           {load.known ? `${load.avg1.toFixed(2)} / ${load.avg5.toFixed(2)} / ${load.avg15.toFixed(2)}` : "-"}
         </span>
       </div>

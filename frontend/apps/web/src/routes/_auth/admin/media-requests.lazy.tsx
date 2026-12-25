@@ -94,16 +94,16 @@ function RequestRow({ request, designated }: { request: V1MediaRequestProto; des
   const isPending = request.status === "pending";
 
   return (
-    <Card className="flex gap-4 items-start">
+    <Card className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 items-start">
       {/* The operator judges from this card: a poster large enough to read,
           a link to the provider's page in their language, the date, the
           rating and the synopsis the requester saw. */}
-      <div className="w-28 aspect-[2/3] rounded-[var(--radius-sm)] overflow-hidden flex-shrink-0">
-        <ExternalTitleLink title={request} className="block w-full h-full">
+      <div className="w-28 aspect-[2/3] rounded-[var(--radius-sm)] overflow-hidden row-span-2 max-sm:row-span-1">
+        <ExternalTitleLink title={request} className="block w-full h-full [&>svg]:hidden">
           <RequestPoster posterUrl={request.posterUrl} title={request.title} mediaType={request.mediaType} />
         </ExternalTitleLink>
       </div>
-      <div className="flex-1 min-w-0 flex flex-col gap-2">
+      <div className="min-w-0 flex flex-col gap-2">
         <div className="flex items-center gap-2 flex-wrap">
           <ExternalTitleLink title={request} className="font-medium text-[var(--text)]">
             {request.title}
@@ -124,32 +124,31 @@ function RequestRow({ request, designated }: { request: V1MediaRequestProto; des
         )}
         <AutomationOutcome request={request} />
         <RequestHandOver request={request} designated={designated} />
-        {isPending ? (
-          <div className="flex flex-col gap-2 pt-1">
-            <Textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder={t("admin.mediaRequests.notePlaceholder")}
-              rows={2}
-            />
-            <div className="flex gap-2">
-              <Button variant="primary" loading={answer.isPending} onClick={() => handleAnswer("approved")} {...lock}>
-                {t("admin.mediaRequests.approve")}
-              </Button>
-              <Button variant="danger" loading={answer.isPending} onClick={() => handleAnswer("rejected")} {...lock}>
-                {t("admin.mediaRequests.reject")}
-              </Button>
-              <Button variant="secondary" loading={answer.isPending} onClick={() => handleAnswer("later")} {...lock}>
-                {t("admin.mediaRequests.later")}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          request.adminNote && (
-            <p className="text-xs text-[var(--text-muted)]">{t("admin.mediaRequests.answeredNote", { note: request.adminNote })}</p>
-          )
+        {!isPending && request.adminNote && (
+          <p className="text-xs text-[var(--text-muted)]">{t("admin.mediaRequests.answeredNote", { note: request.adminNote })}</p>
         )}
       </div>
+      {isPending && (
+        <div className="col-start-2 max-sm:col-span-2 max-sm:col-start-1 mt-2 flex flex-col gap-2 pt-1">
+          <Textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder={t("admin.mediaRequests.notePlaceholder")}
+            rows={2}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" className="max-sm:flex-1 whitespace-nowrap" loading={answer.isPending} onClick={() => handleAnswer("approved")} {...lock}>
+              {t("admin.mediaRequests.approve")}
+            </Button>
+            <Button variant="danger" className="max-sm:flex-1 whitespace-nowrap" loading={answer.isPending} onClick={() => handleAnswer("rejected")} {...lock}>
+              {t("admin.mediaRequests.reject")}
+            </Button>
+            <Button variant="secondary" className="max-sm:flex-1 whitespace-nowrap" loading={answer.isPending} onClick={() => handleAnswer("later")} {...lock}>
+              {t("admin.mediaRequests.later")}
+            </Button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
@@ -297,8 +296,8 @@ function AccessTab() {
         )}
 
         {availableUsers.length > 0 && (
-          <div className="flex items-end gap-2 pt-2 border-t border-[var(--border)] mt-1">
-            <div className="flex-1">
+          <div className="flex flex-col items-stretch gap-2 pt-2 border-t border-[var(--border)] mt-1 sm:flex-row sm:items-end">
+            <div className="min-w-0 sm:flex-1">
               <Select
                 label={t("admin.mediaRequests.addOverride")}
                 value={addUserId}
@@ -307,7 +306,7 @@ function AccessTab() {
                 options={availableUsers.map((u) => ({ value: u.id ?? "", label: u.username ?? u.id ?? "" }))}
               />
             </div>
-            <Select value={addMode} onChange={setAddMode} options={modeOptions} className="w-32" />
+            <Select value={addMode} onChange={setAddMode} options={modeOptions} className="sm:w-32" />
             <Button
               type="button"
               disabled={!addUserId || setUserAccess.isPending}
@@ -373,15 +372,16 @@ function PluginTab() {
             {t("admin.mediaRequests.fulfiller.noCandidate")}
           </p>
         ) : (
+          <div className="max-w-sm">
           <Select
             value={data?.pluginId ?? ""}
             onChange={(pluginId) => setFulfiller.mutate({ data: { pluginId } })}
             options={options}
-            className="max-w-sm"
             disabled={locked || setFulfiller.isPending}
             title={lock.title}
             aria-label={t("admin.mediaRequests.fulfiller.label")}
           />
+          </div>
         )}
         <p className="text-xs text-[var(--text-muted)]">{t("admin.mediaRequests.fulfiller.howItWorks")}</p>
       </Card>

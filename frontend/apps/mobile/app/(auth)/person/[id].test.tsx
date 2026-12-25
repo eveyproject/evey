@@ -7,7 +7,11 @@ import React from "react";
 // total; a failed person fetch is a retry for the header, a failed
 // filmography a retry inside the list; the biography expands on demand.
 const list = vi.hoisted(() => ({ onEndReached: null as null | (() => void) }));
+vi.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
 vi.mock("react-native", () => ({
+  useWindowDimensions: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
   View: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),

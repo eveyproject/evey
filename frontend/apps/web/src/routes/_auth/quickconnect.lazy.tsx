@@ -51,7 +51,7 @@ function QuickConnectPage() {
 
   if (authorized) {
     return (
-      <div className="flex items-center justify-center py-20">
+      <div className="flex items-center justify-center py-20 phone:py-6 phone-land:py-0">
         <Card className="w-full max-w-sm p-8 text-center">
           <div className="flex flex-col items-center gap-4">
             <div
@@ -72,11 +72,11 @@ function QuickConnectPage() {
   }
 
   return (
-    <div className="flex items-center justify-center py-20">
-      <Card className="w-full max-w-sm p-8">
-        <div className="flex flex-col items-center gap-6">
+    <div className="flex items-center justify-center py-20 phone:py-6 phone-land:py-0">
+      <Card className="w-full max-w-sm p-8 phone-land:p-4">
+        <div className="flex flex-col items-center gap-6 phone-land:gap-3">
           <div
-            className="w-12 h-12 rounded-[var(--radius-md)] flex items-center justify-center bg-[var(--accent)]"
+            className="w-12 h-12 phone-land:hidden rounded-[var(--radius-md)] flex items-center justify-center bg-[var(--accent)]"
           >
             <QrCode size={24} className="text-[var(--filter-active-text)]" />
           </div>
@@ -116,7 +116,7 @@ function QuickConnectPage() {
           <button
             type="button"
             onClick={() => void navigate({ to: "/home" })}
-            className="flex items-center gap-1 text-sm text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="flex items-center gap-1 phone:-my-2 phone:p-2.5 text-sm text-[var(--text-muted)] hover:text-[var(--text)]"
           >
             <ArrowLeft size={14} />
             {t("common.back")}

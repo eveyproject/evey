@@ -213,10 +213,10 @@ export function TracksTab({
           reads as an empty library when the server actually errored. */}
       {!loading && isError && <FetchErrorState error={error} onRetry={onRetry} />}
       {!loading && !isError && !tracks.length && <p className="text-[var(--text-muted)]">{search ? t("media.music.noTracksSearch") : t("media.music.noTracks")}</p>}
-      {!loading && !isError && tracks.length > 0 && <table className="w-full border-collapse text-sm">
-        <thead>
+      {!loading && !isError && tracks.length > 0 && <table className="w-full max-sm:table-fixed border-collapse text-sm">
+        <thead className="max-sm:hidden">
           <tr className="text-[var(--text-muted)] text-left border-b border-[var(--border)]">
-            <th className="px-3 py-2">#</th>
+            <th className="phone:max-md:hidden px-3 py-2">#</th>
             <th className="px-3 py-2"></th>
             <th className="px-3 py-2">{t("media.library.titleSort")}</th>
             <th className="px-3 py-2">{t("media.music.artists")}</th>
@@ -244,17 +244,22 @@ export function TracksTab({
                 aria-label={`${track.Title || t("media.music.trackCount", { count: 1 })}${track.Artist ? " - " + track.Artist : ""}`}
                 className={`cursor-pointer border-b border-[var(--border)] hover:bg-[var(--surface-raised)] focus:outline focus:outline-2 focus:outline-[var(--accent)] ${isActive ? "bg-[var(--surface-raised)]" : ""}`}
               >
-                <td className="px-3 py-2 text-[var(--text-muted)]">{page * TRACKS_PAGE_SIZE + i + 1}</td>
-                <td className="px-1 py-2">
+                <td className="phone:max-md:hidden px-3 py-2 text-[var(--text-muted)]">{page * TRACKS_PAGE_SIZE + i + 1}</td>
+                <td className="px-1 py-2 max-sm:w-11">
                   <TrackArt trackID={track.ID} coverArtURL={track.CoverArtURL} size={36} />
                 </td>
-                <td className={`px-3 py-2 font-medium ${isActive ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>{track.Title || "-"}</td>
-                <td className="px-3 py-2 text-[var(--text-secondary)]">{track.Artist || "-"}</td>
-                <td className="px-3 py-2 text-[var(--text-secondary)]">{track.Album || "-"}</td>
-                <td className="px-3 py-2 text-[var(--text-muted)] text-right">
+                <td className={`px-3 py-2 font-medium ${isActive ? "text-[var(--accent)]" : "text-[var(--text)]"}`}>
+                  <div className="max-sm:truncate">{track.Title || "-"}</div>
+                  <div className="sm:hidden truncate text-xs font-normal text-[var(--text-muted)]">
+                    {[track.Artist, track.Duration > 0 ? formatTime(track.Duration) : ""].filter(Boolean).join(" · ")}
+                  </div>
+                </td>
+                <td className="max-sm:hidden px-3 py-2 text-[var(--text-secondary)]">{track.Artist || "-"}</td>
+                <td className="max-sm:hidden px-3 py-2 text-[var(--text-secondary)]">{track.Album || "-"}</td>
+                <td className="max-sm:hidden px-3 py-2 text-[var(--text-muted)] text-right">
                   {track.Duration > 0 ? formatTime(track.Duration) : "-"}
                 </td>
-                <td data-no-drag className="px-3 py-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                <td data-no-drag className="px-3 py-2 max-sm:w-28 max-sm:px-0 max-sm:[&_button]:p-2 max-sm:[&_button]:mr-0 max-sm:[&_[role=menuitem]]:px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                   <DownloadTrackButton trackID={track.ID} />
                   <AddToQueueButton data={{ kind: "music-tracks", tracks: [track] }} />
                   <AddToPlaylistButton trackID={track.ID} />

@@ -8,18 +8,22 @@ import React from "react";
 // failure (retry) and "nothing watched" are three screens; most played opens
 // the title.
 vi.mock("react-native", () => ({
-  View: ({ children }: any) => React.createElement("div", null, children),
+  View: ({ children, onLayout }: any) => {
+    const report = React.useRef(onLayout);
+    React.useEffect(() => { report.current?.({ nativeEvent: { layout: { width: 347 } } }); }, []);
+    return React.createElement("div", null, children);
+  },
   ScrollView: ({ children }: any) => React.createElement("div", null, children),
   Text: ({ children }: any) => React.createElement("span", null, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),
   Pressable: ({ children, onPress, accessibilityRole }: any) => React.createElement("button", { onClick: onPress, role: accessibilityRole }, children),
-  Dimensions: { get: () => ({ width: 400 }) },
   StyleSheet: { create: (s: any) => s },
 }));
 const charts = vi.hoisted(() => ({ pie: null as any, bars: null as any }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("react-native-gifted-charts", () => ({
   PieChart: ({ data }: any) => { charts.pie = data; return React.createElement("div", { "data-testid": "pie" }); },
-  BarChart: ({ data, maxValue }: any) => { charts.bars = { data, maxValue }; return React.createElement("div", { "data-testid": "bars" }); },
+  BarChart: ({ data, maxValue, ...layout }: any) => { charts.bars = { data, maxValue, layout }; return React.createElement("div", { "data-testid": "bars" }); },
 }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
@@ -76,6 +80,9 @@ describe("stats screen (mobile)", () => {
     expect(charts.bars.data.at(-1).value).toBe(2);
     expect(charts.bars.data[0].value).toBe(0);
     expect(charts.bars.maxValue).toBe(Math.ceil(2 * 1.1));
+    // The twelve bars fit the plot: nothing to scroll to.
+    const { width, initialSpacing, barWidth, spacing } = charts.bars.layout;
+    expect(initialSpacing + 12 * (barWidth + spacing)).toBeLessThanOrEqual(width + 0.001);
 
     expect(screen.getByText("1.5h")).toBeTruthy();
     fireEvent.click(screen.getByText("Some Movie").closest("button")!);

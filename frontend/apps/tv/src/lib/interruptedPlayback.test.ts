@@ -30,6 +30,12 @@ describe("interrupted playback", () => {
     expect(await takeInterrupted("p1", NOW)).toBeNull();
   });
 
+  it("carries on with the playlist it was started from", async () => {
+    await markPlaying(mark({ playlist: { playlistId: "pl", entryId: "show" } }));
+    const got = await takeInterrupted("p1", NOW);
+    expect(resumeRoute(got!).params).toMatchObject({ id: "m1", playlist: "pl", entry: "show" });
+  });
+
   it("never offers another profile's title, and drops the mark", async () => {
     await markPlaying(mark());
     expect(await takeInterrupted("p2", NOW)).toBeNull();

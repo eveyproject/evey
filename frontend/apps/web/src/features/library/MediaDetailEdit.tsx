@@ -496,25 +496,31 @@ export function MetadataEditPanel({
         </p>
       )}
       {item.id && <ArtworkPicker mediaItemId={item.id} />}
-      <div className="flex gap-2 flex-wrap pt-1">
-        <Button type="submit" loading={saving} disabled={!canSave} data-testid="media-edit-save-btn">{t("common.save")}</Button>
-        <Button type="button" variant="secondary" loading={refreshStatus === "running"} onClick={handleRefresh} data-testid="media-edit-refresh-btn">
-          {refreshStatus === "done" ? t("common.done") : refreshStatus === "error" ? t("common.error") : t("media.detail.refreshMetadata")}
-        </Button>
-        <Button type="button" variant="danger" onClick={handleResetMetadata} data-testid="media-edit-reset-btn">
-          {t("media.detail.resetMetadata")}
-        </Button>
-        <Button type="button" variant="danger" onClick={() => setRematchOpen(true)} data-testid="media-edit-rematch-btn">
-          {t("media.detail.rematchMetadata")}
-        </Button>
-        {identifyTargetId && (
-          <Button type="button" variant="secondary" onClick={() => setIdentifyOpen(true)} data-testid="media-edit-identify-btn">
-            {isSeason || isEpisode
-              ? t("media.detail.identify.openSeriesButton", "Identify the series on TMDB")
-              : t("media.detail.identify.openButton", "Identify on TMDB")}
+      {/* A phone keeps Save and Cancel pinned to the bottom of the dialog, the
+          rest stays at the end of the form with the two resets last. */}
+      <div className="flex gap-2 flex-wrap pt-1 phone:contents">
+        <div className="contents phone:flex phone:order-last phone:sticky phone:-bottom-4 phone-land:-bottom-6 phone:z-raised phone:gap-2 phone:-mx-4 phone:px-4 phone-land:-mx-6 phone-land:px-6 phone:py-3 phone:[&>*]:flex-1 phone:bg-[var(--surface)] phone:border-t phone:border-[var(--border)]">
+          <Button type="submit" loading={saving} disabled={!canSave} data-testid="media-edit-save-btn">{t("common.save")}</Button>
+          <Button type="button" variant="secondary" onClick={onCancel} className="order-last" data-testid="media-edit-cancel-btn">{t("common.cancel")}</Button>
+        </div>
+        <div className="contents phone:grid phone-land:grid-cols-2 phone:gap-2">
+          <Button type="button" variant="secondary" loading={refreshStatus === "running"} onClick={handleRefresh} data-testid="media-edit-refresh-btn">
+            {refreshStatus === "done" ? t("common.done") : refreshStatus === "error" ? t("common.error") : t("media.detail.refreshMetadata")}
           </Button>
-        )}
-        <Button type="button" variant="secondary" onClick={onCancel} data-testid="media-edit-cancel-btn">{t("common.cancel")}</Button>
+          <Button type="button" variant="danger" onClick={handleResetMetadata} className="phone:order-1" data-testid="media-edit-reset-btn">
+            {t("media.detail.resetMetadata")}
+          </Button>
+          <Button type="button" variant="danger" onClick={() => setRematchOpen(true)} className="phone:order-1" data-testid="media-edit-rematch-btn">
+            {t("media.detail.rematchMetadata")}
+          </Button>
+          {identifyTargetId && (
+            <Button type="button" variant="secondary" onClick={() => setIdentifyOpen(true)} data-testid="media-edit-identify-btn">
+              {isSeason || isEpisode
+                ? t("media.detail.identify.openSeriesButton", "Identify the series on TMDB")
+                : t("media.detail.identify.openButton", "Identify on TMDB")}
+            </Button>
+          )}
+        </div>
       </div>
       {setOverride.isError && <p className="text-sm text-[var(--color-danger)]">{t("media.detail.failedToSaveDot")}</p>}
       {identifyTargetId && (

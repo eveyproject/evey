@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export interface TabItem {
   id: string;
@@ -27,6 +27,32 @@ export function Tabs({ label, tabs, value, onChange, idPrefix }: TabsProps) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const active = tabs.findIndex((tab) => tab.id === value);
 
+  // The side(s) where tabs are hidden fade out: a row cut right after a tab
+  // looks complete otherwise.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState({ left: false, right: false });
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) return;
+    const measure = () => {
+      const left = row.scrollLeft > 4;
+      const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 4;
+      setHidden((h) => (h.left === left && h.right === right ? h : { left, right }));
+    };
+    measure();
+    row.addEventListener("scroll", measure, { passive: true });
+    const resize = new ResizeObserver(measure);
+    resize.observe(row);
+    return () => {
+      row.removeEventListener("scroll", measure);
+      resize.disconnect();
+    };
+  }, [tabs.length]);
+  const fade =
+    hidden.left || hidden.right
+      ? `linear-gradient(to right, ${hidden.left ? "transparent, #000 2.5rem" : "#000"}, ${hidden.right ? "#000 calc(100% - 2.5rem), transparent" : "#000"})`
+      : undefined;
+
   // On a phone the row scrolls sideways: bring the open tab into view when
   // the page opens on it (#performance) and whenever it changes.
   useEffect(() => {
@@ -47,8 +73,10 @@ export function Tabs({ label, tabs, value, onChange, idPrefix }: TabsProps) {
 
   return (
     <div
+      ref={rowRef}
       role="tablist"
       aria-label={label}
+      style={fade ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
       className="-mx-1 flex gap-1 overflow-x-auto border-b border-[var(--border)] px-1 [scrollbar-width:thin]"
     >
       {tabs.map((tab, i) => {

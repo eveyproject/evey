@@ -14,6 +14,7 @@ import {
 import { toast } from "@evey/store";
 import { SERVER_SETTINGS_KEY, useServerSettings, type ServerSettingField } from "@evey/client";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { ScreenFrame } from "../../../src/components/ScreenFrame";
 import { LoadTestSection } from "../../../src/components/admin/transcoding/LoadTestSection";
 import { CALIBRATION_KEY, useCalibration, type EncodeCapability } from "../../../src/components/admin/transcoding/calibration";
 import { EncodeSettingsGroup } from "../../../src/components/admin/transcoding/EncodeSettingsGroup";
@@ -176,242 +177,244 @@ export default function AdminTranscodingScreen() {
   };
 
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      // iOS: the scroll insets follow the keyboard and a focused field is
-      // scrolled above it (Android resizes the window itself).
-      automaticallyAdjustKeyboardInsets
-      style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={{ paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
-    >
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: t("admin.transcoding.title", "Transcoding configuration"),
-          headerStyle: { backgroundColor: theme.colors.surface },
-          headerTintColor: theme.colors.text,
-        }}
-      />
+    <ScreenFrame rail>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        // iOS: the scroll insets follow the keyboard and a focused field is
+        // scrolled above it (Android resizes the window itself).
+        automaticallyAdjustKeyboardInsets
+        style={{ flex: 1, backgroundColor: theme.colors.bg }}
+        contentContainerStyle={{ paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.accent} />}
+      >
+        <Stack.Screen
+          options={{
+            headerShown: true,
+            title: t("admin.transcoding.title", "Transcoding configuration"),
+            headerStyle: { backgroundColor: theme.colors.surface },
+            headerTintColor: theme.colors.text,
+          }}
+        />
 
-      {calibLoading ? (
-        <View style={{ alignItems: "center", paddingTop: 60 }}>
-          <ActivityIndicator color={theme.colors.accent} size="large" />
-        </View>
-      ) : (
-        <View style={{ padding: 16 }}>
-          <View testID="transcoding-settings">
-            <SectionHeading id="settings" title={t("admin.settingsLayout.transcodingSettings")} desc={t("admin.settingsLayout.transcodingSettingsDesc")} />
-            <EncodeSettingsGroup />
-            <CapacitySettingsGroup />
-            <ServerSettingsGroup
-              title={t("admin.settingsLayout.groupCache")}
-              description={t("admin.settingsLayout.groupCacheDesc")}
-              fields={["transcodeCacheMaxGB"]}
-              saveTestID="server-settings-save-cache"
-              testID="group-cache"
-            />
-            <AdvancedLimitsGroup />
+        {calibLoading ? (
+          <View style={{ alignItems: "center", paddingTop: 60 }}>
+            <ActivityIndicator color={theme.colors.accent} size="large" />
           </View>
-
-          <View testID="transcoding-diagnostics">
-            <SectionHeading id="diagnostics" title={t("admin.settingsLayout.transcodingDiagnostics")} desc={t("admin.settingsLayout.transcodingDiagnosticsDesc")} />
-
-            {/* --- Encode calibration (measured) ---------------------------- */}
-            <Text style={s.sectionTitle}>{t("admin.calibration.cardTitle", "Encode calibration")}</Text>
-            <View style={s.card}>
-              <Text style={[s.hint, { marginTop: 0 }]}>{t("admin.calibration.cardSubtitle")}</Text>
-              <Row theme={theme} label={t("admin.calibration.softwareMax", "Software encode cap")}>
-                {calib ? `${calib.software_max_height}p (${t("admin.calibration.libx264", "libx264 veryfast")})` : "-"}
-              </Row>
-              {calib?.software_hdr_max_height ? (
-                <Row theme={theme} label={t("admin.calibration.softwareHdrMax", "Software HDR cap")}>
-                  {`${calib.software_hdr_max_height}p (${t("admin.calibration.hdrTonemap", "HDR→SDR tonemap")})`}
-                </Row>
-              ) : null}
-              <Row theme={theme} label={t("admin.calibration.hwMax", "Hardware encode cap")}>
-                {calib && calib.hw_max_height > 0
-                  ? `${calib.hw_max_height}p (${calib.hw_backend ?? ""}${
-                      calib.gpu_class === "integrated"
-                        ? `, ${t("admin.calibration.gpuIntegrated", "iGPU")}`
-                        : calib.gpu_class === "discrete"
-                          ? `, ${t("admin.calibration.gpuDiscrete", "dedicated GPU")}`
-                          : ""
-                    })`
-                  : t("admin.calibration.hwNone", "no GPU accelerator detected")}
-              </Row>
-              {calib?.benchmarked_at ? (
-                <Row theme={theme} label={t("admin.calibration.lastRun", "Last calibrated")}>
-                  {`${fmtDate(calib.benchmarked_at)} (${(calib.benchmark_duration_ms / 1000).toFixed(1)}s)`}
-                </Row>
-              ) : null}
-
-              {fallbacks.length > 0 && (
-                <View style={[s.warnBox, { marginTop: 12 }]}>
-                  <Text style={{ color: theme.colors.warning, fontSize: 13, fontWeight: "600" }}>
-                    {t("admin.calibration.hwFallbacks", "Hardware fallbacks")}
-                  </Text>
-                  {fallbacks
-                    .slice()
-                    .reverse()
-                    .map((f, i) => (
-                      <Text key={i} style={{ color: theme.colors.text, fontSize: 12, marginTop: 4 }}>
-                        {(f.codec || "h264").toUpperCase()} → software · {fallbackReasonKey(t, f.class)} ·{" "}
-                        <Text style={{ color: theme.colors.textMuted }}>{fmtDate(f.at)}</Text>
-                      </Text>
-                    ))}
-                </View>
-              )}
-
-              <Pressable
-                onPress={() => recalibrate.mutate()}
-                disabled={recalibrate.isPending}
-                accessibilityRole="button"
-                testID="recalibrate-btn"
-                style={[s.primaryBtn, { opacity: recalibrate.isPending ? 0.5 : 1 }]}
-              >
-                {recalibrate.isPending ? (
-                  <ActivityIndicator size="small" color={theme.colors.onAccent} />
-                ) : (
-                  <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 15 }}>
-                    {t("admin.calibration.recalibrate", "Recalibrate")}
-                  </Text>
-                )}
-              </Pressable>
-              <Text style={[s.hint, { textAlign: "center", marginTop: 8 }]}>
-                {t(
-                  "admin.calibration.recalibrateHint",
-                  "Re-run the benchmark after enabling hardware acceleration, swapping the CPU, or migrating the container to a different host.",
-                )}
-              </Text>
+        ) : (
+          <View style={{ padding: 16 }}>
+            <View testID="transcoding-settings">
+              <SectionHeading id="settings" title={t("admin.settingsLayout.transcodingSettings")} desc={t("admin.settingsLayout.transcodingSettingsDesc")} />
+              <EncodeSettingsGroup />
+              <CapacitySettingsGroup />
+              <ServerSettingsGroup
+                title={t("admin.settingsLayout.groupCache")}
+                description={t("admin.settingsLayout.groupCacheDesc")}
+                fields={["transcodeCacheMaxGB"]}
+                saveTestID="server-settings-save-cache"
+                testID="group-cache"
+              />
+              <AdvancedLimitsGroup />
             </View>
 
-            {/* --- Live playback (read-only) + load test ---------------------- */}
-            <Text style={s.sectionTitle}>{t("admin.transcoding.livePlaybackTitle", "Live playback capacity")}</Text>
-            <View style={s.card}>
-              <Text style={[s.hint, { marginTop: 0 }]}>{t("admin.transcoding.livePlaybackSubtitle")}</Text>
-              {vs && (
-                <Text style={s.hint}>
-                  {t("admin.transcoding.videoSessionsAutoAdjusts", "Adjusts automatically if your hardware changes or a GPU becomes unavailable.")}
-                </Text>
-              )}
+            <View testID="transcoding-diagnostics">
+              <SectionHeading id="diagnostics" title={t("admin.settingsLayout.transcodingDiagnostics")} desc={t("admin.settingsLayout.transcodingDiagnosticsDesc")} />
 
-              {(benchSource?.codec || decodeRates.length > 0) && (
-                <Text style={s.hint}>
-                  {benchSource?.codec
-                    ? t("admin.transcoding.videoBenchSource", {
-                        codec: codecLabel(benchSource.codec),
-                        height: benchSource.height,
-                      })
-                    : ""}
-                  {decodeRates.length > 0 && benchSource?.codec ? " · " : ""}
-                  {decodeRates
-                    .map((d) => t("admin.transcoding.videoDecodeRate", { codec: codecLabel(d.codec), fps: Math.round(d.fps ?? 0) }))
-                    .join(" · ")}
-                </Text>
-              )}
+              {/* --- Encode calibration (measured) ---------------------------- */}
+              <Text style={s.sectionTitle}>{t("admin.calibration.cardTitle", "Encode calibration")}</Text>
+              <View style={s.card}>
+                <Text style={[s.hint, { marginTop: 0 }]}>{t("admin.calibration.cardSubtitle")}</Text>
+                <Row theme={theme} label={t("admin.calibration.softwareMax", "Software encode cap")}>
+                  {calib ? `${calib.software_max_height}p (${t("admin.calibration.libx264", "libx264 veryfast")})` : "-"}
+                </Row>
+                {calib?.software_hdr_max_height ? (
+                  <Row theme={theme} label={t("admin.calibration.softwareHdrMax", "Software HDR cap")}>
+                    {`${calib.software_hdr_max_height}p (${t("admin.calibration.hdrTonemap", "HDR→SDR tonemap")})`}
+                  </Row>
+                ) : null}
+                <Row theme={theme} label={t("admin.calibration.hwMax", "Hardware encode cap")}>
+                  {calib && calib.hw_max_height > 0
+                    ? `${calib.hw_max_height}p (${calib.hw_backend ?? ""}${
+                        calib.gpu_class === "integrated"
+                          ? `, ${t("admin.calibration.gpuIntegrated", "iGPU")}`
+                          : calib.gpu_class === "discrete"
+                            ? `, ${t("admin.calibration.gpuDiscrete", "dedicated GPU")}`
+                            : ""
+                      })`
+                    : t("admin.calibration.hwNone", "no GPU accelerator detected")}
+                </Row>
+                {calib?.benchmarked_at ? (
+                  <Row theme={theme} label={t("admin.calibration.lastRun", "Last calibrated")}>
+                    {`${fmtDate(calib.benchmarked_at)} (${(calib.benchmark_duration_ms / 1000).toFixed(1)}s)`}
+                  </Row>
+                ) : null}
 
-              {pools.length > 0 ? (
-                pools.map((pool) => {
-                  const used = pool.budgetUsed ?? 0;
-                  const total = pool.budgetTotal ?? 0;
-                  const pct = total > 0 ? Math.min(100, Math.max(0, (used / total) * 100)) : 0;
-                  const rungs = poolRungFits(pool);
-                  const label =
-                    pool.pool === "gpu"
-                      ? t("admin.transcoding.videoPoolGpu", "Graphics card (GPU)")
-                      : t("admin.transcoding.videoPoolCpu", "Processor (CPU)");
-                  return (
-                    <View key={pool.pool} style={{ marginTop: 8 }}>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>{label}</Text>
-                        <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-                          {t("admin.transcoding.videoPoolBudget", "{{used}} / {{total}} in use", {
-                            used: Math.round(used * 100) / 100,
-                            total: Math.round(total * 100) / 100,
-                          })}
-                        </Text>
-                      </View>
-                      <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.colors.border, marginTop: 4 }}>
-                        <View
-                          style={{
-                            height: 6,
-                            borderRadius: 3,
-                            width: `${pct}%`,
-                            backgroundColor: theme.colors.accent,
-                          }}
-                        />
-                      </View>
-                      {rungs.map((r) => (
-                        <Text key={r.height} style={[s.hint, { marginTop: 2 }]}>
-                          {t("admin.transcoding.videoPoolRungFit", "~{{count}} streams at {{height}}p at a time", {
-                            count: r.maxStreams ?? 1,
-                            height: r.height,
-                          })}
+                {fallbacks.length > 0 && (
+                  <View style={[s.warnBox, { marginTop: 12 }]}>
+                    <Text style={{ color: theme.colors.warning, fontSize: 13, fontWeight: "600" }}>
+                      {t("admin.calibration.hwFallbacks", "Hardware fallbacks")}
+                    </Text>
+                    {fallbacks
+                      .slice()
+                      .reverse()
+                      .map((f, i) => (
+                        <Text key={i} style={{ color: theme.colors.text, fontSize: 12, marginTop: 4 }}>
+                          {(f.codec || "h264").toUpperCase()} → software · {fallbackReasonKey(t, f.class)} ·{" "}
+                          <Text style={{ color: theme.colors.textMuted }}>{fmtDate(f.at)}</Text>
                         </Text>
                       ))}
-                      {sourceFits(rungs).length > 0 && (
-                        <View style={{ marginTop: 8, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
-                          <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "600" }}>
-                            {t("admin.transcoding.videoSourceTitle", "Depending on what is being decoded")}
+                  </View>
+                )}
+
+                <Pressable
+                  onPress={() => recalibrate.mutate()}
+                  disabled={recalibrate.isPending}
+                  accessibilityRole="button"
+                  testID="recalibrate-btn"
+                  style={[s.primaryBtn, { opacity: recalibrate.isPending ? 0.5 : 1 }]}
+                >
+                  {recalibrate.isPending ? (
+                    <ActivityIndicator size="small" color={theme.colors.onAccent} />
+                  ) : (
+                    <Text style={{ color: theme.colors.onAccent, fontWeight: "600", fontSize: 15 }}>
+                      {t("admin.calibration.recalibrate", "Recalibrate")}
+                    </Text>
+                  )}
+                </Pressable>
+                <Text style={[s.hint, { textAlign: "center", marginTop: 8 }]}>
+                  {t(
+                    "admin.calibration.recalibrateHint",
+                    "Re-run the benchmark after enabling hardware acceleration, swapping the CPU, or migrating the container to a different host.",
+                  )}
+                </Text>
+              </View>
+
+              {/* --- Live playback (read-only) + load test ---------------------- */}
+              <Text style={s.sectionTitle}>{t("admin.transcoding.livePlaybackTitle", "Live playback capacity")}</Text>
+              <View style={s.card}>
+                <Text style={[s.hint, { marginTop: 0 }]}>{t("admin.transcoding.livePlaybackSubtitle")}</Text>
+                {vs && (
+                  <Text style={s.hint}>
+                    {t("admin.transcoding.videoSessionsAutoAdjusts", "Adjusts automatically if your hardware changes or a GPU becomes unavailable.")}
+                  </Text>
+                )}
+
+                {(benchSource?.codec || decodeRates.length > 0) && (
+                  <Text style={s.hint}>
+                    {benchSource?.codec
+                      ? t("admin.transcoding.videoBenchSource", {
+                          codec: codecLabel(benchSource.codec),
+                          height: benchSource.height,
+                        })
+                      : ""}
+                    {decodeRates.length > 0 && benchSource?.codec ? " · " : ""}
+                    {decodeRates
+                      .map((d) => t("admin.transcoding.videoDecodeRate", { codec: codecLabel(d.codec), fps: Math.round(d.fps ?? 0) }))
+                      .join(" · ")}
+                  </Text>
+                )}
+
+                {pools.length > 0 ? (
+                  pools.map((pool) => {
+                    const used = pool.budgetUsed ?? 0;
+                    const total = pool.budgetTotal ?? 0;
+                    const pct = total > 0 ? Math.min(100, Math.max(0, (used / total) * 100)) : 0;
+                    const rungs = poolRungFits(pool);
+                    const label =
+                      pool.pool === "gpu"
+                        ? t("admin.transcoding.videoPoolGpu", "Graphics card (GPU)")
+                        : t("admin.transcoding.videoPoolCpu", "Processor (CPU)");
+                    return (
+                      <View key={pool.pool} style={{ marginTop: 8 }}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={{ color: theme.colors.text, fontSize: 14, fontWeight: "600" }}>{label}</Text>
+                          <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
+                            {t("admin.transcoding.videoPoolBudget", "{{used}} / {{total}} in use", {
+                              used: Math.round(used * 100) / 100,
+                              total: Math.round(total * 100) / 100,
+                            })}
                           </Text>
-                          {sourceFits(rungs).map((f) => (
-                            <View
-                              key={`${f.source?.codec}-${f.source?.height}`}
-                              style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 2 }}
-                            >
-                              <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-                                {codecLabel(f.source?.codec)} {f.source?.height}p
-                              </Text>
-                              <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
-                                {t("admin.transcoding.videoSourceStreams", { count: f.maxStreams ?? 1 })}
-                              </Text>
-                            </View>
-                          ))}
                         </View>
-                      )}
-                    </View>
-                  );
-                })
-              ) : (
-                <>
-                  {vs && (
-                    <Text style={{ color: theme.colors.textMuted, fontSize: 14 }}>
-                      {t("admin.transcoding.videoSessionsMeasured", "Capacity: {{auto}} simultaneous video streams. Currently in use: {{active}}.", {
-                        auto: vs.autoCapacity,
-                        active: vs.active,
-                      })}
-                    </Text>
-                  )}
-                  {ev && ev.derived !== false && (
-                    <Text style={s.hint}>
-                      {t(
-                        "admin.transcoding.videoSessionsEvidence",
-                        "Measured: {{height}}p at {{fps}} fps for {{requiredFps}} required, {{cores}} cores.",
-                        {
-                          height: ev.height,
-                          fps: Math.round((ev.fps ?? 0) * 10) / 10,
-                          requiredFps: Math.round((ev.requiredFps ?? 0) * 10) / 10,
-                          cores: ev.cpuBudget,
-                        },
-                      )}
-                    </Text>
-                  )}
-                  {ev && ev.derived === false && (
-                    <Text style={[s.hint, { color: theme.colors.warning }]}>
-                      {t("admin.transcoding.videoSessionsNotMeasured", "Capacity not measured (no benchmark available), conservative fallback to 1.")}
-                    </Text>
-                  )}
-                </>
-              )}
-              {/* Load test: real simulated viewers, same section as the web's
-                  Live-playback card (VideoSessionsCard + LoadTestCard). */}
-              <LoadTestSection pools={pools} />
+                        <View style={{ height: 6, borderRadius: 3, backgroundColor: theme.colors.border, marginTop: 4 }}>
+                          <View
+                            style={{
+                              height: 6,
+                              borderRadius: 3,
+                              width: `${pct}%`,
+                              backgroundColor: theme.colors.accent,
+                            }}
+                          />
+                        </View>
+                        {rungs.map((r) => (
+                          <Text key={r.height} style={[s.hint, { marginTop: 2 }]}>
+                            {t("admin.transcoding.videoPoolRungFit", "~{{count}} streams at {{height}}p at a time", {
+                              count: r.maxStreams ?? 1,
+                              height: r.height,
+                            })}
+                          </Text>
+                        ))}
+                        {sourceFits(rungs).length > 0 && (
+                          <View style={{ marginTop: 8, borderTopWidth: 1, borderTopColor: theme.colors.border, paddingTop: 8 }}>
+                            <Text style={{ color: theme.colors.text, fontSize: 12, fontWeight: "600" }}>
+                              {t("admin.transcoding.videoSourceTitle", "Depending on what is being decoded")}
+                            </Text>
+                            {sourceFits(rungs).map((f) => (
+                              <View
+                                key={`${f.source?.codec}-${f.source?.height}`}
+                                style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 2 }}
+                              >
+                                <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
+                                  {codecLabel(f.source?.codec)} {f.source?.height}p
+                                </Text>
+                                <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>
+                                  {t("admin.transcoding.videoSourceStreams", { count: f.maxStreams ?? 1 })}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })
+                ) : (
+                  <>
+                    {vs && (
+                      <Text style={{ color: theme.colors.textMuted, fontSize: 14 }}>
+                        {t("admin.transcoding.videoSessionsMeasured", "Capacity: {{auto}} simultaneous video streams. Currently in use: {{active}}.", {
+                          auto: vs.autoCapacity,
+                          active: vs.active,
+                        })}
+                      </Text>
+                    )}
+                    {ev && ev.derived !== false && (
+                      <Text style={s.hint}>
+                        {t(
+                          "admin.transcoding.videoSessionsEvidence",
+                          "Measured: {{height}}p at {{fps}} fps for {{requiredFps}} required, {{cores}} cores.",
+                          {
+                            height: ev.height,
+                            fps: Math.round((ev.fps ?? 0) * 10) / 10,
+                            requiredFps: Math.round((ev.requiredFps ?? 0) * 10) / 10,
+                            cores: ev.cpuBudget,
+                          },
+                        )}
+                      </Text>
+                    )}
+                    {ev && ev.derived === false && (
+                      <Text style={[s.hint, { color: theme.colors.warning }]}>
+                        {t("admin.transcoding.videoSessionsNotMeasured", "Capacity not measured (no benchmark available), conservative fallback to 1.")}
+                      </Text>
+                    )}
+                  </>
+                )}
+                {/* Load test: real simulated viewers, same section as the web's
+                    Live-playback card (VideoSessionsCard + LoadTestCard). */}
+                <LoadTestSection pools={pools} />
+              </View>
             </View>
           </View>
-        </View>
-      )}
-    </ScrollView>
+        )}
+      </ScrollView>
+    </ScreenFrame>
   );
 }
 

@@ -18,7 +18,7 @@ export function CollectionCard({ collection }: CollectionCardProps) {
       params={{ collectionId: collection.id }}
       // The width of a title card (MediaCard): a home row of collections read
       // as a row of smaller posters next to the others.
-      className="group block flex-shrink-0 w-40 sm:w-48"
+      className="group block flex-shrink-0 w-40 sm:w-48 phone-land:w-32"
       data-testid="collection-card"
     >
       <div

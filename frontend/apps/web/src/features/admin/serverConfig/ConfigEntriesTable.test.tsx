@@ -27,6 +27,23 @@ function renderRow() {
   );
 }
 
+describe("ConfigRow long value", () => {
+  const row = (value: string) => render(<table><tbody><ConfigRow entry={{ key: "k", value }} /></tbody></table>);
+
+  it("folds a long value and opens it on demand", () => {
+    row("x".repeat(500));
+    const toggle = screen.getByRole("button", { name: "common.readMore" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "common.showLess" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("offers no toggle on a short value", () => {
+    row("on");
+    expect(screen.queryByRole("button", { name: "common.readMore" })).toBeNull();
+  });
+});
+
 // Confirm-to-act on the delete button (window.confirm replaced): the first
 // click only ARMS, the second click deletes.
 describe("ConfigRow delete confirm-to-act", () => {

@@ -3147,7 +3147,25 @@ body.music-on .deep-screen {
   margin-top: 0.2rem;
   color: var(--text-muted);
 }
+.playlist-actions {
+  display: flex;
+  padding-bottom: 1.2rem;
+}
+.playlist-line {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.playlist-play {
+  flex: none;
+  display: flex;
+  padding: 1.2rem 1.6rem;
+  border-radius: var(--r-md);
+  color: var(--accent);
+}
 .playlist-row {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   padding: 1.1rem 2rem;
@@ -4101,9 +4119,10 @@ body.music-on .deep-screen {
   font-size: 2rem;
   font-weight: 700;
   margin: 0.4rem 0 1.6rem;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .nextep-actions {
   display: flex;

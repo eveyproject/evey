@@ -100,6 +100,7 @@ export function SmtpSettingsCard({ entries, saveEntry, saving }: SmtpSettingsCar
 
   const input = (label: string, value: string, onChangeText: (v: string) => void, placeholder: string, extra: Record<string, unknown> = {}) => (
     <TextInput
+      disableFullscreenUI
       accessibilityLabel={label}
       value={value}
       onChangeText={onChangeText}
@@ -142,6 +143,7 @@ export function SmtpSettingsCard({ entries, saveEntry, saving }: SmtpSettingsCar
       <SettingRow label={passwordLabel} info={t("admin.settingsHelp.smtpPassword")} testID="setting-row-smtp-password">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <TextInput
+            disableFullscreenUI
             value={password}
             onChangeText={setPassword}
             accessibilityLabel={passwordLabel}
@@ -191,5 +193,5 @@ const styles = (t: ReturnType<typeof useTheme>) =>
     input: { backgroundColor: t.colors.surfaceRaised, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, color: t.colors.text, borderRadius: t.radii.md, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
     showBtn: { paddingHorizontal: 10, paddingVertical: 10, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, backgroundColor: t.colors.surfaceRaised },
     testBtn: { borderRadius: t.radii.md, paddingVertical: 14, alignItems: "center", marginTop: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: t.colors.border, backgroundColor: t.colors.surfaceRaised },
-    hint: { color: t.colors.textMuted, fontSize: 12, marginTop: 8, marginBottom: 4 },
+    hint: { color: t.colors.textMuted, fontSize: 12, marginTop: 8, marginBottom: 12 },
   });

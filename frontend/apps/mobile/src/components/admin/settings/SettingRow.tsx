@@ -49,8 +49,11 @@ export function SettingRow({ label, info, hint, restart = false, reset, error, k
   const heading = (
     // testID: a test finds every row's label and its "i" through it.
     <View style={styles.heading} testID="setting-heading">
-      <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
-      {info ? <InfoButton label={label} info={info} /> : null}
+      {/* One unit: the "i" stays beside its label, only the badge wraps under. */}
+      <View style={styles.labelLine}>
+        <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+        {info ? <InfoButton label={label} info={info} /> : null}
+      </View>
       {restart ? (
         <View style={[styles.badge, { borderColor: theme.colors.warning }]} testID="setting-restart-badge">
           <Text style={{ color: theme.colors.warning, fontSize: 11, fontWeight: "600" }}>{t("admin.serverConfig.appliedOnRestart")}</Text>
@@ -113,6 +116,7 @@ export function SettingRow({ label, info, hint, restart = false, reset, error, k
 const styles = StyleSheet.create({
   row: { paddingVertical: 12 },
   heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 4 },
+  labelLine: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   label: { fontSize: FONT_SIZE.sm, fontWeight: "500", flexShrink: 1 },
   badge: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 1 },
   toggleLine: { flexDirection: "row", alignItems: "center", gap: 12 },

@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback } from "react";
-import { View, Text, FlatList, Pressable, TextInput, Modal, Switch, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, FlatList, Pressable, TextInput, Modal, ActivityIndicator, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Stack } from "expo-router";
@@ -20,6 +20,8 @@ import {
 import type { V1MediaRequestProto, V1UserAccessOverride } from "@evey/api";
 import { toast } from "@evey/store";
 import { useTheme } from "../../../src/providers/ThemeProvider";
+import { AppSwitch } from "../../../src/components/AppSwitch";
+import { useKeyboardHeight } from "../../../src/hooks/useKeyboardHeight";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { capitalizeStatus, requestStatusI18nKey, STATUS_FILTERS, type StatusFilter } from "../../../src/components/admin/mediaRequestsHelpers";
 import { RequestFacts, RequestOverview, RequestTitleLink, useExternalTitleLink } from "../../../src/components/requests/RequestDetails";
@@ -415,11 +417,10 @@ function AccessTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 {t("admin.mediaRequests.accessDefaultDesc")}
               </Text>
             </View>
-            <Switch
+            <AppSwitch
               value={settings?.defaultEnabled ?? false}
               onValueChange={() => setDefault.mutate({ data: { enabled: !(settings?.defaultEnabled ?? false) } })}
               disabled={setDefault.isPending}
-              trackColor={{ true: theme.colors.accent }}
             />
           </View>
 
@@ -498,6 +499,7 @@ function AccessTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
 export default function AdminMediaRequestsScreen() {
   const theme = useTheme();
+  const keyboard = useKeyboardHeight();
   const { t } = useTranslation();
   const [tab, setTab] = useState<Tab>("queue");
 
@@ -507,7 +509,7 @@ export default function AdminMediaRequestsScreen() {
   ];
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg, paddingBottom: keyboard }}>
       <Stack.Screen options={{
         headerShown: true,
         title: t("admin.mediaRequests.title"),
@@ -545,7 +547,7 @@ const styles = StyleSheet.create({
   tabBar: { flexDirection: "row", padding: 8, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   tabBtn: { flex: 1, paddingVertical: 8, alignItems: "center" },
   card: { padding: 14 },
-  // 48x72 was too small for the operator to tell editions apart (2026-10-07).
+  // 48x72 was too small for the operator to tell editions apart.
   posterThumb: { width: 84, height: 126, flexShrink: 0 },
   badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4 },
   filterChip: { paddingHorizontal: 12, paddingVertical: 8 },

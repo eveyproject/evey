@@ -11,7 +11,6 @@ export const USERS_QUERY_KEY = getUserServiceListUsersQueryKey();
 export const INVITES_QUERY_KEY = getUserServiceListInviteLinksQueryKey();
 
 export const BITRATE_OPTIONS = [
-  { label: "Unlimited", value: 0 },
   { label: "1 Mbps", value: 1000 },
   { label: "2 Mbps", value: 2000 },
   { label: "4 Mbps", value: 4000 },

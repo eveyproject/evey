@@ -21,20 +21,22 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
   Pressable: ({ children, onPress, accessibilityLabel, ...p }: any) =>
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),
-  FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) =>
+  FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent }: any) =>
     React.createElement(
       "div",
-      null,
+      { "data-testid": "list" },
+      ListHeaderComponent,
       (data ?? []).length === 0
         ? (ListEmptyComponent ?? null)
         : data.map((item: any, i: number) =>
             React.createElement(React.Fragment, { key: keyExtractor ? keyExtractor(item, i) : i }, renderItem({ item, index: i })),
           ),
     ),
-  Dimensions: { get: () => ({ width: 390, height: 844 }) },
+  useWindowDimensions: () => ({ width: 390, height: 844 }),
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1, absoluteFillObject: {} },
   Alert: { alert: vi.fn() },
 }));
+vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 vi.mock("expo-image", () => ({ Image: (p: any) => React.createElement("img", { alt: "", ...p }) }));
 vi.mock("@expo/vector-icons/Ionicons", () => ({ default: (p: any) => React.createElement("span", p) }));
 vi.mock("expo-router", () => ({ useLocalSearchParams: () => ({}), router: { push: vi.fn() } }));
@@ -163,6 +165,15 @@ describe("MusicScreen", () => {
     fetchState.rejectLibraries?.(new Error("boom"));
     await waitFor(() => expect(screen.getByTestId("load-failed")).toBeTruthy());
     expect(screen.queryByText("media.music.noMusicLibraries")).toBeNull();
+  });
+
+  // Pinned above the list, the title, tabs and filters filled a sideways phone
+  // and no track could be reached.
+  it("scrolls its title, tabs and search away with the list", async () => {
+    await openTracks();
+    const list = screen.getByTestId("list");
+    for (const text of ["media.music.title", "media.music.tracks"]) expect(list.contains(screen.getByText(text))).toBe(true);
+    expect(list.contains(screen.getByPlaceholderText("media.search.placeholder"))).toBe(true);
   });
 
   // The demo's playlists are the shared account's and the server refuses

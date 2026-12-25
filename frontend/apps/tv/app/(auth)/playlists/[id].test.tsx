@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, screen } from "@testing-library/react";
+import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import React from "react";
 
 // --- React Native mock -----------------------------------------------------
@@ -78,6 +78,13 @@ const setQueueMock = vi.fn();
 vi.mock("../../../src/stores/musicQueue", () => ({
   useMusicQueueStore: (sel: (s: { setQueue: typeof setQueueMock }) => unknown) => sel({ setQueue: setQueueMock }),
   trackToQueueTrack: (t: { id?: string; title?: string; artist?: string }) => ({ id: t.id ?? "", title: t.title ?? "", artist: t.artist ?? "" }),
+}));
+
+vi.mock("@expo/vector-icons/Ionicons", () => ({ default: () => null }));
+const getItem = vi.hoisted(() => vi.fn());
+vi.mock("@evey/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@evey/api")>()),
+  libraryServiceGetMediaItem: (id: string) => getItem(id),
 }));
 
 import PlaylistDetailScreen from "./[id]";
@@ -184,6 +191,20 @@ describe("PlaylistDetailScreen (TV) music items", () => {
     render(<PlaylistDetailScreen />);
 
     expect(screen.getByText("An artist")).toBeTruthy();
+  });
+
+  it("plays the videos from the row asked for, and the kind the playlist opens with for all", async () => {
+    getItem.mockResolvedValue({ id: "m-1", type: "MEDIA_ITEM_TYPE_MOVIE" });
+    playlistDetailMock.mockReturnValue({ data: MIXED, isLoading: false, isError: false, refetch: vi.fn() });
+    render(<PlaylistDetailScreen />);
+
+    expect(screen.getByLabelText("common.playAll").getAttribute("data-tv-preferred-focus")).toBe("true");
+    fireEvent.click(screen.getByLabelText("Play from here: A film"));
+    await waitFor(() => expect(pushMock).toHaveBeenCalledWith("/player/m-1?playlist=pl-1&entry=m-1"));
+    expect(setQueueMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText("common.playAll"));
+    expect(setQueueMock).toHaveBeenCalledWith(expect.any(Array), 0);
   });
 
   it("still opens the video page for a video item", () => {

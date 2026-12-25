@@ -13,11 +13,14 @@ interface DrawerContextValue {
   translateX: Animated.Value;
 }
 
+// Off screen with the widest camera cutout added to the tray.
+const CLOSED_X = -400;
+
 const DrawerContext = createContext<DrawerContextValue | null>(null);
 
 export function DrawerProvider({ children }: { children: React.ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const translateX = useRef(new Animated.Value(-280)).current;
+  const translateX = useRef(new Animated.Value(CLOSED_X)).current;
   const triggerRef = useRef<ViewInstance | null>(null);
 
   // Stop any in-flight spring on unmount so a rapidly-mounted next provider
@@ -40,7 +43,7 @@ export function DrawerProvider({ children }: { children: React.ReactNode }) {
 
   const slideOut = useCallback((onClosed?: () => void) => {
     Animated.spring(translateX, {
-      toValue: -280,
+      toValue: CLOSED_X,
       useNativeDriver: true,
       tension: 80,
       friction: 10,

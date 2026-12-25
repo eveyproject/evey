@@ -208,6 +208,8 @@ person:
   guestStar: Estrella invitada
   yearsOld: años
 detail:
+  more: "Más"
+  runtimeDays: "{{days}} d {{hours}} h"
   shareLink: Compartir enlace
   notFound: Elemento multimedia no encontrado.
   play: Reproducir
@@ -579,6 +581,7 @@ playlist:
   noItemsManual: Añade elementos desde la página de detalle del medio.
   removedFromPlaylist: Eliminado de la lista de reproducción
   failedRemove: Error al eliminar
+  playFrom: "Reproducir desde aquí"
   moveItemUp: Subir
   moveItemDown: Bajar
   removeItem: Eliminar

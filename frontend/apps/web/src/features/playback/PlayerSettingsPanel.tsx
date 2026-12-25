@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Settings, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { PHONE_SHEET, PHONE_TAP, keepTouch } from "./playerPhone";
 import { formatAudioTrackLabel, type AudioStream } from "./AudioTrackSelector";
 import { tagAudioTrackLabel } from "@evey/api";
 import type { SubtitleStream } from "./SubtitleSelector";
@@ -32,6 +33,10 @@ const SUBTITLE_COLORS = [
   { labelKey: "player.colors.orange", value: "#fb923c" },
 ];
 
+
+// A struck-out swatch: "no background" shares its colour with black.
+const NO_BACKGROUND_PATTERN =
+  "linear-gradient(to top right, transparent 46%, var(--color-danger) 46%, var(--color-danger) 54%, transparent 54%)";
 
 const SUBTITLE_FONTS = [
   { labelKey: "player.fonts.default", value: "" },
@@ -88,11 +93,11 @@ function OffsetStepper({ label, valueMs, onChange, disabled, hint, testId }: {
   };
   return (
     <div className="px-4 py-2" data-testid={testId}>
-      <div className="flex items-center justify-between mb-1.5">
+      <div className="flex items-center justify-between gap-2 mb-1.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">{label}</span>
         <span
           aria-live="polite"
-          className={`text-xs ${valueMs !== 0 ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
+          className={`text-xs whitespace-nowrap ${valueMs !== 0 ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}
         >
           {formatOffset(valueMs)}
         </span>
@@ -101,7 +106,7 @@ function OffsetStepper({ label, valueMs, onChange, disabled, hint, testId }: {
         <button
           onClick={() => step(-1)}
           disabled={disabled}
-          className="flex-1 py-1 rounded bg-[var(--surface-raised)] text-sm text-[var(--text)] hover:bg-[var(--border)] disabled:opacity-40 transition-colors-fast"
+          className="flex-1 py-1 phone:py-2 rounded bg-[var(--surface-raised)] text-sm text-[var(--text)] hover:bg-[var(--border)] disabled:opacity-40 transition-colors-fast"
           aria-label={`${label} -`}
           data-testid={`${testId}-minus`}
         >
@@ -111,7 +116,7 @@ function OffsetStepper({ label, valueMs, onChange, disabled, hint, testId }: {
           onClick={() => onChange(0)}
           disabled={disabled || valueMs === 0}
           aria-label={`${label} 0`}
-          className="px-2 py-1 rounded text-xs text-[var(--text-muted)] hover:bg-[var(--surface-raised)] disabled:opacity-40 transition-colors-fast"
+          className="px-2 py-1 phone:px-4 phone:py-2 rounded text-xs text-[var(--text-muted)] hover:bg-[var(--surface-raised)] disabled:opacity-40 transition-colors-fast"
           data-testid={`${testId}-reset`}
         >
           0
@@ -119,7 +124,7 @@ function OffsetStepper({ label, valueMs, onChange, disabled, hint, testId }: {
         <button
           onClick={() => step(1)}
           disabled={disabled}
-          className="flex-1 py-1 rounded bg-[var(--surface-raised)] text-sm text-[var(--text)] hover:bg-[var(--border)] disabled:opacity-40 transition-colors-fast"
+          className="flex-1 py-1 phone:py-2 rounded bg-[var(--surface-raised)] text-sm text-[var(--text)] hover:bg-[var(--border)] disabled:opacity-40 transition-colors-fast"
           aria-label={`${label} +`}
           data-testid={`${testId}-plus`}
         >
@@ -138,7 +143,7 @@ function SubMenuHeader({ label, onBack }: { label: string; onBack: () => void })
       onClick={onBack}
       aria-label={t("common.back")}
       title={t("common.back")}
-      className="flex items-center gap-2 w-full px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wider hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
+      className="flex items-center gap-2 w-full px-3 pt-2 pb-1 phone:py-2.5 text-left text-xs font-semibold uppercase tracking-wider hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text-muted)]"
     >
       <ChevronLeft size={14} aria-hidden="true" />
       {label}
@@ -240,6 +245,8 @@ export function SettingsPanel({
   const subtitleFontFamily = subtitleStyle?.fontFamily ?? "";
   const subtitleBgColor = subtitleStyle?.bgColor ?? "#000000";
   const subtitleBgOpacity = subtitleStyle?.bgOpacity ?? 75;
+  const isBgSelected = (c: (typeof SUBTITLE_BG_COLORS)[number]) =>
+    subtitleBgColor === c.value && (c.opacity !== undefined ? subtitleBgOpacity === c.opacity : subtitleBgOpacity > 0);
   const subtitlePosition = subtitleStyle?.position ?? "bottom";
   const subtitleShadow = subtitleStyle?.shadow ?? false;
   const extSubInputRef = useRef<HTMLInputElement>(null);
@@ -284,15 +291,16 @@ export function SettingsPanel({
         aria-expanded={open}
         aria-haspopup="true"
         title={t("player.controls.settings")}
-        className="text-white hover:text-[var(--accent)] transition-colors-fast p-1"
+        className={`${PHONE_TAP} text-white hover:text-[var(--accent)] transition-colors-fast p-1`}
       >
         <Settings size={20} aria-hidden="true" />
       </button>
 
       {open && (
         <div
-          className="absolute bottom-full mb-2 right-0 w-56 rounded-[var(--radius-md)] shadow-xl overflow-y-auto z-badge max-h-[80vh] bg-[var(--surface)] border border-[var(--border)]"
+          className={`absolute bottom-full mb-2 right-0 w-56 rounded-[var(--radius-md)] shadow-xl overflow-y-auto z-badge max-h-[80vh] bg-[var(--surface)] border border-[var(--border)] ${PHONE_SHEET}`}
           onClick={(e) => e.stopPropagation()}
+          onTouchStart={keepTouch}
         >
           {menu === "main" && (
             <>
@@ -302,7 +310,7 @@ export function SettingsPanel({
               {onAutoQualityToggle && (
                 <button
                   onClick={() => select(() => onAutoQualityToggle(true))}
-                  className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${autoQuality ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                  className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${autoQuality ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                 >
                   <span>{t("player.settings.auto")}{autoQuality && autoQualityLabel ? ` (${autoQualityLabel})` : ""}</span>
                   {autoQuality && <CheckIcon />}
@@ -312,7 +320,7 @@ export function SettingsPanel({
                 <button
                   key={q.value}
                   onClick={() => select(() => { onAutoQualityToggle?.(false); onQualityChange(q.value); })}
-                  className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${!autoQuality && q.value === currentQuality ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                  className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${!autoQuality && q.value === currentQuality ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                 >
                   <span>{q.label}</span>
                   {!autoQuality && q.value === currentQuality && <CheckIcon />}
@@ -325,10 +333,10 @@ export function SettingsPanel({
                   <button
                     onClick={() => setMenu("audio")}
                     data-testid="player-settings-audio"
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.settings.audio")}</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 phone:min-w-0 phone:text-right">
                       <span className="text-xs text-[var(--text-muted)]">{currentAudioLabel}</span>
                       <ChevronRightIcon />
                     </span>
@@ -341,10 +349,10 @@ export function SettingsPanel({
                   <div className="mx-3 my-1 border-t border-[var(--border)]" />
                   <button
                     onClick={() => setMenu("subtitles")}
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.settings.subtitles")}</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 phone:min-w-0 phone:text-right">
                       <span className="text-xs text-[var(--text-muted)]">{currentSubLabel}</span>
                       <ChevronRightIcon />
                     </span>
@@ -357,10 +365,10 @@ export function SettingsPanel({
                   <div className="mx-3 my-1 border-t border-[var(--border)]" />
                   <button
                     onClick={() => setMenu("speed")}
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.settings.speed")}</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 phone:min-w-0 phone:text-right">
                       <span className="text-xs text-[var(--text-muted)]">{currentSpeedLabel}</span>
                       <ChevronRightIcon />
                     </span>
@@ -375,7 +383,7 @@ export function SettingsPanel({
                     role="switch"
                     aria-checked={autoplayNext}
                     onClick={() => onAutoplayNextChange(!autoplayNext)}
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.settings.autoplayNext")}</span>
                     <span className={`text-xs ${autoplayNext ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>
@@ -390,7 +398,7 @@ export function SettingsPanel({
                   <div className="mx-3 my-1 border-t border-[var(--border)]" />
                   <button
                     onClick={() => setMenu("subtitle-style")}
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.settings.subtitleStyle")}</span>
                     <ChevronRightIcon />
@@ -404,10 +412,10 @@ export function SettingsPanel({
                   <button
                     onClick={() => setMenu("sleep")}
                     data-testid="sleep-timer-trigger"
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.settings.sleepTimer")}</span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex items-center gap-1 phone:min-w-0 phone:text-right">
                       <span className={`text-xs ${sleepTimerState !== null ? "text-[var(--accent)]" : "text-[var(--text-muted)]"}`}>{currentSleepLabel}</span>
                       <ChevronRightIcon />
                     </span>
@@ -460,7 +468,7 @@ export function SettingsPanel({
                   <button
                     key={s.index}
                     onClick={() => select(() => onAudioChange(s.index))}
-                    className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${s.index === currentAudioIndex ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                    className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${s.index === currentAudioIndex ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                   >
                     <span>{label}</span>
                     {s.index === currentAudioIndex && <CheckIcon />}
@@ -475,7 +483,7 @@ export function SettingsPanel({
               <SubMenuHeader label={t("player.settings.subtitles")} onBack={() => setMenu("main")} />
               <button
                 onClick={() => select(() => onSubtitleChange(null))}
-                className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${currentSubtitleTrackIndex === null ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${currentSubtitleTrackIndex === null ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
               >
                 <span>{t("player.settings.off")}</span>
                 {currentSubtitleTrackIndex === null && <CheckIcon />}
@@ -486,7 +494,7 @@ export function SettingsPanel({
                   <button
                     key={s.index}
                     onClick={() => select(() => onSubtitleChange(s.trackIndex))}
-                    className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${s.trackIndex === currentSubtitleTrackIndex ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                    className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${s.trackIndex === currentSubtitleTrackIndex ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                   >
                     <span>
                       {label}
@@ -521,7 +529,7 @@ export function SettingsPanel({
                   />
                   <button
                     onClick={() => extSubInputRef.current?.click()}
-                    className="flex items-center gap-2 w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center gap-2 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <Upload size={16} className="flex-shrink-0" aria-hidden="true" />
                     {t("player.settings.uploadSubtitle")}
@@ -538,7 +546,7 @@ export function SettingsPanel({
                 <button
                   key={s}
                   onClick={() => select(() => onSpeedChange(s))}
-                  className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${s === playbackSpeed ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                  className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${s === playbackSpeed ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                 >
                   <span>{s === 1 ? t("player.settings.normal") : `${s}x`}</span>
                   {s === playbackSpeed && <CheckIcon />}
@@ -557,7 +565,7 @@ export function SettingsPanel({
                     key={m}
                     onClick={() => select(() => onSleepTimerMinutes(m))}
                     data-testid={`sleep-timer-${m}`}
-                    className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${active ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                    className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${active ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                   >
                     <span>{t("player.sleepTimer.minutes", { count: m })}</span>
                     {active && <CheckIcon />}
@@ -568,7 +576,7 @@ export function SettingsPanel({
                 <button
                   onClick={() => select(() => onSleepTimerEndOfEpisode())}
                   data-testid="sleep-timer-end-of-episode"
-                  className={`flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${sleepTimerState?.kind === "endOfEpisode" ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
+                  className={`flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast ${sleepTimerState?.kind === "endOfEpisode" ? "text-[var(--accent)]" : "text-[var(--text)]"}`}
                 >
                   <span>{t("player.sleepTimer.endOfEpisode")}</span>
                   {sleepTimerState?.kind === "endOfEpisode" && <CheckIcon />}
@@ -580,7 +588,7 @@ export function SettingsPanel({
                   <button
                     onClick={() => select(() => onSleepTimerCancel())}
                     data-testid="sleep-timer-cancel"
-                    className="flex items-center justify-between w-full px-4 py-2 text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
+                    className="flex items-center justify-between phone:gap-3 w-full px-4 py-2 phone:py-2.5 text-left text-sm hover:bg-[var(--surface-raised)] transition-colors-fast text-[var(--text)]"
                   >
                     <span>{t("player.sleepTimer.cancel")}</span>
                   </button>
@@ -623,14 +631,14 @@ export function SettingsPanel({
                 <span className="text-xs font-semibold uppercase tracking-wider block mb-2 text-[var(--text-muted)]">
                   {t("player.subtitleStyle.textColor")}
                 </span>
-                <div className="flex gap-2">
+                <div className="flex gap-2 phone:gap-3">
                   {SUBTITLE_COLORS.map((c) => (
                     <button
                       key={c.value}
                       title={t(c.labelKey)}
                       aria-label={t(c.labelKey)}
                       onClick={() => onSubtitleStyleChange({ color: c.value })}
-                      className="w-5 h-5 rounded-full transition-transform-fast hover:scale-110"
+                      className="w-5 h-5 phone:w-8 phone:h-8 rounded-full transition-transform-fast hover:scale-110"
                       style={{
                         backgroundColor: c.value,
                         outline: subtitleColor === c.value ? "2px solid var(--accent)" : "2px solid transparent",
@@ -647,17 +655,19 @@ export function SettingsPanel({
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">{subtitleBgOpacity}%</span>
                 </div>
-                <div className="flex gap-2 mb-2">
+                <div className="flex gap-2 phone:gap-3 mb-2">
                   {SUBTITLE_BG_COLORS.map((c) => (
                     <button
                       key={c.labelKey}
                       title={t(c.labelKey)}
                       aria-label={t(c.labelKey)}
                       onClick={() => onSubtitleStyleChange({ bgColor: c.value, bgOpacity: c.opacity !== undefined ? c.opacity : subtitleBgOpacity })}
-                      className="w-5 h-5 rounded transition-transform-fast hover:scale-110 border border-[var(--border)]"
+                      className="w-5 h-5 phone:w-8 phone:h-8 rounded transition-transform-fast hover:scale-110 border border-[var(--border)]"
+                      aria-pressed={isBgSelected(c)}
                       style={{
                         backgroundColor: c.value,
-                        outline: subtitleBgColor === c.value ? "2px solid var(--accent)" : "2px solid transparent",
+                        backgroundImage: c.opacity === 0 ? NO_BACKGROUND_PATTERN : undefined,
+                        outline: isBgSelected(c) ? "2px solid var(--accent)" : "2px solid transparent",
                         outlineOffset: "2px",
                       }}
                     />
@@ -682,7 +692,7 @@ export function SettingsPanel({
                   value={subtitleFontFamily}
                   aria-label={t("player.subtitleStyle.font")}
                   onChange={(e) => onSubtitleStyleChange({ fontFamily: e.target.value })}
-                  className="w-full text-sm px-2 py-1 rounded bg-[var(--surface-raised)] text-[var(--text)] border border-[var(--border)]"
+                  className="w-full text-sm px-2 py-1 phone:py-2 rounded bg-[var(--surface-raised)] text-[var(--text)] border border-[var(--border)]"
                 >
                   {SUBTITLE_FONTS.map((f) => (
                     <option key={f.value} value={f.value}>{t(f.labelKey)}</option>
@@ -698,7 +708,7 @@ export function SettingsPanel({
                     <button
                       key={pos}
                       onClick={() => onSubtitleStyleChange({ position: pos })}
-                      className={`flex-1 text-xs py-1 rounded transition-colors-fast border border-[var(--border)] ${subtitlePosition === pos ? "bg-[var(--accent)] text-[var(--filter-active-text)]" : "bg-[var(--surface-raised)] text-[var(--text)]"}`}
+                      className={`flex-1 text-xs py-1 phone:py-2.5 rounded transition-colors-fast border border-[var(--border)] ${subtitlePosition === pos ? "bg-[var(--accent)] text-[var(--filter-active-text)]" : "bg-[var(--surface-raised)] text-[var(--text)]"}`}
                     >
                       {t(`player.subtitleStyle.${pos}`)}
                     </button>
@@ -708,7 +718,7 @@ export function SettingsPanel({
               <div className="px-4 py-2">
                 <button
                   onClick={() => onSubtitleStyleChange({ shadow: !subtitleShadow })}
-                  className="flex items-center gap-2 text-xs w-full text-[var(--text)]"
+                  className="flex items-center gap-2 phone:py-2 text-xs w-full text-[var(--text)]"
                 >
                   <span
                     className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${subtitleShadow ? "bg-[var(--accent)] border-[var(--accent)]" : "bg-transparent border-[var(--border)]"}`}

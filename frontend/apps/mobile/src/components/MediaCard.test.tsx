@@ -7,7 +7,7 @@ vi.mock("react-native", () => ({
   StyleSheet: { create: (s: any) => s },
   Text: ({ children }: any) => React.createElement("span", null, children),
   Pressable: ({ children, onPress, accessibilityLabel }: any) => React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel }, children),
-  Dimensions: { get: () => ({ width: 400, height: 800 }) },
+  useWindowDimensions: () => ({ width: 400, height: 800 }),
 }));
 vi.mock("expo-image", () => ({
   Image: ({ source, placeholder, onError }: any) => React.createElement("img", { alt: "", onError, src: source?.uri, "data-blurhash": placeholder?.blurhash }),

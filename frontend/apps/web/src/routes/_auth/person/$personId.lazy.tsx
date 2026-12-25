@@ -5,19 +5,11 @@ import { BackButton } from "@/components/ui/BackButton";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { MediaCardWithModals as MediaCard } from "@/features/library/MediaCardWithModals";
+import { PERSON_ROLE_KEYS, creditDetail } from "@/features/library/personRoles";
 
 export const Route = createLazyFileRoute("/_auth/person/$personId")({
   component: PersonPage,
 });
-
-const ROLE_KEYS: Record<string, string> = {
-  PERSON_TYPE_ACTOR: "media.person.actor",
-  PERSON_TYPE_DIRECTOR: "media.person.director",
-  PERSON_TYPE_WRITER: "media.person.writer",
-  PERSON_TYPE_PRODUCER: "media.person.producer",
-  PERSON_TYPE_COMPOSER: "media.person.composer",
-  PERSON_TYPE_GUEST_STAR: "media.person.guestStar",
-};
 
 function PersonPage() {
   const { t } = useTranslation();
@@ -77,7 +69,7 @@ function PersonPage() {
           <h1 className="text-3xl font-bold mb-2 text-[var(--text)]">{name}</h1>
           <div className="flex flex-wrap gap-2 mb-3">
             {roles.map((r) => (
-              <Badge key={r} variant="info">{t(ROLE_KEYS[r] ?? "media.person.other")}</Badge>
+              <Badge key={r} variant="info">{t(PERSON_ROLE_KEYS[r] ?? "media.person.other")}</Badge>
             ))}
           </div>
           {!isLoading && (
@@ -135,20 +127,21 @@ function PersonPage() {
       {Array.from(byRole.entries()).map(([role, roleItems]) => (
         <section key={role} className="mb-10">
           <h2 className="text-lg font-semibold mb-4 text-[var(--text)]">
-            {t(ROLE_KEYS[role] ?? "media.person.other")}
+            {t(PERSON_ROLE_KEYS[role] ?? "media.person.other")}
             <span className="text-sm font-normal ml-2 text-[var(--text-muted)]">
               ({roleItems.length})
             </span>
           </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+          <div className="evey-media-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
             {roleItems.map((item) => {
               const person = item.people?.find((p) => p.id === personId);
+              const detail = person ? creditDetail(person) : "";
               return (
                 <div key={item.id} className="relative">
                   <MediaCard item={item} lite />
-                  {person?.role && (
+                  {detail && (
                     <p className="text-xs mt-1 truncate px-0.5 text-[var(--text-muted)]">
-                      {t("media.person.asRole", { role: person.role })}
+                      {t("media.person.asRole", { role: detail })}
                     </p>
                   )}
                 </div>

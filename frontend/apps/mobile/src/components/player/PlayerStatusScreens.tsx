@@ -12,9 +12,10 @@ interface ShedScreenProps {
   onBack: () => void;
   /** A deleted file: no retry; the way out is the next episode, when there is one. */
   onNextEpisode?: () => void;
+  nextLabel?: string;
 }
 
-export function ShedScreen({ shedReason, onRetry, onBack, onNextEpisode }: ShedScreenProps) {
+export function ShedScreen({ shedReason, onRetry, onBack, onNextEpisode, nextLabel }: ShedScreenProps) {
   const fileMissing = isTitleGone(shedReason);
   const theme = useTheme();
   const { t } = useTranslation();
@@ -31,7 +32,7 @@ export function ShedScreen({ shedReason, onRetry, onBack, onNextEpisode }: ShedS
       {fileMissing ? (
         onNextEpisode ? (
           <Pressable onPress={onNextEpisode} style={{ marginTop: 20 }}>
-            <Text style={{ color: theme.colors.accent, fontSize: FONT_SIZE.base, fontWeight: "600" }}>{t("player.controls.nextEpisode")}</Text>
+            <Text style={{ color: theme.colors.accent, fontSize: FONT_SIZE.base, fontWeight: "600" }}>{nextLabel ?? t("player.controls.nextEpisode")}</Text>
           </Pressable>
         ) : null
       ) : canRetryShed(shedReason) ? (

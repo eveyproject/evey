@@ -54,6 +54,9 @@ const invalidate = vi.hoisted(() => vi.fn());
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: invalidate }) }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@evey/store", () => ({ toast }));
+vi.mock("../../../src/components/BottomSheet", () => ({
+  BottomSheet: ({ visible, title, children, footer }: any) => (visible ? React.createElement("div", { "data-testid": "modal" }, title, children, footer) : null),
+}));
 vi.mock("../../../src/providers/ThemeProvider", () => ({
   useTheme: () => ({ colors: { bg: "#000", surface: "#111", text: "#fff", textMuted: "#888", accent: "#f00", onAccent: "#000", border: "#333", danger: "#f33" }, radii: { md: 8, lg: 12 } }),
 }));

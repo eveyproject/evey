@@ -102,7 +102,7 @@ function ShareLinksPage() {
   ];
 
   return (
-    <div className="px-6 py-8 max-w-5xl flex flex-col gap-6">
+    <div className="px-6 py-8 phone:p-0 max-w-5xl flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold text-[var(--text)]">{t("admin.shareLinks.title")}</h1>
         <p className="text-sm text-[var(--text-muted)] mt-1">{t("admin.shareLinks.description")}</p>

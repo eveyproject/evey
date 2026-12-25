@@ -1,7 +1,7 @@
 import { renderWithQueryClient } from "@/test/test-utils";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { Sidebar } from "./Sidebar";
 
 let mockPathname = "/home";
@@ -38,7 +38,15 @@ vi.mock("lucide-react", () => {
   };
 });
 
+function onPhone() {
+  vi.spyOn(window, "matchMedia").mockImplementation(
+    (media) => ({ matches: true, media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList,
+  );
+}
+
 describe("Sidebar", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   beforeEach(() => {
     mockPathname = "/home";
     mockIsAdmin = false;
@@ -110,5 +118,16 @@ describe("Sidebar", () => {
     renderWithQueryClient(<Sidebar onNavigate={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /collapse/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /expand/i })).not.toBeInTheDocument();
+  });
+
+  it("opens by itself on the admin pages, except on a phone", () => {
+    mockPathname = "/admin";
+    mockIsAdmin = true;
+    const { unmount } = renderWithQueryClient(<Sidebar />);
+    expect(screen.getByRole("navigation")).toHaveClass("w-56");
+    unmount();
+    onPhone();
+    renderWithQueryClient(<Sidebar />);
+    expect(screen.getByRole("navigation")).toHaveClass("w-16");
   });
 });

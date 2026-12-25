@@ -28,6 +28,11 @@ describe("dashboard stat helpers", () => {
 // The tile shows value over label, takes an explicit colour for the value,
 // and carries the optional second fact only when given.
 describe("StatCard", () => {
+  it("keeps a unit on the line of its number", () => {
+    render(<StatCard icon={null} label="CPU" value="1%" sub="busy 5 % at 3 Mbps" />);
+    expect(screen.getByText(/busy/).textContent).toBe("busy 5\u00A0% at 3\u00A0Mbps");
+  });
+
   it("renders value, label, colour and the optional sub line", () => {
     const { rerender } = render(<StatCard icon={<i data-testid="icon" />} label="Streams" value={3} valueColor="red" sub="2 transcoded" />);
     expect(screen.getByTestId("icon")).toBeInTheDocument();

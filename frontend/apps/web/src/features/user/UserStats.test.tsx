@@ -8,7 +8,9 @@ import { UserStats } from "./UserStats";
 // most-played list) without throwing after the gifted-charts -> recharts swap.
 vi.mock("recharts", () => {
   const Passthrough = ({ children }: { children?: React.ReactNode }) => React.createElement("div", null, children);
-  return { BarChart: Passthrough, Bar: () => null, XAxis: () => null, YAxis: () => null, PieChart: Passthrough, Pie: Passthrough, Cell: () => null };
+  const BarChart = ({ width, data, children }: { width: number; data: { label: string }[]; children?: React.ReactNode }) =>
+    React.createElement("div", { "data-testid": "bar-chart", "data-width": width, "data-label": data[0].label }, children);
+  return { BarChart, Bar: () => null, XAxis: () => null, YAxis: () => null, PieChart: Passthrough, Pie: Passthrough, Cell: () => null };
 });
 
 vi.mock("react-i18next", () => ({
@@ -49,5 +51,17 @@ describe("UserStats (recharts)", () => {
     // Charts are exposed to screen readers as labelled images.
     expect(screen.getByRole("img", { name: "common.userStats.genreBreakdown" })).toBeTruthy();
     expect(screen.getByRole("img", { name: "common.userStats.monthlyActivity" })).toBeTruthy();
+  });
+
+  it("fits the year in a narrow card, with one-letter months", () => {
+    const room = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(278);
+    try {
+      render(<UserStats />);
+      const chart = screen.getByTestId("bar-chart");
+      expect(chart.dataset.width).toBe("278");
+      expect(chart.dataset.label).toHaveLength(1);
+    } finally {
+      room.mockRestore();
+    }
   });
 });

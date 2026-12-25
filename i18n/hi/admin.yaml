@@ -432,6 +432,7 @@ plugin:
   noLogs: "कोई लॉग उपलब्ध नहीं।"
   hideLogs: "लॉग छुपाएं"
   uninstall: "अनइंस्टॉल"
+  byAuthor: "{{name}} द्वारा"
   update: "स्रोत से अपडेट करें…"
   previewUpdate: "पूर्वावलोकन"
   updateSourceLabel: "स्रोत: ZIP या रिपॉज़िटरी का https लिंक"
@@ -989,6 +990,7 @@ libraries:
   paths: "पथ"
   pathsHint: "(कंटेनर के अंदर पूरा पथ दर्ज करें, जैसे /media/movies)"
   selectDirectory: "- एक डायरेक्टरी चुनें -"
+  selectDirectoryTitle: "डायरेक्टरी चुनें"
   enterCustomPath: "कस्टम पथ दर्ज करें..."
   chooseFromList: "सूची से चुनें"
   addPath: "+ पथ जोड़ें"
@@ -1122,7 +1124,7 @@ webhooks:
   testPingSent: "टेस्ट पिंग भेजा गया"
   testPingFailed: "टेस्ट ping विफल"
   deleteTitle: "Webhook मिटाएं"
-  deleteConfirm: "<strong>{{name}}</strong> मिटाएं? यह क्रिया पूर्ववत नहीं की जा सकती।"
+  deleteConfirm: "{{name}} मिटाएं? यह क्रिया पूर्ववत नहीं की जा सकती।"
   deleteConfirmPlain: "\"{{name}}\" हटाएं? इसे पूर्ववत नहीं किया जा सकता।"
   noWebhooks: "कोई Webhook कॉन्फ़िगर नहीं है।"
   tableHeaders:
@@ -1190,6 +1192,7 @@ activity:
   tabs:
     playHistory: "प्ले इतिहास"
     serverStats: "सर्वर आंकड़े"
+    stats: "आंकड़े"
   playHeaders:
     title: "शीर्षक"
     who: "कौन"
@@ -1221,6 +1224,7 @@ activity:
   viewers_other: "{{count}} दर्शक"
 
 feeds:
+  title: "होम पेज"
   noSections: "कोई फ़ीड अनुभाग कॉन्फ़िगर नहीं है"
 
 audit:
@@ -2039,6 +2043,18 @@ qoe:
     recoInsufficient: "माप एकत्र किए जा रहे हैं - कुछ सत्र चलने के बाद फिर से जाँचें।"
 
 segments:
+  type:
+    intro: "इंट्रो"
+    recap: "रीकैप"
+    end_credits: "अंतिम क्रेडिट"
+    studio_logo: "स्टूडियो लोगो"
+  source:
+    manual: "मैन्युअल रूप से सेट"
+    manual_propagated: "दूसरे एपिसोड से लागू"
+    audio: "ऑडियो"
+    audio_cluster: "ऑडियो"
+    blackdetect: "काले फ़्रेम"
+    mkv_chapter: "फ़ाइल के चैप्टर"
   empty: "कोई सेगमेंट नहीं मिला। नीचे एक जोड़ें या स्वतः पहचान चलाएँ।"
   title: "मीडिया सेगमेंट"
   markStart: "यहाँ शुरुआत चिह्नित करें"

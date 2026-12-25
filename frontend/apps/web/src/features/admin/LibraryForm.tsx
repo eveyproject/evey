@@ -117,7 +117,7 @@ export function LibraryForm({ onSuccess, library }: LibraryFormProps) {
         </span>
 
         {paths.map((p, i) => (
-          <div key={i} className="flex gap-2 items-center">
+          <div key={i} className="flex gap-2 items-center phone:flex-wrap phone:justify-end">
             <LibraryPathField value={p} onChange={(v) => updatePath(i, v)} options={mediaDirs} testId={`library-path-${i}`} />
             {paths.length > 1 && (
               <Button type="button" variant="danger" onClick={() => removePath(i)}>

@@ -252,7 +252,7 @@ export function MusicQueueSheet() {
 
   return (
     <Modal visible animationType="slide" onRequestClose={close} statusBarTranslucent>
-      <View style={[styles.root, { backgroundColor: theme.colors.bg, paddingTop: insets.top + 8 }]} testID="music-queue-sheet">
+      <View style={[styles.root, { backgroundColor: theme.colors.bg, paddingTop: insets.top + 8, paddingLeft: insets.left, paddingRight: insets.right }]} testID="music-queue-sheet">
         <View style={styles.header}>
           <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel={t("common.close", "Close")}>
             <Ionicons name="chevron-down" size={28} color={theme.colors.text} />

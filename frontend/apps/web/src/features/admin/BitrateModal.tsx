@@ -71,7 +71,10 @@ export function BitrateModal({
             label={t("admin.users.maxBitrate")}
             value={String(selectedBitrate)}
             onChange={(v) => setSelectedBitrate(Number(v))}
-            options={BITRATE_OPTIONS.map((o) => ({ label: o.label, value: String(o.value) }))}
+            options={[
+              { label: t("auth.settings.playback.bitrateUnlimited"), value: "0" },
+              ...BITRATE_OPTIONS.map((o) => ({ label: o.label, value: String(o.value) })),
+            ]}
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>

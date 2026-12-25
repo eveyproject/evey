@@ -1,5 +1,6 @@
 import { Lock } from "lucide-react";
 import { formatTimeMs } from "@evey/api";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { MediaSegment } from "@/hooks/useAdminSegments";
 import { ICON } from "@/constants/iconSizes";
@@ -23,6 +24,10 @@ const SEGMENT_BORDER_COLORS: Record<string, string> = {
   end_credits: "border-orange-500",
   studio_logo: "border-yellow-500",
 };
+
+export function segmentTypeLabel(t: TFunction, type: string): string {
+  return t(`admin.segments.type.${type}`, { defaultValue: type.replace(/_/g, " ") });
+}
 
 function isManualSource(source: string): boolean {
   return source === "manual" || source === "manual_propagated";
@@ -53,17 +58,17 @@ function SegmentBlock({
       role="button"
       tabIndex={0}
       data-testid={`segment-block-${segment.type}`}
-      className={`absolute top-1 h-8 rounded cursor-pointer transition-all ${color} bg-opacity-70 border-2 ${isSelected ? `${borderColor} opacity-100` : "border-transparent opacity-60"}`}
+      className={`@container absolute top-1 h-8 rounded cursor-pointer transition-all ${color} bg-opacity-70 border-2 ${isSelected ? `${borderColor} opacity-100` : "border-transparent opacity-60"}`}
       style={{ left: `${leftPct}%`, width: `${Math.max(widthPct, 0.5)}%` }}
       onClick={onSelect}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); } }}
-      aria-label={`${segment.type} segment`}
+      aria-label={segmentTypeLabel(t, segment.type)}
       aria-pressed={isSelected}
     >
       {manual && (
         <Lock
           size={ICON.xs}
-          className="absolute top-0.5 right-0.5 text-white"
+          className="absolute top-0.5 right-0.5 hidden text-white @min-[16px]:block"
           aria-label={t("admin.segments.locked")}
           data-testid="lock-icon"
         />
@@ -86,14 +91,14 @@ function SegmentEditor({ segment, durationMs, onStartChange, onEndChange }: Segm
   return (
     <div className="flex flex-col gap-2 p-3 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)]">
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-sm font-medium text-[var(--text)] capitalize">
-          {segment.type.replace(/_/g, " ")}
+        <span className="text-sm font-medium text-[var(--text)]">
+          {segmentTypeLabel(t, segment.type)}
         </span>
         <span className="text-xs text-[var(--text-muted)]">
           {formatTimeMs(segment.startMs)} / {formatTimeMs(segment.endMs)}
         </span>
         <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--surface)] text-[var(--text-muted)]">
-          {Math.round((segment.confidence ?? 0) * 100)}% - {segment.source}
+          {Math.round((segment.confidence ?? 0) * 100)}% - {t(`admin.segments.source.${segment.source}`, { defaultValue: segment.source })}
         </span>
         {manual && (
           <span
@@ -164,6 +169,7 @@ export function SegmentTimeline({
   onSegmentChange,
   currentMs,
 }: SegmentTimelineProps) {
+  const { t } = useTranslation();
   const selected = segments.find((s) => s.type === selectedType) ?? null;
 
   return (
@@ -206,7 +212,7 @@ export function SegmentTimeline({
               className={`flex items-center gap-1.5 text-xs px-2 py-1 rounded border transition-colors ${selectedType === seg.type ? "border-[var(--accent)] bg-[var(--accent-subtle)]" : "border-[var(--border)] bg-[var(--surface)]"} text-[var(--text)]`}
             >
               <span className={`w-2.5 h-2.5 rounded-sm inline-block ${color}`} />
-              <span className="capitalize">{seg.type.replace(/_/g, " ")}</span>
+              <span>{segmentTypeLabel(t, seg.type)}</span>
               {manual && <Lock size={ICON.xs} className="text-[var(--accent)]" />}
             </button>
           );

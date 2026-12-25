@@ -20,7 +20,10 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (k: string, f?: un
 vi.mock("../app/router", () => ({ replace: (...a: unknown[]) => replaceMock(...a), navigate: vi.fn() }));
 vi.mock("../lib/session", () => ({ refreshTokenStore: { setRefreshToken }, authRefresh: { renewOnSignInScreen: renew } }));
 const authState = { setTokens: vi.fn() };
-vi.mock("@evey/store", () => ({ useAuthStore: (sel: any) => sel(authState) }));
+vi.mock("@evey/store", () => ({
+  useAuthStore: (sel: any) => sel(authState),
+  useServerListStore: { getState: () => ({ activeServerId: null }) },
+}));
 let onSuccess: (data: unknown) => Promise<void> = async () => {};
 vi.mock("@evey/api", () => ({
   useUserServiceLogin: (opts: { mutation: { onSuccess: (d: unknown) => Promise<void> } }) => {

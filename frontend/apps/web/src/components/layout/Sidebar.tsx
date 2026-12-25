@@ -18,6 +18,7 @@ import {
 import { AdminNav } from "@/features/admin/AdminNav";
 import { PluginSlot } from "@/features/plugins/PluginSlot";
 import { ICON } from "@/constants/iconSizes";
+import { usePhone } from "@/hooks/usePhone";
 
 const COLLAPSED_KEY = "evey-sidebar-collapsed";
 
@@ -54,9 +55,11 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     });
   }, []);
 
+  // Not on a phone on its side: the open menu would take a quarter of the screen.
+  const phone = usePhone();
   useEffect(() => {
-    if (isOnAdmin) setCollapsed(false);
-  }, [isOnAdmin]);
+    if (isOnAdmin) setCollapsed(phone);
+  }, [isOnAdmin, phone]);
 
   const isMobile = !!onNavigate;
   const isCollapsed = isMobile ? false : collapsed;
@@ -94,14 +97,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
       {isOnAdmin && isAdmin ? (
         // Admin nav mode
-        <div className="flex-1 flex flex-col overflow-y-auto">
+        <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
           {/* Back to app link */}
           <div className={`mb-3 ${isCollapsed ? "px-2" : "px-2"}`}>
             <Link
               to="/home"
               onClick={onNavigate}
               preload="intent"
-              className={`flex items-center gap-2.5 px-2 py-1.5 text-sm rounded-[var(--radius-sm)] transition-colors-fast text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-raised)] ${isCollapsed ? "justify-center" : ""}`}
+              className={`flex items-center gap-2.5 px-2 py-1.5 phone:py-2.5 text-sm rounded-[var(--radius-sm)] transition-colors-fast text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-raised)] ${isCollapsed ? "justify-center" : ""}`}
               title={isCollapsed ? t("common.nav.backToApp") : undefined}
             >
               <ArrowLeft size={ICON.md} />
@@ -116,7 +119,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ) : (
         // Regular nav mode
-        <ul className={`flex-1 flex flex-col gap-1 ${isCollapsed ? "px-1" : "px-2"}`}>
+        <ul className={`flex-1 min-h-0 overflow-y-auto -mt-1 pt-1 flex flex-col gap-1 ${isCollapsed ? "px-1" : "px-2"}`}>
           {navItems.map(({ to, labelKey, icon: Icon }) => {
             const label = t(labelKey);
             const active = pathname === to || pathname.startsWith(to + "/")

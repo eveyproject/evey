@@ -60,6 +60,7 @@ vi.mock("../../providers/ThemeProvider", () => ({
 // would be testing nothing.
 const TRANSLATIONS: Record<string, string> = {
   "player.quality.auto": "Auto",
+  "player.settings.quality": "Quality",
   "player.settings.subtitles": "Subtitles",
   "player.settings.off": "Off",
   "player.settings.uploadSubtitle": "Upload subtitle…",
@@ -85,6 +86,7 @@ const TRANSLATIONS: Record<string, string> = {
   "common.back": "Back",
   "player.settings.audio": "Audio",
   "media.burnIn": "burn-in",
+  "media.track": "Track",
 };
 
 vi.mock("react-i18next", () => ({
@@ -121,7 +123,8 @@ describe("PlayerSettingsPanel - quality", () => {
 
   it("does offer the row that lets the player choose", () => {
     expect(QUALITY_HEIGHTS).toContain(0);
-    const { queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} />);
+    const { getByLabelText, queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} />);
+    fireEvent.click(getByLabelText("Quality"));
     expect(queryByLabelText("Auto")).toBeTruthy();
     // "Original" described a behaviour the value never had.
     expect(queryByLabelText("Original")).toBeNull();
@@ -130,6 +133,7 @@ describe("PlayerSettingsPanel - quality", () => {
   it("each row reports its height to the caller", () => {
     const onQualityChange = vi.fn();
     const { getByLabelText } = render(<PlayerSettingsPanel {...baseProps} onQualityChange={onQualityChange} />);
+    fireEvent.click(getByLabelText("Quality"));
     fireEvent.click(getByLabelText("720p"));
     expect(onQualityChange).toHaveBeenCalledWith(720);
   });
@@ -138,9 +142,10 @@ describe("PlayerSettingsPanel - quality", () => {
   // the server had: a choice that does nothing is worse than no choice. The
   // manifest is the only thing that knows what exists.
   it("only offers the rungs the manifest declares", () => {
-    const { queryByLabelText } = render(
+    const { getByLabelText, queryByLabelText } = render(
       <PlayerSettingsPanel {...baseProps} availableQualities={[798, 532]} />,
     );
+    fireEvent.click(getByLabelText("Quality"));
     // Labelled by tier - 798p reads as a bug - and 1080p is simply not offered.
     expect(queryByLabelText("720p")).toBeTruthy();
     expect(queryByLabelText("480p")).toBeTruthy();
@@ -157,6 +162,7 @@ describe("PlayerSettingsPanel - quality", () => {
     const { getByLabelText } = render(
       <PlayerSettingsPanel {...baseProps} availableQualities={[798, 532]} onQualityChange={onQualityChange} />,
     );
+    fireEvent.click(getByLabelText("Quality"));
     fireEvent.click(getByLabelText("720p"));
     expect(onQualityChange).toHaveBeenCalledWith(720);
   });
@@ -170,6 +176,7 @@ describe("PlayerSettingsPanel - quality", () => {
         onQualityChange={onQualityChange}
       />,
     );
+    fireEvent.click(getByLabelText("Quality"));
     fireEvent.click(getByLabelText("1080p"));
     expect(onQualityChange).toHaveBeenCalledWith(1080);
   });
@@ -177,9 +184,18 @@ describe("PlayerSettingsPanel - quality", () => {
   // Direct play has no manifest, and a manifest not read yet is not an answer:
   // in both cases the menu keeps what it always showed.
   it("keeps the static ladder when the manifest says nothing", () => {
-    const { queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} availableQualities={[]} />);
+    const { getByLabelText, queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} availableQualities={[]} />);
+    fireEvent.click(getByLabelText("Quality"));
     expect(queryByLabelText("1080p")).toBeTruthy();
     expect(queryByLabelText("360p")).toBeTruthy();
+  });
+
+  // Listed in full, the ladder pushed audio, subtitles and speed out of a
+  // sideways phone's panel.
+  it("keeps the ladder in its own menu and shows the current pick", () => {
+    const { getByLabelText, queryByLabelText } = render(<PlayerSettingsPanel {...baseProps} currentQuality={720} />);
+    expect(getByLabelText("Quality").textContent).toContain("720p");
+    expect(queryByLabelText("1080p")).toBeNull();
   });
 });
 
@@ -363,6 +379,13 @@ describe("PlayerSettingsPanel - track selection", () => {
       <PlayerSettingsPanel {...baseProps} audioStreams={audioStreams} currentAudioIndex={1} />,
     );
     expect(getByLabelText("Audio").textContent).toContain("VF");
+  });
+
+  it("names a track whose title is empty", () => {
+    const { getByLabelText } = render(
+      <PlayerSettingsPanel {...baseProps} audioStreams={[{ index: 1, trackIndex: 0, title: "", language: "", channels: 2 }]} currentAudioIndex={1} />,
+    );
+    expect(getByLabelText("Audio").textContent).toContain("Track - 2.0");
   });
 
   it("lists every audio track (title or language, with its layout) and reports the picked index once, then closes", () => {

@@ -14,7 +14,8 @@ import { initFetcher } from "../src/lib/fetcher-setup";
 import { getServerUrl } from "../src/lib/server-config";
 import { applyServerLanguage, initI18n } from "../src/i18n";
 import { refreshAccessTokenIfNeeded } from "../src/lib/auth-refresh";
-import { migrateFromSingleServer, useAuthStore, useServerListStore } from "@evey/store";
+import { restoreServers } from "@evey/client/native/restoreServers";
+import { useAuthStore, useServerListStore } from "@evey/store";
 import appConfig from "../app.json";
 import { runningUpdateId } from "../src/lib/clientUpdates";
 import { persistQueryCache, queryCacheScope, restoreQueryCache, jsBundleVersion, setAutoUiDeviceProfile, setUiChoiceHost } from "@evey/client";
@@ -68,7 +69,7 @@ export default function RootLayout() {
       // fetcher: running the three serially just lengthened the black screen
       // before the home (every await here is time with nothing painted).
       await Promise.all([
-        migrateFromSingleServer({ readLegacyServerUrl: getServerUrl }).catch((err) => {
+        restoreServers().catch((err) => {
           bootLog.error("migration serveur échouée", err);
         }),
         configureAudioSession(),

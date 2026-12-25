@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   Pressable,
   TextInput,
-  ScrollView,
   ActivityIndicator,
   StyleSheet,
   PixelRatio,
@@ -67,21 +66,11 @@ import {
   selectableMediaIds,
   SORT_OPTIONS,
 } from "../../../src/components/library/libraryFilterUtils";
-import { invalidateWatchedState, itemPercent, itemShowsWatched, nextFilterOffset, libraryFilterOptions, showsWatched } from "@evey/client";
-import { POSTER_GRID } from "../../../src/lib/posterGrid";
+import { mediaTypeLabelKey, invalidateWatchedState, itemPercent, itemShowsWatched, nextFilterOffset, libraryFilterOptions, showsWatched } from "@evey/client";
+import { usePosterGrid } from "../../../src/lib/posterGrid";
 import { MOBILE_DEDICATED_ROUTES } from "../../../src/lib/libraryRoute";
 
-const NUM_COLUMNS = POSTER_GRID.columns;
 const SPACING = 8;
-const ITEM_WIDTH = POSTER_GRID.itemWidth;
-// MediaCard puts a marginRight of SPACING on its own outer box, so the poster it
-// draws is NARROWER than the cell by exactly that much. POSTER_HEIGHT used to be
-// derived from ITEM_WIDTH and therefore described a poster nobody drew: ~12px
-// taller than the real one. Everything anchored to it was off by that much, and
-// getItemLayout - which FlatList TRUSTS instead of measuring - declared a row
-// height no row had.
-const CARD_WIDTH = ITEM_WIDTH - SPACING;
-const POSTER_HEIGHT = CARD_WIDTH * 1.5;
 // Title + year under the poster. Taken FROM MediaCard rather than guessed here:
 // it is the component that draws those two lines, and it now pins their
 // lineHeight so the total is arithmetic instead of whatever leading the platform
@@ -93,7 +82,6 @@ const POSTER_HEIGHT = CARD_WIDTH * 1.5;
 // text setting drew a caption taller than the cell and its clip cut the year,
 // and on the largest sizes the title too.
 const META_HEIGHT = Math.ceil(CARD_TEXT_GAP + CARD_LINE_HEIGHT * 2 * PixelRatio.getFontScale());
-const ROW_HEIGHT = POSTER_HEIGHT + META_HEIGHT + SPACING;
 const PAGE_SIZE = 30;
 
 // How long a music or photo library waits for its push transition to end
@@ -104,29 +92,8 @@ function libraryKeyExtractor(item: V1MediaItem) {
   return item.id ?? "";
 }
 
-// With numColumns > 1, FlatList batches items into rows and calls getItemLayout
-// with the ROW index - not the item index. Dividing by NUM_COLUMNS here divided
-// it a second time, so rows 0, 1 and 2 all reported offset 0, rows 3-5 all
-// reported ROW_HEIGHT, and so on: the list believed three rows shared one
-// vertical position. Scrolling then jumped a screenful at a time and the grid
-// looked like it swapped every poster at once instead of flowing ("I don't get a
-// continuous flow but more like pages", user report).
-//
-// length is the row height for the same reason - a row, not a poster.
-const libraryGetItemLayout = (_: unknown, index: number) => ({
-  length: ROW_HEIGHT,
-  offset: ROW_HEIGHT * index,
-  index,
-});
-
 function getPoster(item: V1MediaItem, serverUrl: string | undefined): string | undefined {
   return serverUrl && item.id ? artworkUrl(serverUrl, item.id, "poster", 300, item) : undefined;
-}
-
-function formatType(type?: string): string {
-  if (type === "MEDIA_ITEM_TYPE_MOVIE") return "Movie";
-  if (type === "MEDIA_ITEM_TYPE_SERIES") return "Series";
-  return "";
 }
 
 export default function LibraryDetailScreen() {
@@ -137,6 +104,20 @@ export default function LibraryDetailScreen() {
   // The screen runs edge to edge: the system's navigation bar is drawn over
   // its bottom, and the grid's last row ends above it, titles included.
   const insets = useSafeAreaInsets();
+  const grid = usePosterGrid();
+  const ITEM_WIDTH = grid.itemWidth;
+  // MediaCard puts a marginRight of SPACING on its own outer box, so the poster
+  // it draws is narrower than the cell by exactly that much.
+  const CARD_WIDTH = ITEM_WIDTH - SPACING;
+  const POSTER_HEIGHT = CARD_WIDTH * 1.5;
+  const ROW_HEIGHT = POSTER_HEIGHT + META_HEIGHT + SPACING;
+  // With numColumns > 1 FlatList passes the ROW index: never divide it by the
+  // column count.
+  const getItemLayout = useCallback(
+    (_: unknown, index: number) => ({ length: ROW_HEIGHT, offset: ROW_HEIGHT * index, index }),
+    [ROW_HEIGHT],
+  );
+  const sideInsets = { paddingLeft: SPACING + insets.left, paddingRight: SPACING + insets.right };
   // Regular path: KEYSET pagination, driven by the opaque cursor the server
   // returns, exactly like web ($libraryId.lazy.tsx). It used to page by
   // `pagination.page` and stop on `pagination.totalPages`, but the server NEVER
@@ -688,7 +669,7 @@ export default function LibraryDetailScreen() {
       // match this cell's declared ITEM_WIDTH - otherwise the 3-column grid
       // overflows to the right by SPACING per column.
       return (
-        <View style={{ width: ITEM_WIDTH, height: POSTER_HEIGHT + META_HEIGHT, overflow: "hidden", marginLeft: SPACING, marginBottom: SPACING }}>
+        <View style={{ width: ITEM_WIDTH, height: POSTER_HEIGHT + META_HEIGHT, overflow: "hidden", marginLeft: grid.gap, marginBottom: SPACING }}>
           <View style={{ opacity: bulkMode && !isSelected ? 0.5 : 1 }}>
             <MediaCard
               item={item}
@@ -717,7 +698,7 @@ export default function LibraryDetailScreen() {
         </View>
       );
     },
-    [theme, router, bulkMode, selected, watchedMap, percentMap, toggleSelect, handleLongPress, t],
+    [theme, router, bulkMode, selected, watchedMap, percentMap, toggleSelect, handleLongPress, t, ITEM_WIDTH, CARD_WIDTH, POSTER_HEIGHT, grid.gap],
   );
 
   const renderListItem = useCallback(
@@ -725,6 +706,7 @@ export default function LibraryDetailScreen() {
       const poster = getPoster(item, serverUrl);
       const isSelected = bulkMode && selected.has(item.id ?? "");
       const label = itemLabel(item, t);
+      const typeKey = mediaTypeLabelKey(item.type);
       return (
         <TouchableOpacity
           style={[
@@ -778,7 +760,7 @@ export default function LibraryDetailScreen() {
                   rating and runtime (LibraryListView.tsx). */}
               {[
                 item.year,
-                formatType(item.type),
+                typeKey ? t(typeKey) : null,
                 item.communityRating != null && item.communityRating > 0
                   ? `★ ${item.communityRating.toFixed(1)}`
                   : null,
@@ -795,7 +777,7 @@ export default function LibraryDetailScreen() {
   );
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
+    <View style={[styles.container, { backgroundColor: theme.colors.bg }]} onLayout={grid.onLayout}>
       <Stack.Screen
         options={{
           headerShown: true,
@@ -826,7 +808,7 @@ export default function LibraryDetailScreen() {
           <View
             style={[
               styles.toolbar,
-              { paddingHorizontal: SPACING, paddingVertical: 8 },
+              { ...sideInsets, paddingVertical: 8 },
             ]}
           >
             <TextInput
@@ -913,12 +895,10 @@ export default function LibraryDetailScreen() {
           </View>
 
           {/* Item count */}
-          <View style={[styles.countRow, { paddingHorizontal: SPACING }]}>
+          <View style={[styles.countRow, sideInsets]}>
             <Text style={[styles.countText, { color: theme.colors.textMuted }]}>
-              {anyFilterOrSearchActive
-                ? `${displayItems.length} / ${totalItems}`
-                : `${totalItems}`}{" "}
-              {totalItems === 1 ? "item" : "items"}
+              {anyFilterOrSearchActive ? `${displayItems.length} / ` : ""}
+              {t("common.itemCount", "{{count}} items", { count: totalItems })}
               {/* The sort in effect, read without opening the filters: the
                   Filters button already counts the filters. */}
               {` \u00b7 ${t(SORT_OPTIONS.find((o) => o.value === sortField)?.labelKey ?? "")} ${sortOrder === "SORT_ORDER_ASC" ? "\u2191" : "\u2193"}`}
@@ -984,13 +964,15 @@ export default function LibraryDetailScreen() {
                   flexDirection: "row",
                   flexWrap: "wrap",
                   paddingTop: SPACING,
+                  paddingLeft: grid.paddingLeft,
+                  paddingRight: grid.paddingRight,
                 }}
               >
-                {Array.from({ length: 9 }).map((_, i) => (
+                {Array.from({ length: grid.columns * 3 }).map((_, i) => (
                   <View
                     key={i}
                     style={{
-                      marginLeft: SPACING,
+                      marginLeft: grid.gap,
                       marginBottom: SPACING,
                       alignItems: "center",
                       width: ITEM_WIDTH,
@@ -1013,7 +995,7 @@ export default function LibraryDetailScreen() {
                 ))}
               </View>
             ) : (
-              <View style={{ padding: SPACING }}>
+              <View style={{ paddingVertical: SPACING, ...sideInsets }}>
                 {Array.from({ length: 6 }).map((_, i) => (
                   <View
                     key={i}
@@ -1044,18 +1026,19 @@ export default function LibraryDetailScreen() {
             )
           ) : viewMode === "grid" ? (
             <FlatList
-              key="grid"
+              // FlatList refuses a new numColumns on a mounted list.
+              key={`grid-${grid.columns}`}
               data={displayItems}
               keyExtractor={libraryKeyExtractor}
               renderItem={renderItem}
-              numColumns={NUM_COLUMNS}
-              contentContainerStyle={{ paddingTop: SPACING, paddingBottom: insets.bottom + SPACING }}
+              numColumns={grid.columns}
+              contentContainerStyle={{ paddingTop: SPACING, paddingBottom: insets.bottom + SPACING, paddingLeft: grid.paddingLeft, paddingRight: grid.paddingRight }}
               refreshing={activeIsFetching && isFirstPage}
               onRefresh={handleRefresh}
               onEndReached={handleEndReached}
               onEndReachedThreshold={0.5}
-              getItemLayout={libraryGetItemLayout}
-              initialNumToRender={9}
+              getItemLayout={getItemLayout}
+              initialNumToRender={5}
               maxToRenderPerBatch={12}
               windowSize={5}
               removeClippedSubviews={true}
@@ -1083,7 +1066,7 @@ export default function LibraryDetailScreen() {
               data={displayItems}
               keyExtractor={libraryKeyExtractor}
               renderItem={renderListItem}
-              contentContainerStyle={{ padding: SPACING, paddingBottom: insets.bottom + SPACING }}
+              contentContainerStyle={{ paddingTop: SPACING, paddingBottom: insets.bottom + SPACING, ...sideInsets }}
               ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
               refreshing={activeIsFetching && isFirstPage}
               onRefresh={handleRefresh}
@@ -1117,19 +1100,31 @@ export default function LibraryDetailScreen() {
 
       {/* Bulk action bar */}
       {bulkMode && (
-        <View style={[styles.bulkBar, { backgroundColor: theme.colors.surfaceRaised, borderTopColor: theme.colors.border }]}>
+        <View
+          style={[
+            styles.bulkBar,
+            {
+              backgroundColor: theme.colors.surfaceRaised,
+              borderTopColor: theme.colors.border,
+              paddingBottom: insets.bottom + 6,
+              paddingLeft: insets.left + 8,
+              paddingRight: insets.right + 8,
+            },
+          ]}
+        >
           <View style={styles.bulkBarTopRow}>
-            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600" }}>{t("common.selectedCount", "{{count}} selected", { count: selected.size })}</Text>
-            <View style={{ flexDirection: "row", gap: 14 }}>
-              <Pressable onPress={() => setSelected(new Set(selectableMediaIds(displayItems)))} accessibilityRole="button">
-                <Text style={{ color: theme.colors.accent, fontSize: 12 }}>{t("common.selectAll")}</Text>
-              </Pressable>
-              <Pressable onPress={() => setSelected(new Set())} accessibilityRole="button">
-                <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("common.deselectAll")}</Text>
-              </Pressable>
-            </View>
+            <Text style={{ color: theme.colors.text, fontSize: 13, fontWeight: "600", flex: 1 }} numberOfLines={1}>{t("common.selectedCount", "{{count}} selected", { count: selected.size })}</Text>
+            <Pressable onPress={() => setSelected(new Set(selectableMediaIds(displayItems)))} style={styles.bulkTextBtn} accessibilityRole="button">
+              <Text style={{ color: theme.colors.accent, fontSize: 12 }}>{t("common.selectAll")}</Text>
+            </Pressable>
+            <Pressable onPress={() => setSelected(new Set())} style={styles.bulkTextBtn} accessibilityRole="button">
+              <Text style={{ color: theme.colors.textMuted, fontSize: 12 }}>{t("common.deselectAll")}</Text>
+            </Pressable>
+            <Pressable onPress={exitBulk} style={styles.bulkCloseBtn} accessible accessibilityLabel={t("common.cancel")} accessibilityRole="button">
+              <Ionicons name="close" size={22} color={theme.colors.error} />
+            </Pressable>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+          <View style={styles.bulkActions}>
             {isAdmin && selected.size === 1 && (
               <Pressable
                 onPress={() => { const [only] = Array.from(selected); exitBulk(); router.push(`/media/${only}?edit=1`); }}
@@ -1139,36 +1134,72 @@ export default function LibraryDetailScreen() {
                 accessibilityRole="button"
               >
                 <Ionicons name="create-outline" size={20} color={theme.colors.accent} />
-                <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("media.contextMenu.editMetadata")}</Text>
+                <Text style={[styles.bulkBtnText, { color: theme.colors.text }]} numberOfLines={2}>{t("common.edit", "Edit")}</Text>
               </Pressable>
             )}
-            <Pressable onPress={bulkMarkWatched} disabled={bulkBusy} style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]} accessible accessibilityLabel={t("media.library.markWatched", "Mark watched")} accessibilityRole="button" {...lock}>
+            <Pressable
+              onPress={bulkMarkWatched}
+              disabled={bulkBusy}
+              style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]}
+              accessible
+              accessibilityLabel={t("media.library.markWatched", "Mark watched")}
+              accessibilityRole="button"
+              {...lock}
+            >
               <Ionicons name="checkmark-circle-outline" size={20} color={theme.colors.accent} />
-              <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("media.library.markWatched", "Watched")}</Text>
+              <Text style={[styles.bulkBtnText, { color: theme.colors.text }]} numberOfLines={2}>{t("media.library.markWatched", "Watched")}</Text>
             </Pressable>
-            <Pressable onPress={bulkMarkUnwatched} disabled={bulkBusy} style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]} accessible accessibilityLabel={t("media.library.markUnwatched", "Mark unwatched")} accessibilityRole="button" {...lock}>
+            <Pressable
+              onPress={bulkMarkUnwatched}
+              disabled={bulkBusy}
+              style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]}
+              accessible
+              accessibilityLabel={t("media.library.markUnwatched", "Mark unwatched")}
+              accessibilityRole="button"
+              {...lock}
+            >
               <Ionicons name="eye-off-outline" size={20} color={theme.colors.textMuted} />
-              <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("media.library.markUnwatched", "Unwatched")}</Text>
+              <Text style={[styles.bulkBtnText, { color: theme.colors.text }]} numberOfLines={2}>{t("media.library.markUnwatched", "Unwatched")}</Text>
             </Pressable>
-            <Pressable onPress={bulkToggleFavorite} disabled={bulkBusy} style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]} accessible accessibilityLabel={t("media.favorites.toggleFavorite", "Favorite")} accessibilityRole="button" {...lock}>
+            <Pressable
+              onPress={bulkToggleFavorite}
+              disabled={bulkBusy}
+              style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]}
+              accessible
+              accessibilityLabel={t("media.favorites.toggleFavorite", "Favorite")}
+              accessibilityRole="button"
+              {...lock}
+            >
               <Ionicons name="heart-outline" size={20} color={theme.colors.accent} />
-              <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("media.favorites.toggleFavorite", "Favorite")}</Text>
+              <Text style={[styles.bulkBtnText, { color: theme.colors.text }]} numberOfLines={2}>{t("media.detail.favorite", "Favorite")}</Text>
             </Pressable>
-            <Pressable onPress={() => setShowBulkPlaylist(true)} disabled={bulkBusy} style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]} accessible accessibilityLabel={t("media.detail.addToPlaylist", "Playlist")} accessibilityRole="button" {...lock}>
+            <Pressable
+              onPress={() => setShowBulkPlaylist(true)}
+              disabled={bulkBusy}
+              style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]}
+              accessible
+              accessibilityLabel={t("media.detail.addToPlaylist", "Playlist")}
+              accessibilityRole="button"
+              {...lock}
+            >
               <Ionicons name="add-circle-outline" size={20} color={theme.colors.accent} />
-              <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("media.detail.addToPlaylist", "Playlist")}</Text>
+              <Text style={[styles.bulkBtnText, { color: theme.colors.text }]} numberOfLines={2}>{t("common.playlists", "Playlists")}</Text>
             </Pressable>
             {isAdmin && (
-              <Pressable onPress={() => setShowBulkCollection(true)} disabled={bulkBusy} style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]} accessible accessibilityLabel={t("media.library.addToCollection", "Add to collection")} accessibilityRole="button" {...lock}>
+              <Pressable
+                onPress={() => setShowBulkCollection(true)}
+                disabled={bulkBusy}
+                style={[styles.bulkBtn, bulkLocked && { opacity: 0.4 }]}
+                accessible
+                accessibilityLabel={t("media.library.addToCollection", "Add to collection")}
+                accessibilityRole="button"
+                {...lock}
+              >
                 <Ionicons name="albums-outline" size={20} color={theme.colors.accent} />
-                <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("media.library.addToCollection", "Add to collection")}</Text>
+                <Text style={[styles.bulkBtnText, { color: theme.colors.text }]} numberOfLines={2}>{t("common.collections", "Collections")}</Text>
               </Pressable>
             )}
-            <Pressable onPress={exitBulk} style={styles.bulkBtn} accessible accessibilityLabel={t("common.cancel")} accessibilityRole="button">
-              <Ionicons name="close" size={20} color={theme.colors.error} />
-              <Text style={{ color: theme.colors.text, fontSize: 11 }}>{t("common.cancel")}</Text>
-            </Pressable>
-          </ScrollView>
+          </View>
         </View>
       )}
       {showBulkPlaylist && selected.size > 0 && (
@@ -1234,7 +1265,11 @@ const styles = StyleSheet.create({
   listThumb: { width: 48, height: 72, marginRight: 12 },
   listInfo: { flex: 1 },
   selectCheckmark: { position: "absolute", top: 6, left: 6, zIndex: 1 },
-  bulkBar: { paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  bulkBarTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  bulkBtn: { alignItems: "center", gap: 2 },
+  bulkBar: { paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth },
+  bulkBarTopRow: { flexDirection: "row", alignItems: "center", paddingLeft: 8 },
+  bulkTextBtn: { minHeight: 40, justifyContent: "center", paddingHorizontal: 7 },
+  bulkCloseBtn: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  bulkActions: { flexDirection: "row", alignItems: "flex-start" },
+  bulkBtn: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 2, paddingVertical: 4, minHeight: 44 },
+  bulkBtnText: { fontSize: 11, textAlign: "center" },
 });

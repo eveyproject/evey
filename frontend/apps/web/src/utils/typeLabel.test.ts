@@ -3,11 +3,11 @@ import { typeLabel } from "./typeLabel";
 
 describe("typeLabel", () => {
   it("returns 'Film' for movie type", () => {
-    expect(typeLabel("MEDIA_ITEM_TYPE_MOVIE")).toBe("Film");
+    expect(typeLabel("MEDIA_ITEM_TYPE_MOVIE")).toBe("Movie");
   });
 
   it("returns 'Serie' for series type", () => {
-    expect(typeLabel("MEDIA_ITEM_TYPE_SERIES")).toBe("Serie");
+    expect(typeLabel("MEDIA_ITEM_TYPE_SERIES")).toBe("Series");
   });
 
   it("returns empty string for unknown type", () => {

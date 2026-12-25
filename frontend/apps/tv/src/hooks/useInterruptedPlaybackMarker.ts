@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { TrackPick } from "@evey/api";
+import type { PlaylistRef } from "@evey/client";
 import { clearPlaying, markPlaying } from "../lib/interruptedPlayback";
 
 const MARK_EVERY_MS = 10_000;
@@ -18,6 +19,7 @@ export function useInterruptedPlaybackMarker(opts: {
   isPlaying: boolean;
   getPositionMs: () => number;
   getPick: () => TrackPick;
+  playlist?: PlaylistRef;
 }): void {
   const { enabled, mediaId, profileId, isPlaying } = opts;
   // The getters and the title change on every render; the timer reads them here.
@@ -34,6 +36,7 @@ export function useInterruptedPlaybackMarker(opts: {
         title: o.title,
         positionMs: Math.max(0, Math.round(o.getPositionMs())),
         pick: o.getPick(),
+        playlist: o.playlist,
         at: Date.now(),
       });
     };
