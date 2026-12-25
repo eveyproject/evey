@@ -9,81 +9,90 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SetupRouteImport } from './routes/setup'
-import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as RegisterRouteImport } from './routes/register'
-import { Route as ProfileSelectRouteImport } from './routes/profile-select'
-import { Route as OidcCallbackRouteImport } from './routes/oidc-callback'
-import { Route as LoginRouteImport } from './routes/login'
-import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
-import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as WatchMediaIdRouteImport } from './routes/watch.$mediaId'
-import { Route as AuthSyncplayRouteImport } from './routes/_auth/syncplay'
-import { Route as AuthSearchRouteImport } from './routes/_auth/search'
-import { Route as AuthRequestsRouteImport } from './routes/_auth/requests'
-import { Route as AuthQuickconnectRouteImport } from './routes/_auth/quickconnect'
-import { Route as AuthHomeRouteImport } from './routes/_auth/home'
-import { Route as AuthFavoritesRouteImport } from './routes/_auth/favorites'
+import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as OidcCallbackRouteImport } from './routes/oidc-callback'
+import { Route as ProfileSelectRouteImport } from './routes/profile-select'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AuthAdminRouteImport } from './routes/_auth/admin'
-import { Route as AuthProfileIndexRouteImport } from './routes/_auth/profile/index'
-import { Route as AuthPlaylistsIndexRouteImport } from './routes/_auth/playlists/index'
-import { Route as AuthPhotosIndexRouteImport } from './routes/_auth/photos/index'
-import { Route as AuthMusicIndexRouteImport } from './routes/_auth/music/index'
-import { Route as AuthLibraryIndexRouteImport } from './routes/_auth/library/index'
-import { Route as AuthCollectionsIndexRouteImport } from './routes/_auth/collections/index'
+import { Route as AuthFavoritesRouteImport } from './routes/_auth/favorites'
+import { Route as AuthHomeRouteImport } from './routes/_auth/home'
+import { Route as AuthQuickconnectRouteImport } from './routes/_auth/quickconnect'
+import { Route as AuthRequestsRouteImport } from './routes/_auth/requests'
+import { Route as AuthSearchRouteImport } from './routes/_auth/search'
+import { Route as AuthSyncplayRouteImport } from './routes/_auth/syncplay'
+import { Route as WatchMediaIdRouteImport } from './routes/watch.$mediaId'
 import { Route as AuthAdminIndexRouteImport } from './routes/_auth/admin/index'
-import { Route as AuthProfileStatsRouteImport } from './routes/_auth/profile/stats'
-import { Route as AuthProfileSettingsRouteImport } from './routes/_auth/profile/settings'
-import { Route as AuthProfileNotificationsRouteImport } from './routes/_auth/profile/notifications'
-import { Route as AuthProfileManageRouteImport } from './routes/_auth/profile/manage'
-import { Route as AuthProfileHistoryRouteImport } from './routes/_auth/profile/history'
-import { Route as AuthPlaylistsPlaylistIdRouteImport } from './routes/_auth/playlists/$playlistId'
-import { Route as AuthPlayerMediaIdRouteImport } from './routes/_auth/player/$mediaId'
-import { Route as AuthPersonPersonIdRouteImport } from './routes/_auth/person/$personId'
-import { Route as AuthMediaMediaIdRouteImport } from './routes/_auth/media/$mediaId'
-import { Route as AuthLibraryLibraryIdRouteImport } from './routes/_auth/library/$libraryId'
-import { Route as AuthCollectionsCollectionIdRouteImport } from './routes/_auth/collections/$collectionId'
-import { Route as AuthAdminWebhooksRouteImport } from './routes/_auth/admin/webhooks'
-import { Route as AuthAdminUsersRouteImport } from './routes/_auth/admin/users'
-import { Route as AuthAdminTranscodingRouteImport } from './routes/_auth/admin/transcoding'
-import { Route as AuthAdminTranscodeCacheRouteImport } from './routes/_auth/admin/transcode-cache'
-import { Route as AuthAdminSystemHealthRouteImport } from './routes/_auth/admin/system-health'
-import { Route as AuthAdminShareLinksRouteImport } from './routes/_auth/admin/share-links'
-import { Route as AuthAdminSessionsRouteImport } from './routes/_auth/admin/sessions'
-import { Route as AuthAdminServerConfigRouteImport } from './routes/_auth/admin/server-config'
-import { Route as AuthAdminRemoteAccessRouteImport } from './routes/_auth/admin/remote-access'
-import { Route as AuthAdminQoeRouteImport } from './routes/_auth/admin/qoe'
-import { Route as AuthAdminPluginsRouteImport } from './routes/_auth/admin/plugins'
-import { Route as AuthAdminMediaRequestsRouteImport } from './routes/_auth/admin/media-requests'
-import { Route as AuthAdminMediaHealthRouteImport } from './routes/_auth/admin/media-health'
-import { Route as AuthAdminLogsRouteImport } from './routes/_auth/admin/logs'
-import { Route as AuthAdminLibrariesRouteImport } from './routes/_auth/admin/libraries'
-import { Route as AuthAdminFeedsRouteImport } from './routes/_auth/admin/feeds'
-import { Route as AuthAdminBackupRouteImport } from './routes/_auth/admin/backup'
-import { Route as AuthAdminAutomationsRouteImport } from './routes/_auth/admin/automations'
-import { Route as AuthAdminArtworksRouteImport } from './routes/_auth/admin/artworks'
-import { Route as AuthAdminApiKeysRouteImport } from './routes/_auth/admin/api-keys'
-import { Route as AuthAdminApiDocsRouteImport } from './routes/_auth/admin/api-docs'
-import { Route as AuthAdminAnalyticsRouteImport } from './routes/_auth/admin/analytics'
 import { Route as AuthAdminActivityRouteImport } from './routes/_auth/admin/activity'
-import { Route as AuthCollectionsSmartFilterIdRouteImport } from './routes/_auth/collections/smart/$filterId'
-import { Route as AuthAdminMediaMediaIdRouteImport } from './routes/_auth/admin/media.$mediaId'
+import { Route as AuthAdminAnalyticsRouteImport } from './routes/_auth/admin/analytics'
+import { Route as AuthAdminApiDocsRouteImport } from './routes/_auth/admin/api-docs'
+import { Route as AuthAdminApiKeysRouteImport } from './routes/_auth/admin/api-keys'
+import { Route as AuthAdminArtworksRouteImport } from './routes/_auth/admin/artworks'
+import { Route as AuthAdminAutomationsRouteImport } from './routes/_auth/admin/automations'
+import { Route as AuthAdminBackupRouteImport } from './routes/_auth/admin/backup'
+import { Route as AuthAdminFeedsRouteImport } from './routes/_auth/admin/feeds'
+import { Route as AuthAdminLibrariesRouteImport } from './routes/_auth/admin/libraries'
+import { Route as AuthAdminLogsRouteImport } from './routes/_auth/admin/logs'
+import { Route as AuthAdminMediaHealthRouteImport } from './routes/_auth/admin/media-health'
+import { Route as AuthAdminMediaRequestsRouteImport } from './routes/_auth/admin/media-requests'
+import { Route as AuthAdminPluginsRouteImport } from './routes/_auth/admin/plugins'
+import { Route as AuthAdminQoeRouteImport } from './routes/_auth/admin/qoe'
+import { Route as AuthAdminRemoteAccessRouteImport } from './routes/_auth/admin/remote-access'
+import { Route as AuthAdminServerConfigRouteImport } from './routes/_auth/admin/server-config'
+import { Route as AuthAdminSessionsRouteImport } from './routes/_auth/admin/sessions'
+import { Route as AuthAdminShareLinksRouteImport } from './routes/_auth/admin/share-links'
+import { Route as AuthAdminSystemHealthRouteImport } from './routes/_auth/admin/system-health'
+import { Route as AuthAdminTranscodeCacheRouteImport } from './routes/_auth/admin/transcode-cache'
+import { Route as AuthAdminTranscodingRouteImport } from './routes/_auth/admin/transcoding'
+import { Route as AuthAdminUsersRouteImport } from './routes/_auth/admin/users'
+import { Route as AuthAdminWebhooksRouteImport } from './routes/_auth/admin/webhooks'
+import { Route as AuthCollectionsIndexRouteImport } from './routes/_auth/collections/index'
+import { Route as AuthCollectionsCollectionIdRouteImport } from './routes/_auth/collections/$collectionId'
+import { Route as AuthLibraryIndexRouteImport } from './routes/_auth/library/index'
+import { Route as AuthLibraryLibraryIdRouteImport } from './routes/_auth/library/$libraryId'
+import { Route as AuthMediaMediaIdRouteImport } from './routes/_auth/media/$mediaId'
+import { Route as AuthMusicIndexRouteImport } from './routes/_auth/music/index'
+import { Route as AuthPersonPersonIdRouteImport } from './routes/_auth/person/$personId'
+import { Route as AuthPhotosIndexRouteImport } from './routes/_auth/photos/index'
+import { Route as AuthPlayerMediaIdRouteImport } from './routes/_auth/player/$mediaId'
+import { Route as AuthPlaylistsIndexRouteImport } from './routes/_auth/playlists/index'
+import { Route as AuthPlaylistsPlaylistIdRouteImport } from './routes/_auth/playlists/$playlistId'
+import { Route as AuthProfileIndexRouteImport } from './routes/_auth/profile/index'
+import { Route as AuthProfileHistoryRouteImport } from './routes/_auth/profile/history'
+import { Route as AuthProfileManageRouteImport } from './routes/_auth/profile/manage'
+import { Route as AuthProfileNotificationsRouteImport } from './routes/_auth/profile/notifications'
+import { Route as AuthProfileSettingsRouteImport } from './routes/_auth/profile/settings'
+import { Route as AuthProfileStatsRouteImport } from './routes/_auth/profile/stats'
 import { Route as AuthAdminExtensionsPluginIdRouteImport } from './routes/_auth/admin/extensions.$pluginId'
+import { Route as AuthAdminMediaMediaIdRouteImport } from './routes/_auth/admin/media.$mediaId'
+import { Route as AuthCollectionsSmartFilterIdRouteImport } from './routes/_auth/collections/smart/$filterId'
 
-const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ResetPasswordRoute = ResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
+const AuthRoute = AuthRouteImport.update({
+  id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RegisterRoute = RegisterRouteImport.update({
-  id: '/register',
-  path: '/register',
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OidcCallbackRoute = OidcCallbackRouteImport.update({
+  id: '/oidc-callback',
+  path: '/oidc-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileSelectRoute = ProfileSelectRouteImport.update({
@@ -93,68 +102,26 @@ const ProfileSelectRoute = ProfileSelectRouteImport.update({
 } as any).lazy(() =>
   import('./routes/profile-select.lazy').then((d) => d.Route),
 )
-const OidcCallbackRoute = OidcCallbackRouteImport.update({
-  id: '/oidc-callback',
-  path: '/oidc-callback',
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LoginRoute = LoginRouteImport.update({
-  id: '/login',
-  path: '/login',
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
-  id: '/forgot-password',
-  path: '/forgot-password',
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthRoute = AuthRouteImport.update({
-  id: '/_auth',
-  getParentRoute: () => rootRouteImport,
+const AuthAdminRoute = AuthAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AuthRoute,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WatchMediaIdRoute = WatchMediaIdRouteImport.update({
-  id: '/watch/$mediaId',
-  path: '/watch/$mediaId',
-  getParentRoute: () => rootRouteImport,
-} as any).lazy(() =>
-  import('./routes/watch.$mediaId.lazy').then((d) => d.Route),
-)
-const AuthSyncplayRoute = AuthSyncplayRouteImport.update({
-  id: '/syncplay',
-  path: '/syncplay',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/syncplay.lazy').then((d) => d.Route),
-)
-const AuthSearchRoute = AuthSearchRouteImport.update({
-  id: '/search',
-  path: '/search',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() => import('./routes/_auth/search.lazy').then((d) => d.Route))
-const AuthRequestsRoute = AuthRequestsRouteImport.update({
-  id: '/requests',
-  path: '/requests',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/requests.lazy').then((d) => d.Route),
-)
-const AuthQuickconnectRoute = AuthQuickconnectRouteImport.update({
-  id: '/quickconnect',
-  path: '/quickconnect',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/quickconnect.lazy').then((d) => d.Route),
-)
-const AuthHomeRoute = AuthHomeRouteImport.update({
-  id: '/home',
-  path: '/home',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() => import('./routes/_auth/home.lazy').then((d) => d.Route))
 const AuthFavoritesRoute = AuthFavoritesRouteImport.update({
   id: '/favorites',
   path: '/favorites',
@@ -162,52 +129,43 @@ const AuthFavoritesRoute = AuthFavoritesRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_auth/favorites.lazy').then((d) => d.Route),
 )
-const AuthAdminRoute = AuthAdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
+const AuthHomeRoute = AuthHomeRouteImport.update({
+  id: '/home',
+  path: '/home',
   getParentRoute: () => AuthRoute,
-} as any)
-const AuthProfileIndexRoute = AuthProfileIndexRouteImport.update({
-  id: '/profile/',
-  path: '/profile/',
+} as any).lazy(() => import('./routes/_auth/home.lazy').then((d) => d.Route))
+const AuthQuickconnectRoute = AuthQuickconnectRouteImport.update({
+  id: '/quickconnect',
+  path: '/quickconnect',
   getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/profile/index.lazy').then((d) => d.Route),
+  import('./routes/_auth/quickconnect.lazy').then((d) => d.Route),
 )
-const AuthPlaylistsIndexRoute = AuthPlaylistsIndexRouteImport.update({
-  id: '/playlists/',
-  path: '/playlists/',
+const AuthRequestsRoute = AuthRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
   getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/playlists/index.lazy').then((d) => d.Route),
+  import('./routes/_auth/requests.lazy').then((d) => d.Route),
 )
-const AuthPhotosIndexRoute = AuthPhotosIndexRouteImport.update({
-  id: '/photos/',
-  path: '/photos/',
+const AuthSearchRoute = AuthSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => AuthRoute,
+} as any).lazy(() => import('./routes/_auth/search.lazy').then((d) => d.Route))
+const AuthSyncplayRoute = AuthSyncplayRouteImport.update({
+  id: '/syncplay',
+  path: '/syncplay',
   getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/photos/index.lazy').then((d) => d.Route),
+  import('./routes/_auth/syncplay.lazy').then((d) => d.Route),
 )
-const AuthMusicIndexRoute = AuthMusicIndexRouteImport.update({
-  id: '/music/',
-  path: '/music/',
-  getParentRoute: () => AuthRoute,
+const WatchMediaIdRoute = WatchMediaIdRouteImport.update({
+  id: '/watch/$mediaId',
+  path: '/watch/$mediaId',
+  getParentRoute: () => rootRouteImport,
 } as any).lazy(() =>
-  import('./routes/_auth/music/index.lazy').then((d) => d.Route),
-)
-const AuthLibraryIndexRoute = AuthLibraryIndexRouteImport.update({
-  id: '/library/',
-  path: '/library/',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/library/index.lazy').then((d) => d.Route),
-)
-const AuthCollectionsIndexRoute = AuthCollectionsIndexRouteImport.update({
-  id: '/collections/',
-  path: '/collections/',
-  getParentRoute: () => AuthRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/collections/index.lazy').then((d) => d.Route),
+  import('./routes/watch.$mediaId.lazy').then((d) => d.Route),
 )
 const AuthAdminIndexRoute = AuthAdminIndexRouteImport.update({
   id: '/',
@@ -216,76 +174,171 @@ const AuthAdminIndexRoute = AuthAdminIndexRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_auth/admin/index.lazy').then((d) => d.Route),
 )
-const AuthProfileStatsRoute = AuthProfileStatsRouteImport.update({
-  id: '/profile/stats',
-  path: '/profile/stats',
-  getParentRoute: () => AuthRoute,
+const AuthAdminActivityRoute = AuthAdminActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/profile/stats.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/activity.lazy').then((d) => d.Route),
 )
-const AuthProfileSettingsRoute = AuthProfileSettingsRouteImport.update({
-  id: '/profile/settings',
-  path: '/profile/settings',
-  getParentRoute: () => AuthRoute,
+const AuthAdminAnalyticsRoute = AuthAdminAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/profile/settings.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/analytics.lazy').then((d) => d.Route),
 )
-const AuthProfileNotificationsRoute =
-  AuthProfileNotificationsRouteImport.update({
-    id: '/profile/notifications',
-    path: '/profile/notifications',
-    getParentRoute: () => AuthRoute,
-  } as any).lazy(() =>
-    import('./routes/_auth/profile/notifications.lazy').then((d) => d.Route),
-  )
-const AuthProfileManageRoute = AuthProfileManageRouteImport.update({
-  id: '/profile/manage',
-  path: '/profile/manage',
-  getParentRoute: () => AuthRoute,
+const AuthAdminApiDocsRoute = AuthAdminApiDocsRouteImport.update({
+  id: '/api-docs',
+  path: '/api-docs',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/profile/manage.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/api-docs.lazy').then((d) => d.Route),
 )
-const AuthProfileHistoryRoute = AuthProfileHistoryRouteImport.update({
-  id: '/profile/history',
-  path: '/profile/history',
-  getParentRoute: () => AuthRoute,
+const AuthAdminApiKeysRoute = AuthAdminApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/profile/history.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/api-keys.lazy').then((d) => d.Route),
 )
-const AuthPlaylistsPlaylistIdRoute = AuthPlaylistsPlaylistIdRouteImport.update({
-  id: '/playlists/$playlistId',
-  path: '/playlists/$playlistId',
-  getParentRoute: () => AuthRoute,
+const AuthAdminArtworksRoute = AuthAdminArtworksRouteImport.update({
+  id: '/artworks',
+  path: '/artworks',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/playlists/$playlistId.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/artworks.lazy').then((d) => d.Route),
 )
-const AuthPlayerMediaIdRoute = AuthPlayerMediaIdRouteImport.update({
-  id: '/player/$mediaId',
-  path: '/player/$mediaId',
-  getParentRoute: () => AuthRoute,
+const AuthAdminAutomationsRoute = AuthAdminAutomationsRouteImport.update({
+  id: '/automations',
+  path: '/automations',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/player/$mediaId.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/automations.lazy').then((d) => d.Route),
 )
-const AuthPersonPersonIdRoute = AuthPersonPersonIdRouteImport.update({
-  id: '/person/$personId',
-  path: '/person/$personId',
-  getParentRoute: () => AuthRoute,
+const AuthAdminBackupRoute = AuthAdminBackupRouteImport.update({
+  id: '/backup',
+  path: '/backup',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/person/$personId.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/backup.lazy').then((d) => d.Route),
 )
-const AuthMediaMediaIdRoute = AuthMediaMediaIdRouteImport.update({
-  id: '/media/$mediaId',
-  path: '/media/$mediaId',
-  getParentRoute: () => AuthRoute,
+const AuthAdminFeedsRoute = AuthAdminFeedsRouteImport.update({
+  id: '/feeds',
+  path: '/feeds',
+  getParentRoute: () => AuthAdminRoute,
+} as any)
+const AuthAdminLibrariesRoute = AuthAdminLibrariesRouteImport.update({
+  id: '/libraries',
+  path: '/libraries',
+  getParentRoute: () => AuthAdminRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/media/$mediaId.lazy').then((d) => d.Route),
+  import('./routes/_auth/admin/libraries.lazy').then((d) => d.Route),
 )
-const AuthLibraryLibraryIdRoute = AuthLibraryLibraryIdRouteImport.update({
-  id: '/library/$libraryId',
-  path: '/library/$libraryId',
+const AuthAdminLogsRoute = AuthAdminLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/logs.lazy').then((d) => d.Route),
+)
+const AuthAdminMediaHealthRoute = AuthAdminMediaHealthRouteImport.update({
+  id: '/media-health',
+  path: '/media-health',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/media-health.lazy').then((d) => d.Route),
+)
+const AuthAdminMediaRequestsRoute = AuthAdminMediaRequestsRouteImport.update({
+  id: '/media-requests',
+  path: '/media-requests',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/media-requests.lazy').then((d) => d.Route),
+)
+const AuthAdminPluginsRoute = AuthAdminPluginsRouteImport.update({
+  id: '/plugins',
+  path: '/plugins',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/plugins.lazy').then((d) => d.Route),
+)
+const AuthAdminQoeRoute = AuthAdminQoeRouteImport.update({
+  id: '/qoe',
+  path: '/qoe',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/qoe.lazy').then((d) => d.Route),
+)
+const AuthAdminRemoteAccessRoute = AuthAdminRemoteAccessRouteImport.update({
+  id: '/remote-access',
+  path: '/remote-access',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/remote-access.lazy').then((d) => d.Route),
+)
+const AuthAdminServerConfigRoute = AuthAdminServerConfigRouteImport.update({
+  id: '/server-config',
+  path: '/server-config',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/server-config.lazy').then((d) => d.Route),
+)
+const AuthAdminSessionsRoute = AuthAdminSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/sessions.lazy').then((d) => d.Route),
+)
+const AuthAdminShareLinksRoute = AuthAdminShareLinksRouteImport.update({
+  id: '/share-links',
+  path: '/share-links',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/share-links.lazy').then((d) => d.Route),
+)
+const AuthAdminSystemHealthRoute = AuthAdminSystemHealthRouteImport.update({
+  id: '/system-health',
+  path: '/system-health',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/system-health.lazy').then((d) => d.Route),
+)
+const AuthAdminTranscodeCacheRoute = AuthAdminTranscodeCacheRouteImport.update({
+  id: '/transcode-cache',
+  path: '/transcode-cache',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/transcode-cache.lazy').then((d) => d.Route),
+)
+const AuthAdminTranscodingRoute = AuthAdminTranscodingRouteImport.update({
+  id: '/transcoding',
+  path: '/transcoding',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/transcoding.lazy').then((d) => d.Route),
+)
+const AuthAdminUsersRoute = AuthAdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/users.lazy').then((d) => d.Route),
+)
+const AuthAdminWebhooksRoute = AuthAdminWebhooksRouteImport.update({
+  id: '/webhooks',
+  path: '/webhooks',
+  getParentRoute: () => AuthAdminRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/admin/webhooks.lazy').then((d) => d.Route),
+)
+const AuthCollectionsIndexRoute = AuthCollectionsIndexRouteImport.update({
+  id: '/collections/',
+  path: '/collections/',
   getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/library/$libraryId.lazy').then((d) => d.Route),
+  import('./routes/_auth/collections/index.lazy').then((d) => d.Route),
 )
 const AuthCollectionsCollectionIdRoute =
   AuthCollectionsCollectionIdRouteImport.update({
@@ -297,172 +350,119 @@ const AuthCollectionsCollectionIdRoute =
       (d) => d.Route,
     ),
   )
-const AuthAdminWebhooksRoute = AuthAdminWebhooksRouteImport.update({
-  id: '/webhooks',
-  path: '/webhooks',
-  getParentRoute: () => AuthAdminRoute,
+const AuthLibraryIndexRoute = AuthLibraryIndexRouteImport.update({
+  id: '/library/',
+  path: '/library/',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/webhooks.lazy').then((d) => d.Route),
+  import('./routes/_auth/library/index.lazy').then((d) => d.Route),
 )
-const AuthAdminUsersRoute = AuthAdminUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
-  getParentRoute: () => AuthAdminRoute,
+const AuthLibraryLibraryIdRoute = AuthLibraryLibraryIdRouteImport.update({
+  id: '/library/$libraryId',
+  path: '/library/$libraryId',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/users.lazy').then((d) => d.Route),
+  import('./routes/_auth/library/$libraryId.lazy').then((d) => d.Route),
 )
-const AuthAdminTranscodingRoute = AuthAdminTranscodingRouteImport.update({
-  id: '/transcoding',
-  path: '/transcoding',
-  getParentRoute: () => AuthAdminRoute,
+const AuthMediaMediaIdRoute = AuthMediaMediaIdRouteImport.update({
+  id: '/media/$mediaId',
+  path: '/media/$mediaId',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/transcoding.lazy').then((d) => d.Route),
+  import('./routes/_auth/media/$mediaId.lazy').then((d) => d.Route),
 )
-const AuthAdminTranscodeCacheRoute = AuthAdminTranscodeCacheRouteImport.update({
-  id: '/transcode-cache',
-  path: '/transcode-cache',
-  getParentRoute: () => AuthAdminRoute,
+const AuthMusicIndexRoute = AuthMusicIndexRouteImport.update({
+  id: '/music/',
+  path: '/music/',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/transcode-cache.lazy').then((d) => d.Route),
+  import('./routes/_auth/music/index.lazy').then((d) => d.Route),
 )
-const AuthAdminSystemHealthRoute = AuthAdminSystemHealthRouteImport.update({
-  id: '/system-health',
-  path: '/system-health',
-  getParentRoute: () => AuthAdminRoute,
+const AuthPersonPersonIdRoute = AuthPersonPersonIdRouteImport.update({
+  id: '/person/$personId',
+  path: '/person/$personId',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/system-health.lazy').then((d) => d.Route),
+  import('./routes/_auth/person/$personId.lazy').then((d) => d.Route),
 )
-const AuthAdminShareLinksRoute = AuthAdminShareLinksRouteImport.update({
-  id: '/share-links',
-  path: '/share-links',
-  getParentRoute: () => AuthAdminRoute,
+const AuthPhotosIndexRoute = AuthPhotosIndexRouteImport.update({
+  id: '/photos/',
+  path: '/photos/',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/share-links.lazy').then((d) => d.Route),
+  import('./routes/_auth/photos/index.lazy').then((d) => d.Route),
 )
-const AuthAdminSessionsRoute = AuthAdminSessionsRouteImport.update({
-  id: '/sessions',
-  path: '/sessions',
-  getParentRoute: () => AuthAdminRoute,
+const AuthPlayerMediaIdRoute = AuthPlayerMediaIdRouteImport.update({
+  id: '/player/$mediaId',
+  path: '/player/$mediaId',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/sessions.lazy').then((d) => d.Route),
+  import('./routes/_auth/player/$mediaId.lazy').then((d) => d.Route),
 )
-const AuthAdminServerConfigRoute = AuthAdminServerConfigRouteImport.update({
-  id: '/server-config',
-  path: '/server-config',
-  getParentRoute: () => AuthAdminRoute,
+const AuthPlaylistsIndexRoute = AuthPlaylistsIndexRouteImport.update({
+  id: '/playlists/',
+  path: '/playlists/',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/server-config.lazy').then((d) => d.Route),
+  import('./routes/_auth/playlists/index.lazy').then((d) => d.Route),
 )
-const AuthAdminRemoteAccessRoute = AuthAdminRemoteAccessRouteImport.update({
-  id: '/remote-access',
-  path: '/remote-access',
-  getParentRoute: () => AuthAdminRoute,
+const AuthPlaylistsPlaylistIdRoute = AuthPlaylistsPlaylistIdRouteImport.update({
+  id: '/playlists/$playlistId',
+  path: '/playlists/$playlistId',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/remote-access.lazy').then((d) => d.Route),
+  import('./routes/_auth/playlists/$playlistId.lazy').then((d) => d.Route),
 )
-const AuthAdminQoeRoute = AuthAdminQoeRouteImport.update({
-  id: '/qoe',
-  path: '/qoe',
-  getParentRoute: () => AuthAdminRoute,
+const AuthProfileIndexRoute = AuthProfileIndexRouteImport.update({
+  id: '/profile/',
+  path: '/profile/',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/qoe.lazy').then((d) => d.Route),
+  import('./routes/_auth/profile/index.lazy').then((d) => d.Route),
 )
-const AuthAdminPluginsRoute = AuthAdminPluginsRouteImport.update({
-  id: '/plugins',
-  path: '/plugins',
-  getParentRoute: () => AuthAdminRoute,
+const AuthProfileHistoryRoute = AuthProfileHistoryRouteImport.update({
+  id: '/profile/history',
+  path: '/profile/history',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/plugins.lazy').then((d) => d.Route),
+  import('./routes/_auth/profile/history.lazy').then((d) => d.Route),
 )
-const AuthAdminMediaRequestsRoute = AuthAdminMediaRequestsRouteImport.update({
-  id: '/media-requests',
-  path: '/media-requests',
-  getParentRoute: () => AuthAdminRoute,
+const AuthProfileManageRoute = AuthProfileManageRouteImport.update({
+  id: '/profile/manage',
+  path: '/profile/manage',
+  getParentRoute: () => AuthRoute,
 } as any).lazy(() =>
-  import('./routes/_auth/admin/media-requests.lazy').then((d) => d.Route),
+  import('./routes/_auth/profile/manage.lazy').then((d) => d.Route),
 )
-const AuthAdminMediaHealthRoute = AuthAdminMediaHealthRouteImport.update({
-  id: '/media-health',
-  path: '/media-health',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/media-health.lazy').then((d) => d.Route),
-)
-const AuthAdminLogsRoute = AuthAdminLogsRouteImport.update({
-  id: '/logs',
-  path: '/logs',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/logs.lazy').then((d) => d.Route),
-)
-const AuthAdminLibrariesRoute = AuthAdminLibrariesRouteImport.update({
-  id: '/libraries',
-  path: '/libraries',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/libraries.lazy').then((d) => d.Route),
-)
-const AuthAdminFeedsRoute = AuthAdminFeedsRouteImport.update({
-  id: '/feeds',
-  path: '/feeds',
-  getParentRoute: () => AuthAdminRoute,
-} as any)
-const AuthAdminBackupRoute = AuthAdminBackupRouteImport.update({
-  id: '/backup',
-  path: '/backup',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/backup.lazy').then((d) => d.Route),
-)
-const AuthAdminAutomationsRoute = AuthAdminAutomationsRouteImport.update({
-  id: '/automations',
-  path: '/automations',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/automations.lazy').then((d) => d.Route),
-)
-const AuthAdminArtworksRoute = AuthAdminArtworksRouteImport.update({
-  id: '/artworks',
-  path: '/artworks',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/artworks.lazy').then((d) => d.Route),
-)
-const AuthAdminApiKeysRoute = AuthAdminApiKeysRouteImport.update({
-  id: '/api-keys',
-  path: '/api-keys',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/api-keys.lazy').then((d) => d.Route),
-)
-const AuthAdminApiDocsRoute = AuthAdminApiDocsRouteImport.update({
-  id: '/api-docs',
-  path: '/api-docs',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/api-docs.lazy').then((d) => d.Route),
-)
-const AuthAdminAnalyticsRoute = AuthAdminAnalyticsRouteImport.update({
-  id: '/analytics',
-  path: '/analytics',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/analytics.lazy').then((d) => d.Route),
-)
-const AuthAdminActivityRoute = AuthAdminActivityRouteImport.update({
-  id: '/activity',
-  path: '/activity',
-  getParentRoute: () => AuthAdminRoute,
-} as any).lazy(() =>
-  import('./routes/_auth/admin/activity.lazy').then((d) => d.Route),
-)
-const AuthCollectionsSmartFilterIdRoute =
-  AuthCollectionsSmartFilterIdRouteImport.update({
-    id: '/collections/smart/$filterId',
-    path: '/collections/smart/$filterId',
+const AuthProfileNotificationsRoute =
+  AuthProfileNotificationsRouteImport.update({
+    id: '/profile/notifications',
+    path: '/profile/notifications',
     getParentRoute: () => AuthRoute,
   } as any).lazy(() =>
-    import('./routes/_auth/collections/smart/$filterId.lazy').then(
+    import('./routes/_auth/profile/notifications.lazy').then((d) => d.Route),
+  )
+const AuthProfileSettingsRoute = AuthProfileSettingsRouteImport.update({
+  id: '/profile/settings',
+  path: '/profile/settings',
+  getParentRoute: () => AuthRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/profile/settings.lazy').then((d) => d.Route),
+)
+const AuthProfileStatsRoute = AuthProfileStatsRouteImport.update({
+  id: '/profile/stats',
+  path: '/profile/stats',
+  getParentRoute: () => AuthRoute,
+} as any).lazy(() =>
+  import('./routes/_auth/profile/stats.lazy').then((d) => d.Route),
+)
+const AuthAdminExtensionsPluginIdRoute =
+  AuthAdminExtensionsPluginIdRouteImport.update({
+    id: '/extensions/$pluginId',
+    path: '/extensions/$pluginId',
+    getParentRoute: () => AuthAdminRoute,
+  } as any).lazy(() =>
+    import('./routes/_auth/admin/extensions.$pluginId.lazy').then(
       (d) => d.Route,
     ),
   )
@@ -473,13 +473,13 @@ const AuthAdminMediaMediaIdRoute = AuthAdminMediaMediaIdRouteImport.update({
 } as any).lazy(() =>
   import('./routes/_auth/admin/media.$mediaId.lazy').then((d) => d.Route),
 )
-const AuthAdminExtensionsPluginIdRoute =
-  AuthAdminExtensionsPluginIdRouteImport.update({
-    id: '/extensions/$pluginId',
-    path: '/extensions/$pluginId',
-    getParentRoute: () => AuthAdminRoute,
+const AuthCollectionsSmartFilterIdRoute =
+  AuthCollectionsSmartFilterIdRouteImport.update({
+    id: '/collections/smart/$filterId',
+    path: '/collections/smart/$filterId',
+    getParentRoute: () => AuthRoute,
   } as any).lazy(() =>
-    import('./routes/_auth/admin/extensions.$pluginId.lazy').then(
+    import('./routes/_auth/collections/smart/$filterId.lazy').then(
       (d) => d.Route,
     ),
   )
@@ -875,53 +875,11 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof SetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reset-password': {
-      id: '/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/register': {
-      id: '/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profile-select': {
-      id: '/profile-select'
-      path: '/profile-select'
-      fullPath: '/profile-select'
-      preLoaderRoute: typeof ProfileSelectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/oidc-callback': {
-      id: '/oidc-callback'
-      path: '/oidc-callback'
-      fullPath: '/oidc-callback'
-      preLoaderRoute: typeof OidcCallbackRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/login': {
-      id: '/login'
-      path: '/login'
-      fullPath: '/login'
-      preLoaderRoute: typeof LoginRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/forgot-password': {
-      id: '/forgot-password'
-      path: '/forgot-password'
-      fullPath: '/forgot-password'
-      preLoaderRoute: typeof ForgotPasswordRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_auth': {
@@ -931,53 +889,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/watch/$mediaId': {
-      id: '/watch/$mediaId'
-      path: '/watch/$mediaId'
-      fullPath: '/watch/$mediaId'
-      preLoaderRoute: typeof WatchMediaIdRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_auth/syncplay': {
-      id: '/_auth/syncplay'
-      path: '/syncplay'
-      fullPath: '/syncplay'
-      preLoaderRoute: typeof AuthSyncplayRouteImport
-      parentRoute: typeof AuthRoute
+    '/oidc-callback': {
+      id: '/oidc-callback'
+      path: '/oidc-callback'
+      fullPath: '/oidc-callback'
+      preLoaderRoute: typeof OidcCallbackRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_auth/search': {
-      id: '/_auth/search'
-      path: '/search'
-      fullPath: '/search'
-      preLoaderRoute: typeof AuthSearchRouteImport
-      parentRoute: typeof AuthRoute
+    '/profile-select': {
+      id: '/profile-select'
+      path: '/profile-select'
+      fullPath: '/profile-select'
+      preLoaderRoute: typeof ProfileSelectRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_auth/requests': {
-      id: '/_auth/requests'
-      path: '/requests'
-      fullPath: '/requests'
-      preLoaderRoute: typeof AuthRequestsRouteImport
-      parentRoute: typeof AuthRoute
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_auth/quickconnect': {
-      id: '/_auth/quickconnect'
-      path: '/quickconnect'
-      fullPath: '/quickconnect'
-      preLoaderRoute: typeof AuthQuickconnectRouteImport
-      parentRoute: typeof AuthRoute
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
     }
-    '/_auth/home': {
-      id: '/_auth/home'
-      path: '/home'
-      fullPath: '/home'
-      preLoaderRoute: typeof AuthHomeRouteImport
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_auth/admin': {
+      id: '/_auth/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthAdminRouteImport
       parentRoute: typeof AuthRoute
     }
     '/_auth/favorites': {
@@ -987,291 +952,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthFavoritesRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/admin': {
-      id: '/_auth/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AuthAdminRouteImport
+    '/_auth/home': {
+      id: '/_auth/home'
+      path: '/home'
+      fullPath: '/home'
+      preLoaderRoute: typeof AuthHomeRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/profile/': {
-      id: '/_auth/profile/'
-      path: '/profile'
-      fullPath: '/profile/'
-      preLoaderRoute: typeof AuthProfileIndexRouteImport
+    '/_auth/quickconnect': {
+      id: '/_auth/quickconnect'
+      path: '/quickconnect'
+      fullPath: '/quickconnect'
+      preLoaderRoute: typeof AuthQuickconnectRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/playlists/': {
-      id: '/_auth/playlists/'
-      path: '/playlists'
-      fullPath: '/playlists/'
-      preLoaderRoute: typeof AuthPlaylistsIndexRouteImport
+    '/_auth/requests': {
+      id: '/_auth/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof AuthRequestsRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/photos/': {
-      id: '/_auth/photos/'
-      path: '/photos'
-      fullPath: '/photos/'
-      preLoaderRoute: typeof AuthPhotosIndexRouteImport
+    '/_auth/search': {
+      id: '/_auth/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AuthSearchRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/music/': {
-      id: '/_auth/music/'
-      path: '/music'
-      fullPath: '/music/'
-      preLoaderRoute: typeof AuthMusicIndexRouteImport
+    '/_auth/syncplay': {
+      id: '/_auth/syncplay'
+      path: '/syncplay'
+      fullPath: '/syncplay'
+      preLoaderRoute: typeof AuthSyncplayRouteImport
       parentRoute: typeof AuthRoute
     }
-    '/_auth/library/': {
-      id: '/_auth/library/'
-      path: '/library'
-      fullPath: '/library/'
-      preLoaderRoute: typeof AuthLibraryIndexRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/collections/': {
-      id: '/_auth/collections/'
-      path: '/collections'
-      fullPath: '/collections/'
-      preLoaderRoute: typeof AuthCollectionsIndexRouteImport
-      parentRoute: typeof AuthRoute
+    '/watch/$mediaId': {
+      id: '/watch/$mediaId'
+      path: '/watch/$mediaId'
+      fullPath: '/watch/$mediaId'
+      preLoaderRoute: typeof WatchMediaIdRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_auth/admin/': {
       id: '/_auth/admin/'
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AuthAdminIndexRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/profile/stats': {
-      id: '/_auth/profile/stats'
-      path: '/profile/stats'
-      fullPath: '/profile/stats'
-      preLoaderRoute: typeof AuthProfileStatsRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/profile/settings': {
-      id: '/_auth/profile/settings'
-      path: '/profile/settings'
-      fullPath: '/profile/settings'
-      preLoaderRoute: typeof AuthProfileSettingsRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/profile/notifications': {
-      id: '/_auth/profile/notifications'
-      path: '/profile/notifications'
-      fullPath: '/profile/notifications'
-      preLoaderRoute: typeof AuthProfileNotificationsRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/profile/manage': {
-      id: '/_auth/profile/manage'
-      path: '/profile/manage'
-      fullPath: '/profile/manage'
-      preLoaderRoute: typeof AuthProfileManageRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/profile/history': {
-      id: '/_auth/profile/history'
-      path: '/profile/history'
-      fullPath: '/profile/history'
-      preLoaderRoute: typeof AuthProfileHistoryRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/playlists/$playlistId': {
-      id: '/_auth/playlists/$playlistId'
-      path: '/playlists/$playlistId'
-      fullPath: '/playlists/$playlistId'
-      preLoaderRoute: typeof AuthPlaylistsPlaylistIdRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/player/$mediaId': {
-      id: '/_auth/player/$mediaId'
-      path: '/player/$mediaId'
-      fullPath: '/player/$mediaId'
-      preLoaderRoute: typeof AuthPlayerMediaIdRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/person/$personId': {
-      id: '/_auth/person/$personId'
-      path: '/person/$personId'
-      fullPath: '/person/$personId'
-      preLoaderRoute: typeof AuthPersonPersonIdRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/media/$mediaId': {
-      id: '/_auth/media/$mediaId'
-      path: '/media/$mediaId'
-      fullPath: '/media/$mediaId'
-      preLoaderRoute: typeof AuthMediaMediaIdRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/library/$libraryId': {
-      id: '/_auth/library/$libraryId'
-      path: '/library/$libraryId'
-      fullPath: '/library/$libraryId'
-      preLoaderRoute: typeof AuthLibraryLibraryIdRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/collections/$collectionId': {
-      id: '/_auth/collections/$collectionId'
-      path: '/collections/$collectionId'
-      fullPath: '/collections/$collectionId'
-      preLoaderRoute: typeof AuthCollectionsCollectionIdRouteImport
-      parentRoute: typeof AuthRoute
-    }
-    '/_auth/admin/webhooks': {
-      id: '/_auth/admin/webhooks'
-      path: '/webhooks'
-      fullPath: '/admin/webhooks'
-      preLoaderRoute: typeof AuthAdminWebhooksRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/users': {
-      id: '/_auth/admin/users'
-      path: '/users'
-      fullPath: '/admin/users'
-      preLoaderRoute: typeof AuthAdminUsersRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/transcoding': {
-      id: '/_auth/admin/transcoding'
-      path: '/transcoding'
-      fullPath: '/admin/transcoding'
-      preLoaderRoute: typeof AuthAdminTranscodingRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/transcode-cache': {
-      id: '/_auth/admin/transcode-cache'
-      path: '/transcode-cache'
-      fullPath: '/admin/transcode-cache'
-      preLoaderRoute: typeof AuthAdminTranscodeCacheRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/system-health': {
-      id: '/_auth/admin/system-health'
-      path: '/system-health'
-      fullPath: '/admin/system-health'
-      preLoaderRoute: typeof AuthAdminSystemHealthRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/share-links': {
-      id: '/_auth/admin/share-links'
-      path: '/share-links'
-      fullPath: '/admin/share-links'
-      preLoaderRoute: typeof AuthAdminShareLinksRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/sessions': {
-      id: '/_auth/admin/sessions'
-      path: '/sessions'
-      fullPath: '/admin/sessions'
-      preLoaderRoute: typeof AuthAdminSessionsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/server-config': {
-      id: '/_auth/admin/server-config'
-      path: '/server-config'
-      fullPath: '/admin/server-config'
-      preLoaderRoute: typeof AuthAdminServerConfigRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/remote-access': {
-      id: '/_auth/admin/remote-access'
-      path: '/remote-access'
-      fullPath: '/admin/remote-access'
-      preLoaderRoute: typeof AuthAdminRemoteAccessRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/qoe': {
-      id: '/_auth/admin/qoe'
-      path: '/qoe'
-      fullPath: '/admin/qoe'
-      preLoaderRoute: typeof AuthAdminQoeRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/plugins': {
-      id: '/_auth/admin/plugins'
-      path: '/plugins'
-      fullPath: '/admin/plugins'
-      preLoaderRoute: typeof AuthAdminPluginsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/media-requests': {
-      id: '/_auth/admin/media-requests'
-      path: '/media-requests'
-      fullPath: '/admin/media-requests'
-      preLoaderRoute: typeof AuthAdminMediaRequestsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/media-health': {
-      id: '/_auth/admin/media-health'
-      path: '/media-health'
-      fullPath: '/admin/media-health'
-      preLoaderRoute: typeof AuthAdminMediaHealthRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/logs': {
-      id: '/_auth/admin/logs'
-      path: '/logs'
-      fullPath: '/admin/logs'
-      preLoaderRoute: typeof AuthAdminLogsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/libraries': {
-      id: '/_auth/admin/libraries'
-      path: '/libraries'
-      fullPath: '/admin/libraries'
-      preLoaderRoute: typeof AuthAdminLibrariesRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/feeds': {
-      id: '/_auth/admin/feeds'
-      path: '/feeds'
-      fullPath: '/admin/feeds'
-      preLoaderRoute: typeof AuthAdminFeedsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/backup': {
-      id: '/_auth/admin/backup'
-      path: '/backup'
-      fullPath: '/admin/backup'
-      preLoaderRoute: typeof AuthAdminBackupRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/automations': {
-      id: '/_auth/admin/automations'
-      path: '/automations'
-      fullPath: '/admin/automations'
-      preLoaderRoute: typeof AuthAdminAutomationsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/artworks': {
-      id: '/_auth/admin/artworks'
-      path: '/artworks'
-      fullPath: '/admin/artworks'
-      preLoaderRoute: typeof AuthAdminArtworksRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/api-keys': {
-      id: '/_auth/admin/api-keys'
-      path: '/api-keys'
-      fullPath: '/admin/api-keys'
-      preLoaderRoute: typeof AuthAdminApiKeysRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/api-docs': {
-      id: '/_auth/admin/api-docs'
-      path: '/api-docs'
-      fullPath: '/admin/api-docs'
-      preLoaderRoute: typeof AuthAdminApiDocsRouteImport
-      parentRoute: typeof AuthAdminRoute
-    }
-    '/_auth/admin/analytics': {
-      id: '/_auth/admin/analytics'
-      path: '/analytics'
-      fullPath: '/admin/analytics'
-      preLoaderRoute: typeof AuthAdminAnalyticsRouteImport
       parentRoute: typeof AuthAdminRoute
     }
     '/_auth/admin/activity': {
@@ -1281,12 +1008,285 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAdminActivityRouteImport
       parentRoute: typeof AuthAdminRoute
     }
-    '/_auth/collections/smart/$filterId': {
-      id: '/_auth/collections/smart/$filterId'
-      path: '/collections/smart/$filterId'
-      fullPath: '/collections/smart/$filterId'
-      preLoaderRoute: typeof AuthCollectionsSmartFilterIdRouteImport
+    '/_auth/admin/analytics': {
+      id: '/_auth/admin/analytics'
+      path: '/analytics'
+      fullPath: '/admin/analytics'
+      preLoaderRoute: typeof AuthAdminAnalyticsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/api-docs': {
+      id: '/_auth/admin/api-docs'
+      path: '/api-docs'
+      fullPath: '/admin/api-docs'
+      preLoaderRoute: typeof AuthAdminApiDocsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/api-keys': {
+      id: '/_auth/admin/api-keys'
+      path: '/api-keys'
+      fullPath: '/admin/api-keys'
+      preLoaderRoute: typeof AuthAdminApiKeysRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/artworks': {
+      id: '/_auth/admin/artworks'
+      path: '/artworks'
+      fullPath: '/admin/artworks'
+      preLoaderRoute: typeof AuthAdminArtworksRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/automations': {
+      id: '/_auth/admin/automations'
+      path: '/automations'
+      fullPath: '/admin/automations'
+      preLoaderRoute: typeof AuthAdminAutomationsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/backup': {
+      id: '/_auth/admin/backup'
+      path: '/backup'
+      fullPath: '/admin/backup'
+      preLoaderRoute: typeof AuthAdminBackupRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/feeds': {
+      id: '/_auth/admin/feeds'
+      path: '/feeds'
+      fullPath: '/admin/feeds'
+      preLoaderRoute: typeof AuthAdminFeedsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/libraries': {
+      id: '/_auth/admin/libraries'
+      path: '/libraries'
+      fullPath: '/admin/libraries'
+      preLoaderRoute: typeof AuthAdminLibrariesRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/logs': {
+      id: '/_auth/admin/logs'
+      path: '/logs'
+      fullPath: '/admin/logs'
+      preLoaderRoute: typeof AuthAdminLogsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/media-health': {
+      id: '/_auth/admin/media-health'
+      path: '/media-health'
+      fullPath: '/admin/media-health'
+      preLoaderRoute: typeof AuthAdminMediaHealthRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/media-requests': {
+      id: '/_auth/admin/media-requests'
+      path: '/media-requests'
+      fullPath: '/admin/media-requests'
+      preLoaderRoute: typeof AuthAdminMediaRequestsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/plugins': {
+      id: '/_auth/admin/plugins'
+      path: '/plugins'
+      fullPath: '/admin/plugins'
+      preLoaderRoute: typeof AuthAdminPluginsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/qoe': {
+      id: '/_auth/admin/qoe'
+      path: '/qoe'
+      fullPath: '/admin/qoe'
+      preLoaderRoute: typeof AuthAdminQoeRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/remote-access': {
+      id: '/_auth/admin/remote-access'
+      path: '/remote-access'
+      fullPath: '/admin/remote-access'
+      preLoaderRoute: typeof AuthAdminRemoteAccessRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/server-config': {
+      id: '/_auth/admin/server-config'
+      path: '/server-config'
+      fullPath: '/admin/server-config'
+      preLoaderRoute: typeof AuthAdminServerConfigRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/sessions': {
+      id: '/_auth/admin/sessions'
+      path: '/sessions'
+      fullPath: '/admin/sessions'
+      preLoaderRoute: typeof AuthAdminSessionsRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/share-links': {
+      id: '/_auth/admin/share-links'
+      path: '/share-links'
+      fullPath: '/admin/share-links'
+      preLoaderRoute: typeof AuthAdminShareLinksRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/system-health': {
+      id: '/_auth/admin/system-health'
+      path: '/system-health'
+      fullPath: '/admin/system-health'
+      preLoaderRoute: typeof AuthAdminSystemHealthRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/transcode-cache': {
+      id: '/_auth/admin/transcode-cache'
+      path: '/transcode-cache'
+      fullPath: '/admin/transcode-cache'
+      preLoaderRoute: typeof AuthAdminTranscodeCacheRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/transcoding': {
+      id: '/_auth/admin/transcoding'
+      path: '/transcoding'
+      fullPath: '/admin/transcoding'
+      preLoaderRoute: typeof AuthAdminTranscodingRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/users': {
+      id: '/_auth/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AuthAdminUsersRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/admin/webhooks': {
+      id: '/_auth/admin/webhooks'
+      path: '/webhooks'
+      fullPath: '/admin/webhooks'
+      preLoaderRoute: typeof AuthAdminWebhooksRouteImport
+      parentRoute: typeof AuthAdminRoute
+    }
+    '/_auth/collections/': {
+      id: '/_auth/collections/'
+      path: '/collections'
+      fullPath: '/collections/'
+      preLoaderRoute: typeof AuthCollectionsIndexRouteImport
       parentRoute: typeof AuthRoute
+    }
+    '/_auth/collections/$collectionId': {
+      id: '/_auth/collections/$collectionId'
+      path: '/collections/$collectionId'
+      fullPath: '/collections/$collectionId'
+      preLoaderRoute: typeof AuthCollectionsCollectionIdRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/library/': {
+      id: '/_auth/library/'
+      path: '/library'
+      fullPath: '/library/'
+      preLoaderRoute: typeof AuthLibraryIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/library/$libraryId': {
+      id: '/_auth/library/$libraryId'
+      path: '/library/$libraryId'
+      fullPath: '/library/$libraryId'
+      preLoaderRoute: typeof AuthLibraryLibraryIdRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/media/$mediaId': {
+      id: '/_auth/media/$mediaId'
+      path: '/media/$mediaId'
+      fullPath: '/media/$mediaId'
+      preLoaderRoute: typeof AuthMediaMediaIdRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/music/': {
+      id: '/_auth/music/'
+      path: '/music'
+      fullPath: '/music/'
+      preLoaderRoute: typeof AuthMusicIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/person/$personId': {
+      id: '/_auth/person/$personId'
+      path: '/person/$personId'
+      fullPath: '/person/$personId'
+      preLoaderRoute: typeof AuthPersonPersonIdRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/photos/': {
+      id: '/_auth/photos/'
+      path: '/photos'
+      fullPath: '/photos/'
+      preLoaderRoute: typeof AuthPhotosIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/player/$mediaId': {
+      id: '/_auth/player/$mediaId'
+      path: '/player/$mediaId'
+      fullPath: '/player/$mediaId'
+      preLoaderRoute: typeof AuthPlayerMediaIdRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/playlists/': {
+      id: '/_auth/playlists/'
+      path: '/playlists'
+      fullPath: '/playlists/'
+      preLoaderRoute: typeof AuthPlaylistsIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/playlists/$playlistId': {
+      id: '/_auth/playlists/$playlistId'
+      path: '/playlists/$playlistId'
+      fullPath: '/playlists/$playlistId'
+      preLoaderRoute: typeof AuthPlaylistsPlaylistIdRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/profile/': {
+      id: '/_auth/profile/'
+      path: '/profile'
+      fullPath: '/profile/'
+      preLoaderRoute: typeof AuthProfileIndexRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/profile/history': {
+      id: '/_auth/profile/history'
+      path: '/profile/history'
+      fullPath: '/profile/history'
+      preLoaderRoute: typeof AuthProfileHistoryRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/profile/manage': {
+      id: '/_auth/profile/manage'
+      path: '/profile/manage'
+      fullPath: '/profile/manage'
+      preLoaderRoute: typeof AuthProfileManageRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/profile/notifications': {
+      id: '/_auth/profile/notifications'
+      path: '/profile/notifications'
+      fullPath: '/profile/notifications'
+      preLoaderRoute: typeof AuthProfileNotificationsRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/profile/settings': {
+      id: '/_auth/profile/settings'
+      path: '/profile/settings'
+      fullPath: '/profile/settings'
+      preLoaderRoute: typeof AuthProfileSettingsRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/profile/stats': {
+      id: '/_auth/profile/stats'
+      path: '/profile/stats'
+      fullPath: '/profile/stats'
+      preLoaderRoute: typeof AuthProfileStatsRouteImport
+      parentRoute: typeof AuthRoute
+    }
+    '/_auth/admin/extensions/$pluginId': {
+      id: '/_auth/admin/extensions/$pluginId'
+      path: '/extensions/$pluginId'
+      fullPath: '/admin/extensions/$pluginId'
+      preLoaderRoute: typeof AuthAdminExtensionsPluginIdRouteImport
+      parentRoute: typeof AuthAdminRoute
     }
     '/_auth/admin/media/$mediaId': {
       id: '/_auth/admin/media/$mediaId'
@@ -1295,12 +1295,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthAdminMediaMediaIdRouteImport
       parentRoute: typeof AuthAdminRoute
     }
-    '/_auth/admin/extensions/$pluginId': {
-      id: '/_auth/admin/extensions/$pluginId'
-      path: '/extensions/$pluginId'
-      fullPath: '/admin/extensions/$pluginId'
-      preLoaderRoute: typeof AuthAdminExtensionsPluginIdRouteImport
-      parentRoute: typeof AuthAdminRoute
+    '/_auth/collections/smart/$filterId': {
+      id: '/_auth/collections/smart/$filterId'
+      path: '/collections/smart/$filterId'
+      fullPath: '/collections/smart/$filterId'
+      preLoaderRoute: typeof AuthCollectionsSmartFilterIdRouteImport
+      parentRoute: typeof AuthRoute
     }
   }
 }

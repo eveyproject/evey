@@ -1,6 +1,6 @@
 module github.com/gravity-zero/evey-offline-audio
 
-go 1.27
+go 1.27.5
 
 require (
 	github.com/gravity-zero/ac3go v0.0.0-20261004222713-cf27ec014885
