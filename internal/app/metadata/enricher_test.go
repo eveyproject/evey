@@ -1696,3 +1696,22 @@ func TestReplaceArtwork_ReorderOnlyMovesSortOrder(t *testing.T) {
 	}
 	assert.Equal(t, map[string]int{"art-b": 0, "art-a": 1}, order)
 }
+
+// A provider that returns no synopsis says nothing about the one held, unless
+// it answers for another record than the one the item was matched to.
+func TestEnrichItem_AnEmptySynopsisOnlyErasesAnotherRecords(t *testing.T) {
+	for name, tc := range map[string]struct{ id, want string }{
+		"same record":    {"42", "The synopsis held."},
+		"another record": {"43", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _, _, _, items, _ := newTestEnricher(&fakeProvider{name: "tmdb"}, nil, nil)
+			item := &domainlib.MediaItem{ID: "m1", Type: domainlib.MovieItem, Title: "Film", Overview: "The synopsis held.",
+				Catalog: &domainlib.MediaCatalog{ProviderIDs: map[string]string{"tmdb": "42"}}}
+			require.NoError(t, items.Create(context.Background(), item))
+			require.NoError(t, e.EnrichItem(context.Background(), item, &domain.MetadataResult{
+				Title: "Film", ProviderIDs: map[string]string{"tmdb": tc.id}}))
+			assert.Equal(t, tc.want, item.Overview)
+		})
+	}
+}

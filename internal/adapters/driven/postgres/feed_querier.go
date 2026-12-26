@@ -91,7 +91,7 @@ func (q *FeedQuerier) ContinueWatching(ctx context.Context, profileID string, li
 			  AND NOT EXISTS (SELECT 1 FROM watch_progress wp2 WHERE wp2.media_item_id = mi.id AND wp2.profile_id = $1 AND wp2.completed = TRUE)
 			  -- A series already resuming an episode gets no second, next-up card.
 			  AND NOT EXISTS (SELECT 1 FROM in_progress_eps ip WHERE ip.series_id = s.parent_id)
-			ORDER BY s.parent_id, s.index_number, mi.index_number
+			ORDER BY s.parent_id, (s.index_number = 0), s.index_number, mi.index_number
 		)
 		SELECT id, parent_id, title, type, position_ms, added_at, season_number, episode_number
 		FROM (
@@ -169,7 +169,7 @@ func (q *FeedQuerier) ResumePlayback(ctx context.Context, profileID string, limi
 			WHERE NOT EXISTS (SELECT 1 FROM watch_progress wp2 WHERE wp2.media_item_id = mi.id AND wp2.profile_id = $1 AND wp2.completed = TRUE)
 			-- A series already resuming an episode gets no second, next-up card.
 			AND NOT EXISTS (SELECT 1 FROM in_progress ip WHERE ip.series_id = ws.series_id)
-			ORDER BY ws.series_id, sea.index_number, mi.index_number
+			ORDER BY ws.series_id, (sea.index_number = 0), sea.index_number, mi.index_number
 		)
 		SELECT id, parent_id, title, type, position_ms, '', season_number, episode_number
 		FROM (
@@ -221,7 +221,7 @@ func (q *FeedQuerier) NextEpisode(ctx context.Context, profileID string, limit i
 			INNER JOIN media_items sea ON sea.parent_id = ws.series_id AND sea.type = 'season'
 			INNER JOIN media_items mi  ON mi.parent_id = sea.id       AND mi.type  = 'episode'
 			WHERE NOT EXISTS (SELECT 1 FROM watch_progress wp2 WHERE wp2.media_item_id = mi.id AND wp2.profile_id = $1 AND wp2.completed = TRUE)
-			ORDER BY ws.series_id, sea.index_number, mi.index_number
+			ORDER BY ws.series_id, (sea.index_number = 0), sea.index_number, mi.index_number
 		)
 		SELECT id, parent_id, title, type, position_ms, added_at, season_number, episode_number
 		FROM next_ep

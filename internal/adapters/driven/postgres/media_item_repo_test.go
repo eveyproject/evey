@@ -339,6 +339,27 @@ func TestMediaItemRepo_DeleteByIDs(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// The delete joins its caller's transaction and leaves its fate to the caller.
+func TestMediaItemRepo_DeleteByIDs_LeavesTheCallersTransactionOpen(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	lib := newTestLibrary("txlib")
+	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, lib))
+	itemRepo := postgres.NewMediaItemRepository(db)
+	item := newTestMediaItem("txitem", lib.ID)
+	require.NoError(t, itemRepo.Create(ctx, item))
+
+	refused := errors.New("the rest of the work failed")
+	err := postgres.NewTxUnit(db).Do(ctx, func(ctx context.Context) error {
+		require.NoError(t, itemRepo.DeleteByIDs(ctx, []string{string(item.ID)}))
+		return refused
+	})
+	require.ErrorIs(t, err, refused)
+	_, err = itemRepo.GetByID(ctx, item.ID)
+	require.NoError(t, err, "rolled back with the rest")
+}
+
 func TestMediaItemRepo_DeleteByIDs_Empty(t *testing.T) {
 	db, cleanup := testhelpers.StartPostgres(t)
 	defer cleanup()
