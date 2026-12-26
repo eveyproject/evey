@@ -79,18 +79,13 @@ export function ProfileSwitcher({ profiles, activeProfileId }: Props) {
     setSwitching(target.id);
     try {
       const resp = await userServiceRefreshToken({ profileId: target.id, pinToken });
+      // The new token empties the query cache and reloads the page on screen
+      // (watchSessionIdentity): nothing of the previous profile stays, in
+      // particular no title the parental filter should hide.
       if (resp.accessToken) useAuthStore.getState().setTokens(resp.accessToken);
       try {
         localStorage.setItem("evey:last_profile_id", target.id);
       } catch { /* ignore storage errors */ }
-      // Drop the whole cache, like logout: NONE of the previous profile's
-      // cached data is valid for the new one. invalidateQueries (refetchType
-      // "active") only refreshed the mounted page and left every other page's
-      // data stale, so navigating right after a switch briefly showed the
-      // PREVIOUS profile's content - including, when switching into a kids
-      // profile, titles the parental filter should hide. clear() guarantees
-      // the new profile never sees the old one's cached content.
-      qc.clear();
       setOpen(false);
       setSwitchOpen(false);
     } catch (err) {
@@ -107,7 +102,7 @@ export function ProfileSwitcher({ profiles, activeProfileId }: Props) {
     } finally {
       setSwitching(null);
     }
-  }, [qc, t]);
+  }, [t]);
 
   const handleSwitch = useCallback(async (target: V1Profile) => {
     if (!target.id || switching) return;

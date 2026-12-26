@@ -6,8 +6,8 @@ export const COUNTDOWN_SEC = 5;
 
 // The "up next" card's life: shown in the credits and at the end, counting
 // down (when the profile auto-plays) to the next episode. The web's overlay
-// and the shared useNextEpisode (phone, televisions) kept a copy each until
-// 2026-09-24, and only the web's cleared the end state on a seek back (the
+// and the shared useNextEpisode (phone, televisions) once kept a copy
+// each, and only the web's cleared the end state on a seek back (the
 // card otherwise stayed up, counting, mid-episode) and moved on once (a new
 // onPlay from the caller after the countdown navigated a second time).
 export function useUpNextCountdown({
@@ -70,16 +70,17 @@ export function useUpNextCountdown({
   }, [counting]);
 
   // Left up with nobody there, the card kept the player and its session alive
-  // until the television slept on its own (prod 2026-10-23). Past the wait the
-  // player leaves, as at the end of a film; the next episode stays first in
-  // "Continue watching".
+  // until the television slept on its own. Past the wait the player leaves, as
+  // at the end of a film; the next episode stays first in "Continue watching".
+  // A profile that does not auto-play waits at the same card, and no longer.
+  const waiting = ended && visible && !counting;
   const timeoutRef = useRef(onStillWatchingTimeout);
   timeoutRef.current = onStillWatchingTimeout;
   useEffect(() => {
-    if (!stillWatching) return;
+    if (!waiting) return;
     const t = setTimeout(() => timeoutRef.current?.(), STILL_WATCHING_EXIT_MS);
     return () => clearTimeout(t);
-  }, [stillWatching]);
+  }, [waiting]);
 
   const fire = useCallback(() => {
     if (firedRef.current || !nextEpisodeId) return;

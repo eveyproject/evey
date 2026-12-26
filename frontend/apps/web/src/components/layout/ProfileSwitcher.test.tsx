@@ -98,7 +98,7 @@ describe("ProfileSwitcher", () => {
     expect(screen.queryByTestId("profile-switcher-menu")).not.toBeInTheDocument();
   });
 
-  it("switches profile via the modal: refreshToken + setTokens + localStorage + cache clear", async () => {
+  it("switches profile via the modal: refreshToken + setTokens + localStorage", async () => {
     const user = userEvent.setup();
     renderSwitcher();
     await user.click(screen.getByTestId("profile-switcher-btn"));
@@ -108,8 +108,6 @@ describe("ProfileSwitcher", () => {
     expect(mockRefreshToken).toHaveBeenCalledWith({ profileId: "p2" });
     expect(localStorage.getItem("evey:last_profile_id")).toBe("p2");
     expect(mockSetTokens).toHaveBeenCalledWith("new-token");
-    expect(mockClear).toHaveBeenCalledTimes(1);
-    expect(mockInvalidateQueries).not.toHaveBeenCalled();
   });
 
   it("does not call setTokens if no accessToken returned", async () => {

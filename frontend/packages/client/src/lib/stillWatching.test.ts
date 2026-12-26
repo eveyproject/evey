@@ -120,6 +120,17 @@ describe("still watching?", () => {
     expect(onTimeout).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves too when the profile does not auto-play and nobody touches the card", () => {
+    const onTimeout = vi.fn();
+    const onPlay = vi.fn();
+    renderHook(() =>
+      useUpNextCountdown({ nextEpisodeId: "e3", currentTime: 1200, duration: 1200, onPlay, autoAdvance: false, onStillWatchingTimeout: onTimeout }),
+    );
+    act(() => { vi.advanceTimersByTime(STILL_WATCHING_EXIT_MS); });
+    expect(onTimeout).toHaveBeenCalledTimes(1);
+    expect(onPlay).not.toHaveBeenCalled();
+  });
+
   it("does not leave when the viewer answers before the wait is over", () => {
     setStillWatchingLimit(1);
     noteAutoAdvance();
