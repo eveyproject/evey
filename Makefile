@@ -155,7 +155,7 @@ bench:
 TRANSCODE_ITEST_SKIP ?=
 TRANSCODE_ITEST_TIMEOUT ?= 900s
 transcode-itest:
-	docker exec -e GOTOOLCHAIN=auto evey-server sh -c 'cd /app && EVEY_TRANSCODE_ITEST=1 go test ./internal/adapters/driven/ffmpeg/ ./internal/adapters/driven/mkvgo/ ./internal/adapters/driven/prober/ -run Integration $(if $(TRANSCODE_ITEST_SKIP),-skip $(TRANSCODE_ITEST_SKIP)) -count=1 -v -timeout=$(TRANSCODE_ITEST_TIMEOUT) && EVEY_TRANSCODE_ITEST=1 go test ./internal/adapters/driving/http/ -run "SourceReplacedIntegration|AudioGridIntegration" -count=1 -v -timeout=300s'
+	docker exec -e GOTOOLCHAIN=auto evey-server sh -c 'cd /app && EVEY_TRANSCODE_ITEST=1 go test ./internal/adapters/driven/ffmpeg/ ./internal/adapters/driven/mkvgo/ ./internal/adapters/driven/prober/ ./internal/pkg/procfork/ -run "Integration|ReadRatio_RealPlan|OnDemandSynthesizeNoCue|ReindexResyncRealDamage" $(if $(TRANSCODE_ITEST_SKIP),-skip $(TRANSCODE_ITEST_SKIP)) -count=1 -v -timeout=$(TRANSCODE_ITEST_TIMEOUT) && EVEY_TRANSCODE_ITEST=1 go test ./internal/adapters/driving/http/ -run Integration -count=1 -v -timeout=300s'
 
 # dash-harness: plays manifest.mpd in REAL DASH players (Shaka, dash.js) in a
 # headless, muted Google Chrome (Playwright's Chromium has no H.264/AAC), against
@@ -708,7 +708,7 @@ repo-itest-gate:
 	@if [ "$(REPO_ITEST)" = "0" ]; then \
 	  echo "→ repo suite skipped (REPO_ITEST=0)"; exit 0; \
 	fi; \
-	base=$$(git merge-base @{u} HEAD 2>/dev/null || git rev-parse 'HEAD~10' 2>/dev/null || git rev-parse HEAD); \
+	base=$$(git merge-base @{u} HEAD 2>/dev/null || git merge-base origin/dev HEAD 2>/dev/null || git rev-parse 'HEAD~10' 2>/dev/null || git rev-parse HEAD); \
 	if [ "$(REPO_ITEST)" = "1" ] || ! git diff --quiet $$base -- $(REPO_PATHS) 2>/dev/null; then \
 	  echo "→ domain/postgres touched - running the real-Postgres repository suite"; \
 	  $(MAKE) --no-print-directory repo-itest; \
@@ -749,6 +749,7 @@ boot-itest: test-image
 TRANSCODE_PATHS := internal/app/transcoding internal/domain/transcoding \
   internal/adapters/driven/ffmpeg \
   internal/adapters/driven/mkvgo \
+  internal/adapters/driven/prober internal/pkg/procfork \
   internal/adapters/driving/http/transcode_handler_vod.go \
   internal/adapters/driving/http/transcode_audio*.go \
   internal/adapters/driving/http/transcode_ondemand*.go \
@@ -757,7 +758,7 @@ TRANSCODE_PATHS := internal/app/transcoding internal/domain/transcoding \
   docker/Dockerfile docker/Dockerfile.dev
 
 transcode-itest-gate:
-	@base=$$(git merge-base @{u} HEAD 2>/dev/null || git rev-parse 'HEAD~10' 2>/dev/null || git rev-parse HEAD); \
+	@base=$$(git merge-base @{u} HEAD 2>/dev/null || git merge-base origin/dev HEAD 2>/dev/null || git rev-parse 'HEAD~10' 2>/dev/null || git rev-parse HEAD); \
 	if [ "$(TRANSCODE_ITEST)" = "1" ] || ! git diff --quiet $$base -- $(TRANSCODE_PATHS) 2>/dev/null; then \
 	  echo "→ transcode stack touched - running the copy-pipeline contract test (make transcode-itest)"; \
 	  if ! docker inspect -f '{{.State.Running}}' evey-server 2>/dev/null | grep -q true; then \
