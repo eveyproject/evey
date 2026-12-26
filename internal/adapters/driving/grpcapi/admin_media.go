@@ -741,6 +741,7 @@ func (d *adminMediaHandler) GetSeekIndexJob(ctx context.Context, _ *eveyv1.GetSe
 			FinishedAtMs: st.Last.FinishedAt.UnixMilli(),
 			Error:        st.Last.Err,
 			ReadOnly:     st.Last.ReadOnly,
+			Cancelled:    st.Last.Cancelled,
 		}
 		for _, f := range st.Last.Failures {
 			last.Failures = append(last.Failures, &eveyv1.SeekIndexJobFailure{

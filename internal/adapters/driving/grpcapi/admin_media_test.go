@@ -237,3 +237,23 @@ func TestScanSeekIndex_ServesCachedResult(t *testing.T) {
 		t.Errorf("an unreadable file is not repairable, got %d", res.Repairable)
 	}
 }
+
+// A job the operator stopped is reported cancelled, not successful.
+func TestGetSeekIndexJob_ReportsCancelled(t *testing.T) {
+	gate := make(chan struct{})
+	svc := appmaintenance.NewSeekIndexService(
+		fakeReindexer{gate: gate},
+		fakeSeekCatalog{ref: appmaintenance.MediaRef{MediaID: "mi-1", Path: "/media/m.mkv"}},
+		nil,
+	)
+	d := &adminMediaHandler{seekIndex: svc}
+	if _, err := d.ReindexMediaSeekIndex(context.Background(), &eveyv1.ReindexMediaSeekIndexRequest{MediaId: "mi-1"}); err != nil {
+		t.Fatalf("start repair: %v", err)
+	}
+	svc.Cancel()
+	close(gate)
+	job := waitJobDone(t, d)
+	if job.Last == nil || !job.Last.Cancelled {
+		t.Fatalf("want a cancelled summary, got %+v", job.Last)
+	}
+}
