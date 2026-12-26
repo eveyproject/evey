@@ -10,6 +10,7 @@ import (
 	"github.com/eveyproject/evey/internal/adapters/driven/postgres"
 	"github.com/eveyproject/evey/internal/adapters/driven/postgres/testhelpers"
 	"github.com/eveyproject/evey/internal/domain/shared"
+	"github.com/eveyproject/evey/internal/domain/user"
 )
 
 // A user restricted to libraries that no longer hold a grant row (library
@@ -120,4 +121,33 @@ func TestLibraryAccessRepo_RevokeAllLiftsTheRestrictionEmptyReplaceDoesNot(t *te
 	restricted, err = repo.IsRestricted(ctx, uid)
 	require.NoError(t, err)
 	assert.True(t, restricted)
+}
+
+// The audience of a library agrees with HasAccess for every user but an
+// administrator, whom the API lets into every library.
+func TestLibraryAccessRepo_UsersWithAccess(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	ctx := context.Background()
+	users := postgres.NewUserRepository(db)
+	repo := postgres.NewLibraryAccessRepository(db)
+	lib, other := newTestLibrary("aud-lib"), newTestLibrary("aud-other")
+	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, lib))
+	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, other))
+
+	free, granted, barred, admin := newTestUser("aud-free"), newTestUser("aud-granted"), newTestUser("aud-barred"), newTestUser("aud-admin")
+	admin.IsAdmin = true
+	for _, u := range []*user.User{free, granted, barred, admin} {
+		require.NoError(t, users.Create(ctx, u))
+	}
+	require.NoError(t, repo.Grant(ctx, granted.ID, lib.ID))
+	require.NoError(t, repo.Grant(ctx, barred.ID, other.ID))
+	require.NoError(t, repo.Grant(ctx, admin.ID, other.ID))
+
+	got, err := repo.UsersWithAccess(ctx, lib.ID)
+	require.NoError(t, err)
+	assert.True(t, got[free.ID])
+	assert.True(t, got[granted.ID])
+	assert.True(t, got[admin.ID])
+	assert.False(t, got[barred.ID])
 }
