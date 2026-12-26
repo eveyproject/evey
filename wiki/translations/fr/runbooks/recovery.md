@@ -1,5 +1,5 @@
 ---
-source_sha: b5e748f389e0659b78085aa23f5f39cca600299c69e8ea3f206609f753a37861
+source_sha: c61315e184a6eb536f8a5732fcd1f19c89879d3310257891aeb30deee7c39fc2
 reviewed: true
 ---
 # Récupération { #recovery }
@@ -80,7 +80,7 @@ depuis peuvent être perdues. La commande passe un dump `.sql.gz` par
 `gunzip | psql` dans la base configurée.
 
 !!! warning "Attention"
-    La restauration supprime et recrée chaque table avant de la charger, donc les lignes actuelles sont remplacées. Prenez d'abord une
+    La restauration supprime toutes les tables, y compris celles ajoutées par une version plus récente, et recrée celles du dump : les lignes actuelles sont remplacées. Prenez d'abord une
     sauvegarde de l'état courant (**Administration → Sauvegarde BDD et restauration →
     Lancer maintenant**) s'il y a la moindre chance d'en avoir besoin.
 
@@ -108,9 +108,9 @@ Prérequis :
 - Le nom du fichier doit finir par `.sql.gz`. Les archives `.tar.gz` de
   **Administration → Sauvegarde BDD et restauration** se restaurent depuis le
   panneau, pas avec cette commande.
-- La base cible doit exister ; le dump supprime et recrée chaque table avant de la
-  charger, ce qui permet de le restaurer sur une base déjà remplie, mais il ne
-  crée pas la base.
+- La base cible doit exister ; ses tables sont d'abord supprimées, ce qui permet
+  de restaurer le dump sur une base déjà remplie, de la même version ou d'une
+  version plus récente, mais il ne crée pas la base.
 - `psql` et `gunzip` doivent être dans le PATH, ce que l'image garantit.
 
 Les dumps de pré-migration sont écrits automatiquement avant chaque

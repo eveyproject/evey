@@ -1,5 +1,5 @@
 ---
-source_sha: b5e748f389e0659b78085aa23f5f39cca600299c69e8ea3f206609f753a37861
+source_sha: c61315e184a6eb536f8a5732fcd1f19c89879d3310257891aeb30deee7c39fc2
 reviewed: true
 ---
 # Recuperación { #recovery }
@@ -83,7 +83,7 @@ escritos desde entonces. El comando pasa una copia `.sql.gz` por
 `gunzip | psql` hacia la base de datos configurada.
 
 !!! warning "Advertencia"
-    La restauración borra y vuelve a crear cada tabla antes de cargarla, así que las filas actuales se sustituyen. Haz antes una copia de
+    La restauración borra todas las tablas, incluidas las que haya añadido una versión posterior, y vuelve a crear las de la copia: las filas actuales se sustituyen. Haz antes una copia de
     seguridad del estado actual (**Administración → Copia de seguridad y
     restauración → Ejecutar ahora**) si hay alguna posibilidad de que lo
     necesites.
@@ -110,9 +110,9 @@ Requisitos:
 - El nombre del archivo tiene que terminar en `.sql.gz`. Los archivos
   `.tar.gz` de **Administración → Copia de seguridad y restauración** se
   restauran desde el panel, no con este comando.
-- La base de datos de destino tiene que existir; la copia borra y vuelve a
-  crear cada tabla antes de cargarla, así que se puede restaurar sobre una base
-  de datos con datos, pero no crea la base de datos.
+- La base de datos de destino tiene que existir; primero se borran sus tablas,
+  así que la copia se puede restaurar sobre una base de datos con datos, de la
+  misma versión o de una posterior, pero no crea la base de datos.
 - `psql` y `gunzip` tienen que estar en el PATH, cosa que garantiza la
   imagen.
 
