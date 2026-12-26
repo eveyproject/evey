@@ -45,6 +45,7 @@ import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 import { useAfterFirstPaint } from "../../../src/hooks/useAfterFirstPaint";
 import { useGridColumns, DEEP_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
 import { buildMediaListParams, LIBRARY_DEFAULT_SORT_FIELD, LIBRARY_DEFAULT_SORT_ORDER, LIBRARY_PAGE_SIZE, LIBRARY_NEXT_PAGE_SIZE, libraryGridRow, libraryGridFit, librarySelectionSummary } from "../../../src/lib/libraryGrid";
+import { FOCUS_ROW, FOCUS_ROW_CONTENT } from "../../../src/lib/focusRow";
 
 // Room above the focused row for its focus zoom, kept when a row scrolls to
 // the top of the list.
@@ -610,8 +611,8 @@ export default function LibraryDetailScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 10 }}
+          style={styles.focusRow}
+          contentContainerStyle={styles.focusRowContent}
           onLayout={(e) => setGenreRowWidth(e.nativeEvent.layout.width)}
           onContentSizeChange={(w) => setGenreContentWidth(w)}
           onScroll={(e) => setGenreScrollX(e.nativeEvent.contentOffset.x)}
@@ -630,7 +631,7 @@ export default function LibraryDetailScreen() {
       </View>
 
       <View style={styles.toolbar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 10 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
           {SORT_KEYS.map((s) => (
             <Chip key={s.value} label={t(s.labelKey)} active={sortField === s.value} onPress={() => setSortField(s.value)} onFocus={revealHeader} />
           ))}
@@ -647,7 +648,7 @@ export default function LibraryDetailScreen() {
 
       {isShowLibrary && (
         <View style={styles.toolbar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
             <Chip label={t("media.search.allGenres") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} onFocus={revealHeader} />
             {TYPE_KEYS.map((tk) => (
               <Chip key={tk.value} label={t(tk.labelKey)} active={typeFilter === tk.value} onPress={() => setTypeFilter(typeFilter === tk.value ? "" : tk.value)} onFocus={revealHeader} />
@@ -771,6 +772,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  focusRow: { flex: 1, ...FOCUS_ROW },
+  focusRowContent: { gap: 10, ...FOCUS_ROW_CONTENT },
   toolbar: {
     flexDirection: "row",
     alignItems: "center",

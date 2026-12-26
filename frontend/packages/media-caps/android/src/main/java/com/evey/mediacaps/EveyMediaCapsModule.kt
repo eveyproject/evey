@@ -47,11 +47,12 @@ class EveyMediaCapsModule : Module() {
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
     launch.addFlags(
       android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-        android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK or
-        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP,
+        android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK,
     )
-    appContext.currentActivity?.finishAffinity()
-    context.startActivity(launch)
+    // Asked while the app is still on screen: once its activity is finishing,
+    // Android 16 refuses the launch as one from the background and the app
+    // only closed. CLEAR_TASK ends the old activity.
+    (appContext.currentActivity ?: context).startActivity(launch)
     Runtime.getRuntime().exit(0)
   }
 

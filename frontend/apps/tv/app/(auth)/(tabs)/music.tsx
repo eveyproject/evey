@@ -19,6 +19,7 @@ import { useMusicQueueStore, type QueueTrack } from "../../../src/stores/musicQu
 import { musicAlbumHref, musicArtistHref } from "../../../src/lib/musicRoutes";
 import { CARD_WIDTH_GRID } from "../../../src/lib/tvLayout";
 import { coverArtUri } from "../../../src/lib/artwork";
+import { FOCUS_ROW_PADDED, focusRowPaddedContent } from "../../../src/lib/focusRow";
 
 const CARD_WIDTH = CARD_WIDTH_GRID;
 const ART_SIZE = CARD_WIDTH;
@@ -37,6 +38,8 @@ function trackToQueueTrack(t: V1Track): QueueTrack {
 function RowSeparator() {
   return <View style={{ width: 16 }} />;
 }
+
+const MUSIC_ROW_CONTENT = focusRowPaddedContent(24);
 
 // The music screen has three horizontal rows (artists, albums, tracks) that
 // can each be empty independently. Only the first row that actually has
@@ -388,7 +391,8 @@ export default function MusicScreen() {
             />
           )}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24 }}
+          style={FOCUS_ROW_PADDED}
+          contentContainerStyle={MUSIC_ROW_CONTENT}
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
@@ -416,7 +420,8 @@ export default function MusicScreen() {
             />
           )}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24 }}
+          style={FOCUS_ROW_PADDED}
+          contentContainerStyle={MUSIC_ROW_CONTENT}
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
@@ -445,7 +450,8 @@ export default function MusicScreen() {
             />
           )}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24 }}
+          style={FOCUS_ROW_PADDED}
+          contentContainerStyle={MUSIC_ROW_CONTENT}
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />

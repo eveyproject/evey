@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { useMediaItemCollections } from "../api/collections";
 import { FocusableCard } from "./FocusableCard";
+import { FOCUS_ROW, FOCUS_ROW_CONTENT } from "../lib/focusRow";
 
 /**
  * The sagas a title belongs to, on the title's own page. Mirrors the web's
@@ -24,6 +25,8 @@ export function SagaSection({ mediaItemId }: { mediaItemId: string }) {
       </Text>
       <FlatList
         horizontal
+        style={FOCUS_ROW}
+        contentContainerStyle={FOCUS_ROW_CONTENT}
         data={collections}
         keyExtractor={(c) => c.id}
         showsHorizontalScrollIndicator={false}
