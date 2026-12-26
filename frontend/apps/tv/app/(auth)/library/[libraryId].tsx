@@ -611,8 +611,8 @@ export default function LibraryDetailScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={styles.chipRow}
-          contentContainerStyle={styles.chipRowContent}
+          style={styles.focusRow}
+          contentContainerStyle={styles.focusRowContent}
           onLayout={(e) => setGenreRowWidth(e.nativeEvent.layout.width)}
           onContentSizeChange={(w) => setGenreContentWidth(w)}
           onScroll={(e) => setGenreScrollX(e.nativeEvent.contentOffset.x)}
@@ -631,7 +631,7 @@ export default function LibraryDetailScreen() {
       </View>
 
       <View style={styles.toolbar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
           {SORT_KEYS.map((s) => (
             <Chip key={s.value} label={t(s.labelKey)} active={sortField === s.value} onPress={() => setSortField(s.value)} onFocus={revealHeader} />
           ))}
@@ -648,7 +648,7 @@ export default function LibraryDetailScreen() {
 
       {isShowLibrary && (
         <View style={styles.toolbar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
             <Chip label={t("media.search.allGenres") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} onFocus={revealHeader} />
             {TYPE_KEYS.map((tk) => (
               <Chip key={tk.value} label={t(tk.labelKey)} active={typeFilter === tk.value} onPress={() => setTypeFilter(typeFilter === tk.value ? "" : tk.value)} onFocus={revealHeader} />
@@ -772,8 +772,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  chipRow: { flex: 1, ...FOCUS_ROW },
-  chipRowContent: { gap: 10, ...FOCUS_ROW_CONTENT },
+  focusRow: { flex: 1, ...FOCUS_ROW },
+  focusRowContent: { gap: 10, ...FOCUS_ROW_CONTENT },
   toolbar: {
     flexDirection: "row",
     alignItems: "center",

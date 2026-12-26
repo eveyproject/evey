@@ -25,7 +25,7 @@ describe("focusRow", () => {
     for (const file of ["app", "src"].flatMap(sources)) {
       const text = readFileSync(path.join(ROOT, file), "utf8");
       const lists = (text.match(/<(?:FlatList|ScrollView)\s+horizontal\b/g) ?? []).length;
-      const roomy = (text.match(/style=\{(?:FOCUS_ROW|FOCUS_ROW_PADDED|styles\.chipRow)\}/g) ?? []).length;
+      const roomy = (text.match(/style=\{(?:FOCUS_ROW|FOCUS_ROW_PADDED|styles\.focusRow)\}/g) ?? []).length;
       expect(roomy, file).toBe(lists);
     }
   });
