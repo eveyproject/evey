@@ -91,9 +91,11 @@ func assertSandboxedPluginAuthenticates(t *testing.T, mode string) {
 
 	// Not under /tmp: the sandbox mounts a fresh tmpfs there, which would hide
 	// the install dir from the plugin (real plugins live under /data/plugins).
-	wd, err := os.Getwd()
+	// Not under internal/ either: tests that walk it fail on a vanishing dir.
+	root, err := filepath.Abs(filepath.Join("..", "..", "..", ".."))
 	require.NoError(t, err)
-	pluginsDir, err := os.MkdirTemp(wd, "evey-sandbox-auth-")
+	require.FileExists(t, filepath.Join(root, "go.mod"))
+	pluginsDir, err := os.MkdirTemp(root, ".evey-sandbox-auth-")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(pluginsDir) })
 	installDir := filepath.Join(pluginsDir, "authprobe-plugin")
