@@ -23,6 +23,7 @@ import {
   type TvPhotoAlbum,
 } from "../../../src/lib/photoGrid";
 import { photoSlideshowHref } from "../../../src/lib/photoRoutes";
+import { FOCUS_ROW_PADDED, FOCUS_ROW_ROOM, focusRowPaddedContent } from "../../../src/lib/focusRow";
 
 // Square tiles, deliberately NOT the 2:3 poster ratio used by every other TV
 // grid in this app - photos are photos, not movie posters, and a landing
@@ -261,7 +262,7 @@ export default function PhotosScreen() {
       ) : (
         <>
           {libraries.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.libRow} contentContainerStyle={{ gap: 12 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
               {libraries.map((lib) => (
                 <LibraryChip key={lib.id} library={lib} active={lib.id === activeLibraryID} onPress={() => setSelectedLibraryID(lib.id)} />
               ))}
@@ -271,7 +272,7 @@ export default function PhotosScreen() {
           {albumsLoading ? (
             <ActivityIndicator color={theme.colors.accent} style={{ marginTop: 16, marginLeft: 24 }} />
           ) : (albums ?? []).length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.albumRow} contentContainerStyle={{ gap: 12, paddingHorizontal: 24 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
               <AllPhotosChip active={!selectedAlbum} onPress={() => setSelectedAlbum(undefined)} label={t("media.photos.allPhotos")} />
               {(albums ?? []).map((a) => (
                 <AlbumChip
@@ -334,8 +335,8 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center", paddingTop: 80 },
   // flexShrink 0: the photo grid below always wants more height than the
   // screen, and Yoga would otherwise squeeze the chip rows until clipped.
-  libRow: { paddingHorizontal: 24, paddingTop: 16, flexGrow: 0, flexShrink: 0 },
-  albumRow: { marginTop: 16, flexGrow: 0, flexShrink: 0 },
+  chipRow: { ...FOCUS_ROW_PADDED, marginTop: 16 - FOCUS_ROW_ROOM, flexGrow: 0, flexShrink: 0 },
+  chipRowContent: { ...focusRowPaddedContent(24), gap: 12 },
   chip: { paddingHorizontal: 20, paddingVertical: 10 },
   albumChip: { width: 160, alignItems: "center", padding: 10 },
   albumChipArt: { width: 120, height: 90, justifyContent: "center", alignItems: "center", marginBottom: 6 },

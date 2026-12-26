@@ -46,6 +46,7 @@ import { SagaSection } from "../../../src/components/SagaSection";
 import { trailerUrl, sortTrailers } from "../../../src/lib/trailerUrl";
 import { personTypeLabelKey } from "../../../src/lib/personRole";
 import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
+import { FOCUS_ROW, FOCUS_ROW_CONTENT } from "../../../src/lib/focusRow";
 
 // Sized so the action row lands ON the screen. At 420 the backdrop pushed
 // "Reprendre" to y=1027 of a 1080 panel: the viewer arrived on a media page
@@ -178,6 +179,8 @@ const PosterShelf = memo(function PosterShelf({
       <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{title}</Text>
       <FlatList
         horizontal
+        style={FOCUS_ROW}
+        contentContainerStyle={FOCUS_ROW_CONTENT}
         data={items}
         keyExtractor={posterKey}
         showsHorizontalScrollIndicator={false}
@@ -280,6 +283,8 @@ const SeasonShelf = memo(function SeasonShelf({
       </View>
       <FlatList
         horizontal
+        style={FOCUS_ROW}
+        contentContainerStyle={FOCUS_ROW_CONTENT}
         data={seasons}
         keyExtractor={seasonKey}
         showsHorizontalScrollIndicator={false}
@@ -503,6 +508,8 @@ const BelowFold = memo(function BelowFold({
           <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("media.detail.cast")}</Text>
           <FlatList
             horizontal
+            style={FOCUS_ROW}
+            contentContainerStyle={FOCUS_ROW_CONTENT}
             data={actors}
             keyExtractor={personKey}
             showsHorizontalScrollIndicator={false}
@@ -518,6 +525,8 @@ const BelowFold = memo(function BelowFold({
           <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("media.detail.crew")}</Text>
           <FlatList
             horizontal
+            style={FOCUS_ROW}
+            contentContainerStyle={FOCUS_ROW_CONTENT}
             data={crew}
             keyExtractor={crewKey}
             showsHorizontalScrollIndicator={false}

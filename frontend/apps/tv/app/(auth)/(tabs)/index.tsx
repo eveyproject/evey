@@ -47,12 +47,15 @@ import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 import { libraryFirstPageQueries } from "../../../src/lib/libraryGrid";
 import { useAfterFirstPaint } from "../../../src/hooks/useAfterFirstPaint";
 import { HOME_LISTS_MAX_AGE_MS, refreshHomeLists } from "../../../src/lib/homeFreshness";
+import { FOCUS_ROW_PADDED, focusRowPaddedContent } from "../../../src/lib/focusRow";
 
 // How long the home waits for its slower rows before showing what it has.
 const HOME_REVEAL_CAP_MS = 2500;
 // Side gutter of a row: the first poster's focus ring and scale need room at
 // the left edge, not a card flush with the title (owner).
 const HOME_ROW_GUTTER = 32;
+const HOME_ROW_CONTENT = focusRowPaddedContent(HOME_ROW_GUTTER);
+const HOME_TILES_CONTENT = { ...HOME_ROW_CONTENT, gap: GRID_GAP };
 const CARD_WIDTH = CARD_WIDTH_FEATURED;
 const CARD_HEIGHT = CARD_WIDTH * POSTER_RATIO;
 const CARD_TOTAL_WIDTH = CARD_WIDTH + GRID_GAP; // card + separator
@@ -337,7 +340,8 @@ function MediaRow({
         keyExtractor={tvRowKeyExtractor}
         renderItem={renderCard}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: HOME_ROW_GUTTER }}
+        style={FOCUS_ROW_PADDED}
+        contentContainerStyle={HOME_ROW_CONTENT}
         ItemSeparatorComponent={RowSeparator}
         getItemLayout={tvRowGetItemLayout}
         initialNumToRender={5}
@@ -542,7 +546,7 @@ function TileRow({
     <View style={styles.rowContainer}>
       <RowTitle title={title} onOpen={onOpen} onFocus={onCardFocus} />
       <TVFocusGuideView autoFocus>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: HOME_ROW_GUTTER, gap: GRID_GAP }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={FOCUS_ROW_PADDED} contentContainerStyle={HOME_TILES_CONTENT}>
         {tiles.map((tile, i) => (
           <HomeTile
             key={tile.key}
