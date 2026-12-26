@@ -197,6 +197,10 @@ export default function NotificationsScreen() {
     // about a title opens the title.
     if (n.type === "media_request") {
       router.push("/(auth)/admin/media-requests");
+    } else if (n.type === "plugin_update_held" || n.type === "plugin_update_refused") {
+      router.push("/(auth)/admin/plugins");
+    } else if (n.type === "request_answered") {
+      router.push("/(auth)/(tabs)/requests");
     } else if (n.mediaItemId) {
       router.push(`/media/${n.mediaItemId}`);
     }

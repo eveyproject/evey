@@ -84,3 +84,21 @@ func TestMediaItemAdded_AudienceLookupFailureNotifiesNobody(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+// A click on a push leads where the same row leads in the app.
+func TestPush_CarriesWhereTheClickLeads(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	profiles := userfakes.NewFakeProfileRepository()
+	require.NoError(t, profiles.Create(ctx, &user.Profile{ID: "p1", UserID: "u1", Name: "In"}))
+	subs := notiffakes.NewFakePushSubscriptionRepository()
+	require.NoError(t, subs.Upsert(ctx, "u1", "p1", "https://push.example.com/1", "k", "a", ""))
+	sender := notiffakes.NewFakePushSender()
+	bus := sharedfakes.NewFakeEventBus()
+	appnotification.NewCommandService(notiffakes.NewFakeNotificationRepository(), notiffakes.NewFakeSettingsRepository(), notiffakes.NewFakeWatchHistoryAnalyzer(), profiles, bus,
+		appnotification.WithPush(sender, subs)).Register()
+	require.NoError(t, bus.Publish(ctx, libevent.MediaItemAdded{MediaItemID: "m1", LibraryID: "lib1", Title: "Film", Type: libevent.MediaItemType(libevent.Movie), OccurredAt: time.Now()}))
+
+	require.Len(t, sender.Calls, 1)
+	assert.Equal(t, "/media/m1", sender.Calls[0].Data["url"])
+}

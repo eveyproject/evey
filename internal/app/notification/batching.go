@@ -468,7 +468,7 @@ func (s *CommandService) shouldSkipEpisodeNotif(ctx context.Context, profileID s
 	}
 	// Re-send push for the updated notification. No notification.created here:
 	// the e-mail went out with the first row, a season drop is not N e-mails.
-	s.sendPush(ctx, profileID, newPush.resolveTitle(s.translator, locale), existing.Message)
+	s.sendPush(ctx, profileID, newPush.resolveTitle(s.translator, locale), existing.Message, pushData(existing))
 	return true
 }
 

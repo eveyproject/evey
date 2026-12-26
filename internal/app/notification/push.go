@@ -22,7 +22,7 @@ func (s *CommandService) persistAndDispatch(ctx context.Context, n *notification
 		slog.WarnContext(ctx, "create notification failed", slog.String("profileID", string(n.ProfileID)), slog.Any("err", createErr))
 		return
 	}
-	s.sendPush(ctx, n.ProfileID, push.resolveTitle(s.translator, locale), push.resolveBody(s.translator, locale, n.Message))
+	s.sendPush(ctx, n.ProfileID, push.resolveTitle(s.translator, locale), push.resolveBody(s.translator, locale, n.Message), pushData(n))
 	evt := notification.NotificationCreated{
 		NotificationID: n.ID,
 		ProfileID:      n.ProfileID,
@@ -41,7 +41,28 @@ func (s *CommandService) persistAndDispatch(ctx context.Context, n *notification
 	}
 }
 
-func (s *CommandService) sendPush(ctx context.Context, profileID shared.ProfileID, title, message string) {
+// pushData carries where a click on the push leads, the same places as the
+// in-app list (notificationUrl in the web app). Nil when there is none: the
+// service worker then opens the home page.
+func pushData(n *notification.Notification) map[string]string {
+	var url string
+	switch n.Type {
+	case notification.TypeMediaRequest:
+		url = "/admin/media-requests"
+	case notification.TypePluginUpdateHeld, notification.TypePluginUpdateRefused:
+		url = "/admin/plugins"
+	case notification.TypeRequestAnswered:
+		url = "/requests"
+	default:
+		if n.MediaItemID == "" {
+			return nil
+		}
+		url = "/media/" + string(n.MediaItemID)
+	}
+	return map[string]string{"url": url}
+}
+
+func (s *CommandService) sendPush(ctx context.Context, profileID shared.ProfileID, title, message string, data map[string]string) {
 	if s.push == nil || s.subs == nil {
 		return
 	}
@@ -51,7 +72,7 @@ func (s *CommandService) sendPush(ctx context.Context, profileID shared.ProfileI
 		return
 	}
 	for _, sub := range subs {
-		sendErr := s.push.Send(ctx, sub, title, message, nil)
+		sendErr := s.push.Send(ctx, sub, title, message, data)
 		if sendErr == nil {
 			continue
 		}

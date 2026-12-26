@@ -90,6 +90,20 @@ describe("notifications screen (mobile)", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["unread"] });
   });
 
+  it("routes an answered request and a held plugin update to their screens", () => {
+    api.list.data = {
+      notifications: [
+        { id: "n1", title: "answer", type: "request_answered", readAt: "x", mediaItemId: "m1" },
+        { id: "n2", title: "held", type: "plugin_update_held", readAt: "x" },
+      ],
+    };
+    render(<NotificationsScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "label:answer" }));
+    expect(router.push).toHaveBeenLastCalledWith("/(auth)/(tabs)/requests");
+    fireEvent.click(screen.getByRole("button", { name: "label:held" }));
+    expect(router.push).toHaveBeenLastCalledWith("/(auth)/admin/plugins");
+  });
+
   it("offers mark-all only while something is unread, and confirms before clearing everything", () => {
     api.list.data = { notifications: [{ id: "n1", title: "a" }] };
     const first = render(<NotificationsScreen />);
