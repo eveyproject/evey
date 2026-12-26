@@ -7,6 +7,13 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Fixed
+- On a television running Android 16, the TV app comes back by itself after a
+  new interface size is chosen. It used to close and stay closed (TV 0.2.16,
+  from the store).
+- The frame around the selected card is whole in every horizontal row of the
+  TV app. Its top and bottom edges were cut off.
+
 ## [0.1.25] - 2026-12-25
 
 Server image `eveyproject/evey:0.1.25` (also `0.1` and `latest`).
