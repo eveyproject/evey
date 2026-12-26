@@ -358,6 +358,7 @@ func (h *audioHandle) run(ctx context.Context) {
 	h.setExitErr(we)
 	if we != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "hls: ffmpeg audio-only exited with error",
+			slog.String("output_dir", h.outputDir),
 			slog.Any("err", we),
 			slog.String("stderr_tail", h.stderr.String()))
 	}

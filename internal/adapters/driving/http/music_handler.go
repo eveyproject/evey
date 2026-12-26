@@ -314,6 +314,13 @@ func (h *musicHandler) streamTrack(w http.ResponseWriter, r *http.Request) {
 		span.SetStatus(otelcodes.Error, "library access denied")
 		return
 	}
+	// As the download below: only files under the library folders.
+	if h.libLister != nil && !pathWithinRoots(mediaRoots(r.Context(), h.libLister), track.FilePath) {
+		slog.WarnContext(r.Context(), "music stream: track path outside library roots, blocked", slog.String("track_id", track.ID))
+		span.SetStatus(otelcodes.Error, "path outside library roots")
+		http.NotFound(w, r)
+		return
+	}
 	filePath, mimeType, err := h.svc.StreamTrack(r.Context(), id)
 	if err != nil {
 		if os.IsNotExist(err) {
