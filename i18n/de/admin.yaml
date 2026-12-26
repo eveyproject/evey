@@ -932,7 +932,7 @@ libraries:
   scanPartial: "Unvollständiger Scan - diese Ordner konnten nicht gelesen werden: {{paths}}"
   failedScan: Scan konnte nicht gestartet werden
   refreshMetadata: Alle erneut mit TMDB abgleichen
-  refreshMetadataTooltip: "Führt die TMDB-Suche für jedes Element neu aus - langsam, korrigiert aber frühere falsche Zuordnungen. Verwenden Sie dies nach großen Umbenennungs-Batches."
+  refreshMetadataTooltip: "Führt die TMDB-Suche für jedes Element neu aus - langsam, korrigiert aber frühere falsche Zuordnungen. Von Hand zugeordnete Titel behalten ihre Zuordnung. Verwenden Sie dies nach großen Umbenennungs-Batches."
   refreshAllMetadataStarted: "Erneuter Abgleich gestartet - Titel und Poster werden im Hintergrund aktualisiert"
   matchOrphans: "Nur nicht erkannte Dateien abgleichen"
   matchOrphansTooltip: "Zielt nur auf Elemente ab, die beim Scan nie mit TMDB übereinstimmten (Anbieter-IDs leer). Schnell, läuft im Hintergrund."
@@ -1336,6 +1336,7 @@ serverConfig:
   sendTestEmail: "Test-E-Mail senden"
   testEmailHint: "Sendet eine kurze Nachricht an die E-Mail-Adresse Ihres Kontos mit den gespeicherten Einstellungen. Speichern Sie Ihre Änderungen zuerst."
   testEmailSent: "Test-E-Mail an {{to}} gesendet"
+  testEmailSentPlain: "Test-E-Mail an {{to}} gesendet, aber unverschlüsselt: Der Inhalt kann unterwegs mitgelesen werden."
   testEmailFailed: "Test-E-Mail fehlgeschlagen: {{error}}"
   testEmailNotConfigured: "Kein SMTP-Server festgelegt. Geben Sie einen ein und speichern Sie, bevor Sie einen Test senden."
   testEmailNoRecipient: "Ihr Konto hat keine E-Mail-Adresse. Fügen Sie zuerst eine in Ihrem Profil hinzu."

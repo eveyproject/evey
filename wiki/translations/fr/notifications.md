@@ -1,5 +1,5 @@
 ---
-source_sha: faa0ef0aa6b7e0d5694320b07792f4f14f19fdd79e035ec57246a43c7954ffb8
+source_sha: b6d00e4abe47d38f9829fa8a4e0014e5cf14f5c63d6848f8551da364a4c8330a
 reviewed: true
 ---
 # E-mail et notifications { #e-mail-and-notifications }
@@ -51,7 +51,7 @@ de votre fournisseur donnent les valeurs ci-dessous.
     | **Hôte SMTP**, **Port** | Le serveur de messagerie et son port. Les paires habituelles sont `587` avec `starttls`, ou `465` avec `ssl`. |
     | **Nom d'utilisateur**, **Mot de passe** | Le compte avec lequel Evey se connecte. |
     | **Adresse d'expédition** | L'adresse d'expéditeur affichée sur chaque message. |
-    | **Mode TLS** | `starttls` ou `ssl`, selon le port (voir plus haut). `none` envoie sans chiffrement. |
+    | **Mode TLS** | `starttls` ou `ssl`, selon le port (voir plus haut). `none` envoie sans chiffrement. Avec `starttls`, un serveur qui ne propose pas de chiffrement reçoit quand même l'e-mail : l'e-mail de test et le journal du serveur le signalent. |
 
 3. Appuyez sur **Enregistrer les paramètres SMTP**. Cela s'applique tout de
    suite, sans redémarrage.

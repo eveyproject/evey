@@ -46,7 +46,7 @@ the values below.
     | **SMTP Host**, **Port** | The mail server and its port. The usual pairs are `587` with `starttls`, or `465` with `ssl`. |
     | **Username**, **Password** | The account Evey signs in with. |
     | **From Address** | The sender address shown on every message. |
-    | **TLS Mode** | `starttls` or `ssl`, to match the port (see above). `none` sends without encryption. |
+    | **TLS Mode** | `starttls` or `ssl`, to match the port (see above). `none` sends without encryption. With `starttls`, a server that offers no encryption still gets the e-mail: the test e-mail and the server log say so. |
 
 3. Press **Save SMTP Settings**. It applies at once, without a restart.
 4. Press **Send test email**. Evey sends a short message to your own

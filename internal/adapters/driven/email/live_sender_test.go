@@ -62,7 +62,7 @@ func TestLiveSMTPSender_SendTest(t *testing.T) {
 	snd := NewLiveSMTPSender(live, func() string { return "Home" })
 	snd.timeout = 2 * time.Second
 
-	if err := snd.SendTest(ctx, "admin@test.local"); !errors.Is(err, appconfig.ErrSMTPNotConfigured) {
+	if _, err := snd.SendTest(ctx, "admin@test.local"); !errors.Is(err, appconfig.ErrSMTPNotConfigured) {
 		t.Fatalf("no host: want ErrSMTPNotConfigured, got %v", err)
 	}
 
@@ -71,8 +71,8 @@ func TestLiveSMTPSender_SendTest(t *testing.T) {
 	// Written straight to the store with no event: SendTest must re-read it.
 	_ = repo.Set(ctx, appconfig.KeySMTPHost, host)
 	_ = repo.Set(ctx, appconfig.KeySMTPPort, port)
-	if err := snd.SendTest(ctx, "admin@test.local"); err != nil {
-		t.Fatalf("SendTest: %v", err)
+	if encrypted, err := snd.SendTest(ctx, "admin@test.local"); err != nil || encrypted {
+		t.Fatalf("SendTest = encrypted %v, %v", encrypted, err)
 	}
 	srv.mu.Lock()
 	data := srv.data
@@ -82,7 +82,7 @@ func TestLiveSMTPSender_SendTest(t *testing.T) {
 	}
 
 	srv.rejectRcpt = "nobody@"
-	err := snd.SendTest(ctx, "nobody@test.local")
+	_, err := snd.SendTest(ctx, "nobody@test.local")
 	if err == nil || !strings.Contains(err.Error(), "550") {
 		t.Fatalf("the SMTP refusal must surface verbatim, got %v", err)
 	}
@@ -98,7 +98,7 @@ func TestLiveSMTPSender_DemoSendsNothing(t *testing.T) {
 	if err := snd.Send([]string{"a@test.local"}, "x", "y"); err != nil {
 		t.Fatal(err)
 	}
-	if err := snd.SendTest(ctx, "a@test.local"); !errors.Is(err, appconfig.ErrSMTPNotConfigured) {
+	if _, err := snd.SendTest(ctx, "a@test.local"); !errors.Is(err, appconfig.ErrSMTPNotConfigured) {
 		t.Fatalf("demo: want ErrSMTPNotConfigured, got %v", err)
 	}
 	srv.mu.Lock()

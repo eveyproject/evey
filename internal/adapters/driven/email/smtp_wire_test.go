@@ -164,8 +164,9 @@ func TestSMTPSend_PlainWire_AuthAndRejectedRecipient(t *testing.T) {
 // plain conversation (smtp.SendMail's documented behaviour), and still sends.
 func TestSMTPSend_StartTLSWire_NotAdvertised(t *testing.T) {
 	srv := startScriptedSMTP(t)
-	if err := srv.sender("starttls", "").Send([]string{"a@test.local"}, "Hi", "b"); err != nil {
-		t.Fatalf("Send: %v", err)
+	encrypted, err := srv.sender("starttls", "").send([]string{"a@test.local"}, "Hi", "b")
+	if err != nil || encrypted {
+		t.Fatalf("send = encrypted %v, %v: want it sent, and reported unencrypted", encrypted, err)
 	}
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
