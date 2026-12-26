@@ -12,7 +12,7 @@ import { resumePositionAfterCast } from "../lib/castPlaybackState";
 import { observeCastStall, initialCastStallTracker, PLAYER_STATE_PLAYING } from "../lib/castStallBeacon";
 import {
   CastContext, useCastStateHook, useRemoteMediaClientHook,
-  useMediaStatusHook, useCastDeviceHook, CastStateEnum,
+  useMediaStatusHook, useStreamPositionHook, useCastDeviceHook, CastStateEnum,
   getConnectedDeviceModelName, openCapsChannel, type CapsChannel,
 } from "./useChromecast";
 
@@ -42,6 +42,14 @@ async function askConnectedReceiverCaps(): Promise<CapsAnswer | null> {
   }
 }
 
+// mediaIdOnReceiver is the Evey title the receiver holds right now, read from
+// the stream URL it was given; null once it is idle.
+function mediaIdOnReceiver(status: { playerState?: string | null; mediaInfo?: { contentId?: string } | null } | null): string | null {
+  if (!status || status.playerState === "idle") return null;
+  const id = /\/media\/([^/?]+)\//.exec(status.mediaInfo?.contentId ?? "")?.[1];
+  return id ? decodeURIComponent(id) : null;
+}
+
 interface UseCastSessionArgs {
   /** The local player, absent while the stream URL is still being negotiated. */
   player: VideoPlayer | null;
@@ -55,6 +63,8 @@ interface UseCastSessionArgs {
   // cast session would always start from 0 instead of the local player's
   // current position. Flagged as a deviation in the report.
   currentTime: number;
+  /** Where the title resumes: the cast can load before the local player moved. */
+  resumePositionSec: number;
   fallbackDurationSec: number;
   // streamInfo/serverUrl come straight from usePlaySession - buildCastStreamUrl
   // re-negotiates the URL against the RECEIVER's decode profile instead of
@@ -72,6 +82,7 @@ export function useCastSession({
   mediaId,
   title,
   currentTime,
+  resumePositionSec,
   fallbackDurationSec,
   streamInfo,
   serverUrl,
@@ -82,7 +93,9 @@ export function useCastSession({
   const castMediaStatus = useMediaStatusHook();
   const castDevice = useCastDeviceHook();
   const castConnected = castState === CastStateEnum.CONNECTED;
-  const castCurrentTime = castMediaStatus?.streamPosition ?? 0;
+  const castStreamPosition: number | null = useStreamPositionHook();
+  const castCurrentTime = castStreamPosition ?? castMediaStatus?.streamPosition ?? 0;
+  const receiverMediaId = mediaIdOnReceiver(castMediaStatus);
   const castDuration = castMediaStatus?.mediaInfo?.streamDuration ?? fallbackDurationSec;
   const castIsPlaying = castMediaStatus?.playerState === PLAYER_STATE_PLAYING;
   // The receiver's own stream volume/mute. Needed because muteLocalPlayer parks
@@ -196,7 +209,7 @@ export function useCastSession({
     // film cast from the start. A mid-cast re-login re-loaded
     // the receiver at 0 after 54 minutes of film.
     const resumeFromReceiver = castLoadedForMedia.current === mediaId ? lastCastPositionRef.current : null;
-    const startTime = resumeFromReceiver ?? currentTime;
+    const startTime = resumeFromReceiver ?? (currentTime || resumePositionSec);
     castLoadedForMedia.current = mediaId;
     muteLocalPlayer();
     // The device comes from the LIVE session, not the useCastDevice hook: the
@@ -302,7 +315,7 @@ export function useCastSession({
         startTime,
       });
     } catch (e) { console.warn("[CAST] loadMedia failed:", e); }
-  }, [streamUrl, title, mediaId, currentTime, muteLocalPlayer, streamInfo, serverUrl, castDevice?.modelName, playlistRef]);
+  }, [streamUrl, title, mediaId, currentTime, resumePositionSec, muteLocalPlayer, streamInfo, serverUrl, castDevice?.modelName, playlistRef]);
 
   const handleCast = useCallback(async () => {
     if (!CastContext) return;
@@ -333,8 +346,15 @@ export function useCastSession({
   useEffect(() => {
     if (!castClient || !castConnected || !streamUrl) return;
     if (castLoadedForMedia.current === mediaId) return;
+    // The player reopened on the title the television is already playing: take
+    // the session over as it stands, a load would restart the film.
+    if (receiverMediaId === mediaId) {
+      castLoadedForMedia.current = mediaId;
+      muteLocalPlayer();
+      return;
+    }
     void castLoadMedia(castClient);
-  }, [castClient, castConnected, streamUrl, mediaId, castLoadMedia]);
+  }, [castClient, castConnected, streamUrl, mediaId, castLoadMedia, receiverMediaId, muteLocalPlayer]);
 
   // Track the receiver's last known position WHILE casting.
   useEffect(() => {

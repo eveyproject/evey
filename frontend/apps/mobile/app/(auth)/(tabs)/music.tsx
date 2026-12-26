@@ -24,7 +24,7 @@ import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useDebounce } from "../../../src/hooks/useDebounce";
 import { useMusicQueueStore, type QueueTrack } from "../../../src/stores/musicQueue";
 import { AddToPlaylistSheet } from "../../../src/components/AddToPlaylistSheet";
-import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey } from "../../../src/lib/downloads";
+import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey, isDownloadCancelled } from "../../../src/lib/downloads";
 import { isCurrentQueueTrack } from "../../../src/lib/currentTrack";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { buildDownloadAuthContext } from "../../../src/lib/downloadContext";
@@ -367,7 +367,7 @@ export default function MusicScreen() {
         );
         toast.success(t("media.detail.downloadComplete"));
       } catch (err) {
-        toast.error(t(downloadErrorMessageKey(err)));
+        if (!isDownloadCancelled(err)) toast.error(t(downloadErrorMessageKey(err)));
       } finally {
         setTrackDownloads((s) => {
           const next = { ...s };
@@ -401,11 +401,11 @@ export default function MusicScreen() {
         });
         const perTrackProgress: Record<string, number> = {};
         let downloadedAny = false;
+        let cancelledAny = false;
         for (const track of albumTracks ?? []) {
           const existing = await getDownloadPath(track.id);
           if (existing) { perTrackProgress[track.id] = 1; continue; }
-          downloadedAny = true;
-          await startDownload(
+          const download = startDownload(
             track.id,
             track.title || track.id,
             (p) => {
@@ -419,9 +419,14 @@ export default function MusicScreen() {
               ...buildDownloadAuthContext(activeProfile, undefined),
             },
           );
+          // One track cancelled from the list: the rest of the album goes on.
+          await download.then(() => { downloadedAny = true; }, (err) => {
+            if (!isDownloadCancelled(err)) throw err;
+            cancelledAny = true;
+          });
           perTrackProgress[track.id] = 1;
         }
-        toast.success(downloadedAny ? t("media.detail.downloadComplete") : t("media.detail.alreadyDownloaded"));
+        if (downloadedAny || !cancelledAny) toast.success(downloadedAny ? t("media.detail.downloadComplete") : t("media.detail.alreadyDownloaded"));
       } catch (err) {
         toast.error(t(downloadErrorMessageKey(err)));
       } finally {

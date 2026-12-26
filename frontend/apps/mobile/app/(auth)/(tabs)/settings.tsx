@@ -7,8 +7,8 @@ import { router } from "expo-router";
 import Constants from "expo-constants";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
-import { useUserServiceGetCurrentUser, useUserServiceListProfiles, useUserServiceUpdateProfile, useAdminSystemServiceGetSystemInfo, useUserServiceAuthorizeQuickConnect, useUserServiceUpdateUser, useUserServiceLogout, eveyFetchRaw, apiErrorMessage } from "@evey/api";
-import { clearRefreshToken } from "../../../src/lib/refresh-token";
+import { useUserServiceGetCurrentUser, useUserServiceListProfiles, useUserServiceUpdateProfile, useAdminSystemServiceGetSystemInfo, useUserServiceAuthorizeQuickConnect, useUserServiceUpdateUser, eveyFetchRaw, apiErrorMessage } from "@evey/api";
+import { signOutDevice } from "../../../src/lib/sign-out";
 import { forceRefresh } from "../../../src/lib/auth-refresh";
 import { useAuthStore, useLocaleStore, useServerListStore, toast, isDemoMode } from "@evey/store";
 import { useBiometricAvailable, useBiometricEnabled } from "../../../src/hooks/useBiometric";
@@ -200,19 +200,19 @@ export default function SettingsScreen() {
     router.push("/(auth)/manage-servers");
   }
 
-  const logoutMutation = useUserServiceLogout();
   async function handleSignOut() {
     Alert.alert(t("mobile.settings.signOut"), t("mobile.settings.signOutConfirm"), [
       { text: t("common.cancel"), style: "cancel" },
       {
         text: t("mobile.settings.signOut"),
         style: "destructive",
-        onPress: async () => {
-          // Best-effort revoke server-side; never block the UI on it.
-          logoutMutation.mutate({ data: {} });
-          // Drop the persisted refresh token so a cold-start refresh on
-          // bootstrap doesn't silently re-authenticate the user.
-          await clearRefreshToken().catch(() => {});
+        onPress: () => {
+          // Server revoke + local token drop, never blocking the UI: the server
+          // ends the session the stored refresh token names.
+          void signOutDevice().catch((err) => {
+            console.warn("failed to clear refresh token on logout", err);
+            toast.error(t("auth.profile.logoutIncomplete", "Sign-out may be incomplete on this device. Restart the app to finish clearing your session."));
+          });
           // The next viewer starts locked and without this account's cached rows.
           qc.clear();
           clearUnlocked();

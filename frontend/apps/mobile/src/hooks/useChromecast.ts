@@ -16,6 +16,9 @@ export const CastButtonNative = safe?.CastButton ?? null;
 export const useCastStateHook = safe?.useCastState ?? (() => null);
 export const useRemoteMediaClientHook = safe?.useRemoteMediaClient ?? (() => null);
 export const useMediaStatusHook = safe?.useMediaStatus ?? (() => null);
+// The media status only carries the position of its last state change; this one
+// follows the film.
+export const useStreamPositionHook = safe?.useStreamPosition ?? (() => null);
 // Connected receiver metadata (modelName drives the cast capability profile,
 // see @evey/media-caps castUrl). Same defensive fallback as every other hook here: no
 // native module, no device info, buildCastStreamUrl falls back to the floor.

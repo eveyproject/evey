@@ -114,6 +114,7 @@ vi.mock("../lib/downloads", () => ({
   getDownloadPath: vi.fn().mockResolvedValue(null),
   deleteDownload: vi.fn(),
   downloadErrorMessageKey: () => "media.detail.downloadFailed",
+  isDownloadCancelled: () => false,
   subscribeToProgress: () => () => undefined,
   isPreparingCompat: () => false,
   getCompatPreparePermille: () => 0,

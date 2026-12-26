@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { useAuthStore } from "./auth";
+import { useMusicPlayerStore, type MusicTrack } from "./musicPlayer";
+import { useServerListStore } from "./servers";
 import {
   createMusicQueueStore,
   insertIntoQueue,
@@ -122,5 +125,43 @@ describe("queue edited by hand", () => {
     expect(uniquePlaylistName("Record", ["Other"])).toBe("Record");
     expect(uniquePlaylistName("Record", ["record "])).toBe("Record 2");
     expect(uniquePlaylistName("Record", ["Record", "Record 2"])).toBe("Record 3");
+  });
+});
+
+describe("whose queue it is", () => {
+  const track = { id: "t1", title: "T", artist: "A", album: "B", duration: 60 };
+  const jwt = (profile: string, n = 0) => `h.${btoa(JSON.stringify({ profile_id: profile, n }))}.s`;
+
+  it("empties on a sign-out, a profile switch and a server switch, not on a token renewal", () => {
+    const queue = createMusicQueueStore("whose-queue");
+    const fill = () => {
+      queue.getState().setQueue([track]);
+      useMusicPlayerStore.getState().play({ ID: "t1" } as MusicTrack);
+    };
+    const held = () => [queue.getState().queue.length, useMusicPlayerStore.getState().playing !== null];
+    useAuthStore.getState().setTokens(jwt("p1"));
+    fill();
+    useAuthStore.getState().setTokens(jwt("p1", 1));
+    expect(held()).toEqual([1, true]);
+    useAuthStore.getState().setTokens(jwt("p2"));
+    expect(held()).toEqual([0, false]);
+    fill();
+    useAuthStore.getState().logout();
+    expect(held()).toEqual([0, false]);
+    expect(queue.getState().isPlaying).toBe(false);
+
+    useServerListStore.setState({ activeServerId: "a" });
+    fill();
+    useServerListStore.setState({ activeServerId: "b" });
+    expect(queue.getState().queue).toHaveLength(0);
+    useServerListStore.setState({ activeServerId: null });
+  });
+
+  it("removing a track from a paused queue does not start the music", () => {
+    const queue = createMusicQueueStore("paused-queue");
+    queue.getState().setQueue([track, { ...track, id: "t2" }]);
+    queue.getState().togglePlay();
+    queue.getState().removeFromQueue(1);
+    expect(queue.getState().isPlaying).toBe(false);
   });
 });

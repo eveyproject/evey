@@ -7,7 +7,8 @@ let castClientInstance: { loadMedia: ReturnType<typeof vi.fn> } | null = null;
 let castDeviceModelName: string | null = null;
 let castDeviceFriendlyName: string | null = null;
 let sessionDeviceModelName: string | null = null;
-let castMediaStatus: { streamPosition?: number; playerState?: string; idleReason?: string | number | null } | null = null;
+let castStreamPosition: number | null = null;
+let castMediaStatus: { mediaInfo?: { contentId?: string }; streamPosition?: number; playerState?: string; idleReason?: string | number | null } | null = null;
 
 // The caps channel the connected receiver may answer on. A test scripts it:
 // null = no channel (no session, not our receiver); a fake channel records
@@ -45,6 +46,7 @@ vi.mock("./useChromecast", () => ({
   useCastStateHook: () => castState,
   useRemoteMediaClientHook: () => castClientInstance,
   useMediaStatusHook: () => castMediaStatus,
+  useStreamPositionHook: () => castStreamPosition,
   useCastDeviceHook: () =>
     castDeviceModelName || castDeviceFriendlyName
       ? { modelName: castDeviceModelName, friendlyName: castDeviceFriendlyName }
@@ -100,7 +102,7 @@ function mount(
   player: ReturnType<typeof fakePlayer>,
   streamUrl = "https://example.invalid/s.m3u8",
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  opts: { streamInfo?: any; serverUrl?: string | null; restoreLocalVolume?: () => void } = {},
+  opts: { streamInfo?: any; serverUrl?: string | null; restoreLocalVolume?: () => void; resumePositionSec?: number } = {},
 ) {
   return renderHook(() =>
     useCastSession({
@@ -111,6 +113,7 @@ function mount(
       mediaId: "m1",
       title: "A Film",
       currentTime: 0,
+      resumePositionSec: opts.resumePositionSec ?? 0,
       fallbackDurationSec: 120,
       streamInfo: opts.streamInfo ?? null,
       serverUrl: opts.serverUrl ?? null,
@@ -125,6 +128,7 @@ beforeEach(() => {
   castDeviceFriendlyName = null;
   sessionDeviceModelName = null;
   castMediaStatus = null;
+  castStreamPosition = null;
   showCastDialog.mockReset();
   setAudioBoost.mockReset();
   eveyFetchMock.mockReset();
@@ -134,6 +138,38 @@ beforeEach(() => {
   capsChannels = [];
   openedChannels = 0;
   vi.useRealTimers();
+});
+
+describe("a cast already connected", () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+  it("starts a title begun elsewhere where it resumes, not at 0", async () => {
+    castState = 4;
+    castClientInstance = { loadMedia: vi.fn().mockResolvedValue(undefined) };
+    eveyFetchMock.mockResolvedValue({ token: "cast-tok", mediaId: "m1" });
+    mount(fakePlayer(), undefined, { resumePositionSec: 3240 });
+    await settle();
+    expect(castClientInstance.loadMedia).toHaveBeenCalledTimes(1);
+    expect(castClientInstance.loadMedia.mock.calls[0][0].startTime).toBe(3240);
+  });
+
+  it("takes over the title the television is playing instead of restarting it", async () => {
+    castState = 4;
+    castClientInstance = { loadMedia: vi.fn() };
+    castMediaStatus = { playerState: "playing", streamPosition: 60, mediaInfo: { contentId: "https://h/api/v1/media/m1/hls/master.m3u8?token=x" } };
+    const player = fakePlayer();
+    mount(player);
+    await settle();
+    expect(castClientInstance.loadMedia).not.toHaveBeenCalled();
+    expect(player.pause).toHaveBeenCalled();
+  });
+
+  it("follows the film between two state changes", () => {
+    castState = 4;
+    castMediaStatus = { playerState: "playing", streamPosition: 60 };
+    castStreamPosition = 95;
+    expect(mount(fakePlayer(), "").result.current.castCurrentTime).toBe(95);
+  });
 });
 
 describe("useCastSession", () => {
@@ -581,7 +617,7 @@ it("re-loads when the MEDIA changes, and resumes a re-cast of the same title whe
   const args = (mediaId: string) => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     player: player as any, restoreLocalVolume: () => {}, streamUrl: `https://example.invalid/api/v1/media/${mediaId}/hls/master.m3u8?token=t`,
-    mediaId, title: "A Film", currentTime: 0, fallbackDurationSec: 120, streamInfo: null, serverUrl: null,
+    mediaId, title: "A Film", currentTime: 0, resumePositionSec: 0, fallbackDurationSec: 120, streamInfo: null, serverUrl: null,
   });
   const { result, rerender } = renderHook((p: ReturnType<typeof args>) => useCastSession(p), { initialProps: args("m1") });
   await act(async () => {});
