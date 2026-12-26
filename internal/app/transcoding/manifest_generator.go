@@ -200,11 +200,13 @@ type ManifestInput struct {
 	// rung ("dvh1.08.06/db1p"): what the stream carries on top of
 	// CopyVideoCodec, for a player that reads it. Empty writes nothing.
 	CopySupplementalCodecs string
-	// ScreenHeight (?screenHeight), MaxHeight (?maxHeight), MaxH264Level
-	// (?maxH264Level) and MaxH264Height (?maxH264Height) shape the ladder like
-	// the codec lists do, so they ride every baked URL for the same reason.
+	// ScreenHeight (?screenHeight), MaxHeight (?maxHeight), MaxWidth
+	// (?maxWidth), MaxH264Level (?maxH264Level) and MaxH264Height
+	// (?maxH264Height) shape the decision and the ladder like the codec lists
+	// do, so they ride every baked URL for the same reason.
 	ScreenHeight  int
 	MaxHeight     int
+	MaxWidth      int
 	MaxH264Level  int
 	MaxH264Height int
 	// NetworkType (?networkType) brings the profile's cellular bitrate cap into
@@ -224,7 +226,7 @@ type ManifestInput struct {
 	// audio URIs carry nothing re-derives from the SOURCE and serves 5.1 anyway.
 	// That is what made the cast receiver's stereo fallback a placebo - it
 	// renegotiated the master, got the same 5.1 rendition back, and failed
-	// identically (2026-08-08, Chromecast HD). 0 = no ceiling declared.
+	// identically (Chromecast HD). 0 = no ceiling declared.
 	MaxAudioChannels int
 
 	// AudioOffsetMs is the user's audio resync (positive = audio later). A
@@ -275,8 +277,8 @@ type ManifestInput struct {
 	// LADDER INDEX (stream_2), and the server re-derives the ladder on every
 	// request: if it reshapes mid-play (a capability flap, an admission pin
 	// gone cold), the same URL silently maps to a DIFFERENT rendition and the
-	// player concatenates a stranger's bytes onto its init segment - the
-	// 2026-07-15 rainbow screen. With the hash sealed in, a request whose fp no
+	// player concatenates a stranger's bytes onto its init segment: a
+	// rainbow screen. With the hash sealed in, a request whose fp no
 	// longer matches is refused (410) and the player refetches a coherent
 	// master instead. Empty emits no fp param (no check, pre-feature shape).
 	FingerprintHash string
@@ -502,7 +504,7 @@ func (g *ManifestGenerator) Master(in ManifestInput) (string, error) {
 		// the FIRST rendition was always DEFAULT, so switching language via
 		// ?audioTrack= changed the segment URLs but never the DEFAULT flag -
 		// the player kept the original language on BOTH web and mobile (root
-		// cause found by diffing the served master, 2026-07-25). Fall back to
+		// cause found by diffing the served master). Fall back to
 		// the first rendition when the request is out of range so a default
 		// always exists. AUTOSELECT=YES on every rendition so a client can
 		// still switch tracks itself.
@@ -960,7 +962,7 @@ func audioCodecAttr(c string) string {
 	// An MP3 passthrough rung (opt-in clients only, see fmp4PassthroughOptIn)
 	// carries an `mp4a` sample entry whose esds declares
 	// objectTypeIndication 0x6B, MPEG-1 Audio - read off the bytes ffmpeg
-	// actually writes for `-c:a copy` into fMP4 (2026-09-06). The default
+	// actually writes for `-c:a copy` into fMP4. The default
 	// below would have advertised mp4a.40.2 (AAC-LC) over MP3 samples, which
 	// is precisely the manifest-vs-bytes disagreement AudioCopyEligible exists
 	// to prevent.
@@ -1051,6 +1053,9 @@ func querySuffix(in ManifestInput) string {
 	}
 	if in.MaxHeight > 0 {
 		q.Set("maxHeight", fmt.Sprintf("%d", in.MaxHeight))
+	}
+	if in.MaxWidth > 0 {
+		q.Set("maxWidth", fmt.Sprintf("%d", in.MaxWidth))
 	}
 	if in.MaxH264Level > 0 {
 		q.Set("maxH264Level", fmt.Sprintf("%d", in.MaxH264Level))

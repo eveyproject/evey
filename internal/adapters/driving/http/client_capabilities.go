@@ -10,7 +10,7 @@ package httpapi
 // /playback-info used to carry its own parser (playbackServe.parseClientProfile),
 // which read ?maxWidth and ?maxBitrate that this one ignored, and ignored
 // ?maxAudioChannels, ?fmp4AudioPassthrough and ?maxH264Height that this one
-// reads. Measured 2026-09-19: ?maxAudioChannels=2 on /playback-info had no
+// reads. Measured: ?maxAudioChannels=2 on /playback-info had no
 // effect at all, so the endpoint could report a decision the master would never
 // serve. The two readings are now one; ?maxWidth and ?maxBitrate moved in here
 // rather than being dropped, so every param the endpoint documented still works.
@@ -87,9 +87,8 @@ func parseClientCapabilities(r *http.Request, hdrSupported bool) domaintranscodi
 	if n := parseIntQuery(r, "maxHeight", 0); domaintranscoding.DeclaredHeightInRange(n) {
 		client.MaxHeight = n
 	}
-	// Width twin of ?maxHeight, same clamp shape on the width range. No shipped
-	// client sends it - it came from /playback-info's own parser and stays
-	// readable so that endpoint keeps its contract.
+	// Width twin of ?maxHeight, same clamp shape on the width range: the native
+	// apps send their decoder's.
 	if n := parseIntQuery(r, "maxWidth", 0); domaintranscoding.DeclaredWidthInRange(n) {
 		client.MaxWidth = n
 	}
@@ -123,7 +122,7 @@ func networkTypeQuery(r *http.Request) string {
 // The master's decision, the URIs the manifest bakes and the audio rendition's
 // own fingerprint all derive from it: two readings that disagree serve a
 // rendition the master never negotiated - exactly the 5.1 a cast receiver kept
-// getting after asking for stereo (2026-08-08). Returns 0 when nothing
+// getting after asking for stereo. Returns 0 when nothing
 // usable was declared.
 func maxAudioChannelsQuery(r *http.Request) int {
 	if r == nil {

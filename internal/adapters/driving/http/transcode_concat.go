@@ -139,6 +139,11 @@ func (h *hlsVODServe) episodeConcatEligible(r *http.Request, item *domainlibrary
 	// Every episode of the chain must be the packager's whole presentation
 	// (video and every audio track carried verbatim): a projection of its plan.
 	d := rp.Plan.Delivery
+	// The gapless plan has no Dolby Vision choice to make: a profile 7 track
+	// would keep the layers this episode's own master converts or drops.
+	if apptranscoding.SourceDoViBaseLayerServable(rp.Request.Streams) {
+		return false
+	}
 	return d.Video == apptranscoding.EngineMkvgo && d.Audio == apptranscoding.EngineMkvgo && !d.AudioTrimmed && !d.AudioPerTrack
 }
 

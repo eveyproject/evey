@@ -247,7 +247,7 @@ func (pr *PlanResolver) Decide(ctx context.Context, req PlaybackRequest) transco
 	// then-current video decision into every child URL (vd=..., see
 	// buildManifestInput/querySuffix); this honors it on the follow-up polls.
 	// Background enrichment can flip copy-eligibility BETWEEN two polls of a
-	// live EVENT playlist - measured in prod (2026-07-07): the
+	// live EVENT playlist - measured in prod: the
 	// keyframe backfill indexed the file 22 min into a TRANSCODE playback,
 	// the same playlist URL switched to the copy plan, and the source-h264
 	// segments under the transcode init rendered as green garbage on the
@@ -372,7 +372,7 @@ func (pr *PlanResolver) Reported(ctx context.Context, req PlaybackRequest) trans
 	// from the codecs alone; the copy RUNG has gates of its own (keyframe
 	// index, level, colour truth, a wired producer) and the master serves a
 	// re-encode when one is closed. Reporting "copy" then was a lie the player
-	// showed as a tooltip (the demo's VP9 films, 2026-09-29: "copy" on screen,
+	// showed as a tooltip (VP9 films: "copy" on screen,
 	// an H.264 ladder in the segments). Name the gate, the way the master's
 	// log does (TranscodeCause), and say transcode.
 	// A direct play hands the raw file over: no rung, no gate, nothing to
@@ -392,6 +392,13 @@ func (pr *PlanResolver) Reported(ctx context.Context, req PlaybackRequest) trans
 		if d.VideoCodec == "" {
 			d.VideoCodec = transcoding.DefaultVideoCodec
 		}
+		d.PlayMethod = "transcode"
+	}
+	// Loudness normalization filters the samples of every packaged session, so
+	// the audio leaves as AAC whatever the codecs allow. Not a direct play,
+	// nor a track the client's own decoder is fed verbatim.
+	if d.AudioDecision == "copy" && d.PlayMethod != "direct_play" && SourceAudioCodec(req.Streams, req.AudioTrack) != "" && pr.audioNormalizes(ctx) && !pr.wasmAudioServes(req) {
+		d.AudioDecision, d.AudioCodec = "transcode", "aac"
 		d.PlayMethod = "transcode"
 	}
 	return d

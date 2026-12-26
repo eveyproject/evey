@@ -641,7 +641,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 	// short / incompatible episode) to the normal single-episode paths below,
 	// unchanged.
 	if h.serveConcatMaster(w, r, mediaID, item, rp, span) {
-		h.recordQoEDecision(r, mediaID, streams, rp, false)
+		h.recordQoEDecision(r, mediaID, item, streams, rp, false)
 		return
 	}
 	// fallback names why a plan's engine could not be served (a source the
@@ -659,7 +659,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 		// decodes itself (ac3go wasm) from an out-of-band rendition.
 		var served bool
 		if served, fallback = h.serveWasmAudioMaster(w, r, mediaID, item, streams, rp, span); served {
-			h.recordQoEDecision(r, mediaID, streams, rp, false)
+			h.recordQoEDecision(r, mediaID, item, streams, rp, false)
 			return
 		}
 	case rp.Plan.Delivery.Video == apptranscoding.EngineMkvgo:
@@ -667,7 +667,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 		// Evey's audio renditions): stateless, byte-identical, DASH included.
 		var served bool
 		if served, fallback = h.servePackagerMaster(w, r, mediaID, item, streams, rp, span); served {
-			h.recordQoEDecision(r, mediaID, streams, rp, false)
+			h.recordQoEDecision(r, mediaID, item, streams, rp, false)
 			return
 		}
 	}
@@ -682,7 +682,7 @@ func (h *hlsVODServe) serveMaster(w http.ResponseWriter, r *http.Request, mediaI
 	// hash and reclaims the one it left (resolvePlan's side of probePlan).
 	r, rp = h.planAsServed(r, mediaID, item, streams, rp)
 	h.reclaimSupersededHash(r, mediaID, rp)
-	h.recordQoEDecision(r, mediaID, streams, rp, true)
+	h.recordQoEDecision(r, mediaID, item, streams, rp, true)
 
 	// Tell a viewer the host is full BEFORE their player parses a ladder it can
 	// never fetch - the only signal a native mobile/TV player ever sees. Probed
