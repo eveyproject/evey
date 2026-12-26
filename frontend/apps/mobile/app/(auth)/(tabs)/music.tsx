@@ -658,7 +658,7 @@ export default function MusicScreen() {
         </TouchableOpacity>
       );
     },
-    [theme, setTab, serverUrl, authHeaders, coverSize, grid.gap],
+    [t, theme, setTab, serverUrl, authHeaders, coverSize, grid.gap],
   );
 
   // Every hook above the early returns, without exception: retryTab used to
