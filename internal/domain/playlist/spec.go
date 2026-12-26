@@ -132,6 +132,19 @@ func CompileRules(rules []Rule) (Spec, error) {
 	return And(specs...), nil
 }
 
+// apiMediaTypePrefix is how the API spells a media type ("MEDIA_ITEM_TYPE_MOVIE").
+const apiMediaTypePrefix = "MEDIA_ITEM_TYPE_"
+
+// RuleMediaType reads the value of a "type" rule as the stored type ("movie").
+// The rule editors save the API's spelling, which matched no row: the list
+// stayed empty, whatever its other rules.
+func RuleMediaType(v string) string {
+	if t, ok := strings.CutPrefix(v, apiMediaTypePrefix); ok {
+		return strings.ToLower(t)
+	}
+	return v
+}
+
 func compileRule(r Rule) (Spec, error) {
 	switch r.Field {
 	case "genre":
@@ -143,7 +156,7 @@ func compileRule(r Rule) (Spec, error) {
 		if r.Value == "" {
 			return nil, nil
 		}
-		return TypeSpec{MediaType: r.Value}, nil
+		return TypeSpec{MediaType: RuleMediaType(r.Value)}, nil
 	case "year":
 		y, err := strconv.Atoi(r.Value)
 		if err != nil {

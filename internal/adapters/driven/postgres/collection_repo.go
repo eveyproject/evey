@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/eveyproject/evey/internal/domain/library"
+	"github.com/eveyproject/evey/internal/domain/playlist"
 	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 )
@@ -69,6 +70,10 @@ func (r *CollectionRepository) Upsert(ctx context.Context, col *library.Collecti
 	if sortBy == "" {
 		sortBy = "added_at"
 	}
+	// On the conflict path only the artwork follows the provider: the name, the
+	// overview, the rules and the order are the operator's once the saga exists,
+	// and enriching any film of it lands here.
+	//
 	// RETURNING id so col.ID reflects the PERSISTED row id. On the ON CONFLICT
 	// (tmdb_id) update path the surviving row keeps its original id, which differs
 	// from the freshly-generated col.ID the caller passed in. Without scanning it
@@ -79,12 +84,9 @@ func (r *CollectionRepository) Upsert(ctx context.Context, col *library.Collecti
 		`INSERT INTO collections (id, name, overview, tmdb_id, poster_url, backdrop_url, rules, sort_by, created_at, updated_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		 ON CONFLICT (tmdb_id) WHERE tmdb_id IS NOT NULL DO UPDATE SET
-		   name = EXCLUDED.name,
-		   overview = EXCLUDED.overview,
+		   overview = COALESCE(NULLIF(collections.overview, ''), EXCLUDED.overview),
 		   poster_url = EXCLUDED.poster_url,
 		   backdrop_url = EXCLUDED.backdrop_url,
-		   rules = EXCLUDED.rules,
-		   sort_by = EXCLUDED.sort_by,
 		   updated_at = EXCLUDED.updated_at
 		 RETURNING id`,
 		col.ID, col.Name, col.Overview, col.TmdbID, col.PosterURL, col.BackdropURL,
@@ -589,7 +591,7 @@ func buildCollectionRuleCondition(rule library.CollectionRule, argIdx *int) (str
 	case "type":
 		cond := fmt.Sprintf("mi.type = $%d", *argIdx)
 		*argIdx++
-		return cond, []any{rule.Value}
+		return cond, []any{playlist.RuleMediaType(rule.Value)}
 	case "year":
 		var op string
 		switch rule.Operator {

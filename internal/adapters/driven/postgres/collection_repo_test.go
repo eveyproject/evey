@@ -55,16 +55,22 @@ func TestCollectionRepo_Upsert(t *testing.T) {
 	col := newTestCollection("col_upsert")
 	require.NoError(t, repo.Upsert(ctx, col))
 
-	// upsert same tmdb_id with updated name
+	// The operator renames the saga, describes it and orders it by hand; the
+	// next enrichment of any of its films upserts it again.
+	col.Name, col.Overview, col.SortBy = "My Saga", "Watch in this order", "manual"
+	require.NoError(t, repo.Update(ctx, col))
 	col2 := newTestCollection("col_upsert_2")
 	col2.TmdbID = col.TmdbID
-	col2.Name = "Updated Name"
+	col2.Name, col2.Overview, col2.PosterURL = "Provider Name", "", "https://img/new.jpg"
 	require.NoError(t, repo.Upsert(ctx, col2))
 
 	list, err := repo.List(ctx)
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
-	assert.Equal(t, "Updated Name", list[0].Name)
+	assert.Equal(t, "My Saga", list[0].Name)
+	assert.Equal(t, "Watch in this order", list[0].Overview)
+	assert.Equal(t, "manual", list[0].SortBy)
+	assert.Equal(t, "https://img/new.jpg", list[0].PosterURL)
 
 	// RETURNING id: the conflict path must yield the SURVIVING row id, not col2's
 	// freshly-generated uuid - else enricher LinkMediaItem(col.ID, …) targets a
@@ -262,6 +268,16 @@ func TestCollectionSmartQuerier_QueryByRulesPaginatesAndCounts(t *testing.T) {
 	total, err := smartQ.CountByRules(ctx, rules)
 	require.NoError(t, err)
 	assert.Equal(t, 5, total, "CountByRules returns the full match count, uncapped")
+
+	// The rule editors save the API's spelling of the type.
+	apiRules := []library.CollectionRule{{Field: "type", Operator: "eq", Value: "MEDIA_ITEM_TYPE_MOVIE"}}
+	total, err = smartQ.CountByRules(ctx, apiRules)
+	require.NoError(t, err)
+	assert.Equal(t, 5, total)
+	apiRules[0].Value = "MEDIA_ITEM_TYPE_SERIES"
+	total, err = smartQ.CountByRules(ctx, apiRules)
+	require.NoError(t, err)
+	assert.Zero(t, total)
 
 	page, err := smartQ.QueryByRules(ctx, rules, "added_at", "asc", 2, 2)
 	require.NoError(t, err)
