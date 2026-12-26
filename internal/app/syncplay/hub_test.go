@@ -228,6 +228,8 @@ func (r *fakeRoomRepo) HandOverFromAbsentHost(_ context.Context, roomID string) 
 	return string(room.HostID), nil
 }
 
+func (r *fakeRoomRepo) ForgetMembers(context.Context) error { return nil }
+
 func (r *fakeRoomRepo) DeleteStaleEmptyRooms(_ context.Context, olderThan time.Time) ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -217,6 +217,8 @@ func (r *fakeSyncPlayRepo) HandOverFromAbsentHost(_ context.Context, _ string) (
 	return "", nil
 }
 
+func (r *fakeSyncPlayRepo) ForgetMembers(context.Context) error { return nil }
+
 func (r *fakeSyncPlayRepo) DeleteStaleEmptyRooms(_ context.Context, _ time.Time) ([]string, error) {
 	return nil, nil
 }

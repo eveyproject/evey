@@ -116,6 +116,14 @@ func (h *Hub) checkRoomQuota(ctx context.Context, hostID string) error {
 	return nil
 }
 
+// ForgetMembers empties the rooms a previous run left with members. To be
+// called before the server accepts its first socket.
+func (h *Hub) ForgetMembers(ctx context.Context) {
+	if err := h.repo.ForgetMembers(ctx); err != nil {
+		slog.WarnContext(ctx, "syncplay: members of the previous run not cleared", slog.Any("err", err))
+	}
+}
+
 // StartJanitor sweeps stale empty rooms every interval until ctx is cancelled,
 // deleting rooms that have had no member for maxAge (a room created via REST
 // whose host never opened the ws would otherwise leak). The age of a room

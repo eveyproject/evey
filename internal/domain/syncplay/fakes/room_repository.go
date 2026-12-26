@@ -241,6 +241,18 @@ func (r *FakeRoomRepository) Delete(_ context.Context, id string) error {
 	return nil
 }
 
+func (r *FakeRoomRepository) ForgetMembers(_ context.Context) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, room := range r.items {
+		room.Members = nil
+	}
+	return nil
+}
+
 func (r *FakeRoomRepository) DeleteStaleEmptyRooms(_ context.Context, olderThan time.Time) ([]string, error) {
 	if r.Err != nil {
 		return nil, r.Err
