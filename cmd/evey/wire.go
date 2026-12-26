@@ -381,6 +381,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 		appmetadata.EnricherWithPluginTexts(pluginMetadataSource, pluginTexts),
 		appmetadata.EnricherWithPersonFetcher(infra.personFetcher),
 		appmetadata.EnricherWithOverrides(r.MetadataOverride),
+		appmetadata.EnricherWithManualMatches(r.ManualMatch),
 		// Item update + artwork replace + cast upsert commit or roll back
 		// together - a mid-enrichment failure no longer strands the item with a
 		// fresh title but no artwork/cast (unrepairable except by a manual
@@ -390,6 +391,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	metadataCmdSvc := appmetadata.NewCommandService(r.MetadataOverride, r.Artwork, infra.artworkDL, bus, metaProviders,
 		appmetadata.WithEnricher(enricher, r.MediaItemQuery, r.MediaItem),
 		appmetadata.WithMediaPersons(r.MediaPerson),
+		appmetadata.WithManualMatches(r.ManualMatch),
 		appmetadata.WithShutdownCtx(ctx),
 		appmetadata.WithServerConfig(r.ServerCfg),
 		// A metadata reset keeps the year the file name carries for its re-match.

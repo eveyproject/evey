@@ -35,6 +35,14 @@ type MetadataOverrideRepository interface {
 	DeleteByMediaItemIDs(ctx context.Context, mediaItemIDs []string) error
 }
 
+// ManualMatchRepository remembers the titles an administrator identified by
+// hand, so that a forced re-match of the library keeps their choice.
+type ManualMatchRepository interface {
+	Mark(ctx context.Context, mediaItemID string) error
+	Clear(ctx context.Context, mediaItemID string) error
+	IsManual(ctx context.Context, mediaItemID string) (bool, error)
+}
+
 // ArtworkStats holds aggregate counts about local-path coverage.
 type ArtworkStats struct {
 	TotalRecords     int64

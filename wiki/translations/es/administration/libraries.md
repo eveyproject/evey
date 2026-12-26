@@ -1,5 +1,5 @@
 ---
-source_sha: d5bb5763023188d1ac9191efa7e8ddb466aca2fc2694e3fe4f7b7c54c8a435ca
+source_sha: 29f81f346dbca8ee027c0028e14b02138521a2a07d432695a079a380da271b16
 reviewed: true
 ---
 # Bibliotecas y metadatos { #libraries-and-metadata }
@@ -100,6 +100,7 @@ ofrece:
   se reconocieron. Es rápido.
 - **Volver a vincular todo con TMDB** vuelve a buscar cada título. Es lento.
   Úsalo después de renombrar muchos archivos.
+  Los títulos identificados a mano conservan su elección.
 - **Reparar sagas** vuelve a unir a su saga las películas que no están en
   ninguna colección, cuando las otras películas de la saga ya están en la
   biblioteca.

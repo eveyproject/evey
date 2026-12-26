@@ -1,5 +1,5 @@
 ---
-source_sha: d5bb5763023188d1ac9191efa7e8ddb466aca2fc2694e3fe4f7b7c54c8a435ca
+source_sha: 29f81f346dbca8ee027c0028e14b02138521a2a07d432695a079a380da271b16
 reviewed: true
 ---
 # Bibliotheken und Metadaten { #libraries-and-metadata }
@@ -101,6 +101,7 @@ Für eine ganze Bibliothek bietet die Zeile unter **Verwaltung → Bibliotheken*
   erkannt wurden. Das geht schnell.
 - **Alle erneut mit TMDB abgleichen** sucht jeden Titel neu. Das dauert. Nutzen
   Sie es, nachdem Sie viele Dateien umbenannt haben.
+  Von Hand zugeordnete Titel behalten ihre Zuordnung.
 - **Reihen reparieren** ordnet Filme, die zu keiner Sammlung gehören, wieder
   ihrer Filmreihe zu, wenn die anderen Filme der Reihe schon in der Bibliothek
   sind.

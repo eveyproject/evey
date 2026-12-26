@@ -291,6 +291,9 @@ func (s *CommandService) resetSingleItem(ctx context.Context, item *library.Medi
 	if err := s.overrides.DeleteByMediaItemID(ctx, string(item.ID)); err != nil {
 		return fmt.Errorf("delete overrides: %w", err)
 	}
+	if err := s.clearManualMatch(ctx, string(item.ID)); err != nil {
+		return err
+	}
 	if err := s.artworkCmd.DeleteByMediaItemID(ctx, string(item.ID)); err != nil {
 		return fmt.Errorf("delete artwork: %w", err)
 	}

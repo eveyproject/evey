@@ -101,6 +101,7 @@ type Enricher struct {
 	translationLocales  []string
 	personFetcher       personDetailFetcher
 	overrides           domainmetadata.MetadataOverrideRepository
+	manualMatches       domainmetadata.ManualMatchRepository
 	pluginSource        domainmetadata.PluginMetadataSource
 	pluginTexts         domainlib.PluginTextRepository
 	artworkPostSaveHook ArtworkPostSaveHook
@@ -133,6 +134,12 @@ func EnricherWithPersonFetcher(f personDetailFetcher) EnricherOption {
 // auto-enrichment skips items whose admin has manually edited any field.
 func EnricherWithOverrides(r domainmetadata.MetadataOverrideRepository) EnricherOption {
 	return func(e *Enricher) { e.overrides = r }
+}
+
+// EnricherWithManualMatches makes a forced re-match keep the titles that were
+// identified by hand: their data is refreshed, their identity is not searched.
+func EnricherWithManualMatches(r domainmetadata.ManualMatchRepository) EnricherOption {
+	return func(e *Enricher) { e.manualMatches = r }
 }
 
 // EnricherWithArtworkPostSaveHook registers a callback fired after each artwork

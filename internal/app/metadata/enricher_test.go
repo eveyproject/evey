@@ -26,6 +26,7 @@ type fakeProvider struct {
 	searchErr     error
 	detailResult  *domain.MetadataResult
 	detailErr     error
+	byID          map[string]*domain.MetadataResult // when set, answers by id
 	seasonResult  *domain.MetadataResult
 	seasonErr     error
 	episodeResult *domain.MetadataResult
@@ -40,7 +41,10 @@ func (f *fakeProvider) Name() string { return f.name }
 func (f *fakeProvider) Search(_ context.Context, _ string, _ *int, _ string) ([]domain.MetadataResult, error) {
 	return f.searchResults, f.searchErr
 }
-func (f *fakeProvider) GetByProviderID(_ context.Context, _ string, _ string) (*domain.MetadataResult, error) {
+func (f *fakeProvider) GetByProviderID(_ context.Context, id string, _ string) (*domain.MetadataResult, error) {
+	if f.byID != nil {
+		return f.byID[id], f.detailErr
+	}
 	return f.detailResult, f.detailErr
 }
 func (f *fakeProvider) GetSeasonDetails(_ context.Context, _ string, _ int) (*domain.MetadataResult, error) {

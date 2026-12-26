@@ -88,6 +88,7 @@ For a whole library, the row in **Admin → Libraries** offers:
   recognised. It is fast.
 - **Re-match all from TMDB** searches again for every title. It is slow. Use
   it after renaming many files.
+  Titles you identified by hand keep their match.
 - **Repair sagas** joins films that belong to no collection back to their
   saga, when the other films of the saga are already in the library.
 

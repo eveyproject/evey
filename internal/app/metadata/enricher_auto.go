@@ -162,6 +162,22 @@ func (e *Enricher) autoEnrichItemNow(ctx context.Context, item *domainlib.MediaI
 		mediaType = "tv"
 	}
 
+	if force && !isOrphan && e.manualMatches != nil {
+		manual, err := e.manualMatches.IsManual(ctx, string(item.ID))
+		if err != nil {
+			// Same fail-safe answer as for unreadable overrides.
+			if log != nil {
+				log.Warn("skip re-match: manual identification unreadable",
+					slog.String("id", string(item.ID)), slog.Any("err", err))
+			}
+			return
+		}
+		if manual {
+			e.refreshManualMatch(ctx, item, mediaType, log)
+			return
+		}
+	}
+
 	// For series, count episodes in S01 on disk to validate TMDB matches
 	var diskS01Episodes int
 	if mediaType == "tv" {
@@ -228,6 +244,29 @@ func (e *Enricher) autoEnrichItemNow(ctx context.Context, item *domainlib.MediaI
 		primary = upgraded
 	}
 
+	e.applyMatch(ctx, item, primary, mediaType, log)
+}
+
+// refreshManualMatch refreshes a title identified by hand from the record that
+// was chosen for it. Without a TMDB id, or without an answer, it is left as is.
+func (e *Enricher) refreshManualMatch(ctx context.Context, item *domainlib.MediaItem, mediaType string, log *slog.Logger) {
+	tmdbID, p := item.Catalog.ProviderIDs["tmdb"], e.chain.Primary()
+	if tmdbID == "" || p == nil || p.Name() != "tmdb" {
+		return
+	}
+	result, err := p.GetByProviderID(ctx, tmdbID, mediaType)
+	if err != nil || result == nil {
+		if log != nil {
+			log.Warn("manual match not refreshed", slog.String("id", string(item.ID)), slog.Any("err", err))
+		}
+		return
+	}
+	e.applyMatch(ctx, item, result, mediaType, log)
+}
+
+// applyMatch stores a provider record on its item, with its translations and
+// what the secondary providers add.
+func (e *Enricher) applyMatch(ctx context.Context, item *domainlib.MediaItem, primary *domainmetadata.MetadataResult, mediaType string, log *slog.Logger) {
 	// 3. Enrich with primary result first (saves to DB immediately)
 	if err := e.EnrichItem(ctx, item, primary); err != nil && log != nil {
 		log.Warn("auto-enrich failed", slog.String("title", item.Title), slog.Any("err", err))
