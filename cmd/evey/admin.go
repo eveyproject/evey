@@ -248,11 +248,11 @@ func adminRestoreBackup(args []string) error {
 	if err := psqlCmd.Start(); err != nil {
 		return fmt.Errorf("start psql: %w", err)
 	}
-	// The dump goes through WritePortableDump: the bundled pg_dump is newer than
+	// The dump goes through WriteSchemaRestore: the bundled pg_dump is newer than
 	// the server of the stock compose file and opens with a setting that server
 	// refuses. When psql aborts (ON_ERROR_STOP) it stops reading and the copy
 	// ends on a broken pipe; psql's own exit is then the error worth reporting.
-	copyErr := postgres.WritePortableDump(stdin, gz)
+	copyErr := postgres.WriteSchemaRestore(stdin, gz)
 	_ = stdin.Close()
 	if psqlErr := psqlCmd.Wait(); psqlErr != nil {
 		return fmt.Errorf("psql exit: %w", psqlErr)

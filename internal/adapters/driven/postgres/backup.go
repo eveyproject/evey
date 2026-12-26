@@ -121,6 +121,29 @@ func serverPortableLine(line string) string {
 	return line
 }
 
+// dropEveryTable empties the schema ahead of a full dump. The dump drops only
+// the tables it knows: one created by a later migration, with a key into a
+// table of the dump, made PostgreSQL refuse the drop and the whole restore.
+const dropEveryTable = `DO $restore$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE format('DROP TABLE IF EXISTS public.%I CASCADE', t.tablename);
+  END LOOP;
+END
+$restore$;
+`
+
+// WriteSchemaRestore writes to dst what psql runs to put a schema-and-data dump
+// (the one taken before a migration) back over a database of any later version.
+// To be run in one transaction: a dump that fails then leaves everything as is.
+func WriteSchemaRestore(dst io.Writer, src io.Reader) error {
+	if _, err := io.WriteString(dst, dropEveryTable); err != nil {
+		return err
+	}
+	return WritePortableDump(dst, src)
+}
+
 // WritePortableDump copies a plain pg_dump to dst as a server of any supported
 // version takes it: the settings that open the dump go through
 // serverPortableLine, everything from the first other statement on is copied

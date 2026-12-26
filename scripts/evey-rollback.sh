@@ -82,10 +82,10 @@ if [ -n "$RESTORE" ]; then
     echo "# stop the server (postgres stays up: the restore needs it)"
     run $COMPOSE stop "$SERVICE"
     echo
-    # The tag is pinned here too: a one-shot `run` started from the compose
-    # file would otherwise pull in the very build being rolled back.
+    # Run by the build being rolled back: it knows the tables it added, and
+    # restore-backup never migrates.
     echo "# restore the pre-migration DB (only needed if the newer version migrated)"
-    run env EVEY_VERSION="$TAG" $COMPOSE run --rm "$SERVICE" admin restore-backup "$RESTORE"
+    run $COMPOSE run --rm "$SERVICE" admin restore-backup "$RESTORE"
     echo
 fi
 
