@@ -8,6 +8,10 @@ line - earlier history lives in git.
 ## [Unreleased]
 
 ### Fixed
+- In a browser that decodes Dolby Digital in the page, such as Firefox or
+  Chrome, a film no longer starts with up to three seconds of silence. The
+  sound meant to cover the decoder's start was left out when the decoder was
+  ready before the picture.
 - On a television running Android 16, the TV app comes back by itself after a
   new interface size is chosen. It used to close and stay closed (TV 0.2.17,
   from the store).

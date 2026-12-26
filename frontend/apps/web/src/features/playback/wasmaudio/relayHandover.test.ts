@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pcmPlacement, planRelayHandover, type Segment } from "./relayHandover";
+import { pcmPlacement, planRelayHandover, segmentIndexAt, type Segment } from "./relayHandover";
 import { extractAacAudioURI } from "./wasmAudioShared";
 
 const seg = (start: number, dur: number, extra: Partial<Segment> = {}): Segment => ({
@@ -125,5 +125,25 @@ describe("pcmPlacement", () => {
     expect(at.startMedia).toBeCloseTo(slots[11].start + 2, 9);
     expect(at.bufferOffset).toBeCloseTo(slots[11].start + 2 - starts[11], 9);
     expect(at.startMedia + at.playSec).toBeCloseTo(starts[11] + 188 * FRAME, 9);
+  });
+});
+
+describe("segmentIndexAt", () => {
+  const native = [0, 1, 2, 3].map((i) => ({ url: `n${i}`, start: i * 3, dur: 3, native: true }));
+  const ac3 = [0, 1].map((i) => ({ url: `a${i}`, start: i * 6, dur: 6 }));
+
+  it("plays the kept native segment when the hand-over lands before anything is scheduled", () => {
+    const plan = planRelayHandover(native, ac3, [], 0)!;
+    expect(plan.segments.map((s) => s.url)).toEqual(["n0", "a0", "a1"]);
+    const at = (t: number) => plan.segments[segmentIndexAt(plan.segments, t)].url;
+    expect([0, 1.4, 2.9].map(at)).toEqual(["n0", "n0", "n0"]);
+    expect([3, 5.9, 6].map(at)).toEqual(["a0", "a0", "a1"]);
+  });
+
+  it("finds every kept native segment again after a stall dropped the schedule", () => {
+    const plan = planRelayHandover(native, ac3, [0, 1, 2], 0.3)!;
+    const at = (t: number) => plan.segments[segmentIndexAt(plan.segments, t)].url;
+    expect([0.5, 4, 7].map(at)).toEqual(["n0", "n1", "n2"]);
+    expect(at(9)).toBe("a1");
   });
 });
