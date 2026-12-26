@@ -462,7 +462,7 @@ func (h *musicHandler) nowPlayingHeartbeat(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if body.Stopped {
-		h.nowPlaying.Remove(body.SessionID)
+		h.nowPlaying.Remove(body.SessionID, claims.ProfileID)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

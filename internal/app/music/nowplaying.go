@@ -81,7 +81,15 @@ func (r *NowPlayingRegistry) Heartbeat(sessionID, profileID, username, trackID, 
 	defer r.mu.Unlock()
 	now := r.now()
 	e, ok := r.sessions[sessionID]
+	if ok && e.sess.ProfileID != profileID {
+		if !r.expiredLocked(e, now) {
+			return "" // another profile's live session: neither its state nor its commands
+		}
+		e.signal()
+		ok = false
+	}
 	if !ok {
+		r.evictExpiredLocked(now)
 		e = &nowPlayingEntry{sess: NowPlayingSession{SessionID: sessionID, StartedAt: now}, wake: make(chan struct{})}
 		r.sessions[sessionID] = e
 	}
@@ -154,12 +162,12 @@ func (r *NowPlayingRegistry) Close() {
 	}
 }
 
-// Remove drops a session outright (explicit stop / track ended with nothing
-// next). A missing id is a no-op.
-func (r *NowPlayingRegistry) Remove(sessionID string) {
+// Remove drops the profile's session outright (explicit stop / track ended with
+// nothing next). A missing id, or another profile's, is a no-op.
+func (r *NowPlayingRegistry) Remove(sessionID, profileID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if e, ok := r.sessions[sessionID]; ok {
+	if e, ok := r.sessions[sessionID]; ok && e.sess.ProfileID == profileID {
 		e.signal()
 		delete(r.sessions, sessionID)
 	}
@@ -169,17 +177,21 @@ func (r *NowPlayingRegistry) Remove(sessionID string) {
 func (r *NowPlayingRegistry) List() []NowPlayingSession {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	now := r.now()
+	r.evictExpiredLocked(r.now())
 	out := make([]NowPlayingSession, 0, len(r.sessions))
+	for _, e := range r.sessions {
+		out = append(out, e.sess)
+	}
+	return out
+}
+
+func (r *NowPlayingRegistry) evictExpiredLocked(now time.Time) {
 	for id, e := range r.sessions {
 		if r.expiredLocked(e, now) {
 			e.signal()
 			delete(r.sessions, id)
-			continue
 		}
-		out = append(out, e.sess)
 	}
-	return out
 }
 
 func (r *NowPlayingRegistry) expiredLocked(e *nowPlayingEntry, now time.Time) bool {
