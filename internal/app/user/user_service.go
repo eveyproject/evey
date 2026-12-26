@@ -256,20 +256,22 @@ func (s *UserService) UpdateUser(ctx context.Context, u *user.User) error {
 		}
 	}
 	// A role change must invalidate outstanding access tokens (the JWT carries
-	// is_admin). Compare against the stored row to detect it.
-	roleChanged := false
-	if s.tokenRevoker != nil {
-		before, err := s.users.GetByID(ctx, u.ID)
-		if err != nil {
-			// Can't determine whether is_admin changed - revoke to be safe rather
-			// than risk leaving a just-demoted admin's is_admin token valid.
-			roleChanged = true
-		} else {
-			roleChanged = before.IsAdmin != u.IsAdmin
-		}
-	}
+	// is_admin). Compare against the stored row to detect it; unreadable, revoke
+	// to be safe rather than risk leaving a just-demoted admin's token valid.
+	before, err := s.users.GetByID(ctx, u.ID)
+	roleChanged := err != nil || before.IsAdmin != u.IsAdmin
 	u.UpdatedAt = time.Now()
-	if err := s.users.Update(ctx, u); err != nil {
+	// Taking the role away is a removal like the two below: without an enabled
+	// admin nobody runs the server, and the setup wizard, public, opens again at
+	// the next start.
+	write := s.users.Update
+	if roleChanged && !u.IsAdmin {
+		write = s.users.UpdateIfNotLastAdmin
+	}
+	if err := write(ctx, u); err != nil {
+		if errors.Is(err, user.ErrLastEnabledAdmin) {
+			return ErrLastAdmin
+		}
 		return fmt.Errorf("UserService.UpdateUser: %w", err)
 	}
 	if roleChanged {

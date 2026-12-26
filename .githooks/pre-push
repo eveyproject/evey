@@ -11,9 +11,8 @@
 # Bypass (when you know what you're doing - e.g. pushing docs-only):
 #     git push --no-verify
 #
-# Heavy race tests (unit + postgres testcontainers) are NOT in this gate -
-# they are the separate `correctness` CI job. Run them before a substantial
-# push with:
+# The unit tests run under -race here; the Postgres repository suite runs
+# without it (the nightly workflow runs it with). For everything:
 #     make ci-local
 #
 # All checks run inside the evey-server container (Go pinned + module cache

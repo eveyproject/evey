@@ -545,7 +545,7 @@ function InviteLinksSection({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <Text style={{ color: theme.colors.text, fontSize: 15, flex: 1, marginRight: 12 }}>
             {t("admin.users.inviteIsAdmin", "Invitee is an administrator")}
           </Text>
-          <AppSwitch value={inviteIsAdmin} onValueChange={setInviteIsAdmin} />
+          <AppSwitch value={inviteIsAdmin} accessibilityLabel={t("admin.users.inviteIsAdmin", "Invitee is an administrator")} onValueChange={setInviteIsAdmin} />
         </View>
 
         {/* Library scoping (only when not admin) */}
@@ -930,7 +930,7 @@ export default function AdminUsersScreen() {
         <TextInput placeholder={`${t("admin.users.password")} *`} placeholderTextColor={theme.colors.textMuted} value={newPassword} onChangeText={setNewPassword} secureTextEntry style={[styles.input, { backgroundColor: theme.colors.bg, color: theme.colors.text, borderRadius: theme.radii.md }]} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
           <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("admin.users.admin")}</Text>
-          <AppSwitch value={newIsAdmin} onValueChange={setNewIsAdmin} />
+          <AppSwitch value={newIsAdmin} accessibilityLabel={t("admin.users.admin")} onValueChange={setNewIsAdmin} />
         </View>
         <View style={{ marginBottom: 4 }}>
           <Text style={{ color: theme.colors.textMuted, fontSize: 13, marginBottom: 4 }}>

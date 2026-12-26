@@ -24,6 +24,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { LibraryForm } from "@/features/admin/LibraryForm";
 import { PruneSuspendedBanner } from "@/features/admin/PruneSuspendedBanner";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/libraries")({
   component: LibrariesPage,
@@ -49,7 +50,7 @@ function supportsProviderMatching(type: string | undefined): boolean {
 function formatDate(iso?: string): string {
   if (!iso) return "-";
   try {
-    return new Date(iso).toLocaleString();
+    return new Date(iso).toLocaleString(uiLocale());
   } catch {
     return iso;
   }

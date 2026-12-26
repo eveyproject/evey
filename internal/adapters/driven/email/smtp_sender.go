@@ -58,8 +58,14 @@ func NewSMTPSender(host string, port int, username, password, from, tlsMode stri
 }
 
 func (s *SMTPSender) Send(to []string, subject, body string) error {
+	_, err := s.send(to, subject, body)
+	return err
+}
+
+// send reports whether the message went out encrypted.
+func (s *SMTPSender) send(to []string, subject, body string) (encrypted bool, err error) {
 	if s.host == "" {
-		return nil
+		return false, nil
 	}
 
 	msg := buildMessage(s.from, to, subject, body)
@@ -72,11 +78,11 @@ func (s *SMTPSender) Send(to []string, subject, body string) error {
 
 	switch strings.ToLower(s.tlsMode) {
 	case "ssl":
-		return s.sendSSL(addr, auth, to, msg)
+		return true, s.sendSSL(addr, auth, to, msg)
 	case "starttls":
 		return s.sendStartTLS(addr, auth, to, msg)
 	default: // "none"
-		return s.sendPlain(addr, auth, to, msg)
+		return false, s.sendPlain(addr, auth, to, msg)
 	}
 }
 
@@ -135,34 +141,40 @@ func (s *SMTPSender) sendPlain(addr string, auth smtp.Auth, to []string, msg []b
 // with a manual dial+deadline path: connect with a timeout, bound the whole
 // conversation with an absolute deadline, then STARTTLS (if advertised), auth,
 // and send. Mirrors smtp.SendMail's STARTTLS-when-supported behaviour.
-func (s *SMTPSender) sendStartTLS(addr string, auth smtp.Auth, to []string, msg []byte) error {
+// A server that offers no STARTTLS still gets the message: the admin is told
+// by the log here and by the test e-mail.
+func (s *SMTPSender) sendStartTLS(addr string, auth smtp.Auth, to []string, msg []byte) (encrypted bool, err error) {
 	conn, err := net.DialTimeout("tcp", addr, s.timeout)
 	if err != nil {
-		return fmt.Errorf("smtp starttls dial: %w", err)
+		return encrypted, fmt.Errorf("smtp starttls dial: %w", err)
 	}
 	if err = armDeadline(conn, s.timeout); err != nil {
-		return fmt.Errorf("smtp starttls deadline: %w", err)
+		return encrypted, fmt.Errorf("smtp starttls deadline: %w", err)
 	}
 	c, err := smtp.NewClient(conn, s.host)
 	if err != nil {
-		return fmt.Errorf("smtp starttls client: %w", err)
+		return encrypted, fmt.Errorf("smtp starttls client: %w", err)
 	}
 	defer func() {
 		if err := c.Close(); err != nil {
 			slog.Warn("smtp starttls close", slog.Any("err", err))
 		}
 	}()
-	if ok, _ := c.Extension("STARTTLS"); ok {
+	ok, _ := c.Extension("STARTTLS")
+	if ok {
 		if err := c.StartTLS(&tls.Config{ServerName: s.host, MinVersion: tls.VersionTLS12}); err != nil {
-			return fmt.Errorf("smtp starttls: %w", err)
+			return encrypted, fmt.Errorf("smtp starttls: %w", err)
 		}
+		encrypted = true
+	} else {
+		slog.Warn("smtp: the server offers no STARTTLS, this e-mail is sent unencrypted", slog.String("host", s.host))
 	}
 	if auth != nil {
 		if err := c.Auth(auth); err != nil {
-			return fmt.Errorf("smtp starttls auth: %w", err)
+			return encrypted, fmt.Errorf("smtp starttls auth: %w", err)
 		}
 	}
-	return sendViaClient(c, s.from, to, msg)
+	return encrypted, sendViaClient(c, s.from, to, msg)
 }
 
 func sendViaClient(c *smtp.Client, from string, to []string, msg []byte) error {

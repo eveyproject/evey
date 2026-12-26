@@ -118,6 +118,7 @@ user:
   disabled: "This account is disabled"
   last_admin_remove: "Cannot remove the last admin"
   last_admin_disable: "Cannot disable the last admin"
+  last_admin_demote: "Cannot take the admin role from the last admin"
   impersonation_api_key: "Impersonation is not allowed for API-key callers"
   impersonation_forbidden: "Not allowed while connected as another user"
   limit_negative: "{field} must be 0 or more"

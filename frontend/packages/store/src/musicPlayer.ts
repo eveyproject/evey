@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useAuthStore } from "./auth";
 import { nextQueueIndex, previousQueueIndex, type MusicSource } from "./musicQueue";
 
 export interface MusicTrack {
@@ -170,3 +171,8 @@ export function moveTrack<T>(list: T[], from: number, to: number): T[] {
   next.splice(to, 0, item);
   return next;
 }
+
+// The queue belongs to the profile that filled it (see createMusicQueueStore).
+useAuthStore.subscribe((state, prev) => {
+  if (prev.accessToken && (!state.accessToken || state.profileId !== prev.profileId)) useMusicPlayerStore.getState().close();
+});

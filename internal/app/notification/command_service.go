@@ -33,6 +33,7 @@ type CommandService struct {
 	analyzer    notification.WatchHistoryAnalyzer
 	profiles    ProfileLister
 	adminLister AdminProfileLister // optional: nil falls back to profiles.GetAll
+	audience    LibraryAudience    // optional: nil notifies every profile
 	events      shared.EventBus
 	push        notification.PushSender
 	subs        notification.PushSubscriptionRepository
@@ -65,6 +66,12 @@ func WithBatchDelay(d time.Duration) Option {
 // so the admin gets paged instead of every user on the server.
 func WithAdminLister(a AdminProfileLister) Option {
 	return func(s *CommandService) { s.adminLister = a }
+}
+
+// WithLibraryAudience keeps the "new media" notifications to the profiles whose
+// user may see the library the title landed in.
+func WithLibraryAudience(a LibraryAudience) Option {
+	return func(s *CommandService) { s.audience = a }
 }
 
 // WithTranslator enables locale-aware push notification titles. When nil, push
@@ -114,7 +121,7 @@ func (s *CommandService) Register() {
 
 // handleMediaItemRemoved drops every notification about a title the moment
 // it leaves the library: with no foreign key on media_item_id, they used to
-// outlive it and open a media page that answers 404 (prod, 2026-09-03). The
+// outlive it and open a media page that answers 404 (seen in prod). The
 // daily CleanupExpired sweep covers whatever a missed event leaves behind.
 func (s *CommandService) handleMediaItemRemoved(ctx context.Context, ev shared.Event) {
 	e, ok := ev.(libevent.MediaItemRemoved)

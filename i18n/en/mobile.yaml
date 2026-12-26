@@ -14,6 +14,12 @@ serverConnect:
   connect: Connect
   connectionFailed: Connection failed
   unreachableSaved: "{{url}} did not answer. Check the address or your connection."
+  errorNoAnswer: "No response from {{url}} within 8 seconds. The server is probably down or out of reach: check that it is running and that your phone is on the same network, or that the server is reachable from outside."
+  errorUnreachable: "Could not reach {{url}}. Check the host and the port, and that the phone is on the same Wi-Fi as the server or that the server is reachable from outside."
+  hintTryHttp: "This is an https:// address: for a server at home without a certificate, try http:// instead."
+  hintTryHttps: "If your server uses HTTPS, start the address with https://."
+  errorCertificate: "The certificate of {{url}} is not trusted. For a server at home without a public certificate, use http:// instead of https://."
+  errorStatus: "{{url}} answered \"{{status}}\" instead of a healthy Evey server. Check that the address leads to Evey: right host, right port, no /api at the end."
   notEvey: "{{url}} answered, but it is not an Evey server. Check the address (a captive portal or your ISP may be answering instead)."
   unreachable: Unable to reach server
   urlLabel: "Server URL"

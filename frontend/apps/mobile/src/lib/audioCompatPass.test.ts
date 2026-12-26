@@ -195,6 +195,33 @@ describe("runAudioCompatPass success", () => {
   });
 });
 
+describe("the only copy left", () => {
+  it("keeps the rewrite under its working name when it cannot be renamed", async () => {
+    fsMock.moveAsync.mockRejectedValueOnce(new Error("isn't writable"));
+    expect(await runAudioCompatPass("m1")).toBe("done");
+    expect(dl.updateDownloadedAudio).toHaveBeenCalledWith("m1", expect.objectContaining({ filePath: OPT_PATH }));
+    expect(fsMock.deleteAsync).toHaveBeenCalledTimes(1); // the original, never the rewrite
+  });
+
+  it("adopts the rewrite after a kill between the two halves of the swap", async () => {
+    fsMock.getInfoAsync.mockImplementation((async (uri: string) => {
+      if (uri === `file://${MKV_PATH}`) throw new Error("isn't readable");
+      return { exists: true, size: 4_000_000 };
+    }) as never);
+    expect(await runAudioCompatPass("m1")).toBe("done");
+    expect(oa.optimizeAudio).not.toHaveBeenCalled();
+    expect(dl.updateDownloadedAudio).toHaveBeenCalledWith("m1", expect.objectContaining({ filePath: OPT_PATH }));
+    expect(fsMock.deleteAsync).not.toHaveBeenCalled();
+  });
+
+  it("does not bring back a film deleted while the pass ran", async () => {
+    dl.getDownloadedMedia.mockResolvedValueOnce(entry()).mockResolvedValueOnce(null);
+    expect(await runAudioCompatPass("m1")).toBe("skipped");
+    expect(fsMock.moveAsync).not.toHaveBeenCalled();
+    expect(fsMock.deleteAsync).toHaveBeenCalledWith(`file://${OPT_PATH}`, { idempotent: true });
+  });
+});
+
 describe("runAudioCompatPass failures", () => {
   it("records a terminal failure so the sweep never retries it", async () => {
     oa.optimizeAudio.mockRejectedValue(new oa.OptimizeError("unsupported-codec", "unsupported-codec:dts"));

@@ -932,7 +932,7 @@ libraries:
   scanPartial: "Partial scan - these folders could not be read: {{paths}}"
   failedScan: Failed to start scan
   refreshMetadata: Re-match all from TMDB
-  refreshMetadataTooltip: Re-runs the TMDB search on every item - slow, but corrects past wrong matches. Use this after large rename batches.
+  refreshMetadataTooltip: Re-runs the TMDB search on every item - slow, but corrects past wrong matches. Titles you identified by hand keep their match. Use this after large rename batches.
   refreshAllMetadataStarted: Re-match started - titles and posters will update in the background
   matchOrphans: Match orphans only
   matchOrphansTooltip: Targets only items that never matched TMDB at scan time (provider IDs empty). Fast, runs in the background.
@@ -1289,6 +1289,7 @@ serverConfig:
   sendTestEmail: "Send test email"
   testEmailHint: "Sends a short message to your account's email address using the saved settings. Save your changes first."
   testEmailSent: "Test email sent to {{to}}"
+  testEmailSentPlain: "Test email sent to {{to}}, but without encryption: its content can be read on the way."
   testEmailFailed: "Test email failed: {{error}}"
   testEmailNotConfigured: "No SMTP host is set. Enter one and save before sending a test."
   testEmailNoRecipient: "Your account has no email address. Add one to your profile first."

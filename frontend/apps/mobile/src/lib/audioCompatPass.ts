@@ -113,6 +113,25 @@ function skip(mediaItemId: string, reason: string): "skipped" {
   return "skipped";
 }
 
+async function discardRewrite(outPath: string): Promise<void> {
+  try {
+    if (!(await deleteMediaFile(outPath))) {
+      await FileSystem.deleteAsync(toFileUri(outPath), { idempotent: true });
+    }
+  } catch {
+    /* nothing left to clean */
+  }
+}
+
+/** expo throws on a missing file of the public folder, and answers on one that is there. */
+async function isPresent(path: string): Promise<boolean> {
+  try {
+    return (await FileSystem.getInfoAsync(toFileUri(path))).exists;
+  } catch {
+    return false;
+  }
+}
+
 async function runPassNow(mediaItemId: string): Promise<AudioPassResult> {
   let entry = await getDownloadedMedia(mediaItemId);
   if (!entry) return skip(mediaItemId, "not in index");
@@ -124,6 +143,17 @@ async function runPassNow(mediaItemId: string): Promise<AudioPassResult> {
     const codecs = await refreshDownloadedAudioCodecs(mediaItemId);
     if (!codecs) return skip(mediaItemId, "codecs unknown and the server has no answer");
     entry = { ...entry, audioCodecs: codecs };
+  }
+  const stem = entry.filePath.replace(/\.[^./\\]+$/, "");
+  const outPath = `${stem}.opt.mkv`;
+  if (entry.filePath !== outPath && !(await isPresent(entry.filePath)) && (await isPresent(outPath))) {
+    // Killed between the two halves of the swap below: the rewrite is the film.
+    await updateDownloadedAudio(mediaItemId, {
+      fileSize: entry.fileSize,
+      audioCodecs: [...(entry.audioCodecs ?? []), "aac"],
+      filePath: outPath,
+    });
+    return "done";
   }
   const device = getDeviceAudioCodecs();
   if (!needsAudioCompatPass(entry, device)) {
@@ -146,10 +176,10 @@ async function runPassNow(mediaItemId: string): Promise<AudioPassResult> {
   // Same directory as the source on purpose: the final rename must stay on
   // one volume to be atomic, and the space for it was reserved BEFORE the
   // download started (requiredDownloadBytes's 2x).
-  const stem = entry.filePath.replace(/\.[^./\\]+$/, "");
-  const outPath = `${stem}.opt.mkv`;
   console.log(`evey-audiopass start ${mediaItemId} ${entry.filePath}`);
   setPassState(mediaItemId, { stage: "transcode", permille: 0 });
+  // From the moment the original goes, the rewrite is the only copy.
+  let originalGone = false;
   try {
     const summary = await optimizeAudio(
       entry.filePath,
@@ -161,6 +191,12 @@ async function runPassNow(mediaItemId: string): Promise<AudioPassResult> {
       audioPassNotificationTitle(),
     );
 
+    // Deleted while the pass ran: the rewrite must not bring it back.
+    if (!(await getDownloadedMedia(mediaItemId))) {
+      await discardRewrite(outPath);
+      return skip(mediaItemId, "deleted during the pass");
+    }
+
     // Swap: the original disappears for the instant between the two calls -
     // acceptable, the alternative (backup rename) doubles the peak disk use
     // the space guard promised NOT to exceed. The rewritten file IS Matroska,
@@ -170,12 +206,18 @@ async function runPassNow(mediaItemId: string): Promise<AudioPassResult> {
     // paths but REJECTS anything under the public Downloads collection (even
     // our own files - it cost one finished 1.7 GB rewrite in the field), and
     // the plain-File native helpers cover exactly that gap.
-    const finalPath = `${stem}.mkv`;
+    let finalPath = `${stem}.mkv`;
+    originalGone = true;
     if (!(await deleteMediaFile(entry.filePath))) {
       await FileSystem.deleteAsync(toFileUri(entry.filePath), { idempotent: true });
     }
     if (!(await moveMediaFile(outPath, finalPath))) {
-      await FileSystem.moveAsync({ from: toFileUri(outPath), to: toFileUri(finalPath) });
+      try {
+        await FileSystem.moveAsync({ from: toFileUri(outPath), to: toFileUri(finalPath) });
+      } catch (err) {
+        console.warn(`evey-audiopass ${mediaItemId} keeps its working name`, err);
+        finalPath = outPath;
+      }
     }
 
     let fileSize = entry.fileSize;
@@ -200,13 +242,7 @@ async function runPassNow(mediaItemId: string): Promise<AudioPassResult> {
   } catch (err) {
     // The native side already deletes its partial output on failure; this is
     // the belt for a failure in the JS half of the swap.
-    try {
-      if (!(await deleteMediaFile(outPath))) {
-        await FileSystem.deleteAsync(toFileUri(outPath), { idempotent: true });
-      }
-    } catch {
-      /* nothing left to clean */
-    }
+    if (!originalGone) await discardRewrite(outPath);
     const code = err instanceof OptimizeError ? err.code : "failed";
     console.warn(`evey-audiopass failed ${mediaItemId} ${code}: ${err instanceof Error ? err.message : err}`);
     if (TERMINAL_CODES.has(code)) {

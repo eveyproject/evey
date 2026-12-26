@@ -58,6 +58,17 @@ func cardFilter() string {
 	return fmt.Sprintf("scale=%d:%d:flags=area,showinfo,format=gray", cardThumbSide, cardThumbSide)
 }
 
+// writeKeyframes turns a panic of the parser, which runs in its own goroutine,
+// into the error of this file.
+func (d *IntroDetector) writeKeyframes(ctx context.Context, filePath string, endSec float64, w io.Writer) (stats KeyframeStreamStats, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("keyframe stream panic: %v", r)
+		}
+	}()
+	return d.keyframes.WriteKeyframeRange(ctx, filePath, int64(endSec*1000), w)
+}
+
 func (d *IntroDetector) keyframeThumbsFromStream(ctx context.Context, filePath string, endSec float64) ([]int64, [][]byte, error) {
 	pr, pw := io.Pipe()
 	type streamed struct {
@@ -67,7 +78,7 @@ func (d *IntroDetector) keyframeThumbsFromStream(ctx context.Context, filePath s
 	done := make(chan streamed, 1)
 	started := make(chan struct{})
 	go func() {
-		stats, err := d.keyframes.WriteKeyframeRange(ctx, filePath, int64(endSec*1000), &firstWriteSignal{w: pw, started: started})
+		stats, err := d.writeKeyframes(ctx, filePath, endSec, &firstWriteSignal{w: pw, started: started})
 		pw.CloseWithError(err)
 		done <- streamed{stats, err}
 	}()

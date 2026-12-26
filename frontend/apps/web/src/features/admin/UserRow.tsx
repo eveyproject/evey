@@ -21,6 +21,7 @@ import { LibraryAccessModal } from "./LibraryAccessModal";
 import { BitrateModal } from "./BitrateModal";
 import { UserProfilesPanel } from "./UserProfilesPanel";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 // profiles are handed down from the page, which reads every profile in one
 // call: fanning out one ListProfiles per row would be N+1 requests for a table
@@ -114,10 +115,10 @@ export function UserRow({ user, profiles = [] }: { user: V1User; profiles?: V1Pr
         )}
       </td>
       <td data-label={t("admin.users.registered")} className="px-4 py-3 text-xs whitespace-nowrap text-[var(--text-muted)]">
-        {user.createdAt ? new Date(user.createdAt).toLocaleString() : "-"}
+        {user.createdAt ? new Date(user.createdAt).toLocaleString(uiLocale()) : "-"}
       </td>
       <td data-label={t("admin.users.lastLogin")} className="px-4 py-3 text-xs whitespace-nowrap text-[var(--text-muted)]">
-        {user.lastLogin ? new Date(user.lastLogin).toLocaleString() : "-"}
+        {user.lastLogin ? new Date(user.lastLogin).toLocaleString(uiLocale()) : "-"}
       </td>
       <td className="px-4 py-3 whitespace-nowrap">
         <div className="flex gap-2 flex-wrap phone:grid phone:grid-cols-2 phone-land:grid-cols-3">

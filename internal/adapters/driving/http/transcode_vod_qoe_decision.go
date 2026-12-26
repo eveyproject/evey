@@ -15,6 +15,17 @@ import (
 // live session of (profile, media). Fire-and-forget by contract.
 type QoEDecisionRecorder func(ctx context.Context, profileID, mediaItemID string, d domainqoe.Decision)
 
+// ffmpegCopiesAudio reports whether the audio ffmpeg serves for this plan is
+// the source's own samples. Two gates, one per shape: a separate rendition has
+// its own (whatever the number of video rungs), a muxed track rides the
+// fingerprint's.
+func (h *hlsVODServe) ffmpegCopiesAudio(r *http.Request, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan) bool {
+	if rp.Plan.Delivery.AudioPerTrack || h.audioRenditionsFor(rp.Decision, streams) {
+		return h.audioRenditionCopyCodec(r, item, streams, rp.AudioTrack) != ""
+	}
+	return rp.FP.AudioCopy
+}
+
 // recordQoEDecision keeps, on the session, what the server decided for this
 // master: copy or transcode per track and why, the engines, and the QoE
 // ceiling the ladder was cut to. The per-session QoE route reads it back.
@@ -22,7 +33,7 @@ type QoEDecisionRecorder func(ctx context.Context, profileID, mediaItemID string
 // ffmpegPath: the master is the ffmpeg ladder's (the plan's own strategy or
 // the fallback of a packager master that could not be built): both tracks
 // ride ffmpeg, and the video is a copy only on the copy rung.
-func (h *hlsVODServe) recordQoEDecision(r *http.Request, mediaID string, streams []*domainlibrary.MediaStream, rp *requestPlan, ffmpegPath bool) {
+func (h *hlsVODServe) recordQoEDecision(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan, ffmpegPath bool) {
 	if h.qoeDecision == nil || rp == nil {
 		return
 	}
@@ -44,12 +55,11 @@ func (h *hlsVODServe) recordQoEDecision(r *http.Request, mediaID string, streams
 			d.Video = "transcode"
 			d.Cause = apptranscoding.TranscodeCause(rp.Decision, streams)
 		}
-		// The ladder re-encodes an audio the decision called "copy" when it
-		// cannot pass it through (several rungs, normalization, a codec the
-		// client cannot declare): the fingerprint says what the bytes are.
-		if d.Audio == "copy" && !rp.FP.AudioCopy {
-			d.Audio = "transcode"
-		}
+	}
+	// ffmpeg re-encodes an audio the decision called "copy" when it cannot
+	// pass it through: say what the bytes are.
+	if d.Audio == "copy" && d.AudioEngine == string(apptranscoding.EngineFFmpeg) && !h.ffmpegCopiesAudio(r, item, streams, rp) {
+		d.Audio = "transcode"
 	}
 	codec := ""
 	for _, s := range streams {

@@ -291,6 +291,9 @@ func (s *CommandService) resetSingleItem(ctx context.Context, item *library.Medi
 	if err := s.overrides.DeleteByMediaItemID(ctx, string(item.ID)); err != nil {
 		return fmt.Errorf("delete overrides: %w", err)
 	}
+	if err := s.clearManualMatch(ctx, string(item.ID)); err != nil {
+		return err
+	}
 	if err := s.artworkCmd.DeleteByMediaItemID(ctx, string(item.ID)); err != nil {
 		return fmt.Errorf("delete artwork: %w", err)
 	}
@@ -361,7 +364,7 @@ func (s *CommandService) clearFieldsAndUpdate(ctx context.Context, item *library
 // re-enrichment converges on the reset state instead of silently reinstating
 // what the admin asked to remove.
 func (s *CommandService) resetChildren(ctx context.Context, parentID string) error {
-	children, err := s.mediaItems.List(ctx, library.ListMediaItemsFilter{ParentID: &parentID})
+	children, err := listChildren(ctx, s.mediaItems, parentID, "")
 	if err != nil {
 		return fmt.Errorf("list children of %s: %w", parentID, err)
 	}

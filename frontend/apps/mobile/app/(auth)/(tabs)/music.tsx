@@ -24,7 +24,7 @@ import { useServerUrl } from "../../../src/hooks/useServerUrl";
 import { useDebounce } from "../../../src/hooks/useDebounce";
 import { useMusicQueueStore, type QueueTrack } from "../../../src/stores/musicQueue";
 import { AddToPlaylistSheet } from "../../../src/components/AddToPlaylistSheet";
-import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey } from "../../../src/lib/downloads";
+import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey, isDownloadCancelled } from "../../../src/lib/downloads";
 import { isCurrentQueueTrack } from "../../../src/lib/currentTrack";
 import { LoadFailed } from "../../../src/components/LoadFailed";
 import { buildDownloadAuthContext } from "../../../src/lib/downloadContext";
@@ -367,7 +367,7 @@ export default function MusicScreen() {
         );
         toast.success(t("media.detail.downloadComplete"));
       } catch (err) {
-        toast.error(t(downloadErrorMessageKey(err)));
+        if (!isDownloadCancelled(err)) toast.error(t(downloadErrorMessageKey(err)));
       } finally {
         setTrackDownloads((s) => {
           const next = { ...s };
@@ -401,11 +401,11 @@ export default function MusicScreen() {
         });
         const perTrackProgress: Record<string, number> = {};
         let downloadedAny = false;
+        let cancelledAny = false;
         for (const track of albumTracks ?? []) {
           const existing = await getDownloadPath(track.id);
           if (existing) { perTrackProgress[track.id] = 1; continue; }
-          downloadedAny = true;
-          await startDownload(
+          const download = startDownload(
             track.id,
             track.title || track.id,
             (p) => {
@@ -419,9 +419,14 @@ export default function MusicScreen() {
               ...buildDownloadAuthContext(activeProfile, undefined),
             },
           );
+          // One track cancelled from the list: the rest of the album goes on.
+          await download.then(() => { downloadedAny = true; }, (err) => {
+            if (!isDownloadCancelled(err)) throw err;
+            cancelledAny = true;
+          });
           perTrackProgress[track.id] = 1;
         }
-        toast.success(downloadedAny ? t("media.detail.downloadComplete") : t("media.detail.alreadyDownloaded"));
+        if (downloadedAny || !cancelledAny) toast.success(downloadedAny ? t("media.detail.downloadComplete") : t("media.detail.alreadyDownloaded"));
       } catch (err) {
         toast.error(t(downloadErrorMessageKey(err)));
       } finally {
@@ -600,7 +605,7 @@ export default function MusicScreen() {
             {/* Always show the track count (web parity); prepend the year only
                 when it is known - a year-less album used to show no line at all. */}
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-              {item.year > 0 ? `${item.year} · ` : ""}{item.trackCount} track{item.trackCount !== 1 ? "s" : ""}
+              {item.year > 0 ? `${item.year} · ` : ""}{t("media.music.trackCount", { count: item.trackCount })}
             </Text>
           </View>
         </TouchableOpacity>
@@ -648,12 +653,12 @@ export default function MusicScreen() {
           )}
           <Text style={[styles.artistName, { color: theme.colors.text }]} numberOfLines={2}>{item.name || "-"}</Text>
           <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-            {item.albumCount} album{item.albumCount !== 1 ? "s" : ""} · {item.trackCount} track{item.trackCount !== 1 ? "s" : ""}
+            {t("media.music.albumCount", { count: item.albumCount })} · {t("media.music.trackCount", { count: item.trackCount })}
           </Text>
         </TouchableOpacity>
       );
     },
-    [theme, setTab, serverUrl, authHeaders, coverSize, grid.gap],
+    [t, theme, setTab, serverUrl, authHeaders, coverSize, grid.gap],
   );
 
   // Every hook above the early returns, without exception: retryTab used to

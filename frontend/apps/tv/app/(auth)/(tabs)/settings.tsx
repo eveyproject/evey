@@ -589,7 +589,7 @@ export default function SettingsScreen() {
                 accessible={true}
                 accessibilityRole="button"
                 accessibilityLabel={t("mobile.settings.changeServer")}
-                style={[styles.confirmBtn, { backgroundColor: theme.colors.accent, borderColor: confirmFocus === "yes" ? "#fff" : theme.colors.accent }]}
+                style={[styles.confirmBtn, { backgroundColor: theme.colors.accent, borderColor: confirmFocus === "yes" ? theme.colors.text : theme.colors.accent }]}
               >
                 <Text style={[styles.confirmBtnText, { color: theme.colors.onAccent, fontWeight: "700" }]}>{t("mobile.settings.changeServer")}</Text>
               </Pressable>

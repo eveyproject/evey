@@ -280,6 +280,7 @@ func run() error {
 	deps.media.playbackSvc.CommandService().StartProgressFlusher(ctx)
 	// Sweep syncplay rooms whose host created them but never opened the ws (or
 	// orphans the leave path missed); rooms with a live member are untouched.
+	deps.media.syncPlayHub.ForgetMembers(ctx)
 	go deps.media.syncPlayHub.StartJanitor(ctx, 10*time.Minute, time.Hour)
 	// Daily retention sweep for the audit_log + server_metric + playback_qoe
 	// tables. audit_log is opt-in (EVEY_AUDIT_LOG_RETENTION_DAYS, default 0 =

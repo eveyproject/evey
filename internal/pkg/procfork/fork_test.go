@@ -35,6 +35,7 @@ func TestIsMemoryFailure(t *testing.T) {
 		"[dec:hevc @ 0x1] Decoding error: Cannot allocate memory",
 		"ffmpeg: error while loading shared libraries: libX11.so.6: failed to map segment from shared object",
 		"Out of memory",
+		"[out#0/null] pthread_create() failed: Resource temporarily unavailable",
 	} {
 		if !isMemoryFailure([]byte(s)) {
 			t.Fatalf("must match %q", s)

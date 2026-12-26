@@ -325,6 +325,9 @@ func isMemoryFailure(stderr []byte) bool {
 	s := strings.ToLower(string(stderr))
 	return strings.Contains(s, "cannot allocate memory") ||
 		strings.Contains(s, "out of memory") ||
+		// A thread's stack is address space too: under the cap ffmpeg often runs
+		// out there first, and says so with EAGAIN rather than ENOMEM.
+		strings.Contains(s, "pthread_create() failed") ||
 		strings.Contains(s, "failed to map segment")
 }
 

@@ -152,6 +152,7 @@ func (s *CommandService) RefreshItemMetadata(ctx context.Context, mediaItemID, t
 	if item.Type == library.Episode || item.Type == library.Season {
 		return s.refreshThroughSeries(ctx, item)
 	}
+	chosen := providerIDChanged(item, "tmdb", tmdbID)
 	result, _ := s.fetchFromProviders(ctx, tmdbID, mediaType, "")
 	if result == nil {
 		err := fmt.Errorf("no provider returned metadata for tmdb id %s", tmdbID)
@@ -163,6 +164,11 @@ func (s *CommandService) RefreshItemMetadata(ctx context.Context, mediaItemID, t
 		span.RecordError(err)
 		span.SetStatus(otelcodes.Error, err.Error())
 		return fmt.Errorf("enrich item: %w", err)
+	}
+	if err := s.markManualMatch(ctx, item, chosen); err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return err
 	}
 	evtTmdb := metadata.MetadataRefreshed{MediaItemID: shared.MediaItemID(mediaItemID), Provider: "tmdb", OccurredAt: time.Now()}
 	if err := s.events.Publish(ctx, evtTmdb); err != nil {
@@ -193,6 +199,7 @@ func (s *CommandService) RefreshItemMetadataByIMDB(ctx context.Context, mediaIte
 		span.SetStatus(otelcodes.Error, err.Error())
 		return fmt.Errorf("get media item: %w", err)
 	}
+	chosen := providerIDChanged(item, "imdb", imdbID)
 	result, usedProvider := s.fetchFromProviders(ctx, imdbID, mediaType, "imdbapi")
 	if result == nil {
 		err := fmt.Errorf("no provider returned metadata for imdb id %s", imdbID)
@@ -224,12 +231,45 @@ func (s *CommandService) RefreshItemMetadataByIMDB(ctx context.Context, mediaIte
 		span.SetStatus(otelcodes.Error, err.Error())
 		return fmt.Errorf("enrich item: %w", err)
 	}
+	if err := s.markManualMatch(ctx, item, chosen); err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return err
+	}
 	evtImdb := metadata.MetadataRefreshed{MediaItemID: shared.MediaItemID(mediaItemID), Provider: usedProvider, OccurredAt: time.Now()}
 	if err := s.events.Publish(ctx, evtImdb); err != nil {
 		slog.WarnContext(ctx, "publish event", slog.String("event", evtImdb.EventName()), slog.Any("err", err))
 	}
 	s.publishItemUpdated(ctx, shared.MediaItemID(mediaItemID), library.UpdateReasonMetadataRefreshed)
 	s.refreshSeriesChildren(item)
+	return nil
+}
+
+// providerIDChanged says whether id is another record than the one stored on
+// the item. A plain refresh hands the stored id back; another one is a choice.
+func providerIDChanged(item *library.MediaItem, provider, id string) bool {
+	return item.Catalog == nil || item.Catalog.ProviderIDs[provider] != id
+}
+
+// markManualMatch remembers that the item was identified by hand.
+func (s *CommandService) markManualMatch(ctx context.Context, item *library.MediaItem, chosen bool) error {
+	if !chosen || s.manualMatches == nil {
+		return nil
+	}
+	if err := s.manualMatches.Mark(ctx, string(item.ID)); err != nil {
+		return fmt.Errorf("remember manual match: %w", err)
+	}
+	return nil
+}
+
+// clearManualMatch forgets it: the admin asked for a fresh automatic match.
+func (s *CommandService) clearManualMatch(ctx context.Context, mediaItemID string) error {
+	if s.manualMatches == nil {
+		return nil
+	}
+	if err := s.manualMatches.Clear(ctx, mediaItemID); err != nil {
+		return fmt.Errorf("forget manual match: %w", err)
+	}
 	return nil
 }
 

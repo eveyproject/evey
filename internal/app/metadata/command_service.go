@@ -40,6 +40,8 @@ func WithFileYearParser(p FileYearParser) CommandServiceOption {
 
 type CommandService struct {
 	overrides metadata.MetadataOverrideRepository
+	// manualMatches is nil in tests that do not need it.
+	manualMatches metadata.ManualMatchRepository
 	// artwork is split into its ADR-0009 command/query halves; both fields are
 	// populated from the same concrete repository (see NewCommandService), the
 	// split only narrows what each call site in this package can reach.
@@ -81,6 +83,11 @@ type CommandService struct {
 // on the next trigger instead of re-enriching the whole catalogue.
 func WithServerConfig(cfg shared.ServerConfigRepository) CommandServiceOption {
 	return func(s *CommandService) { s.serverConfig = cfg }
+}
+
+// WithManualMatches remembers which titles were identified by hand.
+func WithManualMatches(r metadata.ManualMatchRepository) CommandServiceOption {
+	return func(s *CommandService) { s.manualMatches = r }
 }
 
 func WithShutdownCtx(ctx context.Context) CommandServiceOption {

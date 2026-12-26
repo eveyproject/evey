@@ -19,9 +19,10 @@ import (
 	"github.com/eveyproject/evey/internal/pkg/tracing"
 )
 
-// SMTPTestSender sends the admin's test message with the SMTP settings in force.
+// SMTPTestSender sends the admin's test message with the SMTP settings in
+// force, and reports whether it went out encrypted.
 type SMTPTestSender interface {
-	SendTest(ctx context.Context, to string) error
+	SendTest(ctx context.Context, to string) (encrypted bool, err error)
 }
 
 type smtpTestUserGetter interface {
@@ -73,7 +74,8 @@ func registerSMTPTestRoute(mux *http.ServeMux, sender SMTPTestSender, users smtp
 			return
 		}
 
-		if err := sender.SendTest(ctx, addr.Address); err != nil {
+		encrypted, err := sender.SendTest(ctx, addr.Address)
+		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(otelcodes.Error, "smtp test failed")
 			if errors.Is(err, appconfig.ErrSMTPNotConfigured) {
@@ -87,7 +89,7 @@ func registerSMTPTestRoute(mux *http.ServeMux, sender SMTPTestSender, users smtp
 		}
 
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(map[string]string{"to": addr.Address}); err != nil {
+		if err := json.NewEncoder(w).Encode(map[string]any{"to": addr.Address, "encrypted": encrypted}); err != nil {
 			slog.WarnContext(ctx, "json encode failed", slog.Any("err", err))
 		}
 	})))

@@ -168,7 +168,7 @@ export default function ManageServersScreen() {
                 accessible={true}
                 accessibilityLabel={t("common.save", "Save")}
                 accessibilityRole="button"
-                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? "#fff" : theme.colors.accent }]}
+                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? theme.colors.text : theme.colors.accent }]}
               >
                 <Text style={[s.modalBtnText, { color: theme.colors.onAccent, fontWeight: "700" }]}>{t("common.save", "Save")}</Text>
               </Pressable>

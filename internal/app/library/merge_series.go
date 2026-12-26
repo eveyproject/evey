@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -350,7 +351,9 @@ func (s *CommandService) planMerge(ctx context.Context, sourceID, targetID strin
 	switch {
 	case !sameWork(w.source, w.target):
 		w.plan.State = MergeDifferentSeries
-	case w.plan.Target.Folder == "":
+	case w.plan.Target.Folder == "", emptyFolder(libraryRootOf(w.lib.Paths, w.plan.Target.Folder)):
+		// An empty library folder that should hold the target is a disk not
+		// mounted: the files would land under the mount point.
 		w.plan.State = MergeNoFolder
 	}
 	if w.plan.State != "" {
@@ -447,6 +450,17 @@ func filePath(it *library.MediaItem) string {
 		return ""
 	}
 	return it.File.Path
+}
+
+// emptyFolder reports a folder that is there with nothing in it, or not there.
+func emptyFolder(path string) bool {
+	d, err := os.Open(path)
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	defer d.Close()
+	_, err = d.Readdirnames(1)
+	return errors.Is(err, io.EOF)
 }
 
 // fileGone reports a path proven absent; a path that cannot be read is not.

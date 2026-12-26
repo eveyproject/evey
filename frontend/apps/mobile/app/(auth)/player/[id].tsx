@@ -718,6 +718,8 @@ const { id, restart, audio, subtitle, room, playlist, entry } = useLocalSearchPa
     } else if (resumePositionSec > 0) {
       p.currentTime = resumePositionSec;
     }
+    // A change of quality or track makes a new player: it takes over the speed.
+    if (playbackSpeed !== 1) p.playbackRate = playbackSpeed;
     if (resumeAfterRestartRef.current) p.play();
   });
 
@@ -977,6 +979,7 @@ const { id, restart, audio, subtitle, room, playlist, entry } = useLocalSearchPa
     mediaId,
     title: playerTitle,
     currentTime,
+    resumePositionSec,
     fallbackDurationSec: media?.durationMs ? Number(media.durationMs) / 1000 : 0,
     streamInfo,
     serverUrl,

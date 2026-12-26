@@ -407,6 +407,7 @@ export function PlayerSettingsPanel({
                   </Text>
                   <AppSwitch
                     value={autoplayNext ?? true}
+                    accessibilityLabel={t("player.settings.autoplayNext")}
                     onValueChange={onAutoplayNextChange}
                     accessibilityRole="switch"
                   />

@@ -42,13 +42,14 @@ func (s *LiveSMTPSender) Send(to []string, subject, body string) error {
 }
 
 // SendTest re-reads the store (a save just before the click must count) and
-// sends a short test message to `to`, returning the SMTP error verbatim.
-func (s *LiveSMTPSender) SendTest(ctx context.Context, to string) error {
+// sends a short test message to `to`, returning the SMTP error verbatim
+// and whether the message went out encrypted.
+func (s *LiveSMTPSender) SendTest(ctx context.Context, to string) (encrypted bool, err error) {
 	cfg := s.live.Reload(ctx)
 	if !cfg.Configured() {
-		return appconfig.ErrSMTPNotConfigured
+		return false, appconfig.ErrSMTPNotConfigured
 	}
 	name := serverNameOrDefault(s.serverNameFn)
-	return s.senderFor(ctx, cfg).Send([]string{to}, name+" - Test e-mail",
+	return s.senderFor(ctx, cfg).send([]string{to}, name+" - Test e-mail",
 		"This is a test message from "+name+".\n\nIf you can read it, e-mail delivery works.")
 }

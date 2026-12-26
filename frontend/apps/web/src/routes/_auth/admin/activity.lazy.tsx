@@ -16,6 +16,7 @@ import { AuditLogTable } from "@/features/admin/AuditLogTable";
 import { WatcherFilter, type Watcher } from "@/features/admin/WatcherFilter";
 import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/activity")({
   component: ActivityPage,
@@ -25,7 +26,7 @@ type Tab = "play" | "audit" | "stats";
 
 function formatDate(d?: string): string {
   if (!d) return "-";
-  return new Date(d).toLocaleString();
+  return new Date(d).toLocaleString(uiLocale());
 }
 
 function PlayHistoryTab({ watcher }: { watcher: Watcher }) {

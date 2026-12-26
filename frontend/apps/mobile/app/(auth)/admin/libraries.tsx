@@ -287,6 +287,7 @@ function ScheduleModal({ library, onClose }: { library: V1Library; onClose: () =
               </Text>
               <AppSwitch
                 value={enabled}
+                accessibilityLabel={t("common.enabled", "Enabled")}
                 onValueChange={setEnabled}
               />
             </View>
@@ -838,6 +839,7 @@ export default function AdminLibrariesScreen() {
                 </Text>
                 <AppSwitch
                   value={form.realtimeMonitoring}
+                  accessibilityLabel={t("admin.libraries.realtimeMonitoring")}
                   onValueChange={(v) => setForm((prev) => ({ ...prev, realtimeMonitoring: v }))}
                 />
               </View>

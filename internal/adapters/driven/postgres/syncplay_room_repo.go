@@ -378,6 +378,17 @@ func (r *SyncPlayRoomRepo) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+func (r *SyncPlayRoomRepo) ForgetMembers(ctx context.Context) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.syncplay_room.ForgetMembers")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`UPDATE syncplay_rooms SET members = '[]'::jsonb, emptied_at = $1
+		 WHERE jsonb_typeof(members) = 'array' AND members <> '[]'::jsonb`, time.Now().UTC())
+	return err
+}
+
 func (r *SyncPlayRoomRepo) DeleteStaleEmptyRooms(ctx context.Context, olderThan time.Time) ([]string, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.syncplay_room.DeleteStaleEmptyRooms")
 	defer span.End()

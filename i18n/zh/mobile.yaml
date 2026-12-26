@@ -14,6 +14,12 @@ serverConnect:
   connect: 连接
   connectionFailed: 连接失败
   unreachableSaved: "{{url}} 无响应。请检查地址或网络连接。"
+  errorNoAnswer: "{{url}} 在 8 秒内没有响应。服务器可能已关闭或无法访问：请确认它正在运行，且手机与它在同一网络，或服务器可从外部访问。"
+  errorUnreachable: "无法连接 {{url}}。请检查主机和端口，并确认手机与服务器在同一 Wi-Fi，或服务器可从外部访问。"
+  hintTryHttp: "这是 https:// 地址：对于没有证书的家庭服务器，请改用 http://。"
+  hintTryHttps: "如果您的服务器使用 HTTPS，请以 https:// 开头。"
+  errorCertificate: "{{url}} 的证书不受信任。对于没有公共证书的家庭服务器，请使用 http:// 而不是 https://。"
+  errorStatus: "{{url}} 返回了 \"{{status}}\"，而不是正常运行的 Evey 服务器。请检查地址是否指向 Evey：主机和端口正确，末尾没有 /api。"
   notEvey: "{{url}} 有响应，但不是 Evey 服务器。请检查地址（可能是 Wi-Fi 门户或运营商在应答）。"
   unreachable: 无法连接到服务器
   urlLabel: "服务器 URL"

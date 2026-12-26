@@ -521,6 +521,32 @@ func TestSyncPlayRoomRepo_DeleteStaleEmptyRooms(t *testing.T) {
 	require.NoError(t, err, "fresh empty room must be kept")
 }
 
+// A member is a live socket: after a restart nobody is in the room, it enters
+// its grace and is swept like any other.
+func TestSyncPlayRoomRepo_ForgetMembers_ARoomLeftByARestartIsSwept(t *testing.T) {
+	db, cleanup := testhelpers.StartPostgres(t)
+	defer cleanup()
+	seedSyncplayDeps(t, db, "boot-host", "boot-user", "boot-lib", "boot-media")
+	repo := postgres.NewSyncPlayRoomRepo(db)
+	ctx := context.Background()
+	created := time.Now().Add(-90 * time.Minute).UTC().Truncate(time.Millisecond)
+	require.NoError(t, repo.Create(ctx, &syncplay.Room{
+		ID: "ghosts", Code: "GHOST1", Name: "x", HostID: "boot-host", MediaID: "boot-media",
+		Members: []syncplay.Member{{UserID: "boot-host", Username: "h", JoinedAt: created}}, CreatedAt: created,
+	}))
+
+	require.NoError(t, repo.ForgetMembers(ctx))
+	ids, err := repo.DeleteStaleEmptyRooms(ctx, time.Now().Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, ids, "its members may be coming back: the grace runs from the restart")
+	room, err := repo.Get(ctx, "ghosts")
+	require.NoError(t, err)
+	assert.Empty(t, room.Members)
+	ids, err = repo.DeleteStaleEmptyRooms(ctx, time.Now().Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ghosts"}, ids)
+}
+
 // A room created 90 minutes ago whose last member just disconnected is inside
 // its grace: the janitor's age counts from the moment the room emptied, not
 // from its creation. A member coming back clears that moment.

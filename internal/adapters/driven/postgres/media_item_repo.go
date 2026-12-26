@@ -270,21 +270,22 @@ func (r *MediaItemRepository) DeleteByIDs(ctx context.Context, ids []string) err
 	// that are gone (never de-indexed, never announced). An ambient
 	// transaction is joined as it is.
 	exec := txFromCtx(ctx, nil)
+	var own *sql.Tx
 	if exec == nil {
 		tx, err := r.db.BeginTx(ctx, nil)
 		if err != nil {
 			return fmt.Errorf("MediaItemRepo.DeleteByIDs begin tx: %w", err)
 		}
 		defer func() { _ = tx.Rollback() }() // a no-op once committed
-		exec = tx
+		exec, own = tx, tx
 	}
 	if err := deleteByIDsIn(ctx, exec, ids); err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		return err
 	}
-	if tx, ok := exec.(*sql.Tx); ok {
-		if err := tx.Commit(); err != nil {
+	if own != nil {
+		if err := own.Commit(); err != nil {
 			return fmt.Errorf("MediaItemRepo.DeleteByIDs commit: %w", err)
 		}
 	}

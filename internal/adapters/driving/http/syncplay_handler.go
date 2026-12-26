@@ -331,8 +331,10 @@ func (s *syncplayHandler) wsUpgradeHandler(w http.ResponseWriter, r *http.Reques
 		// Guest: the scoped token must belong to THIS room's media. The guest skips
 		// the member and library checks - the room-media-scoped token IS the
 		// authorization, and ConnectMember adds the guest as a member.
-		if string(guestTok.MediaItemID) != string(room.MediaID) {
-			span.SetStatus(otelcodes.Error, "guest token media mismatch")
+		// The room too, not only the film: two parties may watch the same one, and
+		// closing a room revokes its own tokens only.
+		if string(guestTok.MediaItemID) != string(room.MediaID) || (guestTok.RoomID != "" && guestTok.RoomID != room.ID) {
+			span.SetStatus(otelcodes.Error, "guest token room mismatch")
 			span.End()
 			http.Error(w, `{"message":"forbidden"}`, http.StatusForbidden)
 			return

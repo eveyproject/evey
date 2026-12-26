@@ -478,6 +478,7 @@ export default function PlaybackSettingsScreen() {
             </View>
             <AppSwitch
               value={autoplayNext}
+              accessibilityLabel={t("auth.settings.playback.autoplayNextTitle", "Auto-play next episode")}
               onValueChange={handleAutoplayNext}
               disabled={!editedProfile}
             />

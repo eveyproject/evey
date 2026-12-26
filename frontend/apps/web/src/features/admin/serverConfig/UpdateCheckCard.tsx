@@ -7,6 +7,7 @@ import { SettingRow } from "@/components/ui/SettingRow";
 import { ICON } from "@/constants/iconSizes";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
 import { useSetConfigEntry, type ConfigEntry } from "./hooks";
+import { uiLocale } from "@/utils/uiLocale";
 
 const ENABLED_KEY = "update_check.enabled";
 
@@ -51,7 +52,7 @@ export function UpdateCheckCard({ entries }: { entries: ConfigEntry[] | undefine
         <span className="text-sm text-[var(--text)]" data-testid="update-status-line">{updateStatusLine(data, t)}</span>
         {data?.checkedAt && (
           <span className="text-xs text-[var(--text-muted)]">
-            {t("admin.update.checkedAt", { when: new Date(data.checkedAt).toLocaleString() })}
+            {t("admin.update.checkedAt", { when: new Date(data.checkedAt).toLocaleString(uiLocale()) })}
           </span>
         )}
         <Button variant="secondary" loading={checkNow.isPending} disabled={!enabled} onClick={() => checkNow.mutate()} className="sm:ml-auto" {...lock}>

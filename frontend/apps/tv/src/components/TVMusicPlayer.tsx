@@ -89,6 +89,8 @@ function TVMusicPlayerImpl() {
   const toggleShuffle = useMusicQueueStore((s) => s.toggleShuffle);
   const next = useMusicQueueStore((s) => s.next);
   const previous = useMusicQueueStore((s) => s.previous);
+  const skipUnplayable = useMusicQueueStore((s) => s.skipUnplayable);
+  const trackPlays = useMusicQueueStore((s) => s.trackPlays);
   const clear = useMusicQueueStore((s) => s.clear);
   const [queueOpen, setQueueOpen] = useState(false);
 
@@ -159,6 +161,16 @@ function TVMusicPlayerImpl() {
       lastDidFinishRef.current = false;
     }
   }, [status.didJustFinish, next]);
+
+  // A file the box cannot play, or gone from the disk: on to the next track,
+  // the bar stayed on it for good. The previous app runtime has no such field.
+  const playbackError = "error" in status ? status.error : null;
+  useEffect(() => {
+    if (playbackError) skipUnplayable();
+  }, [playbackError, skipUnplayable]);
+  useEffect(() => {
+    if (audible) trackPlays();
+  }, [audible, trackPlays]);
 
   const onClose = useCallback(() => {
     try { player.pause(); } catch { /* released */ }

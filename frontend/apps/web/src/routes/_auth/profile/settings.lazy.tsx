@@ -31,6 +31,7 @@ import { PluginSlot } from "@/features/plugins/PluginSlot";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
 import { ICON } from "@/constants/iconSizes";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/profile/settings")({
   component: SettingsPage,
@@ -173,7 +174,7 @@ function ProfileCard() {
 
   const initial = user?.username?.charAt(0).toUpperCase() ?? "U";
   const memberSince = user?.createdAt
-    ? new Date(user.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })
+    ? new Date(user.createdAt).toLocaleDateString(uiLocale(), { year: "numeric", month: "long" })
     : null;
 
   const avatarUrl = avatarPreview

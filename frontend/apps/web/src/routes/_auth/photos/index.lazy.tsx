@@ -18,6 +18,7 @@ import { Images, ChevronLeft, ChevronRight, X, RotateCcw, RotateCw } from "lucid
 import { Blurhash } from "react-blurhash";
 import { ICON } from "@/constants/iconSizes";
 import { formatBytes } from "@evey/api";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/photos/")({
   component: PhotosPage,
@@ -155,7 +156,7 @@ function usePhotoCameraModel(photoId: string | undefined) {
 }
 
 function formatTakenAt(takenAt: string): string {
-  return new Date(takenAt).toLocaleDateString(undefined, {
+  return new Date(takenAt).toLocaleDateString(uiLocale(), {
     year: "numeric",
     month: "long",
     day: "numeric",

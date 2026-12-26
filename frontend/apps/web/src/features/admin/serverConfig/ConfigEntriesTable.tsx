@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { OPERATOR_FLAGS, findOperatorFlag } from "@/features/admin/operatorFlags";
 import { useSetConfigEntry, useDeleteConfigEntry, type ConfigEntry } from "./hooks";
+import { uiLocale } from "@/utils/uiLocale";
 
 // Longer than about three lines of a phone card.
 const LONG_VALUE = 120;
@@ -58,7 +59,7 @@ export function ConfigRow({ entry }: { entry: ConfigEntry }) {
         )}
       </td>
       <td data-label={t("admin.serverConfig.tableHeaders.updated")} className="px-4 py-3 text-xs whitespace-nowrap text-[var(--text-muted)]">
-        {entry.updatedAt ? new Date(entry.updatedAt).toLocaleString() : ""}
+        {entry.updatedAt ? new Date(entry.updatedAt).toLocaleString(uiLocale()) : ""}
       </td>
       <td data-label={t("admin.serverConfig.tableHeaders.actions")} className="px-4 py-3">
         <div className="flex gap-2">

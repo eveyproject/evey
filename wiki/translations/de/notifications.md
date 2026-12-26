@@ -1,5 +1,5 @@
 ---
-source_sha: faa0ef0aa6b7e0d5694320b07792f4f14f19fdd79e035ec57246a43c7954ffb8
+source_sha: b6d00e4abe47d38f9829fa8a4e0014e5cf14f5c63d6848f8551da364a4c8330a
 reviewed: true
 ---
 # E-Mail und Benachrichtigungen { #e-mail-and-notifications }
@@ -52,7 +52,7 @@ Anbieters nennen die Werte unten.
     | **SMTP-Host**, **Port** | Der Mailserver und sein Port. Üblich sind `587` mit `starttls` oder `465` mit `ssl`. |
     | **Benutzername**, **Passwort** | Das Konto, mit dem sich Evey anmeldet. |
     | **Absenderadresse** | Die Absenderadresse, die auf jeder Nachricht steht. |
-    | **TLS-Modus** | `starttls` oder `ssl`, passend zum Port (siehe oben). `none` sendet unverschlüsselt. |
+    | **TLS-Modus** | `starttls` oder `ssl`, passend zum Port (siehe oben). `none` sendet unverschlüsselt. Bietet der Server bei `starttls` keine Verschlüsselung an, wird die E-Mail trotzdem gesendet: Die Test-E-Mail und das Server-Log weisen darauf hin. |
 
 3. Drücken Sie auf **SMTP-Einstellungen speichern**. Das gilt sofort, ohne
    Neustart.

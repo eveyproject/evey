@@ -29,6 +29,7 @@ type Repos struct {
 	TrustedPublisher           *TrustedPublisherRepository
 	PluginData                 *PluginDataRepository
 	MetadataOverride           *MetadataOverrideRepository
+	ManualMatch                *ManualMatchRepository
 	Artwork                    *ArtworkRepository
 	LoginHistory               *LoginHistoryRepository
 	ServerMetric               *ServerMetricRepository
@@ -98,6 +99,7 @@ func NewRepos(db *sql.DB) *Repos {
 		TrustedPublisher:           NewTrustedPublisherRepository(db),
 		PluginData:                 NewPluginDataRepository(db),
 		MetadataOverride:           NewMetadataOverrideRepository(db),
+		ManualMatch:                NewManualMatchRepository(db),
 		Artwork:                    NewArtworkRepository(db),
 		LoginHistory:               NewLoginHistoryRepository(db),
 		ServerMetric:               NewServerMetricRepository(db),

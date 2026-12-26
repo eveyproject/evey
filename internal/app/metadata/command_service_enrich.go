@@ -126,6 +126,12 @@ func (s *CommandService) ResearchMetadata(ctx context.Context, mediaItemID strin
 		return nil, fmt.Errorf("delete overrides: %w", err)
 	}
 
+	if err = s.clearManualMatch(ctx, mediaItemID); err != nil {
+		span.RecordError(err)
+		span.SetStatus(otelcodes.Error, err.Error())
+		return nil, err
+	}
+
 	// 1b. Drop stored locale translations - they belong to the wrong match and
 	// would otherwise overlay the corrected base title on the read path (this
 	// is what kept a re-matched season showing the foreign show's title).

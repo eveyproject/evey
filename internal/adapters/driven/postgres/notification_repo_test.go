@@ -62,6 +62,10 @@ func TestNotificationRepo_HidesAndSweepsOrphans(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, mk("alive", "media-1")))
 	require.NoError(t, repo.Create(ctx, mk("orphan", "media-gone")))
 	require.NoError(t, repo.Create(ctx, mk("no-media", "")))
+	// Hidden by every client: listed for the admin view, never counted.
+	pluginErr := mk("plugin", "")
+	pluginErr.Type = notification.TypePluginError
+	require.NoError(t, repo.Create(ctx, pluginErr))
 	require.NoError(t, postgres.NewMediaItemRepository(db).Delete(ctx, "media-gone"))
 
 	list, err := repo.ListByProfile(ctx, "pO", false, 10, 0)
@@ -70,7 +74,7 @@ func TestNotificationRepo_HidesAndSweepsOrphans(t *testing.T) {
 	for _, n := range list {
 		ids = append(ids, n.ID)
 	}
-	assert.ElementsMatch(t, []string{"alive", "no-media"}, ids)
+	assert.ElementsMatch(t, []string{"alive", "no-media", "plugin"}, ids)
 
 	count, err := repo.UnreadCount(ctx, "pO")
 	require.NoError(t, err)
@@ -85,8 +89,11 @@ func TestNotificationRepo_HidesAndSweepsOrphans(t *testing.T) {
 	require.NoError(t, repo.DeleteByMediaItem(ctx, "media-1"))
 	list, err = repo.ListByProfile(ctx, "pO", false, 10, 0)
 	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assert.Equal(t, "no-media", list[0].ID)
+	ids = ids[:0]
+	for _, n := range list {
+		ids = append(ids, n.ID)
+	}
+	assert.ElementsMatch(t, []string{"no-media", "plugin"}, ids)
 }
 
 func TestNotificationRepo_CRUD(t *testing.T) {

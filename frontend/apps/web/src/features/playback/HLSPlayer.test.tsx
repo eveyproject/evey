@@ -149,8 +149,12 @@ vi.mock("./AutoMarkWatched", () => ({
   AutoMarkWatched: () => null,
 }));
 
+let lastNextOverlayProps: { onCancel: () => void } | null = null;
 vi.mock("./NextEpisodeOverlay", () => ({
-  NextEpisodeOverlay: () => null,
+  NextEpisodeOverlay: (props: { onCancel: () => void }) => {
+    lastNextOverlayProps = props;
+    return null;
+  },
 }));
 
 vi.mock("./SkipIntroButton", () => ({
@@ -318,6 +322,29 @@ describe("HLSPlayer", () => {
     renderPlayer(direct, { onEnded, playOrder: [{ id: "media-0" }, { id: "media-1" }] });
     end();
     expect(onEnded).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves when the viewer declined what follows, before the end or after it", () => {
+    const direct = { ...DEFAULT_STREAM_INFO, playMethod: "PLAY_METHOD_DIRECT_PLAY", directPlayUrl: "/api/v1/media/media-1/stream?token=test" };
+    const playOrder = [{ id: "media-1" }, { id: "media-2" }];
+    const end = () => {
+      const video = document.querySelector("video")!;
+      Object.defineProperty(video, "ended", { configurable: true, value: true });
+      fireEvent(video, new Event("ended"));
+    };
+    const onEnded = vi.fn();
+    const { unmount } = renderPlayer(direct, { onEnded, playOrder });
+    lastNextOverlayProps!.onCancel();
+    expect(onEnded).not.toHaveBeenCalled();
+    end();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    unmount();
+
+    renderPlayer(direct, { onEnded, playOrder });
+    end();
+    expect(onEnded).toHaveBeenCalledTimes(1);
+    lastNextOverlayProps!.onCancel();
+    expect(onEnded).toHaveBeenCalledTimes(2);
   });
 
   // direct_stream is a container-only remux: the server's HLS copy rung

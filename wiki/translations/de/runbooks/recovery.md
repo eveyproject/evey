@@ -1,5 +1,5 @@
 ---
-source_sha: b5e748f389e0659b78085aa23f5f39cca600299c69e8ea3f206609f753a37861
+source_sha: c61315e184a6eb536f8a5732fcd1f19c89879d3310257891aeb30deee7c39fc2
 reviewed: true
 ---
 # Wiederherstellung { #recovery }
@@ -85,7 +85,7 @@ die seitdem geschrieben wurden, verloren gehen dürfen. Der Befehl spielt einen
 `.sql.gz`-Dump über `gunzip | psql` in die konfigurierte Datenbank ein.
 
 !!! warning "Achtung"
-    Die Wiederherstellung löscht jede Tabelle und legt sie neu an, bevor sie sie lädt; die aktuellen Zeilen werden also ersetzt. Legen Sie zuerst
+    Die Wiederherstellung löscht alle Tabellen, auch die von einer neueren Version hinzugefügten, und legt die des Dumps neu an; die aktuellen Zeilen werden also ersetzt. Legen Sie zuerst
     eine Sicherung des aktuellen Stands an (**Verwaltung → Sicherung &
     Wiederherstellung → Jetzt ausführen**), wenn Sie ihn vielleicht noch
     einmal brauchen.
@@ -113,9 +113,9 @@ Voraussetzungen:
 - Der Dateiname muss auf `.sql.gz` enden. Die `.tar.gz`-Archive aus
   **Verwaltung → Sicherung & Wiederherstellung** werden im Verwaltungsbereich
   wiederhergestellt, nicht mit diesem Befehl.
-- Die Zieldatenbank muss existieren; der Dump löscht und legt jede Tabelle neu an, bevor er sie
-  lädt, kann also auf eine bereits gefüllte Datenbank eingespielt werden, legt
-  aber die Datenbank nicht an.
+- Die Zieldatenbank muss existieren; ihre Tabellen werden zuerst gelöscht, der
+  Dump kann also auf eine bereits gefüllte Datenbank derselben oder einer
+  neueren Version eingespielt werden, legt aber die Datenbank nicht an.
 - `psql` und `gunzip` müssen im PATH liegen. Das Image stellt das sicher.
 
 Dumps von vor einer Migration werden vor jeder Änderung des Schemas

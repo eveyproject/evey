@@ -12,6 +12,7 @@ import { GenreDot } from "@/components/ui/GenreDot";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { Stars } from "./MediaDetailStars";
 import { certInfoForLocale } from "@/utils/certifications";
+import { oneDecimal } from "@/utils/uiLocale";
 
 // Per-source critic scores (from the enricher's provider_ratings). tmdb is
 // excluded - the prominent Stars rating already represents the community score.
@@ -23,7 +24,7 @@ const RATING_SOURCE_LABELS: Record<string, string> = {
 
 function formatRating(value: number, maxValue: number): string {
   // 100-scale sources (RT, Metacritic) read as a score; 10-scale (IMDb) keeps a decimal.
-  return maxValue === 100 ? `${Math.round(value)}` : value.toFixed(1);
+  return maxValue === 100 ? `${Math.round(value)}` : oneDecimal(value);
 }
 
 interface MediaDetailHeroProps {
@@ -172,7 +173,7 @@ export function MediaDetailHero({
           {item.communityRating !== undefined && item.communityRating > 0 && (
             <span className="flex items-center gap-1.5">
               <Stars rating={item.communityRating} />
-              <span className="text-base tabular-nums text-white/70">{item.communityRating.toFixed(1)}</span>
+              <span className="text-base tabular-nums text-white/70">{oneDecimal(item.communityRating)}</span>
             </span>
           )}
           {(item.ratings ?? [])

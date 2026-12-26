@@ -380,6 +380,7 @@ export class WasmAudioEngine {
   private authRefreshInFlight: Promise<unknown> | null = null;
 
   private decodeSeq = 0;
+  private decodeAbort = new AbortController();
   private pendingDecodes = new Map<number, { resolve: (d: DecodedSegment) => void; reject: (e: Error) => void }>();
 
   private readonly boundHandlers: Array<[string, EventListener]> = [];
@@ -427,7 +428,11 @@ export class WasmAudioEngine {
     if (this.started || this.destroyed) return;
     this.started = true;
     try {
-      if (this.opts.aacPlaylistUrl && (await this.startNativeLeg(this.opts.aacPlaylistUrl))) {
+      const relayed = !!this.opts.aacPlaylistUrl && (await this.startNativeLeg(this.opts.aacPlaylistUrl));
+      // Closed while the playlist loaded: destroy() has already run, a worker
+      // born after it would never be terminated.
+      if (this.destroyed) return;
+      if (relayed) {
         // Relay: sound rides the AAC leg NOW; the wasm leg boots in the
         // background and takes over at a segment boundary once ready.
         this.nativeState = "active";
@@ -673,10 +678,26 @@ export class WasmAudioEngine {
   // in at the boundary - so scheduled audio is never un-scheduled.
   private revertToNativeLeg(reason: string): void {
     if (this.destroyed || !this.switched || this.nativeState !== "active") return;
-    const plan = planRelayHandover(this.segments, this.nativeSegments, this.scheduledIdx, this.video.currentTime);
+    // Only what the dead decoder delivered is kept: the segment it owes under the
+    // playhead would otherwise head the new timeline, and block the pump again.
+    let owed = this.segmentIndexAt(this.video.currentTime);
+    while (owed < this.segments.length && (this.scheduledIdx.has(owed) || this.decodedCache.has(owed))) owed++;
+    const plan = planRelayHandover(this.segments.slice(0, owed), this.nativeSegments, this.scheduledIdx, this.video.currentTime);
     if (plan) this.adoptTimeline(plan.segments, plan.keepPrefix);
     this.latchNative(reason);
+    // The pump may be waiting on the very decode that starved the film (a wedged
+    // worker, a stalled fetch): release it, or the AAC leg never gets its turn.
+    this.abortDecodes(reason);
     void this.pump();
+  }
+
+  // abortDecodes ends every decode in progress, fetch included. Their promises
+  // reject; the pump drops the result and picks its next segment.
+  private abortDecodes(reason: string): void {
+    this.decodeAbort.abort();
+    this.decodeAbort = new AbortController();
+    for (const p of this.pendingDecodes.values()) p.reject(new Error(reason));
+    this.pendingDecodes.clear();
   }
 
   // planHandover applies planRelayHandover's pure computation to the live
@@ -779,7 +800,12 @@ export class WasmAudioEngine {
           }
         }
       };
-      worker.onerror = (e) => reject(new Error("worker error: " + e.message));
+      worker.onerror = (e) => {
+        reject(new Error("worker error: " + e.message));
+        // Past init that promise is settled: the decodes it will never answer
+        // are the ones to release.
+        this.abortDecodes("worker error: " + e.message);
+      };
       worker.postMessage({ type: "init", wasmUrl: WASM_URL, wasmExecUrl: WASM_EXEC_URL, mixes: workerMixTable() });
     });
   }
@@ -792,12 +818,14 @@ export class WasmAudioEngine {
         reject(new Error("no worker"));
         return;
       }
-      fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include" })
+      const { signal } = this.decodeAbort;
+      fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include", signal })
         .then((r) => {
           if (!r.ok) throw new SegmentHttpError(r.status);
           return r.arrayBuffer();
         })
         .then((buf) => {
+          if (signal.aborted) throw new Error("decode aborted");
           const id = ++this.decodeSeq;
           // Read before the bytes are transferred to the worker.
           const tfdt = this.ac3Timescale ? parseSegmentDecodeTime(new Uint8Array(buf)) : null;
@@ -823,7 +851,7 @@ export class WasmAudioEngine {
     const ctx = this.ctx;
     const cfg = this.aacCfg;
     if (!ctx || !cfg) throw new Error("native leg not initialised");
-    const r = await fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include" });
+    const r = await fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include", signal: this.decodeAbort.signal });
     if (!r.ok) throw new SegmentHttpError(r.status);
     const bytes = new Uint8Array(await r.arrayBuffer());
     const frames = extractAacFrames(bytes);
@@ -1459,8 +1487,7 @@ export class WasmAudioEngine {
     this.boundHandlers.length = 0;
     this.gestureUnlock?.();
     this.gestureUnlock = null;
-    for (const p of this.pendingDecodes.values()) p.reject(new Error("engine destroyed"));
-    this.pendingDecodes.clear();
+    this.abortDecodes("engine destroyed");
     this.worker?.terminate();
     this.worker = null;
     void this.ctx?.close().catch(() => { /* already closing */ });

@@ -79,8 +79,10 @@ export function SmtpSettingsCard({ entries }: { entries: ConfigEntry[] | undefin
   async function handleTest() {
     setTesting(true);
     try {
-      const res = await eveyFetch<{ to?: string }>({ url: "/api/v1/admin/smtp/test", method: "POST", data: {} });
-      toast.success(t("admin.serverConfig.testEmailSent", { to: res?.to ?? "" }));
+      const res = await eveyFetch<{ to?: string; encrypted?: boolean }>({ url: "/api/v1/admin/smtp/test", method: "POST", data: {} });
+      // An older server does not say: only an explicit false is a warning.
+      if (res?.encrypted === false) toast.warning(t("admin.serverConfig.testEmailSentPlain", { to: res.to ?? "" }));
+      else toast.success(t("admin.serverConfig.testEmailSent", { to: res?.to ?? "" }));
     } catch (err) {
       const e = err as { errorCode?: string; message?: string };
       if (e.errorCode === "not_configured") toast.error(t("admin.serverConfig.testEmailNotConfigured"));

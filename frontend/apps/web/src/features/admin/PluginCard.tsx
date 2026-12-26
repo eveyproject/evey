@@ -31,6 +31,7 @@ import { PluginConfigReentryNotice } from "@/features/admin/SecretsReentry";
 import { PluginIframe } from "@/features/plugins/PluginIframe";
 import { SduiSurface } from "@/features/sdui/SduiSurface";
 import { usePluginSlotEntries } from "@/features/plugins/usePluginSlot";
+import { uiLocale } from "@/utils/uiLocale";
 
 type PluginWithPermissions = V1Plugin & {
   permissions?: string[];
@@ -551,7 +552,7 @@ export function PluginCard({ plugin, onEnable, onDisable, onUninstall, toggling 
                     {entry.level || "INFO"}
                   </span>
                   <span className="text-[var(--text-muted)] shrink-0">
-                    {entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString() : ""}
+                    {entry.timestamp ? new Date(entry.timestamp).toLocaleTimeString(uiLocale()) : ""}
                   </span>
                   <span className="text-[var(--text)] break-all">{entry.message}</span>
                 </div>

@@ -91,6 +91,23 @@ func TestNotificationEmailer_ServerLocaleAndNoURL(t *testing.T) {
 	}
 }
 
+// The stored Message of a request event is a machine value: the mail says it in
+// the reader's language, as the push does.
+func TestNotificationEmailer_TheBodyIsTranslatedToo(t *testing.T) {
+	sender := &fakeSender{}
+	bus := newLocalizedEmailer(t, sender, "")
+	ev := movieCreated("a", "f1")
+	ev.Message, ev.BodyKey = "approved", "notifications.push.request_status.approved"
+	_ = bus.Publish(context.Background(), ev)
+
+	if len(sender.sent) != 1 {
+		t.Fatalf("expected 1 email, got %d", len(sender.sent))
+	}
+	if body := sender.sent[0].body; strings.Contains(body, "approved") || !strings.Contains(body, "\nAcceptée") {
+		t.Errorf("the body is not in the reader's language: %q", body)
+	}
+}
+
 // Two profiles of one account in one fan-out are one mail; a later fan-out
 // (another title) mails again.
 func TestNotificationEmailer_OneMailPerAccountPerFanout(t *testing.T) {

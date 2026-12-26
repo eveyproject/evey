@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Callout } from "@/components/ui/Callout";
 import { Modal } from "@/components/ui/Modal";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 const NAME_SUGGESTIONS = ["Authorization", "X-Api-Key", "X-Plex-Token", "ApiKey"];
 
@@ -653,7 +654,7 @@ export function PluginLanDestination({
                     </Row>
                     {probe.certSubject && <Row label={t("admin.plugin.lan.certSubject")}>{probe.certSubject}</Row>}
                     {probe.certNotAfter && (
-                      <Row label={t("admin.plugin.lan.certExpiry")}>{new Date(probe.certNotAfter).toLocaleDateString()}</Row>
+                      <Row label={t("admin.plugin.lan.certExpiry")}>{new Date(probe.certNotAfter).toLocaleDateString(uiLocale())}</Row>
                     )}
                   </>
                 )}

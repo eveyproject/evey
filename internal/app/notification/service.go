@@ -8,6 +8,7 @@ import (
 
 	libevent "github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/notification"
+	"github.com/eveyproject/evey/internal/domain/shared"
 	"github.com/eveyproject/evey/internal/domain/user"
 	eveyi18n "github.com/eveyproject/evey/internal/pkg/i18n"
 )
@@ -24,6 +25,13 @@ type ProfileLister interface {
 // etc.) that shouldn't spam non-admin users.
 type AdminProfileLister interface {
 	ListAdminProfiles(ctx context.Context) ([]*user.Profile, error)
+}
+
+// LibraryAudience names the users who may see a library. The in-app list
+// filters what it shows by library access; a push or an e-mail has no such
+// second look, so the fan-out asks before it writes anything.
+type LibraryAudience interface {
+	UsersWithAccess(ctx context.Context, libraryID shared.LibraryID) (map[shared.UserID]bool, error)
 }
 
 // pushSpec describes the push-notification payload in a locale-agnostic way:

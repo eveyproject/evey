@@ -213,7 +213,7 @@ describe("usePlayerKeyboard", () => {
 
       pressKey("ArrowDown");
 
-      expect(video.volume).toBeGreaterThanOrEqual(0);
+      expect(video.volume).toBe(0);
     });
   });
 

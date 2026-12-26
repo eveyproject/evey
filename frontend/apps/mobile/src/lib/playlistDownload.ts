@@ -12,6 +12,7 @@ export interface PlaylistDownloadDeps {
   isDownloaded: (id: string) => Promise<boolean>;
   start: (id: string, title: string, opts: StartDownloadOptions) => Promise<unknown>;
   authContext: (item: V1MediaItem) => Partial<StartDownloadOptions>;
+  isCancelled?: (err: unknown) => boolean;
 }
 
 export interface PlaylistDownloadResult {
@@ -52,8 +53,9 @@ export async function downloadPlaylistItems(ids: string[], deps: PlaylistDownloa
         ...deps.authContext(item),
       });
       result.started++;
-    } catch {
-      result.failed++;
+    } catch (err) {
+      if (deps.isCancelled?.(err)) result.skipped++;
+      else result.failed++;
     }
   }
   return result;

@@ -196,12 +196,7 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 			selectedAudio = apptranscoding.EngineMkvgo
 		}
 	}
-	in.CopyVideoCodec = planHEVCCodec(plan, in.CopyVideoCodec)
-	// Named to a client that declared Dolby Vision only: every other one is
-	// handed the stream as the HDR10 its base layer is.
-	if sc, ok := plan.(apptranscoding.OnDemandSupplementalCodecs); ok && in.DolbyVisionCapable {
-		in.CopySupplementalCodecs = sc.VideoSupplementalCodecs()
-	}
+	announcePlanVideo(&in, plan)
 	dims := sourceDimsOf(streams)
 	// Estimate the copy rung's peak bitrate for BANDWIDTH. Advisory only
 	// (single variant, no ABR switching), so a rough value is fine.
@@ -221,6 +216,19 @@ func (h *hlsVODServe) buildHybridMaster(r *http.Request, mediaID string, item *d
 	}
 	master, err = h.manifestGen.Master(in)
 	return master, selectedAudio, err
+}
+
+// announcePlanVideo names, on a master whose picture is the packager's
+// playlist, the codec of the bytes the plan serves. Every such master goes
+// through it: a Dolby Vision source has no other codec string, and a master
+// without one announces the H.264 of a transcode nobody runs.
+func announcePlanVideo(in *apptranscoding.ManifestInput, plan apptranscoding.OnDemandPlan) {
+	in.CopyVideoCodec = planHEVCCodec(plan, in.CopyVideoCodec)
+	// Named to a client that declared Dolby Vision only: every other one is
+	// handed the stream as the HDR10 its base layer is.
+	if sc, ok := plan.(apptranscoding.OnDemandSupplementalCodecs); ok && in.DolbyVisionCapable {
+		in.CopySupplementalCodecs = sc.VideoSupplementalCodecs()
+	}
 }
 
 // planHEVCCodec is the codec string an HEVC copy variant announces: the one
@@ -252,7 +260,7 @@ func isHEVCCodecString(s string) bool {
 // (feature off, plan unresolvable, or the rung would not buy a real drop). The
 // copy path has no rung below the source bitrate, so a throughput collapse
 // freezes the picture for as long as the collapse lasts (measured on a cast
-// session, 2026-07-31); one low rung gives the player's own ABR an escape.
+// session); one low rung gives the player's own ABR an escape.
 //
 // The rung is the LOWEST profile of this same request's natural TRANSCODE plan
 // (the vd=transcode pin, everything else identical), so its URI resolves
@@ -269,10 +277,10 @@ func (h *hlsVODServe) copyFallbackVariant(r *http.Request, mediaID string, item 
 		return nil
 	}
 	// Never for a cast receiver. CAF's ABR does not dive onto an in-master rung
-	// (an operator box, 2026-08-03: variant pinned through 9 minutes of freeze - the
+	// (an operator box: variant pinned through 9 minutes of freeze - the
 	// receiver's abr=floor reload is its rescue path), and the mux/demux
 	// asymmetry the rung creates (demuxed copy variant next to a muxed rung)
-	// stalls the Chromecast HD's MPL before a single media fetch (2026-08-05:
+	// stalls the Chromecast HD's MPL before a single media fetch (
 	// master fetched, then zero playlist/segment requests and no ERROR event,
 	// while the same TV played a muxed transcode ladder the same afternoon).
 	if st, ok := StreamTokenFromContext(r.Context()); ok && st != nil && st.Cast {
@@ -432,8 +440,8 @@ func wasmAudioRequested(r *http.Request) bool {
 // for this request" - what the client asked for, minus what the server refuses.
 //
 // Every decision must read THIS, never wasmAudioRequested alone. The master
-// handler and the segment fingerprint have to agree: when they disagreed on
-// 2026-07-29 the master advertised muxed audio over audio-free segments and the
+// handler and the segment fingerprint have to agree: when they disagreed
+// the master advertised muxed audio over audio-free segments and the
 // Chromecast answered 104 then 905. The codec condition was made shared then;
 // the cast switch broke the agreement again the same evening, the same way,
 // within an hour of shipping. One function, read everywhere, is the only shape
@@ -499,7 +507,7 @@ func (h *hlsVODServe) serveWasmAudioMaster(w http.ResponseWriter, r *http.Reques
 		rends = planAudioRenditionsOf(r.Context(), plan)
 	}
 
-	master, err := h.buildWasmAudioMaster(r, mediaID, item, streams, rp, useMkvgoVideo, useMkvgoAudio, audioTrack, rends)
+	master, err := h.buildWasmAudioMaster(r, mediaID, item, streams, rp, useMkvgoVideo, useMkvgoAudio, audioTrack, rends, plan)
 	if err != nil {
 		slog.WarnContext(r.Context(), "hls-vod: wasm-audio master failed, the ffmpeg path serves this plan",
 			slog.String("media_id", mediaID), slog.Any("err", err))
@@ -536,7 +544,7 @@ func (h *hlsVODServe) serveWasmAudioMaster(w http.ResponseWriter, r *http.Reques
 // ignores. useMkvgoVideo points the single video variant at the packager's copy
 // playlist; otherwise the ffmpeg video-only ladder is kept. useMkvgoAudio picks
 // the audio rendition URI (mkvgo's od_audio{k} vs the ffmpeg audio_{k} copy).
-func (h *hlsVODServe) buildWasmAudioMaster(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan, useMkvgoVideo, useMkvgoAudio bool, audioTrack int, rends []planAudioRendition) (string, error) {
+func (h *hlsVODServe) buildWasmAudioMaster(r *http.Request, mediaID string, item *domainlibrary.MediaItem, streams []*domainlibrary.MediaStream, rp *requestPlan, useMkvgoVideo, useMkvgoAudio bool, audioTrack int, rends []planAudioRendition, plan apptranscoding.OnDemandPlan) (string, error) {
 	h.reclaimSupersededHash(r, mediaID, rp) // serving binds this token to the plan's hash
 	in, err := h.buildManifestInputWith(r, mediaID, item, streams, rp)
 	if err != nil {
@@ -570,6 +578,7 @@ func (h *hlsVODServe) buildWasmAudioMaster(r *http.Request, mediaID string, item
 			Copy:         true,
 		}}
 		in.VideoPlaylistURI = onDemandPrefix + "playlist.m3u8"
+		announcePlanVideo(&in, plan)
 	}
 	// else: keep buildManifestInput's ffmpeg profiles (stream_N). ExternalAudio
 	// makes the master video-only and the fingerprint makes the segments audio-free.
@@ -1380,7 +1389,7 @@ func stampedKeep(r *http.Request) (keep *int, ok bool) {
 // tracks, it costs at most one plan per real track. The operator's trim flag
 // is NOT a condition: the delivery trims by itself when only one track can be
 // carried verbatim (E-AC-3 beside TrueHD), and refusing that stamp answered
-// 410 to every viewer of such a film (prod 2026-10-18).
+// 410 to every viewer of such a film (seen in prod).
 func (h *hlsVODServe) stampedTrackPackageable(keep int, streams []*domainlibrary.MediaStream) bool {
 	if keep < 0 {
 		return false

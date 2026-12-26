@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { MediaCardWithModals as MediaCard } from "@/features/library/MediaCardWithModals";
 import { PERSON_ROLE_KEYS, creditDetail } from "@/features/library/personRoles";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/person/$personId")({
   component: PersonPage,
@@ -94,9 +95,9 @@ function PersonPage() {
               )}
               {person.birthday && (
                 <span>
-                  {new Date(person.birthday).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}
+                  {new Date(person.birthday).toLocaleDateString(uiLocale(), { year: "numeric", month: "long", day: "numeric" })}
                   {person.deathday
-                    ? ` - ${new Date(person.deathday).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}`
+                    ? ` - ${new Date(person.deathday).toLocaleDateString(uiLocale(), { year: "numeric", month: "long", day: "numeric" })}`
                     : ` - ${Math.floor((Date.now() - new Date(person.birthday).getTime()) / 31557600000)} ${t("media.person.yearsOld")}`}
                 </span>
               )}

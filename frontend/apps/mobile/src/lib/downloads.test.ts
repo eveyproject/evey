@@ -150,6 +150,7 @@ import {
   needsAudioCompatPass,
   requiredDownloadBytes,
   downloadErrorMessageKey,
+  isDownloadCancelled,
   ERR_NOT_ENOUGH_SPACE,
   ERR_NOT_ENOUGH_SPACE_AUDIO_PASS,
 } from "./downloads";
@@ -308,7 +309,7 @@ describe("cancelDownload", () => {
   });
 
   it("stops the native task and cleans up in-flight state + the partial file", async () => {
-    const pending = startDownload("m8", "Movie 8");
+    const ended = expect(startDownload("m8", "Movie 8")).rejects.toThrow("Download cancelled");
     await waitForTask("m8");
     expect(getInFlightDownloads().some((d) => d.mediaItemId === "m8")).toBe(true);
 
@@ -322,10 +323,7 @@ describe("cancelDownload", () => {
       { idempotent: true },
     );
 
-    // The now-orphaned promise from startDownload never settles once stopped
-    // (stopTask fires neither done() nor error() on the native side) - this
-    // is a fire-and-forget cancel, not something callers await.
-    void pending;
+    await ended;
   });
 
   it("is a no-op for a mediaId with nothing in flight", async () => {
@@ -1091,6 +1089,50 @@ describe("audio compat pass disk guard", () => {
 // Betas <= 25 deleted downloads with a bare path the legacy FS API silently
 // rejected: the index row vanished, the file stayed - unreachable forever by
 // deleteDownload. The startup sweep is the only way those gigabytes come back.
+describe("a download the viewer stops", () => {
+  it("settles its promise, so a batch reaches its next title", async () => {
+    const pending = startDownload("stop1", "Episode 3");
+    const ended = expect(pending).rejects.toSatisfy(isDownloadCancelled);
+    await waitForTask("stop1");
+    await cancelDownload("stop1");
+    await ended;
+    expect(taskStops).toContain("stop1");
+  });
+
+  it("is heard before the transfer exists", async () => {
+    let posterDone!: (r: { status: number }) => void;
+    fsMock.downloadAsync.mockReturnValueOnce(new Promise((r) => { posterDone = r; }));
+    const pending = startDownload("stop2", "Movie");
+    const ended = expect(pending).rejects.toSatisfy(isDownloadCancelled);
+    await vi.waitFor(() => expect(fsMock.downloadAsync).toHaveBeenCalled());
+    await cancelDownload("stop2");
+    posterDone({ status: 200 });
+    await ended;
+    expect(createDownloadTaskMock).not.toHaveBeenCalled();
+    expect(getInFlightDownloads().some((d) => d.mediaItemId === "stop2")).toBe(false);
+  });
+});
+
+describe("the slices of a reduced copy after a restart", () => {
+  it("are stopped, never listed as a film", async () => {
+    const stop = vi.fn(async () => undefined);
+    existingTasks.push({ id: "m9#s3", metadata: { mediaItemId: "m9", index: 3 }, stop } as never);
+    await rehydrateBackgroundDownloads();
+    expect(stop).toHaveBeenCalled();
+    expect(getInFlightDownloads()).toEqual([]);
+  });
+
+  it("are swept once nobody came back for them", async () => {
+    fsMock.readDirectoryAsync.mockResolvedValue(["evey-reduced-old", "evey-reduced-fresh", "someone-else"]);
+    const now = Date.now() / 1000;
+    fsMock.getInfoAsync.mockImplementation(async (uri: string) => ({
+      exists: true, size: 0, modificationTime: uri.endsWith("old") ? now - 8 * 86400 : now - 3600,
+    }));
+    expect(await purgeOrphanedDownloads()).toBe(1);
+    expect(fsMock.deleteAsync).toHaveBeenCalledWith(expect.stringMatching(/evey-reduced-old$/), { idempotent: true });
+  });
+});
+
 describe("purgeOrphanedDownloads", () => {
   const docs = "/data/user/0/app/files/Documents";
 
@@ -1164,7 +1206,7 @@ describe("lost-completion reconciliation", () => {
   }
 
   it("indexes a finished file whose completion event was lost", async () => {
-    pathAwareRead([], [pendingRecord()]);
+    pathAwareRead([], [pendingRecord({ display: { seriesTitle: "A Show", posterPath: "/p.jpg" } })]);
     fsMock.getInfoAsync.mockResolvedValue({ exists: true, size: 5000 });
 
     await rehydrateBackgroundDownloads();
@@ -1176,6 +1218,7 @@ describe("lost-completion reconciliation", () => {
     expect(entry!.fileSize).toBe(5000);
     // The codecs ride along so the audio compat pass can still decide.
     expect(entry!.audioCodecs).toEqual(["ac3"]);
+    expect(entry).toMatchObject({ seriesTitle: "A Show", posterPath: "/p.jpg" });
     // The record is settled - next boot must not re-index.
     expect(lastPendingWritten()).toEqual([]);
     expect(fsMock.deleteAsync).not.toHaveBeenCalled();

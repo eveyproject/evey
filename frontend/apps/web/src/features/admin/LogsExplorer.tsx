@@ -23,6 +23,7 @@ import {
   parseLogLine,
   isAccessLog,
 } from "./logsClassify";
+import { uiLocale } from "@/utils/uiLocale";
 
 const LEVELS = ["ERROR", "WARN", "INFO", "DEBUG"] as const;
 const PAGE_SIZE = 100;
@@ -98,7 +99,7 @@ async function refusalMessage(res: Response, fallback: string): Promise<string> 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString(undefined, { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
+  return d.toLocaleTimeString(uiLocale(), { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0");
 }
 
 function buildSearchQS(f: FilterParams, limit: number, offset: number): string {

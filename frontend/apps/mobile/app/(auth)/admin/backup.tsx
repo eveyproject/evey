@@ -172,6 +172,7 @@ function ScheduleSection() {
             </Text>
             <AppSwitch
               value={effectiveEnabled}
+              accessibilityLabel={t("admin.backup.schedule.enabledLabel", "Enabled")}
               onValueChange={setEnabled}
             />
           </View>

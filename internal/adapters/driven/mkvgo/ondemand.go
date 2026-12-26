@@ -309,7 +309,16 @@ func (p *OnDemandPackager) fly(ctx context.Context, key string, f *planFlight, s
 	close(f.done)
 }
 
-func (p *OnDemandPackager) flyOnce(ctx context.Context, key string, f *planFlight, srcPath string, opts apptranscoding.OnDemandOptions) (apptranscoding.OnDemandPlan, error) {
+func (p *OnDemandPackager) flyOnce(ctx context.Context, key string, f *planFlight, srcPath string, opts apptranscoding.OnDemandOptions) (_ apptranscoding.OnDemandPlan, err error) {
+	// The flight has its own goroutine: a panic of the parser on a damaged file
+	// would take the server down with it.
+	defer func() {
+		if r := recover(); r != nil {
+			p.logger.ErrorContext(ctx, "mkvgo on-demand: panic building a plan", slog.Any("recover", r), slog.String("path", srcPath))
+			err = fmt.Errorf("mkvgo on-demand: panic building the plan: %v", r)
+			p.failures.Set(key, err, onDemandFailureTTL)
+		}
+	}()
 	// Re-check under the flight: a prior one may have cached it while this
 	// caller missed.
 	if pl, ok := p.plans.Get(key); ok {

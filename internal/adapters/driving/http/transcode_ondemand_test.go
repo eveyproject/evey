@@ -280,13 +280,13 @@ func TestBuildWasmAudioMaster_AudioRenditionURI(t *testing.T) {
 
 	// Trim OFF: audioTrack=1 (2nd audio track) → the 2nd rendition, od_audio2.
 	h.onDemandTrackTrim = false
-	off, err := h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil)
+	off, err := h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil, nil)
 	require.NoError(t, err)
 	assert.Contains(t, off, `#EVEY-AUDIO-URI:"od_audio2.m3u8?audioTrack=1`, "untrimmed: k-th track is audio{k+1} and ?audioTrack rides along")
 
 	// Trim ON: the plan keeps one track, renumbered to audio1, whatever the ordinal.
 	h.onDemandTrackTrim = true
-	on, err := h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil)
+	on, err := h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil, nil)
 	require.NoError(t, err)
 	assert.Contains(t, on, `#EVEY-AUDIO-URI:"od_audio1.m3u8?audioTrack=1`, "trimmed: the kept track is renumbered to audio1")
 	assert.NotContains(t, on, "od_audio2.m3u8", "a trimmed plan has no audio2 to reference")
@@ -316,7 +316,7 @@ func TestBuildWasmAudioMaster_AacRelayURI(t *testing.T) {
 	}
 
 	h.audioRenditionEnabled = true
-	master, err := h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil)
+	master, err := h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil, nil)
 	require.NoError(t, err)
 	assert.Contains(t, master, `#EVEY-AUDIO-AAC-URI:"audio_1.m3u8?`, "relay tag names the AAC rendition of the SAME track")
 	aacLine := ""
@@ -330,7 +330,7 @@ func TestBuildWasmAudioMaster_AacRelayURI(t *testing.T) {
 
 	// Feature off: the AAC handlers 404, so the tag must not be advertised.
 	h.audioRenditionEnabled = false
-	master, err = h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil)
+	master, err = h.buildWasmAudioMaster(mkReq(), "m1", item, streams, planFor(t, h, mkReq(), item, streams), true, true, 1, nil, nil)
 	require.NoError(t, err)
 	assert.NotContains(t, master, "#EVEY-AUDIO-AAC-URI")
 }
@@ -667,8 +667,8 @@ func fallbackInf(master string) string {
 }
 
 // With the delay probes wired (production), the rung's own plan serves its
-// audio as renditions and its segments are video-only (measured on the dev
-// server 2026-09-24: the rung's init holds one h264 track). The rung must then
+// audio as renditions and its segments are video-only (measured on a dev
+// server: the rung's init holds one h264 track). The rung must then
 // name this master's audio group, or a player on it has no sound (ExoPlayer)
 // or plays a group the master never tied to it (hls.js).
 func TestBuildHybridMaster_FallbackRung_VideoOnlyPlaysTheAudioGroup(t *testing.T) {
@@ -740,10 +740,10 @@ func TestBuildHybridMaster_FallbackRung_FlagOff(t *testing.T) {
 }
 
 // A cast receiver never gets the rung: CAF never dives onto an in-master rung
-// by itself (an operator box, 2026-08-03, variant pinned through 9 minutes of
+// by itself (an operator box, variant pinned through 9 minutes of
 // freeze - the receiver's abr=floor reload is the rescue path instead), and
 // the mux/demux-asymmetric master it creates stalls the Chromecast HD's MPL
-// before a single media fetch (2026-08-05: master fetched twice, then zero
+// before a single media fetch (master fetched twice, then zero
 // playlist/segment requests, no ERROR event, spinner forever - while the same
 // TV played a muxed transcode ladder for 25 minutes the same afternoon).
 func TestBuildHybridMaster_FallbackRung_SkippedForCast(t *testing.T) {
@@ -819,7 +819,7 @@ func masterOf(t *testing.T, h *hlsVODServe, req *http.Request, item *domainlibra
 
 // ?abr=floor is the survival mode the cast receiver's starvation rescue asks
 // for: the announced rung exists but CAF never dives onto it by itself
-// (measured on an operator box, 2026-08-03, variant pinned through 9 minutes
+// (measured on an operator box, variant pinned through 9 minutes
 // of freeze), so the receiver reloads with this param and the PLAN fits
 // itself to the lowest transcoded rung; the master the adapter renders is
 // MONO-VARIANT and the variant URI carries the rung's LADDER index.
@@ -948,7 +948,7 @@ func TestLineFit_FloorStaysAvailableToACastReceiver(t *testing.T) {
 	assert.Contains(t, master, "vd=transcode")
 }
 
-// The variant URI must carry its baked query exactly ONCE (prod 2026-08-05:
+// The variant URI must carry its baked query exactly ONCE (seen in prod:
 // a pre-suffixed URI doubled it, "...?ad=transcode&...?vd=..." inherited by
 // every segment URI of the rescue path). And it must be SERVEABLE: the child
 // request re-derives its plan from the baked query alone and the recomputed
@@ -983,7 +983,7 @@ func TestLineFit_VariantURICarriesItsQueryOnceAndResolvesTheSealedPlan(t *testin
 
 // ?maxKbps=<measured> is the receiver's own bitrate measurement (its network
 // stack included - old cast runtimes cap well under the wire speed, proven on
-// an operator box, 2026-08-03). Copy-first stays the rule: the line only bites
+// an operator box). Copy-first stays the rule: the line only bites
 // when it cannot carry the copy.
 func TestLineFit_CopyFirstWhenTheLineCarriesIt(t *testing.T) {
 	h := lineHandler(t)
@@ -1114,7 +1114,7 @@ func TestBuildHybridMaster_FallbackRung_URIResolvesCoherently(t *testing.T) {
 	assert.Contains(t, body, "vd=transcode", "segments inherit the transcode pin")
 }
 
-// The exact shape of the 2026-09-08 report: a 4K remux whose audio is one
+// The exact shape of a reported playback: a 4K remux whose audio is one
 // TrueHD/Atmos track plus several AC-3 5.1 ones, played by a receiver that
 // decodes AC-3 natively. audioAllCopyEligible is all-or-nothing, so the single
 // un-carriable TrueHD track sent all three AC-3 tracks through Evey's AAC
@@ -1220,7 +1220,7 @@ func TestTryServePlanMaster_TrimsToTheCarriableTrack(t *testing.T) {
 	assert.Equal(t, 2, *pkg.lastOpts.KeepAudioTrack, "trimmed to the REQUESTED track, not the first one")
 }
 
-// qsvHEVCCapability is the prod box of 2026-09-15 (UHD 630, QSV primary, HEVC
+// qsvHEVCCapability is a production box (UHD 630, QSV primary, HEVC
 // route proven): the resolver upgrades an HEVC-capable client's transcode to a
 // GPU HEVC on it.
 func qsvHEVCCapability() domaintranscoding.EncodeCapability {
@@ -1237,7 +1237,7 @@ func qsvHEVCCapability() domaintranscoding.EncodeCapability {
 	}
 }
 
-// A series episode, mobile, 2026-09-15: the hybrid master's fallback rung read
+// A series episode, on mobile: the hybrid master's fallback rung read
 // CODECS="avc1…" while ffmpeg ran hevc_qsv under the very hash the master
 // sealed - the HEVC-capable phone dropped from an H.264 copy onto an HEVC
 // transcode and froze. The rung must (a) keep the copy rung's codec family and
@@ -1867,6 +1867,32 @@ func TestBuildHybridMaster_DoViBaseLayerAnnouncesThePlansHDR10(t *testing.T) {
 	assert.Contains(t, master, "VIDEO-RANGE=PQ")
 	assert.NotContains(t, master, "SUPPLEMENTAL-CODECS", "nothing of Dolby Vision is announced")
 	assert.NotContains(t, master, "dvh")
+}
+
+// The wasm-audio master points at the same packager playlist, so it announces
+// the same codec: the plan's, and never the H.264 of a transcode nobody runs.
+func TestBuildWasmAudioMaster_DoViBaseLayerAnnouncesThePlansHDR10(t *testing.T) {
+	h := newCopyTestHandler(t)
+	h.manifestGen = apptranscoding.NewManifestGenerator()
+
+	dur, err := shared.NewDurationMs(60000)
+	require.NoError(t, err)
+	item := &domainlibrary.MediaItem{File: &domainlibrary.MediaFile{Path: "/m.mkv", Size: 1 << 20, Duration: dur, Bitrate: 60_000_000}}
+	streams := hevcDoViProfile7AV()
+	streams[1].Codec = "ac3"
+	master := func(query string, plan apptranscoding.OnDemandPlan) string {
+		req := httptest.NewRequest(http.MethodGet,
+			"/api/v1/media/m1/hls/master.m3u8?wasmAudio=1&videoCodecs=h264,hevc&audioCodecs=aac&containers=mp4&hdr=1"+query, nil)
+		req = req.WithContext(context.WithValue(req.Context(), httpClaimsCtxKey{}, &domainuser.Claims{UserID: "u1", ProfileID: "p1"}))
+		out, err := h.buildWasmAudioMaster(req, "m1", item, streams, planFor(t, h, req, item, streams), true, true, 0, nil, plan)
+		require.NoError(t, err)
+		return out
+	}
+
+	base := master("", &fakeOnDemandPlan{videoCodec: "hvc1.2.4.H153.B0"})
+	assert.Contains(t, base, `CODECS="hvc1.2.4.H153.B0`)
+	assert.Contains(t, base, "VIDEO-RANGE=PQ")
+	assert.NotContains(t, base, "avc1")
 }
 
 // The packager is told to serve the base layer from the streams the handler

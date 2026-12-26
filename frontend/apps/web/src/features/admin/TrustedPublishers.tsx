@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
 import { ICON } from "@/constants/iconSizes";
 import { shortFingerprint } from "./pluginSignature";
+import { uiLocale } from "@/utils/uiLocale";
 
 // A publisher has no logo: its monogram stands in, from the first letters of
 // its first two words ("Evey project" -> "EP").
@@ -169,7 +170,7 @@ export function TrustedPublishers() {
                     </span>
                     {p.addedAt && (
                       <span className="text-xs text-[var(--text-muted)]">
-                        {new Date(p.addedAt).toLocaleDateString()}
+                        {new Date(p.addedAt).toLocaleDateString(uiLocale())}
                       </span>
                     )}
                     {!p.seeded && (

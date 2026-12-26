@@ -306,15 +306,19 @@ func (s *Service) StartScheduler(ctx context.Context, intervalHours, retentionDa
 func (s *Service) runScheduledBackupCycle(ctx context.Context, retentionDays int) {
 	if _, err := s.CreateBackup(ctx); err != nil {
 		// CreateBackup already published backup.failed for alerting.
+		// Nothing is deleted behind a failure: the retention would eat the
+		// good backups one by one while no new one replaces them.
 		slog.WarnContext(ctx, "scheduled backup failed", slog.Any("err", err))
-	} else {
-		slog.Info("scheduled backup created")
+		return
 	}
+	slog.Info("scheduled backup created")
 	if err := s.CleanupOldBackups(ctx, retentionDays); err != nil {
 		slog.WarnContext(ctx, "backup retention cleanup", slog.Any("err", err))
 	}
 }
 
+// CleanupOldBackups deletes the backups older than retentionDays, but never the
+// latest one: whatever its age, it is the only way back.
 func (s *Service) CleanupOldBackups(ctx context.Context, retentionDays int) error {
 	ctx, span := tracing.StartSpan(ctx, "app.backup.CleanupOldBackups")
 	defer span.End()
@@ -326,9 +330,15 @@ func (s *Service) CleanupOldBackups(ctx context.Context, retentionDays int) erro
 	if err != nil {
 		return fmt.Errorf("Service.CleanupOldBackups: %w", err)
 	}
+	var latest *backup.BackupManifest
+	for _, m := range list {
+		if latest == nil || m.CreatedAt.After(latest.CreatedAt) {
+			latest = m
+		}
+	}
 	cutoff := time.Now().UTC().AddDate(0, 0, -retentionDays)
 	for _, m := range list {
-		if m.CreatedAt.Before(cutoff) {
+		if m != latest && m.CreatedAt.Before(cutoff) {
 			if delErr := s.store.Delete(ctx, m.ID); delErr != nil {
 				return fmt.Errorf("delete backup %s: %w", m.ID, delErr)
 			}

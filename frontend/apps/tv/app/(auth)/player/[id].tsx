@@ -401,6 +401,11 @@ export default function PlayerScreen() {
     if (resumePositionSec > 0) {
       p.currentTime = resumePositionSec;
     }
+    // A change of quality or track makes a new player: it takes over what the
+    // viewer had set on the previous one.
+    if (playbackSpeed !== 1) p.playbackRate = playbackSpeed;
+    if (volumePct !== 100) p.volume = volumePct / 100;
+    if (muted) p.muted = true;
     if (resumeAfterRestartRef.current) p.play();
   });
 

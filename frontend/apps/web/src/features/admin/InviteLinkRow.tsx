@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { INVITES_QUERY_KEY } from "./users-constants";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export function InviteLinkRow({ link }: { link: V1InviteLink }) {
   const { t } = useTranslation();
@@ -50,7 +51,7 @@ export function InviteLinkRow({ link }: { link: V1InviteLink }) {
         )}
       </td>
       <td data-label={t("admin.users.expires")} className="px-4 py-3 text-sm text-[var(--text-muted)]">
-        {link.expiresAt ? new Date(link.expiresAt).toLocaleString() : t("admin.users.never")}
+        {link.expiresAt ? new Date(link.expiresAt).toLocaleString(uiLocale()) : t("admin.users.never")}
       </td>
       <td data-label={t("common.actions")} className="px-4 py-3 whitespace-nowrap">
         <div className="flex gap-2 phone:flex-wrap phone:justify-end">

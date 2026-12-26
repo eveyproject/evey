@@ -93,7 +93,7 @@ func TestPlanResolver_IsCopy_Gates(t *testing.T) {
 // wasm master (nothing to decode client-side) and serves the NORMAL muxed
 // master... but the fingerprint used to strip the audio track anyway
 // (atrack=-1): master advertising audio over audio-free segments = CAF error
-// 104/905 (prod, 2026-07-29). The strip must only apply when the selected
+// 104/905 (seen in prod). The strip must only apply when the selected
 // track actually rides the wasm path (AC-3/E-AC-3).
 func TestFingerprint_WasmAudioStripsAudioOnlyForDolbyTracks(t *testing.T) {
 	pr := &PlanResolver{UseFMP4: true}
@@ -267,6 +267,32 @@ func TestReported_PackagerCopyWithoutFFmpegCopyProducer(t *testing.T) {
 	d = noPackager.Reported(context.Background(), req)
 	assert.Equal(t, "transcode", d.VideoDecision)
 	assert.Contains(t, d.TranscodeReasons, "copy_rung_unavailable")
+}
+
+// Loudness normalization filters the samples of every segmented session, so an
+// audio judged "copy" goes out re-encoded and the report must say so. A direct
+// play hands the file over untouched, and the browser's own decoder is fed the
+// source track: both stay copies.
+func TestReported_NormalizedAudioIsNotACopy(t *testing.T) {
+	normalize := true
+	pr := &PlanResolver{UseFMP4: true, OnDemandPackager: true, AudioNormalize: func(context.Context) bool { return normalize }}
+	req := resolverTestRequest()
+	req.Streams = deliveryStreams("aac")
+	req.Client = transcoding.ClientProfile{VideoCodecs: []string{"h264"}, AudioCodecs: []string{"aac"}, Containers: []string{"mp4", "webm"}}
+	d := pr.Reported(context.Background(), req)
+	assert.Equal(t, "transcode", d.AudioDecision)
+	assert.Equal(t, "aac", d.AudioCodec)
+	assert.Equal(t, "transcode", d.PlayMethod)
+
+	direct := req
+	direct.Container = "mp4"
+	d = pr.Reported(context.Background(), direct)
+	assert.Equal(t, "direct_play", d.PlayMethod)
+	assert.Equal(t, "copy", d.AudioDecision)
+
+	normalize = false
+	d = pr.Reported(context.Background(), req)
+	assert.Equal(t, "copy", d.AudioDecision)
 }
 
 // A multi-rung ladder re-encodes its audio whatever the verdict says (one

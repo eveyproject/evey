@@ -4,7 +4,7 @@ import React from "react";
 import { SmtpSettingsCard } from "./SmtpSettingsCard";
 
 vi.mock("./hooks", () => ({ useSetConfigEntry: () => ({ mutateAsync: vi.fn(), isPending: false }) }));
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock("@evey/store", () => ({ toast }));
 const eveyFetch = vi.hoisted(() => vi.fn());
 vi.mock("@evey/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@evey/api")>()), eveyFetch }));
@@ -52,6 +52,11 @@ describe("SmtpSettingsCard", () => {
     fireEvent.click(screen.getByText("admin.serverConfig.sendTestEmail"));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("admin.serverConfig.testEmailSent(admin@example.test)"));
     expect(eveyFetch).toHaveBeenCalledWith(expect.objectContaining({ url: "/api/v1/admin/smtp/test", method: "POST" }));
+
+    eveyFetch.mockResolvedValueOnce({ to: "admin@example.test", encrypted: false });
+    fireEvent.click(screen.getByText("admin.serverConfig.sendTestEmail"));
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("admin.serverConfig.testEmailSentPlain(admin@example.test)"));
+    expect(toast.success).toHaveBeenCalledTimes(1);
 
     eveyFetch.mockRejectedValueOnce(Object.assign(new Error("smtp plain auth: 535 bad credentials"), { errorCode: "send_failed" }));
     fireEvent.click(screen.getByText("admin.serverConfig.sendTestEmail"));

@@ -181,6 +181,7 @@ export default function AdminRemoteAccessScreen() {
               </View>
               <AppSwitch
                 value={enabled}
+                accessibilityLabel={t("admin.remoteAccess.enableRemoteAccess")}
                 disabled={saveLocked}
                 onValueChange={(v) => { setEnabled(v); if (!v) setExternalUrl(""); setDirty(true); }}
               />

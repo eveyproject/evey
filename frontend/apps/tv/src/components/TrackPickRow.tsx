@@ -62,7 +62,7 @@ export function TrackPickRow({ streams, pick, onChange }: Props) {
               styles.pill,
               {
                 backgroundColor: c.selected ? theme.colors.accent : theme.colors.surface,
-                borderColor: focused === id ? "#fff" : "transparent",
+                borderColor: focused === id ? theme.colors.text : "transparent",
               },
             ]}
           >
