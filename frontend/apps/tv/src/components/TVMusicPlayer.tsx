@@ -163,8 +163,8 @@ function TVMusicPlayerImpl() {
   }, [status.didJustFinish, next]);
 
   // A file the box cannot play, or gone from the disk: on to the next track,
-  // the bar stayed on it for good.
-  const playbackError = status.error;
+  // the bar stayed on it for good. The previous app runtime has no such field.
+  const playbackError = "error" in status ? status.error : null;
   useEffect(() => {
     if (playbackError) skipUnplayable();
   }, [playbackError, skipUnplayable]);
