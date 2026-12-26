@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+func TestNormalize_ALeadingSeparatorIsNoRegion(t *testing.T) {
+	if got := Normalize("-fr"); got != "-fr" {
+		t.Fatalf("Normalize(-fr) = %q, want it unchanged", got)
+	}
+}
+
 func TestNormalize(t *testing.T) {
 	cases := map[string]string{
 		// already ISO 639-1 -> pass through
