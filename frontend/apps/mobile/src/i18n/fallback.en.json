@@ -3473,6 +3473,7 @@
   "errors.user.invalid_avatar_path": "Invalid avatar path",
   "errors.user.invalid_expired_code": "Invalid or expired code",
   "errors.user.invalid_invite_data": "Invalid invite or registration data",
+  "errors.user.last_admin_demote": "Cannot take the admin role from the last admin",
   "errors.user.last_admin_disable": "Cannot disable the last admin",
   "errors.user.last_admin_remove": "Cannot remove the last admin",
   "errors.user.limit_negative": "{field} must be 0 or more",
