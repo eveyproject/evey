@@ -45,7 +45,7 @@ SCHEMA = 1
 # listed reads the whole tree: when in doubt, leave it out. The Go test targets
 # are deliberately absent - the contract guards open frontend and docs files.
 _GO_BUILD = [[".", ":(exclude)frontend", ":(exclude)docs", ":(exclude)wiki"], [":(glob)frontend/**/*.go"]]
-_FRONTEND = [["frontend", "i18n", "proto", "Makefile", "scripts"]]
+_FRONTEND = [["frontend", "i18n", "proto", "examples", "Makefile", "scripts"]]
 STEP_SCOPES: dict[str, list[list[str]]] = {
     "ci-fast-vet": _GO_BUILD,
     "ci-fast-build": _GO_BUILD,

@@ -433,7 +433,8 @@ ci-fast-frontend-static:
 
 # ci-fast-frontend-test-gate: the vitest suite, on a branch that touches
 # frontend/ or i18n/ since its fork point with dev. FRONTEND_TEST=1 forces it.
-FRONTEND_TEST_PATHS := frontend i18n
+# The suites run the example plugins too (packages/client/src/sdui).
+FRONTEND_TEST_PATHS := frontend i18n examples
 
 ci-fast-frontend-test-gate:
 	@base=$$(git merge-base origin/dev HEAD 2>/dev/null || git merge-base origin/master HEAD 2>/dev/null || git rev-parse HEAD~1); \
@@ -632,12 +633,8 @@ ci-clean-checkout:
 
 # ci-proto-breaking: `buf breaking` against the published tip.
 #
-# This check lived ONLY in .github/workflows/ci.yml, and CI has been switched
-# off (Actions quota). A push triggers nothing, so from that
-# day a breaking proto change - a removed field, a renumbered tag, a changed
-# type - would have shipped unnoticed, and the clients that consume these protos
-# are ALREADY DEPLOYED (a beta APK is on a tester's phone). A wire break there
-# is silent on the server and total on the client.
+# The clients that speak these protos are already installed: a removed field, a
+# renumbered tag or a changed type is silent on the server and total on them.
 #
 # Compares against origin/<branch>: the question a pre-push gate must answer is
 # "is what I am about to publish compatible with what is published". When the
@@ -645,7 +642,8 @@ ci-clean-checkout:
 # silently no-ops is worse than no gate (same doctrine as transcode-itest-gate).
 # `safe.directory` is needed because the container runs as root over a tree
 # owned by the host user.
-PROTO_BRANCH ?= $(shell git rev-parse --abbrev-ref HEAD)
+# A branch never pushed is compared with dev.
+PROTO_BRANCH ?= $(shell b=$(git rev-parse --abbrev-ref HEAD); git rev-parse --verify --quiet "origin/$b" >/dev/null && echo "$b" || echo dev)
 BUF_IMAGE ?= bufbuild/buf:1.68.2
 ci-proto-breaking:
 	@echo "→ buf breaking (proto wire compat vs origin/$(PROTO_BRANCH))"
