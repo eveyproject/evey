@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/gravity-zero/ac3go v0.0.0-20261004222713-cf27ec014885
-	github.com/gravity-zero/mkvgo v0.72.0
+	github.com/gravity-zero/mkvgo v0.79.0
 )
 
 require (

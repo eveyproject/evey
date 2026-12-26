@@ -9,10 +9,13 @@ line - earlier history lives in git.
 
 ### Fixed
 - On a television running Android 16, the TV app comes back by itself after a
-  new interface size is chosen. It used to close and stay closed (TV 0.2.16,
+  new interface size is chosen. It used to close and stay closed (TV 0.2.17,
   from the store).
 - The frame around the selected card is whole in every horizontal row of the
   TV app. Its top and bottom edges were cut off.
+- A film downloaded on an Android phone keeps its chapters, its embedded
+  subtitle fonts and its tags when the phone converts its sound itself. They
+  were missing from the copy (phone 0.1.7, from the store).
 
 ## [0.1.25] - 2026-12-25
 
