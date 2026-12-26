@@ -174,6 +174,8 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
         return;
       }
       const o = optsRef.current;
+      // Zero is a position and an index like any other: an older server leaves
+      // both out of the message then.
       const target = msg.positionMs ?? 0;
       const reconcile = () =>
         o.getLocalPositionMs
@@ -198,7 +200,6 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
           // The snapshot right after joining, and the answer to catch_up. A
           // late joiner must also START when the room plays, and stay paused
           // when it does not.
-          if (msg.positionMs === undefined) break;
           const r = reconcile();
           if (msg.playing) o.onPlay?.(r.positionMs, r.shouldSeek);
           else o.onPause?.(r.positionMs, r.shouldSeek);
@@ -206,16 +207,14 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
         }
         case "resync":
           // "Everyone sync to me": an explicit request, applied verbatim.
-          if (msg.positionMs !== undefined) {
-            o.onSeek?.(msg.positionMs);
-            o.onPlay?.(msg.positionMs, true);
-          }
+          o.onSeek?.(target);
+          o.onPlay?.(target, true);
           break;
         case "next":
         case "prev":
         case "setIndex":
-          if (msg.trackIndex !== undefined && msg.mediaId) {
-            const index = msg.trackIndex;
+          if (msg.mediaId) {
+            const index = msg.trackIndex ?? 0;
             setState((prev) => ({ ...prev, trackIndex: index }));
             o.onTrackChange?.(index, msg.mediaId);
           }
@@ -263,7 +262,7 @@ export function useSyncPlaySocket(opts: SyncPlaySocketOptions): SyncPlaySocket {
     const ws = wsRef.current;
     if (!ws) return;
     // Whole milliseconds: players report currentTime * 1000, and the server
-    // skipped a fractional position until 2026-09-24.
+    // skipped a fractional position before it learned to round it.
     const frame = JSON.stringify(msg.positionMs === undefined ? msg : { ...msg, positionMs: Math.round(msg.positionMs) });
     if (ws.readyState === WebSocket.OPEN) ws.send(frame);
     else if (ws.readyState === WebSocket.CONNECTING) outboxRef.current.push(frame);

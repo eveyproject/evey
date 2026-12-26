@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -2138,5 +2139,53 @@ func TestHub_GraceExpiry_HostReconnectingBeforeTheHandoverStaysHost(t *testing.T
 			t.Fatalf("host %s, host-1 member %v: the reconnected host lost the room", got.HostID, member)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Every arrival is told who hosts: a host back within the grace keeps the
+// room, and a former host reconnecting after an election learns it lost it.
+func TestHub_ConnectMember_TellsTheArrivalWhoHosts(t *testing.T) {
+	t.Parallel()
+	h := newTestHub()
+	ctx := context.Background()
+	room, _ := h.CreateRoom(ctx, "host-1", "media-1", "Room")
+	for _, user := range []string{"host-1", "user-2"} {
+		s := fakes.NewFakeMessageSender()
+		if _, err := h.ConnectMember(ctx, room.ID, user, user, s); err != nil {
+			t.Fatal(err)
+		}
+		var host string
+		for _, raw := range s.Received() {
+			var m struct{ Type, UserID string }
+			if err := json.Unmarshal(raw, &m); err != nil {
+				t.Fatal(err)
+			}
+			if m.Type == "host_changed" {
+				host = m.UserID
+			}
+		}
+		if host != "host-1" {
+			t.Errorf("%s was told host = %q, want host-1", user, host)
+		}
+	}
+}
+
+// Going back to the first track broadcasts index 0 as a value: left out of the
+// message, no client moved.
+func TestHub_BroadcastsTheFirstTracksIndex(t *testing.T) {
+	t.Parallel()
+	h := newTestHub()
+	ctx := context.Background()
+	room, _ := h.CreateRoomFromPlaylist(ctx, "host-1", "pl-1", "X", []string{"t1", "t2"})
+	s := fakes.NewFakeMessageSender()
+	_, _ = h.ConnectMember(ctx, room.ID, "host-1", "Host", s)
+	_, _ = h.HandleCommand(ctx, room.ID, "host-1", "host", syncplay.SyncCommand{Type: "setIndex", TrackIndex: 1})
+	_, _ = h.HandleCommand(ctx, room.ID, "host-1", "host", syncplay.SyncCommand{Type: "prev"})
+	got := s.Received()
+	last := string(got[len(got)-1])
+	for _, want := range []string{`"type":"prev"`, `"trackIndex":0`, `"mediaId":"t1"`} {
+		if !strings.Contains(last, want) {
+			t.Errorf("broadcast %s lacks %s", last, want)
+		}
 	}
 }

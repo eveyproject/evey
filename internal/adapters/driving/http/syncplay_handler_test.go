@@ -400,6 +400,7 @@ func TestSyncPlayWS_GuestToken(t *testing.T) {
 	guests := fakeGuestTokens{
 		"guest-ok":    {Scope: shared.ScopeSyncplayGuest, MediaItemID: "media-1"},
 		"guest-wrong": {Scope: shared.ScopeSyncplayGuest, MediaItemID: "media-2"},
+		"guest-other": {Scope: shared.ScopeSyncplayGuest, MediaItemID: "media-1", RoomID: "another-room"},
 		"not-guest":   {Scope: shared.ScopeStream, MediaItemID: "media-1"},
 	}
 	mux := http.NewServeMux()
@@ -419,6 +420,10 @@ func TestSyncPlayWS_GuestToken(t *testing.T) {
 	// A guest token scoped to a DIFFERENT media must be rejected.
 	if _, _, err := dialWS(wsURL, srv.URL, "guest-wrong"); err == nil {
 		t.Error("guest token scoped to another media must be rejected")
+	}
+	// Same film, another party: the code of one room does not open the other.
+	if _, _, err := dialWS(wsURL, srv.URL, "guest-other"); err == nil {
+		t.Error("guest token minted for another room must be rejected")
 	}
 	// A normal (non-guest) stream token must NOT grant ws access.
 	if _, _, err := dialWS(wsURL, srv.URL, "not-guest"); err == nil {
@@ -752,7 +757,7 @@ func TestSyncPlayWS_PlayPauseSeek(t *testing.T) {
 		}
 		var cmd domainsyncplay.SyncCommand
 		_ = json.Unmarshal([]byte(raw), &cmd)
-		if cmd.Type == "member_joined" {
+		if cmd.Type == "member_joined" || cmd.Type == "host_changed" {
 			continue
 		}
 		if cmd.Type != "play" {
@@ -839,9 +844,12 @@ func TestSyncPlayWS_RejectsOversizedFrame(t *testing.T) {
 	}
 	defer ws.Close()
 
-	var raw string
-	if err := websocket.Message.Receive(ws.Conn, &raw); err != nil {
-		t.Fatalf("receive state msg: %v", err)
+	// The greeting: the room's state, then its host.
+	for range 2 {
+		var raw string
+		if err := websocket.Message.Receive(ws.Conn, &raw); err != nil {
+			t.Fatalf("receive greeting: %v", err)
+		}
 	}
 
 	// Well past any legitimate command, well under the 32MB default.

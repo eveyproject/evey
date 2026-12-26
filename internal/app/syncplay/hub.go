@@ -356,6 +356,15 @@ func (h *Hub) ConnectMember(ctx context.Context, roomID, userID, username string
 		}
 	}
 
+	// Who hosts, said to the arrival itself: an election is announced once, to
+	// those connected then. A host coming back within the grace, or a former
+	// one reconnecting after an election, would otherwise guess.
+	if data, mErr := json.Marshal(syncplay.SyncCommand{Type: "host_changed", UserID: string(room.HostID), RoomID: roomID}); mErr == nil {
+		if err := sender.SendMessage(data); err != nil {
+			slog.WarnContext(ctx, "send current host failed", slog.String("roomID", roomID), slog.String("userID", userID), slog.Any("err", err))
+		}
+	}
+
 	joinMsg := syncplay.SyncCommand{
 		Type:     "member_joined",
 		UserID:   userID,
