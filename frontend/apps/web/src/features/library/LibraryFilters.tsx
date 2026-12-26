@@ -7,7 +7,7 @@ import { FilterChip } from "@/components/ui/FilterChip";
 import { GenreDot } from "@/components/ui/GenreDot";
 import type { LibrarySearch } from "@/routes/_auth/library/$libraryId";
 import { ICON } from "@/constants/iconSizes";
-import { normalizeLangCode } from "@/features/playback/hooks/hlsPlayerUtils";
+import { normalizeLangCode } from "@evey/api";
 import { normalizeCodec, resolutionBand, type ResolutionBand } from "@evey/client";
 
 // The bands every client filters on, the same tiers as the poster badge

@@ -1,6 +1,10 @@
 package langcode
 
-import "testing"
+import (
+	"os"
+	"regexp"
+	"testing"
+)
 
 func TestNormalize(t *testing.T) {
 	cases := map[string]string{
@@ -32,6 +36,43 @@ func TestNormalize(t *testing.T) {
 	for in, want := range cases {
 		if got := Normalize(in); got != want {
 			t.Errorf("Normalize(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The server picks the default audio track and the players pick theirs: a tag
+// the two tables fold differently is a film that starts in the wrong language.
+func TestNormalize_SameFoldingAsThePlayers(t *testing.T) {
+	src, err := os.ReadFile("../../../frontend/packages/api/src/langCodes.ts")
+	if err != nil {
+		t.Skipf("frontend sources not here: %v", err)
+	}
+	table := func(name string) map[string]string {
+		block := regexp.MustCompile(`(?s)const ` + name + `: Record<string, string> = \{(.*?)\n\};`).FindSubmatch(src)
+		if block == nil {
+			t.Fatalf("table %s not found", name)
+		}
+		out := map[string]string{}
+		for _, m := range regexp.MustCompile(`(\w+): "(\w+)"`).FindAllSubmatch(block[1], -1) {
+			out[string(m[1])] = string(m[2])
+		}
+		return out
+	}
+	codes, comparedAs := table("ISO_639_2_TO_1"), table("COMPARED_AS")
+	client := func(code string) string {
+		if v, ok := comparedAs[code]; ok {
+			return v
+		}
+		if v, ok := codes[code]; ok {
+			return v
+		}
+		return code
+	}
+	for _, known := range []map[string]string{codes, comparedAs, iso6392to1} {
+		for code := range known {
+			if got, want := client(code), Normalize(code); got != want {
+				t.Errorf("%q: the players read %q, the server %q", code, got, want)
+			}
 		}
 	}
 }

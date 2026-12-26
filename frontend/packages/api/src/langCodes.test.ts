@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeLangCode } from "./langCodes";
+import { languageDisplayName, normalizeLangCode } from "./langCodes";
 
 // The table exists because slice(0,2) is wrong for some 639-2 codes and
 // COLLIDES for others; these pin exactly those cases.
@@ -29,10 +29,16 @@ describe("normalizeLangCode", () => {
     expect(normalizeLangCode("zh-Hant-TW")).toBe("zh");
   });
 
-  it("keeps 2-letter codes and 3-letter codes it does not know as a best guess", () => {
+  it("keeps 2-letter codes, and the codes it does not know whole", () => {
     expect(normalizeLangCode("fr")).toBe("fr");
-    expect(normalizeLangCode("fil")).toBe("fil");
-    expect(normalizeLangCode("xyz")).toBe("xy");
+    expect(normalizeLangCode("xyz")).toBe("xyz");
+  });
+
+  it("compares a variant as the language the preferences offer, and keeps its name", () => {
+    for (const tag of ["cmn", "yue", "cmn-Hans", "zh_TW"]) expect(normalizeLangCode(tag)).toBe("zh");
+    for (const tag of ["nob", "nb", "nor", "nb-NO"]) expect(normalizeLangCode(tag)).toBe("no");
+    expect(normalizeLangCode("fil")).toBe(normalizeLangCode("tl"));
+    expect(languageDisplayName("yue", "en")).toBe("Cantonese");
   });
 
   it("is empty for nothing", () => {

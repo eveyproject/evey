@@ -15,7 +15,10 @@ import "strings"
 // iso6392to1 maps ISO 639-2/B (bibliographic) and 639-2/T (terminological)
 // three-letter codes to their ISO 639-1 two-letter form. Where /B and /T differ
 // (e.g. ger/deu, fre/fra, dut/nld) both are listed. BCP-47 Chinese macrolanguage
-// tags fold to "zh".
+// tags fold to "zh", Bokmal to "no", the code the preferences offer.
+//
+// The players hold the same table (frontend/packages/api/src/langCodes.ts): the
+// server and the client must land on the same track.
 var iso6392to1 = map[string]string{
 	// /B and /T variants that DIFFER (the dangerous ones for naive truncation)
 	"alb": "sq", "sqi": "sq",
@@ -42,7 +45,7 @@ var iso6392to1 = map[string]string{
 	// Straightforward 639-2 → 639-1 (no /B vs /T split)
 	"eng": "en", "spa": "es", "ita": "it", "por": "pt", "rus": "ru",
 	"jpn": "ja", "kor": "ko", "ara": "ar", "heb": "he", "hin": "hi",
-	"pol": "pl", "swe": "sv", "nor": "no", "nob": "nb", "nno": "nn",
+	"pol": "pl", "swe": "sv", "nor": "no", "nob": "no", "nb": "no", "nno": "nn",
 	"dan": "da", "fin": "fi", "tur": "tr", "ukr": "uk", "vie": "vi",
 	"tha": "th", "ind": "id", "hun": "hu", "hrv": "hr", "ben": "bn",
 	"cat": "ca", "glg": "gl", "gle": "ga", "lat": "la", "epo": "eo",
@@ -51,7 +54,7 @@ var iso6392to1 = map[string]string{
 	"urd": "ur", "pan": "pa", "guj": "gu", "kan": "kn", "mal": "ml",
 	"mar": "mr", "nep": "ne", "sin": "si", "khm": "km", "lao": "lo",
 	"amh": "am", "swa": "sw", "zul": "zu", "afr": "af", "fil": "tl",
-	"tgl": "tl", "aze": "az", "kaz": "kk", "uzb": "uz",
+	"tgl": "tl", "mlt": "mt", "aze": "az", "kaz": "kk", "uzb": "uz",
 }
 
 // englishNames folds the full English language name (lower-cased) to ISO 639-1.
