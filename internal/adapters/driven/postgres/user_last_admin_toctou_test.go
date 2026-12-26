@@ -81,8 +81,28 @@ func TestUser_LastAdminGuard_Semantics(t *testing.T) {
 	require.ErrorIs(t, repo.DeleteIfNotLastAdmin(ctx, admin.ID), user.ErrLastEnabledAdmin)
 	require.ErrorIs(t, repo.DisableIfNotLastAdmin(ctx, admin.ID), user.ErrLastEnabledAdmin)
 
+	// Nor demoted, whatever else the same write carries.
+	demoted := *admin
+	demoted.IsAdmin = false
+	demoted.Email = "changed@example.com"
+	require.ErrorIs(t, repo.UpdateIfNotLastAdmin(ctx, &demoted), user.ErrLastEnabledAdmin)
+	kept, err := repo.GetByID(ctx, admin.ID)
+	require.NoError(t, err)
+	require.True(t, kept.IsAdmin)
+	require.Equal(t, admin.Email, kept.Email)
+
 	// A disabled admin is freely removable even when only one enabled admin exists.
 	require.NoError(t, repo.DeleteIfNotLastAdmin(ctx, disabledAdmin.ID))
+
+	// With another enabled admin, the write goes through whole.
+	second := newTestUser("sem-second")
+	second.IsAdmin = true
+	require.NoError(t, repo.Create(ctx, second))
+	require.NoError(t, repo.UpdateIfNotLastAdmin(ctx, &demoted))
+	kept, err = repo.GetByID(ctx, admin.ID)
+	require.NoError(t, err)
+	require.False(t, kept.IsAdmin)
+	require.Equal(t, "changed@example.com", kept.Email)
 
 	// A regular user passes straight through the guard.
 	require.NoError(t, repo.DisableIfNotLastAdmin(ctx, regular.ID))

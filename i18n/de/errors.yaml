@@ -118,6 +118,7 @@ user:
   disabled: "Dieses Konto ist deaktiviert"
   last_admin_remove: "Der letzte Administrator kann nicht entfernt werden"
   last_admin_disable: "Der letzte Administrator kann nicht deaktiviert werden"
+  last_admin_demote: "Dem letzten Administrator kann die Rolle nicht entzogen werden"
   impersonation_api_key: "Identitätsübernahme ist über einen API-Schlüssel nicht erlaubt"
   impersonation_forbidden: "Nicht erlaubt, solange Sie als anderer Benutzer angemeldet sind"
   limit_negative: "{field} muss 0 oder größer sein"

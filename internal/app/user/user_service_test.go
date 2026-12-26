@@ -434,6 +434,31 @@ func TestDeleteUser_LastAdmin(t *testing.T) {
 	}
 }
 
+func TestUpdateUser_DemotingTheLastEnabledAdminIsRefused(t *testing.T) {
+	d := newUserTestDeps()
+	ctx := context.Background()
+	u := seedUserSvcUser(t, d, "u1", "admin", "pw", true, true)
+	seedUserSvcUser(t, d, "u2", "retired", "pw", true, false)
+	u.Email = "admin@example.com"
+
+	demoted := *u
+	demoted.IsAdmin = false
+	if err := d.svc.UpdateUser(ctx, &demoted); !errors.Is(err, ErrLastAdmin) {
+		t.Fatalf("expected ErrLastAdmin, got %v", err)
+	}
+	if got, _ := d.users.GetByID(ctx, "u1"); !got.IsAdmin {
+		t.Fatal("the last enabled admin lost the role")
+	}
+
+	seedUserSvcUser(t, d, "u3", "second", "pw", true, true)
+	if err := d.svc.UpdateUser(ctx, &demoted); err != nil {
+		t.Fatalf("another admin remains: %v", err)
+	}
+	if got, _ := d.users.GetByID(ctx, "u1"); got.IsAdmin {
+		t.Fatal("the demotion was not written")
+	}
+}
+
 func TestDeleteUser_AdminWithOtherAdmins(t *testing.T) {
 	d := newUserTestDeps()
 	ctx := context.Background()

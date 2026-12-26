@@ -358,6 +358,9 @@ func (h *userHandler) updateAccountFields(ctx context.Context, span trace.Span, 
 		if errors.Is(err, appuser.ErrAdminCannotBeKids) {
 			return h.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.user.admin_cannot_be_kids")
 		}
+		if errors.Is(err, appuser.ErrLastAdmin) {
+			return h.translator.TranslatedError(ctx, codes.FailedPrecondition, "errors.user.last_admin_demote")
+		}
 		// A refused e-mail or username is the caller's input: answering 500
 		// left the client with a generic "update failed" that never named the
 		// field to fix.

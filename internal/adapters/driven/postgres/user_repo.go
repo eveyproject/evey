@@ -265,7 +265,7 @@ func (r *UserRepository) DeleteIfNotLastAdmin(ctx context.Context, id shared.Use
 	ctx, span := tracing.StartSpan(ctx, "postgres.user.DeleteIfNotLastAdmin")
 	defer span.End()
 	span.SetAttributes(attribute.String("user.id", string(id)))
-	return r.withLastAdminGuard(ctx, span, id, `DELETE FROM users WHERE id = $1`)
+	return r.withLastAdminGuard(ctx, span, id, execOnUser(id, `DELETE FROM users WHERE id = $1`))
 }
 
 // DisableIfNotLastAdmin atomically refuses to disable the last enabled admin,
@@ -275,10 +275,29 @@ func (r *UserRepository) DisableIfNotLastAdmin(ctx context.Context, id shared.Us
 	defer span.End()
 	span.SetAttributes(attribute.String("user.id", string(id)))
 	return r.withLastAdminGuard(ctx, span, id,
-		`UPDATE users SET enabled = FALSE, updated_at = NOW() WHERE id = $1`)
+		execOnUser(id, `UPDATE users SET enabled = FALSE, updated_at = NOW() WHERE id = $1`))
 }
 
-func (r *UserRepository) withLastAdminGuard(ctx context.Context, span trace.Span, id shared.UserID, mutation string) error {
+// UpdateIfNotLastAdmin writes u unless it takes the role from the last enabled
+// admin. See the UserRepository port for the contract.
+func (r *UserRepository) UpdateIfNotLastAdmin(ctx context.Context, u *user.User) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.user.UpdateIfNotLastAdmin")
+	defer span.End()
+	span.SetAttributes(attribute.String("user.id", string(u.ID)))
+	return r.withLastAdminGuard(ctx, span, u.ID, func(ctx context.Context, tx *sql.Tx) error {
+		return r.Update(ctxWithTx(ctx, tx), u)
+	})
+}
+
+// execOnUser is a guarded mutation made of one statement on the user's row.
+func execOnUser(id shared.UserID, statement string) func(context.Context, *sql.Tx) error {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, statement, string(id))
+		return err
+	}
+}
+
+func (r *UserRepository) withLastAdminGuard(ctx context.Context, span trace.Span, id shared.UserID, mutate func(context.Context, *sql.Tx) error) error {
 	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 	tx, err := r.db.BeginTx(ctx, nil)
@@ -325,7 +344,7 @@ func (r *UserRepository) withLastAdminGuard(ctx context.Context, span trace.Span
 			return user.ErrLastEnabledAdmin
 		}
 	}
-	if _, err := tx.ExecContext(ctx, mutation, string(id)); err != nil {
+	if err := mutate(ctx, tx); err != nil {
 		span.RecordError(err)
 		return fmt.Errorf("last-admin guard: mutate: %w", err)
 	}
