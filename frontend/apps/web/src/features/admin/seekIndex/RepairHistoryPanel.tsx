@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { FetchErrorState } from "@/components/ui/FetchErrorState";
 import { repairOpLabel, repairEvidenceLine, repairShiftSummary } from "@evey/client";
+import { uiLocale } from "@/utils/uiLocale";
 
 // What was done to this file's bytes, and the way back.
 //
@@ -61,7 +62,7 @@ export function RepairHistoryPanel({ mediaId, title, onClose }: { mediaId: strin
   const undoable = entries.find((e) => e.reversible);
 
   return (
-    <div className="mt-2 rounded border border-[var(--border)] bg-[var(--surface-2)] p-3" data-testid="repair-history-panel">
+    <div className="mt-2 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3" data-testid="repair-history-panel">
       <div className="flex items-center justify-between gap-2">
         <h4 className="text-sm font-semibold text-[var(--text)]">{t("admin.repairHistory.title", { title })}</h4>
         <Button variant="ghost" className="text-xs phone:shrink-0" onClick={onClose} data-testid="repair-history-close">
@@ -86,7 +87,7 @@ export function RepairHistoryPanel({ mediaId, title, onClose }: { mediaId: strin
           {entries.map((e, i) => (
             <li key={i} className="text-xs text-[var(--text-muted)]" data-testid="repair-history-entry">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[var(--text)]">{new Date(Number(e.atMs ?? 0)).toLocaleString()}</span>
+                <span className="text-[var(--text)]">{new Date(Number(e.atMs ?? 0)).toLocaleString(uiLocale())}</span>
                 <Badge variant="info">{repairOpLabel(e.op, t)}</Badge>
                 <Badge variant={outcomeVariant(e.outcome)}>{t(`admin.repairHistory.outcome.${e.outcome}`)}</Badge>
                 {e.reversible && <Badge variant="default">{t("admin.repairHistory.reversible")}</Badge>}

@@ -24,7 +24,7 @@ function TrickplayTile({ cue, fullWidth }: { cue: TrickplayCue; fullWidth?: bool
   const wide = cue.w / cue.h >= 16 / 9;
   return (
     <div
-      className={fullWidth ? "w-full flex items-center justify-center bg-black" : "shrink-0 flex items-center justify-center bg-black rounded-[var(--radius)] overflow-hidden"}
+      className={fullWidth ? "w-full flex items-center justify-center bg-black" : "shrink-0 flex items-center justify-center bg-black rounded-[var(--radius-md)] overflow-hidden"}
       style={{ aspectRatio: "16/9", width: fullWidth ? undefined : 160 }}
     >
       <div
@@ -110,7 +110,7 @@ export function AdminTrickplayThumbnail({ mediaId, positionMs, mediaType, fullWi
       src={src}
       alt=""
       role="presentation"
-      className="rounded-[var(--radius)] shrink-0 object-cover"
+      className="rounded-[var(--radius-md)] shrink-0 object-cover"
       style={{ width: 160, aspectRatio: "16/9", backgroundColor: "var(--surface-raised)" }}
       onError={() => setFailedSrc(src)}
     />

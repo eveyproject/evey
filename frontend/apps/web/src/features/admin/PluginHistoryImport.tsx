@@ -36,6 +36,7 @@ import { Callout, WARNING_TINT } from "@/components/ui/Callout";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 const STATUS_POLL_MS = 2000;
 const BUSY_PHASES = new Set(["previewing", "applying"]);
@@ -1264,7 +1265,7 @@ function HistoryImportPreviewView({
       </p>
       {expires && !expired && (
         <p className="text-xs text-[var(--text-muted)]" data-testid="history-preview-expires">
-          {t(`${K}.previewExpires`, { when: expires.toLocaleTimeString() })}
+          {t(`${K}.previewExpires`, { when: expires.toLocaleTimeString(uiLocale()) })}
         </p>
       )}
       {expired && <Notice testId="history-preview-expired">{t(`${K}.previewExpired`)}</Notice>}

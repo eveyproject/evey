@@ -419,6 +419,7 @@ function AccessTab({ theme }: { theme: ReturnType<typeof useTheme> }) {
             </View>
             <AppSwitch
               value={settings?.defaultEnabled ?? false}
+              accessibilityLabel={t("admin.mediaRequests.accessDefaultLabel")}
               onValueChange={() => setDefault.mutate({ data: { enabled: !(settings?.defaultEnabled ?? false) } })}
               disabled={setDefault.isPending}
             />

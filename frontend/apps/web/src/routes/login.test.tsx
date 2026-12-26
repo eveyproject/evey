@@ -127,10 +127,18 @@ describe("LoginPage", () => {
   });
 
   it("shows error on failed login", async () => {
-    mockLogin.error = new Error("invalid credentials");
+    // The server answers in the viewer's language: the status decides.
+    mockLogin.error = Object.assign(new Error("Identifiants invalides"), { httpStatus: 401 });
     const LoginPage = await getLoginPage();
     render(React.createElement(LoginPage), { wrapper: createWrapper() });
-    expect(screen.getByTestId("login-error")).toBeInTheDocument();
+    expect(screen.getByTestId("login-error")).toHaveTextContent("Invalid username or password");
+  });
+
+  it("does not blame the credentials when the server failed", async () => {
+    mockLogin.error = Object.assign(new Error("boom"), { httpStatus: 503 });
+    const LoginPage = await getLoginPage();
+    render(React.createElement(LoginPage), { wrapper: createWrapper() });
+    expect(screen.getByTestId("login-error")).toHaveTextContent("Login failed. Please try again.");
   });
 
   it("shows SSO failed message when oidc_error search param present", async () => {

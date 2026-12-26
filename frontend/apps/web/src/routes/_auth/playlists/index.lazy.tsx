@@ -11,6 +11,7 @@ import { usePlaylistList, useDeletePlaylist, type Playlist } from "@/features/pl
 import { CreatePlaylistModal } from "@/features/playlist/CreatePlaylistModal";
 import { toast } from "@evey/store";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/playlists/")({
   component: PlaylistsIndex,
@@ -62,7 +63,7 @@ function PlaylistCard({ playlist, onDelete }: { playlist: Playlist; onDelete: ()
             <p className="text-xs truncate text-[var(--text-muted)]">{playlist.description}</p>
           )}
           <p className="text-xs mt-1 text-[var(--text-muted)]">
-            {t("media.created")} {new Date(playlist.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+            {t("media.created")} {new Date(playlist.created_at).toLocaleDateString(uiLocale(), { month: "short", day: "numeric", year: "numeric" })}
           </p>
         </div>
         <button

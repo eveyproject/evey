@@ -13,6 +13,7 @@ import { CHART_COLORS as GENRE_COLORS } from "@/constants/chartColors";
 
 import { useCssVar } from "@/hooks/useCssVar";
 import { MS_PER_HOUR, MS_PER_MINUTE } from "@/lib/time";
+import { uiLocale } from "@/utils/uiLocale";
 
 function formatWatchTime(ms: string | undefined): string {
   const total = parseInt(ms ?? "0");
@@ -47,7 +48,7 @@ function buildMonthlyData(byMonth: { year?: number; month?: number; totalTimeMs?
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const y = d.getFullYear();
     const m = d.getMonth() + 1;
-    const label = d.toLocaleDateString(undefined, { month: monthLabel });
+    const label = d.toLocaleDateString(uiLocale(), { month: monthLabel });
     const entry = byMonth.find((e) => e.year === y && e.month === m);
     const hours = parseInt(entry?.totalTimeMs ?? "0") / MS_PER_HOUR;
     result.push({ value: Math.round(hours * 10) / 10, label, key: `${y}-${m}` });

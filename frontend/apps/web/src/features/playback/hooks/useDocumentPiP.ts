@@ -100,6 +100,12 @@ export function useDocumentPiP(selector = "[data-player-container]"): UseDocumen
       preferInitialWindowPlacement: true,
     });
 
+    // The player closed while the browser was opening the window.
+    if (!container.isConnected) {
+      pipWindow.close();
+      return;
+    }
+
     copyStylesheets(document, pipWindow.document);
 
     // Capture the restoration anchor BEFORE moving - once moved, parentNode

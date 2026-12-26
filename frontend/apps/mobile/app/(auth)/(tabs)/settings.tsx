@@ -480,7 +480,7 @@ export default function SettingsScreen() {
           {biometricAvailable && (
             <View style={[s.row, { justifyContent: "space-between" }]}>
               <Text style={s.label}>{t("mobile.settings.biometricLogin") || "Biometric login"}</Text>
-              <AppSwitch value={biometricEnabled} onValueChange={toggleBiometric} />
+              <AppSwitch value={biometricEnabled} accessibilityLabel={t("mobile.settings.biometricLogin")} onValueChange={toggleBiometric} />
             </View>
           )}
           <Pressable style={s.row} onPress={() => router.push("/admin/api-keys")} accessible={true} accessibilityLabel={t("auth.apiKeys.title")} accessibilityRole="button"><Text style={s.label}>{t("auth.apiKeys.title")}</Text><ChevronRight color={theme.colors.textMuted} /></Pressable>

@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { V1StreamInfo } from "@evey/api";
 
+const sourceKeyOf = (src: string) => src.replace(/([?&])token=[^&]*/, "$1");
+
 interface AudioTrack {
   id: string;
   enabled: boolean;
@@ -104,7 +106,7 @@ export function useDirectPlayback({
       // re-renders the parent with a new URL, which re-runs this effect, and
       // a per-run flag then retried forever (Firefox on a .mkv it cannot
       // open: 660 reloads a minute, measured 2026-09-29).
-      const sourceKey = v.src.replace(/([?&])token=[^&]*/, "$1");
+      const sourceKey = sourceKeyOf(v.src);
       const tokenRefreshAttempted = refreshedForRef.current === sourceKey;
       // The most common error after a long pause is a 401 from the stream token
       // expiring (5-min sliding TTL). The HTML5 video element exposes only a
@@ -121,9 +123,12 @@ export function useDirectPlayback({
       ) {
         refreshedForRef.current = sourceKey;
         const positionSec = positionRef.current || (v.currentTime || 0);
+        const gone = () => videoRef.current !== v || sourceKeyOf(v.src) !== sourceKey;
         void (async () => {
           try {
             const newToken = await onStreamTokenRefreshRef.current();
+            // Another file took the element, or the player closed, meanwhile.
+            if (gone()) return;
             streamTokenRef.current = newToken;
             const nextSrc = replaceTokenInUrl(v.src, newToken);
             if (!nextSrc) {
@@ -134,7 +139,7 @@ export function useDirectPlayback({
             v.currentTime = positionSec;
             try { await v.play(); } catch (err) { console.warn("video.play after token refresh failed", err); }
           } catch {
-            setTranscodeMode(true);
+            if (!gone()) setTranscodeMode(true);
           }
         })();
         return;

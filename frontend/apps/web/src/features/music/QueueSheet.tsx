@@ -26,8 +26,8 @@ function QueueSheetBody({ className }: { className: string }) {
   const playing = useMusicPlayerStore((s) => s.playing);
   const play = useMusicPlayerStore((s) => s.play);
   const clearQueue = useMusicPlayerStore((s) => s.clearQueue);
-  const createPlaylist = useCreatePlaylist();
-  const addToPlaylist = useAddToPlaylist();
+  const createPlaylist = useCreatePlaylist({ ownErrorToast: true });
+  const addToPlaylist = useAddToPlaylist({ ownErrorToast: true });
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);

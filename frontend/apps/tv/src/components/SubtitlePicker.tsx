@@ -16,8 +16,8 @@ interface SubtitlePickerProps {
   onSelect: (index: number | null) => void;
 }
 
-function formatLabel(s: SubtitleStream): string {
-  const lang = s.language ?? "Unknown";
+function formatLabel(s: SubtitleStream, unknown: string): string {
+  const lang = s.language ?? unknown;
   const detail = s.title ?? "";
   return detail ? `${lang} - ${detail}` : lang;
 }
@@ -59,10 +59,10 @@ export function SubtitlePicker({ visible, onClose, streams, currentIndex, onSele
             </FocusableCard>
             {streams.map((s) => {
               const active = s.index === currentIndex;
-              const label = formatLabel(s);
+              const label = formatLabel(s, t("common.unknown", "Unknown"));
               const badges = [
-                s.isForced ? "Forced" : null,
-                s.isDefault ? "Default" : null,
+                s.isForced ? t("media.streams.forced", "Forced") : null,
+                s.isDefault ? t("media.streams.default", "Default") : null,
                 s.burnIn ? t("media.burnIn") : null,
               ].filter(Boolean).join(" · ");
               const fullLabel = badges ? `${label} (${badges})` : label;

@@ -35,6 +35,8 @@ func (s *CommandService) persistAndDispatch(ctx context.Context, n *notification
 		TitleParams:    push.params,
 		TitleFallback:  push.fallback,
 		Message:        n.Message,
+		BodyKey:        push.bodyKey,
+		BodyParams:     push.bodyParams,
 	}
 	if pubErr := s.events.Publish(ctx, evt); pubErr != nil {
 		slog.WarnContext(ctx, "publish notification.created", slog.Any("err", pubErr))

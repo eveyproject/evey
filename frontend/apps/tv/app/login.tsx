@@ -191,7 +191,7 @@ export default function Login() {
           {
             backgroundColor: theme.colors.accent,
             borderRadius: theme.radii.md,
-            borderColor: loginBtnFocused ? "#fff" : "transparent",
+            borderColor: loginBtnFocused ? theme.colors.text : "transparent",
           },
         ]}
       >

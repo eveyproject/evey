@@ -25,6 +25,8 @@ export function MusicBar() {
   const toggleShuffle = useMusicQueueStore((s) => s.toggleShuffle);
   const next = useMusicQueueStore((s) => s.next);
   const previous = useMusicQueueStore((s) => s.previous);
+  const skipUnplayable = useMusicQueueStore((s) => s.skipUnplayable);
+  const trackPlays = useMusicQueueStore((s) => s.trackPlays);
   const clear = useMusicQueueStore((s) => s.clear);
   const track = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
   const trackId = track?.id ?? null;
@@ -90,7 +92,8 @@ export function MusicBar() {
     <>
       <audio
         ref={audioRef}
-        onPlaying={() => setAudible(true)}
+        onPlaying={() => { trackPlays(); setAudible(true); }}
+        onError={() => { setAudible(false); if (audioRef.current?.getAttribute("src")) skipUnplayable(); }}
         onPause={() => setAudible(false)}
         onEnded={() => setAudible(false)}
       />

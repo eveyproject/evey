@@ -170,6 +170,11 @@ export interface MusicQueueState {
   playTrack: (index: number) => void;
   next: () => void;
   previous: () => void;
+  // The current track cannot be played: on to the next one, until every track
+  // of the queue has failed in a row (server away, session over). trackPlays
+  // tells the count to start again.
+  skipUnplayable: () => void;
+  trackPlays: () => void;
   togglePlay: () => void;
   toggleShuffle: () => void;
   clear: () => void;
@@ -192,6 +197,7 @@ export interface MusicQueueState {
  * shape is not versioned for storage.
  */
 export function createMusicQueueStore(storageName: string) {
+  let failedInARow = 0;
   const store = create<MusicQueueState>()(
     persist(
       (set, get) => ({
@@ -218,6 +224,19 @@ export function createMusicQueueStore(storageName: string) {
           }
           if (target === currentIndex) return;
           set({ currentIndex: target, isPlaying: true });
+        },
+
+        skipUnplayable: () => {
+          failedInARow++;
+          if (failedInARow < get().queue.length) {
+            get().next();
+            return;
+          }
+          failedInARow = 0;
+          set({ isPlaying: false });
+        },
+        trackPlays: () => {
+          failedInARow = 0;
         },
 
         previous: () => {

@@ -949,7 +949,7 @@ export default function MediaDetailScreen() {
               hasProgress && styles.playButtonLeft,
               {
                 backgroundColor: theme.colors.accent,
-                borderColor: focusedBtn === "play" ? "#fff" : "transparent",
+                borderColor: focusedBtn === "play" ? theme.colors.text : "transparent",
               },
             ]}
           >
@@ -970,7 +970,7 @@ export default function MediaDetailScreen() {
                 styles.playRestart,
                 {
                   backgroundColor: theme.colors.accent,
-                  borderColor: focusedBtn === "restart" ? "#fff" : "transparent",
+                  borderColor: focusedBtn === "restart" ? theme.colors.text : "transparent",
                   borderLeftColor: theme.colors.onAccent + "55",
                 },
               ]}

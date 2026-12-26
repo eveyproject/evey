@@ -9,7 +9,7 @@ vi.mock("react-native", () => ({
   Pressable: ({ children, onPress, disabled }: any) => React.createElement("button", { onClick: onPress, disabled }, children),
   ActivityIndicator: () => React.createElement("div", { "data-testid": "spinner" }),
   Switch: ({ value, onValueChange, accessibilityLabel }: any) =>
-    React.createElement("input", { type: "checkbox", "aria-label": accessibilityLabel ?? "cold", checked: value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onValueChange(e.target.checked) }),
+    React.createElement("input", { type: "checkbox", "aria-label": accessibilityLabel, checked: value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onValueChange(e.target.checked) }),
   TextInput: ({ value, onChangeText, accessibilityLabel }: any) =>
     React.createElement("input", { type: "text", "aria-label": accessibilityLabel ?? "input", value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChangeText(e.target.value) }),
   StyleSheet: { create: (s: any) => s },
@@ -63,7 +63,7 @@ describe("LoadTestSection (mobile)", () => {
     mount();
     const start = await screen.findByText("Start the test");
     fireEvent.click(screen.getByText("admin.loadtest.scenarioMkvgo"));
-    fireEvent.click(screen.getByLabelText("cold"));
+    fireEvent.click(screen.getByLabelText(/^Cold cache|coldCacheToggle/));
     fireEvent.click(start);
     await waitFor(() => expect(screen.getByText(/runningViewers\(4\)/)).toBeTruthy(), { timeout: 4000 });
     expect(screen.getByText(/runningElapsed\(0:09\)/)).toBeTruthy();

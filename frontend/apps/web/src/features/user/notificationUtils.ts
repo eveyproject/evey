@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { notificationLabel, notificationMessage, type NotificationLabelInput } from "@evey/api";
+import { uiLocale } from "@/utils/uiLocale";
 
 // Kept as this module's entry point; the wording lives in @evey/api so the
 // three apps share one implementation. Pass the whole notification: the
@@ -34,7 +35,7 @@ export function useRelativeTime() {
     if (hours < 24) return t("common.notifications.hoursAgo", { count: hours });
     const days = Math.floor(hours / 24);
     if (days < 7) return t("common.notifications.daysAgo", { count: days });
-    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return new Date(iso).toLocaleDateString(uiLocale(), { month: "short", day: "numeric" });
   };
 }
 

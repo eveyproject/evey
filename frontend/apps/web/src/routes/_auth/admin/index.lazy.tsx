@@ -4,6 +4,7 @@ import { useAdminSystemServiceGetDashboard } from "@evey/api";
 import { Spinner } from "@/components/ui/Spinner";
 import { DashboardStats } from "@/features/admin/DashboardStats";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/")({
   component: AdminDashboard,
@@ -21,7 +22,7 @@ function AdminDashboard() {
     <div className="flex flex-col gap-6">
       <PageHeader title={t("admin.dashboard.title")} actions={dataUpdatedAt > 0 ? (
         <p className="text-xs text-[var(--text-muted)]">
-          {t("admin.dashboard.autoRefresh", { time: new Date(dataUpdatedAt).toLocaleTimeString(), interval: "3s" })}
+          {t("admin.dashboard.autoRefresh", { time: new Date(dataUpdatedAt).toLocaleTimeString(uiLocale()), interval: "3s" })}
         </p>
       ) : undefined} />
       {dashLoading ? (

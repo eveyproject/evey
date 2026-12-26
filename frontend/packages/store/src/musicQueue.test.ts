@@ -103,6 +103,20 @@ describe("queue edited by hand", () => {
     expect(store.getState().currentIndex).toBe(0);
   });
 
+  it("the store: an unplayable track gives way to the next, and a queue that only fails stops", () => {
+    const store = createMusicQueueStore("test-queue-unplayable");
+    store.getState().setQueue([tr("a"), tr("b"), tr("c")], 0);
+    store.getState().skipUnplayable();
+    expect(store.getState()).toMatchObject({ currentIndex: 1, isPlaying: true });
+    store.getState().trackPlays();
+    store.getState().toggleShuffle();
+    store.getState().skipUnplayable();
+    store.getState().skipUnplayable();
+    expect(store.getState().isPlaying).toBe(true);
+    store.getState().skipUnplayable();
+    expect(store.getState().isPlaying).toBe(false);
+  });
+
   it("the store: adding to an empty queue starts it, and undoing that empties it", () => {
     const store = createMusicQueueStore("test-queue-empty");
     const added = store.getState().addToQueue([tr("a"), tr("b")]);

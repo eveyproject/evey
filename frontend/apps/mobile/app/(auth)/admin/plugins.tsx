@@ -152,6 +152,7 @@ function SchemaField({
         </View>
         <AppSwitch
           value={value === "true"}
+          accessibilityLabel={label}
           onValueChange={(v) => onChange(String(v))}
         />
       </View>
@@ -842,6 +843,7 @@ function PluginRow({
         </View>
         <AppSwitch
           value={plugin.enabled}
+          accessibilityLabel={plugin.name}
           onValueChange={onToggle}
           disabled={toggling}
         />

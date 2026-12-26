@@ -14,6 +14,12 @@ serverConnect:
   connect: Connexion
   connectionFailed: Connexion échouée
   unreachableSaved: "{{url}} ne répond pas. Vérifiez l'adresse ou votre connexion."
+  errorNoAnswer: "{{url}} n'a pas répondu en 8 secondes. Le serveur est sans doute arrêté ou injoignable : vérifiez qu'il tourne et que votre téléphone est sur le même réseau, ou que le serveur est accessible de l'extérieur."
+  errorUnreachable: "Impossible de joindre {{url}}. Vérifiez l'hôte et le port, et que le téléphone est sur le même Wi-Fi que le serveur ou que le serveur est accessible de l'extérieur."
+  hintTryHttp: "Cette adresse est en https:// : pour un serveur à la maison sans certificat, essayez http://."
+  hintTryHttps: "Si votre serveur utilise HTTPS, commencez l'adresse par https://."
+  errorCertificate: "Le certificat de {{url}} n'est pas reconnu. Pour un serveur à la maison sans certificat public, utilisez http:// au lieu de https://."
+  errorStatus: "{{url}} a répondu \"{{status}}\" au lieu d'un serveur Evey en marche. Vérifiez que l'adresse mène à Evey : bon hôte, bon port, pas de /api à la fin."
   notEvey: "{{url}} a répondu, mais ce n'est pas un serveur Evey. Vérifiez l'adresse (un portail Wi-Fi ou votre FAI peut répondre à la place)."
   unreachable: Impossible de joindre le serveur
   urlLabel: "URL du serveur"

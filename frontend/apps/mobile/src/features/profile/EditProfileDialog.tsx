@@ -234,6 +234,7 @@ export function EditProfileDialog({ open, onClose, profile, userId, hasKidsProfi
                 </View>
                 <AppSwitch
                   value={isKids}
+                  accessibilityLabel={t("auth.profile.fields.isKids", "Kids profile")}
                   onValueChange={setIsKids}
                 />
               </View>

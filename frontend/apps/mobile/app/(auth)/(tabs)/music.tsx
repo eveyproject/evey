@@ -605,7 +605,7 @@ export default function MusicScreen() {
             {/* Always show the track count (web parity); prepend the year only
                 when it is known - a year-less album used to show no line at all. */}
             <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-              {item.year > 0 ? `${item.year} · ` : ""}{item.trackCount} track{item.trackCount !== 1 ? "s" : ""}
+              {item.year > 0 ? `${item.year} · ` : ""}{t("media.music.trackCount", { count: item.trackCount })}
             </Text>
           </View>
         </TouchableOpacity>
@@ -653,7 +653,7 @@ export default function MusicScreen() {
           )}
           <Text style={[styles.artistName, { color: theme.colors.text }]} numberOfLines={2}>{item.name || "-"}</Text>
           <Text style={{ color: theme.colors.textMuted, fontSize: 11 }}>
-            {item.albumCount} album{item.albumCount !== 1 ? "s" : ""} · {item.trackCount} track{item.trackCount !== 1 ? "s" : ""}
+            {t("media.music.albumCount", { count: item.albumCount })} · {t("media.music.trackCount", { count: item.trackCount })}
           </Text>
         </TouchableOpacity>
       );

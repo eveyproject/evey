@@ -32,6 +32,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Modal } from "@/components/ui/Modal";
 import { useDemoLock, useDemoLockFor } from "@/hooks/useDemoMode";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/backup")({
   component: BackupPage,
@@ -49,7 +50,7 @@ function isValidCron(expr: string): boolean {
 
 function formatRunTime(iso: string | undefined, t: (k: string, opts?: Record<string, unknown>) => string, neverKey: string, timeKey: string): string {
   if (!iso) return t(neverKey);
-  return t(timeKey, { time: new Date(iso).toLocaleString() });
+  return t(timeKey, { time: new Date(iso).toLocaleString(uiLocale()) });
 }
 
 function ScheduleSection() {
@@ -281,7 +282,7 @@ function BackupRow({ backup }: { backup: Backup }) {
         {backup.id}
       </td>
       <td data-label={t("admin.backup.tableHeaders.date")} className="px-4 py-3 text-sm whitespace-nowrap text-[var(--text-muted)]">
-        {backup.createdAt ? new Date(backup.createdAt).toLocaleString() : ""}
+        {backup.createdAt ? new Date(backup.createdAt).toLocaleString(uiLocale()) : ""}
       </td>
       <td data-label={t("admin.backup.tableHeaders.version")} className="px-4 py-3 text-sm text-[var(--text-muted)]">
         {backup.version}
@@ -322,7 +323,7 @@ function BackupRow({ backup }: { backup: Backup }) {
           title={t("admin.backup.restoreBackupTitle")}
         >
           <p className="text-sm mb-4 text-[var(--text-muted)]">
-            {t("admin.backup.restoreConfirm", { date: backup.createdAt ? new Date(backup.createdAt).toLocaleString() : "" })}
+            {t("admin.backup.restoreConfirm", { date: backup.createdAt ? new Date(backup.createdAt).toLocaleString(uiLocale()) : "" })}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmRestore(false)}>
@@ -345,7 +346,7 @@ function BackupRow({ backup }: { backup: Backup }) {
           title={t("admin.backup.deleteBackupTitle")}
         >
           <p className="text-sm mb-4 text-[var(--text-muted)]">
-            {t("admin.backup.deleteConfirm", { date: backup.createdAt ? new Date(backup.createdAt).toLocaleString() : "" })}
+            {t("admin.backup.deleteConfirm", { date: backup.createdAt ? new Date(backup.createdAt).toLocaleString(uiLocale()) : "" })}
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setConfirmDelete(false)}>

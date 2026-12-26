@@ -262,7 +262,7 @@ export default function ServerConnect() {
         style={[
           s.connectBtn,
           {
-            borderColor: connectFocused ? "#fff" : "transparent",
+            borderColor: connectFocused ? theme.colors.text : "transparent",
           },
         ]}
       >
@@ -389,7 +389,7 @@ export default function ServerConnect() {
                 accessible={true}
                 accessibilityLabel={t("common.save", "Save")}
                 accessibilityRole="button"
-                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? "#fff" : theme.colors.accent }]}
+                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? theme.colors.text : theme.colors.accent }]}
               >
                 <Text style={[s.modalBtnText, { color: theme.colors.onAccent, fontWeight: "700" }]}>{t("common.save", "Save")}</Text>
               </Pressable>

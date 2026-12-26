@@ -210,6 +210,7 @@ export function LoadTestSection({ pools }: { pools: V1VideoPool[] }) {
               </Text>
               <AppSwitch
                 value={coldCache}
+                accessibilityLabel={t("admin.loadtest.coldCacheToggle", "Cold cache: measure the storage, not the RAM")}
                 onValueChange={setColdCache}
                 disabled={start.isPending}
               />

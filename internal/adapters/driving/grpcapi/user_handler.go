@@ -185,9 +185,9 @@ func (h *userHandler) ResetPassword(ctx context.Context, req *eveyv1.ResetPasswo
 		case errors.Is(err, appuser.ErrResetTokenInvalid):
 			span.SetStatus(otelcodes.Error, "invalid or expired reset token")
 			return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.auth.invalid_token")
-		case errors.Is(err, appuser.ErrPasswordTooShort):
-			span.SetStatus(otelcodes.Error, "password too short")
-			return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, "errors.auth.password_too_short")
+		case errors.Is(err, appuser.ErrPasswordTooShort), errors.Is(err, appuser.ErrPasswordTooLong):
+			span.SetStatus(otelcodes.Error, err.Error())
+			return nil, h.translator.TranslatedError(ctx, codes.InvalidArgument, passwordRuleKey(err))
 		default:
 			span.SetStatus(otelcodes.Error, err.Error())
 			return nil, internalError(ctx, "reset password", err)

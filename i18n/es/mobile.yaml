@@ -14,6 +14,12 @@ serverConnect:
   connect: Conectar
   connectionFailed: Conexión fallida
   unreachableSaved: "{{url}} no respondió. Comprueba la dirección o tu conexión."
+  errorNoAnswer: "{{url}} no respondió en 8 segundos. El servidor probablemente está apagado o fuera de alcance: comprueba que funciona y que tu teléfono está en la misma red, o que el servidor es accesible desde fuera."
+  errorUnreachable: "No se pudo contactar con {{url}}. Comprueba el host y el puerto, y que el teléfono está en la misma Wi-Fi que el servidor o que el servidor es accesible desde fuera."
+  hintTryHttp: "Esta dirección usa https://: para un servidor en casa sin certificado, prueba con http://."
+  hintTryHttps: "Si tu servidor usa HTTPS, empieza la dirección por https://."
+  errorCertificate: "El certificado de {{url}} no es de confianza. Para un servidor en casa sin certificado público, usa http:// en lugar de https://."
+  errorStatus: "{{url}} respondió \"{{status}}\" en lugar de un servidor Evey en marcha. Comprueba que la dirección lleva a Evey: host correcto, puerto correcto, sin /api al final."
   notEvey: "{{url}} respondió, pero no es un servidor Evey. Comprueba la dirección (puede responder un portal Wi-Fi o tu operador)."
   unreachable: No se puede alcanzar el servidor
   urlLabel: "URL del servidor"

@@ -24,6 +24,7 @@ import { Switch } from "@/components/ui/Switch";
 import { SecretReentryBadge } from "@/features/admin/SecretsReentry";
 import { AutomationForm } from "@/features/admin/automations/AutomationForm";
 import { useDemoLockFor } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/automations")({
   component: AutomationsPage,
@@ -63,7 +64,7 @@ function Deliveries({ id }: { id: string }) {
           {d.test && <span className="text-[var(--text-muted)]">{t("admin.automations.testSend")}</span>}
           {d.requestId && <span className="font-mono text-[var(--text-muted)]">{d.requestId}</span>}
           {d.error && <span className="text-[var(--color-danger)]">{d.error}</span>}
-          <span className="text-[var(--text-muted)] ml-auto">{d.sentAt ? new Date(d.sentAt).toLocaleString() : ""}</span>
+          <span className="text-[var(--text-muted)] ml-auto">{d.sentAt ? new Date(d.sentAt).toLocaleString(uiLocale()) : ""}</span>
           {d.resendable && d.id && (
             <Button
               variant="secondary"

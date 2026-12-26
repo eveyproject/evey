@@ -341,6 +341,7 @@ function SyncPlayPage() {
               <Button
                 variant="secondary"
                 disabled={state.trackIndex <= 0}
+                aria-label={t("common.previous")}
                 onClick={() => controls.sendPrev()}
               >
                 <SkipBack size={16} />
@@ -351,6 +352,7 @@ function SyncPlayPage() {
               <Button
                 variant="secondary"
                 disabled={state.trackIndex >= state.queue.length - 1}
+                aria-label={t("common.next")}
                 onClick={() => controls.sendNext()}
               >
                 <SkipForward size={16} />

@@ -56,7 +56,7 @@ async function download(path: string): Promise<string> {
   return URL.createObjectURL(await res.blob());
 }
 
-function acquire(viewer: string, path: string): Promise<string> {
+function acquire(viewer: string, path: string): Entry {
   current = viewer;
   const key = keyOf(viewer, path);
   let entry = kept.get(key);
@@ -72,12 +72,13 @@ function acquire(viewer: string, path: string): Promise<string> {
   entry.users++;
   kept.set(key, entry);
   evict();
-  return entry.url;
+  return entry;
 }
 
-function release(viewer: string, path: string) {
-  const entry = kept.get(keyOf(viewer, path));
-  if (entry) entry.users = Math.max(0, entry.users - 1);
+// Takes the entry itself: after a failed download, the key may name a newer
+// entry that others are using.
+function release(entry: Entry) {
+  entry.users = Math.max(0, entry.users - 1);
   evict();
 }
 
@@ -92,7 +93,8 @@ export function useSduiAsset(path: string, enabled: boolean): string | null {
   useEffect(() => {
     if (!enabled || path === "") return;
     let live = true;
-    acquire(viewer, path).then(
+    const entry = acquire(viewer, path);
+    entry.url.then(
       (url) => {
         if (live) setState({ viewer, path, url });
       },
@@ -100,7 +102,7 @@ export function useSduiAsset(path: string, enabled: boolean): string | null {
     );
     return () => {
       live = false;
-      release(viewer, path);
+      release(entry);
     };
   }, [viewer, path, enabled]);
   // A picture fetched as someone else is not shown while this viewer's own is on its way.

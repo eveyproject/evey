@@ -18,6 +18,7 @@ import { Modal } from "@/components/ui/Modal";
 import { WebhookForm } from "@/features/admin/WebhookForm";
 import { SecretReentryBadge } from "@/features/admin/SecretsReentry";
 import { useDemoLock, useDemoLockFor } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/webhooks")({
   component: WebhooksPage,
@@ -131,7 +132,7 @@ function WebhookRow({
         </button>
       </td>
       <td className="px-4 py-3 whitespace-nowrap text-sm text-[var(--text-muted)]" data-label={t("admin.webhooks.tableHeaders.created")}>
-        {webhook.createdAt ? new Date(webhook.createdAt).toLocaleString() : "-"}
+        {webhook.createdAt ? new Date(webhook.createdAt).toLocaleString(uiLocale()) : "-"}
       </td>
       <td className="px-4 py-3" data-label={t("admin.webhooks.tableHeaders.actions")}>
         <div className="flex gap-2 flex-wrap max-md:justify-end phone:justify-end">

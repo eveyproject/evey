@@ -21,22 +21,23 @@ import { scanLocalNetwork } from "../src/lib/network-scan";
 // describeConnectError turns the near-useless "Network request failed" that
 // React Native's fetch throws into an actionable, cause-specific hint - the
 // difference between a self-hoster giving up and fixing their URL/port/scheme.
-function describeConnectError(e: unknown, target: string): string {
+function describeConnectError(e: unknown, target: string, t: (key: string, fallback: string) => string): string {
   const raw = e instanceof Error ? e.message : String(e);
+  const say = (key: string, fallback: string) => t(`mobile.serverConnect.${key}`, fallback).replace("{{url}}", target);
   if (e instanceof Error && e.name === "AbortError") {
-    return `No response from ${target} within 8s.\n\nThe server is probably down or not reachable - check it's running and that your phone is on the same network (or the server is exposed to the internet).`;
+    return say("errorNoAnswer", "No response from {{url}} within 8 seconds.");
   }
   if (/network request failed|failed to fetch|typeerror/i.test(raw)) {
     const hint = /^https:/i.test(target)
-      ? "This is an HTTPS address - for a LAN/self-signed server, try http:// instead."
-      : "If your server uses HTTPS, switch the address to https://.";
-    return `Couldn't reach ${target}.\n\n• Double-check the host and port.\n• ${hint}\n• Make sure the phone is on the same Wi-Fi as the server (or the server is reachable from outside).`;
+      ? say("hintTryHttp", "This is an https:// address: for a server at home without a certificate, try http:// instead.")
+      : say("hintTryHttps", "If your server uses HTTPS, start the address with https://.");
+    return `${say("errorUnreachable", "Could not reach {{url}}.")}\n\n${hint}`;
   }
   if (/certificate|ssl|\btls\b|trust anchor/i.test(raw)) {
-    return `TLS/certificate problem reaching ${target}.\n\nFor a self-signed or local server, connect over http:// instead of https://.`;
+    return say("errorCertificate", "The certificate of {{url}} is not trusted.");
   }
   if (/^HTTP \d/.test(raw)) {
-    return `${target} answered "${raw}" instead of a healthy Evey server.\n\nCheck the URL points to your Evey instance (right host, port and path - no trailing /api).`;
+    return say("errorStatus", '{{url}} answered "{{status}}" instead of a healthy Evey server.').replace("{{status}}", raw);
   }
   return `${raw}\n\n(${target})`;
 }
@@ -235,7 +236,7 @@ export default function ServerConnect() {
     } catch (e) {
       Alert.alert(
         t("mobile.serverConnect.connectionFailed", "Connection failed"),
-        describeConnectError(e, trimmed),
+        describeConnectError(e, trimmed, t),
       );
     } finally {
       clearTimeout(timer);

@@ -25,8 +25,8 @@ describe("normalizeLangCode", () => {
     expect(normalizeLangCode("FR-fr")).toBe("fr");
   });
 
-  it("falls back to a 2-letter slice for codes outside the table", () => {
-    expect(normalizeLangCode("xyz")).toBe("xy");
+  it("keeps a code outside the table whole", () => {
+    expect(normalizeLangCode("xyz")).toBe("xyz");
   });
 
   it("is empty-safe", () => {

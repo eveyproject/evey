@@ -140,6 +140,7 @@ export default function ParentalSettingsScreen() {
             </View>
             <AppSwitch
               value={enabled}
+              accessibilityLabel={t("auth.settings.parental.enable", "Enable parental controls")}
               onValueChange={handleToggle}
             />
           </View>

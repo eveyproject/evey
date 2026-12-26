@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { uiLocale } from "@/utils/uiLocale";
 
 // The avatar route is the same one the profile switcher uses; a profile with no
 // uploaded picture falls back to its initial.
@@ -69,7 +70,7 @@ export function UserProfilesPanel({ user, profiles }: { user: V1User; profiles: 
             <span className="whitespace-nowrap phone:whitespace-normal text-xs text-[var(--text-muted)]">
               {t("admin.users.lastActive")}
               {": "}
-              {p.lastActiveAt ? new Date(p.lastActiveAt).toLocaleString() : t("admin.users.never")}
+              {p.lastActiveAt ? new Date(p.lastActiveAt).toLocaleString(uiLocale()) : t("admin.users.never")}
             </span>
           </div>
           <div className="ml-1 flex gap-1 max-sm:ml-0 max-sm:w-full max-sm:flex-wrap phone-land:shrink-0">

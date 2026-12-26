@@ -22,6 +22,10 @@ type NotificationCreated struct {
 	TitleParams   map[string]string
 	TitleFallback string
 	Message       string
+	// BodyKey/BodyParams name the body the same way when Message is a machine
+	// value ("approved", "movie"); empty, the body is Message as stored.
+	BodyKey    string
+	BodyParams map[string]string
 }
 
 func (e NotificationCreated) EventName() string { return "notification.created" }

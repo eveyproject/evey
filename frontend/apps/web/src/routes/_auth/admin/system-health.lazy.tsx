@@ -13,6 +13,7 @@ import { SystemTrends } from "@/features/admin/SystemTrends";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
 import type { V1SystemInfo } from "@evey/api";
 import { videoCapacityTable, type VideoCapacityTable } from "@evey/client";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/system-health")({
   // Every control here is an operator write the demo refuses (DemoReadOnly).
@@ -505,7 +506,7 @@ function SystemHealthPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title={t("admin.systemHealth.title")}
-        subtitle={dataUpdatedAt > 0 ? t("admin.systemHealth.autoRefresh", { time: new Date(dataUpdatedAt).toLocaleTimeString() }) : undefined}
+        subtitle={dataUpdatedAt > 0 ? t("admin.systemHealth.autoRefresh", { time: new Date(dataUpdatedAt).toLocaleTimeString(uiLocale()) }) : undefined}
         actions={<DiagnosticExport />}
       />
 
