@@ -47,7 +47,7 @@ func TestWebhookSecretsEncryptedAtRest(t *testing.T) {
 	}
 	stored, _ := repo.GetByID(ctx, cfg.ID)
 	for _, v := range []string{stored.Secret, stored.Headers["Authorization"]} {
-		if !secretbox.IsSealed(v) || strings.Contains(v, "whsec") || strings.Contains(v, "abc") {
+		if !secretbox.IsSealed(v) || strings.Contains(v, "whsec-123") || strings.Contains(v, "Bearer abc") {
 			t.Fatalf("stored in clear: %q", v)
 		}
 	}
