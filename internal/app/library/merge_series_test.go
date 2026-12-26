@@ -720,6 +720,26 @@ func TestMergeSeries_AcrossTwoFoldersOfTheLibrary(t *testing.T) {
 	assert.True(t, exists(a), "a library folder is never removed, even empty")
 }
 
+// The disk of the target is not mounted: its library folder is there, empty.
+// Files moved in would sit under the mount point, out of sight once it is back.
+func TestMergeSeries_RefusesATargetWhoseDiskIsNotMounted(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	f := newMergeFix(t, a, b)
+	f.season("tgt-s2", "tgt", 2)
+	f.row("t1", "tgt-s2", 1, filepath.Join(b, tgtShow, "S02", "Show S02E01.mkv"))
+	f.season("src-s2", "src", 2)
+	from := filepath.Join(a, srcShow, "S02", "Show the long story S02E03.mkv")
+	f.episode("e3", "src-s2", 3, from)
+
+	_, err := f.svc.MergeSeries(context.Background(), "src", "tgt")
+
+	var refused *MergeRefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, MergeNoFolder, refused.State)
+	assert.True(t, exists(from))
+	assert.False(t, lexists(filepath.Join(b, tgtShow)))
+}
+
 // A show whose files sit at the top of the library: emptied, the library's
 // own folder stays, and so does a folder that still holds something.
 func TestMergeSeries_NeverRemovesTheLibraryFolderNorAFolderInUse(t *testing.T) {

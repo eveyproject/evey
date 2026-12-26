@@ -7,7 +7,10 @@
 // rounding workaround that every site was reinventing.
 package scanindex
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // SameMtime treats two filesystem timestamps as equal when they match at
 // Postgres-storage precision, accepting a ±1µs rounding drift. The
@@ -48,7 +51,7 @@ type Summary struct {
 // ready for per-file lookup during a scan pass.
 type Index struct {
 	byPath map[string]Summary
-	byHash map[string]Summary
+	byHash map[string][]Summary
 }
 
 // New builds an Index from a slice of summaries. Hash entries are
@@ -56,12 +59,12 @@ type Index struct {
 func New(summaries []Summary) *Index {
 	idx := &Index{
 		byPath: make(map[string]Summary, len(summaries)),
-		byHash: make(map[string]Summary, len(summaries)),
+		byHash: make(map[string][]Summary, len(summaries)),
 	}
 	for _, s := range summaries {
 		idx.byPath[s.Path] = s
 		if s.Hash != "" {
-			idx.byHash[s.Hash] = s
+			idx.byHash[s.Hash] = append(idx.byHash[s.Hash], s)
 		}
 	}
 	return idx
@@ -103,19 +106,26 @@ func (idx *Index) ExistingHash(path string) (hash string, found bool) {
 }
 
 // Moved returns the existing ID of a row whose stored hash matches the
-// incoming hash, provided no row already exists at the incoming path.
-// This flags a rename/relocation - the caller updates the path in
-// place instead of reprocessing content. Empty hash never matches.
-func (idx *Index) Moved(incomingPath, hash string) (existingID string, moved bool) {
+// incoming hash and whose own file is gone, provided no row already exists at
+// the incoming path. This flags a rename/relocation - the caller updates the
+// path in place instead of reprocessing content. Empty hash never matches.
+//
+// stillThere answers for the row's file: a copy hashes like its original, and
+// taking the row for it would drop the original from the library. A row is
+// handed out once, so two new copies of a file that moved do not share it.
+func (idx *Index) Moved(incomingPath, hash string, stillThere func(path string) bool) (existingID string, moved bool) {
 	if hash == "" {
 		return "", false
 	}
 	if _, hasAtPath := idx.byPath[incomingPath]; hasAtPath {
 		return "", false
 	}
-	ex, found := idx.byHash[hash]
-	if !found {
-		return "", false
+	for i, ex := range idx.byHash[hash] {
+		if stillThere(ex.Path) {
+			continue
+		}
+		idx.byHash[hash] = slices.Delete(idx.byHash[hash], i, i+1)
+		return ex.ID, true
 	}
-	return ex.ID, true
+	return "", false
 }

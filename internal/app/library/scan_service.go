@@ -776,16 +776,8 @@ func (s *ScanService) detectChanges(ctx context.Context, files []library.Scanned
 			}
 		}
 
-		if movedID, isMove := idx.Moved(f.Path, f.Fingerprint); isMove {
+		if movedID, isMove := idx.Moved(f.Path, f.Fingerprint, s.scanner.FileExists); isMove {
 			fullItem, getErr := s.mediaItems.GetByID(ctx, shared.MediaItemID(movedID))
-			if getErr == nil && fullItem.File != nil && s.scanner.FileExists(fullItem.File.Path) {
-				// The matched item's file is still on disk: f shares its size+mtime
-				// fingerprint but is a DISTINCT file (a collision, e.g. cp -p), not a
-				// move. Process it as a new item instead of repointing the existing
-				// one onto f's path (which would erase the original from the library).
-				toProcess = append(toProcess, scanWork{file: f})
-				continue
-			}
 			if getErr != nil {
 				slog.WarnContext(ctx, "get moved item", slog.String("media_id", movedID), slog.Any("err", getErr))
 			} else {
