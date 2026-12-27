@@ -1,5 +1,5 @@
 ---
-source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
+source_sha: 8b776fce9f0f82a44316b03ebaf7bf87d5ffe313a61a6e62ed757ec97b93eed7
 reviewed: true
 ---
 # Copias de seguridad y actualizaciones { #backups-and-updates }
@@ -208,14 +208,9 @@ Eso es toda la actualización.
    rollback` muestra los pasos exactos, con la ruta del archivo.
 3. Ejecuta `docker compose up -d`.
 
-Las huellas de la detección de intros son los únicos datos que no vuelven atrás contigo. El primer
-arranque de una versión que las guarda en `./evey-data/fingerprints` las mueve
-allí desde la base de datos y borra las filas que movió. Una versión anterior
-solo las lee de la base de datos, no encuentra ninguna y las vuelve a calcular
-a partir de los archivos a medida que avanza la detección de intros: no se
-pierde nada, pero el servidor está más ocupado durante un tiempo. Una copia de
-seguridad hecha antes de la actualización todavía contiene esas filas, y
-restaurarla las recupera.
+Las huellas de detección de intros no te acompañan al volver a una versión
+anterior a la 0.1.8: esa versión las vuelve a calcular a partir de los
+archivos, y el servidor está más ocupado durante un tiempo.
 
 Las apps de Android no retroceden con el servidor: conservan el código de la
 app más reciente que han ejecutado, y el servidor más antiguo tiene que

@@ -1183,7 +1183,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	cardFPStore := filesystem.NewCardFingerprintStore(fingerprintRoot)
 	introDetectionSvc.WithCardFingerprintCache(cardFPStore)
 	introDetectionSvc.WithKeyframeThumbnailer(infra.introDetector)
-	startFingerprintHousekeeping(ctx, db, r, audioFPStore, phashFPStore, cardFPStore)
+	startFingerprintHousekeeping(ctx, db, audioFPStore, phashFPStore, cardFPStore)
 	introDetectionSvc.WithChapterRepo(r.Chapter)
 	chroma := ffmpeg.NewChromaprinter("fpcalc")
 	chroma.WithBusyChecker(isBusy)
@@ -1389,16 +1389,13 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 			profileRepo:       r.Profile,
 			serverCfgRepo:     r.ServerCfg,
 			mediaItemRepo:     r.MediaItem,
-			directPlayRefusals: func(ctx context.Context, id string) error {
-				return r.MediaItem.MarkDirectPlayRefused(ctx, shared.MediaItemID(id))
-			},
-			userRepo:         r.User,
-			apiKeyRepo:       r.APIKey,
-			pluginRepo:       r.Plugin,
-			pluginDataRepo:   r.PluginData,
-			quickConnectRepo: r.QuickConnect,
-			introMetaCache:   r.IntroMetadataCache,
-			repairJournal:    postgres.NewRepairJournalRepository(r.AuditLog),
+			userRepo:          r.User,
+			apiKeyRepo:        r.APIKey,
+			pluginRepo:        r.Plugin,
+			pluginDataRepo:    r.PluginData,
+			quickConnectRepo:  r.QuickConnect,
+			introMetaCache:    r.IntroMetadataCache,
+			repairJournal:     postgres.NewRepairJournalRepository(r.AuditLog),
 		},
 		cfgStore:          httpapi.NewServerConfigStore(r.ServerCfg),
 		serverCfgSvc:      serverCfgSvc,

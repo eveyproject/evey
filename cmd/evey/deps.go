@@ -191,17 +191,14 @@ type repoDeps struct {
 	profileRepo       domainuser.ProfileRepository
 	serverCfgRepo     domainshared.ServerConfigRepository
 	mediaItemRepo     mediaItemCounter
-	// directPlayRefusals records a device's refusal of a raw file on the
-	// catalog (the player-event beacon).
-	directPlayRefusals httpapi.DirectPlayRefusalRecorder
-	userRepo           domainuser.UserRepository
-	apiKeyRepo         domainuser.APIKeyRepository
-	pluginRepo         domainplugin.PluginRepository
-	pluginDataRepo     domainplugin.PluginDataRepository
-	quickConnectRepo   domainuser.QuickConnectRepository
-	introMetaCache     grpcapi.IntroCacheInvalidator
-	// repairJournal records every media rewrite. Its absence is why the
-	// 2026-07-13 batch could not be explained seven weeks later.
+	userRepo          domainuser.UserRepository
+	apiKeyRepo        domainuser.APIKeyRepository
+	pluginRepo        domainplugin.PluginRepository
+	pluginDataRepo    domainplugin.PluginDataRepository
+	quickConnectRepo  domainuser.QuickConnectRepository
+	introMetaCache    grpcapi.IntroCacheInvalidator
+	// repairJournal records every media rewrite. Without it a past
+	// batch cannot be explained.
 	repairJournal appmaintenance.RepairJournal
 }
 

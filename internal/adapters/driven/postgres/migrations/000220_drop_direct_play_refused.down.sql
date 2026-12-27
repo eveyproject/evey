@@ -1,0 +1,1 @@
+ALTER TABLE media_files ADD COLUMN IF NOT EXISTS direct_play_refused BOOLEAN NOT NULL DEFAULT false;

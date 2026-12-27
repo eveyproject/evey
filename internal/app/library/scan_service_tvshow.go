@@ -157,15 +157,6 @@ func (s *ScanService) scanTVShowFiles(ctx context.Context, libraryID string, fil
 			return ex, false, nil
 		}
 		if ex, ok := byTitleKey[titleKey{item.Type, scanKey(item), item.ParentID}]; ok {
-			if itemFP(ex) != fp {
-				if ex.File == nil {
-					ex.File = &library.MediaFile{}
-				}
-				ex.File.Fingerprint = fp
-				if updateErr := s.mediaItems.Update(ctx, ex); updateErr != nil {
-					slog.WarnContext(ctx, "update media item fingerprint failed", slog.String("media_id", string(ex.ID)), slog.Any("err", updateErr))
-				}
-			}
 			return ex, false, nil
 		}
 		if createErr := s.mediaItems.Create(ctx, item); createErr != nil {

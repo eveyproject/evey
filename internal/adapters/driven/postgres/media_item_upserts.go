@@ -13,7 +13,6 @@ import (
 
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/ratings"
-	"github.com/eveyproject/evey/internal/domain/shared"
 )
 
 // RefreshFileState re-stamps ONLY the change-detection columns (file_size,
@@ -69,19 +68,6 @@ func (r *MediaItemRepository) SetContainerDamage(ctx context.Context, path strin
 		`UPDATE media_files SET container_damaged_bytes = $1, container_check_version = $2 WHERE file_path = $3`,
 		damagedBytes, library.ContainerCheckVersion, path); err != nil {
 		return fmt.Errorf("set media_files container damage: %w", err)
-	}
-	return nil
-}
-
-// MarkDirectPlayRefused records that a device's demuxer refused the item's
-// file: every later play of it is remuxed (MediaFile.RefusesDirectPlay).
-func (r *MediaItemRepository) MarkDirectPlayRefused(ctx context.Context, id shared.MediaItemID) error {
-	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
-	defer cancel()
-	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
-		`UPDATE media_files SET direct_play_refused = true WHERE media_item_id = $1 AND NOT direct_play_refused`,
-		string(id)); err != nil {
-		return fmt.Errorf("mark media_files direct play refused: %w", err)
 	}
 	return nil
 }
@@ -190,16 +176,7 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 		   stream_probe_version = EXCLUDED.stream_probe_version,
 		   parser_version = EXCLUDED.parser_version,
 		   container_damaged_bytes = EXCLUDED.container_damaged_bytes,
-		   container_check_version = EXCLUDED.container_check_version,
-		   -- A refusal belongs to the bytes a device was handed: other bytes
-		   -- (a replaced or repaired file) are owed a fresh chance. Never
-		   -- written from the struct, so a scan holding an older read of the
-		   -- row cannot erase a refusal reported meanwhile.
-		   direct_play_refused = CASE
-		     WHEN media_files.file_size IS DISTINCT FROM EXCLUDED.file_size
-		       OR (media_files.file_fingerprint IS NOT NULL AND EXCLUDED.file_fingerprint IS NOT NULL
-		           AND media_files.file_fingerprint <> EXCLUDED.file_fingerprint)
-		     THEN false ELSE media_files.direct_play_refused END)`)
+		   container_check_version = EXCLUDED.container_check_version)`)
 	} else if !create {
 		ctes = append(ctes, `fd AS (DELETE FROM media_files WHERE media_item_id IN (SELECT id FROM u))`)
 	}

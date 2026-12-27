@@ -1,5 +1,5 @@
 ---
-source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
+source_sha: 8b776fce9f0f82a44316b03ebaf7bf87d5ffe313a61a6e62ed757ec97b93eed7
 reviewed: true
 ---
 # Sicherungen und Updates { #backups-and-updates }
@@ -210,14 +210,9 @@ Das ist das ganze Update.
    aus, mit dem Pfad der Datei.
 3. Führen Sie `docker compose up -d` aus.
 
-Die Fingerabdrücke der Intro-Erkennung sind die einzigen Daten, die Ihnen nicht
-folgen. Der erste Start einer Version, die sie in `./evey-data/fingerprints`
-ablegt, verschiebt sie dorthin aus der Datenbank und löscht die verschobenen
-Zeilen. Eine ältere Version liest sie nur aus der Datenbank, findet keine und
-berechnet sie während der Intro-Erkennung aus den Mediendateien neu: Es geht
-nichts verloren, aber der Server ist eine Weile stärker ausgelastet. Eine vor
-dem Update angelegte Sicherung enthält die Zeilen noch, und ihre
-Wiederherstellung bringt sie zurück.
+Die Fingerabdrücke der Intro-Erkennung folgen nicht in eine Version vor 0.1.8:
+Sie berechnet sie aus den Mediendateien neu, und der Server ist eine Weile
+stärker ausgelastet.
 
 Die Android-Apps gehen nicht mit dem Server zurück: Sie behalten den neuesten
 App-Code, den sie ausgeführt haben, und der ältere Server muss damit
