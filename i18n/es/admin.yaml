@@ -2452,7 +2452,7 @@ shareLinks:
   unlimited: "ilimitado"
 
 settingsLayout:
-  pageSubtitle: Todos los ajustes del servidor, ordenados por temas. Pulsa la «i» junto a un ajuste para saber para qué sirve.
+  pageSubtitle: Todos los ajustes del servidor, ordenados por temas. Pulsa <icon/> junto a un ajuste para saber para qué sirve.
   sectionsLabel: Secciones de ajustes
   moreInfo: 'Más información: {{label}}'
   'on': Activado

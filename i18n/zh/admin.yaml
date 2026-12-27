@@ -2452,7 +2452,7 @@ shareLinks:
   unlimited: "无限"
 
 settingsLayout:
-  pageSubtitle: 服务器的全部设置，按主题归类。点击设置旁的“i”即可了解它的作用。
+  pageSubtitle: 服务器的全部设置，按主题归类。点击设置旁的 <icon/> 即可了解它的作用。
   sectionsLabel: 设置分区
   moreInfo: 详细说明：{{label}}
   'on': 开

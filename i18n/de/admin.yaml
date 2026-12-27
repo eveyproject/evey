@@ -2452,7 +2452,7 @@ shareLinks:
   unlimited: "unbegrenzt"
 
 settingsLayout:
-  pageSubtitle: Alle Einstellungen des Servers, nach Themen geordnet. Klicken Sie auf das „i“ neben einer Einstellung, um zu erfahren, wofür sie da ist.
+  pageSubtitle: Alle Einstellungen des Servers, nach Themen geordnet. Klicken Sie auf <icon/> neben einer Einstellung, um zu erfahren, wofür sie da ist.
   sectionsLabel: Bereiche der Einstellungen
   moreInfo: 'Mehr dazu: {{label}}'
   'on': An

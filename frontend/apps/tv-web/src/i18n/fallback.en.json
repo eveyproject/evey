@@ -2132,7 +2132,7 @@
   "admin.settingsLayout.nextSweepHint": "Applies at the next daily cleanup, no restart needed.",
   "admin.settingsLayout.off": "Off",
   "admin.settingsLayout.on": "On",
-  "admin.settingsLayout.pageSubtitle": "Every server setting, grouped by topic. Click the \"i\" next to a setting to learn what it does.",
+  "admin.settingsLayout.pageSubtitle": "Every server setting, grouped by topic. Click <icon/> next to a setting to learn what it does.",
   "admin.settingsLayout.perCorePlaceholder": "One per processor core",
   "admin.settingsLayout.rawEntriesWarning": "Expert area: these are the raw values the settings of the other sections are stored in. A wrong key or value can break a feature. Use the other sections whenever you can.",
   "admin.settingsLayout.runNow": "Run now",

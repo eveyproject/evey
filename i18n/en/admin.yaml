@@ -2452,7 +2452,7 @@ shareLinks:
   unlimited: "unlimited"
 
 settingsLayout:
-  pageSubtitle: Every server setting, grouped by topic. Click the "i" next to a setting to learn what it does.
+  pageSubtitle: Every server setting, grouped by topic. Click <icon/> next to a setting to learn what it does.
   sectionsLabel: Settings sections
   moreInfo: 'More info: {{label}}'
   'on': 'On'
