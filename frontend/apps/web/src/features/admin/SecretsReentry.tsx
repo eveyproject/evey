@@ -69,7 +69,7 @@ export function SecretsStatusBanner() {
     >
       <p className="flex items-center gap-2 text-sm font-semibold text-[var(--text)]">
         <KeyRound size={ICON.md} className="text-[var(--warning)]" aria-hidden="true" />
-        {keyOk ? t("admin.secrets.bannerTitle", { n: String(list.length) }) : t("admin.secrets.keyMissingTitle")}
+        {keyOk ? t("admin.secrets.bannerTitle", { count: list.length }) : t("admin.secrets.keyMissingTitle")}
       </p>
       {!keyOk && (
         <p className="text-xs text-[var(--text-muted)]">
