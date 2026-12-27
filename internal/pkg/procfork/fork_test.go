@@ -305,3 +305,17 @@ func TestCommand_ScanForkWaitsForTheCPUBudget(t *testing.T) {
 	}
 	hfin(nil, nil)
 }
+
+// Not parallel: it shortens the bound every Scan fork reads.
+func TestRun_ScanThatNeverEndsIsStopped(t *testing.T) {
+	prev := scanMaxRun
+	scanMaxRun = 200 * time.Millisecond
+	defer func() { scanMaxRun = prev }()
+	started := time.Now()
+	if err := Run(context.Background(), Options{Class: Scan, Site: "t", UnboundedThreads: true}, "tail", "-f", "/dev/null"); err == nil {
+		t.Fatal("a scan past its bound must fail")
+	}
+	if d := time.Since(started); d > 10*time.Second {
+		t.Fatalf("stopped after %s", d)
+	}
+}

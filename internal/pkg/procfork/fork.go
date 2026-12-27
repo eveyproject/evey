@@ -25,6 +25,11 @@ import (
 // a clean, attributable failure instead of a kernel OOM kill.
 var ErrMemoryCapExceeded = errors.New("procfork: memory cap exceeded")
 
+// scanMaxRun bounds a Scan process: an ffmpeg stuck under its memory cap never
+// exits, and holds its CPU slot and its task for good. Far above the longest
+// legitimate decode of a film on a slow host. A variable for the test.
+var scanMaxRun = 12 * time.Hour
+
 // Options selects the policy for one process.
 type Options struct {
 	Class Class
@@ -86,7 +91,7 @@ func CPUBudget() *cpubudget.Budget { return cpuBudgetRef.Load() }
 
 // HoldScanSlot takes one slot of ctx's task for a pipeline of Scan forks run
 // under the returned context: each fork charging its own slot left fpcalc
-// waiting on its own decoder's until the timeout (one-slot share, 2026-09-27).
+// waiting on its own decoder's until the timeout (one-slot share).
 func HoldScanSlot(ctx context.Context) (context.Context, func(), error) {
 	return holdScanSlot(ctx, cpuBudgetRef.Load())
 }
@@ -159,7 +164,11 @@ func command(ctx context.Context, budget *cpubudget.Budget, o Options, bin strin
 	argv := prefix(o, rssCap)
 	argv = append(argv, bin)
 	argv = append(argv, args...)
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // fixed binaries, args built by the callers
+	runCtx, cancel := ctx, context.CancelFunc(func() {})
+	if o.Class == Scan {
+		runCtx, cancel = context.WithTimeout(ctx, scanMaxRun)
+	}
+	cmd := exec.CommandContext(runCtx, argv[0], argv[1:]...) //nolint:gosec // fixed binaries, args built by the callers
 	cmd.Env = childEnv(os.Environ())
 	DieWithParent(cmd)
 
@@ -169,6 +178,7 @@ func command(ctx context.Context, budget *cpubudget.Budget, o Options, bin strin
 	var result error
 	finish := func(runErr error, stderr []byte) error {
 		once.Do(func() {
+			cancel()
 			release()
 			releaseCPU()
 			track.remove(cmd, cpuSeconds(cmd))
@@ -215,7 +225,7 @@ func prefix(o Options, rssCap int64) []string {
 // boundFilterThreads caps an ffmpeg's filter graph at the decoder's threads.
 // -threads before -i only sizes the decoder; the filters default to one
 // thread per host core, so a one-slot complexity burst took 2.4 cores
-// (measured 2026-09-25, signalstats+scdet on 1080p; 1.3 with this cap).
+// (measured, signalstats+scdet on 1080p; 1.3 with this cap).
 func boundFilterThreads(bin string, args []string) []string {
 	if filepath.Base(bin) != "ffmpeg" || slices.Contains(args, "-filter_threads") {
 		return args
