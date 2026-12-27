@@ -209,7 +209,6 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		FFmpegFailureClass: ffmpeg.ClassifyHWFailure,
 		AudioOrch:          deps.media.audioOrch,
 		QoESink:            deps.media.qoeSink,
-		DirectPlayRefusals: deps.repos.directPlayRefusals,
 		DeviceDecoders:     deps.deviceDecoders,
 		QoEQuerySvc:        deps.media.qoeQuerySvc,
 		QoEDecisionRecord: func(ctx context.Context, profileID, mediaItemID string, d domainqoe.Decision) {

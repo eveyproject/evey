@@ -327,11 +327,6 @@ type MediaFile struct {
 	// ContainerCheckVersion is the ContainerCheckVersion the container was
 	// last checked at (0 = never): a row below it is owed a check.
 	ContainerCheckVersion int
-	// DirectPlayRefused: a player's demuxer refused this exact file. A
-	// defect the check did not see (in the body, or that a stricter demuxer
-	// than mkvgo's trips on) is learnt from the first device that hits it
-	// and spares every later one. Cleared when the file changes.
-	DirectPlayRefused bool
 }
 
 // ContainerCheckVersion is the current revision of the container check.
@@ -343,9 +338,10 @@ type MediaFile struct {
 const ContainerCheckVersion = 2
 
 // RefusesDirectPlay reports a file no device gets whole: its container is
-// damaged, or a device's demuxer already refused it. The tracks still copy.
+// damaged. The tracks still copy. A demuxer that refuses a file the check
+// found sound speaks for its own device only: the app asks again for a remux.
 func (f *MediaFile) RefusesDirectPlay() bool {
-	return f != nil && (f.ContainerDamagedBytes > 0 || f.DirectPlayRefused)
+	return f != nil && f.ContainerDamagedBytes > 0
 }
 
 // ParserVersion is the current revision of the path parser. Bump when the

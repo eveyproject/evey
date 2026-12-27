@@ -12,41 +12,6 @@ import (
 	"github.com/eveyproject/evey/internal/domain/library"
 )
 
-// A device's refusal belongs to the bytes it was handed: a scan rewriting
-// the same file keeps it, a replaced or repaired file (other size, other
-// fingerprint) is handed over whole again.
-func TestMediaItemRepo_DirectPlayRefused_FollowsTheBytes(t *testing.T) {
-	db, cleanup := testhelpers.StartPostgres(t)
-	defer cleanup()
-	ctx := context.Background()
-	repo := postgres.NewMediaItemRepository(db)
-	require.NoError(t, postgres.NewLibraryRepository(db).Create(ctx, newTestLibrary("dplib")))
-	item := fullItem("dp1", "dplib", "fp-dp1")
-	require.NoError(t, repo.Create(ctx, item))
-
-	require.NoError(t, repo.MarkDirectPlayRefused(ctx, item.ID))
-	got, err := repo.GetByID(ctx, item.ID)
-	require.NoError(t, err)
-	assert.True(t, got.File.DirectPlayRefused)
-	assert.True(t, got.File.RefusesDirectPlay())
-
-	// A scan holding an older read of the row writes it back: the refusal
-	// stays, the struct never carries it.
-	item.Title = "Rescanned"
-	require.NoError(t, repo.Update(ctx, item))
-	got, err = repo.GetByID(ctx, item.ID)
-	require.NoError(t, err)
-	assert.True(t, got.File.DirectPlayRefused, "same bytes, same refusal")
-
-	// The file was replaced.
-	item.File.Size++
-	item.File.Fingerprint = "fp-dp1-new"
-	require.NoError(t, repo.Update(ctx, item))
-	got, err = repo.GetByID(ctx, item.ID)
-	require.NoError(t, err)
-	assert.False(t, got.File.DirectPlayRefused, "other bytes get a fresh chance")
-}
-
 // The media-health scan's diagnosis reaches the row by path, with the check
 // version, and a clean one clears it.
 func TestMediaItemRepo_SetContainerDamage(t *testing.T) {
