@@ -1183,7 +1183,7 @@ func buildAppServices(ctx context.Context, cfg *config.Config, db *sql.DB, infra
 	cardFPStore := filesystem.NewCardFingerprintStore(fingerprintRoot)
 	introDetectionSvc.WithCardFingerprintCache(cardFPStore)
 	introDetectionSvc.WithKeyframeThumbnailer(infra.introDetector)
-	startFingerprintHousekeeping(ctx, db, r, audioFPStore, phashFPStore, cardFPStore)
+	startFingerprintHousekeeping(ctx, db, audioFPStore, phashFPStore, cardFPStore)
 	introDetectionSvc.WithChapterRepo(r.Chapter)
 	chroma := ffmpeg.NewChromaprinter("fpcalc")
 	chroma.WithBusyChecker(isBusy)

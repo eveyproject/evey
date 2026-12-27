@@ -1,5 +1,5 @@
 ---
-source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
+source_sha: 8b776fce9f0f82a44316b03ebaf7bf87d5ffe313a61a6e62ed757ec97b93eed7
 reviewed: true
 ---
 # Sauvegardes et mises à jour { #backups-and-updates }
@@ -210,14 +210,9 @@ C'est toute la mise à jour.
    avec le chemin du fichier.
 3. Lancez `docker compose up -d`.
 
-Les empreintes de détection des intros sont les seules données qui ne vous
-suivent pas. Le premier démarrage d'une version qui les garde dans
-`./evey-data/fingerprints` les y déplace depuis la base de données et efface
-les lignes déplacées. Une version plus ancienne ne les lit que dans la base,
-n'en trouve aucune et les recalcule à partir des fichiers au fil de la
-détection des intros : rien n'est perdu, mais le serveur est plus occupé
-pendant un moment. Une sauvegarde faite avant la mise à jour contient encore
-ces lignes, et la restaurer les ramène.
+Les empreintes de détection des intros ne vous suivent pas dans une version
+antérieure à la 0.1.8 : elle les recalcule à partir des fichiers de médias, et
+le serveur est plus occupé pendant un moment.
 
 Les applications Android ne reviennent pas en arrière avec le serveur : elles
 gardent le code d'application le plus récent qu'elles ont exécuté, et le

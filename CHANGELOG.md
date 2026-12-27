@@ -7,7 +7,23 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+### Upgrade notes
+- Two small migrations. Intro detection fingerprints still in the database of
+  a version older than 0.1.8 are dropped and computed again.
+
+### Changed
+- A phone or television that cannot read a file directly no longer makes the
+  server repackage that file for every other device. Only the device that
+  refused it gets the repackaged version.
+
 ### Fixed
+- A title edited while its library is being scanned keeps the edit. The scan
+  could write back the text it had read before.
+- Repairing the seek index in place refuses a file whose end is damaged. The
+  repaired file could stop before its end. The full repair still handles it
+  (mkvgo 0.79.1).
+- An analysis that never ends is stopped after twelve hours instead of holding
+  back the other background tasks.
 - In a browser that decodes Dolby Digital in the page, such as Firefox or
   Chrome, a film no longer starts with up to three seconds of silence. The
   sound meant to cover the decoder's start was left out when the decoder was

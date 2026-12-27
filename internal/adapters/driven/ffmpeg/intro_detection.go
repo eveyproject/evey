@@ -107,7 +107,7 @@ func killedBySignal(ctx context.Context, err error) bool {
 //
 // The hash function used is pHash DCT 8×8 (kept low-frequency block of a
 // 32×32 DCT). Bumping the hash function changes the value distribution and
-// requires invalidating intro_fingerprint_cache rows en masse - bump
+// requires invalidating the stored fingerprints en masse - bump
 // currentPHashAlgoVersion in intro_detection_service.go in lock-step.
 func (d *IntroDetector) ExtractTileHashes(spritePath string, tileWidth, tileHeight, tilePixelWidth, tilePixelHeight int) ([]uint64, error) {
 	f, err := os.Open(spritePath)
@@ -174,7 +174,7 @@ func (d *IntroDetector) AudioFallback(ctx context.Context, filePath string, maxS
 
 // blackDetectArgs and silenceDetectArgs each build a SINGLE-output argv. They
 // exist as separate builders because feeding -vf and -af into one `-f null`
-// muxer is what took the host down on 2026-08-24: after an input seek (-ss) on
+// muxer is what once took the host down: after an input seek (-ss) on
 // some MKVs the audio and video timelines resume far apart, and the muxer's
 // interleave queue buffers DECODED video frames (wrapped_avframe) while it
 // waits for the other stream - unbounded, measured at >500 MiB/s until OOM.
