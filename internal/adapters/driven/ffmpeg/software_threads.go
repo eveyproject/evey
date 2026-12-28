@@ -48,18 +48,26 @@ func parseSoftwareThreads(raw string) int {
 	return n
 }
 
+// x265MaxThreads is the most libx265 accepts as -threads (its frame threads):
+// at 17 the encoder refuses to open. The other software encoders have no such
+// limit.
+const x265MaxThreads = 16
+
 // softwareThreadsArgsN returns the `-threads[spec] N` pair for a software
 // encoder, or nil when n<=0 (leave ffmpeg auto). streamSpec is "" for a single
 // output ("-threads") or ":v:<i>" to scope the cap to one rung's encoder on the
-// multi-variant graph ("-threads:v:0").
-func softwareThreadsArgsN(n int, streamSpec string) []string {
+// multi-variant graph ("-threads:v:0"). encoder is the ffmpeg encoder name.
+func softwareThreadsArgsN(encoder string, n int, streamSpec string) []string {
 	if n <= 0 {
 		return nil
+	}
+	if encoder == "libx265" {
+		n = min(n, x265MaxThreads)
 	}
 	return []string{"-threads" + streamSpec, strconv.Itoa(n)}
 }
 
 // softwareThreadsArgs is softwareThreadsArgsN bound to the configured cap.
-func softwareThreadsArgs(streamSpec string) []string {
-	return softwareThreadsArgsN(softwareTranscodeThreads(), streamSpec)
+func softwareThreadsArgs(encoder, streamSpec string) []string {
+	return softwareThreadsArgsN(encoder, softwareTranscodeThreads(), streamSpec)
 }

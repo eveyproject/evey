@@ -665,8 +665,8 @@ func appendInputModifiers(args []string, readRate float64) []string {
 // already relied on by the copy rung).
 //
 // 60 s (20 segments), raised from the original 15 s on measurement rather than
-// taste. Head-to-head against an UNPACED server on the same host (2026-08-08,
-// staggered arrivals, 150 s window): both served the same number of clients -
+// taste. Head-to-head against an UNPACED server on the same host
+// (staggered arrivals, 150 s window): both served the same number of clients -
 // 8/8 on a 1080p H.264 source, 2/2 then 1/3 on 4K HEVC - so pacing costs no
 // viewers at all. What differed was the RESERVE: the unpaced clients banked
 // 472 s of lead where the paced ones held 230 s, and a session that never gets
@@ -687,7 +687,7 @@ const transcodeColdStartBurstSec = "60"
 // was the wrong variable: what makes the opening segments late is the INPUT
 // pace, and it is codec-blind. At 1.5x, the third 3 s segment cannot exist
 // before 9/1.5 = 6 s of reading plus ffmpeg's startup, no matter how fast the
-// encoder downstream is. Measured in prod 2026-07-25 on a 4K HEVC HDR -> h264
+// encoder downstream is. Measured in prod on a 4K HEVC HDR -> h264
 // 1080p transcode: the player abandoned a segment at 7.75 s that was
 // arithmetically unreachable, on a host that was NOT saturated. Worse, pacing
 // from the first frame grows the viewer's buffer at only 0.5x real time (1.5
@@ -970,11 +970,11 @@ func startNumberFor(opts transcoding.HLSProcessOpts) int {
 // serving the UI) on a weak NAS. Hardware encoders (nvenc/vaapi/qsv) never reach
 // this - they are routed to their own HW arg builders before either call site
 // below, and -threads has a different (non-CPU-bounding) meaning for them.
-func cpuBudgetThreadsArgs(streamSpec string) []string {
-	if args := softwareThreadsArgs(streamSpec); args != nil {
+func cpuBudgetThreadsArgs(encoder, streamSpec string) []string {
+	if args := softwareThreadsArgs(encoder, streamSpec); args != nil {
 		return args // explicit operator override (EVEY_TRANSCODING_SOFTWARE_THREADS)
 	}
-	return softwareThreadsArgsN(sysinfo.CPUBudget(), streamSpec)
+	return softwareThreadsArgsN(encoder, sysinfo.CPUBudget(), streamSpec)
 }
 
 func buildSingleTranscodeArgs(opts transcoding.HLSProcessOpts) []string {
@@ -1048,7 +1048,7 @@ func buildSingleTranscodeArgs(opts transcoding.HLSProcessOpts) []string {
 	enc := resolveVideoEncoder(opts.VideoCodec)
 	args = append(args, "-c:v", enc)
 	args = append(args, hevcTagArgs(opts.VideoCodec, -1)...)
-	args = append(args, cpuBudgetThreadsArgs("")...)                                                                 // bound to the CPU budget (cgroup quota or NumCPU); operator override wins if set
+	args = append(args, cpuBudgetThreadsArgs(enc, "")...)                                                            // bound to the CPU budget (cgroup quota or NumCPU); operator override wins if set
 	args = append(args, codecLevelArgs(opts, enc, -1, p, qualityTargetFor(opts, len(opts.Profiles)-1, p, false))...) // the profile/level the manifests declare
 	args = append(args, softwareX264TuningArgs(enc, -1)...)                                                          // motion-search tuning: +24% on encode-bound sources
 	args = append(args, softwareRateControlArgs(qualityTargetFor(opts, len(opts.Profiles)-1, p, false), "")...)
@@ -1099,7 +1099,7 @@ func buildMultiVariantArgs(opts transcoding.HLSProcessOpts) []string {
 	// No -copyts: movenc writes tfdt session-relative either way (the rebase
 	// pump maps a seek to the absolute timeline), and -copyts pushes the seek
 	// offset into the init's edit list, shifting every segment decoded against
-	// it (measured 2026-09-11: a cold segment read against a `-ss 12 -copyts`
+	// it (measured: a cold segment read against a `-ss 12 -copyts`
 	// init starts at 12 s).
 	var filterParts []string
 	splitOutputs := make([]string, n)
@@ -1146,7 +1146,7 @@ func buildMultiVariantArgs(opts transcoding.HLSProcessOpts) []string {
 			"-map", fmt.Sprintf("[o%d]", i),
 			fmt.Sprintf("-c:v:%d", i), vcodec,
 		)
-		args = append(args, cpuBudgetThreadsArgs(fmt.Sprintf(":v:%d", i))...) // bound to the CPU budget per rung; operator override wins if set
+		args = append(args, cpuBudgetThreadsArgs(vcodec, fmt.Sprintf(":v:%d", i))...) // bound to the CPU budget per rung; operator override wins if set
 		args = append(args, hevcTagArgs(opts.VideoCodec, i)...)
 		args = append(args, codecLevelArgs(opts, vcodec, i, p, qualityTargetFor(opts, i, p, false))...) // the profile/level the manifests declare
 		args = append(args, softwareX264TuningArgs(vcodec, i)...)
