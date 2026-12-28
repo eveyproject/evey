@@ -33,19 +33,62 @@ func TestParseSoftwareThreads(t *testing.T) {
 }
 
 func TestSoftwareThreadsArgsN(t *testing.T) {
-	if got := softwareThreadsArgsN(0, ""); got != nil {
+	if got := softwareThreadsArgsN("libx264", 0, ""); got != nil {
 		t.Errorf("n=0 must emit no flag, got %v", got)
 	}
-	if got := softwareThreadsArgsN(-1, ":v:0"); got != nil {
+	if got := softwareThreadsArgsN("libx264", -1, ":v:0"); got != nil {
 		t.Errorf("n<0 must emit no flag, got %v", got)
 	}
-	single := softwareThreadsArgsN(2, "")
+	single := softwareThreadsArgsN("libx264", 2, "")
 	if strings.Join(single, " ") != "-threads 2" {
 		t.Errorf("single-output cap = %v, want [-threads 2]", single)
 	}
-	perRung := softwareThreadsArgsN(3, ":v:1")
+	perRung := softwareThreadsArgsN("libx264", 3, ":v:1")
 	if strings.Join(perRung, " ") != "-threads:v:1 3" {
 		t.Errorf("per-rung cap = %v, want [-threads:v:1 3]", perRung)
+	}
+}
+
+// libx265 refuses to open above 16 threads; the other encoders take the full
+// count. The operator's value goes through the same cap as the CPU budget.
+func TestBuildFFmpegArgs_X265ThreadsCappedAt16(t *testing.T) {
+	prev := softwareTranscodeThreads()
+	t.Cleanup(func() { softwareThreadsValue = prev })
+
+	for _, c := range []struct {
+		codec   string
+		n, want int
+	}{
+		{"hevc", 32, 16},
+		{"hevc", 17, 16},
+		{"hevc", 16, 16},
+		{"hevc", 4, 4},
+		{"h264", 32, 32},
+		{"av1", 32, 32},
+	} {
+		if got := softwareThreadsArgsN(resolveVideoEncoder(c.codec), c.n, ""); strings.Join(got, " ") != fmt.Sprintf("-threads %d", c.want) {
+			t.Errorf("%s, %d cores: %v, want -threads %d", c.codec, c.n, got, c.want)
+		}
+
+		softwareThreadsValue = c.n
+		opts := transcoding.HLSProcessOpts{
+			OutputDir:     "/tmp/test",
+			FilePath:      "/f.mkv",
+			VideoDecision: "transcode",
+			AudioDecision: "transcode",
+			VideoCodec:    c.codec,
+			Profiles:      transcoding.DefaultHLSProfiles[:1],
+		}
+		if joined := strings.Join(BuildFFmpegArgs(opts), " "); !strings.Contains(joined, fmt.Sprintf("-threads %d ", c.want)) {
+			t.Errorf("%s single, %d threads set: want -threads %d in\n%s", c.codec, c.n, c.want, joined)
+		}
+		opts.Profiles = transcoding.DefaultHLSProfiles[:3]
+		joined := strings.Join(BuildFFmpegArgs(opts), " ")
+		for i := range opts.Profiles {
+			if want := fmt.Sprintf("-threads:v:%d %d ", i, c.want); !strings.Contains(joined, want) {
+				t.Errorf("%s multi, %d threads set: want %s in\n%s", c.codec, c.n, want, joined)
+			}
+		}
 	}
 }
 
