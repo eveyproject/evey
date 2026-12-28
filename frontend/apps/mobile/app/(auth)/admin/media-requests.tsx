@@ -123,7 +123,7 @@ function RequestRow({ request, theme, designated }: { request: V1MediaRequestPro
         <RequestFacts releaseDate={request.releaseDate} rating={request.rating} />
         <RequestOverview overview={request.overview} lines={4} />
         {request.requesterName ? (
-          <Text style={{ color: theme.colors.textMuted, fontSize: 12, marginTop: 4 }}>
+          <Text style={{ color: theme.colors.accent, fontSize: 16, fontWeight: "700", marginTop: 4 }}>
             {t("admin.mediaRequests.requestedBy", { name: request.requesterName })}
           </Text>
         ) : null}

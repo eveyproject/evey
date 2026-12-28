@@ -2451,7 +2451,7 @@ shareLinks:
   unlimited: "illimité"
 
 settingsLayout:
-  pageSubtitle: Tous les réglages du serveur, rangés par thème. Cliquez sur le « i » à côté d'un réglage pour savoir à quoi il sert.
+  pageSubtitle: Tous les réglages du serveur, rangés par thème. Cliquez sur <icon/> à côté d'un réglage pour savoir à quoi il sert.
   sectionsLabel: Rubriques des réglages
   moreInfo: 'En savoir plus : {{label}}'
   'on': Activé
