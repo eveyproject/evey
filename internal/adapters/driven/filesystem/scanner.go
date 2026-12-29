@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
@@ -187,6 +188,26 @@ func walkLibraryRoot(root string, fn fs.WalkDirFunc) error {
 	})
 }
 
+// linkStat is a symbolic link's own size and date, zero for a plain file.
+type linkStat struct {
+	size    int64
+	modTime time.Time
+}
+
+// statBehindLink describes the file a walked entry leads to. The entry of a
+// symbolic link describes the link, and the catalog wants the file behind it;
+// the link's own size and date come back too, so a row recorded with them is
+// recognised as that same file.
+func statBehindLink(path string, d fs.DirEntry) (fs.FileInfo, linkStat, error) {
+	info, err := d.Info()
+	if err != nil || d.Type()&fs.ModeSymlink == 0 {
+		return info, linkStat{}, err
+	}
+	link := linkStat{size: info.Size(), modTime: info.ModTime()}
+	info, err = os.Stat(path)
+	return info, link, err
+}
+
 func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile, error) {
 	ctx, span := tracing.StartSpan(ctx, "filesystem.scanner.Scan")
 	defer span.End()
@@ -229,13 +250,9 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 			return nil
 		}
 
-		info, err := d.Info()
-		if err == nil && d.Type()&fs.ModeSymlink != 0 {
-			// The entry describes the link, the catalog wants the film behind it.
-			info, err = os.Stat(path)
-			if err == nil && info.IsDir() {
-				return nil
-			}
+		info, link, err := statBehindLink(path, d)
+		if err == nil && info.IsDir() {
+			return nil
 		}
 		if err != nil {
 			slog.Debug("scan: stat error", slog.String("path", path), slog.Any("err", err))
@@ -257,6 +274,8 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 			Size:         size,
 			ModTime:      modTime,
 			Fingerprint:  fmt.Sprintf("%d-%d", size, modTime.UnixNano()),
+			LinkSize:     link.size,
+			LinkModTime:  link.modTime,
 			Title:        parsed.Title,
 			Type:         itemType,
 			Year:         parsed.Year,

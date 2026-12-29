@@ -329,6 +329,10 @@ type ScannedFile struct {
 	Size        int64
 	ModTime     time.Time
 	Fingerprint string
+	// LinkSize and LinkModTime are the symbolic link's own, set when the file
+	// is reached through one: a row recorded with them is that same file.
+	LinkSize    int64
+	LinkModTime time.Time
 	Title       string
 	Type        MediaItemType
 	Year        *int

@@ -28,6 +28,11 @@ type LibraryCommandRepo interface {
 type MediaItemCommandRepo interface {
 	Create(ctx context.Context, item *MediaItem) error
 	Update(ctx context.Context, item *MediaItem) error
+	// AdoptFileStat describes the item's file again (size, date, fingerprint)
+	// when its bytes did not change, and takes along what was stamped with the
+	// previous description: sprites, their recorded failures, detected
+	// segments. They stay the file's own instead of reading as another's.
+	AdoptFileStat(ctx context.Context, id shared.MediaItemID, size int64, modTime time.Time, fingerprint string) error
 	Delete(ctx context.Context, id shared.MediaItemID) error
 	DeleteByIDs(ctx context.Context, ids []string) error
 	// GetByID resolves the moved-file candidate scan.detectChanges just

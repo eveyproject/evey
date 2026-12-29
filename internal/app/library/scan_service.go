@@ -1185,6 +1185,16 @@ func (s *ScanService) writeScanned(ctx context.Context, item *library.MediaItem)
 // but content unchanged" loop, and the full "content replaced" rescan
 // that re-probes streams + chapters and re-publishes MediaItemAdded so
 // translation/artwork jobs re-enrich the item.
+// recordedAsItsLink reports a row whose size and date are those of the
+// symbolic link the file is reached through, not of the file: the same file,
+// described by the wrong entry.
+func recordedAsItsLink(stored *library.MediaFile, f library.ScannedFile) bool {
+	if f.LinkModTime.IsZero() || stored.Size != f.LinkSize {
+		return false
+	}
+	return scanindex.SameMtime(stored.ModTime, f.LinkModTime)
+}
+
 func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.MediaItem, parentID string, f library.ScannedFile, showTitle string) {
 	if existing.File == nil {
 		existing.File = &library.MediaFile{}
@@ -1231,6 +1241,17 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 			s.staleReprobes.Allow() && !s.isPlaying(ctx, existing.ID) {
 			s.recheckContainer(ctx, existing, f.Path)
 		}
+		return
+	}
+	if existing.File.Path == f.Path && existing.ParentID == parentID && recordedAsItsLink(existing.File, f) {
+		// The row carries the link's own size and date, the file behind it is
+		// the one already probed: it is described again, and nothing hanging
+		// off its bytes is remade or announced.
+		if err := s.mediaItems.AdoptFileStat(ctx, existing.ID, f.Size, f.ModTime, f.Fingerprint); err != nil {
+			slog.WarnContext(ctx, "correcting a linked file's size and date failed", slog.String("media_id", string(existing.ID)), slog.Any("err", err))
+			return
+		}
+		existing.File.Size, existing.File.ModTime, existing.File.Fingerprint = f.Size, f.ModTime, f.Fingerprint
 		return
 	}
 	previousDurationMs := existing.File.Duration.Milliseconds()

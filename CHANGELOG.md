@@ -32,7 +32,8 @@ line - earlier history lives in git.
   A half-copied film could be put back in its library.
 - A film reached through a symbolic link gets its seek previews. It was
   recorded with the size and date of the link, so the previews were put off
-  forever.
+  forever. A library scanned before is corrected at its next scan, and the
+  film keeps its detected intro and credits without being analysed again.
 - Converting to HEVC on the processor works on a machine with more than 16
   threads. The encoder refused to start there.
 - A title edited while its library is being scanned keeps the edit. The scan
