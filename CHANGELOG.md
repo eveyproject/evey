@@ -28,6 +28,8 @@ line - earlier history lives in git.
   `eval`.
 - A secrets key file that other accounts of the machine can read is closed
   when the server starts, with a warning, as the two other keys already were.
+  A read-only file stays read-only, and a file the server cannot change is
+  still used.
 - Restoring from the trash refuses a copy that is still being written there.
   A half-copied film could be put back in its library.
 - A track or a photo reached through a symbolic link follows the changes of

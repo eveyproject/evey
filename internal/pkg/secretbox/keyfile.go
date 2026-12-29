@@ -64,21 +64,28 @@ type LoadResult struct {
 	Err error
 }
 
+// chmodKeyFile is os.Chmod, replaced by the tests of a file that refuses it.
+var chmodKeyFile = os.Chmod
+
 // tightenKeyFile closes a key file others can read, as the JWT key and the
-// stream secret are. One that cannot be changed (a read-only mount) is still
-// used: without its key no secret opens.
+// stream secret are. Only the group's and the others' rights are taken away:
+// a file its owner made read-only stays read-only. One that cannot be changed
+// (a read-only mount, a file of another user) is still used, with a warning:
+// without its key no secret opens.
 func tightenKeyFile(path string) {
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm()&0o077 == 0 {
 		return
 	}
-	mode := fmt.Sprintf("%04o", info.Mode().Perm())
-	if err := os.Chmod(path, 0o600); err != nil {
+	was := fmt.Sprintf("%04o", info.Mode().Perm())
+	closed := info.Mode().Perm() &^ 0o077
+	if err := chmodKeyFile(path, closed); err != nil {
 		slog.Warn("secrets key has loose permissions that cannot be fixed",
-			slog.String("path", path), slog.String("mode", mode), slog.Any("err", err))
+			slog.String("path", path), slog.String("mode", was), slog.Any("err", err))
 		return
 	}
-	slog.Warn("secrets key had loose permissions, fixed to 0600", slog.String("path", path), slog.String("mode", mode))
+	slog.Warn("secrets key had loose permissions, closed to other accounts",
+		slog.String("path", path), slog.String("mode", was), slog.String("now", fmt.Sprintf("%04o", closed)))
 }
 
 // LoadOrCreate loads the key file at path, or creates it (directory 0700,
