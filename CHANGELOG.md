@@ -17,6 +17,9 @@ line - earlier history lives in git.
   refused it gets the repackaged version.
 
 ### Fixed
+- Changing the hardware acceleration mode while the server is measuring itself
+  takes effect. The measurement in progress, made for the previous mode, was
+  kept and the new mode was not measured until a restart.
 - A PHP plugin that uses the gRPC library is no longer refused at install for
   a call to eval it does not make. The check read the library's `Timeval` as
   `eval`.

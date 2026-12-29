@@ -97,6 +97,13 @@ type CalibrationService struct {
 	current       atomic.Pointer[domaintranscoding.HostCapabilitySnapshot]
 	benchInFlight sync.Mutex
 
+	// modeGen counts the mode changes (under modeMu). A bench measures the
+	// mode it started with: once the mode has changed, what it measured
+	// describes nothing in force. benchStop ends the bench in flight.
+	modeGen     uint64
+	benchStopMu sync.Mutex
+	benchStop   func()
+
 	// benchmarking is true for the duration of a benchmark run. Background work
 	// (intro detection) reads it via IsBenchmarking to SIGSTOP itself and leave the
 	// CPU/memory bandwidth to the calibration - a bench contended by a 4K decode
@@ -383,22 +390,62 @@ func (s *CalibrationService) derivePolicy() domaintranscoding.DerivePolicy {
 // takes effect immediately (no restart). The caller is responsible for
 // persisting the mode string (server_settings); this only drives the in-process
 // calibration. The mode is recorded synchronously (so HWMode() reflects it at
-// once) and the re-bench runs under benchInFlight - a concurrent recalibration
-// yields ErrBenchmarkBusy, but the mode stays set so the persisted intent still
-// wins on the next bench/restart.
+// once).
+//
+// A bench in flight is measuring the previous mode: it is stopped, its result
+// is dropped and the new mode is measured in its place. When the bench cannot
+// run now (someone is watching) it stays due for the next idle window. Saving
+// the mode already in force is a plain recalibration.
 func (s *CalibrationService) SetHWMode(ctx context.Context, mode domaintranscoding.HWMode) error {
 	if mode == "" {
 		mode = domaintranscoding.HWModeAuto
 	}
 	s.modeMu.Lock()
 	prev := s.mode
+	if prev == "" {
+		prev = domaintranscoding.HWModeAuto
+	}
+	changed := prev != mode
 	s.mode = mode
+	if changed {
+		s.modeGen++
+		s.markPending("hw mode changed")
+	}
+	gen := s.modeGen
 	s.modeMu.Unlock()
 
 	s.logger.Info("calibration: HW mode changed, re-benching",
 		slog.String("from", string(prev)), slog.String("to", string(mode)))
 
-	return s.Recalibrate(ctx)
+	if !changed {
+		return s.Recalibrate(ctx)
+	}
+	s.stopBench()
+	if err := s.refusedWhileStreaming(); err != nil {
+		return err
+	}
+	// Waits for the bench it has just stopped instead of answering "busy".
+	s.benchInFlight.Lock()
+	defer s.benchInFlight.Unlock()
+	if s.modeGeneration() != gen {
+		return nil // a later change measures its own mode
+	}
+	return s.benchLocked(ctx)
+}
+
+func (s *CalibrationService) modeGeneration() uint64 {
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	return s.modeGen
+}
+
+// stopBench ends the bench in flight, if any, as superseded.
+func (s *CalibrationService) stopBench() {
+	s.benchStopMu.Lock()
+	defer s.benchStopMu.Unlock()
+	if s.benchStop != nil {
+		s.benchStop()
+	}
 }
 
 // Current returns the in-memory capability - never nil, always
@@ -632,6 +679,14 @@ func (s *CalibrationService) NeedsBench() bool {
 // throughput and would pin the cap a rung too low. Returns ErrBenchmarkBusy if
 // another benchmark is already running. The UI surfaces both as a retry hint.
 func (s *CalibrationService) Recalibrate(ctx context.Context) error {
+	if err := s.refusedWhileStreaming(); err != nil {
+		return err
+	}
+	return s.benchAndPersist(ctx)
+}
+
+// refusedWhileStreaming is the idle gate of a bench an admin asks for.
+func (s *CalibrationService) refusedWhileStreaming() error {
 	if s.activeStreams != nil {
 		if n := s.activeStreams(); n > 0 {
 			s.logger.Info("calibration: recalibrate refused, transcodes active",
@@ -639,7 +694,7 @@ func (s *CalibrationService) Recalibrate(ctx context.Context) error {
 			return fmt.Errorf("%w (%d active)", ErrBenchmarkBusyTranscoding, n)
 		}
 	}
-	return s.benchAndPersist(ctx)
+	return nil
 }
 
 // SetActiveStreamChecker wires the live-session counter the Recalibrate idle-gate
@@ -667,18 +722,42 @@ var ErrBenchmarkBusy = errors.New("calibration: benchmark already in progress")
 // operator to retry once playback/transcoding has stopped.
 var ErrBenchmarkBusyTranscoding = errors.New("calibration: refusing to recalibrate while transcodes are active")
 
+// ErrBenchSuperseded ends a benchmark whose hardware mode is no longer the
+// one in force: nothing of it is kept, the new mode is measured instead.
+var ErrBenchSuperseded = errors.New("calibration: benchmark stopped, the hardware mode changed")
+
 func (s *CalibrationService) benchAndPersist(ctx context.Context) error {
 	if !s.benchInFlight.TryLock() {
 		return ErrBenchmarkBusy
 	}
 	defer s.benchInFlight.Unlock()
+	return s.benchLocked(ctx)
+}
+
+// benchLocked runs one bench and stores its row. Caller holds benchInFlight.
+func (s *CalibrationService) benchLocked(ctx context.Context) error {
 	s.benchmarking.Store(true)
 	defer s.benchmarking.Store(false)
+
+	gen := s.modeGeneration()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	s.benchStopMu.Lock()
+	s.benchStop = func() { stop(ErrBenchSuperseded) }
+	s.benchStopMu.Unlock()
+	defer func() {
+		s.benchStopMu.Lock()
+		s.benchStop = nil
+		s.benchStopMu.Unlock()
+	}()
 
 	// Sampled BEFORE the first bench encode: the bench itself pins the CPU, so
 	// only the load already there tells whether the host is free to be measured.
 	hostBusy := s.hostBusyPercent()
 	cap, err := s.runner.Run(ctx, s.preference())
+	if s.modeGeneration() != gen {
+		return ErrBenchSuperseded
+	}
 	if err != nil {
 		return fmt.Errorf("calibration: benchmark failed: %w", err)
 	}
@@ -734,7 +813,12 @@ func (s *CalibrationService) benchAndPersist(ctx context.Context) error {
 		// even if the DB write failed. Next boot will re-bench.
 	}
 	s.publish(cap)
-	s.pendingBench.Store(false)
+	// A mode saved meanwhile keeps its bench due: this row is not its answer.
+	s.modeMu.Lock()
+	if s.modeGen == gen {
+		s.pendingBench.Store(false)
+	}
+	s.modeMu.Unlock()
 	s.notifyCapabilityChange()
 	return nil
 }
@@ -782,6 +866,9 @@ func (s *CalibrationService) BenchWhenOpportune(ctx context.Context) bool {
 	s.logger.Info("calibration: host idle for the whole probe window, benchmarking",
 		slog.String("reason", reason), slog.Int("probes", s.idleProbes), slog.Duration("probe_every", s.idleProbeEvery))
 	if err := s.benchAndPersist(ctx); err != nil {
+		if errors.Is(err, ErrBenchSuperseded) {
+			return false // the new mode is due at once, without a cooldown
+		}
 		s.logger.Warn("calibration: opportune benchmark failed", slog.Any("err", err))
 		s.armRetryCooldown()
 		return false
