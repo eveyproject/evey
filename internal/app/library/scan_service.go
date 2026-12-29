@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -690,15 +691,19 @@ func (s *ScanService) scanDirectories(ctx context.Context, lib *library.Library,
 			continue
 		}
 		// A file still being copied counts as present (the pruner must not
-		// drop the item it may be replacing) but is not analysed yet.
+		// drop the item it may be replacing) but is not analysed yet. So does
+		// a link whose target does not answer (an unmounted disk): its item is
+		// neither analysed, nor updated, nor dropped.
 		for _, f := range all {
 			seenPaths[f.Path] = struct{}{}
 		}
+		listedCount := len(all)
+		all = slices.DeleteFunc(slices.Clone(all), func(f library.ScannedFile) bool { return f.TargetMissing })
 		// A root that returned no files (and no error) is suspect: it may be a
 		// dropped/empty NFS-SMB mount rather than a genuinely empty folder. Record
 		// it so the pruner won't delete the items that live under it (see the
 		// degraded-mount guard in OrphanPruner.Prune).
-		if len(all) == 0 {
+		if listedCount == 0 {
 			emptyRoots = append(emptyRoots, path)
 		}
 		files, n := s.splitSettled(all, time.Now())
@@ -1180,11 +1185,6 @@ func (s *ScanService) writeScanned(ctx context.Context, item *library.MediaItem)
 	return s.mediaItems.Update(ctx, item)
 }
 
-// updateMediaFile reconciles an existing MediaItem against the freshly
-// scanned file. Handles two paths: the fast "file moved / reparented
-// but content unchanged" loop, and the full "content replaced" rescan
-// that re-probes streams + chapters and re-publishes MediaItemAdded so
-// translation/artwork jobs re-enrich the item.
 // recordedAsItsLink reports a row whose size and date are those of the
 // symbolic link the file is reached through, not of the file: the same file,
 // described by the wrong entry.
@@ -1195,6 +1195,11 @@ func recordedAsItsLink(stored *library.MediaFile, f library.ScannedFile) bool {
 	return scanindex.SameMtime(stored.ModTime, f.LinkModTime)
 }
 
+// updateMediaFile reconciles an existing MediaItem against the freshly
+// scanned file. Handles two paths: the fast "file moved / reparented
+// but content unchanged" loop, and the full "content replaced" rescan
+// that re-probes streams + chapters and re-publishes MediaItemAdded so
+// translation/artwork jobs re-enrich the item.
 func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.MediaItem, parentID string, f library.ScannedFile, showTitle string) {
 	if existing.File == nil {
 		existing.File = &library.MediaFile{}

@@ -63,7 +63,10 @@ func (s *PhotoScanner) WalkImageFiles(ctx context.Context, dir string, fn func(p
 		if !ok {
 			return nil
 		}
-		info, link, infoErr := statBehindLink(path, d)
+		info, link, missing, infoErr := statBehindLink(path, d)
+		if infoErr == nil && missing {
+			return fn(photo.ScannedImageFile{Path: path, MimeType: mime, TargetMissing: true})
+		}
 		if infoErr == nil && info.IsDir() {
 			return nil
 		}

@@ -573,6 +573,11 @@ func (s *CommandService) buildTrackJobs(ctx context.Context, dir string, idx *sc
 	var jobs []trackJob
 	walkErr := s.scanner.WalkAudioFiles(ctx, dir, func(f music.ScannedAudioFile) error {
 		seen[f.Path] = true
+		if f.TargetMissing {
+			// The link is there, its target does not answer: seen, so the
+			// row stays, and neither read nor updated.
+			return nil
+		}
 		if _, unchanged := idx.Unchanged(f.Path, f.Size, f.ModTime); unchanged {
 			return nil
 		}

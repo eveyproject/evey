@@ -145,7 +145,13 @@ func (s *Scanner) FileExists(path string) bool {
 // its watch history.
 func notProvenGone(path string) bool {
 	_, err := os.Stat(path)
-	return !errors.Is(err, fs.ErrNotExist)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	// A symbolic link still in place whose target is absent (an unmounted
+	// disk) is not a deleted file either.
+	_, err = os.Lstat(path)
+	return err == nil
 }
 
 func NewScanner() *Scanner {
@@ -197,15 +203,18 @@ type linkStat struct {
 // statBehindLink describes the file a walked entry leads to. The entry of a
 // symbolic link describes the link, and the catalog wants the file behind it;
 // the link's own size and date come back too, so a row recorded with them is
-// recognised as that same file.
-func statBehindLink(path string, d fs.DirEntry) (fs.FileInfo, linkStat, error) {
-	info, err := d.Info()
+// recognised as that same file. missing: the link is there and its target
+// does not answer; info is then the link's own.
+func statBehindLink(path string, d fs.DirEntry) (info fs.FileInfo, link linkStat, missing bool, err error) {
+	info, err = d.Info()
 	if err != nil || d.Type()&fs.ModeSymlink == 0 {
-		return info, linkStat{}, err
+		return info, linkStat{}, false, err
 	}
-	link := linkStat{size: info.Size(), modTime: info.ModTime()}
-	info, err = os.Stat(path)
-	return info, link, err
+	link = linkStat{size: info.Size(), modTime: info.ModTime()}
+	if target, statErr := os.Stat(path); statErr == nil {
+		return target, link, false, nil
+	}
+	return info, link, true, nil
 }
 
 func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile, error) {
@@ -250,7 +259,11 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 			return nil
 		}
 
-		info, link, err := statBehindLink(path, d)
+		info, link, missing, err := statBehindLink(path, d)
+		if err == nil && missing {
+			files = append(files, library.ScannedFile{Path: path, TargetMissing: true})
+			return nil
+		}
 		if err == nil && info.IsDir() {
 			return nil
 		}

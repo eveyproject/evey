@@ -160,6 +160,10 @@ type ScannedAudioFile struct {
 	// is reached through one: a row recorded with them is that same file.
 	LinkSize    int64
 	LinkModTime time.Time
+	// TargetMissing: the file is reached through a symbolic link whose target
+	// does not answer (an unmounted disk). The link is there, so the file is
+	// neither read nor taken for deleted; only Path is set.
+	TargetMissing bool
 }
 
 // ReadSeekCloser combines io.ReadSeeker with io.Closer.

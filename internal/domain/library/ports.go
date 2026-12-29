@@ -333,11 +333,15 @@ type ScannedFile struct {
 	// is reached through one: a row recorded with them is that same file.
 	LinkSize    int64
 	LinkModTime time.Time
-	Title       string
-	Type        MediaItemType
-	Year        *int
-	Season      *int
-	Episode     *int
+	// TargetMissing: the file is reached through a symbolic link whose target
+	// does not answer (an unmounted disk). The link is there, so the file is
+	// neither read nor taken for deleted; only Path is set.
+	TargetMissing bool
+	Title         string
+	Type          MediaItemType
+	Year          *int
+	Season        *int
+	Episode       *int
 	// FolderSeason: Season and Episode come from a "Season N" folder, not
 	// from the file name, and Title is the show folder's. NameTitle is the
 	// file name's own title. Only a TV library reads that layout.

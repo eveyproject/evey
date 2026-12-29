@@ -14,8 +14,9 @@ import (
 )
 
 // A track reached through a symbolic link is reported with the size and date
-// of the file, and with the link's own beside them; a link to a folder and a
-// broken link are left out.
+// of the file, and with the link's own beside them. A link to a folder is left
+// out; a link whose target is absent is reported as such, so its row is not
+// taken for deleted.
 func TestMusicScanner_LinkedFileCarriesItsTargetSizeAndDate(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "elsewhere.mp3")
 	require.NoError(t, os.WriteFile(target, make([]byte, 4096), 0644))
@@ -34,17 +35,22 @@ func TestMusicScanner_LinkedFileCarriesItsTargetSizeAndDate(t *testing.T) {
 		found = append(found, f)
 		return nil
 	}))
-	require.Len(t, found, 1)
-	assert.Equal(t, link, found[0].Path)
-	assert.Equal(t, int64(4096), found[0].Size)
-	assert.True(t, want.ModTime().Equal(found[0].ModTime))
-	assert.Equal(t, own.Size(), found[0].LinkSize)
-	assert.True(t, own.ModTime().Equal(found[0].LinkModTime))
+	require.Len(t, found, 2)
+	assert.True(t, found[0].TargetMissing)
+	assert.Equal(t, "broken", filepath.Base(found[0].Path)[:6])
+	assert.Zero(t, found[0].Size)
+	assert.Equal(t, link, found[1].Path)
+	assert.False(t, found[1].TargetMissing)
+	assert.Equal(t, int64(4096), found[1].Size)
+	assert.True(t, want.ModTime().Equal(found[1].ModTime))
+	assert.Equal(t, own.Size(), found[1].LinkSize)
+	assert.True(t, own.ModTime().Equal(found[1].LinkModTime))
 }
 
 // A photo reached through a symbolic link is reported with the size and date
-// of the file, and with the link's own beside them; a link to a folder and a
-// broken link are left out.
+// of the file, and with the link's own beside them. A link to a folder is left
+// out; a link whose target is absent is reported as such, so its row is not
+// taken for deleted.
 func TestPhotoScanner_LinkedFileCarriesItsTargetSizeAndDate(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "elsewhere.jpg")
 	require.NoError(t, os.WriteFile(target, make([]byte, 4096), 0644))
@@ -63,10 +69,14 @@ func TestPhotoScanner_LinkedFileCarriesItsTargetSizeAndDate(t *testing.T) {
 		found = append(found, f)
 		return nil
 	}))
-	require.Len(t, found, 1)
-	assert.Equal(t, link, found[0].Path)
-	assert.Equal(t, int64(4096), found[0].Size)
-	assert.True(t, want.ModTime().Equal(found[0].ModTime))
-	assert.Equal(t, own.Size(), found[0].LinkSize)
-	assert.True(t, own.ModTime().Equal(found[0].LinkModTime))
+	require.Len(t, found, 2)
+	assert.True(t, found[0].TargetMissing)
+	assert.Equal(t, "broken", filepath.Base(found[0].Path)[:6])
+	assert.Zero(t, found[0].Size)
+	assert.Equal(t, link, found[1].Path)
+	assert.False(t, found[1].TargetMissing)
+	assert.Equal(t, int64(4096), found[1].Size)
+	assert.True(t, want.ModTime().Equal(found[1].ModTime))
+	assert.Equal(t, own.Size(), found[1].LinkSize)
+	assert.True(t, own.ModTime().Equal(found[1].LinkModTime))
 }

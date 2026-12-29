@@ -56,7 +56,10 @@ func (s *MusicScanner) WalkAudioFiles(ctx context.Context, dir string, fn func(m
 		if !ok {
 			return nil
 		}
-		info, link, statErr := statBehindLink(path, d)
+		info, link, missing, statErr := statBehindLink(path, d)
+		if statErr == nil && missing {
+			return fn(music.ScannedAudioFile{Path: path, MimeType: mimeType, TargetMissing: true})
+		}
 		if statErr == nil && info.IsDir() {
 			return nil
 		}
