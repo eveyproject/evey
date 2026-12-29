@@ -17,6 +17,8 @@ line - earlier history lives in git.
   refused it gets the repackaged version.
 
 ### Fixed
+- Restoring from the trash refuses a copy that is still being written there.
+  A half-copied film could be put back in its library.
 - A film reached through a symbolic link gets its seek previews. It was
   recorded with the size and date of the link, so the previews were put off
   forever.
