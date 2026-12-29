@@ -17,6 +17,9 @@ line - earlier history lives in git.
   refused it gets the repackaged version.
 
 ### Fixed
+- A PHP plugin that uses the gRPC library is no longer refused at install for
+  a call to eval it does not make. The check read the library's `Timeval` as
+  `eval`.
 - A secrets key file that other accounts of the machine can read is closed
   when the server starts, with a warning, as the two other keys already were.
 - Restoring from the trash refuses a copy that is still being written there.
