@@ -99,10 +99,18 @@ function bitrateOptions(offered: number[], current: number): number[] {
   return offered.includes(current) ? offered : [...offered, current].sort((a, b) => a - b);
 }
 
+// calibrationSettlingInterval re-reads the card while a calibration is due or
+// running, so it never keeps saying so once the result is in.
+export function calibrationSettlingInterval(data?: EncodeCapability): number | false {
+  const state = data?.calibration?.state;
+  return state === "benchmarking" || state === "pending" ? 5_000 : false;
+}
+
 function useCalibration() {
   return useQuery<EncodeCapability>({
     queryKey: QK_CALIBRATION,
     queryFn: () => eveyFetch<EncodeCapability>({ url: "/api/v1/admin/transcode/calibration", method: "GET" }),
+    refetchInterval: (query) => calibrationSettlingInterval(query.state.data),
   });
 }
 

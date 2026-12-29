@@ -17,6 +17,9 @@ line - earlier history lives in git.
   refused it gets the repackaged version.
 
 ### Fixed
+- The encode calibration card of the admin updates by itself when a
+  measurement that was due or running ends. It kept saying so until the page
+  was reloaded.
 - Changing the hardware acceleration mode while the server is measuring itself
   takes effect. The measurement in progress, made for the previous mode, was
   kept and the new mode was not measured until a restart.
