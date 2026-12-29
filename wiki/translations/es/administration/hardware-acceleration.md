@@ -1,8 +1,8 @@
 ---
-source_sha: 1a4e824d130bb84b068353b3024d71ea59b8db2ff04ee70f219e637e02212468
+source_sha: e1b6aac5652586b0098db96c5439cead2441d77c84552cafff26bd391e7df739
 reviewed: true
 ---
-# Aceleración por hardware
+# Aceleración por hardware { #hardware-acceleration }
 
 **En resumen:**
 
@@ -21,12 +21,12 @@ reviewed: true
 A continuación vienen los pasos, y después cómo comprueba el servidor lo que
 puede hacer la tarjeta.
 
-## Activarla
+## Activarla { #turn-it-on }
 
 1. Abre **Administración → Transcodificación → Calibración de
-   codificación**. **Aceleración por hardware** está en **Auto (mejor
-   disponible)** por defecto, y la línea **Detectado:** nombra los
-   aceleradores que anuncia la máquina.
+   codificación** y pon **Aceleración por hardware** en **Auto (mejor
+   disponible)**: está desactivada hasta que la elijas. La línea
+   **Detectado:** nombra los aceleradores que anuncia la máquina.
 2. Si dice **No se detectó acelerador GPU**, dale el dispositivo al
    contenedor (siguiente sección) y vuelve a crearlo.
 3. Pulsa **Recalibrar**, o espera: el servidor se mide a sí mismo en su
@@ -38,7 +38,7 @@ para una tarjeta concreta, y el mismo contenedor funciona solo con software,
 con una GPU Intel o AMD, o con una tarjeta NVIDIA, según los dispositivos
 que le des.
 
-## Dar el dispositivo al contenedor
+## Dar el dispositivo al contenedor { #give-the-device-to-the-container }
 
 === "Intel / AMD (VAAPI, Quick Sync)"
 
@@ -83,7 +83,7 @@ que le des.
 
 Se pueden conectar a la vez una reserva NVIDIA y `/dev/dri`.
 
-## Qué significa "comprobado con una codificación real"
+## Qué significa "comprobado con una codificación real" { #what-proved-by-a-real-encode-means }
 
 Con **Auto**, el servidor trabaja solo con mediciones, nunca con el nombre
 de la tarjeta:
@@ -120,7 +120,7 @@ de mover el contenedor a otra máquina.
     determinista (codificador ausente, formato no compatible), marca el
     acelerador como inutilizable.
 
-## Forzar un backend o desactivarla
+## Forzar un backend o desactivarla { #forcing-a-backend-or-turning-it-off }
 
 **Desactivada (solo software)** deja todas las transcodificaciones en el
 procesador; es la salida de emergencia ante un driver defectuoso. Elegir un
@@ -135,7 +135,7 @@ coste medido. Por eso dos flujos en el mismo servidor pueden usar backends
 distintos, por ejemplo el mapeo de tonos HDR en una tarjeta y una
 codificación HEVC en otra.
 
-## Comprobar que se usa
+## Comprobar que se usa { #checking-that-it-is-used }
 
 **Administración → Transcodificación → Calibración de codificación** muestra
 los aceleradores detectados, el backend en uso, las resoluciones

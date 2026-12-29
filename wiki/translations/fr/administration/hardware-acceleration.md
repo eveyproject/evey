@@ -1,8 +1,8 @@
 ---
-source_sha: 1a4e824d130bb84b068353b3024d71ea59b8db2ff04ee70f219e637e02212468
+source_sha: e1b6aac5652586b0098db96c5439cead2441d77c84552cafff26bd391e7df739
 reviewed: true
 ---
-# Accélération matérielle
+# Accélération matérielle { #hardware-acceleration }
 
 **En bref :**
 
@@ -22,12 +22,12 @@ reviewed: true
 Les étapes suivent, puis la façon dont le serveur prouve ce que la carte sait
 faire.
 
-## L'activer
+## L'activer { #turn-it-on }
 
-1. Ouvrez **Administration → Configuration transcodage → Calibrage de l'encodage**.
-   **Accélération matérielle** est sur **Auto (meilleur disponible)** par
-   défaut, et la ligne **Détecté :** nomme les accélérateurs que la machine
-   annonce.
+1. Ouvrez **Administration → Configuration transcodage → Calibrage de l'encodage**
+   et mettez **Accélération matérielle** sur **Auto (meilleur disponible)** :
+   elle est désactivée tant que vous ne l'avez pas choisie. La ligne
+   **Détecté :** nomme les accélérateurs que la machine annonce.
 2. Si elle affiche **Aucun accélérateur GPU détecté**, donnez le périphérique
    au conteneur (section suivante) et recréez-le.
 3. Cliquez sur **Recalibrer**, ou patientez : le serveur se mesure à son
@@ -39,7 +39,7 @@ est intégré, et le même conteneur fonctionne sur le processeur seul, avec un 
 Intel ou AMD, ou avec une carte NVIDIA, selon les périphériques que vous lui
 donnez.
 
-## Donner le périphérique au conteneur
+## Donner le périphérique au conteneur { #give-the-device-to-the-container }
 
 === "Intel / AMD (VAAPI, Quick Sync)"
 
@@ -84,7 +84,7 @@ donnez.
 
 Une réservation NVIDIA et `/dev/dri` peuvent être montés en même temps.
 
-## Ce que veut dire « prouvé par un encodage réel »
+## Ce que veut dire « prouvé par un encodage réel » { #what-proved-by-a-real-encode-means }
 
 En **Auto**, le serveur ne se fonde que sur des mesures, jamais sur le nom de
 la carte :
@@ -120,7 +120,7 @@ du conteneur sur une autre machine.
     déterministe (encodeur absent, format non pris en charge), marque
     l'accélérateur comme inutilisable.
 
-## Imposer un backend ou tout désactiver
+## Imposer un backend ou tout désactiver { #forcing-a-backend-or-turning-it-off }
 
 **Désactivée (processeur uniquement)** garde tous les transcodages sur le
 processeur : c'est la solution de repli en cas de pilote défaillant. Choisir un
@@ -135,7 +135,7 @@ coût mesuré le plus bas. Deux flux d'un même serveur peuvent donc utiliser de
 backends différents, par exemple le tone mapping HDR sur une carte et un
 encodage HEVC sur une autre.
 
-## Vérifier qu'elle est utilisée
+## Vérifier qu'elle est utilisée { #checking-that-it-is-used }
 
 **Administration → Configuration transcodage → Calibrage de l'encodage** affiche les
 accélérateurs détectés, le backend utilisé, les résolutions certifiées pour
