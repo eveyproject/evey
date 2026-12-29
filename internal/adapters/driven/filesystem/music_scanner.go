@@ -56,7 +56,10 @@ func (s *MusicScanner) WalkAudioFiles(ctx context.Context, dir string, fn func(m
 		if !ok {
 			return nil
 		}
-		info, statErr := d.Info()
+		info, link, statErr := statBehindLink(path, d)
+		if statErr == nil && info.IsDir() {
+			return nil
+		}
 		if statErr != nil {
 			slog.Warn("music scan: stat failed", slog.String("path", path), slog.Any("err", statErr))
 			return nil
@@ -66,6 +69,7 @@ func (s *MusicScanner) WalkAudioFiles(ctx context.Context, dir string, fn func(m
 			Size:     info.Size(),
 			ModTime:  info.ModTime(),
 			MimeType: mimeType,
+			LinkSize: link.size, LinkModTime: link.modTime,
 		})
 	})
 }

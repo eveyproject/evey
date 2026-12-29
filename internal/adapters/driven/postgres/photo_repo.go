@@ -440,6 +440,22 @@ func (r *PhotoRepository) ListAllByLibrary(ctx context.Context, libraryID shared
 	return photos, err
 }
 
+func (r *PhotoRepository) UpdateFileStat(ctx context.Context, id string, size int64, modTime time.Time) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.photo.UpdateFileStat")
+	defer span.End()
+	span.SetAttributes(attribute.String("photo.id", id))
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`UPDATE photos SET file_size = $1, mod_time = $2, updated_at = NOW() WHERE id = $3`,
+		size, modTime, id)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
 func (r *PhotoRepository) UpdateFilePath(ctx context.Context, id, newPath, album string, modTime time.Time) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.photo.UpdateFilePath")
 	defer span.End()

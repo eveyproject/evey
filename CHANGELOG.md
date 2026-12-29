@@ -30,6 +30,11 @@ line - earlier history lives in git.
   when the server starts, with a warning, as the two other keys already were.
 - Restoring from the trash refuses a copy that is still being written there.
   A half-copied film could be put back in its library.
+- A track or a photo reached through a symbolic link follows the changes of
+  its file. It was recorded with the size and date of the link, so a track
+  tagged again or a photo edited afterwards was never read again. What a
+  library already holds is corrected at its next scan without being read
+  again.
 - A film reached through a symbolic link gets its seek previews. It was
   recorded with the size and date of the link, so the previews were put off
   forever. A library scanned before is corrected at its next scan, and the

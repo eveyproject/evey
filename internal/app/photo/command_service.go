@@ -207,6 +207,12 @@ func (s *CommandService) buildPhotoJobs(ctx context.Context, dir string, idx *sc
 			slog.WarnContext(ctx, "photo hash error", slog.String("path", f.Path), slog.Any("err", hashErr))
 		}
 
+		if id, asLink := idx.RecordedAsLink(f.Path, f.LinkSize, f.LinkModTime, hash); asLink {
+			if updateErr := s.repo.UpdateFileStat(ctx, id, f.Size, f.ModTime); updateErr != nil {
+				slog.WarnContext(ctx, "photo update size and date", slog.String("id", id), slog.Any("err", updateErr))
+			}
+			return nil
+		}
 		if movedID, isMove := idx.Moved(f.Path, hash, s.scanner.Exists); isMove {
 			// The row survives at its NEW path - exclude it from the prune pass.
 			movedIDs[movedID] = true

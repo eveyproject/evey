@@ -63,7 +63,10 @@ func (s *PhotoScanner) WalkImageFiles(ctx context.Context, dir string, fn func(p
 		if !ok {
 			return nil
 		}
-		info, infoErr := d.Info()
+		info, link, infoErr := statBehindLink(path, d)
+		if infoErr == nil && info.IsDir() {
+			return nil
+		}
 		if infoErr != nil {
 			slog.Warn("photo stat error", slog.String("path", path), slog.Any("err", infoErr))
 			return nil
@@ -73,6 +76,7 @@ func (s *PhotoScanner) WalkImageFiles(ctx context.Context, dir string, fn func(p
 			Size:     info.Size(),
 			ModTime:  info.ModTime(),
 			MimeType: mime,
+			LinkSize: link.size, LinkModTime: link.modTime,
 		})
 	})
 }

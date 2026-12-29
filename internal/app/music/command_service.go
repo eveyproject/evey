@@ -580,6 +580,12 @@ func (s *CommandService) buildTrackJobs(ctx context.Context, dir string, idx *sc
 		if hashErr != nil {
 			slog.WarnContext(ctx, "music scan: hash failed", slog.String("path", f.Path), slog.Any("err", hashErr))
 		}
+		if id, asLink := idx.RecordedAsLink(f.Path, f.LinkSize, f.LinkModTime, hash); asLink {
+			if updateErr := s.tracks.UpdateFileStat(ctx, id, f.Size, f.ModTime); updateErr != nil {
+				slog.WarnContext(ctx, "music scan: update size and date", slog.String("id", id), slog.Any("err", updateErr))
+			}
+			return nil
+		}
 		if movedID, isMove := idx.Moved(f.Path, hash, s.scanner.Exists); isMove {
 			// The row survives at its NEW path; its old path won't be walked,
 			// so mark the id or the prune pass would read the move as a delete.
