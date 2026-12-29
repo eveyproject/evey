@@ -230,6 +230,13 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 		}
 
 		info, err := d.Info()
+		if err == nil && d.Type()&fs.ModeSymlink != 0 {
+			// The entry describes the link, the catalog wants the film behind it.
+			info, err = os.Stat(path)
+			if err == nil && info.IsDir() {
+				return nil
+			}
+		}
 		if err != nil {
 			slog.Debug("scan: stat error", slog.String("path", path), slog.Any("err", err))
 			return nil

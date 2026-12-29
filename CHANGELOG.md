@@ -17,6 +17,9 @@ line - earlier history lives in git.
   refused it gets the repackaged version.
 
 ### Fixed
+- A film reached through a symbolic link gets its seek previews. It was
+  recorded with the size and date of the link, so the previews were put off
+  forever.
 - Converting to HEVC on the processor works on a machine with more than 16
   threads. The encoder refused to start there.
 - A title edited while its library is being scanned keeps the edit. The scan
