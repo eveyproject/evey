@@ -41,7 +41,15 @@ func TestLauncherSeccomp(t *testing.T) {
 	}
 }
 
+// movePagesRefusedOutside is set when the calls already fail before the filter
+// is installed: a container runtime's own profile refuses move_pages, and that
+// refusal says nothing about this filter.
+var movePagesRefusedOutside bool
+
 func seccompChild(denyInet bool) {
+	if _, _, errno := unix.Syscall6(unix.SYS_MOVE_PAGES, 0, 0, 0, 0, 0, 0); errno == unix.EPERM {
+		movePagesRefusedOutside = true
+	}
 	if err := applySeccomp(denyInet, false); err != nil {
 		fmt.Fprintf(os.Stderr, "applySeccomp: %v\n", err)
 		os.Exit(10)
@@ -203,6 +211,9 @@ func probeOtherProcessTuning() bool {
 		{"ioprio_set self", unix.SYS_IOPRIO_SET, [4]uintptr{ioprioWhoProcess, self, ioprio}},
 		{"move_pages self", unix.SYS_MOVE_PAGES, [4]uintptr{0, 0, 0, 0}},
 	} {
+		if sc.nr == unix.SYS_MOVE_PAGES && movePagesRefusedOutside {
+			continue
+		}
 		if _, _, errno := unix.Syscall6(sc.nr, sc.args[0], sc.args[1], sc.args[2], sc.args[3], 0, 0); errno == unix.EPERM {
 			fmt.Fprintf(os.Stderr, "%s refused: errno=%v\n", sc.name, errno)
 			ok = false
