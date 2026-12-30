@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/pkg/tracing"
@@ -144,7 +145,13 @@ func (s *Scanner) FileExists(path string) bool {
 // its watch history.
 func notProvenGone(path string) bool {
 	_, err := os.Stat(path)
-	return !errors.Is(err, fs.ErrNotExist)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	// A symbolic link still in place whose target is absent (an unmounted
+	// disk) is not a deleted file either.
+	_, err = os.Lstat(path)
+	return err == nil
 }
 
 func NewScanner() *Scanner {
@@ -185,6 +192,29 @@ func walkLibraryRoot(root string, fn fs.WalkDirFunc) error {
 		}
 		return fn(filepath.Join(root, rel), d, walkErr)
 	})
+}
+
+// linkStat is a symbolic link's own size and date, zero for a plain file.
+type linkStat struct {
+	size    int64
+	modTime time.Time
+}
+
+// statBehindLink describes the file a walked entry leads to. The entry of a
+// symbolic link describes the link, and the catalog wants the file behind it;
+// the link's own size and date come back too, so a row recorded with them is
+// recognised as that same file. missing: the link is there and its target
+// does not answer; info is then the link's own.
+func statBehindLink(path string, d fs.DirEntry) (info fs.FileInfo, link linkStat, missing bool, err error) {
+	info, err = d.Info()
+	if err != nil || d.Type()&fs.ModeSymlink == 0 {
+		return info, linkStat{}, false, err
+	}
+	link = linkStat{size: info.Size(), modTime: info.ModTime()}
+	if target, statErr := os.Stat(path); statErr == nil {
+		return target, link, false, nil
+	}
+	return info, link, true, nil
 }
 
 func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile, error) {
@@ -229,7 +259,14 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 			return nil
 		}
 
-		info, err := d.Info()
+		info, link, missing, err := statBehindLink(path, d)
+		if err == nil && missing {
+			files = append(files, library.ScannedFile{Path: path, TargetMissing: true})
+			return nil
+		}
+		if err == nil && info.IsDir() {
+			return nil
+		}
 		if err != nil {
 			slog.Debug("scan: stat error", slog.String("path", path), slog.Any("err", err))
 			return nil
@@ -250,6 +287,8 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 			Size:         size,
 			ModTime:      modTime,
 			Fingerprint:  fmt.Sprintf("%d-%d", size, modTime.UnixNano()),
+			LinkSize:     link.size,
+			LinkModTime:  link.modTime,
 			Title:        parsed.Title,
 			Type:         itemType,
 			Year:         parsed.Year,

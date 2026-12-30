@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -690,15 +691,19 @@ func (s *ScanService) scanDirectories(ctx context.Context, lib *library.Library,
 			continue
 		}
 		// A file still being copied counts as present (the pruner must not
-		// drop the item it may be replacing) but is not analysed yet.
+		// drop the item it may be replacing) but is not analysed yet. So does
+		// a link whose target does not answer (an unmounted disk): its item is
+		// neither analysed, nor updated, nor dropped.
 		for _, f := range all {
 			seenPaths[f.Path] = struct{}{}
 		}
+		listedCount := len(all)
+		all = slices.DeleteFunc(slices.Clone(all), func(f library.ScannedFile) bool { return f.TargetMissing })
 		// A root that returned no files (and no error) is suspect: it may be a
 		// dropped/empty NFS-SMB mount rather than a genuinely empty folder. Record
 		// it so the pruner won't delete the items that live under it (see the
 		// degraded-mount guard in OrphanPruner.Prune).
-		if len(all) == 0 {
+		if listedCount == 0 {
 			emptyRoots = append(emptyRoots, path)
 		}
 		files, n := s.splitSettled(all, time.Now())
@@ -1180,6 +1185,16 @@ func (s *ScanService) writeScanned(ctx context.Context, item *library.MediaItem)
 	return s.mediaItems.Update(ctx, item)
 }
 
+// recordedAsItsLink reports a row whose size and date are those of the
+// symbolic link the file is reached through, not of the file: the same file,
+// described by the wrong entry.
+func recordedAsItsLink(stored *library.MediaFile, f library.ScannedFile) bool {
+	if f.LinkModTime.IsZero() || stored.Size != f.LinkSize {
+		return false
+	}
+	return scanindex.SameMtime(stored.ModTime, f.LinkModTime)
+}
+
 // updateMediaFile reconciles an existing MediaItem against the freshly
 // scanned file. Handles two paths: the fast "file moved / reparented
 // but content unchanged" loop, and the full "content replaced" rescan
@@ -1231,6 +1246,17 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 			s.staleReprobes.Allow() && !s.isPlaying(ctx, existing.ID) {
 			s.recheckContainer(ctx, existing, f.Path)
 		}
+		return
+	}
+	if existing.File.Path == f.Path && existing.ParentID == parentID && recordedAsItsLink(existing.File, f) {
+		// The row carries the link's own size and date, the file behind it is
+		// the one already probed: it is described again, and nothing hanging
+		// off its bytes is remade or announced.
+		if err := s.mediaItems.AdoptFileStat(ctx, existing.ID, f.Size, f.ModTime, f.Fingerprint); err != nil {
+			slog.WarnContext(ctx, "correcting a linked file's size and date failed", slog.String("media_id", string(existing.ID)), slog.Any("err", err))
+			return
+		}
+		existing.File.Size, existing.File.ModTime, existing.File.Fingerprint = f.Size, f.ModTime, f.Fingerprint
 		return
 	}
 	previousDurationMs := existing.File.Duration.Milliseconds()

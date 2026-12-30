@@ -17,6 +17,30 @@ line - earlier history lives in git.
   refused it gets the repackaged version.
 
 ### Fixed
+- The encode calibration card of the admin updates by itself when a
+  measurement that was due or running ends. It kept saying so until the page
+  was reloaded.
+- Changing the hardware acceleration mode while the server is measuring itself
+  takes effect. The measurement in progress, made for the previous mode, was
+  kept and the new mode was not measured until a restart.
+- A PHP plugin that uses the gRPC library is no longer refused at install for
+  a call to eval it does not make. The check read the library's `Timeval` as
+  `eval`.
+- A secrets key file that other accounts of the machine can read is closed
+  when the server starts, with a warning, as the two other keys already were.
+  A read-only file stays read-only, and a file the server cannot change is
+  still used.
+- Restoring from the trash refuses a copy that is still being written there.
+  A half-copied film could be put back in its library.
+- A track or a photo reached through a symbolic link follows the changes of
+  its file. It was recorded with the size and date of the link, so a track
+  tagged again or a photo edited afterwards was never read again. What a
+  library already holds is corrected at its next scan without being read
+  again.
+- A film reached through a symbolic link gets its seek previews. It was
+  recorded with the size and date of the link, so the previews were put off
+  forever. A library scanned before is corrected at its next scan, and the
+  film keeps its detected intro and credits without being analysed again.
 - Converting to HEVC on the processor works on a machine with more than 16
   threads. The encoder refused to start there.
 - A title edited while its library is being scanned keeps the edit. The scan

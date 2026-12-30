@@ -199,6 +199,30 @@ func TestScan_SymlinkedRootIsWalked(t *testing.T) {
 	assert.Equal(t, filepath.Join(link, "movie.mkv"), found[0].Path)
 }
 
+// A film reached through a symbolic link is recorded with the size and date of
+// the film: the link's own would never match what the later steps read on disk.
+// A link to a folder is left out; a link whose target is absent is reported
+// as such, so its film is not taken for deleted.
+func TestScan_LinkedFileCarriesItsTargetSizeAndDate(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "elsewhere.mkv")
+	require.NoError(t, os.WriteFile(target, make([]byte, 4096), 0644))
+	want, err := os.Stat(target)
+	require.NoError(t, err)
+	root := t.TempDir()
+	require.NoError(t, os.Symlink(target, filepath.Join(root, "movie.mkv")))
+	require.NoError(t, os.Symlink(t.TempDir(), filepath.Join(root, "folder.mkv")))
+	require.NoError(t, os.Symlink(filepath.Join(root, "gone"), filepath.Join(root, "broken.mkv")))
+
+	found, err := NewScanner().Scan(context.Background(), root)
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+	assert.Equal(t, library.ScannedFile{Path: filepath.Join(root, "broken.mkv"), TargetMissing: true}, found[0])
+	assert.Equal(t, filepath.Join(root, "movie.mkv"), found[1].Path)
+	assert.False(t, found[1].TargetMissing)
+	assert.Equal(t, int64(4096), found[1].Size)
+	assert.True(t, want.ModTime().Equal(found[1].ModTime))
+}
+
 // A root that resolves to a file is not a library: said as an error, so the
 // scan reports the path instead of walking nothing in silence.
 func TestScan_RootThatIsAFileIsAnError(t *testing.T) {

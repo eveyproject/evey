@@ -573,12 +573,23 @@ func (s *CommandService) buildTrackJobs(ctx context.Context, dir string, idx *sc
 	var jobs []trackJob
 	walkErr := s.scanner.WalkAudioFiles(ctx, dir, func(f music.ScannedAudioFile) error {
 		seen[f.Path] = true
+		if f.TargetMissing {
+			// The link is there, its target does not answer: seen, so the
+			// row stays, and neither read nor updated.
+			return nil
+		}
 		if _, unchanged := idx.Unchanged(f.Path, f.Size, f.ModTime); unchanged {
 			return nil
 		}
 		hash, hashErr := s.scanner.ComputeHash(f.Path)
 		if hashErr != nil {
 			slog.WarnContext(ctx, "music scan: hash failed", slog.String("path", f.Path), slog.Any("err", hashErr))
+		}
+		if id, asLink := idx.RecordedAsLink(f.Path, f.LinkSize, f.LinkModTime, hash); asLink {
+			if updateErr := s.tracks.UpdateFileStat(ctx, id, f.Size, f.ModTime); updateErr != nil {
+				slog.WarnContext(ctx, "music scan: update size and date", slog.String("id", id), slog.Any("err", updateErr))
+			}
+			return nil
 		}
 		if movedID, isMove := idx.Moved(f.Path, hash, s.scanner.Exists); isMove {
 			// The row survives at its NEW path; its old path won't be walked,

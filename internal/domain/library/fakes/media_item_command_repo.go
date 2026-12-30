@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/eveyproject/evey/internal/domain/library"
 	"github.com/eveyproject/evey/internal/domain/shared"
@@ -21,6 +22,8 @@ type FakeMediaItemCommandRepo struct {
 	// meaningful - but asserting on the CALL stays useful when a test cares that
 	// a write happened at all rather than what it wrote.
 	UpdatedIDs []string
+	// AdoptedIDs records every AdoptFileStat call, in order.
+	AdoptedIDs []string
 	// GetByFilePathCalls counts per-file lookups, so a test can assert a scan
 	// pass resolves from its preloaded snapshot instead of one query per file.
 	GetByFilePathCalls atomic.Int64
@@ -73,6 +76,22 @@ func (r *FakeMediaItemCommandRepo) Update(_ context.Context, item *library.Media
 	r.yieldFingerprint(item)
 	r.items[string(item.ID)] = cloneMediaItem(item)
 	r.UpdatedIDs = append(r.UpdatedIDs, string(item.ID))
+	return nil
+}
+
+func (r *FakeMediaItemCommandRepo) AdoptFileStat(_ context.Context, id shared.MediaItemID, size int64, modTime time.Time, fingerprint string) error {
+	if r.ErrUpdate != nil {
+		return r.ErrUpdate
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	item, ok := r.items[string(id)]
+	if !ok || item.File == nil {
+		return ErrNotFound
+	}
+	item.File.Size, item.File.ModTime, item.File.Fingerprint = size, modTime, fingerprint
+	r.yieldFingerprint(item)
+	r.AdoptedIDs = append(r.AdoptedIDs, string(id))
 	return nil
 }
 

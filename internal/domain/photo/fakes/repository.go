@@ -281,6 +281,20 @@ func (r *FakeRepository) ListAllByLibrary(_ context.Context, libraryID shared.Li
 	return result, nil
 }
 
+func (r *FakeRepository) UpdateFileStat(_ context.Context, id string, size int64, modTime time.Time) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p, ok := r.photos[id]; ok {
+		p.FileSize = size
+		p.ModTime = modTime
+		r.photos[id] = p
+	}
+	return nil
+}
+
 func (r *FakeRepository) UpdateFilePath(_ context.Context, id, newPath, album string, modTime time.Time) error {
 	if r.Err != nil {
 		return r.Err

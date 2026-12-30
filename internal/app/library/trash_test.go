@@ -102,11 +102,12 @@ func TestRestoreTarget_Refusals(t *testing.T) {
 	root := t.TempDir()
 	libs := []*library.Library{{ID: "lib1", Paths: []string{root}}}
 	for _, p := range []string{
-		filepath.Join(root, "Dune.mkv"),                  // not in the trash
-		"/etc/passwd",                                    // outside every library
-		filepath.Join(root, TrashDirName),                // the trash itself
-		filepath.Join(root, TrashDirName, "..", "x.mkv"), // not clean
-		"relative/.evey-trash/x.mkv",                     // not absolute
+		filepath.Join(root, "Dune.mkv"),                          // not in the trash
+		"/etc/passwd",                                            // outside every library
+		filepath.Join(root, TrashDirName),                        // the trash itself
+		filepath.Join(root, TrashDirName, "..", "x.mkv"),         // not clean
+		"relative/.evey-trash/x.mkv",                             // not absolute
+		filepath.Join(root, TrashDirName, "x.mkv"+partialSuffix), // a copy still being written
 	} {
 		_, _, err := restoreTarget(libs, p)
 		require.ErrorIs(t, err, ErrRestoreNotInTrash, p)

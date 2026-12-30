@@ -85,6 +85,22 @@ func (idx *Index) Unchanged(path string, size int64, modTime time.Time) (existin
 	return ex.ID, true
 }
 
+// RecordedAsLink returns the row at path when its size and date are those of
+// the symbolic link the file is reached through and its content hash is the
+// incoming one: the same file, described by the wrong entry. The caller
+// corrects the size and date and reprocesses nothing. A zero linkModTime (a
+// plain file) or an empty hash never matches.
+func (idx *Index) RecordedAsLink(path string, linkSize int64, linkModTime time.Time, hash string) (existingID string, ok bool) {
+	if linkModTime.IsZero() || hash == "" {
+		return "", false
+	}
+	ex, found := idx.byPath[path]
+	if !found || ex.Hash != hash || ex.Size != linkSize || !SameMtime(ex.ModTime, linkModTime) {
+		return "", false
+	}
+	return ex.ID, true
+}
+
 // NeedsReprobe reports whether the row at the given path is flagged for
 // reprocessing despite being otherwise unchanged. False when no row exists.
 func (idx *Index) NeedsReprobe(path string) bool {

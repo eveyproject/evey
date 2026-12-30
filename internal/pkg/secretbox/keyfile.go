@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -63,13 +64,38 @@ type LoadResult struct {
 	Err error
 }
 
+// chmodKeyFile is os.Chmod, replaced by the tests of a file that refuses it.
+var chmodKeyFile = os.Chmod
+
+// tightenKeyFile closes a key file others can read, as the JWT key and the
+// stream secret are. Only the group's and the others' rights are taken away:
+// a file its owner made read-only stays read-only. One that cannot be changed
+// (a read-only mount, a file of another user) is still used, with a warning:
+// without its key no secret opens.
+func tightenKeyFile(path string) {
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm()&0o077 == 0 {
+		return
+	}
+	was := fmt.Sprintf("%04o", info.Mode().Perm())
+	closed := info.Mode().Perm() &^ 0o077
+	if err := chmodKeyFile(path, closed); err != nil {
+		slog.Warn("secrets key has loose permissions that cannot be fixed",
+			slog.String("path", path), slog.String("mode", was), slog.Any("err", err))
+		return
+	}
+	slog.Warn("secrets key had loose permissions, closed to other accounts",
+		slog.String("path", path), slog.String("mode", was), slog.String("now", fmt.Sprintf("%04o", closed)))
+}
+
 // LoadOrCreate loads the key file at path, or creates it (directory 0700,
-// file 0600) when it does not exist. A file that exists but cannot be read
+// file 0600) when it does not exist. A key file others can read is closed. A file that exists but cannot be read
 // or parsed is never overwritten: the caller runs without a key.
 func LoadOrCreate(path string) LoadResult {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: the operator's own key path (EVEY_SECRETS_KEY_FILE or the image default), no request input
 	switch {
 	case err == nil:
+		tightenKeyFile(path)
 		keys, perr := ParseKeyFile(data)
 		if perr != nil {
 			return LoadResult{Err: perr}

@@ -62,6 +62,9 @@ type TrackWriter interface {
 	// Ids that match no row are ignored.
 	DeleteByIDs(ctx context.Context, ids []string) error
 	UpdateFilePath(ctx context.Context, id, newPath string, modTime time.Time) error
+	// UpdateFileStat corrects the size and date recorded for a file whose
+	// content did not change.
+	UpdateFileStat(ctx context.Context, id string, size int64, modTime time.Time) error
 	SetAlbumCoverArtURL(ctx context.Context, libraryID shared.LibraryID, albumFolder, url string) error
 
 	// SetTrackCoverArtURL sets the cover art of ONE track. Used to restore an
@@ -153,6 +156,14 @@ type ScannedAudioFile struct {
 	Size     int64
 	ModTime  time.Time
 	MimeType string
+	// LinkSize and LinkModTime are the symbolic link's own, set when the file
+	// is reached through one: a row recorded with them is that same file.
+	LinkSize    int64
+	LinkModTime time.Time
+	// TargetMissing: the file is reached through a symbolic link whose target
+	// does not answer (an unmounted disk). The link is there, so the file is
+	// neither read nor taken for deleted; only Path is set.
+	TargetMissing bool
 }
 
 // ReadSeekCloser combines io.ReadSeeker with io.Closer.
