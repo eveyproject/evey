@@ -229,7 +229,7 @@ describe("PlayerControls auto-hide vs keyboard focus", () => {
 // A remote session owns the picture: nothing here may touch the local element.
 // Before this, a tap fell through to video.play() and HLSPlayer's structural
 // guard re-paused it a moment later - a blip of sound and picture at every
-// click (2026-09-19). The fling case is the sharp one: it carries no cast
+// click. The fling case is the sharp one: it carries no cast
 // transport at all, so "route it to the device" is not an option either.
 describe("PlayerControls while another device holds the picture", () => {
   function videoRefWith(video: HTMLVideoElement) {

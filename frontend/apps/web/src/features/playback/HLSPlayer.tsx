@@ -1492,7 +1492,9 @@ export function HLSPlayer({
     <div
       ref={containerRef}
       data-player-container
-      className="absolute inset-0 w-full h-full bg-black"
+      // Nothing the player draws is text to select: not a button, not the
+      // time, not a menu entry. A field someone types in stays one.
+      className="absolute inset-0 w-full h-full bg-black select-none [&_input]:select-text [&_textarea]:select-text"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
