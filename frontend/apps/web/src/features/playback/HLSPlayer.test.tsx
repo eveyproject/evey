@@ -257,6 +257,12 @@ describe("HLSPlayer", () => {
     expect(screen.queryByText("Playback failed")).not.toBeInTheDocument();
   });
 
+  it("lets no text of the player be selected, a typed field aside", () => {
+    const { container } = renderPlayer();
+    const box = container.querySelector("[data-player-container]");
+    expect(box).toHaveClass("select-none", "[&_input]:select-text", "[&_textarea]:select-text");
+  });
+
   it("draws an admin message inside the player container (visible in fullscreen) for 12 s", () => {
     vi.useFakeTimers();
     try {
