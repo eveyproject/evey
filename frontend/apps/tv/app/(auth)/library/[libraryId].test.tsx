@@ -73,6 +73,10 @@ const { pushMock, LIBRARY_ID } = vi.hoisted(() => ({ pushMock: vi.fn(), LIBRARY_
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ libraryId: LIBRARY_ID }),
   useRouter: () => ({ push: pushMock }),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const React = require("react");
+    React.useEffect(effect, [effect]);
+  },
   // The title bar's right side is rendered: it carries the selection summary.
   Stack: { Screen: ({ options }: any) => (options?.headerRight ? options.headerRight() : null) },
 }));

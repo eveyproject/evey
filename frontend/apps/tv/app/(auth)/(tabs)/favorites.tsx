@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { useGridColumns, TAB_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -78,7 +79,7 @@ export default function FavoritesScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("media.favorites.title")}</Text>
-      <FlatList
+      <TVFlatList
         data={favorites ?? []}
         keyExtractor={tvFavKeyExtractor}
         renderItem={renderItem}

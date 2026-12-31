@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { useGridColumns, DEEP_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -112,7 +113,7 @@ export default function GenreDetailScreen() {
           <ActivityIndicator color={theme.colors.accent} size="large" />
         </View>
       ) : (
-        <FlatList
+        <TVFlatList
           data={items}
           keyExtractor={genreMediaKeyExtractor}
           renderItem={renderItem}

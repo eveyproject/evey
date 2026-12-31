@@ -1,5 +1,6 @@
 import { useMemo, useState, useCallback } from "react";
-import { View, Text, FlatList, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -153,6 +154,7 @@ export default function RequestsScreen() {
   const tab: Tab = demo ? "mine" : chosenTab;
   const [scope, setScope] = useState<SearchScope>("video");
   const [query, setQuery] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
   const [submittedQuery, setSubmittedQuery] = useState("");
 
   const {
@@ -397,9 +399,17 @@ export default function RequestsScreen() {
           </View>
 
           <TextInput
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
             style={[
               styles.searchInput,
-              { backgroundColor: theme.colors.surface, color: theme.colors.text, borderRadius: theme.radii.md },
+              {
+                backgroundColor: theme.colors.surface,
+                color: theme.colors.text,
+                borderRadius: theme.radii.md,
+                borderWidth: 3,
+                borderColor: searchFocused ? theme.colors.accent : "transparent",
+              },
             ]}
             placeholder={t("requests.searchPlaceholder")}
             placeholderTextColor={theme.colors.textMuted}
@@ -426,7 +436,7 @@ export default function RequestsScreen() {
               <Text style={[styles.hint, { color: theme.colors.textMuted }]}>{t("requests.noResults")}</Text>
             </View>
           ) : (
-            <FlatList
+            <TVFlatList
               data={results}
               keyExtractor={(item) => candidateKey({ ...item, mediaType: item.requestType })}
               contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 48 }}
@@ -439,24 +449,23 @@ export default function RequestsScreen() {
             />
           )}
         </View>
+      ) : myRequests.length === 0 ? (
+        // Outside the list: an empty list is still a stop for the remote, and
+        // held the focus with nothing lit.
+        <View style={styles.center}>
+          {mineLoading ? (
+            <ActivityIndicator color={theme.colors.accent} size="large" />
+          ) : (
+            <Text style={[styles.hint, { color: theme.colors.textMuted }]}>{t("requests.noRequests")}</Text>
+          )}
+        </View>
       ) : (
-        <FlatList
+        <TVFlatList
           data={myRequests}
           keyExtractor={(item: V1MediaRequestProto) => item.id ?? ""}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 48 }}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           renderItem={renderMineItem}
-          ListEmptyComponent={
-            mineLoading ? (
-              <View style={styles.center}>
-                <ActivityIndicator color={theme.colors.accent} size="large" />
-              </View>
-            ) : (
-              <View style={styles.center}>
-                <Text style={[styles.hint, { color: theme.colors.textMuted }]}>{t("requests.noRequests")}</Text>
-              </View>
-            )
-          }
         />
       )}
     </View>
@@ -492,7 +501,7 @@ const styles = StyleSheet.create({
   hint: { textAlign: "center", fontSize: 18 },
   resultRow: { flexDirection: "row", alignItems: "center", paddingVertical: 9 },
   // Same ratio as web/mobile; a size that still reads from the couch now that
-  // the row carries the date, the rating and the synopsis (2026-10-07).
+  // the row carries the date, the rating and the synopsis.
   thumb: { width: 96, height: 144, justifyContent: "center", alignItems: "center" },
   inLibraryBadge: {
     position: "absolute",

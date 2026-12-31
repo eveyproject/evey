@@ -1,4 +1,5 @@
-import { Text, Modal, Pressable, ScrollView, StyleSheet } from "react-native";
+import { Text, Modal, Pressable, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { formatTime } from "@evey/api";
 import { usePlayhead } from "@evey/client";
 import { useTranslation } from "react-i18next";
@@ -38,7 +39,7 @@ export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: give
           <Text style={[styles.title, { color: theme.colors.text }]}>
             {t("player.controls.chapters", "Chapters")}
           </Text>
-          <ScrollView style={styles.list}>
+          <TVScrollView style={styles.list}>
             {chapters.map((ch, i) => {
               const startSec = ch.startTimeMs / 1000;
               const active = i === activeIndex;
@@ -63,7 +64,7 @@ export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: give
                 </FocusableCard>
               );
             })}
-          </ScrollView>
+          </TVScrollView>
         </Pressable>
       </Pressable>
     </Modal>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Modal, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
@@ -12,7 +13,7 @@ import {
 // Subtitle appearance, with a remote in hand. The phone offers the same
 // choices behind sliders and swatches; here every value is a row the D-pad
 // can land on - the owner's television had no way to change a colour, a size
-// or a side (2026-09-19).
+// or a side.
 //
 // Sizes and opacities are the discrete steps a remote can actually walk, not
 // the phone's continuous sliders: the stored field keeps the same percent
@@ -98,7 +99,7 @@ export function SubtitleStylePicker({ visible, style, onChange, onClose }: Subti
           {/* One row per setting, every choice of a row in sight: a long
               column hid everything below the first colours, and nothing on
               screen said there was more further down. */}
-          <ScrollView style={styles.list}>
+          <TVScrollView style={styles.list}>
             {section(
               t("player.subtitleStyle.textColor"),
               SUBTITLE_TEXT_COLORS.map((c, i) =>
@@ -134,11 +135,11 @@ export function SubtitleStylePicker({ visible, style, onChange, onClose }: Subti
                 ),
               ),
             )}
-          </ScrollView>
+          </TVScrollView>
 
-          <Pressable onPress={onClose} accessibilityLabel={t("common.close", "Close")} style={styles.close}>
+          <FocusableCard onPress={onClose} accessibilityLabel={t("common.close", "Close")} style={styles.close}>
             <Text style={{ color: theme.colors.accent, fontSize: 18, fontWeight: "600" }}>{t("common.close", "Close")}</Text>
-          </Pressable>
+          </FocusableCard>
         </View>
       </View>
     </Modal>

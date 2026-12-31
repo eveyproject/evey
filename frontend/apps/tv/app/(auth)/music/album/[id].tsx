@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { View, Text, FlatList, Pressable, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList, RevealPressable } from "../../../../src/components/FocusScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { useLocalSearchParams, Stack } from "expo-router";
@@ -33,7 +34,7 @@ function QueueButton({ queued, label, onPress }: { queued: boolean; label: strin
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <Pressable
+    <RevealPressable
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -49,7 +50,7 @@ function QueueButton({ queued, label, onPress }: { queued: boolean; label: strin
       ]}
     >
       <Ionicons name={queued ? "checkmark" : "add"} size={22} color={focused ? theme.colors.onAccent : queued ? theme.colors.accent : theme.colors.text} />
-    </Pressable>
+    </RevealPressable>
   );
 }
 
@@ -103,7 +104,7 @@ export default function AlbumDetailScreen() {
         // via ListEmptyComponent - a lie the viewer has no way to see through.
         <ScreenState loading={isLoading} error={isError} onRetry={() => void refetch()} />
       ) : (
-        <FlatList
+        <TVFlatList
           data={items}
           keyExtractor={trackKeyExtractor}
           contentContainerStyle={{ padding: 24 }}

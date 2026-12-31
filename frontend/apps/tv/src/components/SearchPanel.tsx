@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { displayTitle } from "@evey/api";
-import { View, Text, TextInput, FlatList, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { TVFlatList } from "./FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -36,7 +37,7 @@ function TVSearchSeparator() {
 // server-relative, so it needs the active server prefixed unless it is
 // already absolute.
 // One panel, two hosts: the /search route and the header's dropdown overlay
-// (SearchOverlay). Extracted from the route on 2026-09-19 so the dropdown is
+// (SearchOverlay). Extracted from the route so the dropdown is
 // the SAME search - same query, same debounce, same rows - and not a second
 // implementation drifting from it.
 //
@@ -138,12 +139,12 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
   // While the field has the remote, the results must NOT claim it: the first
   // row's preferred focus fired on every keystroke (a new query mounts a new
   // first row), the focus left the field, the on-screen keyboard closed, and
-  // the viewer typed one letter at a time (owner, 2026-09-22). The rows stay
+  // the viewer typed one letter at a time (owner). The rows stay
   // focusable - "down" from the field reaches them through the focus engine.
   const [inputFocused, setInputFocused] = useState(false);
   const [searchKind, setSearchKind] = useState<"media" | "music">("media");
   // The results box is measured, not flexed. Inside the header's Modal the
-  // flex chain under this point never resolved on the box (2026-09-19): the
+  // flex chain under this point never resolved on the box: the
   // list came out 2 px tall with its rows correctly built behind it, so the
   // dropdown looked empty. One definite height, taken from the slot the layout
   // actually gave us, and everything below it resolves in both hosts.
@@ -366,7 +367,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
                 <Text style={{ color: theme.colors.textMuted, fontSize: 20 }}>{t("media.search.noResults")}</Text>
               </View>
             ) : resultsView === "musicResults" ? (
-              <FlatList
+              <TVFlatList
                 data={musicItems}
                 keyExtractor={tvTrackKeyExtractor}
                 renderItem={renderMusicItem}
@@ -383,7 +384,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
                 <Text style={{ color: theme.colors.textMuted, fontSize: 20 }}>{t("media.search.noResults")}</Text>
               </View>
             ) : (
-              <FlatList
+              <TVFlatList
                 data={items}
                 keyExtractor={tvSearchKeyExtractor}
                 renderItem={renderItem}

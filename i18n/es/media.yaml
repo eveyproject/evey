@@ -238,6 +238,9 @@ detail:
   episodeCount_other: "{{count}} episodios"
   ep: "{{count}} ep."
   similarTitles: Títulos similares
+  goToSeason: "Ir a la temporada"
+  goToSeries: "Ir a la serie"
+  synopsis: "Sinopsis"
   fileInfo: Info del archivo
   director: "Director: "
   writer: "Guionista: "

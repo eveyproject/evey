@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDurationMs, formatTimeMs, itemLabel, seasonLabel, trackPickParams, type TrackPick } from "@evey/api";
 import { TrackPickRow } from "../../../src/components/TrackPickRow";
-import { View, Text, ScrollView, Pressable, FlatList, StyleSheet, Linking, type ViewInstance } from "react-native";
+import { View, Text, FlatList, StyleSheet, Linking, type ViewInstance } from "react-native";
+import { TVScrollView, RevealPressable, FocusRevealBoundary } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -67,6 +68,33 @@ const EPISODE_THUMB_WIDTH = 240;
 const EPISODE_PAGE_SIZE = 20;
 const POSTER_HEIGHT = POSTER_WIDTH * POSTER_RATIO;
 const CAST_AVATAR_SIZE = 80;
+// The synopsis by the title is cut to these lines; a longer one is also given
+// whole under the buttons, as a stop for the remote.
+const HEADER_OVERVIEW_LINES = 3;
+const LONG_OVERVIEW_CHARS = 240;
+
+function isEpisodeType(type?: string) {
+  return type === "MEDIA_ITEM_TYPE_EPISODE";
+}
+
+// The whole synopsis, as a stop for the remote: the page scrolls to it like to
+// any other focused element, where plain text was passed over.
+const SynopsisBlock = memo(function SynopsisBlock({ text, label }: { text: string; label: string }) {
+  const theme = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <RevealPressable
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      accessible={true}
+      accessibilityRole="text"
+      accessibilityLabel={`${label}. ${text}`}
+      style={[styles.synopsis, { borderColor: focused ? theme.colors.accent : "transparent" }]}
+    >
+      <Text style={[styles.overview, { color: theme.colors.text }]}>{text}</Text>
+    </RevealPressable>
+  );
+});
 
 function isSeriesType(type?: string) {
   return type === "MEDIA_ITEM_TYPE_SERIES";
@@ -653,6 +681,14 @@ const MediaHeader = memo(function MediaHeader({
             <Text style={{ color: theme.colors.textMuted, fontSize: 17 }}>{media.communityRating.toFixed(1)}</Text>
           </View>
         ) : null}
+        {/* On the first screen, without a press: under the buttons it sat
+            below the fold, and a page with nothing to focus under them never
+            scrolled down to it. */}
+        {media.overview ? (
+          <Text style={[styles.headerOverview, { color: theme.colors.text }]} numberOfLines={HEADER_OVERVIEW_LINES}>
+            {media.overview}
+          </Text>
+        ) : null}
       </View>
     </View>
     </>
@@ -732,6 +768,8 @@ export default function MediaDetailScreen() {
 
   const isSeries = isSeriesType(media?.type);
   const isSeason = isSeasonType(media?.type);
+  const episodeSeasonId = isEpisodeType(media?.type) ? (media?.parentId ?? "") : "";
+  const { data: episodeSeason } = useLibraryServiceGetMediaItem(episodeSeasonId, { query: { enabled: !!episodeSeasonId } });
 
   const { data: myRating, isError: ratingUnknown } = useMyThumbRating(id);
   const setThumbRating = useSetThumbRating(id);
@@ -837,8 +875,12 @@ export default function MediaDetailScreen() {
   // request for the episode list), so the retry must also fire once
   // `playTarget` itself changes - otherwise Play stays disabled through both
   // timers and the remote never gets a focused target.
+  // By the title's id, not the object: a refetch (a watched mark, a rating)
+  // hands over a new object for the same title, and took the focus from the
+  // button just pressed back to Play.
+  const loadedMediaId = media?.id;
   useEffect(() => {
-    if (!media) return;
+    if (!loadedMediaId) return;
     // Imperative on purpose: the declarative hasTVPreferredFocus races the
     // mount and intermittently leaves NO focused native view, at which point
     // Android stops delivering key events - the page goes dead to the remote.
@@ -849,7 +891,7 @@ export default function MediaDetailScreen() {
       }, ms),
     );
     return () => timers.forEach(clearTimeout);
-  }, [media, playTarget]);
+  }, [loadedMediaId, playTarget]);
 
   // `restart` travels all the way to the player, PIN prompt included: the
   // choice must survive the detour, or entering a PIN would silently resume
@@ -912,13 +954,23 @@ export default function MediaDetailScreen() {
   }
 
 
+  // From an episode up to its season and its series, from a season up to its
+  // series: an episode opened from the home rows had no way up but Back, which
+  // leads to the home.
+  const isEpisode = isEpisodeType(media.type);
+  const parentLinks: { key: string; label: string; target: string }[] = [];
+  if (isEpisode && media.parentId) parentLinks.push({ key: "season", label: t("media.detail.goToSeason", "Go to season"), target: media.parentId });
+  // An episode names its season only; the season names the series.
+  const seriesLinkTarget = isEpisode ? episodeSeason?.parentId : isSeason ? media.parentId : undefined;
+  if (seriesLinkTarget) parentLinks.push({ key: "series", label: t("media.detail.goToSeries", "Go to series"), target: seriesLinkTarget });
+
   const resumeMs = watchProgress?.positionMs;
   // A film seen before and watched again resumes too: see resumableMs.
   const hasProgress = resumableMs(watchProgress) > 0;
 
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
+    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
       <MediaHeader media={media} serverUrl={serverUrl} authHeaders={authHeaders} isSeries={isSeries} isSeason={isSeason} />
 
       <View style={{ paddingHorizontal: 48 }}>
@@ -930,7 +982,7 @@ export default function MediaDetailScreen() {
             is nothing to choose, so the second half is simply absent and the
             button is whole again. */}
         <View style={styles.playGroup}>
-          <Pressable
+          <RevealPressable
             ref={playBtnRef}
             onPress={() => handlePlay(false)}
             disabled={!playTarget}
@@ -956,10 +1008,10 @@ export default function MediaDetailScreen() {
             <Text numberOfLines={1} style={[styles.playText, { color: theme.colors.onAccent }]}>
               {hasProgress ? `${t("media.resume", "Resume")} ${formatTimeMs(Number(resumeMs))}` : seriesStarted ? t("media.resume", "Resume") : t("player.controls.play")}
             </Text>
-          </Pressable>
+          </RevealPressable>
 
           {hasProgress ? (
-            <Pressable
+            <RevealPressable
               onPress={() => handlePlay(true)}
               onFocus={() => setFocusedBtn("restart")}
               onBlur={() => setFocusedBtn(null)}
@@ -976,16 +1028,37 @@ export default function MediaDetailScreen() {
               ]}
             >
               <Ionicons name="refresh" size={26} color={theme.colors.onAccent} />
-            </Pressable>
+            </RevealPressable>
           ) : null}
         </View>
+
+        {parentLinks.map((link) => (
+          <RevealPressable
+            key={link.key}
+            onPress={() => router.push(`/(auth)/media/${link.target}`)}
+            onFocus={() => setFocusedBtn(link.key)}
+            onBlur={() => setFocusedBtn(null)}
+            accessible={true}
+            accessibilityLabel={link.label}
+            accessibilityRole="button"
+            style={[
+              styles.actionBtn,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: focusedBtn === link.key ? theme.colors.accent : "transparent",
+              },
+            ]}
+          >
+            <Text numberOfLines={1} style={[styles.actionText, { color: theme.colors.text }]}>{link.label}</Text>
+          </RevealPressable>
+        ))}
 
         {/* On the demo the favourites, watched marks, playlists and ratings are
             the shared account's and the server refuses them: not offered, since
             a disabled button that still takes the focus is a trap on a remote. */}
         {demo ? null : (
           <>
-        <Pressable
+        <RevealPressable
           onPress={() => toggleFavorite.mutate()}
           disabled={toggleFavorite.isPending}
           onFocus={() => setFocusedBtn("fav")}
@@ -1004,11 +1077,11 @@ export default function MediaDetailScreen() {
           <Text numberOfLines={1} style={[styles.actionText, { color: isFavorite ? theme.colors.accent : theme.colors.text }]}>
             {isFavorite ? t("media.detail.favorited") : t("media.detail.favorite")}
           </Text>
-        </Pressable>
+        </RevealPressable>
 
         {/* Offered on a series and a season too: the server marks every
             episode beneath the id it is given, and unmarks them the same way. */}
-        <Pressable
+        <RevealPressable
           onPress={() => {
             if (!profileId) return;
             if (watched) {
@@ -1034,9 +1107,9 @@ export default function MediaDetailScreen() {
           <Text numberOfLines={1} style={[styles.actionText, { color: watched ? theme.colors.accent : theme.colors.text }]}>
             {watched ? t("media.detail.markUnwatched") : t("media.detail.markWatched")}
           </Text>
-        </Pressable>
+        </RevealPressable>
 
-        <Pressable
+        <RevealPressable
           onPress={() => setPlaylistSheetOpen(true)}
           onFocus={() => setFocusedBtn("playlist")}
           onBlur={() => setFocusedBtn(null)}
@@ -1052,7 +1125,7 @@ export default function MediaDetailScreen() {
           ]}
         >
           <Text numberOfLines={1} style={[styles.actionText, { color: theme.colors.text }]}>{t("media.detail.addToPlaylist")}</Text>
-        </Pressable>
+        </RevealPressable>
 
         {/* Thumb rating: same like/dislike/clear contract as web and mobile
             (1 / -1 / 0), so a rating given in the living room shows up in the
@@ -1060,7 +1133,7 @@ export default function MediaDetailScreen() {
             has no way to express "the other direction" on a single control. */}
         {/* No series/season guard here either, matching web's RatingButtons
             (MediaDetailActions.tsx:266). */}
-            <Pressable
+            <RevealPressable
               onPress={() => setThumbRating.mutate(myRating === 1 ? 0 : 1)}
               disabled={thumbsBusy}
               onFocus={() => setFocusedBtn("like")}
@@ -1081,8 +1154,8 @@ export default function MediaDetailScreen() {
               <Text numberOfLines={1} style={[styles.actionText, { color: myRating === 1 ? theme.colors.accent : theme.colors.text }]}>
                 {t("media.rating.like", "Like")}
               </Text>
-            </Pressable>
-            <Pressable
+            </RevealPressable>
+            <RevealPressable
               onPress={() => setThumbRating.mutate(myRating === -1 ? 0 : -1)}
               disabled={thumbsBusy}
               onFocus={() => setFocusedBtn("dislike")}
@@ -1103,7 +1176,7 @@ export default function MediaDetailScreen() {
               <Text numberOfLines={1} style={[styles.actionText, { color: myRating === -1 ? theme.colors.accent : theme.colors.text }]}>
                 {t("media.rating.dislike", "Dislike")}
               </Text>
-            </Pressable>
+            </RevealPressable>
           </>
         )}
 
@@ -1115,7 +1188,7 @@ export default function MediaDetailScreen() {
           .filter((x): x is { tr: V1Trailer; url: string } => !!x.url)
           .slice(0, 1)
           .map(({ url }) => (
-            <Pressable
+            <RevealPressable
               key={url}
               onPress={() => {
                 void Linking.openURL(url).catch(() =>
@@ -1136,7 +1209,7 @@ export default function MediaDetailScreen() {
               ]}
             >
               <Text numberOfLines={1} style={[styles.actionText, { color: theme.colors.text }]}>{t("media.detail.trailer")}</Text>
-            </Pressable>
+            </RevealPressable>
           ))}
       </View>
 
@@ -1145,8 +1218,8 @@ export default function MediaDetailScreen() {
       ) : null}
 
       {/* Overview */}
-      {media.overview ? (
-        <Text style={[styles.overview, { color: theme.colors.text }]}>{media.overview}</Text>
+      {media.overview && media.overview.length > LONG_OVERVIEW_CHARS ? (
+        <SynopsisBlock text={media.overview} label={t("media.detail.synopsis", "Synopsis")} />
       ) : null}
 
       {/* Seasons, as poster cards - the web layout, chosen over the phone's
@@ -1182,23 +1255,25 @@ export default function MediaDetailScreen() {
       <View style={{ height: 64 }} />
       </View>
 
-      {id ? (
-        <AddToPlaylistSheet
-          visible={playlistSheetOpen}
-          mediaItemId={id}
-          onClose={() => setPlaylistSheetOpen(false)}
-        />
-      ) : null}
+      <FocusRevealBoundary>
+        {id ? (
+          <AddToPlaylistSheet
+            visible={playlistSheetOpen}
+            mediaItemId={id}
+            onClose={() => setPlaylistSheetOpen(false)}
+          />
+        ) : null}
 
-      {gateProfileId ? (
-        <ParentalPINModal
-          visible={showPinModal}
-          onClose={() => { setShowPinModal(false); setPendingPlayTarget(null); }}
-          onVerified={handlePinVerified}
-          profileId={gateProfileId}
-        />
-      ) : null}
-    </ScrollView>
+        {gateProfileId ? (
+          <ParentalPINModal
+            visible={showPinModal}
+            onClose={() => { setShowPinModal(false); setPendingPlayTarget(null); }}
+            onVerified={handlePinVerified}
+            profileId={gateProfileId}
+          />
+        ) : null}
+      </FocusRevealBoundary>
+    </TVScrollView>
   );
 }
 
@@ -1243,7 +1318,10 @@ const styles = StyleSheet.create({
     borderWidth: 3,
   },
   actionText: { fontWeight: "600", fontSize: 18 },
-  overview: { fontSize: 18, lineHeight: 30, marginTop: 24, maxWidth: 800 },
+  overview: { fontSize: 18, lineHeight: 30, maxWidth: 800 },
+  // Drawn out by its padding and border, so the text stays on the page's margin.
+  synopsis: { marginTop: 12, marginLeft: -15, padding: 12, borderWidth: 3, borderRadius: 8, alignSelf: "flex-start" },
+  headerOverview: { fontSize: 16, lineHeight: 23, marginTop: 10, maxWidth: 820 },
   seasonRow: { marginTop: 32 },
   seasonPill: {
     paddingHorizontal: 24,

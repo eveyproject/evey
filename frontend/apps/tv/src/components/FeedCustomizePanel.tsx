@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Modal, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Modal, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -161,7 +162,7 @@ export function FeedCustomizePanel({
             {t("media.home.customizeHintTv", "Press OK on a row to show or hide it")}
           </Text>
 
-          <ScrollView style={styles.list}>
+          <TVScrollView style={styles.list}>
             {rows.map((row, i) => (
               <View key={row.feedType} style={[styles.row, { borderBottomColor: theme.colors.border }]}>
                 <FocusableCard
@@ -211,7 +212,7 @@ export function FeedCustomizePanel({
                 </FocusableCard>
               </View>
             ))}
-          </ScrollView>
+          </TVScrollView>
 
           <View style={styles.footer}>
             <FocusableCard

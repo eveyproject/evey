@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVScrollView } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { useLocalSearchParams, router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -95,7 +96,7 @@ export default function PersonDetailScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ padding: PAD_H }}>
+    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ padding: PAD_H }}>
       {/* Header */}
       <View style={styles.headerRow}>
         {person?.thumbUrl ? (
@@ -225,7 +226,7 @@ export default function PersonDetailScreen() {
       ) : null}
 
       <View style={{ height: 64 }} />
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

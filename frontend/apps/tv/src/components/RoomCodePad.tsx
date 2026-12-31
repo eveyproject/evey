@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
@@ -148,15 +148,9 @@ export function RoomCodePad({ title, desc, onSubmit, onBack }: RoomCodePadProps)
         ))}
       </View>
 
-      <Pressable
-        onPress={onBack}
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={t("common.back", "Back")}
-        style={styles.backBtn}
-      >
+      <FocusableCard onPress={onBack} accessibilityLabel={t("common.back", "Back")} style={styles.backBtn}>
         <Text style={[styles.backText, { color: theme.colors.accent }]}>{t("common.back", "Back")}</Text>
-      </Pressable>
+      </FocusableCard>
     </View>
   );
 }
@@ -225,6 +219,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   backBtn: {
+    alignSelf: "center",
     marginTop: 32,
     paddingVertical: 9,
     paddingHorizontal: 32,

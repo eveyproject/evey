@@ -1,4 +1,5 @@
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVScrollView } from "../../../../src/components/FocusScroll";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../../../src/providers/ThemeProvider";
@@ -40,14 +41,14 @@ export default function PluginUserSettingsScreen() {
   }
 
   return (
-    <ScrollView
+    <TVScrollView
       style={[styles.container, { backgroundColor: theme.colors.bg }]}
       contentContainerStyle={{ padding: 32 }}
     >
       {header}
       <Text style={[styles.title, { color: theme.colors.text }]}>{entry?.name ?? t("auth.settings.tabs.plugins")}</Text>
       <PluginSlot name="settings.user.appearance" pluginId={id} />
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

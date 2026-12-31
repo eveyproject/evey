@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../src/components/FocusScroll";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
@@ -114,7 +115,7 @@ export default function HistoryScreen() {
           </FocusableCard>
         </View>
       ) : (
-        <FlatList
+        <TVFlatList
           data={items}
           keyExtractor={tvHistoryKeyExtractor}
           contentContainerStyle={{ paddingHorizontal: DEEP_SCREEN_GUTTER, paddingBottom: 64 }}

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../src/components/FocusScroll";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { notificationLabel, notificationMessage, type NotificationLabelInput } from "@evey/api";
@@ -134,7 +135,7 @@ export default function NotificationsScreen() {
           <Text style={{ color: theme.colors.textMuted, fontSize: 20 }}>{t("common.noNotifications")}</Text>
         </View>
       ) : (
-        <FlatList
+        <TVFlatList
           data={notifications}
           keyExtractor={tvNotifKeyExtractor}
           contentContainerStyle={{ paddingHorizontal: DEEP_SCREEN_GUTTER, paddingBottom: 64 }}

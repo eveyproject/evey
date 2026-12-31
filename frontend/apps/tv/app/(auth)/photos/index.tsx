@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, FlatList, ScrollView, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ScrollView, ActivityIndicator, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack } from "expo-router";
@@ -292,7 +293,7 @@ export default function PhotosScreen() {
               <ActivityIndicator color={theme.colors.accent} size="large" />
             </View>
           ) : (
-            <FlatList
+            <TVFlatList
               data={allPhotos}
               keyExtractor={photoKeyExtractor}
               renderItem={renderPhoto}

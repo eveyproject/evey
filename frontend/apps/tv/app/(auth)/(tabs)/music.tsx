@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { View, Text, ScrollView, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { TVScrollView } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -353,7 +354,7 @@ export default function MusicScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 32 }}>
+    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 32 }}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("media.music.title")}</Text>
 
       {libraries.length > 1 && (
@@ -456,7 +457,7 @@ export default function MusicScreen() {
           initialNumToRender={6}
         />
       </Section>
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

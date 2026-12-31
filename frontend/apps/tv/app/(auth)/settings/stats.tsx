@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVScrollView } from "../../../src/components/FocusScroll";
 import { Stack, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useActivityServiceGetUserStats } from "@evey/api";
@@ -92,7 +93,7 @@ export default function StatsScreen() {
   const mostPlayed = data.mostPlayed ?? [];
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ padding: 48 }}>
+    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ padding: 48 }}>
       {header}
       <Text style={[styles.title, { color: theme.colors.text }]}>{t("common.userStats.title", "My statistics")}</Text>
 
@@ -153,7 +154,7 @@ export default function StatsScreen() {
           ))}
         </View>
       )}
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

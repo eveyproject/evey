@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, FlatList, ScrollView, TextInput, ActivityIndicator, StyleSheet, useWindowDimensions } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
   useLibraryServiceGetLibrary,
@@ -187,6 +187,8 @@ const LibraryGridCard = memo(function LibraryGridCard({
   onFocusAt,
   onPressAt,
   onBlur,
+  preferFocus,
+  focusRequest,
 }: {
   item: V1MediaItem;
   /** The card's place in the grid, handed back to onFocusAt. */
@@ -200,13 +202,20 @@ const LibraryGridCard = memo(function LibraryGridCard({
   onFocusAt: (index: number, itemId: string | undefined) => void;
   onPressAt: (itemId: string | undefined) => void;
   onBlur: () => void;
+  /** The card the remote starts on, until the viewer has moved in the grid. */
+  preferFocus: boolean;
+  /** Bumped to put the remote back on this card (see FocusableCard). */
+  focusRequest: number;
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const itemId = item.id;
   const onPress = useCallback(() => onPressAt(itemId), [onPressAt, itemId]);
   const onFocus = useCallback(() => onFocusAt(index, itemId), [onFocusAt, index, itemId]);
-  // Asked at the nominal width whatever the fit: the same URL as the
+  // Only a request made while this card is on screen is its own: one still
+  // standing when the card is laid out again, scrolled back into the list,
+  // would take the focus from wherever the viewer has gone since.
+  const requestAtMount = useRef(focusRequest);  // Asked at the nominal width whatever the fit: the same URL as the
   // other grids, so the image cache serves it.
   const posterUri = item.id ? artworkUrl(serverUrl, item.id, "poster", artworkPx(CARD_WIDTH), item) : undefined;
   const blurhash = (item.artwork ?? []).find((a) => a.type === "ARTWORK_TYPE_PRIMARY")?.blurhash;
@@ -216,7 +225,8 @@ const LibraryGridCard = memo(function LibraryGridCard({
       onPress={onPress}
       onFocus={onFocus}
       onBlur={onBlur}
-      hasTVPreferredFocus={index === 0}
+      hasTVPreferredFocus={preferFocus}
+      focusRequest={focusRequest !== requestAtMount.current ? focusRequest : 0}
       style={[styles.gridItem, { width: cardWidth }]}
       accessibilityLabel={itemLabel(item, t)}
     >
@@ -280,8 +290,7 @@ export default function LibraryDetailScreen() {
     [gridBoxHeight, windowHeight, fontScale],
   );
   const cardWidth = fit.cardWidth;
-  const numColumns = useGridColumns(cardWidth, DEEP_SCREEN_GRID_INSET);
-  const { libraryId } = useLocalSearchParams<{ libraryId: string }>();
+  const numColumns = useGridColumns(cardWidth, DEEP_SCREEN_GRID_INSET);  const { libraryId } = useLocalSearchParams<{ libraryId: string }>();
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
@@ -510,11 +519,49 @@ export default function LibraryDetailScreen() {
   // (a page landing, the watch history answering) leaves unchanged cards alone.
   const latest = useRef({ onCardFocus, prefetchOnFocus, router });
   latest.current = { onCardFocus, prefetchOnFocus, router };
+  // Back from a title, the remote returns to the card it left, on the row it
+  // left: the first card kept claiming the focus, and its focus scrolled the
+  // grid back to the top. The first card claims it only until the viewer has
+  // moved, and the card left is asked to take it when the screen comes back.
+  const lastFocusedIndex = useRef<number | null>(null);
+  const [gridEntered, setGridEntered] = useState(false);
+  const [refocus, setRefocus] = useState({ index: -1, request: 0 });
   const onFocusAt = useCallback((index: number, itemId: string | undefined) => {
+    lastFocusedIndex.current = index;
+    setGridEntered(true);
     latest.current.onCardFocus(index);
     latest.current.prefetchOnFocus(itemId);
   }, []);
+  // Set by a press on a card only: back from the player opened by the header's
+  // buttons, the focus belongs to that button, not to the grid.
+  const returnTo = useRef<number | null>(null);
+  // Under a title opened over it, this screen is laid out in a shorter box
+  // (the band of the home shortcut): measured then, the grid changed its
+  // column count, was rebuilt from its first card, and rebuilt again on the
+  // way back - the place in the list was lost twice. Only the screen in front
+  // measures its box.
+  const inFront = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      inFront.current = true;
+      const index = returnTo.current;
+      returnTo.current = null;
+      if (index !== null) setRefocus((r) => ({ index, request: r.request + 1 }));
+      return () => {
+        inFront.current = false;
+      };
+    }, []),
+  );
+  // Another selection is another grid: nothing of the last one is returned to,
+  // and its first card is where the remote starts again.
+  useEffect(() => {
+    lastFocusedIndex.current = null;
+    returnTo.current = null;
+    setGridEntered(false);
+    setRefocus((r) => (r.index === -1 ? r : { index: -1, request: r.request }));
+  }, [genre, typeFilter, sortField, sortOrder, trimmedSearch]);
   const onPressAt = useCallback((itemId: string | undefined) => {
+    returnTo.current = lastFocusedIndex.current;
     latest.current.router.push(`/media/${itemId}`);
   }, []);
 
@@ -533,9 +580,11 @@ export default function LibraryDetailScreen() {
         onFocusAt={onFocusAt}
         onPressAt={onPressAt}
         onBlur={cancelPrefetch}
+        preferFocus={index === 0 && !gridEntered}
+        focusRequest={refocus.index === index ? refocus.request : 0}
       />
     ),
-    [watchedMap, percentMap, cardWidth, titleBlock, serverUrl, authHeaders, onFocusAt, onPressAt, cancelPrefetch],
+    [watchedMap, percentMap, cardWidth, titleBlock, serverUrl, authHeaders, onFocusAt, onPressAt, cancelPrefetch, gridEntered, refocus],
   );
 
   // The list waits for the library's type (its default filter): until then
@@ -689,7 +738,11 @@ export default function LibraryDetailScreen() {
       ) : (
         // The box the list may take; the list itself is cut to whole rows
         // above the home shortcut's band, which stays clear under it.
-        <View style={{ flex: 1 }} onLayout={(e) => { measuredGridBox = e.nativeEvent.layout.height; setGridBoxHeight(measuredGridBox); }}>
+        <View style={{ flex: 1 }} onLayout={(e) => {
+          if (!inFront.current) return;
+          measuredGridBox = e.nativeEvent.layout.height;
+          setGridBoxHeight(measuredGridBox);
+        }}>
           <FlatList
             ref={listRef}
             // A list cannot change its column count in place.

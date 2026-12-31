@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
-import { View, Text, ScrollView, Pressable, StyleSheet, Modal } from "react-native";
+import { View, Text, StyleSheet, Modal } from "react-native";
+import { TVScrollView, RevealPressable } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -150,7 +151,7 @@ export default function SettingsScreen() {
 
   // Changing server signs the television out, and the row sits at the very
   // top of Settings, one OK away from a session there is no comfortable way
-  // to restore from a sofa (owner, 2026-09-20). So it asks first, and the
+  // to restore from a sofa (owner). So it asks first, and the
   // answer under the thumb is No.
   const [confirmServerChange, setConfirmServerChange] = useState(false);
   const [confirmFocus, setConfirmFocus] = useState<"no" | "yes" | null>(null);
@@ -206,7 +207,7 @@ export default function SettingsScreen() {
 
   return (
     <>
-    <ScrollView style={[styles.container, { backgroundColor: theme.colors.bg }]} contentContainerStyle={{ padding: 32 }}>
+    <TVScrollView style={[styles.container, { backgroundColor: theme.colors.bg }]} contentContainerStyle={{ padding: 32 }}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("common.settings")}</Text>
 
       {/* Server */}
@@ -219,7 +220,7 @@ export default function SettingsScreen() {
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("mobile.serverConnect.urlLabel", "Server URL")}</Text>
           <Text style={[styles.value, { color: theme.colors.textMuted }]}>{serverUrl ?? "..."}</Text>
         </View>
-        <Pressable
+        <RevealPressable
           style={rowStyle("change-server")}
           onPress={() => setConfirmServerChange(true)}
           // Claim the first focus explicitly. Left to Android, entering
@@ -233,7 +234,7 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={{ color: theme.colors.textMuted, fontSize: 18 }}>{t("mobile.settings.changeServer")}</Text>
-        </Pressable>
+        </RevealPressable>
       </View>
 
       {/* Account */}
@@ -267,7 +268,7 @@ export default function SettingsScreen() {
             <Text style={[styles.value, { color: theme.colors.textMuted }]}>{user?.username ?? "..."}</Text>
           </View>
         </View>
-        <Pressable
+        <RevealPressable
           style={rowStyle("switch-profile")}
           onPress={() => router.push("/profile-select?pick=1" as never)}
           onFocus={() => setFocusedItem("switch-profile")}
@@ -277,8 +278,8 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("mobile.settings.switchProfile")}</Text>
-        </Pressable>
-        <Pressable
+        </RevealPressable>
+        <RevealPressable
           style={rowStyle("sign-out")}
           onPress={handleSignOut}
           onFocus={() => setFocusedItem("sign-out")}
@@ -288,13 +289,13 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={{ color: theme.colors.textMuted, fontSize: 18 }}>{t("mobile.settings.signOut")}</Text>
-        </Pressable>
+        </RevealPressable>
       </View>
 
       {/* Watch History */}
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("common.activity")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-        <Pressable
+        <RevealPressable
           style={rowStyle("watch-history")}
           onPress={() => router.push("/(auth)/history")}
           onFocus={() => setFocusedItem("watch-history")}
@@ -304,8 +305,8 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("auth.watchHistory.title")}</Text>
-        </Pressable>
-        <Pressable
+        </RevealPressable>
+        <RevealPressable
           style={rowStyle("my-stats")}
           onPress={() => router.push("/(auth)/settings/stats")}
           onFocus={() => setFocusedItem("my-stats")}
@@ -315,8 +316,8 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("common.nav.myStats", "My statistics")}</Text>
-        </Pressable>
-        <Pressable
+        </RevealPressable>
+        <RevealPressable
           style={rowStyle("notifications")}
           onPress={() => router.push("/(auth)/notifications")}
           onFocus={() => setFocusedItem("notifications")}
@@ -326,7 +327,7 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("common.notifications.title")}</Text>
-        </Pressable>
+        </RevealPressable>
       </View>
 
       {/* Session - the things that involve another device or another viewer.
@@ -335,7 +336,7 @@ export default function SettingsScreen() {
           the join half, and it was unreachable. */}
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("media.syncplay.title", "Watch together")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-        <Pressable
+        <RevealPressable
           style={rowStyle("join-room")}
           onPress={() => router.push("/(auth)/syncplay")}
           onFocus={() => setFocusedItem("join-room")}
@@ -345,13 +346,13 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("common.nav.joinRoom", "Join a room")}</Text>
-        </Pressable>
+        </RevealPressable>
       </View>
 
       {/* Playback */}
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("auth.settings.tabs.playback")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-        <Pressable
+        <RevealPressable
           style={rowStyle("playback")}
           onPress={() => router.push("/(auth)/settings/playback")}
           onFocus={() => setFocusedItem("playback")}
@@ -361,18 +362,18 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("auth.settings.tabs.playback")}</Text>
-        </Pressable>
+        </RevealPressable>
       </View>
 
       {/* Home layout: the same panel the home screen opens, reachable from
-          where a viewer looks for settings (2026-09-19 - the owner believed
+          where a viewer looks for settings (the owner believed
           the TV could not reorganise its home at all). */}
       {/* The home layout is the shared profile's on the demo: not offered. */}
       {isDemoMode() ? null : (
         <>
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("common.nav.home")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
-        <Pressable
+        <RevealPressable
           style={rowStyle("customize-home")}
           onPress={() => router.push("/(auth)/(tabs)?customize=1")}
           onFocus={() => setFocusedItem("customize-home")}
@@ -382,7 +383,7 @@ export default function SettingsScreen() {
           accessibilityRole="button"
         >
           <Text style={[styles.label, { color: theme.colors.text }]}>{t("common.feeds.customize")}</Text>
-        </Pressable>
+        </RevealPressable>
       </View>
         </>
       )}
@@ -391,7 +392,7 @@ export default function SettingsScreen() {
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("common.language")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {supportedLanguages.map((lang) => (
-          <Pressable
+          <RevealPressable
             key={lang.code}
             style={rowStyle(`lang-${lang.code}`)}
             onPress={() => handleLanguageChange(lang.code)}
@@ -405,7 +406,7 @@ export default function SettingsScreen() {
             {currentLang === lang.code && (
               <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
             )}
-          </Pressable>
+          </RevealPressable>
         ))}
       </View>
 
@@ -416,7 +417,7 @@ export default function SettingsScreen() {
             reader announces this row with no surrounding context, and "AMOLED"
             alone does not say what it selects. */}
         {THEME_OPTIONS.map((opt) => (
-          <Pressable
+          <RevealPressable
             key={opt.value}
             style={rowStyle(`theme-${opt.value}`)}
             onPress={() => handleThemeChange(opt.value)}
@@ -433,13 +434,13 @@ export default function SettingsScreen() {
             {currentTheme === opt.value && (
               <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
             )}
-          </Pressable>
+          </RevealPressable>
         ))}
         {(pluginThemes ?? []).map((pt) => {
           const key = pluginThemeKey(pt.name);
           const label = pluginThemeLabel(pt, i18n.language);
           return (
-            <Pressable
+            <RevealPressable
               key={key}
               style={rowStyle(`theme-${key}`)}
               onPress={() => handleThemeChange(key, pt.id)}
@@ -456,7 +457,7 @@ export default function SettingsScreen() {
               {currentTheme === key && (
                 <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
               )}
-            </Pressable>
+            </RevealPressable>
           );
         })}
       </View>
@@ -465,7 +466,7 @@ export default function SettingsScreen() {
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("mobile.settings.uiScale", "Interface size")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {UI_SCALE_OPTIONS.map((pct) => (
-          <Pressable
+          <RevealPressable
             key={pct}
             style={rowStyle(`ui-scale-${pct}`)}
             onPress={() => handleUiScaleChange(pct)}
@@ -479,7 +480,7 @@ export default function SettingsScreen() {
             {uiScale === pct && (
               <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
             )}
-          </Pressable>
+          </RevealPressable>
         ))}
         <Text style={[styles.value, { color: theme.colors.textMuted, paddingHorizontal: 20, paddingBottom: 12 }]}>
           {t("mobile.settings.uiScaleHint", "The app restarts to apply a new size.")}
@@ -489,7 +490,7 @@ export default function SettingsScreen() {
       <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("mobile.settings.liteMode", "Light mode")}</Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {liteOptions.map(({ mode, label }) => (
-          <Pressable
+          <RevealPressable
             key={mode}
             style={rowStyle(`lite-mode-${mode}`)}
             onPress={() => chooseLiteMode(mode)}
@@ -504,7 +505,7 @@ export default function SettingsScreen() {
             {liteChoice === mode && (
               <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
             )}
-          </Pressable>
+          </RevealPressable>
         ))}
         <Text style={[styles.value, { color: theme.colors.textMuted, paddingHorizontal: 20, paddingBottom: 12 }]}>
           {t("mobile.settings.liteModeHint", "Turns off a few visual effects so a modest TV stays fluid. Automatic turns it on when this TV has little memory.")}
@@ -521,7 +522,7 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionTitle, { color: theme.colors.textMuted }]}>{t("auth.settings.tabs.plugins")}</Text>
           <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
             {pluginEntries.map((entry) => (
-              <Pressable
+              <RevealPressable
                 key={entry.pluginId}
                 style={rowStyle(`plugin-${entry.pluginId}`)}
                 onPress={() => router.push(`/(auth)/settings/plugins/${entry.pluginId}`)}
@@ -532,7 +533,7 @@ export default function SettingsScreen() {
                 accessibilityRole="button"
               >
                 <Text style={[styles.label, { color: theme.colors.text }]} numberOfLines={1}>{entry.name}</Text>
-              </Pressable>
+              </RevealPressable>
             ))}
           </View>
         </>
@@ -561,7 +562,7 @@ export default function SettingsScreen() {
       </View>
 
       <View style={{ height: 64 }} />
-    </ScrollView>
+    </TVScrollView>
       <Modal visible={confirmServerChange} transparent animationType="fade" onRequestClose={() => setConfirmServerChange(false)}>
         <View style={styles.confirmBackdrop}>
           <View style={[styles.confirmBox, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}>
@@ -570,7 +571,7 @@ export default function SettingsScreen() {
               {t("mobile.settings.changeServerConfirm", "Changing server signs you out of this television. Continue?")}
             </Text>
             <View style={styles.confirmActions}>
-              <Pressable
+              <RevealPressable
                 onPress={() => setConfirmServerChange(false)}
                 hasTVPreferredFocus={confirmServerChange}
                 onFocus={() => setConfirmFocus("no")}
@@ -581,8 +582,8 @@ export default function SettingsScreen() {
                 style={[styles.confirmBtn, { borderColor: confirmFocus === "no" ? theme.colors.accent : theme.colors.border }]}
               >
                 <Text style={[styles.confirmBtnText, { color: theme.colors.text }]}>{t("common.cancel")}</Text>
-              </Pressable>
-              <Pressable
+              </RevealPressable>
+              <RevealPressable
                 onPress={() => void handleChangeServer()}
                 onFocus={() => setConfirmFocus("yes")}
                 onBlur={() => setConfirmFocus(null)}
@@ -592,7 +593,7 @@ export default function SettingsScreen() {
                 style={[styles.confirmBtn, { backgroundColor: theme.colors.accent, borderColor: confirmFocus === "yes" ? theme.colors.text : theme.colors.accent }]}
               >
                 <Text style={[styles.confirmBtnText, { color: theme.colors.onAccent, fontWeight: "700" }]}>{t("mobile.settings.changeServer")}</Text>
-              </Pressable>
+              </RevealPressable>
             </View>
           </View>
         </View>

@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState, type ViewInstance } from "react-native";
+import { Pressable, StyleSheet, View, type LayoutChangeEvent, type ViewStyle, type StyleProp, type AccessibilityState, type ViewInstance } from "react-native";
 import { useTheme } from "../providers/ThemeProvider";
 import { useLiteMode } from "../lib/liteMode";
-import { FOCUS_RING_WIDTH } from "../lib/focusRing";
+import { FOCUS_RING_WIDTH, FOCUS_ZOOM, focusZoomFor } from "../lib/focusRing";
+import { useFocusReveal } from "./FocusScroll";
 
 interface FocusableCardProps {
   onPress?: () => void;
@@ -48,18 +49,37 @@ export const FocusableCard = React.memo(function FocusableCard({
   ringColor,
 }: FocusableCardProps) {
   const [focused, setFocused] = useState(false);
+  // A wide card grows by a share of its width: a row as wide as the screen
+  // pushed its ring past both edges. The growth is capped in dp instead.
+  const [zoom, setZoom] = useState(FOCUS_ZOOM);
+  const handleLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setZoom(focusZoomFor(Math.max(width, height)));
+  }, []);
   const pressableRef = useRef<ViewInstance>(null);
   useEffect(() => {
-    if (!focusRequest) return;
-    (pressableRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
+    if (!focusRequest) return;    (pressableRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
   }, [focusRequest]);
   const theme = useTheme();
   // The light mode keeps the accent border and drops the zoom: scaling a card
   // re-rasterises it, poster included, on every focus move.
   const lite = useLiteMode();
 
-  const handleFocus = useCallback(() => { setFocused(true); onFocus?.(); }, [onFocus]);
-  const handleBlur = useCallback(() => { setFocused(false); onBlur?.(); }, [onBlur]);
+  // The screen scrolls until this card shows whole, when it sits in one that does.
+  const reveal = useFocusReveal();
+  const handleFocus = useCallback(() => { setFocused(true); reveal(pressableRef.current); onFocus?.(); }, [onFocus, reveal]);
+  // The card a screen starts on claims the focus once: still claiming it
+  // after the viewer had moved on, it took the focus back, and the screen back
+  // to its top, each time the screen returned from the one opened over it.
+  const [claimSpent, setClaimSpent] = useState(false);
+  useEffect(() => {
+    if (hasTVPreferredFocus) setClaimSpent(false);
+  }, [hasTVPreferredFocus]);
+  const handleBlur = useCallback(() => {
+    setFocused(false);
+    if (hasTVPreferredFocus) setClaimSpent(true);
+    onBlur?.();
+  }, [onBlur, hasTVPreferredFocus]);
 
   return (
     <Pressable
@@ -67,13 +87,14 @@ export const FocusableCard = React.memo(function FocusableCard({
       onPress={onPress}
       onFocus={handleFocus}
       onBlur={handleBlur}
+      onLayout={handleLayout}
       disabled={disabled}
-      hasTVPreferredFocus={hasTVPreferredFocus}
+      hasTVPreferredFocus={hasTVPreferredFocus && !claimSpent}
       style={[
         styles.card,
         style,
         outerSize(style),
-        focused && !lite && styles.focused,
+        focused && !lite && (zoom === FOCUS_ZOOM ? styles.focused : { transform: [{ scale: zoom }] }),
         focused && focusedStyle,
       ]}
       accessible={true}
@@ -137,6 +158,6 @@ const styles = StyleSheet.create({
     borderWidth: BORDER_WIDTH,
   },
   focused: {
-    transform: [{ scale: 1.05 }],
+    transform: [{ scale: FOCUS_ZOOM }],
   },
 });

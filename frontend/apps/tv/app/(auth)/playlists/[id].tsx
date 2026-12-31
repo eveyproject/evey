@@ -1,4 +1,5 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -85,7 +86,7 @@ export default function PlaylistDetailScreen() {
           </FocusableCard>
         </View>
       ) : null}
-      <FlatList
+      <TVFlatList
         data={items}
         keyExtractor={(item) => item.media_item_id}
         contentContainerStyle={{ paddingHorizontal: 24 }}

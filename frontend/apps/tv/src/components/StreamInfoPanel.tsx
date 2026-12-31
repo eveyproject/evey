@@ -1,4 +1,5 @@
-import { Text, Modal, Pressable, View, ScrollView, StyleSheet } from "react-native";
+import { Text, Modal, Pressable, View, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
@@ -85,7 +86,7 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
             {t("player.streamInfo.title", "Stream Info")}
           </Text>
           {model ? (
-            <ScrollView style={styles.body}>
+            <TVScrollView style={styles.body}>
               {model.sections.map((section) => (
                 <View key={section.kind}>
                   <SectionHeader title={t(section.titleKey, section.title)} decision={section.decision} />
@@ -112,7 +113,7 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
                   ))}
                 </>
               )}
-            </ScrollView>
+            </TVScrollView>
           ) : null}
 
           <FocusableCard
