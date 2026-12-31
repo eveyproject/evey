@@ -8,10 +8,13 @@ const focusCalls: string[] = [];
 let currentKey = "";
 let generated = 0;
 let keyMap: Record<string, (number | string)[]> = {};
+const setFocusCalls: string[] = [];
+const existing = new Set<string>();
 vi.mock("@noriginmedia/norigin-spatial-navigation", () => ({
   init: () => {},
   setKeyMap: (m: Record<string, (number | string)[]>) => { keyMap = m; },
-  setFocus: () => {},
+  setFocus: (key: string) => { setFocusCalls.push(key); },
+  doesFocusableExist: (key: string) => existing.has(key),
   FocusContext: createContext(""),
   getCurrentFocusKey: () => currentKey,
   useFocusable: ({ focusKey }: { focusKey?: string }) => {
@@ -20,19 +23,21 @@ vi.mock("@noriginmedia/norigin-spatial-navigation", () => ({
   },
 }));
 
-import { FocusRoot, initTvNavigation, rememberFocusBeforeLeaving } from "./focus";
+import { FocusRoot, focusFallback, initTvNavigation, rememberFocusBeforeLeaving } from "./focus";
 import { Button } from "../components/ui";
 
 afterEach(() => {
   cleanup();
   focusCalls.length = 0;
+  setFocusCalls.length = 0;
+  existing.clear();
   currentKey = "";
   window.location.hash = "";
   vi.useRealTimers();
 });
 
 describe("the focus on arriving at a screen", () => {
-  // Measured in prod on 2026-09-23: the screen scope focused itself after its
+  // Measured in prod: the screen scope focused itself after its
   // children and the library took the child closest to the top-left corner -
   // the title page opened on the audio row instead of Play.
   it("stays on the child that claimed it", () => {
@@ -106,5 +111,55 @@ describe("the remote's arrows", () => {
     expect(keyMap.left).toEqual(expect.arrayContaining([37, "ArrowLeft"]));
     expect(keyMap.right).toEqual(expect.arrayContaining([39, "ArrowRight"]));
     expect(keyMap.enter).toEqual(expect.arrayContaining([13, "Enter"]));
+  });
+});
+
+describe("the focus when a scope goes away", () => {
+  it("returns to what opened a modal", () => {
+    vi.useFakeTimers();
+    currentKey = "opener";
+    existing.add("opener");
+    const { unmount } = render(<FocusRoot boundary><span /></FocusRoot>);
+    unmount();
+    vi.runAllTimers();
+    expect(setFocusCalls).toEqual(["opener"]);
+  });
+
+  it("goes to the home button when the opener is gone", () => {
+    vi.useFakeTimers();
+    currentKey = "opener";
+    existing.add("home-shortcut");
+    const { unmount } = render(<FocusRoot returnFocus><span /></FocusRoot>);
+    unmount();
+    vi.runAllTimers();
+    expect(setFocusCalls).toEqual(["home-shortcut"]);
+  });
+
+  it("leaves the focus alone when something already holds it", () => {
+    vi.useFakeTimers();
+    currentKey = "opener";
+    existing.add("opener");
+    const held = document.createElement("div");
+    held.className = "focused";
+    document.body.appendChild(held);
+    try {
+      const { unmount } = render(<FocusRoot boundary><span /></FocusRoot>);
+      unmount();
+      vi.runAllTimers();
+      expect(setFocusCalls).toEqual([]);
+    } finally {
+      held.remove();
+    }
+  });
+});
+
+describe("focusFallback", () => {
+  it("prefers the home button, then the rail, and says when there is neither", () => {
+    expect(focusFallback()).toBe(false);
+    existing.add("rail");
+    expect(focusFallback()).toBe(true);
+    existing.add("home-shortcut");
+    expect(focusFallback()).toBe(true);
+    expect(setFocusCalls).toEqual(["rail", "home-shortcut"]);
   });
 });

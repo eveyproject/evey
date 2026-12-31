@@ -295,7 +295,7 @@ export function LibraryScreen({ libraryId }: { libraryId: string }) {
           {isShows ? (
             <FocusRoot className="toolbar">
               <div className="toolbar-chips">
-                <Chip label={t("media.search.allGenres") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} />
+                <Chip label={t("media.search.all") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} />
                 {TYPE_KEYS.map((tk) => <Chip key={tk.value} label={t(tk.labelKey)} active={typeFilter === tk.value} onPress={() => toggleType(tk.value)} />)}
               </div>
             </FocusRoot>

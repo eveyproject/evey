@@ -272,6 +272,9 @@ export function MediaDetailScreen({ mediaId }: { mediaId: string }) {
 
   const isSeries = media?.type === "MEDIA_ITEM_TYPE_SERIES";
   const isSeason = media?.type === "MEDIA_ITEM_TYPE_SEASON";
+  // An episode names its season only; the season names the series.
+  const episodeSeasonId = media?.type === "MEDIA_ITEM_TYPE_EPISODE" ? (media.parentId ?? "") : "";
+  const { data: episodeSeason } = useLibraryServiceGetMediaItem(episodeSeasonId, { query: { enabled: !!episodeSeasonId } });
   const { data: childrenData } = useLibraryServiceListMediaItems(
     { parentId: mediaId, "pagination.pageSize": 500 },
     { query: { enabled: !!mediaId && (isSeries || isSeason) } },
@@ -381,6 +384,14 @@ export function MediaDetailScreen({ mediaId }: { mediaId: string }) {
   const posterH = posterW * POSTER_RATIO;
   const seasonW = CARD_WIDTH_GRID / 10;
 
+  // From an episode up to its season and its series, from a season up to its
+  // series: an episode opened from the home rows had no way up but Back, which
+  // leads to the home.
+  const parentLinks: { key: string; label: string; target: string }[] = [];
+  if (episodeSeasonId) parentLinks.push({ key: "season", label: t("media.detail.goToSeason", "Go to season"), target: episodeSeasonId });
+  const seriesLinkTarget = episodeSeasonId ? episodeSeason?.parentId : isSeason ? media.parentId : undefined;
+  if (seriesLinkTarget) parentLinks.push({ key: "series", label: t("media.detail.goToSeries", "Go to series"), target: seriesLinkTarget });
+
   const action = (key: string, label: string, onPress: () => void, active = false, disabled = false) => (
     <Pressable key={key} className={`tv-card action-btn ${active ? "on" : ""} ${disabled ? "dim" : ""}`} label={label} onPress={() => { if (!disabled) onPress(); }}>
       {label}
@@ -408,6 +419,9 @@ export function MediaDetailScreen({ mediaId }: { mediaId: string }) {
               <span className="muted">{media.communityRating.toFixed(1)}</span>
             </p>
           ) : null}
+          {/* The first screen says what the title is about: the full text sits
+              under the tracks, a scroll away. */}
+          {media.overview ? <p className={`detail-synopsis ${media.tagline ? "short" : ""}`}>{media.overview}</p> : null}
         </div>
       </div>
 
@@ -428,6 +442,7 @@ export function MediaDetailScreen({ mediaId }: { mediaId: string }) {
               </Pressable>
             ) : null}
           </div>
+          {parentLinks.map((link) => action(link.key, link.label, () => navigate({ name: "media", mediaId: link.target })))}
           {demo ? null : action("fav", isFavorite ? t("media.detail.favorited") : t("media.detail.favorite"), () => toggleFavorite.mutate(), !!isFavorite, toggleFavorite.isPending)}
           {demo ? null : action(
             "watched",

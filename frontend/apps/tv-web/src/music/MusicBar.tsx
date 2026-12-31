@@ -98,7 +98,7 @@ export function MusicBar() {
         onEnded={() => setAudible(false)}
       />
       {track ? (
-        <FocusRoot focusKey="music-bar" className="music-bar">
+        <FocusRoot focusKey="music-bar" returnFocus className="music-bar">
           <div className="music-progress"><div style={{ width: `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%` }} /></div>
           <div className="music-row">
             <span className="music-cover">{art ? <img src={art} alt="" /> : <Icon name="musical-notes" size={24} />}</span>

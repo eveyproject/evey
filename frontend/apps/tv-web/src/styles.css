@@ -1621,8 +1621,9 @@ body.music-on .deep-screen {
   display: flex;
   gap: 1rem;
   overflow-x: auto;
-  padding: 0.6rem 0.4rem;
-  margin: -0.6rem -0.4rem;
+  /* Room for the focused chip, which grows past its own box. */
+  padding: 0.6rem 1rem;
+  margin: -0.6rem -1rem;
 }
 .chip,
 .tool-btn {
@@ -1636,6 +1637,17 @@ body.music-on .deep-screen {
 .chip.active {
   background: var(--accent);
   color: var(--on-accent);
+}
+/* On the accent fill the accent frame cannot be seen. */
+.chip.active.focused,
+.scope-tab.active.focused,
+.req-chip.active.focused,
+.album-chip.active.focused,
+.state-btn.primary.focused,
+.album-action.primary.focused,
+.queue-pill.primary.focused,
+.req-action.primary.focused {
+  border-color: #fff;
 }
 .tool-btn {
   display: flex;
@@ -1655,7 +1667,7 @@ body.music-on .deep-screen {
   padding: 2.4rem;
 }
 .library-grid {
-  grid-template-columns: repeat(5, 16.5rem);
+  grid-template-columns: repeat(auto-fill, 16.5rem);
   column-gap: 1.2rem;
   row-gap: 1.6rem;
   padding: 0;
@@ -1854,6 +1866,19 @@ body.music-on .deep-screen {
   margin-top: 0.8rem !important;
   font-size: 1.7rem;
 }
+.detail-synopsis {
+  font-size: 1.6rem;
+  line-height: 2.3rem;
+  margin-top: 1rem !important;
+  max-width: 82rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.detail-synopsis.short {
+  -webkit-line-clamp: 2;
+}
 .detail-rating .accent {
   font-size: 1.8rem;
 }
@@ -1891,7 +1916,9 @@ body.music-on .deep-screen {
   padding: 0 2rem;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  border-left: 0.2rem solid rgba(255, 255, 255, 0.33);
+  /* A gap, not a shared edge: two boxes that touch overlap by a rounded pixel,
+     and the remote then stepped over this button from the one before it. */
+  margin-left: 0.3rem;
 }
 .play-btn.focused,
 .play-restart.focused,
@@ -1970,8 +1997,8 @@ body.music-on .deep-screen {
   display: flex;
   gap: 1.6rem;
   overflow-x: auto;
-  padding: 0.8rem 0.4rem;
-  margin: -0.8rem -0.4rem;
+  padding: 0.8rem 1rem;
+  margin: -0.8rem -1rem;
 }
 .shelf.people {
   gap: 1.2rem;
@@ -2695,7 +2722,7 @@ body.music-on .deep-screen {
   box-sizing: content-box;
 }
 .library-grid {
-  grid-template-columns: repeat(5, 17.1rem);
+  grid-template-columns: repeat(auto-fill, 17.1rem);
 }
 
 /* ---- requests ---- */

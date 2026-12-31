@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { init, setKeyMap, useFocusable, FocusContext, setFocus, getCurrentFocusKey } from "@noriginmedia/norigin-spatial-navigation";
+import { init, setKeyMap, useFocusable, FocusContext, setFocus, getCurrentFocusKey, doesFocusableExist } from "@noriginmedia/norigin-spatial-navigation";
 import { tvKeyOf, targetIsEditable } from "./keys";
 
 // Spatial navigation: the library decides which focusable is "to the right"
@@ -22,6 +22,30 @@ export function initTvNavigation(): void {
     down: [40, "ArrowDown", "Down"],
     enter: [13, "Enter", "NumpadEnter"],
   });
+  // The library moves from the focused element: with none, the arrows did
+  // nothing at all. The first press then lands on what is always there.
+  window.addEventListener("keydown", (e) => {
+    const key = tvKeyOf(e);
+    if (key !== "left" && key !== "right" && key !== "up" && key !== "down") return;
+    if (targetIsEditable(e.target) || !focusFallback()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+}
+
+const FALLBACK_KEYS = ["home-shortcut", "rail"];
+
+/**
+ * Gives the focus to the home button, or to the rail, when nothing holds it:
+ * a screen with nothing to select must not leave the remote without a place
+ * to stand. Says whether it did.
+ */
+export function focusFallback(): boolean {
+  if (document.querySelector(".focused")) return false;
+  const key = FALLBACK_KEYS.find((k) => doesFocusableExist(k));
+  if (!key) return false;
+  void setFocus(key);
+  return true;
 }
 
 export { useFocusable, FocusContext, setFocus, getCurrentFocusKey };
@@ -137,11 +161,15 @@ interface FocusRootProps {
   preferredChildFocusKey?: string;
   /** A modal: the remote cannot walk out of it. */
   boundary?: boolean;
+  /** Gone with the focus in it, this scope hands the focus back, as a modal does. */
+  returnFocus?: boolean;
+  /** Entered again, this scope starts from its preferred child, not from the one it was left on. */
+  forgetChild?: boolean;
   children: ReactNode;
 }
 
 /** A focus scope: what the remote can reach on this screen, or in this row. */
-export function FocusRoot({ focusKey, autoFocus, className, grid, preferredChildFocusKey, boundary, children }: FocusRootProps) {
+export function FocusRoot({ focusKey, autoFocus, className, grid, preferredChildFocusKey, boundary, returnFocus, forgetChild, children }: FocusRootProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gridResolver = useCallback((direction: string, currentKey: string, siblings: { focusKey: string }[]) => {
     const index = siblings.findIndex((s) => s.focusKey === currentKey);
@@ -164,7 +192,7 @@ export function FocusRoot({ focusKey, autoFocus, className, grid, preferredChild
   const { ref, focusKey: key, focusSelf } = useFocusable({
     focusKey,
     trackChildren: true,
-    saveLastFocusedChild: true,
+    saveLastFocusedChild: !forgetChild,
     preferredChildFocusKey,
     isFocusBoundary: !!boundary,
     ...(grid ? { measureChildrenLayout: false, nextFocusResolver: gridResolver } : {}),
@@ -185,6 +213,23 @@ export function FocusRoot({ focusKey, autoFocus, className, grid, preferredChild
     }
     if (!screen.claimed.current) focusSelf();
   }, [autoFocus, focusSelf, screen]);
+  // A modal hands the focus back to what opened it. Closed with nothing left
+  // focused, the library had no current element to move from, and the arrows
+  // did nothing until another screen was opened.
+  const handsBack = !!boundary || !!returnFocus;
+  const opener = useRef<string | null>(handsBack ? getCurrentFocusKey() : null);
+  useEffect(() => {
+    if (!handsBack) return;
+    const from = opener.current;
+    return () => {
+      setTimeout(() => {
+        if (document.querySelector(".focused")) return;
+        if (from && doesFocusableExist(from)) void setFocus(from);
+        else focusFallback();
+      }, 0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- decided once, at mount
+  }, []);
   const body = (
     <FocusContext.Provider value={key}>
       <div
