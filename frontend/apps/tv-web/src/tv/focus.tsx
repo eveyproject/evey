@@ -174,19 +174,8 @@ export function FocusRoot({ focusKey, autoFocus, className, grid, preferredChild
   const gridResolver = useCallback((direction: string, currentKey: string, siblings: { focusKey: string }[]) => {
     const index = siblings.findIndex((s) => s.focusKey === currentKey);
     if (index < 0) return null;
-    const columns = gridColumnCount(containerRef.current);
-    const column = index % columns;
-    let target: number;
-    if (direction === "right") target = column === columns - 1 ? -1 : index + 1;
-    else if (direction === "left") target = column === 0 ? -1 : index - 1;
-    else if (direction === "down") target = index + columns;
-    else if (direction === "up") target = index - columns;
-    else return null;
-    // Past the last row, the last card is still the honest answer: a partial
-    // final row must not swallow the press.
-    if (direction === "down" && target >= siblings.length && index < siblings.length - 1) target = siblings.length - 1;
-    if (target < 0 || target >= siblings.length) return null;
-    return siblings[target] as never;
+    const target = gridTarget(direction, index, siblings.length, gridColumnCount(containerRef.current));
+    return target < 0 ? null : (siblings[target] as never);
   }, []);
 
   const { ref, focusKey: key, focusSelf } = useFocusable({
@@ -244,6 +233,23 @@ export function FocusRoot({ focusKey, autoFocus, className, grid, preferredChild
     </FocusContext.Provider>
   );
   return screen ? <ScreenFocusContext.Provider value={screen}>{body}</ScreenFocusContext.Provider> : body;
+}
+
+/** The card a key leads to in a grid of `count` equal cards, or -1 when the key leaves the grid. */
+export function gridTarget(direction: string, index: number, count: number, columns: number): number {
+  const column = index % columns;
+  let target: number;
+  if (direction === "right") target = column === columns - 1 ? -1 : index + 1;
+  else if (direction === "left") target = column === 0 ? -1 : index - 1;
+  else if (direction === "down") target = index + columns;
+  else if (direction === "up") target = index - columns;
+  else return -1;
+  // Above a partial final row, the last card is still the honest answer: the
+  // row below must not swallow the press. On the final row itself, DOWN
+  // leaves the grid instead of sliding to the end of the row.
+  const onLastRow = Math.floor(index / columns) === Math.floor((count - 1) / columns);
+  if (direction === "down" && target >= count && !onLastRow) target = count - 1;
+  return target < 0 || target >= count ? -1 : target;
 }
 
 /**

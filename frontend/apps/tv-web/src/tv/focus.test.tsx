@@ -23,7 +23,7 @@ vi.mock("@noriginmedia/norigin-spatial-navigation", () => ({
   },
 }));
 
-import { FocusRoot, focusFallback, initTvNavigation, rememberFocusBeforeLeaving } from "./focus";
+import { FocusRoot, focusFallback, gridTarget, initTvNavigation, rememberFocusBeforeLeaving } from "./focus";
 import { Button } from "../components/ui";
 
 afterEach(() => {
@@ -161,5 +161,30 @@ describe("focusFallback", () => {
     existing.add("home-shortcut");
     expect(focusFallback()).toBe(true);
     expect(setFocusCalls).toEqual(["rail", "home-shortcut"]);
+  });
+});
+
+describe("gridTarget", () => {
+  // 22 cards on 6 columns: three full rows, then a final row of four.
+  it("moves by one card sideways and by one row up and down", () => {
+    expect(gridTarget("right", 0, 22, 6)).toBe(1);
+    expect(gridTarget("left", 7, 22, 6)).toBe(6);
+    expect(gridTarget("down", 2, 22, 6)).toBe(8);
+    expect(gridTarget("up", 8, 22, 6)).toBe(2);
+  });
+
+  it("leaves the grid at an edge", () => {
+    expect(gridTarget("right", 5, 22, 6)).toBe(-1);
+    expect(gridTarget("left", 6, 22, 6)).toBe(-1);
+    expect(gridTarget("up", 3, 22, 6)).toBe(-1);
+  });
+
+  it("lands on the last card from above a partial final row", () => {
+    expect(gridTarget("down", 17, 22, 6)).toBe(21);
+  });
+
+  it("does not slide to the end of the final row on DOWN", () => {
+    expect(gridTarget("down", 18, 22, 6)).toBe(-1);
+    expect(gridTarget("down", 21, 22, 6)).toBe(-1);
   });
 });
