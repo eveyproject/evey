@@ -10,6 +10,8 @@ import { FONT_SIZE } from "@evey/theme";
 interface SleepTimerPickerProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   state: SleepTimerState | null;
   onPickMinutes: (minutes: number) => void;
   onPickEndOfEpisode: () => void;
@@ -18,7 +20,7 @@ interface SleepTimerPickerProps {
 
 export function SleepTimerPicker({
   visible,
-  onClose,
+  onClose, onBack,
   state,
   onPickMinutes,
   onPickEndOfEpisode,
@@ -55,7 +57,7 @@ export function SleepTimerPicker({
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}

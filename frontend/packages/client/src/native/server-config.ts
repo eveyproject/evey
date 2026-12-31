@@ -24,6 +24,12 @@ export async function resolveServerUrl(
   return getServerUrl();
 }
 
+// The server a playback is asked from. The stored address alone gave a stream
+// url without a host whenever it was cleared while a saved server stayed active.
+export function currentServerUrl(): Promise<string | null> {
+  return resolveServerUrl(useServerListStore.getState().getActiveServer()?.url);
+}
+
 export async function setServerUrl(url: string): Promise<void> {
   const normalized = url.replace(/\/+$/, "");
   await SecureStore.setItemAsync(SERVER_URL_KEY, normalized);

@@ -1,4 +1,5 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { RowEnd, TVFlatList } from "./FocusScroll";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
@@ -23,7 +24,8 @@ export function SagaSection({ mediaItemId }: { mediaItemId: string }) {
       <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
         {t("media.collections.partOf")}
       </Text>
-      <FlatList
+      <RowEnd>
+      <TVFlatList
         horizontal
         style={FOCUS_ROW}
         contentContainerStyle={FOCUS_ROW_CONTENT}
@@ -44,6 +46,7 @@ export function SagaSection({ mediaItemId }: { mediaItemId: string }) {
           </FocusableCard>
         )}
       />
+      </RowEnd>
     </View>
   );
 }

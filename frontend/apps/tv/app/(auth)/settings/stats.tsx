@@ -93,19 +93,24 @@ export default function StatsScreen() {
   const mostPlayed = data.mostPlayed ?? [];
 
   return (
-    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ padding: 48 }}>
+    <TVScrollView focusMovesOnly style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ padding: 48 }}>
       {header}
       <Text style={[styles.title, { color: theme.colors.text }]}>{t("common.userStats.title", "My statistics")}</Text>
 
+      {/* The two blocks take the focus so the remote walks the page: with the
+          played titles alone focusable, the page opened on them, its figures
+          scrolled out above. */}
+      <FocusableCard onPress={noop} hasTVPreferredFocus accessibilityLabel={t("common.userStats.title", "My statistics")} style={styles.block}>
       <View style={styles.statGrid}>
         <StatCard label={t("common.userStats.totalWatchTime")} value={formatWatchTime(data.totalWatchTimeMs)} />
         <StatCard label={t("common.userStats.totalPlays")} value={data.totalPlays ?? 0} />
         <StatCard label={t("common.userStats.uniqueItems")} value={data.uniqueItemsWatched ?? 0} />
         <StatCard label={t("common.userStats.favoriteGenre")} value={favoriteGenre} />
       </View>
+      </FocusableCard>
 
       {genres.length > 0 && (
-        <View style={{ marginTop: 48 }}>
+        <FocusableCard onPress={noop} accessibilityLabel={t("common.userStats.genreBreakdown")} style={[styles.block, { marginTop: 48 }]}>
           <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
             {t("common.userStats.genreBreakdown")}
           </Text>
@@ -131,7 +136,7 @@ export default function StatsScreen() {
               </View>
             );
           })}
-        </View>
+        </FocusableCard>
       )}
 
       {mostPlayed.length > 0 && (
@@ -158,7 +163,10 @@ export default function StatsScreen() {
   );
 }
 
+const noop = () => undefined;
+
 const styles = StyleSheet.create({
+  block: { borderRadius: 12 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", gap: 16 },
   empty: { fontSize: 21 },
   backBtn: { paddingVertical: 10, paddingHorizontal: 36, borderRadius: 8 },

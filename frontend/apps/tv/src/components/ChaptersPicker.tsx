@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Text, Modal, Pressable, StyleSheet } from "react-native";
 import { TVScrollView } from "./FocusScroll";
 import { formatTime } from "@evey/api";
@@ -11,17 +12,26 @@ import { FONT_SIZE } from "@evey/theme";
 interface ChaptersPickerProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   chapters: Chapter[];
   /** Given by a caller that drives the time itself; the playhead store otherwise. */
   currentTimeMs?: number;
   onSeek: (timeSec: number) => void;
 }
 
-export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: givenMs, onSeek }: ChaptersPickerProps) {
+export function ChaptersPicker({ visible, onClose, onBack, chapters, currentTimeMs: givenMs, onSeek }: ChaptersPickerProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const playhead = usePlayhead();
   const activeIndex = findCurrentChapterIndex(chapters, givenMs ?? playhead * 1000);
+
+  // The chapter playing when the list opened takes the focus, once: following
+  // the playhead, the claim moved to the next chapter as the film crossed
+  // into it and pulled the focus off the row being read.
+  const openedOn = useRef<number | null>(null);
+  if (!visible) openedOn.current = null;
+  else if (openedOn.current === null) openedOn.current = Math.max(activeIndex, 0);
 
   // A hidden RN Modal keeps its children mounted, so this picker re-rendered
   // on every ~2/s currentTime tick of the player while closed. Render nothing
@@ -29,7 +39,7 @@ export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: give
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}
@@ -39,7 +49,7 @@ export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: give
           <Text style={[styles.title, { color: theme.colors.text }]}>
             {t("player.controls.chapters", "Chapters")}
           </Text>
-          <TVScrollView style={styles.list}>
+          <TVScrollView style={styles.scroll} contentContainerStyle={styles.list}>
             {chapters.map((ch, i) => {
               const startSec = ch.startTimeMs / 1000;
               const active = i === activeIndex;
@@ -47,7 +57,7 @@ export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: give
               return (
                 <FocusableCard
                   key={ch.startTimeMs}
-                  hasTVPreferredFocus={i === Math.max(activeIndex, 0)}
+                  hasTVPreferredFocus={i === openedOn.current}
                   onPress={() => {
                     onSeek(startSec);
                     onClose();
@@ -71,6 +81,8 @@ export function ChaptersPicker({ visible, onClose, chapters, currentTimeMs: give
   );
 }
 
+const LIST_INSET = 16;
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -83,7 +95,9 @@ const styles = StyleSheet.create({
     padding: 24,
     minWidth: 440,
     maxWidth: 600,
-    maxHeight: 560,
+    // A share of the screen, not a fixed height: at the largest interface
+    // size the sheet was taller than the screen.
+    maxHeight: "88%",
   },
   title: {
     fontSize: FONT_SIZE.xl,
@@ -91,8 +105,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 16,
   },
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -LIST_INSET },
+  // Room for the focused row's zoom and ring inside the scroller's own edges.
   list: {
     gap: 4,
+    paddingHorizontal: LIST_INSET,
+    paddingVertical: 6,
   },
   row: {
     flexDirection: "row",

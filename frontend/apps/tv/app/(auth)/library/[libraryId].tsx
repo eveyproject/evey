@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, FlatList, ScrollView, TextInput, ActivityIndicator, StyleSheet, useWindowDimensions } from "react-native";
+import { View, Text, FlatList, TextInput, ActivityIndicator, StyleSheet, useWindowDimensions } from "react-native";
+import { RowEnd, TVScrollView } from "../../../src/components/FocusScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -189,6 +190,7 @@ const LibraryGridCard = memo(function LibraryGridCard({
   onBlur,
   preferFocus,
   focusRequest,
+  rowEnd,
 }: {
   item: V1MediaItem;
   /** The card's place in the grid, handed back to onFocusAt. */
@@ -206,6 +208,8 @@ const LibraryGridCard = memo(function LibraryGridCard({
   preferFocus: boolean;
   /** Bumped to put the remote back on this card (see FocusableCard). */
   focusRequest: number;
+  /** The last card of its row. */
+  rowEnd: boolean;
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -227,6 +231,7 @@ const LibraryGridCard = memo(function LibraryGridCard({
       onBlur={onBlur}
       hasTVPreferredFocus={preferFocus}
       focusRequest={focusRequest !== requestAtMount.current ? focusRequest : 0}
+      rowEnd={rowEnd}
       style={[styles.gridItem, { width: cardWidth }]}
       accessibilityLabel={itemLabel(item, t)}
     >
@@ -582,9 +587,10 @@ export default function LibraryDetailScreen() {
         onBlur={cancelPrefetch}
         preferFocus={index === 0 && !gridEntered}
         focusRequest={refocus.index === index ? refocus.request : 0}
+        rowEnd={index % numColumns === numColumns - 1}
       />
     ),
-    [watchedMap, percentMap, cardWidth, titleBlock, serverUrl, authHeaders, onFocusAt, onPressAt, cancelPrefetch, gridEntered, refocus],
+    [watchedMap, percentMap, cardWidth, titleBlock, serverUrl, authHeaders, onFocusAt, onPressAt, cancelPrefetch, gridEntered, refocus, numColumns],
   );
 
   // The list waits for the library's type (its default filter): until then
@@ -606,7 +612,7 @@ export default function LibraryDetailScreen() {
 
   const listHeader = headerReady ? (
     <View onLayout={(e) => { measuredHeaderHeight[headerKind] = e.nativeEvent.layout.height; }}>
-      <View style={styles.searchRow}>
+      <RowEnd style={styles.searchRow}>
         <TextInput
           style={[
             styles.searchInput,
@@ -654,10 +660,10 @@ export default function LibraryDetailScreen() {
           )}
           <Text style={[styles.btnLabel, { color: theme.colors.text }]} numberOfLines={1}>{t("common.shufflePlay")}</Text>
         </FocusableCard>
-      </View>
+      </RowEnd>
 
-      <View style={styles.toolbar}>
-        <ScrollView
+      <RowEnd style={styles.toolbar}>
+        <TVScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.focusRow}
@@ -671,20 +677,20 @@ export default function LibraryDetailScreen() {
           {genres.map((g) => (
             <Chip key={g} label={g} active={genre === g} onPress={() => setGenre(genre === g ? "" : g)} onFocus={revealHeader} />
           ))}
-        </ScrollView>
+        </TVScrollView>
         {moreGenresRight && (
           <View style={[styles.moreHint, { backgroundColor: theme.colors.surface }]} accessible={false} testID="more-genres-hint">
             <Ionicons name="chevron-forward" size={22} color={theme.colors.textMuted} />
           </View>
         )}
-      </View>
+      </RowEnd>
 
-      <View style={styles.toolbar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
+      <RowEnd style={styles.toolbar}>
+        <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
           {SORT_KEYS.map((s) => (
             <Chip key={s.value} label={t(s.labelKey)} active={sortField === s.value} onPress={() => setSortField(s.value)} onFocus={revealHeader} />
           ))}
-        </ScrollView>
+        </TVScrollView>
         <FocusableCard
           onPress={() => setSortOrder(sortOrder === "SORT_ORDER_ASC" ? "SORT_ORDER_DESC" : "SORT_ORDER_ASC")}
           onFocus={revealHeader}
@@ -693,17 +699,17 @@ export default function LibraryDetailScreen() {
         >
           <Ionicons name={sortOrder === "SORT_ORDER_ASC" ? "arrow-up" : "arrow-down"} size={22} color={theme.colors.text} />
         </FocusableCard>
-      </View>
+      </RowEnd>
 
       {isShowLibrary && (
-        <View style={styles.toolbar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
-            <Chip label={t("media.search.allGenres") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} onFocus={revealHeader} />
+        <RowEnd style={styles.toolbar}>
+          <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
+            <Chip label={t("media.search.all") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} onFocus={revealHeader} />
             {TYPE_KEYS.map((tk) => (
               <Chip key={tk.value} label={t(tk.labelKey)} active={typeFilter === tk.value} onPress={() => setTypeFilter(typeFilter === tk.value ? "" : tk.value)} onFocus={revealHeader} />
             ))}
-          </ScrollView>
-        </View>
+          </TVScrollView>
+        </RowEnd>
       )}
     </View>
   ) : (

@@ -99,6 +99,7 @@ export default function FavoritesScreen() {
                 guess that the way out is the rail. Same affordance the empty
                 collections and playlists screens already offer. */}
             <FocusableCard
+              hasTVPreferredFocus
               onPress={() => router.push("/(auth)/(tabs)/library")}
               style={[styles.emptyAction, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
               accessibilityLabel={t("media.library.libraries")}

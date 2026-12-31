@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
-import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
-import { TVScrollView } from "../../../src/components/FocusScroll";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { RowEnd, TVFlatList, TVScrollView } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -378,7 +378,8 @@ export default function MusicScreen() {
         empty={(artists ?? []).length === 0}
         emptyLabel={t("media.music.noArtists")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={artists ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -397,6 +398,7 @@ export default function MusicScreen() {
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
 
       <Section
@@ -407,7 +409,8 @@ export default function MusicScreen() {
         empty={(albums ?? []).length === 0}
         emptyLabel={t("media.music.noAlbums")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={albums ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -426,6 +429,7 @@ export default function MusicScreen() {
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
 
       <Section
@@ -436,7 +440,8 @@ export default function MusicScreen() {
         empty={(tracks ?? []).length === 0}
         emptyLabel={t("media.music.noTracks")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={tracks ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -456,6 +461,7 @@ export default function MusicScreen() {
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
     </TVScrollView>
   );

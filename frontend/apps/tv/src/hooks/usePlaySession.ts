@@ -5,7 +5,7 @@ import {
   type PlaySessionInitial,
   type PlaySessionResult,
 } from "@evey/client/native/playSession";
-import { getServerUrl } from "../lib/server-config";
+import { currentServerUrl } from "../lib/server-config";
 import { probeMaxOutputChannels } from "../lib/outputChannels";
 import { probeDisplayDolbyVision, probeDisplayHdr } from "../lib/displayHdr";
 import { logger } from "../lib/log";
@@ -26,7 +26,7 @@ function panelHeight(): number {
 const TELEVISION: PlaySessionDevice = {
   id: "evey-tv",
   name: "Evey TV",
-  getServerUrl,
+  getServerUrl: currentServerUrl,
   probeMaxOutputChannels,
   // HDR capability of the PANEL, not of the decoder - see lib/displayHdr.
   probeHdr: probeDisplayHdr,

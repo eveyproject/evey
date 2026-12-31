@@ -4,6 +4,7 @@ import React from "react";
 
 // --- React Native mock -----------------------------------------------------
 vi.mock("react-native", () => ({
+  findNodeHandle: () => null,
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   TextInput: ({ onChangeText, onSubmitEditing, value, accessibilityLabel, ...p }: any) =>
@@ -32,13 +33,15 @@ vi.mock("react-native", () => ({
       },
       children,
     ),
-  FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent }: any) => {
+  FlatList: ({ data, renderItem, keyExtractor, ListHeaderComponent, ListEmptyComponent }: any) => {
+    const part = (c: any) => (c ? (React.isValidElement(c) ? c : React.createElement(c)) : null);
     if (!data || data.length === 0) {
-      return ListEmptyComponent ? React.createElement(ListEmptyComponent) : null;
+      return React.createElement("div", null, part(ListHeaderComponent), part(ListEmptyComponent));
     }
     return React.createElement(
       "div",
       null,
+      part(ListHeaderComponent),
       data.map((item: any, index: number) =>
         React.createElement(
           React.Fragment,

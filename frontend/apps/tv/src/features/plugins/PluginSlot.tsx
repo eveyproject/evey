@@ -15,7 +15,7 @@ import { FONT_SIZE } from "@evey/theme";
 // The host (WebView, bridge, RPC, protocol rules) is @evey/client's; what is
 // this app's is below: the television's slot budget, its focus rule, and the
 // one place a plugin may send the viewer here: a title's page.
-export { usePluginSlotEntries };
+export { usePluginList, usePluginSlotEntries };
 export type { SlotEntry } from "@evey/client";
 
 // The height the host recommends for a slot on this surface: the home's

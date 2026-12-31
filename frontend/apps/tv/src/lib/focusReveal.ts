@@ -32,7 +32,9 @@ export function focusRevealOffset(input: FocusRevealInput): number | null {
   if (itemStart - margin < target) target = itemStart - margin;
   // An element of the first screen shows with what is above it (the page's
   // title, a list's filters): coming back up never leaves them half scrolled.
-  if (itemStart + itemSize + margin <= viewportSize) target = 0;
+  // Half the room is enough there: an element that keeps exactly its room at
+  // the top of the page missed the rule by a fraction of a point.
+  if (itemStart + itemSize + margin / 2 <= viewportSize) target = 0;
   target = Math.round(Math.max(0, Math.min(maxOffset, target)));
   return Math.abs(target - offset) < 1 ? null : target;
 }

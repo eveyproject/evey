@@ -25,6 +25,8 @@ describe("focusRevealOffset", () => {
     // Whole on screen already, but the page's title above it is scrolled away.
     expect(focusRevealOffset({ ...base, offset: 120, itemStart: 200, itemSize: 100 })).toBe(0);
     expect(focusRevealOffset({ ...base, offset: 500, itemStart: 200, itemSize: 100 })).toBe(0);
+    // With exactly its room under it, or a fraction less.
+    expect(focusRevealOffset({ ...base, offset: 500, itemStart: 260, itemSize: 100.5 })).toBe(0);
     // Not from the top: its end would be under the edge there.
     expect(focusRevealOffset({ ...base, offset: 500, itemStart: 330, itemSize: 100 })).toBe(290);
   });

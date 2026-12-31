@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { displayTitle } from "@evey/api";
 import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { TVFlatList } from "./FocusScroll";
@@ -156,6 +156,18 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
   // a request per keystroke here for results nobody can use.
   const debouncedQuery = useDebounce(query.trim(), 300);
   const setQueue = useMusicQueueStore((s) => s.setQueue);
+  // The first row takes the remote for a query that came while the field did
+  // not have it (a spoken one), and for that alone: claimed each time the
+  // field lost the focus, it took the remote on its way to the tabs above the
+  // results, which DOWN from the field then never reached.
+  const inputFocusedRef = useRef(false);
+  const [resultsClaim, setResultsClaim] = useState(false);
+  useEffect(() => {
+    setResultsClaim(!inputFocusedRef.current && debouncedQuery.length > 1);
+  }, [debouncedQuery]);
+  useEffect(() => {
+    setResultsClaim(false);
+  }, [searchKind]);
 
   const { data, isLoading, isError, refetch } = useLibraryServiceSearchMedia(
     { query: debouncedQuery, limit: 30 },
@@ -203,7 +215,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
           }], 0);
         }}
         style={[styles.row, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
-        hasTVPreferredFocus={index === 0 && !inputFocused}
+        hasTVPreferredFocus={index === 0 && resultsClaim}
         accessibilityLabel={item.title}
       >
         <View style={[styles.musicThumb, { borderRadius: theme.radii.sm, backgroundColor: theme.colors.surfaceRaised ?? theme.colors.surface, overflow: "hidden" }]}>
@@ -230,7 +242,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
         <Ionicons name="play" size={24} color={theme.colors.accent} />
       </FocusableCard>
     );
-  }, [theme, setQueue, serverUrl, authHeaders, onNavigate, inputFocused]);
+  }, [theme, setQueue, serverUrl, authHeaders, onNavigate, resultsClaim]);
 
   const renderItem = useCallback(({ item, index }: { item: V1MediaItem; index: number }) => {
     const posterUri = item.id ? artworkUrl(serverUrl, item.id, "poster", 160, item) : undefined;
@@ -245,7 +257,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
         onFocus={() => prefetchOnFocus(item.id)}
         onBlur={cancelPrefetch}
         style={[styles.row, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
-        hasTVPreferredFocus={index === 0 && !inputFocused}
+        hasTVPreferredFocus={index === 0 && resultsClaim}
         accessibilityLabel={displayTitle(item, t)}
       >
         <View style={[styles.thumb, { borderRadius: theme.radii.sm, backgroundColor: theme.colors.surfaceRaised ?? theme.colors.surface, overflow: "hidden" }]}>
@@ -283,7 +295,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
         </View>
       </FocusableCard>
     );
-  }, [theme, router, typeLabel, t, serverUrl, authHeaders, onNavigate, inputFocused, prefetchOnFocus, cancelPrefetch]);
+  }, [theme, router, typeLabel, t, serverUrl, authHeaders, onNavigate, resultsClaim, prefetchOnFocus, cancelPrefetch]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
@@ -306,8 +318,14 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
           autoCorrect={false}
           returnKeyType="search"
           hasTVPreferredFocus={hasTVPreferredFocus}
-          onFocus={() => setInputFocused(true)}
-          onBlur={() => setInputFocused(false)}
+          onFocus={() => {
+            inputFocusedRef.current = true;
+            setInputFocused(true);
+          }}
+          onBlur={() => {
+            inputFocusedRef.current = false;
+            setInputFocused(false);
+          }}
           accessible={true}
           accessibilityLabel={t("media.search.placeholder")}
         />

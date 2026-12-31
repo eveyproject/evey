@@ -12,13 +12,13 @@ import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { artworkPx, artworkUrl, tmdbProfileSized } from "../../../src/lib/artwork";
 import { FocusableCard } from "../../../src/components/FocusableCard";
 import { ScreenState } from "../../../src/components/ScreenState";
-import { TV_SCREEN_WIDTH, POSTER_RATIO, GRID_GAP } from "../../../src/lib/tvLayout";
+import { CARD_WIDTH_GRID, POSTER_RATIO, GRID_GAP } from "../../../src/lib/tvLayout";
 
-const POSTER_COLS = 5;
 const POSTER_GAP = GRID_GAP;
 const PAD_H = 48;
-// TV screens target a fixed 1920px-wide display - no runtime Dimensions lookup needed.
-const POSTER_WIDTH = (TV_SCREEN_WIDTH - PAD_H * 2 - POSTER_GAP * (POSTER_COLS - 1)) / POSTER_COLS;
+// The grid's own card width: sized from a 1920 wide screen, a poster came out
+// taller than the screen itself, which is far fewer points wide than that.
+const POSTER_WIDTH = CARD_WIDTH_GRID;
 const FILMOGRAPHY_PAGE_SIZE = 24;
 const POSTER_HEIGHT = POSTER_WIDTH * POSTER_RATIO;
 const AVATAR_SIZE = 140;

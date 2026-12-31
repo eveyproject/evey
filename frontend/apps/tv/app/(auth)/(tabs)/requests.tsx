@@ -1,6 +1,6 @@
 import { useMemo, useState, useCallback } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
-import { TVFlatList } from "../../../src/components/FocusScroll";
+import { View, Text, Pressable, ActivityIndicator, StyleSheet, findNodeHandle } from "react-native";
+import { FocusRevealGroup, RevealPressable, RevealTextInput, TVFlatList } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -37,6 +37,7 @@ const SCOPES: { key: SearchScope; labelKey: string; icon: keyof typeof Ionicons.
 // A search candidate tagged with the concrete request type it will be
 // submitted as - needed once movies and series share one result list.
 type TaggedCandidate = V1TitleCandidate & { requestType: MediaType };
+const NO_RESULTS: TaggedCandidate[] = [];
 
 // interleave merges two ranked lists preserving each one's own order
 // (movie[0], tv[0], movie[1], tv[1], ...) so neither type buries the other.
@@ -95,11 +96,11 @@ function TabButton({
       accessibilityState={{ selected: active }}
       style={[
         styles.tabBtn,
-        { borderBottomColor: active ? theme.colors.accent : "transparent" },
-        focused && { backgroundColor: theme.colors.accent + "22" },
+        active && { borderBottomColor: theme.colors.accent },
+        focused && { backgroundColor: theme.colors.accent + "33", borderColor: theme.colors.accent },
       ]}
     >
-      <Text style={{ color: active ? theme.colors.accent : theme.colors.textMuted, fontSize: 20, fontWeight: "600" }}>
+      <Text style={{ color: active ? theme.colors.accent : focused ? theme.colors.text : theme.colors.textMuted, fontSize: 20, fontWeight: "600" }}>
         {label}
       </Text>
     </Pressable>
@@ -120,7 +121,7 @@ function ScopeChip({
   const theme = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <Pressable
+    <RevealPressable
       onPress={onPress}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
@@ -131,14 +132,14 @@ function ScopeChip({
       style={[
         styles.chip,
         { backgroundColor: active ? theme.colors.accent : theme.colors.surfaceRaised },
-        focused && { borderColor: theme.colors.accent },
+        focused && { borderColor: active ? theme.colors.text : theme.colors.accent },
       ]}
     >
       <Ionicons name={icon} size={18} color={active ? theme.colors.onAccent : theme.colors.text} />
       <Text numberOfLines={1} style={{ color: active ? theme.colors.onAccent : theme.colors.text, fontSize: 17, marginLeft: 8, flexShrink: 1 }}>
         {label}
       </Text>
-    </Pressable>
+    </RevealPressable>
   );
 }
 
@@ -155,6 +156,10 @@ export default function RequestsScreen() {
   const [scope, setScope] = useState<SearchScope>("video");
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  // UP from the first result is the field it came from, not the scope chip
+  // the platform finds nearer.
+  const [fieldTag, setFieldTag] = useState<number | undefined>(undefined);
+  const fieldRef = useCallback((node: Parameters<typeof findNodeHandle>[0]) => setFieldTag(findNodeHandle(node) ?? undefined), []);
   const [submittedQuery, setSubmittedQuery] = useState("");
 
   const {
@@ -231,7 +236,7 @@ export default function RequestsScreen() {
     const already = requestedKeys.has(candidateKey({ ...item, mediaType: item.requestType }));
     const inLibrary = item.inLibrary === true;
     return (
-      <View style={styles.resultRow}>
+      <FocusRevealGroup style={[styles.resultRow, styles.searchRow]}>
         <View style={[styles.thumb, { borderRadius: theme.radii.sm, backgroundColor: theme.colors.surfaceRaised, overflow: "hidden" }]}>
           {item.posterUrl ? (
             <Image cachePolicy="memory-disk" source={{ uri: item.posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -272,6 +277,7 @@ export default function RequestsScreen() {
           <FocusableCard
             onPress={() => router.push(`/media/${item.mediaItemId}`)}
             hasTVPreferredFocus={index === 0}
+            nextFocusUp={index === 0 ? fieldTag : undefined}
             accessibilityLabel={`${t("requests.watchNow")} ${item.title ?? ""}`}
             style={[styles.actionBtn, { backgroundColor: theme.colors.surfaceRaised }]}
           >
@@ -283,6 +289,7 @@ export default function RequestsScreen() {
           <FocusableCard
             onPress={() => handleRequest(item)}
             hasTVPreferredFocus={index === 0}
+            nextFocusUp={index === 0 ? fieldTag : undefined}
             accessibilityLabel={`${already ? t("requests.requested") : t("requests.request")} ${item.title ?? ""}`}
             disabled={already || createRequest.isPending}
             style={[
@@ -295,9 +302,9 @@ export default function RequestsScreen() {
             </Text>
           </FocusableCard>
         )}
-      </View>
+      </FocusRevealGroup>
     );
-  }, [requestedKeys, scope, theme, t, router, handleRequest, createRequest.isPending]);
+  }, [requestedKeys, scope, theme, t, router, handleRequest, createRequest.isPending, fieldTag]);
 
   const renderMineItem = useCallback(({ item, index }: { item: V1MediaRequestProto; index: number }) => (
     <FocusableCard
@@ -385,70 +392,72 @@ export default function RequestsScreen() {
       </View>
 
       {tab === "search" ? (
-        <View style={{ flex: 1 }}>
-          <View style={styles.chipRow}>
-            {SCOPES.map((sc) => (
-              <ScopeChip
-                key={sc.key}
-                label={t(sc.labelKey)}
-                icon={sc.icon}
-                active={scope === sc.key}
-                onPress={() => { setScope(sc.key); setSubmittedQuery(""); }}
-              />
-            ))}
-          </View>
+        // The scope and the field scroll with the results: fixed above them,
+        // they left the list too short a window for the remote to step from
+        // one result to the next in one press.
+        <TVFlatList
+          data={searching || submittedQuery === "" ? NO_RESULTS : results}
+          keyExtractor={(item) => candidateKey({ ...item, mediaType: item.requestType })}
+          contentContainerStyle={styles.searchList}
+          ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+          renderItem={renderResultItem}
+          initialNumToRender={6}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews={false}
+          ListHeaderComponent={
+            <View>
+                <View style={styles.chipRow}>
+                  {SCOPES.map((sc) => (
+                    <ScopeChip
+                      key={sc.key}
+                      label={t(sc.labelKey)}
+                      icon={sc.icon}
+                      active={scope === sc.key}
+                      onPress={() => { setScope(sc.key); setSubmittedQuery(""); }}
+                    />
+                  ))}
+                </View>
 
-          <TextInput
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            style={[
-              styles.searchInput,
-              {
-                backgroundColor: theme.colors.surface,
-                color: theme.colors.text,
-                borderRadius: theme.radii.md,
-                borderWidth: 3,
-                borderColor: searchFocused ? theme.colors.accent : "transparent",
-              },
-            ]}
-            placeholder={t("requests.searchPlaceholder")}
-            placeholderTextColor={theme.colors.textMuted}
-            value={query}
-            onChangeText={setQuery}
-            onSubmitEditing={() => setSubmittedQuery(query.trim())}
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessible={true}
-            accessibilityLabel={t("requests.searchPlaceholder")}
-          />
-
-          {searching ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={theme.colors.accent} size="large" />
+                <RevealTextInput
+                  ref={fieldRef}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => setSearchFocused(false)}
+                  style={[
+                    styles.searchInput,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      color: theme.colors.text,
+                      borderRadius: theme.radii.md,
+                      borderWidth: 3,
+                      borderColor: searchFocused ? theme.colors.accent : "transparent",
+                    },
+                  ]}
+                  placeholder={t("requests.searchPlaceholder")}
+                  placeholderTextColor={theme.colors.textMuted}
+                  value={query}
+                  onChangeText={setQuery}
+                  onSubmitEditing={() => setSubmittedQuery(query.trim())}
+                  returnKeyType="search"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  accessible={true}
+                  accessibilityLabel={t("requests.searchPlaceholder")}
+                />
             </View>
-          ) : submittedQuery === "" ? (
+          }
+          ListEmptyComponent={
             <View style={styles.center}>
-              <Text style={[styles.hint, { color: theme.colors.textMuted }]}>{t("requests.searchPrompt")}</Text>
+              {searching ? (
+                <ActivityIndicator color={theme.colors.accent} size="large" />
+              ) : (
+                <Text style={[styles.hint, { color: theme.colors.textMuted }]}>
+                  {submittedQuery === "" ? t("requests.searchPrompt") : t("requests.noResults")}
+                </Text>
+              )}
             </View>
-          ) : results.length === 0 ? (
-            <View style={styles.center}>
-              <Text style={[styles.hint, { color: theme.colors.textMuted }]}>{t("requests.noResults")}</Text>
-            </View>
-          ) : (
-            <TVFlatList
-              data={results}
-              keyExtractor={(item) => candidateKey({ ...item, mediaType: item.requestType })}
-              contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 48 }}
-              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
-              renderItem={renderResultItem}
-              initialNumToRender={6}
-              maxToRenderPerBatch={10}
-              windowSize={5}
-              removeClippedSubviews={true}
-            />
-          )}
-        </View>
+          }
+        />
       ) : myRequests.length === 0 ? (
         // Outside the list: an empty list is still a stop for the remote, and
         // held the focus with nothing lit.
@@ -480,7 +489,16 @@ const styles = StyleSheet.create({
   emptyDesc: { fontSize: 17, marginTop: 8, textAlign: "center" },
   emptyAction: { marginTop: 24, paddingVertical: 10, paddingHorizontal: 28 },
   tabRow: { flexDirection: "row", paddingHorizontal: 24, marginTop: 16, gap: 16 },
-  tabBtn: { paddingBottom: 10, paddingHorizontal: 4, borderBottomWidth: 3 },
+  tabBtn: {
+    paddingTop: 6,
+    paddingBottom: 8,
+    paddingHorizontal: 10,
+    borderWidth: 2,
+    borderBottomWidth: 3,
+    borderRadius: 8,
+    borderColor: "transparent",
+  },
+  searchList: { flexGrow: 1, paddingBottom: 48 },
   chipRow: { flexDirection: "row", paddingHorizontal: 24, marginTop: 16, gap: 10 },
   chip: {
     flexDirection: "row",
@@ -500,6 +518,7 @@ const styles = StyleSheet.create({
   },
   hint: { textAlign: "center", fontSize: 18 },
   resultRow: { flexDirection: "row", alignItems: "center", paddingVertical: 9 },
+  searchRow: { paddingHorizontal: 24 },
   // Same ratio as web/mobile; a size that still reads from the couch now that
   // the row carries the date, the rating and the synopsis.
   thumb: { width: 96, height: 144, justifyContent: "center", alignItems: "center" },

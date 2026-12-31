@@ -10,6 +10,8 @@ import { FONT_SIZE } from "@evey/theme";
 interface StreamInfoPanelProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   streamInfo: V1StreamInfo | null;
   /** ABSOLUTE index of the selected audio stream, so the panel describes IT. */
   audioStreamIndex?: number | null;
@@ -63,7 +65,7 @@ function SectionHeader({ title, decision }: { title: string; decision?: string }
   );
 }
 
-export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex, served, witness }: StreamInfoPanelProps) {
+export function StreamInfoPanel({ visible, onClose, onBack, streamInfo, audioStreamIndex, served, witness }: StreamInfoPanelProps) {
   const { t } = useTranslation();
   const theme = useTheme();
 
@@ -75,7 +77,7 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}
@@ -86,9 +88,16 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
             {t("player.streamInfo.title", "Stream Info")}
           </Text>
           {model ? (
-            <TVScrollView style={styles.body}>
+            <TVScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
               {model.sections.map((section) => (
-                <View key={section.kind}>
+                // A stop for the remote: nothing else in the list takes the
+                // focus, and a list longer than the sheet could not be read.
+                <FocusableCard
+                  key={section.kind}
+                  onPress={noop}
+                  accessibilityLabel={t(section.titleKey, section.title)}
+                  style={styles.sectionCard}
+                >
                   <SectionHeader title={t(section.titleKey, section.title)} decision={section.decision} />
                   {section.rows.map((row) => (
                     <InfoRow
@@ -97,11 +106,11 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
                       value={row.valueKey ? t(row.valueKey, row.valueParams) : (row.value ?? "")}
                     />
                   ))}
-                </View>
+                </FocusableCard>
               ))}
 
               {model.reasons.length > 0 && (
-                <>
+                <FocusableCard onPress={noop} accessibilityLabel={t(model.reasonsHeadingKey)} style={styles.sectionCard}>
                   <SectionHeader title={t(model.reasonsHeadingKey)} />
                   {model.reasons.map((reason) => (
                     <View key={reason} style={styles.reasonRow}>
@@ -111,7 +120,7 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
                       </Text>
                     </View>
                   ))}
-                </>
+                </FocusableCard>
               )}
             </TVScrollView>
           ) : null}
@@ -130,6 +139,9 @@ export function StreamInfoPanel({ visible, onClose, streamInfo, audioStreamIndex
   );
 }
 
+const BODY_INSET = 16;
+const noop = () => undefined;
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
@@ -142,7 +154,7 @@ const styles = StyleSheet.create({
     padding: 24,
     minWidth: 420,
     maxWidth: 480,
-    maxHeight: 600,
+    maxHeight: "88%",
   },
   title: {
     fontSize: FONT_SIZE.xl,
@@ -151,8 +163,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   body: {
+    flexGrow: 0,
+    flexShrink: 1,
     marginBottom: 12,
+    marginHorizontal: -BODY_INSET,
   },
+  bodyContent: { paddingHorizontal: BODY_INSET, paddingVertical: 6 },
+  sectionCard: { borderRadius: 8, paddingHorizontal: 8 },
   section: {
     fontSize: FONT_SIZE.xs,
     fontWeight: "700",

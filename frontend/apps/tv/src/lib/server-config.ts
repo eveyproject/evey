@@ -4,7 +4,7 @@
 // {probe, health}.
 import { probeServerHealth as probeShared } from "@evey/client/native/server-config";
 
-export { getServerUrl, setServerUrl, clearServerUrl, pingServer, resolveServerUrl, probeServer } from "@evey/client/native/server-config";
+export { getServerUrl, currentServerUrl, setServerUrl, clearServerUrl, pingServer, resolveServerUrl, probeServer } from "@evey/client/native/server-config";
 export type { ServerProbe } from "@evey/client/native/server-config";
 
 /**

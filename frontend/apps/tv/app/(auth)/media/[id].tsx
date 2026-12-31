@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDurationMs, formatTimeMs, itemLabel, seasonLabel, trackPickParams, type TrackPick } from "@evey/api";
 import { TrackPickRow } from "../../../src/components/TrackPickRow";
-import { View, Text, FlatList, StyleSheet, Linking, type ViewInstance } from "react-native";
-import { TVScrollView, RevealPressable, FocusRevealBoundary } from "../../../src/components/FocusScroll";
+import { View, Text, StyleSheet, Linking, useWindowDimensions, type ViewInstance } from "react-native";
+import { TVFlatList, TVScrollView, RevealPressable, FocusRevealBoundary, RowEnd } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useLocalSearchParams, router } from "expo-router";
@@ -54,6 +54,11 @@ import { FOCUS_ROW, FOCUS_ROW_CONTENT } from "../../../src/lib/focusRow";
 // whose focused primary button was cut in half, before overscan even had its
 // say (measured on a living-room box).
 const HERO_HEIGHT = 300;
+// What the first screen holds under the backdrop: the half of the poster, the
+// first row of buttons and the room around it. On a short screen the backdrop
+// gives way, so the play button is on screen when the page opens.
+const UNDER_HERO = 342;
+const HERO_MIN_HEIGHT = 150;
 // Android TV renders at 1080p whatever the panel: a hero backdrop wider than
 // the screen is decoded then downscaled for nothing (performance audit).
 const HERO_BACKDROP_WIDTH = 1920;
@@ -68,8 +73,9 @@ const EPISODE_THUMB_WIDTH = 240;
 const EPISODE_PAGE_SIZE = 20;
 const POSTER_HEIGHT = POSTER_WIDTH * POSTER_RATIO;
 const CAST_AVATAR_SIZE = 80;
-// The synopsis by the title is cut to these lines; a longer one is also given
-// whole under the buttons, as a stop for the remote.
+// The synopsis by the title is cut to these lines, one fewer under a tagline
+// (the block would push the second row of buttons off the first screen); a
+// longer one is also given whole under the buttons, as a stop for the remote.
 const HEADER_OVERVIEW_LINES = 3;
 const LONG_OVERVIEW_CHARS = 240;
 
@@ -205,7 +211,8 @@ const PosterShelf = memo(function PosterShelf({
   return (
     <View style={{ marginTop: 32 }}>
       <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{title}</Text>
-      <FlatList
+      <RowEnd>
+      <TVFlatList
         horizontal
         style={FOCUS_ROW}
         contentContainerStyle={FOCUS_ROW_CONTENT}
@@ -215,6 +222,7 @@ const PosterShelf = memo(function PosterShelf({
         ItemSeparatorComponent={ShelfGap16}
         renderItem={renderItem}
       />
+      </RowEnd>
     </View>
   );
 });
@@ -309,7 +317,8 @@ const SeasonShelf = memo(function SeasonShelf({
           {t("media.detail.seasonCount", { count: seasons.length })}
         </Text>
       </View>
-      <FlatList
+      <RowEnd>
+      <TVFlatList
         horizontal
         style={FOCUS_ROW}
         contentContainerStyle={FOCUS_ROW_CONTENT}
@@ -319,6 +328,7 @@ const SeasonShelf = memo(function SeasonShelf({
         ItemSeparatorComponent={ShelfGap16}
         renderItem={renderSeason}
       />
+      </RowEnd>
     </View>
   );
 });
@@ -534,7 +544,8 @@ const BelowFold = memo(function BelowFold({
       {actors.length > 0 && (
         <View style={{ marginTop: 32 }}>
           <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("media.detail.cast")}</Text>
-          <FlatList
+          <RowEnd>
+          <TVFlatList
             horizontal
             style={FOCUS_ROW}
             contentContainerStyle={FOCUS_ROW_CONTENT}
@@ -544,6 +555,7 @@ const BelowFold = memo(function BelowFold({
             renderItem={renderCastCard}
             ItemSeparatorComponent={ShelfGap12}
           />
+          </RowEnd>
         </View>
       )}
 
@@ -551,7 +563,8 @@ const BelowFold = memo(function BelowFold({
       {crew.length > 0 && (
         <View style={{ marginTop: 32 }}>
           <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("media.detail.crew")}</Text>
-          <FlatList
+          <RowEnd>
+          <TVFlatList
             horizontal
             style={FOCUS_ROW}
             contentContainerStyle={FOCUS_ROW_CONTENT}
@@ -561,6 +574,7 @@ const BelowFold = memo(function BelowFold({
             ItemSeparatorComponent={ShelfGap12}
             renderItem={renderCrewCard}
           />
+          </RowEnd>
         </View>
       )}
 
@@ -599,13 +613,15 @@ const MediaHeader = memo(function MediaHeader({
   const meta = [media.year, formatDurationMs(media.durationMs), media.officialRating]
     .filter(Boolean)
     .join("  \u2022  ");
+  const { height: screenHeight } = useWindowDimensions();
+  const heroHeight = Math.max(HERO_MIN_HEIGHT, Math.min(HERO_HEIGHT, screenHeight - UNDER_HERO));
   const primaryBlurhash = (media.artwork ?? []).find((a) => a.type === "ARTWORK_TYPE_PRIMARY")?.blurhash;
   const backdropBlurhash = (media.artwork ?? []).find((a) => a.type === "ARTWORK_TYPE_BACKDROP")?.blurhash;
 
   return (
     <>
     {/* Backdrop */}
-    <View style={{ width: "100%", height: HERO_HEIGHT }}>
+    <View style={{ width: "100%", height: heroHeight }}>
       {serverUrl && id ? (
         <Image
           source={{ uri: artworkUrl(serverUrl, id, "backdrop", HERO_BACKDROP_WIDTH, media), headers: authHeaders }}
@@ -665,7 +681,7 @@ const MediaHeader = memo(function MediaHeader({
           <Text style={[styles.genres, { color: theme.colors.textMuted }]}>{media.genres.join(", ")}</Text>
         )}
         {media.studios && media.studios.length > 0 && (
-          <Text style={[styles.studios, { color: theme.colors.textMuted }]}>
+          <Text style={[styles.studios, { color: theme.colors.textMuted }]} numberOfLines={1}>
             {t("media.detail.studio")}{media.studios.join(", ")}
           </Text>
         )}
@@ -685,7 +701,7 @@ const MediaHeader = memo(function MediaHeader({
             below the fold, and a page with nothing to focus under them never
             scrolled down to it. */}
         {media.overview ? (
-          <Text style={[styles.headerOverview, { color: theme.colors.text }]} numberOfLines={HEADER_OVERVIEW_LINES}>
+          <Text style={[styles.headerOverview, { color: theme.colors.text }]} numberOfLines={media.tagline ? HEADER_OVERVIEW_LINES - 1 : HEADER_OVERVIEW_LINES}>
             {media.overview}
           </Text>
         ) : null}
@@ -975,6 +991,7 @@ export default function MediaDetailScreen() {
 
       <View style={{ paddingHorizontal: 48 }}>
       {/* Action buttons */}
+      <RowEnd>
       <View style={styles.actions}>
         {/* One control, two halves. The wide half resumes, the narrow one starts
             over; the divider is what says they belong together rather than
@@ -1212,14 +1229,19 @@ export default function MediaDetailScreen() {
             </RevealPressable>
           ))}
       </View>
+      </RowEnd>
 
       {media.streams && media.id === playTarget ? (
-        <TrackPickRow streams={media.streams} pick={trackPick} onChange={setTrackPick} />
+        <RowEnd>
+          <TrackPickRow streams={media.streams} pick={trackPick} onChange={setTrackPick} />
+        </RowEnd>
       ) : null}
 
       {/* Overview */}
       {media.overview && media.overview.length > LONG_OVERVIEW_CHARS ? (
-        <SynopsisBlock text={media.overview} label={t("media.detail.synopsis", "Synopsis")} />
+        <RowEnd>
+          <SynopsisBlock text={media.overview} label={t("media.detail.synopsis", "Synopsis")} />
+        </RowEnd>
       ) : null}
 
       {/* Seasons, as poster cards - the web layout, chosen over the phone's

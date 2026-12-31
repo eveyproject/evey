@@ -13,6 +13,8 @@ import type { PlayerAudioStream as AudioStream } from "@evey/api";
 interface AudioTrackPickerProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   streams: AudioStream[];
   currentIndex: number;
   onSelect: (index: number) => void;
@@ -24,7 +26,7 @@ function formatLabel(s: AudioStream): string {
   return detail ? `${lang} - ${detail}` : lang;
 }
 
-export function AudioTrackPicker({ visible, onClose, streams, currentIndex, onSelect }: AudioTrackPickerProps) {
+export function AudioTrackPicker({ visible, onClose, onBack, streams, currentIndex, onSelect }: AudioTrackPickerProps) {
   const { t } = useTranslation();
   const theme = useTheme();
 
@@ -34,7 +36,7 @@ export function AudioTrackPicker({ visible, onClose, streams, currentIndex, onSe
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}
