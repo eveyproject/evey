@@ -38,7 +38,7 @@ describe("useFieldAboveKeyboard", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 96, animated: false });
   });
 
-  it("stays up while the focus moves from one field to the next, and comes back once editing is over", () => {
+  it("stays up while the focus moves from one field to the next, and leaves the page to the focus once editing is over", () => {
     const { hook, scrollTo } = mount();
     hook.rerender({ editing: true });
     hook.rerender({ editing: false });
@@ -49,6 +49,10 @@ describe("useFieldAboveKeyboard", () => {
     hook.rerender({ editing: false });
     act(() => { vi.advanceTimersByTime(200); });
     expect(hook.result.current.contentStyle).toBeNull();
-    expect(scrollTo).toHaveBeenLastCalledWith({ y: 0, animated: false });
+    // A button under the field holds the focus by then: the page is not sent back to its top.
+    expect(scrollTo).not.toHaveBeenCalledWith({ y: 0, animated: false });
+    scrollTo.mockClear();
+    hook.result.current.onContentSizeChange();
+    expect(scrollTo).not.toHaveBeenCalled();
   });
 });

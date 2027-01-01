@@ -573,7 +573,8 @@ func (s *CommandService) scanAfterRestore(ctx context.Context, libID string) {
 
 // restoreTarget says where a trashed file goes back to and which library it
 // belongs to: the path must be clean, absolute and inside the .evey-trash of
-// one of the libraries' roots, and its original place must be free.
+// one of the libraries' roots, not a copy still being written there, and its
+// original place must be free.
 func restoreTarget(libs []*library.Library, trashedPath string) (string, string, error) {
 	clean := filepath.Clean(trashedPath)
 	if !filepath.IsAbs(clean) || clean != trashedPath {
@@ -589,7 +590,7 @@ func restoreTarget(libs []*library.Library, trashedPath string) (string, string,
 		return "", "", ErrRestoreNotInTrash
 	}
 	rel, err := filepath.Rel(filepath.Join(root, TrashDirName), clean)
-	if err != nil || outside(rel) {
+	if err != nil || outside(rel) || strings.HasSuffix(rel, partialSuffix) {
 		return "", "", ErrRestoreNotInTrash
 	}
 	dest := filepath.Join(root, rel)

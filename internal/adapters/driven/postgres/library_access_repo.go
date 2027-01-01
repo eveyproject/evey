@@ -186,6 +186,33 @@ func (r *LibraryAccessRepository) HasAccess(ctx context.Context, userID shared.U
 	return !restricted || matched, nil
 }
 
+// UsersWithAccess lists the users who may see libraryID, administrators
+// included whatever their own grants, as the API lets them through.
+func (r *LibraryAccessRepository) UsersWithAccess(ctx context.Context, libraryID shared.LibraryID) (map[shared.UserID]bool, error) {
+	ctx, span := tracing.StartSpan(ctx, "postgres.library_access.UsersWithAccess")
+	defer span.End()
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	rows, err := txFromCtx(ctx, r.db).QueryContext(ctx,
+		`SELECT u.id FROM users u
+		 WHERE u.is_admin OR NOT u.library_restricted
+		    OR EXISTS (SELECT 1 FROM library_access a WHERE a.user_id = u.id AND a.library_id = $1)`,
+		string(libraryID))
+	if err != nil {
+		return nil, fmt.Errorf("LibraryAccessRepo.UsersWithAccess: %w", err)
+	}
+	defer rows.Close()
+	result := make(map[shared.UserID]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("LibraryAccessRepo.UsersWithAccess scan: %w", err)
+		}
+		result[shared.UserID(id)] = true
+	}
+	return result, rows.Err()
+}
+
 // IsRestricted reports whether userID is limited to its granted libraries,
 // even when no grant is left.
 func (r *LibraryAccessRepository) IsRestricted(ctx context.Context, userID shared.UserID) (bool, error) {

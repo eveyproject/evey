@@ -1,5 +1,5 @@
 ---
-source_sha: faa0ef0aa6b7e0d5694320b07792f4f14f19fdd79e035ec57246a43c7954ffb8
+source_sha: b6d00e4abe47d38f9829fa8a4e0014e5cf14f5c63d6848f8551da364a4c8330a
 reviewed: true
 ---
 # Correo y notificaciones { #e-mail-and-notifications }
@@ -51,7 +51,7 @@ páginas de ayuda de tu proveedor dan los valores de abajo.
     | **Host SMTP**, **Puerto** | El servidor de correo y su puerto. Las parejas habituales son `587` con `starttls`, o `465` con `ssl`. |
     | **Nombre de usuario**, **Contraseña** | La cuenta con la que Evey inicia sesión. |
     | **Dirección de remitente** | La dirección del remitente que aparece en cada mensaje. |
-    | **Modo TLS** | `starttls` o `ssl`, según el puerto (ver arriba). `none` envía sin cifrar. |
+    | **Modo TLS** | `starttls` o `ssl`, según el puerto (ver arriba). `none` envía sin cifrar. Con `starttls`, un servidor que no ofrece cifrado recibe el correo igualmente: el correo de prueba y el registro del servidor lo avisan. |
 
 3. Pulsa **Guardar ajustes SMTP**. Se aplica en el momento, sin reiniciar.
 4. Pulsa **Enviar correo de prueba**. Evey envía un mensaje corto a la

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useActivityServiceGetAnalytics, formatWatchTotalSec } from "@evey/api";
 import { Spinner } from "@/components/ui/Spinner";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/analytics")({
   component: AnalyticsPage,
@@ -57,7 +58,7 @@ function useAnalytics() {
 }
 
 function formatDate(d: string): string {
-  return new Date(d).toLocaleString();
+  return new Date(d).toLocaleString(uiLocale());
 }
 
 function StatCard({ label, value }: { label: string; value: number }) {

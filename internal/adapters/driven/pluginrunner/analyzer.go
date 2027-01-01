@@ -103,7 +103,7 @@ var analyzerRules = []analyzerRule{
 	// an "exec"/'exec' string literal INSIDE the compile() parens, so chained
 	// calls like `renderer.compile(L,V,j); regex.exec(...)` from minified
 	// Three.js bundles don't trigger.
-	{regexp.MustCompile(`(?i)(eval\(|compile\s*\([^)]*?['"]exec['"][^)]*\))`), SeverityCritical, "obfuscation", "dynamic code execution (eval/compile)", nil},
+	{regexp.MustCompile(`(?i)(\beval\(|compile\s*\([^)]*?['"]exec['"][^)]*\))`), SeverityCritical, "obfuscation", "dynamic code execution (eval/compile)", nil},
 	{regexp.MustCompile(`(?i)(base64\.b64decode|atob\(|Buffer\.from\(.*base64)`), SeverityWarning, "obfuscation", "base64 decoding (potential obfuscated payload)", nil},
 	{regexp.MustCompile(`\\x[0-9a-fA-F]{2}.*\\x[0-9a-fA-F]{2}.*\\x[0-9a-fA-F]{2}`), SeverityWarning, "obfuscation", "hex-encoded string sequence", nil},
 

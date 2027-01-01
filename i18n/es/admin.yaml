@@ -932,7 +932,7 @@ libraries:
   scanPartial: "Escaneo parcial: no se pudieron leer estas carpetas: {{paths}}"
   failedScan: "Error al iniciar el escaneo"
   refreshMetadata: "Volver a vincular todo con TMDB"
-  refreshMetadataTooltip: "Vuelve a ejecutar la búsqueda en TMDB para cada elemento - lento, pero corrige coincidencias erróneas anteriores. Úsalo después de grandes lotes de renombrado."
+  refreshMetadataTooltip: "Vuelve a ejecutar la búsqueda en TMDB para cada elemento - lento, pero corrige coincidencias erróneas anteriores. Los títulos identificados a mano conservan su elección. Úsalo después de grandes lotes de renombrado."
   refreshAllMetadataStarted: "Revinculación iniciada - los títulos y pósters se actualizarán en segundo plano"
   matchOrphans: "Vincular solo huérfanos"
   matchOrphansTooltip: "Apunta solo a elementos que nunca coincidieron con TMDB en el escaneo (IDs de proveedor vacíos). Rápido, se ejecuta en segundo plano."
@@ -1336,6 +1336,7 @@ serverConfig:
   sendTestEmail: "Enviar correo de prueba"
   testEmailHint: "Envía un mensaje breve a la dirección de correo de tu cuenta con los ajustes guardados. Guarda primero tus cambios."
   testEmailSent: "Correo de prueba enviado a {{to}}"
+  testEmailSentPlain: "Correo de prueba enviado a {{to}}, pero sin cifrar: su contenido puede leerse por el camino."
   testEmailFailed: "Falló el correo de prueba: {{error}}"
   testEmailNotConfigured: "No hay ningún servidor SMTP definido. Introduce uno y guarda antes de enviar una prueba."
   testEmailNoRecipient: "Tu cuenta no tiene dirección de correo. Añade una en tu perfil primero."
@@ -2377,7 +2378,7 @@ update:
   title: "Actualizaciones"
   desc: "Avisa cuando se publica una imagen más reciente de Evey."
   enabled: "Buscar actualizaciones"
-  noAuto: "Evey nunca se actualiza solo: consulta el registro de Docker cada 6 horas y te avisa. Actualizar sigue siendo tu comando."
+  noAuto: "Evey nunca se actualiza solo: consulta el registro de Docker cada hora y te avisa. Actualizar sigue siendo tu comando."
   available: "Nueva versión disponible: {{latest}}"
   current: "(instalada: {{current}})"
   howTo: "Para actualizar, en la carpeta de tu docker-compose:"
@@ -2451,7 +2452,7 @@ shareLinks:
   unlimited: "ilimitado"
 
 settingsLayout:
-  pageSubtitle: Todos los ajustes del servidor, ordenados por temas. Pulsa la «i» junto a un ajuste para saber para qué sirve.
+  pageSubtitle: Todos los ajustes del servidor, ordenados por temas. Pulsa <icon/> junto a un ajuste para saber para qué sirve.
   sectionsLabel: Secciones de ajustes
   moreInfo: 'Más información: {{label}}'
   'on': Activado
@@ -2571,7 +2572,8 @@ secrets:
   reentryBadge: "Vuelva a escribirlo"
   reentryHint: "Este secreto se guarda cifrado, pero el servidor no puede descifrarlo: su clave maestra falta o fue reemplazada. Se trata como vacío hasta que lo vuelva a escribir."
   pluginFields: "Vuelva a escribir estos campos secretos, el servidor no puede descifrarlos: {{fields}}"
-  bannerTitle: "Hay que volver a escribir {{n}} secretos guardados"
+  bannerTitle_one: "Hay que volver a escribir {{count}} secreto guardado"
+  bannerTitle_other: "Hay que volver a escribir {{count}} secretos guardados"
   bannerBody: "Se cifraron con una clave maestra que este servidor no tiene (keys/secrets.key perdido o reemplazado). Restaure el antiguo archivo de clave, o vuelva a escribir cada uno donde se configura."
   keyMissingTitle: "La clave maestra de los secretos no se puede leer"
   keyMissingBody: "No se pueden guardar secretos nuevos ni descifrar los guardados hasta que se repare el archivo de clave. El archivo no se ha modificado."

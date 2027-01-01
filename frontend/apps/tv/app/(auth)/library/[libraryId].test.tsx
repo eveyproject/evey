@@ -16,6 +16,8 @@ import React from "react";
 // --- React Native mock -----------------------------------------------------------------
 vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 1200, height: 675, scale: 1.6, fontScale: 1 }),
+  TVFocusGuideView: ({ children, trapFocusRight: _t, ...p }: any) => React.createElement("div", p, children),
+  findNodeHandle: () => 1,
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   ScrollView: ({ children, ...p }: any) => React.createElement("div", p, children),
@@ -73,6 +75,10 @@ const { pushMock, LIBRARY_ID } = vi.hoisted(() => ({ pushMock: vi.fn(), LIBRARY_
 vi.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ libraryId: LIBRARY_ID }),
   useRouter: () => ({ push: pushMock }),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    const React = require("react");
+    React.useEffect(effect, [effect]);
+  },
   // The title bar's right side is rendered: it carries the selection summary.
   Stack: { Screen: ({ options }: any) => (options?.headerRight ? options.headerRight() : null) },
 }));

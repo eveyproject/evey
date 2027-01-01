@@ -7,6 +7,137 @@ line - earlier history lives in git.
 
 ## [Unreleased]
 
+## [0.1.26] - 2027-01-01
+
+Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
+
+### Upgrade notes
+- Three small migrations. Intro detection fingerprints still in the database
+  of a version older than 0.1.8 are dropped and computed again.
+- The fixes of the phone and TV apps reach the store builds (phone 0.1.7, TV
+  0.2.17, and the builds of the runtime before them) in the background,
+  without a store update.
+- **Re-match all** remembers the titles identified by hand from this version
+  on. Matches made by hand before it cannot be told from automatic ones.
+
+### Added
+- A title page of the TV app shows its synopsis, then its cast and similar
+  titles, as on the web and on the phone. The browser television shows the
+  synopsis too.
+- On both televisions, an episode page leads to its season and to its series.
+- Re-matching a whole library keeps the titles an administrator identified by
+  hand.
+- When the mail server offers no encryption, the test e-mail and the server
+  log say that the e-mail left unencrypted.
+
+### Changed
+- A phone or television that cannot read a file directly no longer makes the
+  server repackage that file for every other device. Only the device that
+  refused it gets the repackaged version.
+- The sentence at the top of the server settings shows the same info icon as
+  the one next to each setting.
+- On the media requests page of the admin, web and phone, the name of the
+  requester stands out.
+
+### Fixed
+- On the TV app and the browser television, the selected element is always
+  whole on screen, at every interface size. The last entry of the Libraries
+  tab, among others, was selected out of view.
+- On the TV app, coming back from a title page lands on the card that was
+  left in a library grid, not at the top of the list.
+- On the TV app, the server and sign-in forms keep the selected button in
+  view once the address field is left.
+- On the browser television, a playback that failed no longer moves the
+  resume point when a forward key is pressed, and DOWN on the last row of a
+  grid no longer slides to the end of the row.
+- Double-clicking the web player to go full screen no longer selects the text
+  of its controls.
+- Starting the server no longer deletes backups, and the latest one is always
+  kept. A dump taken before a migration restores over a schema a later
+  version extended.
+- A copy of a file no longer takes the place of its original in the library.
+  Merging two series is refused while one of their disks is unmounted.
+- A metadata refresh keeps the edits and synopses written since it started. A
+  season of more than 500 episodes is refreshed whole.
+- Enriching a film keeps the name and order of its saga, and the rules of a
+  smart collection on the type select titles again.
+- A damaged file that made the parser fail no longer stops the server.
+- ffmpeg failing to start under its memory cap is reported as the cap, not as
+  a bad file.
+- The playlist, the next episode and the playback reports describe the stream
+  that is really served.
+- In SyncPlay, going back to the first track moves everyone, a host that
+  comes back keeps its controls, and the rooms a restart left with members
+  are closed.
+- On the phone, downloads, cast resume, sign-out and the music queue no longer
+  lose their state. On the TV app, a track that cannot be played no longer
+  stops the queue.
+- Refusals, dates and ratings follow the chosen language on every client, and
+  more controls are named for screen readers.
+- A notification opens what it announces, and the badge counts only the rows
+  shown.
+- A media repair that was cancelled is no longer shown as successful in the
+  admin.
+- The encode calibration card of the admin updates by itself when a
+  measurement that was due or running ends. It kept saying so until the page
+  was reloaded.
+- Changing the hardware acceleration mode while the server is measuring itself
+  takes effect. The measurement in progress, made for the previous mode, was
+  kept and the new mode was not measured until a restart.
+- A PHP plugin that uses the gRPC library is no longer refused at install for
+  a call to eval it does not make. The check read the library's `Timeval` as
+  `eval`.
+- A secrets key file that other accounts of the machine can read is closed
+  when the server starts, with a warning, as the two other keys already were.
+  A read-only file stays read-only, and a file the server cannot change is
+  still used.
+- Restoring from the trash refuses a copy that is still being written there.
+  A half-copied film could be put back in its library.
+- A track or a photo reached through a symbolic link follows the changes of
+  its file. It was recorded with the size and date of the link, so a track
+  tagged again or a photo edited afterwards was never read again. What a
+  library already holds is corrected at its next scan without being read
+  again.
+- A film reached through a symbolic link gets its seek previews. It was
+  recorded with the size and date of the link, so the previews were put off
+  forever. A library scanned before is corrected at its next scan, and the
+  film keeps its detected intro and credits without being analysed again.
+- Converting to HEVC on the processor works on a machine with more than 16
+  threads. The encoder refused to start there.
+- A title edited while its library is being scanned keeps the edit. The scan
+  could write back the text it had read before.
+- Repairing the seek index in place refuses a file whose end is damaged. The
+  repaired file could stop before its end. The full repair still handles it
+  (mkvgo 0.79.1).
+- An analysis that never ends is stopped after twelve hours instead of holding
+  back the other background tasks.
+- In a browser that decodes Dolby Digital in the page, such as Firefox or
+  Chrome, a film no longer starts with up to three seconds of silence. The
+  sound meant to cover the decoder's start was left out when the decoder was
+  ready before the picture.
+- On a television running Android 16, the TV app comes back by itself after a
+  new interface size is chosen. It used to close and stay closed (TV 0.2.17,
+  from the store).
+- The frame around the selected card is whole in every horizontal row of the
+  TV app. Its top and bottom edges were cut off.
+- A film downloaded on an Android phone keeps its chapters, its embedded
+  subtitle fonts and its tags when the phone converts its sound itself. They
+  were missing from the copy (phone 0.1.7, from the store).
+
+### Security
+- The last enabled administrator can no longer lose the administrator role.
+- A title added to a library is no longer announced to the profiles that
+  cannot see that library.
+- A restricted profile cannot change the avatar of another profile, and a
+  profile cannot act on the music session of another.
+- Music streaming stays inside the library folders.
+- A client can set its device name through a `Grpc-Metadata-` header and
+  nothing else. Any key but the ones the server stamps itself went through.
+- The packages with a published advisory move to their patched versions:
+  node-forge, minimatch, glob and @isaacs/nonrecursive-glob-match on the npm
+  side, the OpenTelemetry trace exporter (with gRPC and grpc-gateway) on the
+  Go side.
+
 ## [0.1.25] - 2026-12-25
 
 Server image `eveyproject/evey:0.1.25` (also `0.1` and `latest`).

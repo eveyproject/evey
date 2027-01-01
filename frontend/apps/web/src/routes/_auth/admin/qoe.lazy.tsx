@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { InfoTooltip } from "@/components/ui/InfoTooltip";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/qoe")({
   component: QoEPage,
@@ -76,7 +77,7 @@ function formatPct(ratio: number): string {
 
 function formatInt(n: number | undefined): string {
   if (n === undefined || n === null || !Number.isFinite(n)) return "-";
-  return n.toLocaleString();
+  return n.toLocaleString(uiLocale());
 }
 
 function formatRelative(iso: string, t: (k: string) => string): string {

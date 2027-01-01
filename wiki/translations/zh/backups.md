@@ -1,5 +1,5 @@
 ---
-source_sha: 4f806f22ff79978c249600f23ae691a86b426ce3324db37c79d40cbdd8fff118
+source_sha: 8b776fce9f0f82a44316b03ebaf7bf87d5ffe313a61a6e62ed757ec97b93eed7
 reviewed: true
 ---
 # 备份和更新 { #backups-and-updates }
@@ -136,7 +136,7 @@ docker compose logs -f evey
 2. 如果新版本修改过数据库，请先恢复它在更新前保存的副本：`docker exec evey-server evey admin rollback` 会列出具体步骤和文件路径。
 3. 运行 `docker compose up -d`。
 
-片头检测的指纹是唯一不会随您退回的数据。把它们保存在 `./evey-data/fingerprints` 的版本第一次启动时，会把它们从数据库移到那里，并删除已移走的行。旧版本只从数据库读取它们，找不到任何指纹，于是会在片头检测运行时根据媒体文件重新计算：不会丢失任何东西，但服务器会忙一段时间。更新前做的备份仍然包含这些行，恢复该备份即可找回它们。
+退回到 0.1.8 之前的版本时，片头检测的指纹不会随您一起退回：旧版本会根据媒体文件重新计算它们，服务器会忙一段时间。
 
 Android 应用不会随服务器一起回退：它们保留自己运行过的最新应用代码，旧版服务器需要能与之配合。
 

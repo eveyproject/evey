@@ -25,6 +25,8 @@ export function MusicBar() {
   const toggleShuffle = useMusicQueueStore((s) => s.toggleShuffle);
   const next = useMusicQueueStore((s) => s.next);
   const previous = useMusicQueueStore((s) => s.previous);
+  const skipUnplayable = useMusicQueueStore((s) => s.skipUnplayable);
+  const trackPlays = useMusicQueueStore((s) => s.trackPlays);
   const clear = useMusicQueueStore((s) => s.clear);
   const track = currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
   const trackId = track?.id ?? null;
@@ -90,12 +92,13 @@ export function MusicBar() {
     <>
       <audio
         ref={audioRef}
-        onPlaying={() => setAudible(true)}
+        onPlaying={() => { trackPlays(); setAudible(true); }}
+        onError={() => { setAudible(false); if (audioRef.current?.getAttribute("src")) skipUnplayable(); }}
         onPause={() => setAudible(false)}
         onEnded={() => setAudible(false)}
       />
       {track ? (
-        <FocusRoot focusKey="music-bar" className="music-bar">
+        <FocusRoot focusKey="music-bar" returnFocus className="music-bar">
           <div className="music-progress"><div style={{ width: `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%` }} /></div>
           <div className="music-row">
             <span className="music-cover">{art ? <img src={art} alt="" /> : <Icon name="musical-notes" size={24} />}</span>

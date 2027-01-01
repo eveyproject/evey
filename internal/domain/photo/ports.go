@@ -22,6 +22,9 @@ type CommandRepo interface {
 	// a photo dragged into "Voyage/" joins that album instead of keeping the
 	// one its old folder gave it.
 	UpdateFilePath(ctx context.Context, id, newPath, album string, modTime time.Time) error
+	// UpdateFileStat corrects the size and date recorded for a file whose
+	// content did not change.
+	UpdateFileStat(ctx context.Context, id string, size int64, modTime time.Time) error
 }
 
 // QueryRepo is the read side of the photo store.
@@ -72,6 +75,14 @@ type ScannedImageFile struct {
 	Size     int64
 	ModTime  time.Time
 	MimeType string
+	// LinkSize and LinkModTime are the symbolic link's own, set when the file
+	// is reached through one: a row recorded with them is that same file.
+	LinkSize    int64
+	LinkModTime time.Time
+	// TargetMissing: the file is reached through a symbolic link whose target
+	// does not answer (an unmounted disk). The link is there, so the file is
+	// neither read nor taken for deleted; only Path is set.
+	TargetMissing bool
 }
 
 // PhotoScanner abstracts filesystem operations needed by photo scanning.

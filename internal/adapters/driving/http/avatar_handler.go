@@ -62,6 +62,18 @@ func avatarUploadHandler(
 			return
 		}
 
+		// A restricted profile keeps its own picture, never a sibling's: managing
+		// the account's profiles is an adult action. Fails closed when the
+		// caller's profile cannot be read.
+		if claims.ProfileID != "" && claims.ProfileID != profileID {
+			caller, callerErr := profileRepo.GetByID(r.Context(), shared.ProfileID(claims.ProfileID))
+			if callerErr != nil || caller == nil || caller.IsParentalRestricted() {
+				span.SetStatus(otelcodes.Error, "avatar of another profile from a restricted profile")
+				http.Error(w, `{"message":"forbidden"}`, http.StatusForbidden)
+				return
+			}
+		}
+
 		// An avatar upload on a slow mobile link may exceed the body read deadline;
 		// opt out (BodyReadTimeoutMiddleware) so it is not cut off.
 		ClearBodyReadDeadline(w)

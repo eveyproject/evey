@@ -17,8 +17,9 @@ vi.mock("../../../providers/ThemeProvider", () => ({
 
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
+const toastWarning = vi.fn();
 vi.mock("@evey/store", () => ({
-  toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a) },
+  toast: { success: (...a: unknown[]) => toastSuccess(...a), error: (...a: unknown[]) => toastError(...a), warning: (...a: unknown[]) => toastWarning(...a) },
 }));
 
 const fetchMock = vi.fn();
@@ -77,6 +78,14 @@ describe("SmtpSettingsCard test e-mail", () => {
     fireEvent.click(screen.getByText("Send test email"));
     await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("admin.serverConfig.testEmailSent"));
     expect(fetchMock).toHaveBeenCalledWith({ url: "/api/v1/admin/smtp/test", method: "POST", data: {} });
+  });
+
+  it("warns when the e-mail left unencrypted", async () => {
+    fetchMock.mockResolvedValue({ to: "admin@example.com", encrypted: false });
+    render(<SmtpSettingsCard entries={[]} saveEntry={vi.fn()} saving={false} />);
+    fireEvent.click(screen.getByText("Send test email"));
+    await vi.waitFor(() => expect(toastWarning).toHaveBeenCalledWith("admin.serverConfig.testEmailSentPlain"));
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 
   it("names the missing configuration instead of a generic error", async () => {

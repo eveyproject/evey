@@ -14,7 +14,7 @@ vi.mock("@expo/vector-icons/Ionicons", () => ({ default: ({ name }: any) => Reac
 // The status is a tiny external store so a change re-renders the memoised
 // player the way expo-audio's own hook would.
 const audio = vi.hoisted(() => {
-  type Status = { currentTime?: number; duration?: number; didJustFinish?: boolean; playing?: boolean };
+  type Status = { currentTime?: number; duration?: number; didJustFinish?: boolean; playing?: boolean; error?: string | null };
   const listeners = new Set<() => void>();
   let status: Status = { currentTime: 30, duration: 120, didJustFinish: false };
   return {
@@ -98,6 +98,16 @@ describe("TVMusicPlayer", () => {
     expect(screen.getByText("Two")).toBeTruthy();
     await waitFor(() => expect(audio.player.replace).toHaveBeenLastCalledWith("http://evey.local/api/v1/music/tracks/t2/stream?token=tok"));
     expect(freshToken.fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes on to the next track when the box cannot play one, and stops after the last", async () => {
+    act(() => useMusicQueueStore.setState({ queue: tracks, currentIndex: 0, isPlaying: true }));
+    render(<TVMusicPlayer />);
+    act(() => audio.set({ error: "Source error" }));
+    expect(useMusicQueueStore.getState()).toMatchObject({ currentIndex: 1, isPlaying: true });
+    act(() => audio.set({ error: null }));
+    act(() => audio.set({ error: "Source error" }));
+    expect(useMusicQueueStore.getState().isPlaying).toBe(false);
   });
 
   // An album outlives a 15-minute access token: the token pinned when a track

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { useGridColumns, DEEP_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
 import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -85,7 +86,7 @@ export default function CollectionDetailScreen() {
           {col.overview}
         </Text>
       ) : null}
-      <FlatList
+      <TVFlatList
         data={items}
         keyExtractor={tvColKeyExtractor}
         renderItem={renderItem}

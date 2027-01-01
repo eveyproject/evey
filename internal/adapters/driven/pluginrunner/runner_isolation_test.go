@@ -96,13 +96,7 @@ func TestSandboxIsolation(t *testing.T) {
 }
 
 func runIsolationCase(t *testing.T, c isolationCase, probe []byte) {
-	// Not under /tmp: the bwrap sandbox mounts a fresh tmpfs there.
-	wd, err := os.Getwd()
-	require.NoError(t, err)
-	root, err := os.MkdirTemp(wd, "evey-iso-")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	require.NoError(t, os.Chmod(root, 0o755)) //nolint:gosec // a separated plugin must traverse it
+	root := sandboxTempDir(t, ".evey-iso-")
 
 	secret := filepath.Join(root, "server", "secret.key")
 	require.NoError(t, os.MkdirAll(filepath.Dir(secret), 0o755)) //nolint:gosec // the 0600 file is the wall

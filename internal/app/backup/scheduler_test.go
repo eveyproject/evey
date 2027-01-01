@@ -122,6 +122,9 @@ func TestCleanupOldBackups_DeleteError(t *testing.T) {
 	innerSvc := NewService(inner, dumper, "1.0.0")
 	m, _ := innerSvc.CreateBackup(ctx)
 	inner.SetCreatedAt(m.ID, time.Now().UTC().AddDate(0, 0, -60))
+	if _, err := innerSvc.CreateBackup(ctx); err != nil { // the latest is never deleted
+		t.Fatal(err)
+	}
 
 	err := svc.CleanupOldBackups(ctx, 30)
 	if err == nil {

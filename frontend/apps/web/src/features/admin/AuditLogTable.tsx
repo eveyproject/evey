@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { V1AuditLogEntry } from "@evey/api";
 import { Pagination } from "@/components/ui/Pagination";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { uiLocale } from "@/utils/uiLocale";
 
 interface AuditLogTableProps {
   entries: V1AuditLogEntry[];
@@ -77,7 +78,7 @@ export function AuditLogTable({
                   className="border-b border-[var(--border)] hover:bg-[var(--surface-raised)] transition-colors-fast"
                 >
                   <td data-label={t("admin.audit.tableHeaders.time")} className="px-4 py-2 whitespace-nowrap text-[var(--text-muted)]">
-                    {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "-"}
+                    {entry.createdAt ? new Date(entry.createdAt).toLocaleString(uiLocale()) : "-"}
                   </td>
                   <td data-label={t("admin.audit.tableHeaders.user")} className="px-4 py-2 whitespace-nowrap text-[var(--text)]">
                     <div>

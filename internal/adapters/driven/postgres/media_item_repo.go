@@ -35,7 +35,7 @@ const DefaultListLimit = 500
 const mediaItemColumns = `mi.id, mi.library_id, mi.parent_id, mi.type, mi.title, mi.scan_title,
 	 mi.sort_title, mi.original_title, mi.overview, mi.tagline, mi.index_number,
 	 mi.added_at, mi.updated_at, mi.latest_child_added_at,
-	 mf.file_path, mf.file_size, mf.file_fingerprint, mf.mod_time, mf.duration_ms, mf.bitrate, mf.container_format, mf.stream_probe_attempts, mf.interleave_backstep_ms, mf.stream_probe_version, mf.parser_version, mf.container_damaged_bytes, mf.container_check_version, mf.direct_play_refused,
+	 mf.file_path, mf.file_size, mf.file_fingerprint, mf.mod_time, mf.duration_ms, mf.bitrate, mf.container_format, mf.stream_probe_attempts, mf.interleave_backstep_ms, mf.stream_probe_version, mf.parser_version, mf.container_damaged_bytes, mf.container_check_version,
 	 mc.premiere_date, mc.year, mc.provider_ids, mc.genres, mc.studios, mc.tags,
 	 mcl.community_rating, mcl.official_rating, mcl.certifications_by_country, mcl.provider_ratings,
 	 scl.official_rating, scl.certifications_by_country, sct.tags,
@@ -270,21 +270,22 @@ func (r *MediaItemRepository) DeleteByIDs(ctx context.Context, ids []string) err
 	// that are gone (never de-indexed, never announced). An ambient
 	// transaction is joined as it is.
 	exec := txFromCtx(ctx, nil)
+	var own *sql.Tx
 	if exec == nil {
 		tx, err := r.db.BeginTx(ctx, nil)
 		if err != nil {
 			return fmt.Errorf("MediaItemRepo.DeleteByIDs begin tx: %w", err)
 		}
 		defer func() { _ = tx.Rollback() }() // a no-op once committed
-		exec = tx
+		exec, own = tx, tx
 	}
 	if err := deleteByIDsIn(ctx, exec, ids); err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
 		return err
 	}
-	if tx, ok := exec.(*sql.Tx); ok {
-		if err := tx.Commit(); err != nil {
+	if own != nil {
+		if err := own.Commit(); err != nil {
 			return fmt.Errorf("MediaItemRepo.DeleteByIDs commit: %w", err)
 		}
 	}

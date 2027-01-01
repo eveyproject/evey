@@ -39,14 +39,7 @@ func startBwrapSleeperNoWait(t *testing.T, id string) (*Runner, *processEntry) {
 	if err := ProbeSandbox(sandboxModeBubblewrap); err != nil {
 		t.Skipf("bubblewrap unusable here: %v", err)
 	}
-	// Not under /tmp: the sandbox mounts a fresh tmpfs there, which would hide
-	// the install dir from the plugin (real plugins live under /data/plugins).
-	wd, err := os.Getwd()
-	require.NoError(t, err)
-	pluginsDir, err := os.MkdirTemp(wd, "evey-bwrap-payload-")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(pluginsDir) })
-	require.NoError(t, os.Chmod(pluginsDir, 0o755)) //nolint:gosec // the plugin may run under evey-plugin and must traverse it
+	pluginsDir := sandboxTempDir(t, ".evey-bwrap-payload-")
 	installDir := filepath.Join(pluginsDir, id)
 	require.NoError(t, os.MkdirAll(installDir, 0o755))
 	// The copy keeps its name: a multi-call coreutils binary (Ubuntu's Rust

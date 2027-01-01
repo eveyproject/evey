@@ -158,7 +158,7 @@ func (e *NotificationEmailer) render(n domainnotif.NotificationCreated, locale s
 		footer = e.tr(locale, "notifications.email.open", map[string]string{"server": server, "url": url}, "Open "+server+": "+url)
 	}
 	body = subject + "\n"
-	if msg := strings.TrimSpace(n.Message); msg != "" {
+	if msg := strings.TrimSpace(e.tr(locale, n.BodyKey, n.BodyParams, n.Message)); msg != "" {
 		body += msg + "\n"
 	}
 	return subject, body + "\n" + footer + "\n"

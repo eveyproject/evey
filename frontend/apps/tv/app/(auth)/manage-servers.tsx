@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
-import { View, Text, TextInput, Pressable, Alert, ScrollView, Modal, StyleSheet } from "react-native";
+import { View, Text, TextInput, Alert, Modal, StyleSheet } from "react-native";
+import { TVScrollView, RevealPressable } from "../../src/components/FocusScroll";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { setBaseURL } from "@evey/api";
@@ -87,9 +88,9 @@ export default function ManageServersScreen() {
 
   return (
     <View style={s.root}>
-      <ScrollView style={s.scroll} contentContainerStyle={s.container}>
+      <TVScrollView style={s.scroll} contentContainerStyle={s.container}>
         {/* Back button - always the first focusable element */}
-        <Pressable
+        <RevealPressable
           onPress={() => router.back()}
           onFocus={() => setBackFocused(true)}
           onBlur={() => setBackFocused(false)}
@@ -100,7 +101,7 @@ export default function ManageServersScreen() {
           style={[s.backBtn, { borderColor: backFocused ? theme.colors.accent : "transparent" }]}
         >
           <Text style={[s.backBtnText, { color: theme.colors.accent }]}>{"< "}{t("common.back", "Back")}</Text>
-        </Pressable>
+        </RevealPressable>
 
         <Text style={s.title}>{t("mobile.servers.manageTitle", "Manage Servers")}</Text>
 
@@ -127,7 +128,7 @@ export default function ManageServersScreen() {
             })}
           </View>
         )}
-      </ScrollView>
+      </TVScrollView>
 
       {/* Rename modal - centered focus-trap, TV-friendly */}
       <Modal
@@ -150,7 +151,7 @@ export default function ManageServersScreen() {
               style={[s.renameInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.bg }]}
             />
             <View style={s.modalActions}>
-              <Pressable
+              <RevealPressable
                 onPress={() => setRenameId(null)}
                 onFocus={() => setRenameCancelFocused(true)}
                 onBlur={() => setRenameCancelFocused(false)}
@@ -160,18 +161,18 @@ export default function ManageServersScreen() {
                 style={[s.modalBtn, { borderColor: renameCancelFocused ? theme.colors.accent : theme.colors.border }]}
               >
                 <Text style={[s.modalBtnText, { color: theme.colors.text }]}>{t("common.cancel")}</Text>
-              </Pressable>
-              <Pressable
+              </RevealPressable>
+              <RevealPressable
                 onPress={commitRename}
                 onFocus={() => setRenameSaveFocused(true)}
                 onBlur={() => setRenameSaveFocused(false)}
                 accessible={true}
                 accessibilityLabel={t("common.save", "Save")}
                 accessibilityRole="button"
-                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? "#fff" : theme.colors.accent }]}
+                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? theme.colors.text : theme.colors.accent }]}
               >
                 <Text style={[s.modalBtnText, { color: theme.colors.onAccent, fontWeight: "700" }]}>{t("common.save", "Save")}</Text>
-              </Pressable>
+              </RevealPressable>
             </View>
           </View>
         </View>
@@ -210,7 +211,7 @@ function ManageRow({
   return (
     <View style={[s.serverRow, !isFirst && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border }]}>
       {/* Main tap area: switch to server or go back if already active */}
-      <Pressable
+      <RevealPressable
         onPress={onSwitch}
         onFocus={() => setMainFocused(true)}
         onBlur={() => setMainFocused(false)}
@@ -240,11 +241,11 @@ function ManageRow({
             </Text>
           )}
         </View>
-      </Pressable>
+      </RevealPressable>
 
       {/* Action buttons */}
       <View style={s.actions}>
-        <Pressable
+        <RevealPressable
           onPress={onRename}
           onFocus={() => setRenameFocused(true)}
           onBlur={() => setRenameFocused(false)}
@@ -256,8 +257,8 @@ function ManageRow({
           <Text style={[s.actionBtnText, { color: theme.colors.textMuted }]}>
             {t("mobile.servers.rename", "Rename")}
           </Text>
-        </Pressable>
-        <Pressable
+        </RevealPressable>
+        <RevealPressable
           onPress={onDelete}
           onFocus={() => setDeleteFocused(true)}
           onBlur={() => setDeleteFocused(false)}
@@ -269,7 +270,7 @@ function ManageRow({
           <Text style={[s.actionBtnText, { color: canDelete ? theme.colors.error : theme.colors.border }]}>
             {t("mobile.servers.delete", "Delete")}
           </Text>
-        </Pressable>
+        </RevealPressable>
       </View>
     </View>
   );

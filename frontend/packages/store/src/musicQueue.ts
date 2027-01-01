@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { useAuthStore } from "./auth";
+import { useServerListStore } from "./servers";
 import { lazyZustandStorage } from "./storage";
 
 // The music queue every client keeps, in ONE place. The phone, the Android
@@ -168,6 +170,11 @@ export interface MusicQueueState {
   playTrack: (index: number) => void;
   next: () => void;
   previous: () => void;
+  // The current track cannot be played: on to the next one, until every track
+  // of the queue has failed in a row (server away, session over). trackPlays
+  // tells the count to start again.
+  skipUnplayable: () => void;
+  trackPlays: () => void;
   togglePlay: () => void;
   toggleShuffle: () => void;
   clear: () => void;
@@ -190,7 +197,8 @@ export interface MusicQueueState {
  * shape is not versioned for storage.
  */
 export function createMusicQueueStore(storageName: string) {
-  return create<MusicQueueState>()(
+  let failedInARow = 0;
+  const store = create<MusicQueueState>()(
     persist(
       (set, get) => ({
         queue: [],
@@ -218,6 +226,19 @@ export function createMusicQueueStore(storageName: string) {
           set({ currentIndex: target, isPlaying: true });
         },
 
+        skipUnplayable: () => {
+          failedInARow++;
+          if (failedInARow < get().queue.length) {
+            get().next();
+            return;
+          }
+          failedInARow = 0;
+          set({ isPlaying: false });
+        },
+        trackPlays: () => {
+          failedInARow = 0;
+        },
+
         previous: () => {
           const { queue, currentIndex, shuffle } = get();
           const target = previousQueueIndex(queue.length, currentIndex, shuffle);
@@ -231,9 +252,9 @@ export function createMusicQueueStore(storageName: string) {
         clear: () => set({ queue: [], currentIndex: -1, isPlaying: false, source: null }),
 
         removeFromQueue: (index) => {
-          const { queue, currentIndex } = get();
+          const { queue, currentIndex, isPlaying } = get();
           const next = removeFromQueueAt(queue, currentIndex, index);
-          set({ ...next, isPlaying: next.queue.length > 0 });
+          set({ ...next, isPlaying: isPlaying && next.queue.length > 0 });
         },
 
         addToQueue: (tracks, at) => {
@@ -272,6 +293,15 @@ export function createMusicQueueStore(storageName: string) {
       },
     ),
   );
+  // The queue belongs to whoever filled it, on the server that serves it: kept
+  // past a sign-out or a switch, the next account's player started it alone.
+  useAuthStore.subscribe((state, prev) => {
+    if (prev.accessToken && (!state.accessToken || state.profileId !== prev.profileId)) store.getState().clear();
+  });
+  useServerListStore.subscribe((state, prev) => {
+    if (prev.activeServerId !== null && state.activeServerId !== prev.activeServerId) store.getState().clear();
+  });
+  return store;
 }
 
 /** A server track, as the queue keeps it. */

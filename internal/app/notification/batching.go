@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	libevent "github.com/eveyproject/evey/internal/domain/library"
@@ -89,7 +90,7 @@ func (s *CommandService) handleMediaItemAdded(_ context.Context, ev shared.Event
 	}
 	s.mu.Unlock()
 
-	s.emitNotifications(e.Type, e.Title, e.SeriesTitle, string(e.MediaItemID), "", e.Genres, nil, labelParts{subject: subjectOf(e.Title, e.SeriesTitle)})
+	s.emitNotifications(e.LibraryID, e.Type, e.Title, e.SeriesTitle, string(e.MediaItemID), "", e.Genres, nil, labelParts{subject: subjectOf(e.Title, e.SeriesTitle)})
 }
 
 func isBatchable(e libevent.MediaItemAdded) bool {
@@ -205,12 +206,12 @@ func (s *CommandService) flushEntry(batch *batchEntry) {
 	if batch.seriesEvent != nil {
 		if batch.seriesEvent.Type == libevent.Album {
 			title, push := batchedAlbumTitle(batch.seriesEvent.Title, episodeCount)
-			s.emitNotifications(libevent.Album, title, "", string(batch.seriesEvent.MediaItemID), "", batch.seriesEvent.Genres, &push, labelParts{subject: batch.seriesEvent.Title, episodeCount: episodeCount})
+			s.emitNotifications(batch.seriesEvent.LibraryID, libevent.Album, title, "", string(batch.seriesEvent.MediaItemID), "", batch.seriesEvent.Genres, &push, labelParts{subject: batch.seriesEvent.Title, episodeCount: episodeCount})
 			return
 		}
 		seriesKey := notification.NewSeriesKey(string(batch.seriesEvent.LibraryID), batch.seriesEvent.Title)
 		title, push := batchedSeriesTitle(batch.seriesEvent.Title, seasonCount, episodeCount)
-		s.emitNotifications(libevent.Series, title, "", string(batch.seriesEvent.MediaItemID), seriesKey, batch.seriesEvent.Genres, &push, labelParts{subject: batch.seriesEvent.Title, seasonCount: seasonCount, episodeCount: episodeCount})
+		s.emitNotifications(batch.seriesEvent.LibraryID, libevent.Series, title, "", string(batch.seriesEvent.MediaItemID), seriesKey, batch.seriesEvent.Genres, &push, labelParts{subject: batch.seriesEvent.Title, seasonCount: seasonCount, episodeCount: episodeCount})
 		return
 	}
 
@@ -223,7 +224,7 @@ func (s *CommandService) flushEntry(batch *batchEntry) {
 		}
 		seriesKey := notification.NewSeriesKey(string(season.LibraryID), season.SeriesTitle)
 		title, push := batchedSeasonTitle(seriesTitle, season.Title, episodeCount)
-		s.emitNotifications(libevent.Season, title, "", string(season.MediaItemID), seriesKey, season.Genres, &push, labelParts{subject: seriesTitle, seasonCount: seasonCount, episodeCount: episodeCount})
+		s.emitNotifications(season.LibraryID, libevent.Season, title, "", string(season.MediaItemID), seriesKey, season.Genres, &push, labelParts{subject: seriesTitle, seasonCount: seasonCount, episodeCount: episodeCount})
 		return
 	}
 
@@ -233,7 +234,7 @@ func (s *CommandService) flushEntry(batch *batchEntry) {
 		season := batch.seasons[0]
 		seriesKey := notification.NewSeriesKey(string(season.LibraryID), season.SeriesTitle)
 		title, push := batchedSeasonsTitle(season.SeriesTitle, season.Title, seasonCount)
-		s.emitNotifications(libevent.Season, title, "", string(season.MediaItemID), seriesKey, season.Genres, &push, labelParts{subject: season.SeriesTitle, seasonCount: seasonCount})
+		s.emitNotifications(season.LibraryID, libevent.Season, title, "", string(season.MediaItemID), seriesKey, season.Genres, &push, labelParts{subject: season.SeriesTitle, seasonCount: seasonCount})
 		return
 	}
 
@@ -248,7 +249,7 @@ func (s *CommandService) flushEntry(batch *batchEntry) {
 			albumTitle = first.Title
 		}
 		title, push := batchedAlbumTitle(albumTitle, episodeCount)
-		s.emitNotifications(libevent.Album, title, "", string(first.MediaItemID), "", first.Genres, &push, labelParts{subject: albumTitle, episodeCount: episodeCount})
+		s.emitNotifications(first.LibraryID, libevent.Album, title, "", string(first.MediaItemID), "", first.Genres, &push, labelParts{subject: albumTitle, episodeCount: episodeCount})
 		return
 	}
 
@@ -256,7 +257,7 @@ func (s *CommandService) flushEntry(batch *batchEntry) {
 	if episodeCount == 1 {
 		ep := batch.episodes[0]
 		seriesKey := notification.NewSeriesKey(string(ep.LibraryID), ep.SeriesTitle)
-		s.emitNotifications(ep.Type, ep.Title, ep.SeriesTitle, string(ep.MediaItemID), seriesKey, ep.Genres, nil, labelParts{subject: subjectOf(ep.Title, ep.SeriesTitle), episodeCount: 1})
+		s.emitNotifications(ep.LibraryID, ep.Type, ep.Title, ep.SeriesTitle, string(ep.MediaItemID), seriesKey, ep.Genres, nil, labelParts{subject: subjectOf(ep.Title, ep.SeriesTitle), episodeCount: 1})
 		return
 	}
 
@@ -264,7 +265,7 @@ func (s *CommandService) flushEntry(batch *batchEntry) {
 		first := batch.episodes[0]
 		seriesKey := notification.NewSeriesKey(string(first.LibraryID), first.SeriesTitle)
 		title, push := batchedEpisodesTitle(first.SeriesTitle, episodeCount)
-		s.emitNotifications(libevent.Episode, title, "", string(first.MediaItemID), seriesKey, first.Genres, &push, labelParts{subject: first.SeriesTitle, episodeCount: episodeCount})
+		s.emitNotifications(first.LibraryID, libevent.Episode, title, "", string(first.MediaItemID), seriesKey, first.Genres, &push, labelParts{subject: first.SeriesTitle, episodeCount: episodeCount})
 	}
 }
 
@@ -289,7 +290,7 @@ type labelParts struct {
 	episodeCount int
 }
 
-func (s *CommandService) emitNotifications(mediaType libevent.MediaItemType, title, seriesTitle, mediaItemID string, seriesKey notification.SeriesKey, genres []string, pushOverride *pushSpec, parts labelParts) {
+func (s *CommandService) emitNotifications(libraryID shared.LibraryID, mediaType libevent.MediaItemType, title, seriesTitle, mediaItemID string, seriesKey notification.SeriesKey, genres []string, pushOverride *pushSpec, parts labelParts) {
 	parent := s.shutdownCtx
 	if parent == nil {
 		slog.Warn("notification: emitNotifications called before Start(); using background context")
@@ -312,6 +313,18 @@ func (s *CommandService) emitNotifications(mediaType libevent.MediaItemType, tit
 			slog.WarnContext(ctx, "notification: list profiles failed", slog.Any("err", err))
 		}
 		return
+	}
+
+	if s.audience != nil {
+		allowed, audErr := s.audience.UsersWithAccess(ctx, libraryID)
+		if audErr != nil {
+			// Fails closed: a title must not reach someone barred from its
+			// library because the lookup failed.
+			slog.WarnContext(ctx, "notification: library audience lookup failed, nobody notified",
+				slog.String("libraryID", string(libraryID)), slog.Any("err", audErr))
+			return
+		}
+		profiles = slices.DeleteFunc(slices.Clone(profiles), func(p *user.Profile) bool { return !allowed[p.UserID] })
 	}
 
 	profileIDs := make([]shared.ProfileID, len(profiles))
@@ -455,7 +468,7 @@ func (s *CommandService) shouldSkipEpisodeNotif(ctx context.Context, profileID s
 	}
 	// Re-send push for the updated notification. No notification.created here:
 	// the e-mail went out with the first row, a season drop is not N e-mails.
-	s.sendPush(ctx, profileID, newPush.resolveTitle(s.translator, locale), existing.Message)
+	s.sendPush(ctx, profileID, newPush.resolveTitle(s.translator, locale), existing.Message, pushData(existing))
 	return true
 }
 

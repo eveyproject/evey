@@ -5,6 +5,7 @@ import { Select } from "@/components/ui/Select";
 import { SEEK_VIEWS } from "@evey/api";
 import type { SeekSort, SeekView } from "@evey/api";
 import type { SeekIndexPageState } from "./hooks";
+import { uiLocale } from "@/utils/uiLocale";
 
 type SeekIndexFiltersProps = Pick<
   SeekIndexPageState,
@@ -68,7 +69,7 @@ export function SeekIndexFilters({ view, setView, query, setQuery, sort, setSort
         </div>
         <span className="text-xs text-[var(--text-muted)]" data-testid="seek-index-scanned-at">
           {t("admin.seekIndex.scannedAt", {
-            date: new Date(Number(result.scannedAtMs)).toLocaleString(),
+            date: new Date(Number(result.scannedAtMs)).toLocaleString(uiLocale()),
           })}
         </span>
       </div>

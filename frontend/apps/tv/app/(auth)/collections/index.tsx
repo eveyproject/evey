@@ -1,4 +1,5 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -32,7 +33,7 @@ export default function CollectionsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("common.collections")}</Text>
-      <FlatList
+      <TVFlatList
         data={collections}
         keyExtractor={(item) => item.id}
         numColumns={NUM_COLUMNS}
@@ -92,7 +93,7 @@ function CollectionCard({
     >
       <View style={[styles.placeholder, { backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.sm, overflow: "hidden" }]}>
         {/* The artwork the API has always carried and this screen ignored: a
-            wall of grey letters where the posters were (2026-09-19). The
+            wall of grey letters where the posters were. The
             initial stays as the fallback for a collection without one. */}
         {col.posterUrl ? (
           <Image

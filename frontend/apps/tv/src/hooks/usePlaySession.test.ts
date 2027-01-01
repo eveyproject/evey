@@ -15,7 +15,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
 }));
 
 vi.mock("../lib/server-config", () => ({
-  getServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
+  currentServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
 }));
 
 const getAudioProbeMock = vi.fn();

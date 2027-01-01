@@ -28,16 +28,27 @@ const ISO_639_2_TO_1: Record<string, string> = {
   slo: "sk", slk: "sk", slv: "sl", alb: "sq", sqi: "sq", srp: "sr",
   swe: "sv", swa: "sw", tam: "ta", tel: "te", tha: "th", tur: "tr",
   ukr: "uk", urd: "ur", vie: "vi", chi: "zh", zho: "zh",
+  bur: "my", mya: "my", mao: "mi", mri: "mi", tib: "bo", bod: "bo",
+  nno: "nn", lat: "la", epo: "eo", bel: "be", nep: "ne", sin: "si",
+  khm: "km", lao: "lo", amh: "am", zul: "zu", aze: "az", kaz: "kk", uzb: "uz",
+};
+
+// Tags compared as the language the preferences offer, while their name on
+// screen stays their own (Cantonese is not renamed Chinese). With the table
+// above, the same folding as the server's (internal/pkg/langcode).
+const COMPARED_AS: Record<string, string> = {
+  cmn: "zh", yue: "zh", wuu: "zh", hak: "zh", nan: "zh",
+  nob: "no", nb: "no", fil: "tl", tgl: "tl",
 };
 
 // normalizeLangCode reduces a language tag to a comparable ISO 639-1 code:
 // strips a BCP-47 region/script subtag ("fr-FR" -> "fr"), then maps a known
-// ISO 639-2 code to 639-1. Codes outside the table above fall back to a
-// 2-letter slice - the best guess available.
+// ISO 639-2 code to 639-1. A code the tables do not know stays whole: cut to
+// two letters it could name another language.
 export function normalizeLangCode(code: string | undefined): string {
-  const primary = (code ?? "").toLowerCase().trim().split("-")[0];
+  const primary = (code ?? "").toLowerCase().trim().split(/[-_]/)[0];
   if (!primary) return "";
-  return ISO_639_2_TO_1[primary] ?? (primary.length > 2 ? primary.slice(0, 2) : primary);
+  return COMPARED_AS[primary] ?? ISO_639_2_TO_1[primary] ?? primary;
 }
 
 /**

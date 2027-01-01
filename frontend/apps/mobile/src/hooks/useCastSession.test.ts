@@ -7,7 +7,8 @@ let castClientInstance: { loadMedia: ReturnType<typeof vi.fn> } | null = null;
 let castDeviceModelName: string | null = null;
 let castDeviceFriendlyName: string | null = null;
 let sessionDeviceModelName: string | null = null;
-let castMediaStatus: { streamPosition?: number; playerState?: string; idleReason?: string | number | null } | null = null;
+let castStreamPosition: number | null = null;
+let castMediaStatus: { mediaInfo?: { contentId?: string }; streamPosition?: number; playerState?: string; idleReason?: string | number | null } | null = null;
 
 // The caps channel the connected receiver may answer on. A test scripts it:
 // null = no channel (no session, not our receiver); a fake channel records
@@ -45,6 +46,7 @@ vi.mock("./useChromecast", () => ({
   useCastStateHook: () => castState,
   useRemoteMediaClientHook: () => castClientInstance,
   useMediaStatusHook: () => castMediaStatus,
+  useStreamPositionHook: () => castStreamPosition,
   useCastDeviceHook: () =>
     castDeviceModelName || castDeviceFriendlyName
       ? { modelName: castDeviceModelName, friendlyName: castDeviceFriendlyName }
@@ -61,7 +63,7 @@ const setAudioBoost = vi.fn();
 vi.mock("../lib/audioBoost", () => ({ setAudioBoost: (v: number) => setAudioBoost(v) }));
 
 // The Cast media notification is the foreground service that keeps the sender
-// alive with the screen off (2026-07-26 operator-box cut). The permission ask
+// alive with the screen off (operator-box cut). The permission ask
 // is mocked here; its own logic is covered in notificationPermission.test.ts.
 const ensureNotificationPermission = vi.fn().mockResolvedValue(undefined);
 vi.mock("../lib/notificationPermission", () => ({
@@ -81,6 +83,7 @@ vi.mock("@evey/api", () => ({
 // way usePlaySession.test.ts does; nothing in these tests exercises it.
 vi.mock("../lib/server-config", () => ({
   getServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
+  currentServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
 }));
 
 // deviceCodecs (also dragged in transitively) reads NativeModules.MediaCaps at
@@ -100,7 +103,7 @@ function mount(
   player: ReturnType<typeof fakePlayer>,
   streamUrl = "https://example.invalid/s.m3u8",
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  opts: { streamInfo?: any; serverUrl?: string | null; restoreLocalVolume?: () => void } = {},
+  opts: { streamInfo?: any; serverUrl?: string | null; restoreLocalVolume?: () => void; resumePositionSec?: number } = {},
 ) {
   return renderHook(() =>
     useCastSession({
@@ -111,6 +114,7 @@ function mount(
       mediaId: "m1",
       title: "A Film",
       currentTime: 0,
+      resumePositionSec: opts.resumePositionSec ?? 0,
       fallbackDurationSec: 120,
       streamInfo: opts.streamInfo ?? null,
       serverUrl: opts.serverUrl ?? null,
@@ -125,6 +129,7 @@ beforeEach(() => {
   castDeviceFriendlyName = null;
   sessionDeviceModelName = null;
   castMediaStatus = null;
+  castStreamPosition = null;
   showCastDialog.mockReset();
   setAudioBoost.mockReset();
   eveyFetchMock.mockReset();
@@ -134,6 +139,38 @@ beforeEach(() => {
   capsChannels = [];
   openedChannels = 0;
   vi.useRealTimers();
+});
+
+describe("a cast already connected", () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+
+  it("starts a title begun elsewhere where it resumes, not at 0", async () => {
+    castState = 4;
+    castClientInstance = { loadMedia: vi.fn().mockResolvedValue(undefined) };
+    eveyFetchMock.mockResolvedValue({ token: "cast-tok", mediaId: "m1" });
+    mount(fakePlayer(), undefined, { resumePositionSec: 3240 });
+    await settle();
+    expect(castClientInstance.loadMedia).toHaveBeenCalledTimes(1);
+    expect(castClientInstance.loadMedia.mock.calls[0][0].startTime).toBe(3240);
+  });
+
+  it("takes over the title the television is playing instead of restarting it", async () => {
+    castState = 4;
+    castClientInstance = { loadMedia: vi.fn() };
+    castMediaStatus = { playerState: "playing", streamPosition: 60, mediaInfo: { contentId: "https://h/api/v1/media/m1/hls/master.m3u8?token=x" } };
+    const player = fakePlayer();
+    mount(player);
+    await settle();
+    expect(castClientInstance.loadMedia).not.toHaveBeenCalled();
+    expect(player.pause).toHaveBeenCalled();
+  });
+
+  it("follows the film between two state changes", () => {
+    castState = 4;
+    castMediaStatus = { playerState: "playing", streamPosition: 60 };
+    castStreamPosition = 95;
+    expect(mount(fakePlayer(), "").result.current.castCurrentTime).toBe(95);
+  });
 });
 
 describe("useCastSession", () => {
@@ -193,7 +230,7 @@ describe("useCastSession", () => {
   // Without POST_NOTIFICATIONS the Cast media notification (foreground
   // service) never shows on Android 13+: Android freezes the app ~60s after
   // screen-off and some operator boxes stop playback when its sender vanishes
-  // (prod logs 2026-07-26 18:52:05, ReportProgress dying with no StopStream).
+  // (prod logs, ReportProgress dying with no StopStream).
   // The tap on the cast button is the user-activation moment to ask.
   it("asks for the notification permission when the user initiates a cast", async () => {
     const { result } = mount(fakePlayer());
@@ -332,14 +369,14 @@ describe("useCastSession", () => {
     expect(beacon!.data!.details).toContain("model=Chromecast Ultra");
   });
 
-  // First real-device test (a series episode, 2026-07-25 00:51): title and controls
+  // First real-device test (a series episode): title and controls
   // showed but the TV spun forever and NEVER fetched from the server. Two
   // causes, both fixed here and locked by these tests:
   // - the Default Media Receiver plays contentId; we sent the raw media UUID
   //   there (the working web path sends the URL as contentId);
   // - our HLS is fMP4: without the hlsVideoSegmentFormat=FMP4 hint the
   //   receiver assumes MPEG2-TS and "loads forever with no picture" (the
-  //   exact web fix validated on this TV on 2026-07-22, never ported).
+  //   exact web fix validated on this TV, never ported).
   it("loads media with the URL as contentId and fMP4 hints for HLS", async () => {
     castState = 4;
     const loadMedia = vi.fn().mockResolvedValue(undefined);
@@ -384,7 +421,7 @@ describe("useCastSession", () => {
 
 // The receiver's OBSERVED capabilities (its caps channel) drive the
 // negotiation: they see the display behind the box, which no model name can
-// (a 4K box on a 1080p screen - prod 2026-09-19). observed > model > floor,
+// (a 4K box on a 1080p screen - prod). observed > model > floor,
 // and the profile is settled BEFORE the server is asked for its verdict, so a
 // table entry richer than the real screen never buys a raw HEVC/4K file.
 describe("useCastSession - receiver caps handshake", () => {
@@ -547,7 +584,7 @@ describe("useCastSession - receiver caps handshake", () => {
   });
 });
 
-// Live, 2026-08-31, 54 minutes into a film: a token refresh was refused,
+// Live, 54 minutes into a film: a token refresh was refused,
 // the app logged out, the saved credentials logged it back in, StartStream
 // re-issued the stream URL - and the auto-load, keyed on that URL, re-LOADed
 // the receiver, which interrupted the running film and restarted it from 0.
@@ -581,7 +618,7 @@ it("re-loads when the MEDIA changes, and resumes a re-cast of the same title whe
   const args = (mediaId: string) => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     player: player as any, restoreLocalVolume: () => {}, streamUrl: `https://example.invalid/api/v1/media/${mediaId}/hls/master.m3u8?token=t`,
-    mediaId, title: "A Film", currentTime: 0, fallbackDurationSec: 120, streamInfo: null, serverUrl: null,
+    mediaId, title: "A Film", currentTime: 0, resumePositionSec: 0, fallbackDurationSec: 120, streamInfo: null, serverUrl: null,
   });
   const { result, rerender } = renderHook((p: ReturnType<typeof args>) => useCastSession(p), { initialProps: args("m1") });
   await act(async () => {});
@@ -636,7 +673,7 @@ it("puts the local player at the television's position when the cast ends", asyn
 });
 
 // A receiver that stops answering must leave a trace from the SENDER's side:
-// the 2026-08-31 death left the phone spinning and the logs silent.
+// that death left the phone spinning and the logs silent.
 describe("castIsPlaying", () => {
   // react-native-google-cast serialises playerState as a string; comparing it
   // to the Cast SDK's integer left the controller on "play" for a whole film.

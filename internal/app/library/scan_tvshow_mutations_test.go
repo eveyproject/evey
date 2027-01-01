@@ -14,42 +14,6 @@ import (
 // Tests in this file assert the returned ItemsRemoved count to kill
 // INCREMENT_DECREMENT mutations on pruned++ / childCount--.
 
-// Kills mutation at scan_service_tvshow.go:33:26 (ex.FileFingerprint != item.FileFingerprint).
-// Pre-seed a series with stale fingerprint but matching title/type/parent;
-// rescan must refresh the stored fingerprint via Update.
-func TestScanTVShow_TitleMatch_UpdatesStaleFingerprint(t *testing.T) {
-	t.Parallel()
-	svc, _, libQueryRepo, mediaRepo, scanner, _ := newCmdSvc()
-
-	libQueryRepo.Seed(&library.Library{
-		ID: "lib-tv", Name: "TV", Type: "tvshow", Paths: []string{"/tv"},
-	})
-
-	// Pre-existing series with the "wrong" fingerprint (simulating older scan)
-	staleSeries := &library.MediaItem{
-		ID:        "series-existing",
-		LibraryID: "lib-tv",
-		Type:      "series",
-		Title:     "Show",
-		File:      &library.MediaFile{Fingerprint: "series:lib-tv:Show:STALE"},
-	}
-	require.NoError(t, mediaRepo.Create(context.Background(), staleSeries))
-
-	scanner.Results["/tv"] = []library.ScannedFile{
-		{Path: "/tv/Show/S01/e01.mkv", Size: 100, Title: "Show", Season: intPtr(1), Episode: intPtr(1), Type: library.Episode},
-	}
-	_, _, err := svc.ScanLibrary(context.Background(), "lib-tv")
-	require.NoError(t, err)
-
-	// Still one series, same ID, but fingerprint refreshed to canonical one.
-	series := itemsByType(mediaRepo, "series")
-	require.Len(t, series, 1)
-	assert.Equal(t, shared.MediaItemID("series-existing"), series[0].ID)
-	require.NotNil(t, series[0].File)
-	assert.Equal(t, "series:lib-tv:show", series[0].File.Fingerprint,
-		"title-matched series must have fingerprint refreshed via Update")
-}
-
 // Kills mutation at scan_service_tvshow.go:22:27 (item.FileFingerprint != "").
 // Seed a series matching the canonical fingerprint but with a DIFFERENT title.
 // Correct behavior: byFingerprint hit reuses the existing series.

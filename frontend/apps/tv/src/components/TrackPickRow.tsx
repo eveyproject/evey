@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { RevealPressable } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { formatAudioTrackLabel, tagAudioTrackLabel, type TrackPick, type V1MediaStream, trackDisplayName } from "@evey/api";
 import { useTheme } from "../providers/ThemeProvider";
@@ -49,7 +50,7 @@ export function TrackPickRow({ streams, pick, onChange }: Props) {
       {choices.map((c) => {
         const id = `${group}:${c.key}`;
         return (
-          <Pressable
+          <RevealPressable
             key={id}
             onPress={c.onPress}
             onFocus={() => setFocused(id)}
@@ -62,12 +63,12 @@ export function TrackPickRow({ streams, pick, onChange }: Props) {
               styles.pill,
               {
                 backgroundColor: c.selected ? theme.colors.accent : theme.colors.surface,
-                borderColor: focused === id ? "#fff" : "transparent",
+                borderColor: focused === id ? theme.colors.text : "transparent",
               },
             ]}
           >
             <Text style={[styles.label, { color: c.selected ? theme.colors.onAccent : theme.colors.text }]}>{c.label}</Text>
-          </Pressable>
+          </RevealPressable>
         );
       })}
     </View>

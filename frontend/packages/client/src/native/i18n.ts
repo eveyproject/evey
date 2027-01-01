@@ -130,10 +130,15 @@ export async function initI18n(serverUrl: string) {
       defaultNS: "translation",
       keySeparator: false,
       interpolation: { escapeValue: false },
+      // The screens follow the catalogue that lands after they were drawn.
+      react: { bindI18nStore: "added" },
       ...(resources ? { partialBundledLanguages: true, resources } : {}),
     });
-  // With the catalogue in hand nothing waits for the network.
-  if (cached) void ready.catch(() => {});
+  // With the catalogue in hand nothing waits for the network. The fetch is
+  // asked for by name: holding a bundle for the language, i18next loads
+  // nothing by itself, and the cached catalogue was never replaced - a string
+  // added by a newer server never reached an app already installed.
+  if (cached) void ready.then(() => i18n.reloadResources([lng])).catch(() => {});
   else await ready;
 
   return i18n;

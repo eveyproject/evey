@@ -30,7 +30,7 @@ import {
   type AacConfig,
 } from "./fmp4Adts";
 import { outputMix } from "./channelMix";
-import { pcmPlacement, planRelayHandover, type Segment } from "./relayHandover";
+import { pcmPlacement, planRelayHandover, segmentIndexAt, type Segment } from "./relayHandover";
 import { ClockMap, DRIFT_SOFT_RATE, driftCorrection } from "./clockMap";
 import { SegmentRetryTracker } from "./segmentRetry";
 import { pcmIsSilent, SilenceRun } from "./silenceWatch";
@@ -45,7 +45,7 @@ const WORKER_URL = "/wasm/ac3Worker.js";
 const BUFFER_AHEAD_SEC = 20;
 // How far past the look-ahead window a decoded segment may sit before it is
 // dropped. The cache only ever evicted BEHIND the playhead, so seeking backward
-// stranded everything decoded ahead: 35 segments on prod (2026-09-20), and a
+// stranded everything decoded ahead: 35 segments on prod, and a
 // decoded 6 s 5.1 segment is ~7 MB of PCM. Generous enough that a small step
 // back still lands in the cache; a real jump pays one re-decode.
 const EVICT_AHEAD_MARGIN_SEC = 30;
@@ -129,7 +129,7 @@ export function medianOf(xs: readonly number[]): number {
 // `armed` is the one-shot retry latch (an autoplay-refused resume() disarms it
 // so the 100ms tick can't spam the console until a gesture re-arms it).
 //
-// videoPaused is the half that was missing until 2026-09-19. A pause suspends
+// videoPaused is the half that was missing. A pause suspends
 // the context and KEEPS its scheduled sources, which is what makes the resume
 // seamless; waking it while the picture is still frozen plays those sources
 // until the next tick suspends it again. The engine's gesture unlock listens
@@ -209,7 +209,7 @@ export interface WasmAudioEngineOptions {
   onModeChange?: (mode: string) => void;
   // onDiagnostic reports WHY the relay took a decision the mode alone cannot
   // explain: a refused hand-over, a starvation fallback. Diagnosing the
-  // 2026-07-30 silent-cast incident took hours of log archaeology precisely
+  // silent-cast incident took hours of log archaeology precisely
   // because "aac-latched" does not say what latched it. Telemetry only.
   onDiagnostic?: (detail: string) => void;
   // onFirstAudio fires ONCE, when the first segment lands in the decode cache
@@ -221,12 +221,12 @@ export interface WasmAudioEngineOptions {
   // picture stopped advancing while audio was anchored or scheduled, so the
   // engine suspended the context and dropped the schedule. Called with the
   // running count. A server that serves every segment late trips this at each
-  // boundary, and from the viewer's seat that is "no sound" - the 2026-09-02
+  // boundary, and from the viewer's seat that is "no sound" - a
   // beta report could only be inferred, the gate left no trace. Telemetry only.
   onStallGate?: (cuts: number) => void;
   // onSilentAudio fires ONCE per engine when the wasm leg has decoded ten
   // seconds of consecutive pure digital silence: a decoder that loses the
-  // track without failing (ac3go's silent E-AC-3 downmix, 2026-09-27) looks
+  // track without failing (ac3go's silent E-AC-3 downmix) looks
   // healthy to every other guard here. Telemetry only.
   onSilentAudio?: (detail: string) => void;
   leadCompensationSec?: number;
@@ -234,7 +234,7 @@ export interface WasmAudioEngineOptions {
   // (positive = audio later, the server's audioOffsetMs convention), applied
   // ON TOP of the measured lead. It exists because the lead only sees what the
   // browser reports: a Bluetooth or HDMI/ARC sink that buffers 0.3-1 s past
-  // outputLatency is invisible to the estimator (prod 2026-09-13, -900 ms by
+  // outputLatency is invisible to the estimator (prod, -900 ms by
   // ear with lead=-35ms measured), and the menu used to reach only the native
   // AAC leg. Live-adjustable through setUserOffsetSec.
   userOffsetSec?: number;
@@ -312,7 +312,7 @@ export class WasmAudioEngine {
   // wasmMemMB is the decoder's linear memory as reported by the worker. The
   // receiver's mem= beacon only sees the JS heap, which WebAssembly.Memory
   // never appears in - so a memory death used to be indistinguishable from a
-  // flat, healthy heap (2026-07-30).
+  // flat, healthy heap.
   private wasmMemMB = -1;
   private switched = false;
   // Timeline generation: bumped whenever this.segments is REPLACED (the
@@ -380,6 +380,7 @@ export class WasmAudioEngine {
   private authRefreshInFlight: Promise<unknown> | null = null;
 
   private decodeSeq = 0;
+  private decodeAbort = new AbortController();
   private pendingDecodes = new Map<number, { resolve: (d: DecodedSegment) => void; reject: (e: Error) => void }>();
 
   private readonly boundHandlers: Array<[string, EventListener]> = [];
@@ -427,7 +428,11 @@ export class WasmAudioEngine {
     if (this.started || this.destroyed) return;
     this.started = true;
     try {
-      if (this.opts.aacPlaylistUrl && (await this.startNativeLeg(this.opts.aacPlaylistUrl))) {
+      const relayed = !!this.opts.aacPlaylistUrl && (await this.startNativeLeg(this.opts.aacPlaylistUrl));
+      // Closed while the playlist loaded: destroy() has already run, a worker
+      // born after it would never be terminated.
+      if (this.destroyed) return;
+      if (relayed) {
         // Relay: sound rides the AAC leg NOW; the wasm leg boots in the
         // background and takes over at a segment boundary once ready.
         this.nativeState = "active";
@@ -554,7 +559,7 @@ export class WasmAudioEngine {
       // "Ready" is not "fast enough". Probe ONE real segment before handing the
       // film over: on a weak box the decoder can be up and still be unable to
       // sustain real time, which produces a silent picture and, a couple of
-      // minutes later, a receiver killed by the box (prod, 2026-07-30).
+      // minutes later, a receiver killed by the box (prod).
       // Only relevant when there IS an AAC leg to stay on; the classic
       // wasm-only path has no alternative and must not be blocked.
       if (this.nativeState === "active" && !(await this.probeWasmLeg())) return;
@@ -673,10 +678,26 @@ export class WasmAudioEngine {
   // in at the boundary - so scheduled audio is never un-scheduled.
   private revertToNativeLeg(reason: string): void {
     if (this.destroyed || !this.switched || this.nativeState !== "active") return;
-    const plan = planRelayHandover(this.segments, this.nativeSegments, this.scheduledIdx, this.video.currentTime);
+    // Only what the dead decoder delivered is kept: the segment it owes under the
+    // playhead would otherwise head the new timeline, and block the pump again.
+    let owed = this.segmentIndexAt(this.video.currentTime);
+    while (owed < this.segments.length && (this.scheduledIdx.has(owed) || this.decodedCache.has(owed))) owed++;
+    const plan = planRelayHandover(this.segments.slice(0, owed), this.nativeSegments, this.scheduledIdx, this.video.currentTime);
     if (plan) this.adoptTimeline(plan.segments, plan.keepPrefix);
     this.latchNative(reason);
+    // The pump may be waiting on the very decode that starved the film (a wedged
+    // worker, a stalled fetch): release it, or the AAC leg never gets its turn.
+    this.abortDecodes(reason);
     void this.pump();
+  }
+
+  // abortDecodes ends every decode in progress, fetch included. Their promises
+  // reject; the pump drops the result and picks its next segment.
+  private abortDecodes(reason: string): void {
+    this.decodeAbort.abort();
+    this.decodeAbort = new AbortController();
+    for (const p of this.pendingDecodes.values()) p.reject(new Error(reason));
+    this.pendingDecodes.clear();
   }
 
   // planHandover applies planRelayHandover's pure computation to the live
@@ -779,7 +800,12 @@ export class WasmAudioEngine {
           }
         }
       };
-      worker.onerror = (e) => reject(new Error("worker error: " + e.message));
+      worker.onerror = (e) => {
+        reject(new Error("worker error: " + e.message));
+        // Past init that promise is settled: the decodes it will never answer
+        // are the ones to release.
+        this.abortDecodes("worker error: " + e.message);
+      };
       worker.postMessage({ type: "init", wasmUrl: WASM_URL, wasmExecUrl: WASM_EXEC_URL, mixes: workerMixTable() });
     });
   }
@@ -792,12 +818,14 @@ export class WasmAudioEngine {
         reject(new Error("no worker"));
         return;
       }
-      fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include" })
+      const { signal } = this.decodeAbort;
+      fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include", signal })
         .then((r) => {
           if (!r.ok) throw new SegmentHttpError(r.status);
           return r.arrayBuffer();
         })
         .then((buf) => {
+          if (signal.aborted) throw new Error("decode aborted");
           const id = ++this.decodeSeq;
           // Read before the bytes are transferred to the worker.
           const tfdt = this.ac3Timescale ? parseSegmentDecodeTime(new Uint8Array(buf)) : null;
@@ -823,7 +851,7 @@ export class WasmAudioEngine {
     const ctx = this.ctx;
     const cfg = this.aacCfg;
     if (!ctx || !cfg) throw new Error("native leg not initialised");
-    const r = await fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include" });
+    const r = await fetch(this.resolve(seg.url), { credentials: this.opts.credentials ?? "include", signal: this.decodeAbort.signal });
     if (!r.ok) throw new SegmentHttpError(r.status);
     const bytes = new Uint8Array(await r.arrayBuffer());
     const frames = extractAacFrames(bytes);
@@ -1002,13 +1030,7 @@ export class WasmAudioEngine {
   }
 
   private segmentIndexAt(mediaTime: number): number {
-    // Last segment whose start is <= mediaTime.
-    let idx = 0;
-    for (let i = 0; i < this.segments.length; i++) {
-      if (this.segments[i].start <= mediaTime) idx = i;
-      else break;
-    }
-    return idx;
+    return segmentIndexAt(this.segments, mediaTime);
   }
 
   private clearScheduled(): void {
@@ -1089,9 +1111,9 @@ export class WasmAudioEngine {
     // Starvation rescue: the picture is running but the wasm leg has owed a
     // segment for a long while with nothing delivered. On a box that cannot
     // sustain the decode this is the difference between a film that finishes
-    // in AAC and a silent picture the receiver dies on (prod, 2026-07-30).
+    // in AAC and a silent picture the receiver dies on (prod).
     // Checked before the pause/stall returns below; owedSince charges nothing
-    // to a paused or buffering picture (the 2026-09-03 "stays in buffering"
+    // to a paused or buffering picture (the "stays in buffering"
     // sessions latched the film to AAC on their first frame for that reason).
     const now = Date.now();
     this.owedSince = this.switched ? owedSince(this.owedSince, this.wasmDeliveryPending(ct), advancing, now) : null;
@@ -1136,7 +1158,7 @@ export class WasmAudioEngine {
       // Not unlocked yet - wait for a gesture. Unless the picture has been
       // running against a suspended context for a while: then the one
       // resume() resumeCtx allowed itself never landed, and waiting for a
-      // gesture is exactly the silent picture (2026-09-21). Re-arm and try
+      // gesture is exactly the silent picture. Re-arm and try
       // again, with a growing backoff.
       this.suspendedSince ??= now;
       if (stuckFor(this.suspendedSince, now) > AUDIO_STUCK_MS && now >= this.nextHealAt) {
@@ -1150,7 +1172,7 @@ export class WasmAudioEngine {
     // A running context whose clock stopped is an output device that died
     // under it: everything scheduled from here on waits for a time that never
     // comes. Cycling the context re-opens the device (a seek does the same by
-    // accident, which is how the 2026-09-21 viewer got the sound back).
+    // accident, which is how a viewer got the sound back).
     const clock = audioClockFrozen(this.ctxClock, now, this.ctx.currentTime);
     this.ctxClock = clock.sample;
     if (clock.frozen && now >= this.nextHealAt) {
@@ -1207,7 +1229,7 @@ export class WasmAudioEngine {
         }
         // Paused: fetch nothing new once a first segment has ever scheduled -
         // a long pause (stream token TTL, viewer stepping away) must not keep
-        // hammering fetches nothing will play soon (the 2026-09-08 401 storm:
+        // hammering fetches nothing will play soon (the 401 storm:
         // pump() decoded ahead through an entire pause on an expired token).
         // A cold start still needs to fill in while paused (autoplay blocked,
         // player opened paused), so the very first segment is exempt.
@@ -1465,8 +1487,7 @@ export class WasmAudioEngine {
     this.boundHandlers.length = 0;
     this.gestureUnlock?.();
     this.gestureUnlock = null;
-    for (const p of this.pendingDecodes.values()) p.reject(new Error("engine destroyed"));
-    this.pendingDecodes.clear();
+    this.abortDecodes("engine destroyed");
     this.worker?.terminate();
     this.worker = null;
     void this.ctx?.close().catch(() => { /* already closing */ });

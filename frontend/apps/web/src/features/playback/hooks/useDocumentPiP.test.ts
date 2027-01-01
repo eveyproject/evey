@@ -47,6 +47,19 @@ describe("useDocumentPiP", () => {
     vi.restoreAllMocks();
   });
 
+  it("closes the window again when the player went away while it was opening", async () => {
+    const { closeSpy } = installFakeDocumentPiP();
+    const { result } = renderHook(() => useDocumentPiP());
+    await act(async () => {
+      const opening = result.current.toggle();
+      parent.remove();
+      await opening;
+    });
+    expect(closeSpy).toHaveBeenCalled();
+    expect(result.current.isOpen).toBe(false);
+    expect(container.parentNode).toBe(parent);
+  });
+
   it("restores the container to its original parent and closes the PiP window when the hook unmounts while open", async () => {
     const { closeSpy } = installFakeDocumentPiP();
     const { result, unmount } = renderHook(() => useDocumentPiP());

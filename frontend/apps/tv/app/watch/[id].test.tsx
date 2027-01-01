@@ -100,6 +100,16 @@ describe("tv guest player", () => {
     expect(sync.connect).toHaveBeenCalledWith("r1");
   });
 
+  it("says so when the stream fails, instead of a black screen", () => {
+    render(<GuestWatch />);
+    const calls = player.addListener.mock.calls as unknown as [string, (ev: { status: string }) => void][];
+    const onStatus = calls.find(([name]) => name === "statusChange")![1];
+    act(() => onStatus({ status: "error" }));
+    expect(screen.getByText("player.playbackFailed")).toBeTruthy();
+    act(() => onStatus({ status: "readyToPlay" }));
+    expect(screen.queryByText("player.playbackFailed")).toBeNull();
+  });
+
   it("follows the host: play, pause and seek land on the player", () => {
     render(<GuestWatch />);
     player.play.mockClear();

@@ -21,12 +21,14 @@
 package offlineaudio
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -350,6 +352,7 @@ func (s *Session) BeginAAC(asc []byte) error {
 	rate := float64(s.sampleRate)
 	s.aacTrack = mkv.Track{
 		ID:                1,
+		UID:               cmp.Or(s.track.UID, s.track.ID), // the source's tags name the track by it
 		Type:              mkv.AudioTrack,
 		Codec:             "aac",
 		Language:          s.track.Language,
@@ -440,41 +443,28 @@ func (s *Session) AACFrames() int64 { return s.aacCount }
 func (s *Session) SkippedFrames() int64 { return s.badFrames }
 
 // Remux assembles outPath: every source track verbatim except the converted
-// one, which is taken from the intermediate MKA. mkvgo's Mux interleaves with
-// bounded memory and writes fresh Cues and per-track statistics.
+// one, which is taken from the intermediate MKA, with the title, chapters,
+// fonts and tags of the source. mkvgo's Mux interleaves with bounded memory
+// and writes fresh Cues and per-track statistics.
 func (s *Session) Remux(outPath string) error {
 	if !s.mkaDone {
 		return errors.New(errOutOfSequence + ": Remux before FinishAAC")
 	}
-	var inputs []mkv.TrackInput
-	for i := range s.src.Tracks {
-		t := &s.src.Tracks[i]
-		if t.ID == s.track.ID {
-			inputs = append(inputs, mkv.TrackInput{
-				SourcePath: s.mkaPath,
-				TrackID:    1,
-				Language:   t.Language,
-				Name:       t.Name,
-				IsDefault:  t.IsDefault,
-			})
-			continue
+	ctx := context.Background()
+	opts, err := matroska.MuxOptionsFrom(ctx, s.inPath)
+	if err != nil {
+		return err
+	}
+	opts.OutputPath = outPath
+	for i := range opts.Tracks {
+		if opts.Tracks[i].TrackID == s.track.ID {
+			opts.Tracks[i].SourcePath = s.mkaPath
+			opts.Tracks[i].TrackID = 1
+			break
 		}
-		inputs = append(inputs, mkv.TrackInput{
-			SourcePath: s.inPath,
-			TrackID:    t.ID,
-			Language:   t.Language,
-			Name:       t.Name,
-			IsDefault:  t.IsDefault,
-		})
 	}
-	opts := mkv.MuxOptions{
-		OutputPath:  outPath,
-		Tracks:      inputs,
-		Title:       s.src.Info.Title,
-		Chapters:    s.src.Chapters,
-		Attachments: s.src.Attachments,
-	}
-	err := matroska.Mux(context.Background(), opts, mkv.Options{
+	opts.Tags = s.withoutSourceEncoder(opts.Tags)
+	err = matroska.Mux(ctx, opts, mkv.Options{
 		Progress: func(processed, total int64) {
 			if total > 0 {
 				s.remuxPermille.Store(processed * 1000 / total)
@@ -485,6 +475,25 @@ func (s *Session) Remux(outPath string) error {
 		s.remuxPermille.Store(1000)
 	}
 	return err
+}
+
+// withoutSourceEncoder drops what the converted track's tags say of the
+// encoder that made its AC-3: the AAC written in its place has another.
+func (s *Session) withoutSourceEncoder(tags []mkv.Tag) []mkv.Tag {
+	uid := cmp.Or(s.track.UID, s.track.ID)
+	out := make([]mkv.Tag, 0, len(tags))
+	for _, tag := range tags {
+		if tag.TargetID == uid && len(tag.OtherTrackUIDs) == 0 {
+			tag.SimpleTags = slices.DeleteFunc(slices.Clone(tag.SimpleTags), func(st mkv.SimpleTag) bool {
+				return strings.HasPrefix(strings.ToUpper(st.Name), "ENCODER")
+			})
+			if len(tag.SimpleTags) == 0 {
+				continue
+			}
+		}
+		out = append(out, tag)
+	}
+	return out
 }
 
 // Close releases the source handle and removes the intermediate MKA. Always

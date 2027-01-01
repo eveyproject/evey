@@ -932,7 +932,7 @@ libraries:
   scanPartial: "Unvollständiger Scan - diese Ordner konnten nicht gelesen werden: {{paths}}"
   failedScan: Scan konnte nicht gestartet werden
   refreshMetadata: Alle erneut mit TMDB abgleichen
-  refreshMetadataTooltip: "Führt die TMDB-Suche für jedes Element neu aus - langsam, korrigiert aber frühere falsche Zuordnungen. Verwenden Sie dies nach großen Umbenennungs-Batches."
+  refreshMetadataTooltip: "Führt die TMDB-Suche für jedes Element neu aus - langsam, korrigiert aber frühere falsche Zuordnungen. Von Hand zugeordnete Titel behalten ihre Zuordnung. Verwenden Sie dies nach großen Umbenennungs-Batches."
   refreshAllMetadataStarted: "Erneuter Abgleich gestartet - Titel und Poster werden im Hintergrund aktualisiert"
   matchOrphans: "Nur nicht erkannte Dateien abgleichen"
   matchOrphansTooltip: "Zielt nur auf Elemente ab, die beim Scan nie mit TMDB übereinstimmten (Anbieter-IDs leer). Schnell, läuft im Hintergrund."
@@ -1336,6 +1336,7 @@ serverConfig:
   sendTestEmail: "Test-E-Mail senden"
   testEmailHint: "Sendet eine kurze Nachricht an die E-Mail-Adresse Ihres Kontos mit den gespeicherten Einstellungen. Speichern Sie Ihre Änderungen zuerst."
   testEmailSent: "Test-E-Mail an {{to}} gesendet"
+  testEmailSentPlain: "Test-E-Mail an {{to}} gesendet, aber unverschlüsselt: Der Inhalt kann unterwegs mitgelesen werden."
   testEmailFailed: "Test-E-Mail fehlgeschlagen: {{error}}"
   testEmailNotConfigured: "Kein SMTP-Server festgelegt. Geben Sie einen ein und speichern Sie, bevor Sie einen Test senden."
   testEmailNoRecipient: "Ihr Konto hat keine E-Mail-Adresse. Fügen Sie zuerst eine in Ihrem Profil hinzu."
@@ -2377,7 +2378,7 @@ update:
   title: "Updates"
   desc: "Meldet, wenn ein neueres Evey-Image veröffentlicht wird."
   enabled: "Nach Updates suchen"
-  noAuto: "Evey aktualisiert sich nie selbst: Es fragt alle 6 Stunden die Docker-Registry ab und sagt Ihnen Bescheid. Das Update bleibt Ihr Befehl."
+  noAuto: "Evey aktualisiert sich nie selbst: Es fragt jede Stunde die Docker-Registry ab und sagt Ihnen Bescheid. Das Update bleibt Ihr Befehl."
   available: "Neue Version verfügbar: {{latest}}"
   current: "(installiert: {{current}})"
   howTo: "Zum Aktualisieren, im Ordner Ihrer docker-compose-Datei:"
@@ -2451,7 +2452,7 @@ shareLinks:
   unlimited: "unbegrenzt"
 
 settingsLayout:
-  pageSubtitle: Alle Einstellungen des Servers, nach Themen geordnet. Klicken Sie auf das „i“ neben einer Einstellung, um zu erfahren, wofür sie da ist.
+  pageSubtitle: Alle Einstellungen des Servers, nach Themen geordnet. Klicken Sie auf <icon/> neben einer Einstellung, um zu erfahren, wofür sie da ist.
   sectionsLabel: Bereiche der Einstellungen
   moreInfo: 'Mehr dazu: {{label}}'
   'on': An
@@ -2571,7 +2572,8 @@ secrets:
   reentryBadge: "Erneut eingeben"
   reentryHint: "Dieses Geheimnis ist verschlüsselt gespeichert, aber der Server kann es nicht entschlüsseln: sein Hauptschlüssel fehlt oder wurde ersetzt. Es gilt als nicht gesetzt, bis Sie es erneut eingeben."
   pluginFields: "Geben Sie diese geheimen Felder erneut ein, der Server kann sie nicht entschlüsseln: {{fields}}"
-  bannerTitle: "{{n}} gespeicherte Geheimnisse müssen erneut eingegeben werden"
+  bannerTitle_one: "{{count}} gespeichertes Geheimnis muss erneut eingegeben werden"
+  bannerTitle_other: "{{count}} gespeicherte Geheimnisse müssen erneut eingegeben werden"
   bannerBody: "Sie wurden mit einem Hauptschlüssel verschlüsselt, den dieser Server nicht hat (keys/secrets.key verloren oder ersetzt). Stellen Sie die alte Schlüsseldatei wieder her oder geben Sie jedes dort erneut ein, wo es eingestellt wird."
   keyMissingTitle: "Der Hauptschlüssel der Geheimnisse ist nicht lesbar"
   keyMissingBody: "Neue Geheimnisse können nicht gespeichert und gespeicherte nicht entschlüsselt werden, bis die Schlüsseldatei repariert ist. Die Datei wurde nicht verändert."

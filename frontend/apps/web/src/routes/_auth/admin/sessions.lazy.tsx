@@ -21,6 +21,7 @@ import { SessionTrackBadges } from "@/features/admin/SessionTrackBadges";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AdminTrickplayThumbnail } from "@/features/admin/AdminTrickplayThumbnail";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/sessions")({
   component: SessionsPage,
@@ -221,7 +222,7 @@ function RefreshStatus({ dataUpdatedAt, intervalMs }: { dataUpdatedAt: number; i
     const id = setInterval(() => setTick((n) => n + 1), 1000);
     return () => clearInterval(id);
   }, []);
-  const updatedAt = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : "";
+  const updatedAt = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString(uiLocale()) : "";
   return (
     <span className="text-xs text-[var(--text-muted)]">
       {t("admin.sessions.refreshStatus", { time: updatedAt, seconds: Math.round(intervalMs / 1000) })}

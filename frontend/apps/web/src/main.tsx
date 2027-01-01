@@ -13,6 +13,7 @@ import { setupOnlineManager } from "@/lib/online-manager";
 import { mutationErrorNet } from "@/lib/mutationErrorNet";
 import { localQueryStorage, onDocumentVisible, persistQueryCache, queryCacheScope, followSettingsChanges, restoreQueryCache } from "@evey/client";
 import { shouldRetryQuery } from "@/lib/queryRetry";
+import { watchSessionIdentity } from "@/lib/sessionCache";
 import { nextRefreshDelay } from "@/lib/tokenRefreshDelay";
 import { ThemeLoader } from "@/features/themes/ThemeLoader";
 import "./i18n";
@@ -57,13 +58,6 @@ window.addEventListener("evey:unauthorized", () => {
 let queryClientRef: QueryClient | null = null;
 let routerRef: ReturnType<typeof createRouter> | null = null;
 
-// Every sign-out empties the query cache, whichever path emptied the store:
-// the route guard's logout() did not, so the next account signing in on the
-// same tab was served the previous account's cached queries.
-useAuthStore.subscribe((state, prev) => {
-  if (prev.accessToken && !state.accessToken) queryClientRef?.clear();
-});
-
 // Proactive token refresh - refresh a bit before expiry to avoid 401 retries.
 // Jitter + Web Locks serialize refreshes across tabs so two timers firing at
 // the same instant don't both hit /auth/refresh with the same (in-flight-
@@ -93,6 +87,7 @@ function scheduleTokenRefresh() {
       refreshTimer = setTimeout(() => {
         if (!useAuthStore.getState().impersonatedBy) return;
         useAuthStore.getState().exitImpersonation();
+        void routerRef?.navigate({ to: "/admin/users" });
         toast.info(i18n.t("admin.users.impersonationEnded"));
       }, Math.max(expiresMs - Date.now(), 0));
       return;
@@ -223,6 +218,8 @@ const queryClient = queryClientRef = new QueryClient({
     },
   },
 });
+
+watchSessionIdentity(queryClient);
 
 // The home layout changed from another device shows as soon as this tab is looked at again.
 followSettingsChanges(queryClient, onDocumentVisible);

@@ -118,7 +118,7 @@ function RequestRow({ request, designated }: { request: V1MediaRequestProto; des
         <RequestFacts releaseDate={request.releaseDate} rating={request.rating} />
         <RequestOverview overview={request.overview} lines={4} />
         {request.requesterName && (
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-base font-bold text-[var(--accent)]">
             {t("admin.mediaRequests.requestedBy", { name: request.requesterName })}
           </p>
         )}

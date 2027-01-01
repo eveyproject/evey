@@ -44,7 +44,7 @@ import { useAuthHeaders } from "../../../src/hooks/useAuthenticatedImage";
 import { artworkUrl } from "../../../src/lib/artwork";
 import { certInfoForLocale } from "../../../src/lib/certifications";
 import { useIsFavorite, useToggleFavorite } from "../../../src/hooks/useFavorite";
-import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey, subscribeToProgress, type ProgressBytes } from "../../../src/lib/downloads";
+import { startDownload, getDownloadPath, deleteDownload, downloadErrorMessageKey, isDownloadCancelled, subscribeToProgress, type ProgressBytes } from "../../../src/lib/downloads";
 import { MediaLoadFailed } from "../../../src/components/media/MediaLoadFailed";
 import { downloadStageLabel } from "../../../src/lib/downloadStageLabel";
 import { chooseDownloadQuality } from "../../../src/lib/downloadQualityGate";
@@ -445,7 +445,7 @@ export default function MediaDetailScreen() {
         );
         if (!opts?.silent) toast.success(t("media.detail.downloadComplete"));
       } catch (err) {
-        if (!opts?.silent) {
+        if (!opts?.silent && !isDownloadCancelled(err)) {
           toast.error(t(downloadErrorMessageKey(err)));
         }
         throw err;
@@ -465,7 +465,7 @@ export default function MediaDetailScreen() {
   // (280 rows across four taps on a 100-episode season) instead of only the
   // twenty newly revealed ones.
   const handleEpisodeDownload = useCallback(
-    (ep: V1MediaItem) => { void downloadEpisodeFile(ep); },
+    (ep: V1MediaItem) => { downloadEpisodeFile(ep).catch(() => { /* already told */ }); },
     [downloadEpisodeFile],
   );
 
@@ -483,17 +483,24 @@ export default function MediaDetailScreen() {
     setBulkDownload({ done: 0, total: targets.length });
     toast.info(t("media.detail.downloadStarted"), { onPress: () => router.push("/downloads") });
     let done = 0;
+    let failed = 0;
+    let firstError: unknown;
     for (const { episode, seasonNumber } of targets) {
       try {
         await downloadEpisodeFile(episode, { silent: true, seasonNumber });
-      } catch {
+      } catch (err) {
         // One failed episode must not stop the rest of the batch from queuing.
+        if (!isDownloadCancelled(err)) {
+          failed += 1;
+          firstError ??= err;
+        }
       }
       done += 1;
       setBulkDownload({ done, total: targets.length });
     }
     setBulkDownload(null);
-    toast.success(t("media.detail.downloadComplete"));
+    if (failed > 0) toast.error(t(downloadErrorMessageKey(firstError)));
+    else toast.success(t("media.detail.downloadComplete"));
   }, [downloadEpisodeFile, t]);
 
   const handleDownloadAllEpisodes = useCallback(async () => {
@@ -720,7 +727,7 @@ export default function MediaDetailScreen() {
       // a 2.8 GB file). The sliced path fails its own way - a slice
       // the server never produced, a join the device refused - and
       // only reducedDownloadMessage names those.
-      toast.error(t(sliced ? reducedDownloadMessage(err) : downloadErrorMessageKey(err)));
+      if (!isDownloadCancelled(err)) toast.error(t(sliced ? reducedDownloadMessage(err) : downloadErrorMessageKey(err)));
     } finally {
       setDownloadProgress(null);
       setDownloadBytes(null);

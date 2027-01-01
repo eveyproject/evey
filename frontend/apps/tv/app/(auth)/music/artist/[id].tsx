@@ -1,4 +1,5 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../../src/components/FocusScroll";
 import { useGridColumns, DEEP_SCREEN_GRID_INSET } from "../../../../src/hooks/useGridColumns";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams, Stack } from "expo-router";
@@ -73,7 +74,7 @@ export default function ArtistDetailScreen() {
         // via ListEmptyComponent - a lie the viewer has no way to see through.
         <ScreenState loading={isLoading} error={isError} onRetry={() => void refetch()} />
       ) : (
-        <FlatList
+        <TVFlatList
           data={items}
           keyExtractor={albumKeyExtractor}
           key={numColumns}

@@ -41,6 +41,9 @@ type UserRepository interface {
 	// or disabling an already-disabled admin is allowed regardless of count.
 	DeleteIfNotLastAdmin(ctx context.Context, id shared.UserID) error
 	DisableIfNotLastAdmin(ctx context.Context, id shared.UserID) error
+	// UpdateIfNotLastAdmin is Update under the same guard, for a write that
+	// takes the admin role away.
+	UpdateIfNotLastAdmin(ctx context.Context, u *User) error
 	CountAdmins(ctx context.Context) (int, error)
 	CountEnabledAdmins(ctx context.Context) (int, error)
 }

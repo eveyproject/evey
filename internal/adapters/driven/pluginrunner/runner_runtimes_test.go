@@ -47,13 +47,7 @@ func TestRuntimeLaunchers(t *testing.T) {
 				require.NoError(t, NewRuntimeAvailability("/data/plugins").
 					CheckEntrypoint(zipDir(t, src), c.name, c.entrypoint))
 
-				// Not under /tmp: the bwrap sandbox mounts a fresh tmpfs there.
-				wd, err := os.Getwd()
-				require.NoError(t, err)
-				pluginsDir, err := os.MkdirTemp(wd, "evey-runtime-")
-				require.NoError(t, err)
-				t.Cleanup(func() { _ = os.RemoveAll(pluginsDir) })
-				require.NoError(t, os.Chmod(pluginsDir, 0o755)) //nolint:gosec // the plugin must traverse it
+				pluginsDir := sandboxTempDir(t, ".evey-runtime-")
 				id := "plg-rt-" + c.name
 				installDir := filepath.Join(pluginsDir, id)
 				require.NoError(t, os.CopyFS(installDir, os.DirFS(src)))

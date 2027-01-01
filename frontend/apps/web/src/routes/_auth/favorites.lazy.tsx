@@ -40,7 +40,7 @@ function BulkPlaylistModal({
   onClose: () => void;
 }) {
   const { data: playlists, isLoading } = usePlaylistList();
-  const addTo = useAddToPlaylist();
+  const addTo = useAddToPlaylist({ ownErrorToast: true });
   const manualPlaylists = (playlists ?? []).filter((p) => p.type === "manual");
 
   const { t } = useTranslation();

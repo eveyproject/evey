@@ -263,3 +263,32 @@ func TestAvatarServe_RefusesPathOutsideDataDir(t *testing.T) {
 		t.Fatal("the response carried the contents of a file outside the data directory")
 	}
 }
+
+func TestAvatarUpload_KidsProfileOnlyItsOwn(t *testing.T) {
+	repo := userfakes.NewFakeProfileRepository()
+	for _, p := range []*domainuser.Profile{
+		{ID: "adult", UserID: "u1", Name: "A", Parental: &domainuser.ParentalSettings{PINHash: "hash"}},
+		{ID: "kid", UserID: "u1", Name: "K", IsKids: true},
+	} {
+		if err := repo.Create(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := avatarUploadHandler(repo, t.TempDir())
+	for _, tc := range []struct {
+		caller, target string
+		want           int
+	}{
+		{"kid", "adult", http.StatusForbidden},
+		{"gone", "adult", http.StatusForbidden},
+		{"kid", "kid", http.StatusOK},
+		{"adult", "kid", http.StatusOK},
+	} {
+		req := withHTTPClaims(newUploadRequest(t, tc.target, "avatar", pngPixel), &domainuser.Claims{UserID: "u1", ProfileID: tc.caller})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s sets %s's avatar: got %d, want %d", tc.caller, tc.target, w.Code, tc.want)
+		}
+	}
+}

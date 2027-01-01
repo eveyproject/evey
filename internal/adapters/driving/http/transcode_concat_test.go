@@ -178,6 +178,28 @@ func TestResolveEpisodeChain_StopsAtIncompatibleEpisode(t *testing.T) {
 	assert.Equal(t, "e1", string(chain[0].ID))
 }
 
+// The gapless packager takes no Dolby Vision choice: a profile 7 episode would
+// go out with the layers its own master converts, so it plays on its own.
+func TestResolveEpisodeChain_StopsAtDolbyVisionProfile7(t *testing.T) {
+	e1, e2 := episode("e1", "s1"), episode("e2", "s1")
+	p7, bl6, dv := 7, 6, "dolby_vision"
+	hdr10, doviP7 := hevcHDRAV(), hevcHDRAV()
+	hdr10[1].Codec, doviP7[1].Codec = "aac", "aac"
+	doviP7[0].DoViProfile, doviP7[0].DoViBLCompat, doviP7[0].HDRType = &p7, &bl6, &dv
+	chainOf := func(second []*domainlibrary.MediaStream) int {
+		h := newCopyTestHandler(t)
+		h.onDemand = &fakeOnDemandPackager{plan: &fakeOnDemandPlan{}}
+		h.libSvc = &chainStreamsGetter{
+			items:       map[string]*domainlibrary.MediaItem{"e1": e1, "e2": e2},
+			streamsByID: map[string][]*domainlibrary.MediaStream{"e1": copyEligibleAV(), "e2": second},
+			nextByID:    map[string]*domainlibrary.MediaItem{"e1": e2},
+		}
+		return len(h.resolveEpisodeChain(concatReq("?gapless=1&hdr=1"), e1))
+	}
+	assert.Equal(t, 2, chainOf(hdr10), "premise: a plain HDR10 episode chains")
+	assert.Equal(t, 1, chainOf(doviP7))
+}
+
 func TestResolveEpisodeChain_ParentalBlockedStops(t *testing.T) {
 	e1, e2 := episode("e1", "s1"), episode("e2", "s1")
 	fake := &chainStreamsGetter{

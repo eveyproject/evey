@@ -98,7 +98,9 @@ export function FeedCustomizePanel({ configs, profileId, libraryNames, pluginNam
         <h2 className="feed-title">{t("media.home.customizeFeed", "Customize Feed")}</h2>
         <p className="feed-hint">{t("media.home.customizeHintTv", "Press OK on a row to show or hide it")}</p>
         {error ? <p className="auth-error">{t("media.home.customizeSaveFailed", "Failed to save some changes")}</p> : null}
-        <div className="feed-list">
+        {/* Its own scope: measured as one box, the list stays above the footer
+            however far it has scrolled, so Down from its last rows reaches it. */}
+        <FocusRoot className="feed-list">
           {rows.map((row, i) => (
             <div className="feed-line" key={row.feedType}>
               <Pressable className="tv-card feed-main" autoFocus={i === 0} label={label(row.feedType)} onPress={() => apply(toggleRow(rows, i))}>
@@ -113,7 +115,7 @@ export function FeedCustomizePanel({ configs, profileId, libraryNames, pluginNam
               </Pressable>
             </div>
           ))}
-        </div>
+        </FocusRoot>
         <div className="feed-footer">
           <Pressable className="tv-card feed-reset" onPress={() => void handleReset()}>
             <Icon name="refresh-outline" size={20} />

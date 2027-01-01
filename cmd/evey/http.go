@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"runtime/debug"
 	"strconv"
 	"time"
 
@@ -210,7 +209,6 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		FFmpegFailureClass: ffmpeg.ClassifyHWFailure,
 		AudioOrch:          deps.media.audioOrch,
 		QoESink:            deps.media.qoeSink,
-		DirectPlayRefusals: deps.repos.directPlayRefusals,
 		DeviceDecoders:     deps.deviceDecoders,
 		QoEQuerySvc:        deps.media.qoeQuerySvc,
 		QoEDecisionRecord: func(ctx context.Context, profileID, mediaItemID string, d domainqoe.Decision) {
@@ -411,20 +409,6 @@ func buildHTTPHandler(gwMux http.Handler, deps *appDeps, cfg *config.Config, sta
 		}
 		if c, ok := deps.onDemandConcatPackager.(interface{ Close() }); ok {
 			c.Close()
-		}
-	}()
-
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.ErrorContext(ctx, "panic recovered in backup retention cleanup", "error", r, "stack", string(debug.Stack()))
-			}
-		}()
-		if benchInstance {
-			return
-		}
-		if err := deps.backupSvc.CleanupOldBackups(ctx, cfg.Backup.RetentionDays); err != nil {
-			slog.WarnContext(ctx, "backup retention cleanup", slog.Any("err", err))
 		}
 	}()
 

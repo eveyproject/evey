@@ -82,13 +82,16 @@ type PlaybackState struct {
 }
 
 type SyncCommand struct {
-	Type       string `json:"type"`
-	PositionMs int64  `json:"positionMs,omitempty"`
+	Type string `json:"type"`
+	// No omitempty on the position, the flag and the index: zero is a value
+	// (the start of the film, paused, the first track), and a client that did
+	// not receive it ignored the message.
+	PositionMs int64  `json:"positionMs"`
 	UserID     string `json:"userId,omitempty"`
 	Username   string `json:"username,omitempty"`
 	RoomID     string `json:"roomId,omitempty"`
-	Playing    bool   `json:"playing,omitempty"`
-	TrackIndex int    `json:"trackIndex,omitempty"`
+	Playing    bool   `json:"playing"`
+	TrackIndex int    `json:"trackIndex"`
 	MediaID    string `json:"mediaId,omitempty"`
 }
 
@@ -98,7 +101,7 @@ const maxPositionMs = 1e12
 // UnmarshalJSON accepts a fractional position. Players report their clock as
 // currentTime * 1000, a float, and decoding one into the int64 failed: the
 // websocket loop skipped the message, so a play, pause or seek from such a
-// player never reached the room (dev, 2026-09-24: 67833.333). Rounded here,
+// player never reached the room (67833.333). Rounded here,
 // because clients already installed keep sending it.
 func (c *SyncCommand) UnmarshalJSON(b []byte) error {
 	type plain SyncCommand

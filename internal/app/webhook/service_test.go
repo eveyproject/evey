@@ -381,10 +381,13 @@ func TestHandleAny_ConcurrencyBounded(t *testing.T) {
 	}
 
 	_ = bus.Publish(ctx, fakeEvent{"test.event"})
-	time.Sleep(100 * time.Millisecond)
+	for deadline := time.Now().Add(5 * time.Second); maxSeen.Load() < 10 && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond) // room for an eleventh
 
-	if maxSeen.Load() > 10 {
-		t.Fatalf("concurrent deliveries exceeded limit: %d > 10", maxSeen.Load())
+	if maxSeen.Load() != 10 {
+		t.Fatalf("concurrent deliveries = %d, want the limit of 10 reached and held", maxSeen.Load())
 	}
 
 	close(gate)

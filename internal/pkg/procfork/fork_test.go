@@ -35,6 +35,7 @@ func TestIsMemoryFailure(t *testing.T) {
 		"[dec:hevc @ 0x1] Decoding error: Cannot allocate memory",
 		"ffmpeg: error while loading shared libraries: libX11.so.6: failed to map segment from shared object",
 		"Out of memory",
+		"[out#0/null] pthread_create() failed: Resource temporarily unavailable",
 	} {
 		if !isMemoryFailure([]byte(s)) {
 			t.Fatalf("must match %q", s)
@@ -303,4 +304,18 @@ func TestCommand_ScanForkWaitsForTheCPUBudget(t *testing.T) {
 		t.Fatalf("a fork under a held context must start at once: %v", err)
 	}
 	hfin(nil, nil)
+}
+
+// Not parallel: it shortens the bound every Scan fork reads.
+func TestRun_ScanThatNeverEndsIsStopped(t *testing.T) {
+	prev := scanMaxRun
+	scanMaxRun = 200 * time.Millisecond
+	defer func() { scanMaxRun = prev }()
+	started := time.Now()
+	if err := Run(context.Background(), Options{Class: Scan, Site: "t", UnboundedThreads: true}, "tail", "-f", "/dev/null"); err == nil {
+		t.Fatal("a scan past its bound must fail")
+	}
+	if d := time.Since(started); d > 10*time.Second {
+		t.Fatalf("stopped after %s", d)
+	}
 }

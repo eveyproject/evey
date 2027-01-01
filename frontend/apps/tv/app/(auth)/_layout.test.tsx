@@ -9,6 +9,8 @@ import React from "react";
 vi.mock("../../src/components/ProfileLockScreen", () => ({ ProfileLockScreen: () => null }));
 vi.mock("../../src/components/DemoBanner", () => ({ DemoBanner: () => null }));
 vi.mock("react-native", () => ({
+  TVFocusGuideView: ({ children }: any) => React.createElement("div", null, children),
+  useTVEventHandler: () => {},
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Pressable: ({ children, onPress, accessibilityLabel, ...p }: any) =>
     React.createElement("button", { onClick: onPress, "aria-label": accessibilityLabel, ...p }, children),

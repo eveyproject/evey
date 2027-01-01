@@ -101,6 +101,7 @@ type Enricher struct {
 	translationLocales  []string
 	personFetcher       personDetailFetcher
 	overrides           domainmetadata.MetadataOverrideRepository
+	manualMatches       domainmetadata.ManualMatchRepository
 	pluginSource        domainmetadata.PluginMetadataSource
 	pluginTexts         domainlib.PluginTextRepository
 	artworkPostSaveHook ArtworkPostSaveHook
@@ -133,6 +134,12 @@ func EnricherWithPersonFetcher(f personDetailFetcher) EnricherOption {
 // auto-enrichment skips items whose admin has manually edited any field.
 func EnricherWithOverrides(r domainmetadata.MetadataOverrideRepository) EnricherOption {
 	return func(e *Enricher) { e.overrides = r }
+}
+
+// EnricherWithManualMatches makes a forced re-match keep the titles that were
+// identified by hand: their data is refreshed, their identity is not searched.
+func EnricherWithManualMatches(r domainmetadata.ManualMatchRepository) EnricherOption {
+	return func(e *Enricher) { e.manualMatches = r }
 }
 
 // EnricherWithArtworkPostSaveHook registers a callback fired after each artwork
@@ -306,7 +313,11 @@ func applyBasicFields(item *domainlib.MediaItem, result *domainmetadata.Metadata
 	if item.Type != domainlib.Season {
 		item.Title = result.Title
 	}
-	item.Overview = result.Overview
+	// An empty synopsis erases the one held only when the record is another one:
+	// a provider that lost its text, or has none in this language, says nothing.
+	if result.Overview != "" || namesAnotherRecord(item.Catalog, result.ProviderIDs) {
+		item.Overview = result.Overview
+	}
 	// OriginalTitle and Tagline are preserved when the provider returns nothing:
 	// TMDB season/episode responses carry neither, so blanking them on a re-enrich
 	// would wipe values an earlier movie/series-level pass had set.

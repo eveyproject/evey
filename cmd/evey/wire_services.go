@@ -68,7 +68,7 @@ func buildNotificationServices(ctx context.Context, cfg *config.Config, infra *i
 		notifOpts = append(notifOpts, appnotification.WithPush(wpSender, r.PushSubscription))
 		rootLog.Info("Web Push (VAPID) notifications enabled")
 	}
-	notifOpts = append(notifOpts, appnotification.WithAdminLister(r.Profile))
+	notifOpts = append(notifOpts, appnotification.WithAdminLister(r.Profile), appnotification.WithLibraryAudience(r.LibraryAccess))
 	if infra.translator != nil {
 		notifOpts = append(notifOpts, appnotification.WithTranslator(infra.translator))
 	}

@@ -106,6 +106,12 @@ func (s *CommandService) releaseTags(ctx context.Context, path string) (music.Tr
 	ch := make(chan result, 1)
 	go func() {
 		defer f.Close()
+		defer func() {
+			if r := recover(); r != nil {
+				slog.ErrorContext(ctx, "music: MusicBrainz tag read panic", slog.Any("recover", r), slog.String("file", path))
+				ch <- result{ok: true}
+			}
+		}()
 		m, err := tag.ReadFrom(f)
 		if err != nil {
 			ch <- result{ok: true}

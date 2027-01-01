@@ -44,6 +44,38 @@ func (r *MediaItemRepository) RefreshFileState(ctx context.Context, path string,
 	return nil
 }
 
+// AdoptFileStat describes the item's file again when its bytes did not change
+// (a row recorded with the size and date of the link the file is reached
+// through). What was stamped with the previous description moves with it in
+// the same statement: a manifest, a recorded sprite failure or a detected
+// segment left behind would read as another file's, be hidden and be remade.
+// Another row holding the fingerprint gives it up first, as on any write; the
+// last UPDATE reads that clear's row count so it runs to completion before.
+func (r *MediaItemRepository) AdoptFileStat(ctx context.Context, id shared.MediaItemID, size int64, modTime time.Time, fingerprint string) error {
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	var fp any
+	if fingerprint != "" {
+		fp = fingerprint
+	}
+	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`WITH old AS (SELECT file_size, mod_time, file_fingerprint FROM media_files WHERE media_item_id = $1),
+		 fc AS (UPDATE media_files SET file_fingerprint = NULL
+		        WHERE file_fingerprint = $4::text AND media_item_id <> $1 RETURNING 1),
+		 tm AS (UPDATE trickplay_manifests t SET file_size = $2::bigint, mod_time = $3::timestamptz FROM old
+		        WHERE t.media_item_id = $1 AND t.file_size = old.file_size AND t.mod_time = old.mod_time RETURNING 1),
+		 tf AS (UPDATE trickplay_failures t SET file_size = $2::bigint, mod_time = $3::timestamptz FROM old
+		        WHERE t.media_item_id = $1 AND t.file_size = old.file_size AND t.mod_time = old.mod_time RETURNING 1),
+		 ms AS (UPDATE media_segments s SET source_fingerprint = $4::text FROM old
+		        WHERE s.media_item_id = $1 AND s.source_fingerprint = old.file_fingerprint RETURNING 1)
+		 UPDATE media_files SET file_size = $2::bigint, mod_time = $3::timestamptz, file_fingerprint = $4::text
+		 WHERE media_item_id = $1 AND (SELECT count(*) FROM fc) >= 0`,
+		string(id), size, modTime, fp); err != nil {
+		return fmt.Errorf("adopt media_files state: %w", err)
+	}
+	return nil
+}
+
 // SetInterleaveBackstep records the media-health scan's interleave measure on
 // the file's row, so the playback gate (MediaFile.NeedsRemux) sees a defect the
 // library scan did not measure itself - and its clearing after a re-mux.
@@ -69,19 +101,6 @@ func (r *MediaItemRepository) SetContainerDamage(ctx context.Context, path strin
 		`UPDATE media_files SET container_damaged_bytes = $1, container_check_version = $2 WHERE file_path = $3`,
 		damagedBytes, library.ContainerCheckVersion, path); err != nil {
 		return fmt.Errorf("set media_files container damage: %w", err)
-	}
-	return nil
-}
-
-// MarkDirectPlayRefused records that a device's demuxer refused the item's
-// file: every later play of it is remuxed (MediaFile.RefusesDirectPlay).
-func (r *MediaItemRepository) MarkDirectPlayRefused(ctx context.Context, id shared.MediaItemID) error {
-	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
-	defer cancel()
-	if _, err := txFromCtx(ctx, r.db).ExecContext(ctx,
-		`UPDATE media_files SET direct_play_refused = true WHERE media_item_id = $1 AND NOT direct_play_refused`,
-		string(id)); err != nil {
-		return fmt.Errorf("mark media_files direct play refused: %w", err)
 	}
 	return nil
 }
@@ -190,16 +209,7 @@ func itemWriteQuery(item *library.MediaItem, create bool, scanTitle, sortTitle s
 		   stream_probe_version = EXCLUDED.stream_probe_version,
 		   parser_version = EXCLUDED.parser_version,
 		   container_damaged_bytes = EXCLUDED.container_damaged_bytes,
-		   container_check_version = EXCLUDED.container_check_version,
-		   -- A refusal belongs to the bytes a device was handed: other bytes
-		   -- (a replaced or repaired file) are owed a fresh chance. Never
-		   -- written from the struct, so a scan holding an older read of the
-		   -- row cannot erase a refusal reported meanwhile.
-		   direct_play_refused = CASE
-		     WHEN media_files.file_size IS DISTINCT FROM EXCLUDED.file_size
-		       OR (media_files.file_fingerprint IS NOT NULL AND EXCLUDED.file_fingerprint IS NOT NULL
-		           AND media_files.file_fingerprint <> EXCLUDED.file_fingerprint)
-		     THEN false ELSE media_files.direct_play_refused END)`)
+		   container_check_version = EXCLUDED.container_check_version)`)
 	} else if !create {
 		ctes = append(ctes, `fd AS (DELETE FROM media_files WHERE media_item_id IN (SELECT id FROM u))`)
 	}

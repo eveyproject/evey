@@ -495,6 +495,7 @@ function LibraryPage() {
         </div>
         {typeOptions.length > 0 && (
           <Select
+            aria-label={t("media.favorites.filterByType")}
             value={typeFilter ?? ""}
             onChange={(v) => updateSearch({ type: (v as LibraryServiceListMediaItemsType) || undefined })}
             options={typeOptions.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
@@ -504,6 +505,7 @@ function LibraryPage() {
         </div>
         <div className="contents max-sm:flex max-sm:w-full max-sm:gap-1.5 max-sm:[&>:first-child]:flex-1 max-sm:[&>:first-child]:min-w-0">
         <Select
+          aria-label={t("media.favorites.sortBy")}
           value={sortField}
           onChange={(v) => updateSearch({ sortField: v as LibraryServiceListMediaItemsSortField })}
           options={SORT_KEYS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}

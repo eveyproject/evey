@@ -83,8 +83,8 @@ function createWrapper() {
 }
 
 const mockEntries = [
-  { key: "smtp.host", value: "smtp.example.com", updatedAt: "2024-01-15T10:00:00Z" },
-  { key: "custom.key", value: "custom-value", updatedAt: "2024-01-15T10:00:00Z" },
+  { key: "smtp.host", value: "smtp.example.com", updatedAt: new Date(0).toISOString() },
+  { key: "custom.key", value: "custom-value", updatedAt: new Date(0).toISOString() },
 ];
 
 const tr = (key: string) => (en as Record<string, string>)[key] ?? key;
@@ -223,6 +223,13 @@ describe("ServerConfigPage", () => {
     );
     expect(screen.getByRole("tab", { name: tr("admin.settingsLayout.sections.general.title") })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toContainElement(section("general"));
+  });
+
+  it("shows the info icon itself in the sentence that points to it", async () => {
+    await renderPage();
+    const sentence = screen.getByRole("img", { name: "i" }).closest("p");
+    expect(sentence).toHaveTextContent("next to a setting");
+    expect(sentence?.textContent).not.toMatch(/["<>]/);
   });
 
   it("switches sections from the menu, keeps the others mounted but hidden, and names the section in the address", async () => {
@@ -376,7 +383,7 @@ describe("ServerConfigPage", () => {
 
   it("reflects a stored server.memory_profile value", async () => {
     mockUseQuery.mockReturnValue({
-      data: [{ key: "server.memory_profile", value: "low", updatedAt: "2024-01-15T10:00:00Z" }],
+      data: [{ key: "server.memory_profile", value: "low", updatedAt: new Date(0).toISOString() }],
       isLoading: false,
     });
     await renderPage();
@@ -389,7 +396,7 @@ describe("ServerConfigPage", () => {
     const mutate = vi.fn();
     mockUseMutation.mockReturnValue({ mutate, mutateAsync: vi.fn(async () => ({})), isPending: false });
     mockUseQuery.mockReturnValue({
-      data: [{ key: "transcoding.playability_shadow", value: "off", updatedAt: "2024-01-15T10:00:00Z" }],
+      data: [{ key: "transcoding.playability_shadow", value: "off", updatedAt: new Date(0).toISOString() }],
       isLoading: false,
     });
     await renderPage();
@@ -421,7 +428,7 @@ describe("ServerConfigPage", () => {
     const mutateAsync = vi.fn(async () => ({}));
     mockUseMutation.mockReturnValue({ mutate: vi.fn(), mutateAsync, isPending: false });
     mockUseQuery.mockReturnValue({
-      data: [{ key: "transcoding.level_backfill", value: "off", updatedAt: "2024-01-15T10:00:00Z" }],
+      data: [{ key: "transcoding.level_backfill", value: "off", updatedAt: new Date(0).toISOString() }],
       isLoading: false,
     });
     await renderPage();

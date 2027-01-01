@@ -97,6 +97,9 @@ describe("audit TV · deterministic initial focus", () => {
     // cannot read an early return; that is the accepted limit of this rule,
     // not a defect of the player.
     "app/(auth)/player/[id].tsx",
+    // The statistics: one is the way back of the "nothing watched" early
+    // return, the other the first block of the page shown otherwise.
+    "app/(auth)/settings/stats.tsx",
   ]);
 
   it.skipIf(!CAN_RUN)("no screen claims the initial focus twice unconditionally", () => {

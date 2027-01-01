@@ -39,6 +39,7 @@ export default function GuestWatch() {
   const [duration, setDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [showControls, setShowControls] = useState(true);
 
   const videoSource = useMemo(() => {
@@ -119,6 +120,7 @@ export default function GuestWatch() {
       }),
       player.addListener("statusChange", (ev) => {
         setIsBuffering(ev.status === "loading");
+        setFailed(ev.status === "error");
         withPlayer((p) => { setIsPlaying(p.playing); setDuration(p.duration); });
       }),
       player.addListener("playingChange", () => {
@@ -184,6 +186,12 @@ export default function GuestWatch() {
   return (
     <View style={styles.root}>
       <VideoView player={player} style={{ width, height }} nativeControls={false} contentFit="contain" />
+
+      {failed && (
+        <View style={styles.center} pointerEvents="none">
+          <Text style={styles.time}>{t("player.playbackFailed")}</Text>
+        </View>
+      )}
 
       {isBuffering && (
         <View style={styles.center} pointerEvents="none">

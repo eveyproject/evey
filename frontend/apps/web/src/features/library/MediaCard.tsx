@@ -18,6 +18,7 @@ import { artworkUrl } from "./artworkUrl";
 import { PosterPlaceholder } from "./PosterPlaceholder";
 import { ICON } from "@/constants/iconSizes";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { oneDecimal } from "@/utils/uiLocale";
 
 // A pointer resting on a card means it: the page is fetched sooner than on a
 // television's focus.
@@ -322,7 +323,7 @@ export const MediaCard = memo(function MediaCard({
             }}
           >
             <Star size={ICON.xs} fill="currentColor" />
-            {item.communityRating.toFixed(1)}
+            {oneDecimal(item.communityRating)}
           </span>
         )}
 

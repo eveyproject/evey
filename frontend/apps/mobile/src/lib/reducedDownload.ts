@@ -118,6 +118,7 @@ export async function startReducedDownload(
   registerDownloadInFlight(mediaItemId, title);
 
   const dir = stagingRoot(mediaItemId);
+  let collecting = false;
   try {
     const serverUrl = await getServerUrl();
     if (!serverUrl) throw new Error("Not authenticated");
@@ -132,13 +133,14 @@ export async function startReducedDownload(
     if (started.slices && started.slices > 0) job.slices = started.slices;
     if (started.durationMs && started.durationMs > 0) durationMs = started.durationMs;
 
+    collecting = true;
     for (let i = 0; i < job.slices; i++) {
       throwIfCancelled(job);
       const slicePath = `${dir}/${sliceFileName(i)}`;
       if (!(await fileExists(slicePath))) {
         await waitForSlice(mediaItemId, i, job);
         throwIfCancelled(job);
-        await fetchSlice(mediaItemId, i, slicePath, serverUrl, job, () => {
+        await collectSlice(mediaItemId, i, slicePath, serverUrl, job, () => {
           // Whole-download progress: the slices are the transfer, the join is
           // the last tenth. An honest 0..1 beats a bar that jumps at the end.
           notifyDownloadProgress(mediaItemId, (job.collected + 0.5) / job.slices * 0.9);
@@ -149,6 +151,7 @@ export async function startReducedDownload(
     }
 
     throwIfCancelled(job);
+    collecting = false;
     // The Apple build of the join writes MP4, the one container its player opens.
     const ext = Platform.OS === "ios" ? "mp4" : "mkv";
     const slicesSize = await totalSliceSize(dir, job.slices);
@@ -190,11 +193,14 @@ export async function startReducedDownload(
   } catch (err) {
     // The toast only names a family of failures: the reason goes to the log.
     if (!job.cancelled) console.warn(`evey-dl reduced failed ${mediaItemId}`, err);
-    // A cancelled or failed reduced download leaves nothing behind: the
-    // staging dir is ours alone, and the server job is the server's copy of
-    // the same abandoned work.
-    await cleanupStaging(dir);
-    void discardServerJob(mediaItemId);
+    // A cut in the middle of the collection keeps the slices already here and
+    // the server's production: asked again, the download starts from there
+    // (purgeOrphanedDownloads drops what nobody came back for). Cancelled, or
+    // refused by the join, it leaves nothing behind.
+    if (job.cancelled || !collecting) {
+      await cleanupStaging(dir);
+      void discardServerJob(mediaItemId);
+    }
     throw err;
   } finally {
     releaseReducedJob(mediaItemId);
@@ -246,6 +252,35 @@ async function waitForSlice(mediaItemId: string, index: number, job: ReducedJob)
   }
 }
 
+const SLICE_RETRY_MS = [5_000, 30_000, 120_000];
+
+/** One slice, retried across a dropped connection. Received beside its name and
+ * renamed once whole: the app killed mid-transfer would otherwise leave half a
+ * slice that the next run takes for a complete one. */
+async function collectSlice(
+  mediaItemId: string,
+  index: number,
+  slicePath: string,
+  serverUrl: string,
+  job: ReducedJob,
+  onProgress: () => void,
+): Promise<void> {
+  const partPath = `${slicePath}.part`;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await deleteDownloadedFileAnywhere(partPath);
+      await fetchSlice(mediaItemId, index, partPath, serverUrl, job, onProgress);
+      await FileSystem.moveAsync({ from: toFileUri(partPath), to: toFileUri(slicePath) });
+      return;
+    } catch (err) {
+      if (job.cancelled || attempt >= SLICE_RETRY_MS.length) throw err;
+      console.warn(`evey-dl reduced slice ${index} of ${mediaItemId}, retrying`, err);
+      await waitOrWake(SLICE_RETRY_MS[attempt], job);
+      throwIfCancelled(job);
+    }
+  }
+}
+
 /** One slice, through the same background engine as a normal download - the
  * app WILL be backgrounded during an hour-long collection. */
 async function fetchSlice(
@@ -269,7 +304,11 @@ async function fetchSlice(
 
   await new Promise<void>((resolve, reject) => {
     const task = createDownloadTask({ id: taskId, url, destination: destPath, metadata: { mediaItemId, index } });
-    job.stopTransfer = () => { void task.stop().catch(() => undefined); };
+    // A stopped task fires no event: the cancel settles the wait itself.
+    job.stopTransfer = () => {
+      void task.stop().catch(() => undefined);
+      reject(new Error("Download cancelled"));
+    };
     task
       .progress(onProgress)
       .done(() => {

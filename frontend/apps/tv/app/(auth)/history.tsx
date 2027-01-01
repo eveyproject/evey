@@ -1,5 +1,6 @@
-import { useCallback } from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../src/components/FocusScroll";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,6 +58,9 @@ export default function HistoryScreen() {
         signal,
       ),
     getNextPageParam: (last) => last.pagination?.nextCursor || undefined,
+    // What was just watched is the reason to open this screen: a list kept
+    // from the last visit showed it empty, or without the title.
+    refetchOnMount: "always",
   });
   const items = data?.pages.flatMap((p) => p.items ?? []) ?? [];
   const handleEndReached = useCallback(() => {
@@ -74,18 +78,54 @@ export default function HistoryScreen() {
     },
   });
 
+  // A removed row takes the focus away with it, and the remote then landed
+  // on the first title: one more press opened it instead of removing the next
+  // entry. The removal button of the row that takes the place inherits it.
+  const leaving = useRef<{ gone: string; heir: string | null } | null>(null);
+  const [heir, setHeir] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
+  // A list that fills in under the empty state has its first row ask too.
+  const count = useRef(items.length);
+  const [firstRow, setFirstRow] = useState(0);
+  const ids = items.map((i) => i.mediaItemId ?? "").join("|");
+  useEffect(() => {
+    const present = ids ? ids.split("|") : [];
+    if (count.current === 0 && present.length > 0 && data) setFirstRow((n) => n + 1);
+    if (data) count.current = present.length;
+    const left = leaving.current;
+    if (!left || present.includes(left.gone)) return;
+    leaving.current = null;
+    if (left.heir && present.includes(left.heir)) setHeir((h) => ({ id: left.heir, n: h.n + 1 }));
+  }, [ids, data]);
+
+  // Only the row that opened the screen asks for the focus: the one that
+  // becomes first after a removal would take it back from the button.
+  const opener = useRef<string | null>(null);
+  if (opener.current === null && items.length > 0) opener.current = items[0]?.mediaItemId ?? "";
+
   const renderHistoryItem = useCallback(
     ({ item, index }: { item: V1WatchProgress; index: number }) => (
       <HistoryItem
         item={item}
         theme={theme}
-        isFirst={index === 0}
+        isFirst={(item.mediaItemId ?? "") === opener.current}
+        focusRequest={index === 0 ? firstRow : 0}
+        removeFocusRequest={heir.id !== null && heir.id === item.mediaItemId ? heir.n : 0}
         onPress={() => item.mediaItemId && router.push(`/media/${item.mediaItemId}`)}
-        onRemove={demo ? undefined : () => item.mediaItemId && unwatch.mutate({ mediaItemId: item.mediaItemId })}
+        onRemove={
+          demo
+            ? undefined
+            : () => {
+                if (!item.mediaItemId) return;
+                const next = items[index + 1] ?? items[index - 1];
+                leaving.current = { gone: item.mediaItemId, heir: next?.mediaItemId ?? null };
+                unwatch.mutate({ mediaItemId: item.mediaItemId });
+              }
+        }
         isPending={unwatch.isPending}
       />
     ),
-    [theme, unwatch, demo],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, unwatch, demo, heir, firstRow, ids],
   );
 
   // "Empty" and "the server did not answer" are different sentences, and this
@@ -114,10 +154,10 @@ export default function HistoryScreen() {
           </FocusableCard>
         </View>
       ) : (
-        <FlatList
+        <TVFlatList
           data={items}
           keyExtractor={tvHistoryKeyExtractor}
-          contentContainerStyle={{ paddingHorizontal: DEEP_SCREEN_GUTTER, paddingBottom: 64 }}
+          contentContainerStyle={{ paddingHorizontal: DEEP_SCREEN_GUTTER, paddingTop: 10, paddingBottom: 64 }}
           ItemSeparatorComponent={TVHistorySeparator}
           renderItem={renderHistoryItem}
           initialNumToRender={8}
@@ -136,6 +176,8 @@ function HistoryItem({
   item,
   theme,
   isFirst,
+  focusRequest,
+  removeFocusRequest,
   onPress,
   onRemove,
   isPending,
@@ -143,6 +185,8 @@ function HistoryItem({
   item: V1WatchProgress;
   theme: ReturnType<typeof useTheme>;
   isFirst?: boolean;
+  focusRequest?: number;
+  removeFocusRequest?: number;
   onPress: () => void;
   // Absent on the demo: the history is the shared account's there.
   onRemove?: () => void;
@@ -157,6 +201,7 @@ function HistoryItem({
     <FocusableCard
       onPress={onPress}
       hasTVPreferredFocus={isFirst}
+      focusRequest={focusRequest}
       style={[styles.row, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
       accessibilityLabel={label}
     >
@@ -190,6 +235,7 @@ function HistoryItem({
     <FocusableCard
       onPress={onRemove}
       disabled={isPending}
+      focusRequest={removeFocusRequest}
       accessibilityLabel={t("auth.watchHistory.removeFromHistory", "Remove from history")}
       style={[styles.removeAction, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
     >
@@ -205,7 +251,7 @@ function HistoryItem({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: { fontSize: 30, fontWeight: "700", paddingHorizontal: DEEP_SCREEN_GUTTER, paddingTop: 32, paddingBottom: 16 },
+  header: { fontSize: 30, fontWeight: "700", paddingHorizontal: DEEP_SCREEN_GUTTER, paddingTop: 32, paddingBottom: 6 },
   rowWrap: { flexDirection: "row", alignItems: "stretch", gap: 10 },
   row: { flex: 1, flexDirection: "row", alignItems: "center", padding: 20 },
   removeAction: { justifyContent: "center", paddingHorizontal: 24 },

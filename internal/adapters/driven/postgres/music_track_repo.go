@@ -960,6 +960,22 @@ func (r *MusicTrackRepository) SetAlbumCoverArtURL(ctx context.Context, libraryI
 	return err
 }
 
+func (r *MusicTrackRepository) UpdateFileStat(ctx context.Context, id string, size int64, modTime time.Time) error {
+	ctx, span := tracing.StartSpan(ctx, "postgres.musictrack.UpdateFileStat")
+	defer span.End()
+	span.SetAttributes(attribute.String("music_track.id", id))
+	ctx, cancel := withTimeout(ctx, defaultQueryTimeout)
+	defer cancel()
+	_, err := txFromCtx(ctx, r.db).ExecContext(ctx,
+		`UPDATE music_tracks SET file_size = $1, mod_time = $2, updated_at = NOW() WHERE id = $3`,
+		size, modTime, id)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
 func (r *MusicTrackRepository) UpdateFilePath(ctx context.Context, id, newPath string, modTime time.Time) error {
 	ctx, span := tracing.StartSpan(ctx, "postgres.musictrack.UpdateFilePath")
 	defer span.End()

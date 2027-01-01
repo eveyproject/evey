@@ -8,7 +8,7 @@ import {
   type PlaySessionInitial,
   type PlaySessionResult,
 } from "@evey/client/native/playSession";
-import { getServerUrl } from "../lib/server-config";
+import { currentServerUrl } from "../lib/server-config";
 import { getDeviceDolbyVisionSupport, getDeviceHdrSupport } from "../lib/deviceCodecs";
 import { probeMaxOutputChannels } from "../lib/outputChannels";
 
@@ -43,7 +43,7 @@ async function detectNetworkType(): Promise<"wifi" | "cellular"> {
 const PHONE: PlaySessionDevice = {
   id: "evey-mobile",
   name: "Evey Mobile",
-  getServerUrl,
+  getServerUrl: currentServerUrl,
   probeMaxOutputChannels,
   probeHdr: getDeviceHdrSupport,
   probeDolbyVision: getDeviceDolbyVisionSupport,

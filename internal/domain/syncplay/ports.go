@@ -52,6 +52,10 @@ type RoomRepository interface {
 	// The IDS, not just a count: each deleted room may have minted guest stream
 	// tokens, and a token whose room is gone must go with it.
 	DeleteStaleEmptyRooms(ctx context.Context, olderThan time.Time) ([]string, error)
+	// ForgetMembers empties every room, as of now. A member is a live socket:
+	// none survives the process that held it, and a room still counting one
+	// after a restart was never swept.
+	ForgetMembers(ctx context.Context) error
 	// CountActiveByHost returns how many rooms this user currently hosts. The
 	// Hub uses it to cap per-user room creation: the janitor bounds growth in
 	// time, but a scripted create loop could still spike the table between

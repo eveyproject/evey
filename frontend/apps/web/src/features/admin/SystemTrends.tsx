@@ -8,6 +8,7 @@ import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, Tooltip, XAxis, 
 import { useCssVar } from "@/hooks/useCssVar";
 import { formatBps } from "./DashboardStatCard";
 import { formatBytesPerSecond } from "./DiskIO";
+import { uiLocale } from "@/utils/uiLocale";
 
 export type TrendRange = "24h" | "7d" | "30d";
 
@@ -208,7 +209,7 @@ function TrendTooltip({ active, payload, chart, t }: TrendTooltipProps) {
   const p = payload[0].payload;
   return (
     <div className="rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-xs shadow-md">
-      <div className="text-[var(--text-muted)] mb-1">{new Date(p.t).toLocaleString()}</div>
+      <div className="text-[var(--text-muted)] mb-1">{new Date(p.t).toLocaleString(uiLocale())}</div>
       {chart.series.map((s) => (
         <div key={s.key} className="flex justify-between gap-4 text-[var(--text)]">
           <span>{t(s.labelKey)}</span>

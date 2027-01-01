@@ -125,16 +125,25 @@ async function writePending(items: PendingDownload[]) {
   await FileSystem.writeAsStringAsync(PENDING_FILE, JSON.stringify(items));
 }
 
-async function setPending(rec: PendingDownload) {
-  const rest = (await readPending()).filter((p) => p.mediaItemId !== rec.mediaItemId);
-  await writePending([...rest, rec]);
+// One read-modify-write at a time: two downloads starting together would both
+// begin from the same list, and the second write would drop the first record.
+let pendingChain: Promise<unknown> = Promise.resolve();
+
+function updatePending(change: (all: PendingDownload[]) => PendingDownload[]): Promise<void> {
+  const run = pendingChain.then(async () => {
+    const all = await readPending();
+    const next = change(all);
+    if (next.length !== all.length || next.some((p, i) => p !== all[i])) await writePending(next);
+  });
+  pendingChain = run.catch(() => undefined);
+  return run;
 }
 
-async function clearPending(mediaItemId: string) {
-  const all = await readPending();
-  const rest = all.filter((p) => p.mediaItemId !== mediaItemId);
-  if (rest.length !== all.length) await writePending(rest);
-}
+const setPending = (rec: PendingDownload) =>
+  updatePending((all) => [...all.filter((p) => p.mediaItemId !== rec.mediaItemId), rec]);
+
+const clearPending = (mediaItemId: string) =>
+  updatePending((all) => all.filter((p) => p.mediaItemId !== mediaItemId));
 
 // Track in-flight downloads in memory so the UI can subscribe to progress
 // updates without re-binding callbacks on every render. Cleared on done/error.
@@ -161,8 +170,21 @@ interface ActiveDownloadHandle {
   task: DownloadTask;
   destPath: string;
   unsubscribe?: () => void;
+  /** Settles startDownload's promise: a stopped task never fires an event, and
+   * a batch waiting on it would never reach its next title. */
+  reject?: (err: Error) => void;
 }
 const activeDownloads = new Map<string, ActiveDownloadHandle>();
+// Asked for but not handed to the OS yet (token, poster): nothing to stop, so
+// a cancel raises the flag and startDownload gives up at its next step.
+const startingDownloads = new Map<string, { cancelled: boolean }>();
+
+const ERR_CANCELLED = "Download cancelled";
+
+/** The viewer stopped it: not a failure, nothing to report. */
+export function isDownloadCancelled(err: unknown): boolean {
+  return err instanceof Error && err.message === ERR_CANCELLED;
+}
 
 async function ensureDir() {
   const info = await FileSystem.getInfoAsync(DOWNLOAD_DIR);
@@ -875,6 +897,8 @@ export async function startDownload(
   const unsubscribeProgress = onProgress ? subscribeToProgress(mediaItemId, onProgress) : undefined;
   inFlight.set(mediaItemId, { totalBytes: 0, downloadedBytes: 0 });
   inFlightTitles.set(mediaItemId, title);
+  const starting = { cancelled: false };
+  startingDownloads.set(mediaItemId, starting);
 
   let audioCodecs = opts?.audioCodecs;
   if (kind === "video" && !audioCodecs?.length) {
@@ -902,8 +926,9 @@ export async function startDownload(
   const cancelled = () => {
     inFlight.delete(mediaItemId);
     inFlightTitles.delete(mediaItemId);
+    startingDownloads.delete(mediaItemId);
     unsubscribeProgress?.();
-    return new Error("Download cancelled");
+    return new Error(ERR_CANCELLED);
   };
   let downloadQuery = "";
   if (serverCompatWanted && !opts?.downloadPath) {
@@ -977,6 +1002,11 @@ export async function startDownload(
   } catch (err) {
     console.warn("evey-dl pending record", err);
   }
+  if (starting.cancelled) {
+    await clearPending(mediaItemId).catch(() => undefined);
+    throw cancelled();
+  }
+  startingDownloads.delete(mediaItemId);
 
   return new Promise<string>((resolve, reject) => {
     const task = createDownloadTask({
@@ -992,7 +1022,7 @@ export async function startDownload(
       metadata: { title, ext, authContext, audioCodecs, display, destPath },
     });
 
-    activeDownloads.set(mediaItemId, { task, destPath, unsubscribe: unsubscribeProgress });
+    activeDownloads.set(mediaItemId, { task, destPath, unsubscribe: unsubscribeProgress, reject });
 
     task
       .begin(({ expectedBytes }) => {
@@ -1103,6 +1133,13 @@ export async function rehydrateBackgroundDownloads(): Promise<void> {
     return;
   }
   for (const task of tasks) {
+    // A slice of a reduced copy: the collection that wanted it died with the
+    // app, and on its own it is not a film to list.
+    if (SLICE_TASK_RE.test(task.id)) {
+      await task.stop().catch(() => undefined);
+      completeHandler(task.id)?.catch(() => undefined);
+      continue;
+    }
     const mediaItemId = task.id;
     const meta = (task.metadata as { title?: string; ext?: string; authContext?: DownloadAuthContext; audioCodecs?: string[]; display?: DownloadDisplay; destPath?: string }) ?? {};
     const title = meta.title ?? mediaItemId;
@@ -1199,7 +1236,7 @@ async function reconcilePendingDownloads(liveIds: Set<string>): Promise<void> {
       const info = await FileSystem.getInfoAsync(toFileUri(rec.destPath));
       if (info.exists && rec.expectedBytes && rec.expectedBytes > 0 && (info.size ?? 0) >= rec.expectedBytes) {
         console.log(`evey-dl reconcile ${rec.mediaItemId}: complete on disk (${info.size}), indexing lost completion`);
-        await persistDownloaded(rec.mediaItemId, rec.title, rec.destPath, info.size ?? rec.expectedBytes, rec.authContext, rec.audioCodecs);
+        await persistDownloaded(rec.mediaItemId, rec.title, rec.destPath, info.size ?? rec.expectedBytes, rec.authContext, rec.audioCodecs, rec.display);
         await clearPending(rec.mediaItemId);
         // Same follow-up a live completion gets. The import cannot be
         // hoisted: audioCompatPass imports back into this module.
@@ -1254,6 +1291,11 @@ export async function cancelDownload(mediaItemId: string): Promise<void> {
   // on the server rather than downloading), so it cancels itself.
   const reduced = await import("./reducedDownload");
   if (reduced.cancelReducedDownload(mediaItemId)) return;
+  const starting = startingDownloads.get(mediaItemId);
+  if (starting) {
+    starting.cancelled = true;
+    return;
+  }
   const handle = activeDownloads.get(mediaItemId);
   if (!handle) return;
   await clearPending(mediaItemId).catch(() => undefined);
@@ -1264,6 +1306,7 @@ export async function cancelDownload(mediaItemId: string): Promise<void> {
   try { await handle.task.stop(); } catch (err) { console.warn("caught", err); }
   completeHandler(mediaItemId)?.catch(() => undefined);
   await deleteMediaFileAnywhere(handle.destPath);
+  handle.reject?.(new Error(ERR_CANCELLED));
 }
 
 export async function deleteDownload(mediaItemId: string): Promise<void> {
@@ -1374,6 +1417,18 @@ export async function getDownloadPath(
 // The sweep recognizes OUR files by this exact contract and never touches
 // anything else living in the same system-managed directory.
 const PRIVATE_DOWNLOAD_RE = /^evey-(.+)\.([a-z0-9]+)$/;
+const SLICE_TASK_RE = /#s\d+$/;
+// The slices of a reduced copy, kept for a retry (reducedDownload.ts). Past
+// this age nobody is coming back for them.
+const REDUCED_STAGING_RE = /^evey-reduced-(.+)$/;
+const REDUCED_STAGING_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+
+async function isStaleStaging(name: string): Promise<boolean> {
+  const id = REDUCED_STAGING_RE.exec(name)?.[1];
+  if (!id || inFlight.has(id)) return false;
+  const info = await FileSystem.getInfoAsync(toFileUri(`${directories.documents}/${name}`));
+  return info.exists && !!info.modificationTime && Date.now() - info.modificationTime * 1000 > REDUCED_STAGING_MAX_AGE_MS;
+}
 
 /**
  * Deletes app-private download files that no index entry references anymore.
@@ -1403,9 +1458,7 @@ export async function purgeOrphanedDownloads(): Promise<number> {
   let purged = 0;
   for (const name of names) {
     const m = PRIVATE_DOWNLOAD_RE.exec(name);
-    if (!m) continue;
-    const mediaItemId = m[1];
-    if (referenced.has(mediaItemId) || activeDownloads.has(mediaItemId) || inFlight.has(mediaItemId)) {
+    if (m ? referenced.has(m[1]) || activeDownloads.has(m[1]) || inFlight.has(m[1]) : !(await isStaleStaging(name).catch(() => false))) {
       continue;
     }
     try {

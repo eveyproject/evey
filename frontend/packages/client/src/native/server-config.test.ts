@@ -13,7 +13,8 @@ vi.mock("expo-secure-store", () => ({
   }),
 }));
 
-import { getServerUrl, setServerUrl, clearServerUrl, pingServer, resolveServerUrl } from "./server-config";
+import { getServerUrl, setServerUrl, clearServerUrl, pingServer, resolveServerUrl, currentServerUrl } from "./server-config";
+import { useServerListStore } from "@evey/store";
 
 beforeEach(() => {
   Object.keys(store).forEach((k) => delete store[k]);
@@ -90,5 +91,23 @@ describe("resolveServerUrl", () => {
   it("returns null when neither knows a server", async () => {
     await clearServerUrl();
     expect(await resolveServerUrl(null)).toBeNull();
+  });
+});
+
+// A playback is asked from the same server as every other call: with the
+// stored address gone and a saved server active, the stream url had no host.
+describe("currentServerUrl", () => {
+  it("answers the active server when the stored address is gone", async () => {
+    const saved = useServerListStore.getState().addServer("http://active:9091");
+    useServerListStore.getState().setActiveServer(saved.id);
+    await clearServerUrl();
+    expect(await currentServerUrl()).toBe("http://active:9091");
+    useServerListStore.getState().setActiveServer(null);
+    useServerListStore.getState().removeServer(saved.id);
+  });
+
+  it("falls back to the stored address when no server is active", async () => {
+    await setServerUrl("http://legacy:9091");
+    expect(await currentServerUrl()).toBe("http://legacy:9091");
   });
 });

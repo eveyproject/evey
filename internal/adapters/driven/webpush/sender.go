@@ -92,7 +92,7 @@ func recordSizeFor(p notification.PushPlatform) int {
 	return webRecordSize
 }
 
-func (s *Sender) Send(_ context.Context, sub notification.PushSubscription, title, body string, data map[string]string) error {
+func (s *Sender) Send(ctx context.Context, sub notification.PushSubscription, title, body string, data map[string]string) error {
 	recordSize := recordSizeFor(sub.Platform)
 	raw, err := fitPayload(title, body, data, recordSize-recordOverhead)
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *Sender) Send(_ context.Context, sub notification.PushSubscription, titl
 	if s.httpClient != nil {
 		opts.HTTPClient = s.httpClient
 	}
-	resp, err := wp.SendNotification(raw, wpSub, opts)
+	resp, err := wp.SendNotificationWithContext(ctx, raw, wpSub, opts)
 	if err != nil {
 		return fmt.Errorf("webpush send: %w", err)
 	}

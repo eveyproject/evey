@@ -25,8 +25,11 @@ export function useFieldAboveKeyboard(editing: boolean) {
     return () => clearTimeout(timer);
   }, [editing]);
 
-  const target = active ? Math.max(0, fieldTop - GAP) : 0;
+  // Once editing is over the page is left to whatever took the focus: sent
+  // back to its top, a button under the field was focused out of sight.
+  const target = active ? Math.max(0, fieldTop - GAP) : null;
   const scrollToTarget = useCallback(() => {
+    if (target === null) return;
     scrollRef.current?.scrollTo?.({ y: target, animated: false });
   }, [target]);
   useEffect(scrollToTarget, [scrollToTarget]);

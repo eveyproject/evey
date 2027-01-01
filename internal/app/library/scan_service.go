@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -204,7 +205,7 @@ func (s *ScanService) WithStaleReprobePace(r rate.Limit, burst int) *ScanService
 }
 
 // WithFileSettle makes the scan leave alone a file modified less than window
-// ago: it is still being copied. On 2026-09-25 an episode was ingested
+// ago: it is still being copied. An episode was once ingested
 // mid-transfer ("invalid VINT: leading zero byte" on its truncated tail) and
 // every analysis ran on half a file.
 func (s *ScanService) WithFileSettle(window time.Duration) *ScanService {
@@ -690,15 +691,19 @@ func (s *ScanService) scanDirectories(ctx context.Context, lib *library.Library,
 			continue
 		}
 		// A file still being copied counts as present (the pruner must not
-		// drop the item it may be replacing) but is not analysed yet.
+		// drop the item it may be replacing) but is not analysed yet. So does
+		// a link whose target does not answer (an unmounted disk): its item is
+		// neither analysed, nor updated, nor dropped.
 		for _, f := range all {
 			seenPaths[f.Path] = struct{}{}
 		}
+		listedCount := len(all)
+		all = slices.DeleteFunc(slices.Clone(all), func(f library.ScannedFile) bool { return f.TargetMissing })
 		// A root that returned no files (and no error) is suspect: it may be a
 		// dropped/empty NFS-SMB mount rather than a genuinely empty folder. Record
 		// it so the pruner won't delete the items that live under it (see the
 		// degraded-mount guard in OrphanPruner.Prune).
-		if len(all) == 0 {
+		if listedCount == 0 {
 			emptyRoots = append(emptyRoots, path)
 		}
 		files, n := s.splitSettled(all, time.Now())
@@ -776,16 +781,8 @@ func (s *ScanService) detectChanges(ctx context.Context, files []library.Scanned
 			}
 		}
 
-		if movedID, isMove := idx.Moved(f.Path, f.Fingerprint); isMove {
+		if movedID, isMove := idx.Moved(f.Path, f.Fingerprint, s.scanner.FileExists); isMove {
 			fullItem, getErr := s.mediaItems.GetByID(ctx, shared.MediaItemID(movedID))
-			if getErr == nil && fullItem.File != nil && s.scanner.FileExists(fullItem.File.Path) {
-				// The matched item's file is still on disk: f shares its size+mtime
-				// fingerprint but is a DISTINCT file (a collision, e.g. cp -p), not a
-				// move. Process it as a new item instead of repointing the existing
-				// one onto f's path (which would erase the original from the library).
-				toProcess = append(toProcess, scanWork{file: f})
-				continue
-			}
 			if getErr != nil {
 				slog.WarnContext(ctx, "get moved item", slog.String("media_id", movedID), slog.Any("err", getErr))
 			} else {
@@ -1148,7 +1145,7 @@ func (s *ScanService) createMediaFile(ctx context.Context, libraryID, parentID s
 	// forever, and an empty container reads as "incompatible" in the playback
 	// decision, forcing a remux that the source never needed.
 	if !dur.IsZero() || container != "" || !probedOK || item.File.StreamProbeVersion != 0 {
-		if err := s.mediaItems.Update(ctx, item); err != nil {
+		if err := s.writeScanned(ctx, item); err != nil {
 			slog.WarnContext(ctx, "update media item after probe failed", slog.String("media_id", string(item.ID)), slog.Any("err", err))
 		}
 	}
@@ -1173,6 +1170,29 @@ func (s *ScanService) createMediaFile(ctx context.Context, libraryID, parentID s
 		OccurredAt:  time.Now(),
 	})
 	return true, nil
+}
+
+// writeScanned writes what the scan knows of an item, its file and its parent,
+// on the row as it is now. The caller's copy was read before a probe, or at the
+// start of the pass: written whole, it undid the edits made meanwhile.
+func (s *ScanService) writeScanned(ctx context.Context, item *library.MediaItem) error {
+	fresh, err := s.mediaItems.GetByID(ctx, item.ID)
+	if err != nil {
+		return err
+	}
+	fresh.File, fresh.ParentID, fresh.UpdatedAt = item.File, item.ParentID, item.UpdatedAt
+	*item = *fresh
+	return s.mediaItems.Update(ctx, item)
+}
+
+// recordedAsItsLink reports a row whose size and date are those of the
+// symbolic link the file is reached through, not of the file: the same file,
+// described by the wrong entry.
+func recordedAsItsLink(stored *library.MediaFile, f library.ScannedFile) bool {
+	if f.LinkModTime.IsZero() || stored.Size != f.LinkSize {
+		return false
+	}
+	return scanindex.SameMtime(stored.ModTime, f.LinkModTime)
 }
 
 // updateMediaFile reconciles an existing MediaItem against the freshly
@@ -1208,7 +1228,7 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 			existing.ParentID = parentID
 			existing.File.ModTime = f.ModTime
 			existing.UpdatedAt = time.Now()
-			if err := s.mediaItems.Update(ctx, existing); err != nil {
+			if err := s.writeScanned(ctx, existing); err != nil {
 				slog.WarnContext(ctx, "update media item failed", slog.String("media_id", string(existing.ID)), slog.Any("err", err))
 			}
 		}
@@ -1226,6 +1246,17 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 			s.staleReprobes.Allow() && !s.isPlaying(ctx, existing.ID) {
 			s.recheckContainer(ctx, existing, f.Path)
 		}
+		return
+	}
+	if existing.File.Path == f.Path && existing.ParentID == parentID && recordedAsItsLink(existing.File, f) {
+		// The row carries the link's own size and date, the file behind it is
+		// the one already probed: it is described again, and nothing hanging
+		// off its bytes is remade or announced.
+		if err := s.mediaItems.AdoptFileStat(ctx, existing.ID, f.Size, f.ModTime, f.Fingerprint); err != nil {
+			slog.WarnContext(ctx, "correcting a linked file's size and date failed", slog.String("media_id", string(existing.ID)), slog.Any("err", err))
+			return
+		}
+		existing.File.Size, existing.File.ModTime, existing.File.Fingerprint = f.Size, f.ModTime, f.Fingerprint
 		return
 	}
 	previousDurationMs := existing.File.Duration.Milliseconds()
@@ -1250,7 +1281,7 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 	// changed, and the loop pins CPU forever. Updating first means a
 	// timeout only loses the duration_ms refresh (recoverable next scan)
 	// instead of the change-detection cornerstone.
-	if err := s.mediaItems.Update(ctx, existing); err != nil {
+	if err := s.writeScanned(ctx, existing); err != nil {
 		slog.WarnContext(ctx, "update media item failed", slog.String("media_id", string(existing.ID)), slog.Any("err", err))
 	}
 	dur, container, probedOK := s.ProbeAndStoreStreams(ctx, string(existing.ID), f.Path)
@@ -1271,7 +1302,7 @@ func (s *ScanService) updateMediaFile(ctx context.Context, existing *library.Med
 	s.probeInterleave(ctx, existing.File, f.Path)
 	s.checkContainer(ctx, existing.File, f.Path)
 	existing.UpdatedAt = time.Now()
-	if err := s.mediaItems.Update(ctx, existing); err != nil {
+	if err := s.writeScanned(ctx, existing); err != nil {
 		slog.WarnContext(ctx, "update media item after probe failed", slog.String("media_id", string(existing.ID)), slog.Any("err", err))
 	}
 	if s.metadata != nil {
@@ -1352,7 +1383,7 @@ func (s *ScanService) reprobeStreamlessFile(ctx context.Context, item *library.M
 			slog.Int("attempts", item.File.StreamProbeAttempts))
 	}
 	item.UpdatedAt = time.Now()
-	if err := s.mediaItems.Update(ctx, item); err != nil {
+	if err := s.writeScanned(ctx, item); err != nil {
 		slog.WarnContext(ctx, "update media item after re-probe failed", slog.String("media_id", string(item.ID)), slog.Any("err", err))
 	}
 }
@@ -1383,7 +1414,7 @@ func (s *ScanService) reprobeStaleVersion(ctx context.Context, item *library.Med
 	}
 	item.File.StreamProbeVersion = library.StreamProbeVersion
 	defer func() {
-		if err := s.mediaItems.Update(ctx, item); err != nil {
+		if err := s.writeScanned(ctx, item); err != nil {
 			slog.WarnContext(ctx, "update media item after version re-probe failed", slog.String("media_id", string(item.ID)), slog.Any("err", err))
 		}
 	}()
@@ -1432,7 +1463,7 @@ func (s *ScanService) recheckContainer(ctx context.Context, item *library.MediaI
 		return
 	}
 	item.UpdatedAt = time.Now()
-	if err := s.mediaItems.Update(ctx, item); err != nil {
+	if err := s.writeScanned(ctx, item); err != nil {
 		slog.WarnContext(ctx, "update media item after container check failed", slog.String("media_id", string(item.ID)), slog.Any("err", err))
 	}
 }

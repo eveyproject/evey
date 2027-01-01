@@ -26,6 +26,7 @@ import { ExternalTitleLink, RequestFacts, RequestOverview } from "@/features/req
 import { RequestProgress } from "@/features/requests/RequestFulfillment";
 import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/requests")({
   component: RequestsPage,
@@ -348,7 +349,7 @@ function MineTab({
                   the status badge next to it already carries the wording. */}
               {r.answeredAt && (
                 <span className="text-xs text-[var(--text-muted)]">
-                  {new Date(r.answeredAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}
+                  {new Date(r.answeredAt).toLocaleDateString(uiLocale(), { year: "numeric", month: "long", day: "numeric" })}
                 </span>
               )}
             </div>

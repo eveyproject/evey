@@ -1,5 +1,6 @@
-import { View, Text, Modal, Pressable, StyleSheet } from "react-native";
+import { Text, Modal, Pressable, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
+import { TVScrollView } from "./FocusScroll";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
 import { FONT_SIZE } from "@evey/theme";
@@ -12,6 +13,8 @@ import type { PlayerAudioStream as AudioStream } from "@evey/api";
 interface AudioTrackPickerProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   streams: AudioStream[];
   currentIndex: number;
   onSelect: (index: number) => void;
@@ -23,7 +26,7 @@ function formatLabel(s: AudioStream): string {
   return detail ? `${lang} - ${detail}` : lang;
 }
 
-export function AudioTrackPicker({ visible, onClose, streams, currentIndex, onSelect }: AudioTrackPickerProps) {
+export function AudioTrackPicker({ visible, onClose, onBack, streams, currentIndex, onSelect }: AudioTrackPickerProps) {
   const { t } = useTranslation();
   const theme = useTheme();
 
@@ -33,7 +36,7 @@ export function AudioTrackPicker({ visible, onClose, streams, currentIndex, onSe
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}
@@ -41,7 +44,7 @@ export function AudioTrackPicker({ visible, onClose, streams, currentIndex, onSe
           focusable={false}
         >
           <Text style={[styles.title, { color: theme.colors.text }]}>{t("player.settings.audio")}</Text>
-          <View style={styles.list}>
+          <TVScrollView style={styles.scroll} contentContainerStyle={styles.list}>
             {streams.map((s) => {
               const active = s.index === currentIndex;
               const label = tagAudioTrackLabel(formatLabel(s), s, (k) => t(k));
@@ -62,12 +65,14 @@ export function AudioTrackPicker({ visible, onClose, streams, currentIndex, onSe
                 </FocusableCard>
               );
             })}
-          </View>
+          </TVScrollView>
         </Pressable>
       </Pressable>
     </Modal>
   );
 }
+
+const LIST_INSET = 16;
 
 const styles = StyleSheet.create({
   backdrop: {
@@ -80,6 +85,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 24,
     minWidth: 400,
+    // A file with many tracks: the list scrolls inside the sheet, which used to
+    // grow past both edges of the screen.
+    maxHeight: "88%",
     maxWidth: 560,
   },
   title: {
@@ -88,8 +96,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 16,
   },
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -LIST_INSET },
+  // Room for the focused row's zoom and ring inside the scroller's own edges.
   list: {
     gap: 4,
+    paddingHorizontal: LIST_INSET,
+    paddingVertical: 6,
   },
   row: {
     flexDirection: "row",

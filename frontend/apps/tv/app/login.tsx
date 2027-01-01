@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, BackHandler, ScrollView, StyleSheet } from "react-native";
+import { View, Text, TextInput, ActivityIndicator, Alert, BackHandler, StyleSheet } from "react-native";
+import { TVScrollView, RevealPressable } from "../src/components/FocusScroll";
 import { router, useFocusEffect } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useUserServiceLogin, useAdminSystemServiceGetSetupStatus } from "@evey/api";
@@ -117,7 +118,7 @@ export default function Login() {
   // under the fields must stay within reach, and the fields themselves are
   // brought to the top of the screen while one of them is edited.
   return (
-    <ScrollView
+    <TVScrollView
       ref={keyboard.scrollRef}
       onLayout={keyboard.onViewportLayout}
       onContentSizeChange={keyboard.onContentSizeChange}
@@ -178,7 +179,7 @@ export default function Login() {
         ]}
       />
 
-      <Pressable
+      <RevealPressable
         onPress={handleLogin}
         disabled={isPending}
         onFocus={() => setLoginBtnFocused(true)}
@@ -191,7 +192,7 @@ export default function Login() {
           {
             backgroundColor: theme.colors.accent,
             borderRadius: theme.radii.md,
-            borderColor: loginBtnFocused ? "#fff" : "transparent",
+            borderColor: loginBtnFocused ? theme.colors.text : "transparent",
           },
         ]}
       >
@@ -200,11 +201,11 @@ export default function Login() {
         ) : (
           <Text style={[styles.buttonText, { color: theme.colors.onAccent }]}>{t("auth.login.signIn")}</Text>
         )}
-      </Pressable>
+      </RevealPressable>
 
       <View style={[styles.divider, { backgroundColor: theme.colors.border }]} />
 
-      <Pressable
+      <RevealPressable
         onPress={() => router.push("/quick-connect")}
         onFocus={() => setQcBtnFocused(true)}
         onBlur={() => setQcBtnFocused(false)}
@@ -226,11 +227,11 @@ export default function Login() {
         <Text style={[styles.qcHint, { color: theme.colors.textMuted }]}>
           {t("auth.login.recommendedForTV")}
         </Text>
-      </Pressable>
+      </RevealPressable>
 
       {/* A viewer with no account here, invited to a room: the code is the
           only thing asked. */}
-      <Pressable
+      <RevealPressable
         onPress={() => router.push("/watch-together")}
         onFocus={() => setGuestBtnFocused(true)}
         onBlur={() => setGuestBtnFocused(false)}
@@ -251,9 +252,9 @@ export default function Login() {
         <Text style={[styles.qcHint, { color: theme.colors.textMuted }]}>
           {t("auth.login.guestJoinDesc")}
         </Text>
-      </Pressable>
+      </RevealPressable>
 
-      <Pressable
+      <RevealPressable
         onPress={() => { void changeServer(); }}
         onFocus={() => setServerBtnFocused(true)}
         onBlur={() => setServerBtnFocused(false)}
@@ -265,8 +266,8 @@ export default function Login() {
         <Text style={[styles.serverText, { color: serverBtnFocused ? theme.colors.text : theme.colors.textMuted }]}>
           {t("mobile.settings.changeServer")}
         </Text>
-      </Pressable>
-    </ScrollView>
+      </RevealPressable>
+    </TVScrollView>
   );
 }
 

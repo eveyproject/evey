@@ -32,7 +32,7 @@ function Rail({ current }: { current: Route["name"] }) {
   const open = useCallback(() => setExpanded(true), []);
   const close = useCallback(() => setExpanded(false), []);
   return (
-    <FocusRoot focusKey="rail" className={`rail ${expanded ? "expanded" : ""}`}>
+    <FocusRoot focusKey="rail" forgetChild preferredChildFocusKey={NAV_ITEMS.some((item) => item.name === current) ? `rail:${current}` : undefined} className={`rail ${expanded ? "expanded" : ""}`}>
       <div className="rail-brand">{expanded ? <EveyWordmark height={20} /> : <EveyMark height={24} />}</div>
       {NAV_ITEMS.map((item) => (
         <Pressable

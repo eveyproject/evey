@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createLazyFileRoute } from "@tanstack/react-router";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { Info } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Tabs, tabId, tabPanelId } from "@/components/ui/Tabs";
 import { useServerConfig } from "@/features/admin/serverConfig/hooks";
@@ -55,7 +56,17 @@ function ServerConfigPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t("admin.serverConfig.title")} subtitle={t("admin.settingsLayout.pageSubtitle")} />
+      <PageHeader
+        title={t("admin.serverConfig.title")}
+        subtitle={
+          <Trans
+            t={t}
+            i18nKey="admin.settingsLayout.pageSubtitle"
+            // The same glyph as the InfoTooltip next to each setting.
+            components={{ icon: <Info size={14} role="img" aria-label="i" className="inline-block align-middle" /> }}
+          />
+        }
+      />
 
       {/* The menu sits outside DemoReadOnly: switching sections is reading,
           and the demo's disabled fieldset would freeze the tabs. */}

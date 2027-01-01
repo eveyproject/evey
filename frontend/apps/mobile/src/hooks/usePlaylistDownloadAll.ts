@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { libraryServiceGetMediaItem } from "@evey/api";
 import { toast } from "@evey/store";
 import { useActiveProfile } from "./useActiveProfile";
-import { startDownload, getDownloadPath } from "../lib/downloads";
+import { startDownload, getDownloadPath, isDownloadCancelled } from "../lib/downloads";
 import { buildDownloadAuthContext } from "../lib/downloadContext";
 import { confirmDownloadOnMobileData } from "../lib/mobileDataGate";
 import { downloadPlaylistItems } from "../lib/playlistDownload";
@@ -28,6 +28,7 @@ export function usePlaylistDownloadAll(mediaItemIds: string[]) {
         isDownloaded: async (id) => !!(await getDownloadPath(id)),
         start: (id, title, opts) => startDownload(id, title, undefined, opts),
         authContext: (item) => buildDownloadAuthContext(activeProfile, item),
+        isCancelled: isDownloadCancelled,
       });
       const summary = t("media.playlist.downloadAllDone", { started: r.started, skipped: r.skipped, failed: r.failed });
       if (r.failed > 0) toast.error(summary);

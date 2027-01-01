@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Modal, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Modal, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -71,6 +72,26 @@ export function FeedCustomizePanel({
     if (resetLockTimer.current) clearTimeout(resetLockTimer.current);
   }, []);
 
+  // The first row asks for the focus when the panel opens, and only then: a
+  // row moved to the top asked for it again and took it from the arrow just
+  // pressed, so the next OK hid a row instead of moving one.
+  const [opening, setOpening] = useState(false);
+  // The arrow that follows a moved row, so a second OK moves the same row
+  // again. Rows are keyed by place for that: keyed by feed, the row that
+  // changed place took its focused arrow out of the tree and the focus fell
+  // on the first row.
+  const [follow, setFollow] = useState({ index: -1, up: false, n: 0 });
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= rows.length) return;
+    const up = dir < 0 ? j > 0 : j === rows.length - 1;
+    setFollow((f) => ({ index: j, up, n: f.n + 1 }));
+    apply(moveRow(rows, i, dir));
+  };
+  useEffect(() => {
+    if (visible) setOpening(true);
+  }, [visible]);
+
   useEffect(() => {
     if (visible) {
       setRows(buildFeedRows(configs, libraryNames, pluginNames));
@@ -103,6 +124,7 @@ export function FeedCustomizePanel({
 
   const apply = useCallback(
     (next: FeedRow[]) => {
+      setOpening(false);
       setRows(next);
       void persist(next);
     },
@@ -161,11 +183,11 @@ export function FeedCustomizePanel({
             {t("media.home.customizeHintTv", "Press OK on a row to show or hide it")}
           </Text>
 
-          <ScrollView style={styles.list}>
+          <TVScrollView style={styles.list}>
             {rows.map((row, i) => (
-              <View key={row.feedType} style={[styles.row, { borderBottomColor: theme.colors.border }]}>
+              <View key={i} style={[styles.row, { borderBottomColor: theme.colors.border }]}>
                 <FocusableCard
-                  hasTVPreferredFocus={i === 0}
+                  hasTVPreferredFocus={opening && i === 0}
                   onPress={() => apply(toggleRow(rows, i))}
                   accessibilityLabel={label(row.feedType)}
                   accessibilityState={{ selected: row.enabled }}
@@ -188,7 +210,8 @@ export function FeedCustomizePanel({
                   </Text>
                 </FocusableCard>
                 <FocusableCard
-                  onPress={() => apply(moveRow(rows, i, -1))}
+                  onPress={() => move(i, -1)}
+                  focusRequest={follow.index === i && follow.up ? follow.n : 0}
                   disabled={i === 0}
                   accessibilityLabel={t("common.feeds.moveUp", "Move section up")}
                   style={styles.arrowBtn}
@@ -197,7 +220,8 @@ export function FeedCustomizePanel({
                   <Ionicons name="chevron-up" size={22} color={i === 0 ? theme.colors.border : theme.colors.text} />
                 </FocusableCard>
                 <FocusableCard
-                  onPress={() => apply(moveRow(rows, i, 1))}
+                  onPress={() => move(i, 1)}
+                  focusRequest={follow.index === i && !follow.up ? follow.n : 0}
                   disabled={i === rows.length - 1}
                   accessibilityLabel={t("common.feeds.moveDown", "Move section down")}
                   style={styles.arrowBtn}
@@ -211,7 +235,7 @@ export function FeedCustomizePanel({
                 </FocusableCard>
               </View>
             ))}
-          </ScrollView>
+          </TVScrollView>
 
           <View style={styles.footer}>
             <FocusableCard

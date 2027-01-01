@@ -1,10 +1,12 @@
-import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useLibraryServiceListLibraries } from "@evey/api";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import type { V1Library, V1LibraryType } from "@evey/api";
 import { FocusableCard } from "../../../src/components/FocusableCard";
+import { TVFlatList } from "../../../src/components/FocusScroll";
+import { FOCUS_REVEAL_MARGIN } from "../../../src/lib/focusReveal";
 import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 import { libraryFirstPageQueries } from "../../../src/lib/libraryGrid";
 
@@ -115,11 +117,11 @@ export default function LibraryScreen() {
         </FocusableCard>
       </View>
 
-      <FlatList
+      <TVFlatList
         data={libraries}
         keyExtractor={(item) => item.id ?? ""}
         renderItem={renderItem}
-        contentContainerStyle={{ padding: 24 }}
+        contentContainerStyle={{ padding: 24, paddingBottom: FOCUS_REVEAL_MARGIN }}
         ItemSeparatorComponent={() => <View style={{ height: 16 }} />}
       />
     </View>
@@ -133,6 +135,7 @@ const styles = StyleSheet.create({
   card: {
     padding: 24,
   },
+  // A row as wide as the screen: the usual zoom pushed its ring past both edges.
   name: { fontSize: 21, fontWeight: "600" },
   type: { fontSize: 17, marginTop: 4 },
   linkRow: { flexDirection: "row", gap: 12, paddingHorizontal: 24, paddingTop: 16 },

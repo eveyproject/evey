@@ -1,9 +1,11 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { RowEnd, TVFlatList } from "./FocusScroll";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { useMediaItemCollections } from "../api/collections";
 import { FocusableCard } from "./FocusableCard";
+import { FOCUS_ROW, FOCUS_ROW_CONTENT } from "../lib/focusRow";
 
 /**
  * The sagas a title belongs to, on the title's own page. Mirrors the web's
@@ -22,8 +24,11 @@ export function SagaSection({ mediaItemId }: { mediaItemId: string }) {
       <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>
         {t("media.collections.partOf")}
       </Text>
-      <FlatList
+      <RowEnd>
+      <TVFlatList
         horizontal
+        style={FOCUS_ROW}
+        contentContainerStyle={FOCUS_ROW_CONTENT}
         data={collections}
         keyExtractor={(c) => c.id}
         showsHorizontalScrollIndicator={false}
@@ -41,6 +46,7 @@ export function SagaSection({ mediaItemId }: { mediaItemId: string }) {
           </FocusableCard>
         )}
       />
+      </RowEnd>
     </View>
   );
 }

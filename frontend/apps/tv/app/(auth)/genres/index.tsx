@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useQueries } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ function genreKeyExtractor(genre: string) {
 
 // Every tile used to be filled with the accent colour, and the focus ring is
 // drawn in that same colour: on the television the whole grid was red and
-// nothing said where the remote was (2026-09-19). Focus now CHANGES the tile
+// nothing said where the remote was. Focus now CHANGES the tile
 // rather than outlining it - the one you are on is the only filled one.
 function GenreTile({ label, isFirst, onPress }: { label: string; isFirst: boolean; onPress: () => void }) {
   const theme = useTheme();
@@ -123,7 +124,7 @@ export default function GenresScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("common.nav.genres")}</Text>
-      <FlatList
+      <TVFlatList
         data={genres}
         keyExtractor={genreKeyExtractor}
         numColumns={NUM_COLUMNS}

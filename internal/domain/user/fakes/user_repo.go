@@ -88,6 +88,27 @@ func (r *FakeUserRepository) DisableIfNotLastAdmin(_ context.Context, id shared.
 	return nil
 }
 
+// UpdateIfNotLastAdmin mirrors the SQL guard for a write that demotes.
+func (r *FakeUserRepository) UpdateIfNotLastAdmin(_ context.Context, u *user.User) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.guardErr != nil {
+		return r.guardErr
+	}
+	stored, ok := r.items[string(u.ID)]
+	if !ok {
+		return ErrNotFound
+	}
+	if stored.IsAdmin && stored.Enabled && r.countEnabledAdminsLocked() <= 1 {
+		return user.ErrLastEnabledAdmin
+	}
+	r.items[string(u.ID)] = cloneUser(u)
+	return nil
+}
+
 func (r *FakeUserRepository) countEnabledAdminsLocked() int {
 	n := 0
 	for _, u := range r.items {

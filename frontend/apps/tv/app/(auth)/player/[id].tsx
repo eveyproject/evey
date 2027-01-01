@@ -401,6 +401,11 @@ export default function PlayerScreen() {
     if (resumePositionSec > 0) {
       p.currentTime = resumePositionSec;
     }
+    // A change of quality or track makes a new player: it takes over what the
+    // viewer had set on the previous one.
+    if (playbackSpeed !== 1) p.playbackRate = playbackSpeed;
+    if (volumePct !== 100) p.volume = volumePct / 100;
+    if (muted) p.muted = true;
     if (resumeAfterRestartRef.current) p.play();
   });
 
@@ -1168,6 +1173,13 @@ export default function PlayerScreen() {
     setShowSubtitleStyle(false);
   }, []);
 
+  // BACK inside a panel: a panel is a Modal, which takes the key for itself,
+  // so the screen's own BACK handler never hears it.
+  const backToMenu = useCallback(() => {
+    closeSubPanels();
+    setShowTrackMenu(true);
+  }, [closeSubPanels]);
+
   const closeAllOverlays = useCallback(() => {
     closeSubPanels();
     setShowTrackMenu(false);
@@ -1415,6 +1427,7 @@ export default function PlayerScreen() {
   // behind, which popped the player and dumped the viewer back on the media
   // page (owner). Claiming it here consumes it: the top layer
   // closes and the film keeps playing.
+  const nextCardVisible = nextEp.visible;
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (asleep) {
@@ -1433,7 +1446,10 @@ export default function PlayerScreen() {
         setShowTrackMenu(true);
         return true;
       }
-      if (endedOverlayOpen) {
+      // The "up next" card, at the end or in the last seconds: BACK refuses
+      // it and the film goes on. Only the remote's handler knew that, and it
+      // never sees this key - BACK left the player with the card on screen.
+      if (endedOverlayOpen || nextCardVisible) {
         cancelNextEp(); // closeAllOverlays cannot dismiss this one
         return true;
       }
@@ -1454,7 +1470,7 @@ export default function PlayerScreen() {
       return false; // nothing open: the player's own exit contract runs
     });
     return () => sub.remove();
-  }, [asleep, wake, anySubPanelOpen, anyOverlayOpen, endedOverlayOpen, cancelNextEp, barFocused, syncplayBadgeFocused, focusSurface, closeSubPanels, closeAllOverlays, resetHideTimer]);
+  }, [asleep, wake, anySubPanelOpen, anyOverlayOpen, endedOverlayOpen, nextCardVisible, cancelNextEp, barFocused, syncplayBadgeFocused, focusSurface, closeSubPanels, closeAllOverlays, resetHideTimer]);
 
   useEffect(() => {
     if (!wantBadgeFocus || !showControls) return;
@@ -1737,6 +1753,7 @@ export default function PlayerScreen() {
         currentQuality={selectedQuality}
         onSelect={handleQualitySelect}
         onClose={() => setShowQualityPicker(false)}
+        onBack={backToMenu}
       />
 
       <TrackOptionsMenu
@@ -1804,6 +1821,7 @@ export default function PlayerScreen() {
         currentIndex={selectedAudioIndex}
         onSelect={handleAudioSelect}
         onClose={() => setShowAudioPicker(false)}
+        onBack={backToMenu}
       />
 
       <SubtitlePicker
@@ -1812,6 +1830,7 @@ export default function PlayerScreen() {
         currentIndex={selectedSubtitleIndex}
         onSelect={handleSubtitleSelect}
         onClose={() => setShowSubtitlePicker(false)}
+        onBack={backToMenu}
       />
 
       <SubtitleStylePicker
@@ -1819,11 +1838,13 @@ export default function PlayerScreen() {
         style={subtitleStyle}
         onChange={handleSubtitleStyleChange}
         onClose={() => setShowSubtitleStyle(false)}
+        onBack={backToMenu}
       />
 
       <ChaptersPicker
         visible={showChaptersPicker}
         onClose={() => setShowChaptersPicker(false)}
+        onBack={backToMenu}
         chapters={chapters}
         onSeek={(sec) => withPlayer((p) => { p.currentTime = sec; })}
       />
@@ -1831,6 +1852,7 @@ export default function PlayerScreen() {
       <VolumePicker
         visible={showVolumePicker}
         onClose={() => setShowVolumePicker(false)}
+        onBack={backToMenu}
         volumePct={volumePct}
         muted={muted}
         onSelect={handleVolumeSelect}
@@ -1840,6 +1862,7 @@ export default function PlayerScreen() {
       <SleepTimerPicker
         visible={showSleepTimerPicker}
         onClose={() => setShowSleepTimerPicker(false)}
+        onBack={backToMenu}
         state={sleepTimer.state}
         onPickMinutes={sleepTimer.setMinutes}
         onPickEndOfEpisode={sleepTimer.setEndOfEpisode}
@@ -1849,6 +1872,7 @@ export default function PlayerScreen() {
       <StreamInfoPanel
         visible={showStreamInfoPanel}
         onClose={() => setShowStreamInfoPanel(false)}
+        onBack={backToMenu}
         streamInfo={streamInfo ?? null}
         audioStreamIndex={selectedAudioIndex}
         served={servedVariant(streamInfo, playingTrack.playing, playingTrack.ladderBitrates)}

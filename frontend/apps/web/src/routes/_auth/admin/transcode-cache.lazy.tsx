@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Modal } from "@/components/ui/Modal";
 import { DemoReadOnly } from "@/components/layout/DemoReadOnly";
 import { ServerSettingsGroup } from "@/features/admin/serverConfig/serverSettings";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/admin/transcode-cache")({
   // Every control here is an operator write the demo refuses (DemoReadOnly).
@@ -34,7 +35,7 @@ export const Route = createLazyFileRoute("/_auth/admin/transcode-cache")({
 const CACHE_QUERY_KEY = getTranscodeCacheServiceGetTranscodeCacheQueryKey();
 
 function formatDate(d: string | undefined): string {
-  return d ? new Date(d).toLocaleString() : "";
+  return d ? new Date(d).toLocaleString(uiLocale()) : "";
 }
 
 // The background-conversion cap through the shared server-settings form, the

@@ -141,3 +141,24 @@ func TestOnDemandPlan_FlightLeftAfterItsSlotIsCached(t *testing.T) {
 		t.Fatal("the plan of a build every caller left is not cached")
 	}
 }
+
+// The build runs in a goroutine of its own: a parser that panics on a damaged
+// file fails that file's plan, it does not take the server down, and the next
+// callers get the failure without a second try.
+func TestOnDemandPlan_APanickingBuildIsAnError(t *testing.T) {
+	p := NewOnDemandPackager()
+	defer p.Close()
+	var builds atomic.Int32
+	p.build = func(context.Context, string, apptranscoding.OnDemandOptions) (apptranscoding.OnDemandPlan, error) {
+		builds.Add(1)
+		panic("index out of range")
+	}
+	for range 2 {
+		if _, err := p.Plan(context.Background(), "/damaged.mkv", apptranscoding.OnDemandOptions{}); err == nil {
+			t.Fatal("a panicking build must be an error")
+		}
+	}
+	if n := builds.Load(); n != 1 {
+		t.Fatalf("the damaged file was parsed %d times, want 1", n)
+	}
+}

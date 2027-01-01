@@ -332,7 +332,7 @@ export function SyncPreviewPanel({
           </div>
         )}
 
-        <div className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
+        <div className="flex flex-col gap-4 rounded-[var(--radius-md)] border border-[var(--border)] bg-[var(--surface-raised)] p-3">
           {/* Moment. A scrubber over the whole film, because the scene you
               remember is the one that answers the question - the number field
               this replaces stepped in half-minutes and never got there. */}

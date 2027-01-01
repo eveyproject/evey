@@ -26,8 +26,11 @@ type TaskHandlers = { progress?: () => void; done?: () => void; error?: (d: { er
 const tasks = new Map<string, TaskHandlers>();
 const taskUrls: string[] = [];
 const taskFails = new Set<string>();
+const taskHangs = new Set<string>();
+const taskDests: string[] = [];
 vi.mock("@kesha-antonov/react-native-background-downloader", () => ({
-  createDownloadTask: vi.fn(({ id, url }: { id: string; url: string }) => {
+  createDownloadTask: vi.fn(({ id, url, destination }: { id: string; url: string; destination: string }) => {
+    taskDests.push(destination);
     const handlers: TaskHandlers = {};
     tasks.set(id, handlers);
     taskUrls.push(url);
@@ -38,6 +41,7 @@ vi.mock("@kesha-antonov/react-native-background-downloader", () => ({
       // Resolve on the next tick so the caller has wired its handlers first.
       start: vi.fn(() => {
         setTimeout(() => {
+          if (taskHangs.has(id)) return;
           if (taskFails.has(id)) handlers.error?.({ error: "network down" });
           else handlers.done?.();
         }, 0);
@@ -157,7 +161,11 @@ beforeEach(() => {
   tasks.clear();
   taskUrls.length = 0;
   taskFails.clear();
+  taskHangs.clear();
+  taskDests.length = 0;
   existingSlices.clear();
+  vi.mocked(FileSystem.moveAsync).mockClear();
+  vi.mocked(FileSystem.deleteAsync).mockClear();
   eveyFetchMock.mockReset();
   joinMock.mockClear();
   deleteSlicesMock.mockClear();
@@ -203,7 +211,9 @@ describe("startReducedDownload", () => {
     // Joined at its final place: nothing on the JS side can carry a file into
     // the public folder.
     expect((joinMock.mock.calls as unknown[][])[0][2]).toBe("/pub/Evey/Big Film-m1.mkv");
-    expect(FileSystem.moveAsync).not.toHaveBeenCalled();
+    expect(vi.mocked(FileSystem.moveAsync).mock.calls.map(([m]) => m.to)).toEqual(
+      [0, 1, 2].map((i) => `file:///docs/evey-reduced-m1/slice-0000${i}.mkv`),
+    );
     expect(recordDownloadedFileMock).toHaveBeenCalled();
     expect((recordDownloadedFileMock.mock.calls as unknown[][])[0][2]).toBe("/pub/Evey/Big Film-m1.mkv");
     // The index records AAC: the reduced variant's audio is already
@@ -243,14 +253,60 @@ describe("startReducedDownload", () => {
     await expect(first).rejects.toThrow(/cancelled/);
   });
 
+  it("a cancel during a transfer ends the download at once", async () => {
+    serveSlices();
+    taskHangs.add("m1#s0");
+    const run = startReducedDownload("m1", "Big Film", 1_800_000, 3);
+    const ended = expect(run).rejects.toThrow(/cancelled/);
+    await vi.waitFor(() => expect(taskUrls.some((u) => u.includes("/slice/0"))).toBe(true));
+    cancelReducedDownload("m1");
+    await ended;
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith("file:///docs/evey-reduced-m1", { idempotent: true });
+  });
+
+  it("retries a slice through a cut, and keeps what it has when the cut lasts", async () => {
+    vi.useFakeTimers();
+    try {
+      serveSlices();
+      taskFails.add("m1#s1");
+      const run = startReducedDownload("m1", "Big Film", 1_800_000, 3);
+      const failed = expect(run).rejects.toThrow(/network down/);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await failed;
+      expect(taskUrls.filter((u) => u.includes("/slice/1"))).toHaveLength(4);
+      expect(FileSystem.deleteAsync).not.toHaveBeenCalled();
+      const discards = eveyFetchMock.mock.calls.filter((c) => (c[0] as { method: string }).method === "DELETE");
+      expect(discards).toHaveLength(0);
+
+      const again = startReducedDownload("m1", "Big Film", 1_800_000, 3);
+      await vi.advanceTimersByTimeAsync(1000);
+      taskFails.clear();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await again;
+      expect(joinMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("receives a slice beside its name: half of one is never taken for whole", async () => {
+    serveSlices();
+    await startReducedDownload("m1", "Big Film", 1_800_000, 3);
+    expect(taskDests).toEqual([0, 1, 2].map((i) => `/docs/evey-reduced-m1/slice-0000${i}.mkv.part`));
+  });
+
   it("reports which part it is on while collecting", async () => {
+    vi.useFakeTimers();
     serveSlices();
     existingSlices.add("/docs/evey-reduced-m1/slice-00000.mkv");
     existingSlices.add("/docs/evey-reduced-m1/slice-00001.mkv");
     // Fail the last slice so the run stops with two collected, and the
     // progress the screens read is observable mid-flight.
     taskFails.add("m1#s2");
-    await expect(startReducedDownload("m1", "Big Film", 1_800_000, 3)).rejects.toThrow();
+    const failed = expect(startReducedDownload("m1", "Big Film", 1_800_000, 3)).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await failed;
+    vi.useRealTimers();
     // The job is gone once it settles; what matters is that it never claimed
     // to be finished.
     expect(getReducedSliceProgress("m1")).toEqual({ collected: 0, slices: 0 });

@@ -584,6 +584,20 @@ func (r *FakeMusicTrackRepository) ListAllByLibrary(_ context.Context, libraryID
 	return out, nil
 }
 
+func (r *FakeMusicTrackRepository) UpdateFileStat(_ context.Context, id string, size int64, modTime time.Time) error {
+	if r.Err != nil {
+		return r.Err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t, ok := r.tracks[id]; ok {
+		t.FileSize = size
+		t.ModTime = modTime
+		r.tracks[id] = t
+	}
+	return nil
+}
+
 func (r *FakeMusicTrackRepository) UpdateFilePath(_ context.Context, id, newPath string, modTime time.Time) error {
 	if r.Err != nil {
 		return r.Err

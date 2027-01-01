@@ -156,7 +156,7 @@ describe("the title page", () => {
   });
 
   // The thumbs were emoji, two empty boxes on a browser without a colour-emoji
-  // font (prod, 2026-09-23); the Android television names them in words.
+  // font (seen in prod); the Android television names them in words.
   it("names the thumbs in words, with no emoji", () => {
     const { container } = render(<MediaDetailScreen mediaId="m-1" />);
     expect(container.textContent).not.toMatch(/[\u{1F44D}\u{1F44E}]/u);
@@ -232,5 +232,34 @@ describe("the season's episode watched toggle", () => {
     } finally {
       demoState.demoMode = false;
     }
+  });
+});
+
+describe("an episode's page", () => {
+  const EPISODE = { id: "ep-9", title: "An episode", type: "MEDIA_ITEM_TYPE_EPISODE", parentId: "se-9", overview: "What happens in it.", streams: [] };
+  const ITS_SEASON = { id: "se-9", title: "Season 1", type: "MEDIA_ITEM_TYPE_SEASON", parentId: "s-9", streams: [] };
+
+  beforeEach(() => {
+    getMediaItem.mockImplementation((id: string) => ({ data: id === "se-9" ? ITS_SEASON : id === "ep-9" ? EPISODE : undefined, isLoading: false, isError: false }));
+  });
+
+  it("leads up to its season and to its series", () => {
+    render(<MediaDetailScreen mediaId="ep-9" />);
+    fireEvent.click(screen.getByLabelText("media.detail.goToSeason"));
+    expect(navigateMock).toHaveBeenLastCalledWith({ name: "media", mediaId: "se-9" });
+    fireEvent.click(screen.getByLabelText("media.detail.goToSeries"));
+    expect(navigateMock).toHaveBeenLastCalledWith({ name: "media", mediaId: "s-9" });
+  });
+
+  it("shows its synopsis next to the title", () => {
+    const { container } = render(<MediaDetailScreen mediaId="ep-9" />);
+    expect(container.querySelector(".detail-synopsis")?.textContent).toBe("What happens in it.");
+  });
+
+  it("offers neither link on a film", () => {
+    getMediaItem.mockReturnValue({ data: MOVIE, isLoading: false, isError: false });
+    render(<MediaDetailScreen mediaId="m-1" />);
+    expect(screen.queryByLabelText("media.detail.goToSeason")).toBeNull();
+    expect(screen.queryByLabelText("media.detail.goToSeries")).toBeNull();
   });
 });

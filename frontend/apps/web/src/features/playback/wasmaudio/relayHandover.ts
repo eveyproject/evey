@@ -16,6 +16,19 @@ export interface Segment {
   trimSec?: number;
 }
 
+// segmentIndexAt is the segment that plays at mediaTime: the last one whose
+// audible start is at or before it, the first one when none is. A trimmed
+// segment starts at its trim: the hand-over's first AC-3 segment keeps the
+// start of its slot, which may sit under the native segments kept before it.
+export function segmentIndexAt(segs: Segment[], mediaTime: number): number {
+  let idx = 0;
+  for (let i = 0; i < segs.length; i++) {
+    if (segs[i].start + (segs[i].trimSec ?? 0) <= mediaTime) idx = i;
+    else break;
+  }
+  return idx;
+}
+
 // TFDT_TRUST_SEC bounds how far a segment's own decode time may sit from its
 // playlist slot and still be believed. The AC-3 copy cuts on the codec's 32 ms
 // frames, so its real start lands up to a frame after the slot; a timeline
@@ -31,7 +44,7 @@ const TFDT_TRUST_SEC = 0.25;
 // Placing the buffer at its slot instead (n x 6.006 s) played the sound up to
 // 30 ms early, 15 ms on average, and every boundary either repeated 10 ms or
 // left a 22 ms hole: the 188- or 187-frame segments last 6.016 or 5.984 s,
-// not 6.006 (prod, The Terminal List S02E02, 2026-10-22). At their own start
+// not 6.006 (prod). At their own start
 // the buffers are contiguous, so each one plays out in full.
 export function pcmPlacement(
   seg: Segment,

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Evey",
     "slug": "evey",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "scheme": "evey",
@@ -30,7 +30,7 @@
     },
     "android": {
       "package": "com.evey.app",
-      "versionCode": 118,
+      "versionCode": 120,
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",

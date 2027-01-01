@@ -162,6 +162,22 @@ func (e *Enricher) autoEnrichItemNow(ctx context.Context, item *domainlib.MediaI
 		mediaType = "tv"
 	}
 
+	if force && !isOrphan && e.manualMatches != nil {
+		manual, err := e.manualMatches.IsManual(ctx, string(item.ID))
+		if err != nil {
+			// Same fail-safe answer as for unreadable overrides.
+			if log != nil {
+				log.Warn("skip re-match: manual identification unreadable",
+					slog.String("id", string(item.ID)), slog.Any("err", err))
+			}
+			return
+		}
+		if manual {
+			e.refreshManualMatch(ctx, item, mediaType, log)
+			return
+		}
+	}
+
 	// For series, count episodes in S01 on disk to validate TMDB matches
 	var diskS01Episodes int
 	if mediaType == "tv" {
@@ -228,6 +244,29 @@ func (e *Enricher) autoEnrichItemNow(ctx context.Context, item *domainlib.MediaI
 		primary = upgraded
 	}
 
+	e.applyMatch(ctx, item, primary, mediaType, log)
+}
+
+// refreshManualMatch refreshes a title identified by hand from the record that
+// was chosen for it. Without a TMDB id, or without an answer, it is left as is.
+func (e *Enricher) refreshManualMatch(ctx context.Context, item *domainlib.MediaItem, mediaType string, log *slog.Logger) {
+	tmdbID, p := item.Catalog.ProviderIDs["tmdb"], e.chain.Primary()
+	if tmdbID == "" || p == nil || p.Name() != "tmdb" {
+		return
+	}
+	result, err := p.GetByProviderID(ctx, tmdbID, mediaType)
+	if err != nil || result == nil {
+		if log != nil {
+			log.Warn("manual match not refreshed", slog.String("id", string(item.ID)), slog.Any("err", err))
+		}
+		return
+	}
+	e.applyMatch(ctx, item, result, mediaType, log)
+}
+
+// applyMatch stores a provider record on its item, with its translations and
+// what the secondary providers add.
+func (e *Enricher) applyMatch(ctx context.Context, item *domainlib.MediaItem, primary *domainmetadata.MetadataResult, mediaType string, log *slog.Logger) {
 	// 3. Enrich with primary result first (saves to DB immediately)
 	if err := e.EnrichItem(ctx, item, primary); err != nil && log != nil {
 		log.Warn("auto-enrich failed", slog.String("title", item.Title), slog.Any("err", err))
@@ -356,6 +395,20 @@ func (e *Enricher) upgradeToTMDBByIMDB(ctx context.Context, result *domainmetada
 			slog.String("imdb", imdbID), slog.String("tmdb", tmdbID))
 	}
 	return detail
+}
+
+// namesAnotherRecord reports whether ids point elsewhere than the ones the item
+// holds: a same provider, another id.
+func namesAnotherRecord(cat *domainlib.MediaCatalog, ids map[string]string) bool {
+	if cat == nil {
+		return false
+	}
+	for provider, id := range ids {
+		if held := cat.ProviderIDs[provider]; held != "" && id != "" && held != id {
+			return true
+		}
+	}
+	return false
 }
 
 func mergeProviderIDs(item *domainlib.MediaItem, src map[string]string) bool {
@@ -934,7 +987,8 @@ func (e *Enricher) seriesIDFromIMDB(ctx context.Context, series *domainlib.Media
 	if imdbID == "" {
 		return ""
 	}
-	if _, tried := e.seriesIMDBTried.LoadOrStore(string(series.ID)+":"+imdbID, struct{}{}); tried {
+	triedKey := string(series.ID) + ":" + imdbID
+	if _, tried := e.seriesIMDBTried.LoadOrStore(triedKey, struct{}{}); tried {
 		return ""
 	}
 	lookup, ok := capabilityFrom[domainmetadata.ExternalIDLookup](prov)
@@ -942,7 +996,11 @@ func (e *Enricher) seriesIDFromIMDB(ctx context.Context, series *domainlib.Media
 		return ""
 	}
 	found, err := lookup.LookupByExternalID(ctx, "imdb", imdbID)
-	if err != nil || found == nil {
+	if err != nil {
+		e.seriesIMDBTried.Delete(triedKey) // no answer is not a no
+		return ""
+	}
+	if found == nil {
 		return ""
 	}
 	id := found.ProviderIDs[prov.Name()]
@@ -952,6 +1010,9 @@ func (e *Enricher) seriesIDFromIMDB(ctx context.Context, series *domainlib.Media
 	// The lookup prefers a movie with that id; the TV record confirms the
 	// id names this series and not something else.
 	detail, err := prov.GetByProviderID(ctx, id, "tv")
+	if err != nil {
+		e.seriesIMDBTried.Delete(triedKey)
+	}
 	if err != nil || detail == nil || detail.ProviderIDs["imdb"] != imdbID {
 		if log != nil {
 			log.Debug("series imdb id not confirmed by the provider's tv record",
@@ -1025,6 +1086,22 @@ func (e *Enricher) ForceAutoEnrichAll(ctx context.Context, items []*domainlib.Me
 	e.autoEnrichAll(ctx, items, log, true)
 }
 
+// reloadChanged brings an item up to date with its stored row, and tells
+// whether that row had moved on. A sweep of the whole library reads its items
+// long before their turn, and the update at the end writes the whole row: an
+// edit made in between was undone.
+func (e *Enricher) reloadChanged(ctx context.Context, item *domainlib.MediaItem) bool {
+	if e.mediaItems == nil {
+		return false
+	}
+	fresh, err := e.mediaItems.GetByID(ctx, item.ID)
+	if err != nil || fresh == nil || fresh.UpdatedAt.Equal(item.UpdatedAt) {
+		return false
+	}
+	*item = *fresh
+	return true
+}
+
 func (e *Enricher) autoEnrichAll(ctx context.Context, items []*domainlib.MediaItem, log *slog.Logger, force bool) {
 	// Batch-load admin overrides ONCE with a single GetByMediaItems call - both
 	// the bool set used for the skip decision below and the full records
@@ -1095,7 +1172,11 @@ func (e *Enricher) autoEnrichAll(ctx context.Context, items []*domainlib.MediaIt
 			}()
 			defer wg.Done()
 			defer func() { <-sem }()
-			e.autoEnrichItem(ctx, it, log, force, overridesByItem)
+			overrides := overridesByItem
+			if e.reloadChanged(ctx, it) {
+				overrides = nil // read again with the row
+			}
+			e.autoEnrichItem(ctx, it, log, force, overrides)
 		}(item)
 	}
 	wg.Wait()
@@ -1254,9 +1335,7 @@ func (e *Enricher) RefreshSeriesChildren(ctx context.Context, series *domainlib.
 	if series.Type != domainlib.Series {
 		return nil
 	}
-	seasonType, episodeType := string(domainlib.Season), string(domainlib.Episode)
-	seriesID := string(series.ID)
-	seasons, err := e.mediaItems.List(ctx, domainlib.ListMediaItemsFilter{ParentID: &seriesID, Type: &seasonType})
+	seasons, err := listChildren(ctx, e.mediaItems, string(series.ID), domainlib.Season)
 	if err != nil {
 		return fmt.Errorf("RefreshSeriesChildren: list seasons: %w", err)
 	}
@@ -1269,7 +1348,7 @@ func (e *Enricher) RefreshSeriesChildren(ctx context.Context, series *domainlib.
 			log.Debug("season not enriched", slog.String("id", string(season.ID)), slog.Any("err", err))
 		}
 		seasonID := string(season.ID)
-		episodes, err := e.mediaItems.List(ctx, domainlib.ListMediaItemsFilter{ParentID: &seasonID, Type: &episodeType})
+		episodes, err := listChildren(ctx, e.mediaItems, seasonID, domainlib.Episode)
 		if err != nil {
 			return fmt.Errorf("RefreshSeriesChildren: list episodes of season %s: %w", seasonID, err)
 		}

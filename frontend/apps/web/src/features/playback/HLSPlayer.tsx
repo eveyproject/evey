@@ -779,8 +779,11 @@ export function HLSPlayer({
   // At the end the player leaves, unless something follows: the "up next" card
   // then takes over. A sleep timer set on this title leaves all the same.
   const hasNextRef = useRef(false);
+  // The card declined: nothing follows any more, the end leaves the player.
+  const nextDeclinedRef = useRef(false);
+  useEffect(() => { nextDeclinedRef.current = false; }, [mediaId]);
   const handleEnded = useCallback(() => {
-    if (hasNextRef.current && sleepTimerRef.current.state?.kind !== "endOfEpisode") return;
+    if (hasNextRef.current && !nextDeclinedRef.current && sleepTimerRef.current.state?.kind !== "endOfEpisode") return;
     onEnded?.();
   }, [onEnded]);
 
@@ -1489,7 +1492,9 @@ export function HLSPlayer({
     <div
       ref={containerRef}
       data-player-container
-      className="absolute inset-0 w-full h-full bg-black"
+      // Nothing the player draws is text to select: not a button, not the
+      // time, not a menu entry. A field someone types in stays one.
+      className="absolute inset-0 w-full h-full bg-black select-none [&_input]:select-text [&_textarea]:select-text"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -1622,7 +1627,10 @@ export function HLSPlayer({
           currentTime={overlayTime}
           duration={overlayDuration}
           onPlayNow={handleNextEpisode}
-          onCancel={() => {}}
+          onCancel={() => {
+            nextDeclinedRef.current = true;
+            if (videoRef.current?.ended) onEnded?.();
+          }}
           suppressAutoAdvance={sleepTimer.state?.kind === "endOfEpisode"}
           autoAdvance={autoplayNext}
           onVisibleChange={setNextCardVisible}

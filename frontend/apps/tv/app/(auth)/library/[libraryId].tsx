@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, FlatList, ScrollView, TextInput, ActivityIndicator, StyleSheet, useWindowDimensions } from "react-native";
+import { View, Text, FlatList, TextInput, ActivityIndicator, StyleSheet, useWindowDimensions } from "react-native";
+import { RowEnd, TVScrollView } from "../../../src/components/FocusScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useLocalSearchParams, useRouter, Stack } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import {
   useLibraryServiceGetLibrary,
@@ -45,6 +46,7 @@ import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 import { useAfterFirstPaint } from "../../../src/hooks/useAfterFirstPaint";
 import { useGridColumns, DEEP_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
 import { buildMediaListParams, LIBRARY_DEFAULT_SORT_FIELD, LIBRARY_DEFAULT_SORT_ORDER, LIBRARY_PAGE_SIZE, LIBRARY_NEXT_PAGE_SIZE, libraryGridRow, libraryGridFit, librarySelectionSummary } from "../../../src/lib/libraryGrid";
+import { FOCUS_ROW, FOCUS_ROW_CONTENT } from "../../../src/lib/focusRow";
 
 // Room above the focused row for its focus zoom, kept when a row scrolls to
 // the top of the list.
@@ -186,6 +188,9 @@ const LibraryGridCard = memo(function LibraryGridCard({
   onFocusAt,
   onPressAt,
   onBlur,
+  preferFocus,
+  focusRequest,
+  rowEnd,
 }: {
   item: V1MediaItem;
   /** The card's place in the grid, handed back to onFocusAt. */
@@ -199,13 +204,22 @@ const LibraryGridCard = memo(function LibraryGridCard({
   onFocusAt: (index: number, itemId: string | undefined) => void;
   onPressAt: (itemId: string | undefined) => void;
   onBlur: () => void;
+  /** The card the remote starts on, until the viewer has moved in the grid. */
+  preferFocus: boolean;
+  /** Bumped to put the remote back on this card (see FocusableCard). */
+  focusRequest: number;
+  /** The last card of its row. */
+  rowEnd: boolean;
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const itemId = item.id;
   const onPress = useCallback(() => onPressAt(itemId), [onPressAt, itemId]);
   const onFocus = useCallback(() => onFocusAt(index, itemId), [onFocusAt, index, itemId]);
-  // Asked at the nominal width whatever the fit: the same URL as the
+  // Only a request made while this card is on screen is its own: one still
+  // standing when the card is laid out again, scrolled back into the list,
+  // would take the focus from wherever the viewer has gone since.
+  const requestAtMount = useRef(focusRequest);  // Asked at the nominal width whatever the fit: the same URL as the
   // other grids, so the image cache serves it.
   const posterUri = item.id ? artworkUrl(serverUrl, item.id, "poster", artworkPx(CARD_WIDTH), item) : undefined;
   const blurhash = (item.artwork ?? []).find((a) => a.type === "ARTWORK_TYPE_PRIMARY")?.blurhash;
@@ -215,7 +229,9 @@ const LibraryGridCard = memo(function LibraryGridCard({
       onPress={onPress}
       onFocus={onFocus}
       onBlur={onBlur}
-      hasTVPreferredFocus={index === 0}
+      hasTVPreferredFocus={preferFocus}
+      focusRequest={focusRequest !== requestAtMount.current ? focusRequest : 0}
+      rowEnd={rowEnd}
       style={[styles.gridItem, { width: cardWidth }]}
       accessibilityLabel={itemLabel(item, t)}
     >
@@ -279,8 +295,7 @@ export default function LibraryDetailScreen() {
     [gridBoxHeight, windowHeight, fontScale],
   );
   const cardWidth = fit.cardWidth;
-  const numColumns = useGridColumns(cardWidth, DEEP_SCREEN_GRID_INSET);
-  const { libraryId } = useLocalSearchParams<{ libraryId: string }>();
+  const numColumns = useGridColumns(cardWidth, DEEP_SCREEN_GRID_INSET);  const { libraryId } = useLocalSearchParams<{ libraryId: string }>();
   const theme = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
@@ -509,11 +524,49 @@ export default function LibraryDetailScreen() {
   // (a page landing, the watch history answering) leaves unchanged cards alone.
   const latest = useRef({ onCardFocus, prefetchOnFocus, router });
   latest.current = { onCardFocus, prefetchOnFocus, router };
+  // Back from a title, the remote returns to the card it left, on the row it
+  // left: the first card kept claiming the focus, and its focus scrolled the
+  // grid back to the top. The first card claims it only until the viewer has
+  // moved, and the card left is asked to take it when the screen comes back.
+  const lastFocusedIndex = useRef<number | null>(null);
+  const [gridEntered, setGridEntered] = useState(false);
+  const [refocus, setRefocus] = useState({ index: -1, request: 0 });
   const onFocusAt = useCallback((index: number, itemId: string | undefined) => {
+    lastFocusedIndex.current = index;
+    setGridEntered(true);
     latest.current.onCardFocus(index);
     latest.current.prefetchOnFocus(itemId);
   }, []);
+  // Set by a press on a card only: back from the player opened by the header's
+  // buttons, the focus belongs to that button, not to the grid.
+  const returnTo = useRef<number | null>(null);
+  // Under a title opened over it, this screen is laid out in a shorter box
+  // (the band of the home shortcut): measured then, the grid changed its
+  // column count, was rebuilt from its first card, and rebuilt again on the
+  // way back - the place in the list was lost twice. Only the screen in front
+  // measures its box.
+  const inFront = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      inFront.current = true;
+      const index = returnTo.current;
+      returnTo.current = null;
+      if (index !== null) setRefocus((r) => ({ index, request: r.request + 1 }));
+      return () => {
+        inFront.current = false;
+      };
+    }, []),
+  );
+  // Another selection is another grid: nothing of the last one is returned to,
+  // and its first card is where the remote starts again.
+  useEffect(() => {
+    lastFocusedIndex.current = null;
+    returnTo.current = null;
+    setGridEntered(false);
+    setRefocus((r) => (r.index === -1 ? r : { index: -1, request: r.request }));
+  }, [genre, typeFilter, sortField, sortOrder, trimmedSearch]);
   const onPressAt = useCallback((itemId: string | undefined) => {
+    returnTo.current = lastFocusedIndex.current;
     latest.current.router.push(`/media/${itemId}`);
   }, []);
 
@@ -532,9 +585,12 @@ export default function LibraryDetailScreen() {
         onFocusAt={onFocusAt}
         onPressAt={onPressAt}
         onBlur={cancelPrefetch}
+        preferFocus={index === 0 && !gridEntered}
+        focusRequest={refocus.index === index ? refocus.request : 0}
+        rowEnd={index % numColumns === numColumns - 1}
       />
     ),
-    [watchedMap, percentMap, cardWidth, titleBlock, serverUrl, authHeaders, onFocusAt, onPressAt, cancelPrefetch],
+    [watchedMap, percentMap, cardWidth, titleBlock, serverUrl, authHeaders, onFocusAt, onPressAt, cancelPrefetch, gridEntered, refocus, numColumns],
   );
 
   // The list waits for the library's type (its default filter): until then
@@ -556,7 +612,7 @@ export default function LibraryDetailScreen() {
 
   const listHeader = headerReady ? (
     <View onLayout={(e) => { measuredHeaderHeight[headerKind] = e.nativeEvent.layout.height; }}>
-      <View style={styles.searchRow}>
+      <RowEnd style={styles.searchRow}>
         <TextInput
           style={[
             styles.searchInput,
@@ -604,14 +660,14 @@ export default function LibraryDetailScreen() {
           )}
           <Text style={[styles.btnLabel, { color: theme.colors.text }]} numberOfLines={1}>{t("common.shufflePlay")}</Text>
         </FocusableCard>
-      </View>
+      </RowEnd>
 
-      <View style={styles.toolbar}>
-        <ScrollView
+      <RowEnd style={styles.toolbar}>
+        <TVScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 10 }}
+          style={styles.focusRow}
+          contentContainerStyle={styles.focusRowContent}
           onLayout={(e) => setGenreRowWidth(e.nativeEvent.layout.width)}
           onContentSizeChange={(w) => setGenreContentWidth(w)}
           onScroll={(e) => setGenreScrollX(e.nativeEvent.contentOffset.x)}
@@ -621,20 +677,20 @@ export default function LibraryDetailScreen() {
           {genres.map((g) => (
             <Chip key={g} label={g} active={genre === g} onPress={() => setGenre(genre === g ? "" : g)} onFocus={revealHeader} />
           ))}
-        </ScrollView>
+        </TVScrollView>
         {moreGenresRight && (
           <View style={[styles.moreHint, { backgroundColor: theme.colors.surface }]} accessible={false} testID="more-genres-hint">
             <Ionicons name="chevron-forward" size={22} color={theme.colors.textMuted} />
           </View>
         )}
-      </View>
+      </RowEnd>
 
-      <View style={styles.toolbar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 10 }}>
+      <RowEnd style={styles.toolbar}>
+        <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
           {SORT_KEYS.map((s) => (
             <Chip key={s.value} label={t(s.labelKey)} active={sortField === s.value} onPress={() => setSortField(s.value)} onFocus={revealHeader} />
           ))}
-        </ScrollView>
+        </TVScrollView>
         <FocusableCard
           onPress={() => setSortOrder(sortOrder === "SORT_ORDER_ASC" ? "SORT_ORDER_DESC" : "SORT_ORDER_ASC")}
           onFocus={revealHeader}
@@ -643,17 +699,17 @@ export default function LibraryDetailScreen() {
         >
           <Ionicons name={sortOrder === "SORT_ORDER_ASC" ? "arrow-up" : "arrow-down"} size={22} color={theme.colors.text} />
         </FocusableCard>
-      </View>
+      </RowEnd>
 
       {isShowLibrary && (
-        <View style={styles.toolbar}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 10 }}>
-            <Chip label={t("media.search.allGenres") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} onFocus={revealHeader} />
+        <RowEnd style={styles.toolbar}>
+          <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
+            <Chip label={t("media.search.all") || "All"} active={!typeFilter} onPress={() => setTypeFilter("")} onFocus={revealHeader} />
             {TYPE_KEYS.map((tk) => (
               <Chip key={tk.value} label={t(tk.labelKey)} active={typeFilter === tk.value} onPress={() => setTypeFilter(typeFilter === tk.value ? "" : tk.value)} onFocus={revealHeader} />
             ))}
-          </ScrollView>
-        </View>
+          </TVScrollView>
+        </RowEnd>
       )}
     </View>
   ) : (
@@ -688,7 +744,11 @@ export default function LibraryDetailScreen() {
       ) : (
         // The box the list may take; the list itself is cut to whole rows
         // above the home shortcut's band, which stays clear under it.
-        <View style={{ flex: 1 }} onLayout={(e) => { measuredGridBox = e.nativeEvent.layout.height; setGridBoxHeight(measuredGridBox); }}>
+        <View style={{ flex: 1 }} onLayout={(e) => {
+          if (!inFront.current) return;
+          measuredGridBox = e.nativeEvent.layout.height;
+          setGridBoxHeight(measuredGridBox);
+        }}>
           <FlatList
             ref={listRef}
             // A list cannot change its column count in place.
@@ -771,6 +831,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  focusRow: { flex: 1, ...FOCUS_ROW },
+  focusRowContent: { gap: 10, ...FOCUS_ROW_CONTENT },
   toolbar: {
     flexDirection: "row",
     alignItems: "center",

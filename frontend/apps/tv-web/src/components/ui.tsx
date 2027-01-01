@@ -1,6 +1,7 @@
-import { useCallback, useRef, type ReactNode } from "react";
-import { useArrivalFocus, useFocusable } from "../tv/focus";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
+import { focusFallback, useArrivalFocus, useFocusable } from "../tv/focus";
 import { tvKeyOf } from "../tv/keys";
+import { revealNode } from "../tv/reveal";
 
 interface ButtonProps {
   children: ReactNode;
@@ -22,7 +23,7 @@ export function Button({ children, onPress, variant = "default", focusKey, autoF
     onEnterPress: () => { if (!disabled) onPress(); },
     focusable: !disabled,
     onFocus: (layout) => {
-      layout.node.scrollIntoView({ block: "nearest", inline: "nearest" });
+      revealNode(layout.node);
       onFocus?.();
     },
   });
@@ -59,7 +60,7 @@ export function Pressable({ children, onPress, className = "", focusKey, autoFoc
     focusKey,
     onEnterPress: onPress,
     onFocus: (layout) => {
-      layout.node.scrollIntoView({ block: "nearest", inline: "nearest" });
+      revealNode(layout.node);
       onFocus?.();
     },
     onBlur: () => onBlur?.(),
@@ -96,6 +97,7 @@ export function TextField({ value, onChange, placeholder, type = "text", focusKe
       if (el && document.activeElement !== el) el.focus();
       else onSubmit?.();
     },
+    onFocus: (layout) => revealNode(layout.node),
   });
   useArrivalFocus(focusKey, autoFocus, focusSelf);
   return (
@@ -116,8 +118,7 @@ export function TextField({ value, onChange, placeholder, type = "text", focusKe
           // Enter from the on-screen keyboard: leave the field and submit.
           // Stopped here, or the spatial library would see the same Enter
           // on the field it still marks focused and hand the keys straight
-          // back to it - the keyboard reopened on every Done (LG simulator,
-          // 2026-09-22).
+          // back to it - the keyboard reopened on every Done.
           e.preventDefault();
           e.stopPropagation();
           (e.target as HTMLInputElement).blur();
@@ -162,4 +163,13 @@ export function Chip({ label, active, onPress, focusKey }: { label: string; acti
       {label}
     </Pressable>
   );
+}
+
+/** A screen with nothing to list: its message, and the focus on the way out. */
+export function EmptyNote({ children, fill }: { children: ReactNode; fill?: boolean }) {
+  useEffect(() => {
+    const timer = setTimeout(focusFallback, 0);
+    return () => clearTimeout(timer);
+  }, []);
+  return <div className={fill ? "center-fill" : "center-fill pad-top"}><p className="muted big">{children}</p></div>;
 }

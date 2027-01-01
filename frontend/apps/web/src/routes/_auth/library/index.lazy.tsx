@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FetchErrorState } from "@/components/ui/FetchErrorState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { slugify } from "@/utils/slugify";
+import { uiLocale } from "@/utils/uiLocale";
 
 export const Route = createLazyFileRoute("/_auth/library/")({
   component: LibraryIndex,
@@ -130,7 +131,7 @@ function LibraryCard({ library }: { library: V1Library }) {
           {library.id && <LibraryItemCount libraryId={library.id} libraryType={library.type} itemCount={library.itemCount} />}
           {library.updatedAt && (
             <p className="text-xs mt-2 text-[var(--text-muted)]">
-              {t("media.updated")} {new Date(library.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+              {t("media.updated")} {new Date(library.updatedAt).toLocaleDateString(uiLocale(), { month: "short", day: "numeric", year: "numeric" })}
             </p>
           )}
         </div>

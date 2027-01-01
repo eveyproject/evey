@@ -238,6 +238,9 @@ detail:
   episodeCount_other: "{{count}} एपिसोड"
   ep: "{{count}} एप."
   similarTitles: समान शीर्षक
+  goToSeason: "सीज़न देखें"
+  goToSeries: "सीरीज़ देखें"
+  synopsis: "सारांश"
   fileInfo: फ़ाइल जानकारी
   director: "निर्देशक: "
   writer: "लेखक: "

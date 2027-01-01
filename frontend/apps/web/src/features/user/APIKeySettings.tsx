@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { useDemoLock } from "@/hooks/useDemoMode";
+import { uiLocale } from "@/utils/uiLocale";
 
 const SCOPE_OPTIONS = [
   "media:read",
@@ -36,7 +37,7 @@ function maskKey(key: string): string {
 
 function formatDate(iso?: string): string {
   if (!iso) return "-";
-  return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  return new Date(iso).toLocaleDateString(uiLocale(), { year: "numeric", month: "short", day: "numeric" });
 }
 
 interface CreatedKey {

@@ -174,9 +174,6 @@ type HTTPServer struct {
 	// player's startup and stall marks onto the play session. Nil-safe.
 	QoEDecisionRecord QoEDecisionRecorder
 	QoEMarkRecord     QoEMarkRecorder
-	// DirectPlayRefusals records a native player's refusal of a raw file on
-	// the catalog. Nil-safe: the beacon is then only logged.
-	DirectPlayRefusals DirectPlayRefusalRecorder
 	// DeviceDecoders remembers the decoder checks the apps report; the gRPC
 	// stream verdict reads the same instance. Nil-safe.
 	DeviceDecoders *apptranscoding.DeviceDecoderMemory
@@ -601,7 +598,6 @@ func (s *HTTPServer) RegisterRoutes(mux *http.ServeMux, gwMux http.Handler) {
 			// And as the web player's startup and stall marks, per session.
 			WithPlayerEventQoEMarks(s.QoEMarkRecord),
 			// And as the catalog's memory of a raw file a device refused.
-			WithPlayerEventDirectPlayRefusal(s.DirectPlayRefusals),
 			// And as the devices' decoder checks, for the stream verdict.
 			WithPlayerEventDecoderMemory(s.DeviceDecoders)))))
 	}

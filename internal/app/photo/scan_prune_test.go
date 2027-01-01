@@ -143,6 +143,35 @@ func TestPhotoScanDirectory_DoesNotPruneAMovedFile(t *testing.T) {
 	}
 }
 
+// A copy hashes like its original: it is a photo of its own, and the original
+// keeps its row and its place.
+func TestPhotoScanDirectory_ACopyDoesNotTakeTheRowOfItsOriginal(t *testing.T) {
+	repo := fakes.NewFakeRepository()
+	scanner := fakes.NewFakePhotoScanner()
+	seedPrunePhoto(t, repo, "orig", "/photos/a/pic.jpg")
+	orig, err := repo.GetByID(context.Background(), "orig")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanner.Files = []photo.ScannedImageFile{
+		{Path: "/photos/a/pic.jpg", Size: orig.FileSize, MimeType: "image/jpeg", ModTime: orig.ModTime},
+		{Path: "/photos/b/pic.jpg", Size: orig.FileSize, MimeType: "image/jpeg", ModTime: time.Now()},
+	}
+	scanner.Hashes["/photos/a/pic.jpg"] = "hash-orig"
+	scanner.Hashes["/photos/b/pic.jpg"] = "hash-orig"
+
+	cs := appphoto.NewCommandService(repo, sharedfakes.NewFakeEventBus(), nil, scanner)
+	if _, err := cs.ScanDirectory(context.Background(), "lib-1", "/photos"); err != nil {
+		t.Fatal(err)
+	}
+	if n := photoCount(t, repo); n != 2 {
+		t.Fatalf("the original and its copy are two photos, have %d", n)
+	}
+	if got, err := repo.GetByID(context.Background(), "orig"); err != nil || got.FilePath != "/photos/a/pic.jpg" {
+		t.Fatalf("the original lost its place: %+v (%v)", got, err)
+	}
+}
+
 // batchSpyRepo counts how the prune reaches the store (see the music twin).
 type batchSpyRepo struct {
 	*fakes.FakeRepository

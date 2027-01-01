@@ -158,3 +158,16 @@ func TestRatingGteSpec_ParsesTheThreshold(t *testing.T) {
 		t.Fatal("a non-numeric rating threshold must be refused, not silently dropped")
 	}
 }
+
+// Rules reach the store in the API's spelling; both must select the same rows.
+func TestCompileRules_TypeAcceptsTheAPISpelling(t *testing.T) {
+	for _, v := range []string{"movie", "MEDIA_ITEM_TYPE_MOVIE"} {
+		s, err := CompileRules([]Rule{{Field: "type", Operator: "eq", Value: v}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !s.IsSatisfiedBy(Candidate{Type: "movie"}) || s.IsSatisfiedBy(Candidate{Type: "series"}) {
+			t.Errorf("rule %q must select movies and only movies", v)
+		}
+	}
+}

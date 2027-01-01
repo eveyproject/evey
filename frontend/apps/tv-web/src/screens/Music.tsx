@@ -12,7 +12,7 @@ import {
 import { useAuthStore } from "@evey/store";
 import { CARD_WIDTH_GRID, coverArtUri } from "@evey/client";
 import { FocusRoot } from "../tv/focus";
-import { Pressable, Spinner } from "../components/ui";
+import { EmptyNote, Pressable, Spinner } from "../components/ui";
 import { Icon } from "../components/icons";
 import { ScreenState } from "../components/ScreenState";
 import { StackHeader } from "../components/StackHeader";
@@ -106,7 +106,7 @@ export function MusicScreen({ libraryId }: { libraryId?: string }) {
 
   if (libs.isLoading || libs.isError) return <ScreenState loading={libs.isLoading} error={libs.isError} onRetry={() => void libs.refetch()} />;
   const musicLibs = libs.data ?? [];
-  if (musicLibs.length === 0) return <div className="center-fill"><p className="muted big">{t("media.music.noLibraries")}</p></div>;
+  if (musicLibs.length === 0) return <EmptyNote fill>{t("media.music.noLibraries")}</EmptyNote>;
 
   const artistList = artists.data ?? [];
   const albumList = albums.data ?? [];
@@ -209,7 +209,7 @@ export function AlbumScreen({ albumId, libraryId }: { albumId: string; libraryId
               ) : null}
             </div>
           </div>
-          {items.length === 0 ? <div className="center-fill pad-top"><p className="muted big">{t("media.music.noTracks")}</p></div> : null}
+          {items.length === 0 ? <EmptyNote>{t("media.music.noTracks")}</EmptyNote> : null}
           {items.map((tr, i) => {
             const playing = !!tr.id && tr.id === currentTrackId;
             const queued = !!tr.id && queuedIds.has(tr.id);
@@ -251,7 +251,7 @@ export function ArtistScreen({ artistId, libraryId }: { artistId: string; librar
       {isLoading || isError ? (
         <ScreenState loading={isLoading} error={isError} onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
-        <div className="center-fill pad-top"><p className="muted big">{t("media.music.noAlbums")}</p></div>
+        <EmptyNote>{t("media.music.noAlbums")}</EmptyNote>
       ) : (
         <FocusRoot autoFocus grid className="library-body library-grid-wrap">
           <div className="grid library-grid">

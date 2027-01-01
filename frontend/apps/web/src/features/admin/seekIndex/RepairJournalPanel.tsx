@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FetchErrorState } from "@/components/ui/FetchErrorState";
 import { repairOpLabel, repairEvidenceLine } from "@evey/client";
+import { uiLocale } from "@/utils/uiLocale";
 
 // What the repairs touched, across the whole library.
 //
@@ -139,7 +140,7 @@ export function RepairJournalPanel() {
               {entries.map((e, i) => (
                 <li key={i} className="text-xs text-[var(--text-muted)]" data-testid="repair-journal-entry">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[var(--text)]">{new Date(Number(e.atMs ?? 0)).toLocaleString()}</span>
+                    <span className="text-[var(--text)]">{new Date(Number(e.atMs ?? 0)).toLocaleString(uiLocale())}</span>
                     <span className="font-mono text-[var(--text)]" title={e.path}>
                       {baseName(e.path ?? "")}
                     </span>

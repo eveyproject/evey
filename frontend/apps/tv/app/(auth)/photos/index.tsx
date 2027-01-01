@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, FlatList, ScrollView, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet, useWindowDimensions } from "react-native";
+import { TVFlatList, TVScrollView } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, Stack } from "expo-router";
@@ -23,16 +24,27 @@ import {
   type TvPhotoAlbum,
 } from "../../../src/lib/photoGrid";
 import { photoSlideshowHref } from "../../../src/lib/photoRoutes";
+import { FOCUS_ROW_PADDED, FOCUS_ROW_ROOM, focusRowPaddedContent } from "../../../src/lib/focusRow";
 
 // Square tiles, deliberately NOT the 2:3 poster ratio used by every other TV
 // grid in this app - photos are photos, not movie posters, and a landing
 // screen built for browsing a photo library at a distance reads better as an
 // even grid of squares than as a wall of tall rectangles.
 const NUM_COLUMNS = 5;
+// The widest a tile gets. A screen too narrow for five of them gets five
+// narrower ones: the fifth column stood cut by the screen's edge.
 const TILE_SIZE = 220;
 const GRID_GAP = 16;
+const GRID_PAD = 24;
 const LABEL_HEIGHT = 36;
-const ROW_HEIGHT = TILE_SIZE + LABEL_HEIGHT + GRID_GAP;
+
+// What a card adds around its tile: its focus border, on both sides.
+const TILE_FRAME = 6;
+
+function tileSizeFor(screenWidth: number): number {
+  const room = Math.floor((screenWidth - GRID_PAD * 2 - GRID_GAP * (NUM_COLUMNS - 1)) / NUM_COLUMNS) - TILE_FRAME;
+  return Math.max(1, Math.min(TILE_SIZE, room));
+}
 // Bounded page size: this is a metadata list (id/title/blurhash), not image
 // bytes, but a NAS-class server still has to round-trip a DB page for it, and
 // a small page keeps a very large photo library from being pulled in one
@@ -50,10 +62,6 @@ function usePhotoLibraries() {
 
 function photoKeyExtractor(item: TvPhoto) {
   return item.id ?? "";
-}
-
-function getItemLayout(_: unknown, index: number) {
-  return { length: ROW_HEIGHT, offset: ROW_HEIGHT * Math.floor(index / NUM_COLUMNS), index };
 }
 
 function LibraryChip({ library, active, onPress }: { library: V1Library; active: boolean; onPress: () => void }) {
@@ -187,6 +195,15 @@ export default function PhotosScreen() {
     [activeLibraryID, selectedAlbum],
   );
 
+  const tile = tileSizeFor(useWindowDimensions().width);
+  const getItemLayout = useCallback(
+    (_: unknown, index: number) => {
+      const rowHeight = tile + LABEL_HEIGHT + GRID_GAP;
+      return { length: rowHeight, offset: rowHeight * Math.floor(index / NUM_COLUMNS), index };
+    },
+    [tile],
+  );
+
   const renderPhoto = useCallback(
     ({ item, index }: { item: TvPhoto; index: number }) => {
       const uri = item.id ? photoServeUrl(serverUrl, item.id, { width: PHOTO_GRID_THUMB_WIDTH, format: "webp" }) : undefined;
@@ -194,13 +211,13 @@ export default function PhotosScreen() {
         <FocusableCard
           onPress={() => openSlideshow(index)}
           hasTVPreferredFocus={index === 0}
-          style={styles.tile}
+          style={[styles.tile, { width: tile }]}
           // A photo with neither title nor album used to announce nothing at
           // all; on a television the focused element is the only thing a
           // screen reader reads, so its position is the honest fallback.
           accessibilityLabel={item.title || item.album || t("media.photos.openPhoto", "Photo {{n}}", { n: index + 1 })}
         >
-          <View style={[styles.tileArt, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.sm, overflow: "hidden" }]}>
+          <View style={[{ width: tile, height: tile }, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.sm, overflow: "hidden" }]}>
             {uri ? (
               <Image
                 cachePolicy="memory-disk"
@@ -216,7 +233,7 @@ export default function PhotosScreen() {
         </FocusableCard>
       );
     },
-    [theme, serverUrl, authHeaders, openSlideshow, t],
+    [theme, serverUrl, authHeaders, openSlideshow, t, tile],
   );
 
   if (libLoading) {
@@ -261,17 +278,17 @@ export default function PhotosScreen() {
       ) : (
         <>
           {libraries.length > 1 && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.libRow} contentContainerStyle={{ gap: 12 }}>
+            <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
               {libraries.map((lib) => (
                 <LibraryChip key={lib.id} library={lib} active={lib.id === activeLibraryID} onPress={() => setSelectedLibraryID(lib.id)} />
               ))}
-            </ScrollView>
+            </TVScrollView>
           )}
 
           {albumsLoading ? (
             <ActivityIndicator color={theme.colors.accent} style={{ marginTop: 16, marginLeft: 24 }} />
           ) : (albums ?? []).length > 0 ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.albumRow} contentContainerStyle={{ gap: 12, paddingHorizontal: 24 }}>
+            <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.focusRow} contentContainerStyle={styles.focusRowContent}>
               <AllPhotosChip active={!selectedAlbum} onPress={() => setSelectedAlbum(undefined)} label={t("media.photos.allPhotos")} />
               {(albums ?? []).map((a) => (
                 <AlbumChip
@@ -283,7 +300,7 @@ export default function PhotosScreen() {
                   authHeaders={authHeaders}
                 />
               ))}
-            </ScrollView>
+            </TVScrollView>
           ) : null}
 
           {photosLoading && isFirstPage ? (
@@ -291,12 +308,12 @@ export default function PhotosScreen() {
               <ActivityIndicator color={theme.colors.accent} size="large" />
             </View>
           ) : (
-            <FlatList
+            <TVFlatList
               data={allPhotos}
               keyExtractor={photoKeyExtractor}
               renderItem={renderPhoto}
               numColumns={NUM_COLUMNS}
-              contentContainerStyle={{ padding: 24 }}
+              contentContainerStyle={{ padding: GRID_PAD }}
               columnWrapperStyle={{ gap: GRID_GAP, marginBottom: GRID_GAP }}
               onEndReached={handleEndReached}
               onEndReachedThreshold={0.5}
@@ -334,12 +351,11 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center", paddingTop: 80 },
   // flexShrink 0: the photo grid below always wants more height than the
   // screen, and Yoga would otherwise squeeze the chip rows until clipped.
-  libRow: { paddingHorizontal: 24, paddingTop: 16, flexGrow: 0, flexShrink: 0 },
-  albumRow: { marginTop: 16, flexGrow: 0, flexShrink: 0 },
+  focusRow: { ...FOCUS_ROW_PADDED, marginTop: 16 - FOCUS_ROW_ROOM, flexGrow: 0, flexShrink: 0 },
+  focusRowContent: { ...focusRowPaddedContent(24), gap: 12 },
   chip: { paddingHorizontal: 20, paddingVertical: 10 },
   albumChip: { width: 160, alignItems: "center", padding: 10 },
   albumChipArt: { width: 120, height: 90, justifyContent: "center", alignItems: "center", marginBottom: 6 },
-  tile: { width: TILE_SIZE, alignItems: "center" },
-  tileArt: { width: TILE_SIZE, height: TILE_SIZE },
+  tile: { alignItems: "center" },
   emptyAction: { paddingHorizontal: 24, paddingVertical: 10 },
 });

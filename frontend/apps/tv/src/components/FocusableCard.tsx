@@ -1,8 +1,10 @@
 import React, { useState, useCallback, useEffect, useRef } from "react";
-import { Pressable, StyleSheet, View, type ViewStyle, type StyleProp, type AccessibilityState, type ViewInstance } from "react-native";
+import { rememberFocus } from "../lib/focusMemory";
+import { Pressable, StyleSheet, View, findNodeHandle, type LayoutChangeEvent, type ViewStyle, type StyleProp, type AccessibilityState, type ViewInstance } from "react-native";
 import { useTheme } from "../providers/ThemeProvider";
 import { useLiteMode } from "../lib/liteMode";
-import { FOCUS_RING_WIDTH } from "../lib/focusRing";
+import { FOCUS_RING_WIDTH, FOCUS_ZOOM, focusZoomFor } from "../lib/focusRing";
+import { useFocusReveal } from "./FocusScroll";
 
 interface FocusableCardProps {
   onPress?: () => void;
@@ -31,6 +33,15 @@ interface FocusableCardProps {
   // The ring's colour, for a card that is itself accent-coloured: an accent
   // ring around it would not show.
   ringColor?: string;
+  // The element UP leads to, as a native tag, where the nearest one is not
+  // the one meant.
+  nextFocusUp?: number;
+  // The last card of a row of a grid: RIGHT stays on it, where the platform
+  // went to whatever stood further right above the grid.
+  rowEnd?: boolean;
+  // Not part of the page (the home shortcut): the page's remembered element
+  // stays the one the viewer left.
+  outsidePage?: boolean;
 }
 
 export const FocusableCard = React.memo(function FocusableCard({
@@ -46,9 +57,23 @@ export const FocusableCard = React.memo(function FocusableCard({
   onBlur,
   focusRequest,
   ringColor,
+  nextFocusUp,
+  rowEnd,
+  outsidePage,
 }: FocusableCardProps) {
   const [focused, setFocused] = useState(false);
+  // A wide card grows by a share of its width: a row as wide as the screen
+  // pushed its ring past both edges. The growth is capped in dp instead.
+  const [zoom, setZoom] = useState(FOCUS_ZOOM);
+  const handleLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setZoom(focusZoomFor(Math.max(width, height)));
+  }, []);
   const pressableRef = useRef<ViewInstance>(null);
+  const [ownTag, setOwnTag] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    setOwnTag(rowEnd ? (findNodeHandle(pressableRef.current) ?? undefined) : undefined);
+  }, [rowEnd]);
   useEffect(() => {
     if (!focusRequest) return;
     (pressableRef.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
@@ -58,8 +83,28 @@ export const FocusableCard = React.memo(function FocusableCard({
   // re-rasterises it, poster included, on every focus move.
   const lite = useLiteMode();
 
-  const handleFocus = useCallback(() => { setFocused(true); onFocus?.(); }, [onFocus]);
-  const handleBlur = useCallback(() => { setFocused(false); onBlur?.(); }, [onBlur]);
+  // The screen scrolls until this card shows whole, when it sits in one that does.
+  const reveal = useFocusReveal();
+  // The caller hears of the focus first: a screen that places part of itself
+  // by its own rule decides there whether this card is one it leaves alone.
+  const handleFocus = useCallback(() => {
+    setFocused(true);
+    if (!outsidePage) rememberFocus(pressableRef.current);
+    onFocus?.();
+    reveal(pressableRef.current);
+  }, [onFocus, reveal, outsidePage]);
+  // The card a screen starts on claims the focus once: still claiming it
+  // after the viewer had moved on, it took the focus back, and the screen back
+  // to its top, each time the screen returned from the one opened over it.
+  const [claimSpent, setClaimSpent] = useState(false);
+  useEffect(() => {
+    if (hasTVPreferredFocus) setClaimSpent(false);
+  }, [hasTVPreferredFocus]);
+  const handleBlur = useCallback(() => {
+    setFocused(false);
+    if (hasTVPreferredFocus) setClaimSpent(true);
+    onBlur?.();
+  }, [onBlur, hasTVPreferredFocus]);
 
   return (
     <Pressable
@@ -67,13 +112,16 @@ export const FocusableCard = React.memo(function FocusableCard({
       onPress={onPress}
       onFocus={handleFocus}
       onBlur={handleBlur}
+      onLayout={handleLayout}
       disabled={disabled}
-      hasTVPreferredFocus={hasTVPreferredFocus}
+      nextFocusUp={nextFocusUp}
+      nextFocusRight={ownTag}
+      hasTVPreferredFocus={hasTVPreferredFocus && !claimSpent}
       style={[
         styles.card,
         style,
         outerSize(style),
-        focused && !lite && styles.focused,
+        focused && !lite && (zoom === FOCUS_ZOOM ? styles.focused : { transform: [{ scale: zoom }] }),
         focused && focusedStyle,
       ]}
       accessible={true}
@@ -88,7 +136,7 @@ export const FocusableCard = React.memo(function FocusableCard({
       {focused && (
         <View
           pointerEvents="none"
-          style={[styles.ring, { borderColor: ringColor ?? theme.colors.accent, borderRadius: ringRadius(style) }]}
+          style={[styles.ring, { borderColor: ringColor ?? ringColorFor(style, theme.colors.accent, theme.colors.text), borderRadius: ringRadius(style) }]}
         />
       )}
     </Pressable>
@@ -102,6 +150,12 @@ const DEFAULT_RADIUS = 8;
 function flatten(style: StyleProp<ViewStyle>): ViewStyle {
   if (Array.isArray(style)) return Object.assign({}, ...(style as unknown[]).map((s) => flatten(s as StyleProp<ViewStyle>)));
   return style && typeof style === "object" ? (style as ViewStyle) : {};
+}
+
+// An accent ring around a card filled with the accent does not show: the
+// main button of a dialog looked the same with and without the focus.
+function ringColorFor(style: StyleProp<ViewStyle>, accent: string, onDark: string): string {
+  return flatten(style).backgroundColor === accent ? onDark : accent;
 }
 
 function ringRadius(style: StyleProp<ViewStyle>): number {
@@ -137,6 +191,6 @@ const styles = StyleSheet.create({
     borderWidth: BORDER_WIDTH,
   },
   focused: {
-    transform: [{ scale: 1.05 }],
+    transform: [{ scale: FOCUS_ZOOM }],
   },
 });

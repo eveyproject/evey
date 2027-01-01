@@ -56,9 +56,9 @@ func TestNowPlayingRegistry_RemoteCommandRoundTrip(t *testing.T) {
 func TestNowPlayingRegistry_Remove(t *testing.T) {
 	r := NewNowPlayingRegistry()
 	r.Heartbeat("s1", "prf-1", "Alice", "trk-1", "TV", 0, false)
-	r.Remove("s1")
+	r.Remove("s1", "prf-1")
 	assert.Empty(t, r.List())
-	r.Remove("missing") // no-op
+	r.Remove("missing", "prf-1") // no-op
 }
 
 // A player parked in WaitCommand gets the admin's command the moment it is
@@ -125,7 +125,7 @@ func TestNowPlayingRegistry_WaitCommand_ReleasedByContextRemoveAndClose(t *testi
 		name    string
 		release func()
 	}{
-		{"remove", func() { r.Remove("s1") }},
+		{"remove", func() { r.Remove("s1", "prf-1") }},
 		{"close", r.Close},
 	}
 	for _, step := range releases {
@@ -158,4 +158,39 @@ func assertBlocked[T any](t *testing.T, ch <-chan T) {
 		t.Fatal("WaitCommand returned before anything released it")
 	case <-time.After(50 * time.Millisecond):
 	}
+}
+
+// A session id is not a proof: another profile can neither rewrite a live
+// session, nor drain its command, nor end it. Once expired the id is free.
+func TestNowPlayingRegistry_ForeignProfileCannotTouchALiveSession(t *testing.T) {
+	r := NewNowPlayingRegistry()
+	now := time.Now()
+	r.now = func() time.Time { return now }
+	r.Heartbeat("s1", "prf-1", "Alice", "trk-1", "TV", 0, false)
+	r.SetCommand("s1", "pause")
+
+	assert.Empty(t, r.Heartbeat("s1", "prf-2", "Bob", "trk-9", "PC", 0, false))
+	r.Remove("s1", "prf-2")
+	live := r.List()
+	assert.Len(t, live, 1)
+	assert.Equal(t, "trk-1", live[0].TrackID)
+	assert.Equal(t, "pause", r.Heartbeat("s1", "prf-1", "Alice", "trk-1", "TV", 0, false))
+
+	now = now.Add(2 * nowPlayingTTL)
+	r.Heartbeat("s1", "prf-2", "Bob", "trk-9", "PC", 0, false)
+	live = r.List()
+	assert.Len(t, live, 1)
+	assert.Equal(t, "prf-2", live[0].ProfileID)
+}
+
+// Sessions whose client vanished go with the next arrival, not only when an
+// admin opens the panel.
+func TestNowPlayingRegistry_ArrivalEvictsExpired(t *testing.T) {
+	r := NewNowPlayingRegistry()
+	now := time.Now()
+	r.now = func() time.Time { return now }
+	r.Heartbeat("old", "prf-1", "Alice", "trk-1", "TV", 0, false)
+	now = now.Add(2 * nowPlayingTTL)
+	r.Heartbeat("new", "prf-1", "Alice", "trk-1", "TV", 0, false)
+	assert.Len(t, r.sessions, 1)
 }

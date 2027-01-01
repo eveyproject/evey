@@ -897,13 +897,14 @@ func TestCleanupOldBackups_RetentionBoundary(t *testing.T) {
 		svc, store, _ := setup()
 		ctx := context.Background()
 		old, _ := svc.CreateBackup(ctx)
+		recent, _ := svc.CreateBackup(ctx)
 		store.SetCreatedAt(old.ID, time.Now().UTC().AddDate(0, 0, -2))
 		if err := svc.CleanupOldBackups(ctx, 1); err != nil {
 			t.Fatalf("CleanupOldBackups(1): %v", err)
 		}
 		list, _ := svc.ListBackups(ctx)
-		if len(list) != 0 {
-			t.Fatalf("retentionDays=1 should delete 2-day-old backup, got %d remaining", len(list))
+		if len(list) != 1 || list[0].ID != recent.ID {
+			t.Fatalf("retentionDays=1 should delete only the 2-day-old backup, got %d remaining", len(list))
 		}
 	})
 }
@@ -927,14 +928,15 @@ func TestCleanupOldBackups_ExactCutoffBoundary(t *testing.T) {
 		svc, store, _ := setup()
 		ctx := context.Background()
 		m, _ := svc.CreateBackup(ctx)
+		recent, _ := svc.CreateBackup(ctx)
 		store.SetCreatedAt(m.ID, time.Now().UTC().AddDate(0, 0, -30).Add(-time.Second))
 
 		if err := svc.CleanupOldBackups(ctx, 30); err != nil {
 			t.Fatalf("CleanupOldBackups: %v", err)
 		}
 		list, _ := svc.ListBackups(ctx)
-		if len(list) != 0 {
-			t.Fatalf("backup older than cutoff should be deleted, got %d remaining", len(list))
+		if len(list) != 1 || list[0].ID != recent.ID {
+			t.Fatalf("only the backup older than cutoff should be deleted, got %d remaining", len(list))
 		}
 	})
 	t.Run("retentionDays=-1 keeps everything", func(t *testing.T) {
@@ -951,6 +953,38 @@ func TestCleanupOldBackups_ExactCutoffBoundary(t *testing.T) {
 			t.Fatalf("negative retention should keep all, got %d", len(list))
 		}
 	})
+}
+
+// The retention must never delete the last way back: backups that keep failing
+// for longer than the retention left the store empty.
+func TestCleanupOldBackups_KeepsTheLatestWhateverItsAge(t *testing.T) {
+	svc, store, _ := setup()
+	ctx := context.Background()
+	older, _ := svc.CreateBackup(ctx)
+	latest, _ := svc.CreateBackup(ctx)
+	store.SetCreatedAt(older.ID, time.Now().UTC().AddDate(0, 0, -50))
+	store.SetCreatedAt(latest.ID, time.Now().UTC().AddDate(0, 0, -40))
+	if err := svc.CleanupOldBackups(ctx, 30); err != nil {
+		t.Fatalf("CleanupOldBackups: %v", err)
+	}
+	list, _ := svc.ListBackups(ctx)
+	if len(list) != 1 || list[0].ID != latest.ID {
+		t.Fatalf("the latest backup must stay, got %d remaining", len(list))
+	}
+}
+
+func TestScheduledCycle_FailedBackupDeletesNothing(t *testing.T) {
+	svc, store, dumper := setup()
+	ctx := context.Background()
+	for _, days := range []int{40, 50} {
+		m, _ := svc.CreateBackup(ctx)
+		store.SetCreatedAt(m.ID, time.Now().UTC().AddDate(0, 0, -days))
+	}
+	dumper.Err = errors.New("db unreachable")
+	svc.runScheduledBackupCycle(ctx, 30)
+	if list, _ := svc.ListBackups(ctx); len(list) != 2 {
+		t.Fatalf("a failed run must not delete backups, got %d remaining", len(list))
+	}
 }
 
 func TestCleanupOldBackups_ListError(t *testing.T) {

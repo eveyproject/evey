@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { View, Text, TextInput, Pressable, ActivityIndicator, Alert, StyleSheet, ScrollView, Modal, type TextInputInstance } from "react-native";
+import { View, Text, TextInput, ActivityIndicator, Alert, StyleSheet, Modal, type TextInputInstance } from "react-native";
+import { TVScrollView, RevealPressable } from "../src/components/FocusScroll";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { setBaseURL } from "@evey/api";
@@ -96,7 +97,7 @@ export default function ServerConnect() {
     await initFetcher();
     // Same three calls as handleConnect: picking a saved server used to skip
     // i18n entirely, so a cold start through this path rendered raw keys
-    // (auth.login.signIn) - seen on the first release build, 2026-08-02.
+    // (auth.login.signIn) - seen on the first release build.
     await initI18n(server.url);
     await applyServerLanguage(server.url);
     const token = useAuthStore.getState().accessToken;
@@ -169,7 +170,7 @@ export default function ServerConnect() {
   const keyboard = useFieldAboveKeyboard(inputFocused);
 
   return (
-    <ScrollView
+    <TVScrollView
       ref={keyboard.scrollRef}
       onLayout={keyboard.onViewportLayout}
       onContentSizeChange={keyboard.onContentSizeChange}
@@ -251,7 +252,7 @@ export default function ServerConnect() {
         ]}
       />
 
-      <Pressable
+      <RevealPressable
         onPress={handleConnect}
         disabled={loading}
         onFocus={() => setConnectFocused(true)}
@@ -262,7 +263,7 @@ export default function ServerConnect() {
         style={[
           s.connectBtn,
           {
-            borderColor: connectFocused ? "#fff" : "transparent",
+            borderColor: connectFocused ? theme.colors.text : "transparent",
           },
         ]}
       >
@@ -271,10 +272,10 @@ export default function ServerConnect() {
         ) : (
           <Text style={s.connectBtnText}>{t("mobile.serverConnect.connect", "Connect")}</Text>
         )}
-      </Pressable>
+      </RevealPressable>
 
       {/* Local network discovery - same probe as mobile, D-pad friendly */}
-      <Pressable
+      <RevealPressable
         onPress={handleScan}
         disabled={scanning}
         onFocus={() => setScanFocused(true)}
@@ -299,7 +300,7 @@ export default function ServerConnect() {
             ? t("admin.scanning", "Scanning...")
             : t("mobile.serverConnect.scanLocalNetwork", "Scan local network")}
         </Text>
-      </Pressable>
+      </RevealPressable>
 
       {discovered.length > 0 && (
         <View style={s.discoveredSection}>
@@ -330,7 +331,7 @@ export default function ServerConnect() {
 
       {/* Manage saved servers button (only when list is non-empty) */}
       {hasServers && (
-        <Pressable
+        <RevealPressable
           onPress={() => router.push("/(auth)/manage-servers")}
           onFocus={() => setManageFocused(true)}
           onBlur={() => setManageFocused(false)}
@@ -347,7 +348,7 @@ export default function ServerConnect() {
           <Text style={[s.manageBtnText, { color: theme.colors.textMuted }]}>
             {t("mobile.servers.manageTitle", "Manage Servers")}
           </Text>
-        </Pressable>
+        </RevealPressable>
       )}
 
       {/* Rename modal - centered, TV-friendly (no swipe) */}
@@ -371,7 +372,7 @@ export default function ServerConnect() {
               style={[s.renameInput, { color: theme.colors.text, borderColor: theme.colors.border, backgroundColor: theme.colors.bg }]}
             />
             <View style={s.modalActions}>
-              <Pressable
+              <RevealPressable
                 onPress={() => setRenameId(null)}
                 onFocus={() => setRenameCancelFocused(true)}
                 onBlur={() => setRenameCancelFocused(false)}
@@ -381,23 +382,23 @@ export default function ServerConnect() {
                 style={[s.modalBtn, { borderColor: renameCancelFocused ? theme.colors.accent : theme.colors.border }]}
               >
                 <Text style={[s.modalBtnText, { color: theme.colors.text }]}>{t("common.cancel")}</Text>
-              </Pressable>
-              <Pressable
+              </RevealPressable>
+              <RevealPressable
                 onPress={commitRename}
                 onFocus={() => setRenameSaveFocused(true)}
                 onBlur={() => setRenameSaveFocused(false)}
                 accessible={true}
                 accessibilityLabel={t("common.save", "Save")}
                 accessibilityRole="button"
-                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? "#fff" : theme.colors.accent }]}
+                style={[s.modalBtn, s.modalBtnPrimary, { borderColor: renameSaveFocused ? theme.colors.text : theme.colors.accent }]}
               >
                 <Text style={[s.modalBtnText, { color: theme.colors.onAccent, fontWeight: "700" }]}>{t("common.save", "Save")}</Text>
-              </Pressable>
+              </RevealPressable>
             </View>
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </TVScrollView>
   );
 }
 
@@ -422,7 +423,7 @@ function DiscoveredRow({
   const s = styles(theme);
 
   return (
-    <Pressable
+    <RevealPressable
       onPress={onSelect}
       hasTVPreferredFocus={claimFocus}
       onFocus={() => setFocused(true)}
@@ -452,7 +453,7 @@ function DiscoveredRow({
       {!!server.version && (
         <Text style={[s.discoveredVersion, { color: theme.colors.textMuted }]}>{server.version}</Text>
       )}
-    </Pressable>
+    </RevealPressable>
   );
 }
 
@@ -486,7 +487,7 @@ function ServerRow({
   return (
     <View style={[s.serverRow, !isFirst && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.colors.border }]}>
       {/* Main tap area: switch to this server */}
-      <Pressable
+      <RevealPressable
         onPress={onSelect}
         onFocus={() => setRowFocused(true)}
         onBlur={() => setRowFocused(false)}
@@ -515,11 +516,11 @@ function ServerRow({
             <Text style={s.badgeText}>{t("mobile.servers.active", "Active")}</Text>
           </View>
         )}
-      </Pressable>
+      </RevealPressable>
 
       {/* Action buttons - individually focusable for D-pad */}
       <View style={s.actions}>
-        <Pressable
+        <RevealPressable
           onPress={onRename}
           onFocus={() => setRenameFocused(true)}
           onBlur={() => setRenameFocused(false)}
@@ -531,8 +532,8 @@ function ServerRow({
           <Text style={[s.actionBtnText, { color: theme.colors.textMuted }]}>
             {t("mobile.servers.rename", "Rename")}
           </Text>
-        </Pressable>
-        <Pressable
+        </RevealPressable>
+        <RevealPressable
           onPress={onDelete}
           onFocus={() => setDeleteFocused(true)}
           onBlur={() => setDeleteFocused(false)}
@@ -544,7 +545,7 @@ function ServerRow({
           <Text style={[s.actionBtnText, { color: canDelete ? theme.colors.error : theme.colors.border }]}>
             {t("mobile.servers.delete", "Delete")}
           </Text>
-        </Pressable>
+        </RevealPressable>
       </View>
     </View>
   );

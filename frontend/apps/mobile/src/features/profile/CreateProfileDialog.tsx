@@ -190,6 +190,7 @@ export function CreateProfileDialog({ open, onClose, userId, hasKidsProfile }: P
               </View>
               <AppSwitch
                 value={isKids}
+                accessibilityLabel={t("auth.profile.fields.isKids", "Kids profile")}
                 onValueChange={setIsKids}
               />
             </View>

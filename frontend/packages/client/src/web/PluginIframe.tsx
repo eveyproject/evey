@@ -276,10 +276,13 @@ export function PluginIframe({ pluginId, version, slot, src, externalFetch, cont
         if (!cancelled) {
           bundleRef.current = code;
           setBundleCode(code);
+          setError(false);
         }
       } catch (e) {
         console.warn("plugin bundle fetch failed", e);
-        if (!cancelled) setError(true);
+        // Refetched on every token renewal: a plugin already running outlives
+        // a network cut at that moment.
+        if (!cancelled && bundleRef.current === null) setError(true);
       }
     })();
     return () => {

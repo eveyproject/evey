@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute, redirect, Link, useNavigate } from "@tanstack/react-router";
-import { useUserServiceResetPassword } from "@evey/api";
+import { apiErrorMessage, useUserServiceResetPassword, type ApiErrorLike } from "@evey/api";
 import { useAuthStore } from "@evey/store";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
@@ -33,12 +33,10 @@ function ResetPasswordPage() {
     mutation: {
       onSuccess: () => setSuccess(true),
       onError: (err) => {
-        const msg = err instanceof Error ? err.message.toLowerCase() : "";
-        if (msg.includes("expired") || msg.includes("invalid"))
-          setError(t("auth.resetPassword.tokenExpired"));
-        else if (msg.includes("8 characters"))
-          setError(t("auth.resetPassword.passwordTooShort"));
-        else setError(t("auth.resetPassword.failed"));
+        // On a refusal the server says which, in the viewer's language.
+        const failed = t("auth.resetPassword.failed");
+        const e = err as ApiErrorLike;
+        setError(e.httpStatus === 400 || e.httpStatus === 429 ? apiErrorMessage(e, t, failed) : failed);
       },
     },
   });

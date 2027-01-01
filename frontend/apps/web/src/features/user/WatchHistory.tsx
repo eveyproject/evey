@@ -25,6 +25,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { MS_PER_DAY } from "@/lib/time";
 import { useDemoLock } from "@/hooks/useDemoMode";
 import { useInfiniteSentinel } from "@/hooks/useInfiniteSentinel";
+import { uiLocale } from "@/utils/uiLocale";
 
 interface Props {
   showClearButton?: boolean;
@@ -48,8 +49,8 @@ function formatWhen(iso: string | undefined): string {
   const age = daysAgo(iso);
   if (age === null || !iso) return "";
   const date = new Date(iso);
-  if (age <= 1) return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return date.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (age <= 1) return date.toLocaleTimeString(uiLocale(), { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleDateString(uiLocale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
 function HistoryItem({ item }: { item: V1WatchProgress }) {
@@ -202,7 +203,7 @@ export function WatchHistory({ showClearButton = false }: Props) {
       if (age === 1) return t("auth.watchHistory.yesterday");
       if (age > 0 && age < 7) return t("auth.watchHistory.thisWeek");
       if (age > 0 && age < 30) return t("auth.watchHistory.thisMonth");
-      return new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long" });
+      return new Date(iso).toLocaleDateString(uiLocale(), { year: "numeric", month: "long" });
     };
     const out: { label: string; items: V1WatchProgress[] }[] = [];
     for (const item of items) {

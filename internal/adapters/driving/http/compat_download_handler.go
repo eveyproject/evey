@@ -433,6 +433,9 @@ func (h *compatServe) ensureMP4(ctx context.Context, mkvPath, mp4Path string) er
 		if fi, statErr := os.Stat(mp4Path); statErr == nil && fi.Size() > 0 { //nolint:gosec // as above
 			return nil, nil
 		}
+		// The same slots as the productions: a whole film is read and written.
+		h.sem <- struct{}{}
+		defer func() { <-h.sem }()
 		tmp := mp4Path + ".tmp"
 		bestEffortRemove(tmp)
 		if err := h.remuxer.RemuxToMP4(context.WithoutCancel(ctx), mkvPath, tmp); err != nil {

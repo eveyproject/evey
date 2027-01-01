@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { FetchErrorState } from "@/components/ui/FetchErrorState";
 import { ICON } from "@/constants/iconSizes";
+import { uiLocale } from "@/utils/uiLocale";
 
 interface SecurityFinding {
   category: string;
@@ -228,7 +229,7 @@ function SnapshotRow({ snap }: { snap: PluginSecuritySnapshot }) {
                   {t("admin.plugins.security.lastError")}
                 </span>
                 <span className="ml-1 text-[var(--text-muted)]">
-                  {new Date(snap.lastError.ts).toLocaleString()}
+                  {new Date(snap.lastError.ts).toLocaleString(uiLocale())}
                 </span>
                 <p className="text-[var(--text-muted)] mt-0.5 break-all">
                   {snap.lastError.message}

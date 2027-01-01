@@ -20,13 +20,14 @@ import (
 )
 
 type fakeSMTPTester struct {
-	err  error
-	sent []string
+	err       error
+	encrypted bool
+	sent      []string
 }
 
-func (f *fakeSMTPTester) SendTest(_ context.Context, to string) error {
+func (f *fakeSMTPTester) SendTest(_ context.Context, to string) (bool, error) {
 	f.sent = append(f.sent, to)
-	return f.err
+	return f.encrypted, f.err
 }
 
 type fakeSMTPUserGetter struct{ email string }
@@ -86,6 +87,10 @@ func TestSMTPTestRoute_SendsToTheAdminsOwnAddress(t *testing.T) {
 	}
 	if len(sender.sent) != 1 || sender.sent[0] != "admin@test.local" {
 		t.Fatalf("sent = %v", sender.sent)
+	}
+
+	if !strings.Contains(rec.Body.String(), `"encrypted":false`) {
+		t.Fatalf("an unencrypted send must be reported, got %s", rec.Body.String())
 	}
 
 	rec = postSMTPTest(mux, token, `{"to":"Other <other@test.local>"}`)

@@ -87,7 +87,7 @@ function WebhookRow({
           <Ionicons name="paper-plane-outline" size={18} color={theme.colors.accent} />
         )}
       </Pressable>
-      <AppSwitch value={webhook.enabled} onValueChange={() => onToggle(webhook)} disabled={updateLocked} />
+      <AppSwitch value={webhook.enabled} accessibilityLabel={`${t("common.enabled", "Enabled")}: ${webhook.name || webhook.url}`} onValueChange={() => onToggle(webhook)} disabled={updateLocked} />
       <Pressable
         onPress={() => onDelete(webhook)}
         hitSlop={8}
@@ -368,7 +368,7 @@ export default function AdminWebhooksScreen() {
 
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16, marginBottom: 16 }}>
           <Text style={{ color: theme.colors.text, fontSize: 15 }}>{t("common.enabled", "Enabled")}</Text>
-          <AppSwitch value={formEnabled} onValueChange={setFormEnabled} />
+          <AppSwitch value={formEnabled} accessibilityLabel={t("common.enabled", "Enabled")} onValueChange={setFormEnabled} />
         </View>
       </BottomSheet>
     </View>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { View, Text, Modal, Pressable, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Modal, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
@@ -12,7 +13,7 @@ import {
 // Subtitle appearance, with a remote in hand. The phone offers the same
 // choices behind sliders and swatches; here every value is a row the D-pad
 // can land on - the owner's television had no way to change a colour, a size
-// or a side (2026-09-19).
+// or a side.
 //
 // Sizes and opacities are the discrete steps a remote can actually walk, not
 // the phone's continuous sliders: the stored field keeps the same percent
@@ -26,9 +27,11 @@ export interface SubtitleStylePickerProps {
   style: SubtitleStyle;
   onChange: (style: SubtitleStyle) => void;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
 }
 
-export function SubtitleStylePicker({ visible, style, onChange, onClose }: SubtitleStylePickerProps) {
+export function SubtitleStylePicker({ visible, style, onChange, onClose, onBack }: SubtitleStylePickerProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   if (!visible) return null;
@@ -70,7 +73,7 @@ export function SubtitleStylePicker({ visible, style, onChange, onClose }: Subti
   );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onBack ?? onClose}>
       <View style={[styles.scrim, { backgroundColor: theme.colors.bg + "E6" }]}>
         <View style={[styles.panel, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.lg ?? theme.radii.md }]}>
           <Text style={[styles.title, { color: theme.colors.text }]}>
@@ -98,7 +101,7 @@ export function SubtitleStylePicker({ visible, style, onChange, onClose }: Subti
           {/* One row per setting, every choice of a row in sight: a long
               column hid everything below the first colours, and nothing on
               screen said there was more further down. */}
-          <ScrollView style={styles.list}>
+          <TVScrollView style={styles.list}>
             {section(
               t("player.subtitleStyle.textColor"),
               SUBTITLE_TEXT_COLORS.map((c, i) =>
@@ -134,11 +137,11 @@ export function SubtitleStylePicker({ visible, style, onChange, onClose }: Subti
                 ),
               ),
             )}
-          </ScrollView>
+          </TVScrollView>
 
-          <Pressable onPress={onClose} accessibilityLabel={t("common.close", "Close")} style={styles.close}>
+          <FocusableCard onPress={onClose} accessibilityLabel={t("common.close", "Close")} style={styles.close}>
             <Text style={{ color: theme.colors.accent, fontSize: 18, fontWeight: "600" }}>{t("common.close", "Close")}</Text>
-          </Pressable>
+          </FocusableCard>
         </View>
       </View>
     </Modal>
@@ -147,15 +150,15 @@ export function SubtitleStylePicker({ visible, style, onChange, onClose }: Subti
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, justifyContent: "center", alignItems: "center" },
-  panel: { width: 960, maxHeight: "90%", paddingVertical: 16, paddingHorizontal: 28 },
+  panel: { width: "92%", maxWidth: 960, maxHeight: "90%", paddingVertical: 16, paddingHorizontal: 28 },
   title: { fontSize: 26, fontWeight: "700", textAlign: "center", marginBottom: 16 },
   previewBox: { alignItems: "center", marginBottom: 8 },
-  list: { maxHeight: 600 },
+  list: { maxHeight: 600, flexShrink: 1 },
   sectionBlock: { marginTop: 12 },
   section: { fontSize: 15, fontWeight: "700", letterSpacing: 1, marginBottom: 8 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   chip: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 16, borderWidth: 2 },
   swatch: { width: 18, height: 18, borderRadius: 9, borderWidth: 1 },
   chipLabel: { fontSize: 18 },
-  close: { alignSelf: "center", paddingVertical: 10, paddingHorizontal: 32 },
+  close: { alignSelf: "center", marginTop: 12, paddingVertical: 10, paddingHorizontal: 32 },
 });

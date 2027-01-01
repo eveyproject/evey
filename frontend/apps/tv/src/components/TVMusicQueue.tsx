@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { View, Text, Modal, Pressable, ScrollView, TextInput, StyleSheet, type ViewInstance } from "react-native";
+import { View, Text, Modal, TextInput, StyleSheet, type ViewInstance } from "react-native";
+import { TVScrollView, RevealPressable } from "./FocusScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
 import { formatDurationSec } from "@evey/api";
@@ -31,7 +32,7 @@ function IconButton({ name, label, onPress, disabled, focusRequest }: {
     (ref.current as unknown as { requestTVFocus?: () => void } | null)?.requestTVFocus?.();
   }, [focusRequest]);
   return (
-    <Pressable
+    <RevealPressable
       ref={ref}
       onPress={onPress}
       disabled={disabled}
@@ -44,7 +45,7 @@ function IconButton({ name, label, onPress, disabled, focusRequest }: {
       style={[styles.iconButton, { backgroundColor: focused ? theme.colors.accent : theme.colors.surfaceRaised, opacity: disabled ? 0.3 : 1 }]}
     >
       <Ionicons name={name} size={ICON_SIZE.lg} color={focused ? theme.colors.onAccent : theme.colors.text} />
-    </Pressable>
+    </RevealPressable>
   );
 }
 
@@ -210,7 +211,7 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
           ) : (
             <>
               <Text style={[styles.label, { color: theme.colors.textMuted }]}>{t("media.music.nextUp").toUpperCase()}</Text>
-              <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+              <TVScrollView contentContainerStyle={{ paddingBottom: 24 }}>
                 {upcoming.map((tr, i) => (
                   <Row
                     key={tr.id}
@@ -225,7 +226,7 @@ export function TVMusicQueue({ visible, onClose }: { visible: boolean; onClose: 
                     onRemove={() => remove(i)}
                   />
                 ))}
-              </ScrollView>
+              </TVScrollView>
             </>
           )}
         </View>

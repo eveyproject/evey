@@ -3,6 +3,7 @@ import { render, fireEvent, screen, act } from "@testing-library/react";
 import React from "react";
 
 vi.mock("react-native", () => ({
+  TVFocusGuideView: ({ children }: any) => React.createElement("div", null, children),
   View: ({ children, ...p }: any) => React.createElement("div", p, children),
   Text: ({ children, ...p }: any) => React.createElement("span", p, children),
   Pressable: ({ children, onPress, accessibilityLabel, hasTVPreferredFocus: _f, ...p }: any) =>

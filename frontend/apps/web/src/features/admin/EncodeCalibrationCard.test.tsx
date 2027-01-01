@@ -1,7 +1,7 @@
 import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { EncodeCalibrationCard, EncodeSettingsCard } from "./EncodeCalibrationCard";
+import { calibrationSettlingInterval, EncodeCalibrationCard, EncodeSettingsCard } from "./EncodeCalibrationCard";
 
 // ── Mutable mock state ─────────────────────────────────────────────────────────
 
@@ -583,6 +583,16 @@ describe("EncodeCalibrationCard - deferred (opportune) benchmark", () => {
     expect(screen.queryByTestId("calibration-pending")).toBeNull();
     expect(screen.queryByTestId("calibration-benchmarking")).toBeNull();
   });
+});
+
+it("re-reads the card only while a calibration is due or running", () => {
+  const at = (state: "pending" | "benchmarking" | "provisional" | "calibrated") =>
+    calibrationSettlingInterval({ ...SW_ONLY_DATA, calibration: { state } });
+  expect(at("benchmarking")).toBe(5_000);
+  expect(at("pending")).toBe(5_000);
+  expect(at("provisional")).toBe(false);
+  expect(at("calibrated")).toBe(false);
+  expect(calibrationSettlingInterval(undefined)).toBe(false);
 });
 
 describe("EncodeCalibrationCard - remote bitrate ceiling", () => {

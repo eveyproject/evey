@@ -226,6 +226,9 @@ func (r *NotificationRepository) MarkAllRead(ctx context.Context, profileID shar
 	return nil
 }
 
+// UnreadCount leaves out plugin_error: every client hides those rows from the
+// list (the plugin dashboard shows them), so counting them lit a badge over an
+// empty list.
 func (r *NotificationRepository) UnreadCount(ctx context.Context, profileID shared.ProfileID) (int, error) {
 	ctx, span := tracing.StartSpan(ctx, "postgres.notification.UnreadCount")
 	defer span.End()
@@ -234,7 +237,8 @@ func (r *NotificationRepository) UnreadCount(ctx context.Context, profileID shar
 	defer cancel()
 	var count int
 	err := txFromCtx(ctx, r.db).QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM notifications WHERE profile_id = $1 AND read_at IS NULL`+mediaStillExistsClause, string(profileID),
+		`SELECT COUNT(*) FROM notifications WHERE profile_id = $1 AND read_at IS NULL AND type <> $2`+mediaStillExistsClause,
+		string(profileID), string(notification.TypePluginError),
 	).Scan(&count)
 	if err != nil {
 		span.RecordError(err)

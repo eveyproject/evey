@@ -119,7 +119,7 @@ func TestIndex_Moved_HashMatchAndPathFree(t *testing.T) {
 	idx := scanindex.New([]scanindex.Summary{
 		{ID: "1", Path: "/old.mp4", Hash: "abc"},
 	})
-	id, ok := idx.Moved("/new.mp4", "abc")
+	id, ok := idx.Moved("/new.mp4", "abc", gone)
 	if !ok || id != "1" {
 		t.Fatalf("want id=1, got id=%s ok=%v", id, ok)
 	}
@@ -133,7 +133,7 @@ func TestIndex_Moved_PathAlreadyOccupied(t *testing.T) {
 	})
 	// A row already lives at /new.mp4 - incoming isn't a move, it's a
 	// new-content-at-same-path situation; Moved must decline.
-	id, ok := idx.Moved("/new.mp4", "abc")
+	id, ok := idx.Moved("/new.mp4", "abc", gone)
 	if ok || id != "" {
 		t.Fatalf("path-occupied must not report move, got id=%s ok=%v", id, ok)
 	}
@@ -144,7 +144,7 @@ func TestIndex_Moved_EmptyHashNeverMatches(t *testing.T) {
 	idx := scanindex.New([]scanindex.Summary{
 		{ID: "1", Path: "/old.mp4", Hash: ""},
 	})
-	id, ok := idx.Moved("/new.mp4", "")
+	id, ok := idx.Moved("/new.mp4", "", gone)
 	if ok || id != "" {
 		t.Fatalf("empty hash must never match, got id=%s ok=%v", id, ok)
 	}
@@ -155,7 +155,7 @@ func TestIndex_Moved_HashUnknown(t *testing.T) {
 	idx := scanindex.New([]scanindex.Summary{
 		{ID: "1", Path: "/old.mp4", Hash: "abc"},
 	})
-	id, ok := idx.Moved("/new.mp4", "zzz")
+	id, ok := idx.Moved("/new.mp4", "zzz", gone)
 	if ok || id != "" {
 		t.Fatalf("unknown hash must not match, got id=%s ok=%v", id, ok)
 	}
@@ -177,5 +177,24 @@ func TestIndex_NeedsReprobe(t *testing.T) {
 	}
 	if idx.NeedsReprobe("/nope") {
 		t.Fatal("unknown path must not")
+	}
+}
+
+func gone(string) bool { return false }
+
+// A copy hashes like its original: while the original is on disk its row stays
+// its own, and once it moved, one of the new files takes the row, not each.
+func TestIndex_Moved_LeavesTheRowOfAFileStillOnDisk(t *testing.T) {
+	t.Parallel()
+	idx := scanindex.New([]scanindex.Summary{
+		{ID: "gone", Path: "/gone.jpg", Hash: "abc"},
+		{ID: "kept", Path: "/kept.jpg", Hash: "abc"},
+	})
+	onDisk := func(p string) bool { return p == "/kept.jpg" }
+	if id, ok := idx.Moved("/a.jpg", "abc", onDisk); !ok || id != "gone" {
+		t.Fatalf("want the row whose file is gone, got id=%s ok=%v", id, ok)
+	}
+	if id, ok := idx.Moved("/b.jpg", "abc", onDisk); ok {
+		t.Fatalf("no row is left to move, got id=%s", id)
 	}
 }

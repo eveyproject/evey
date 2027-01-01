@@ -269,6 +269,14 @@ func TestFeedQuerier_ContinueWatching_AndNextEpisode(t *testing.T) {
 	seedProgress(t, db, "feed-p", eps[1], 10*time.Minute, false, now.Add(-30*time.Minute))
 	_, epsB := seedSeries(t, itemRepo, lib.ID, "feedB", 1, 2, 40*time.Minute)
 	seedProgress(t, db, "feed-p", epsB[0], 40*time.Minute, true, now.Add(-3*time.Hour))
+	// Its specials, season 0, never watched: they do not come before the next
+	// episode of the season under way.
+	specials := newTestMediaItem("feedB-specials", lib.ID)
+	specials.Type, specials.ParentID, specials.IndexNumber = library.Season, "feedB-series", new(0)
+	require.NoError(t, itemRepo.Create(ctx, specials))
+	special := newTestMediaItem("feedB-special", lib.ID)
+	special.Type, special.ParentID, special.IndexNumber = library.Episode, string(specials.ID), new(1)
+	require.NoError(t, itemRepo.Create(ctx, special))
 	// Series C has two episodes started: only the most recently played one shows.
 	_, epsC := seedSeries(t, itemRepo, lib.ID, "feedC", 1, 3, 40*time.Minute)
 	seedProgress(t, db, "feed-p", epsC[0], 10*time.Minute, false, now.Add(-5*time.Hour))

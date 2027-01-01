@@ -932,7 +932,7 @@ libraries:
   scanPartial: "扫描不完整 - 这些文件夹无法读取：{{paths}}"
   failedScan: "启动扫描失败"
   refreshMetadata: "从 TMDB 重新匹配全部"
-  refreshMetadataTooltip: "对每个项目重新运行 TMDB 搜索 - 较慢，但可纠正过去的错误匹配。在大批量重命名后使用。"
+  refreshMetadataTooltip: "对每个项目重新运行 TMDB 搜索 - 较慢，但可纠正过去的错误匹配。手动识别的影片保留原有选择。在大批量重命名后使用。"
   refreshAllMetadataStarted: "重新匹配已开始 - 标题和海报将在后台更新"
   matchOrphans: "仅匹配孤立项"
   matchOrphansTooltip: "仅针对扫描时未匹配 TMDB 的项目（提供者 ID 为空）。速度快，在后台运行。"
@@ -1336,6 +1336,7 @@ serverConfig:
   sendTestEmail: "发送测试邮件"
   testEmailHint: "使用已保存的设置向您账户的邮箱地址发送一封简短的邮件。请先保存您的更改。"
   testEmailSent: "测试邮件已发送至 {{to}}"
+  testEmailSentPlain: "测试邮件已发送至 {{to}}，但未加密：内容可能在传输途中被读取。"
   testEmailFailed: "测试邮件发送失败：{{error}}"
   testEmailNotConfigured: "尚未设置 SMTP 服务器。请先填写并保存，再发送测试邮件。"
   testEmailNoRecipient: "您的账户没有邮箱地址。请先在个人资料中添加一个。"
@@ -2377,7 +2378,7 @@ update:
   title: "更新"
   desc: "有更新的 Evey 镜像发布时提醒您。"
   enabled: "检查更新"
-  noAuto: "Evey 从不自行更新：它每 6 小时查询一次 Docker 镜像仓库并通知您，更新仍由您执行。"
+  noAuto: "Evey 从不自行更新：它每小时查询一次 Docker 镜像仓库并通知您，更新仍由您执行。"
   available: "有新版本：{{latest}}"
   current: "（已安装：{{current}}）"
   howTo: "更新方法：在 docker-compose 所在目录运行："
@@ -2451,7 +2452,7 @@ shareLinks:
   unlimited: "无限"
 
 settingsLayout:
-  pageSubtitle: 服务器的全部设置，按主题归类。点击设置旁的“i”即可了解它的作用。
+  pageSubtitle: 服务器的全部设置，按主题归类。点击设置旁的 <icon/> 即可了解它的作用。
   sectionsLabel: 设置分区
   moreInfo: 详细说明：{{label}}
   'on': 开
@@ -2571,7 +2572,8 @@ secrets:
   reentryBadge: "需重新输入"
   reentryHint: "此密钥以加密形式保存，但服务器无法解密：其主密钥缺失或已被替换。在您重新输入之前，它被视为未设置。"
   pluginFields: "请重新输入这些机密字段，服务器无法解密：{{fields}}"
-  bannerTitle: "有 {{n}} 个已保存的机密需要重新输入"
+  bannerTitle_one: "有 {{count}} 个已保存的机密需要重新输入"
+  bannerTitle_other: "有 {{count}} 个已保存的机密需要重新输入"
   bannerBody: "它们由本服务器没有的主密钥加密（keys/secrets.key 丢失或被替换）。请恢复旧的密钥文件，或在各自的设置处重新输入。"
   keyMissingTitle: "无法读取机密的主密钥"
   keyMissingBody: "在修复密钥文件之前，无法保存新的机密，已保存的机密也无法解密。该文件未被修改。"

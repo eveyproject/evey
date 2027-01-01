@@ -147,6 +147,29 @@ describe("PluginIframe", () => {
     });
   });
 
+  it("keeps a running plugin when the refetch of a renewed token fails, and recovers from a failed first load", async () => {
+    const view = <PluginIframe pluginId="plg-test1" src="index.js" />;
+    const { rerender, unmount } = render(view);
+    await screen.findByTitle(/plg-test1/);
+    await waitFor(() => expect(eveyFetchRawMock).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    eveyFetchRawMock.mockRejectedValueOnce(new Error("offline"));
+    mockToken = "RENEWED";
+    rerender(<PluginIframe pluginId="plg-test1" src="index.js" />);
+    await waitFor(() => expect(eveyFetchRawMock).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByTitle(/plg-test1/)).toBeInTheDocument();
+    unmount();
+
+    eveyFetchRawMock.mockRejectedValueOnce(new Error("offline"));
+    const second = render(<PluginIframe pluginId="plg-test1" src="index.js" />);
+    await waitFor(() => expect(eveyFetchRawMock).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(screen.queryByTitle(/plg-test1/)).toBeNull());
+    mockToken = "RENEWED-AGAIN";
+    second.rerender(<PluginIframe pluginId="plg-test1" src="index.js" />);
+    await screen.findByTitle(/plg-test1/);
+  });
+
   it("renders nothing when pluginId has an HTML-special character (defense-in-depth)", async () => {
     // pluginId is server-issued (`plg-<24 hex>`), but a malformed value
     // - typo, manipulated state, future bug - must never be interpolated

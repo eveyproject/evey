@@ -3,7 +3,7 @@ import { Users, ChevronDown } from "lucide-react";
 import { EveyWordmark } from "@/components/ui/EveyLogo";
 import { createFileRoute, redirect, isRedirect, useNavigate, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useUserServiceLogin, useAdminSystemServiceGetSetupStatus, adminSystemServiceGetSetupStatus, userServiceLogin, eveyFetch, normalizeRoomCode, ROOM_CODE_LENGTH } from "@evey/api";
+import { useUserServiceLogin, useAdminSystemServiceGetSetupStatus, adminSystemServiceGetSetupStatus, userServiceLogin, eveyFetch, normalizeRoomCode, ROOM_CODE_LENGTH, apiErrorMessage, type ApiErrorLike, type Translate } from "@evey/api";
 import { demoAutoLoginAllowed, DEMO_USERNAME, DEMO_PASSWORD } from "@/lib/demoAutoLogin";
 import { useAuthStore, isDefaultServerName, prefillDemoLogin } from "@evey/store";
 import { ssoErrorKey } from "@evey/client";
@@ -76,12 +76,11 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
-function friendlyLoginError(err: unknown, t: (key: string) => string): string {
-  const msg = err instanceof Error ? err.message.toLowerCase() : "";
-  if (msg.includes("invalid credentials") || msg.includes("not found"))
-    return t("auth.login.invalidCredentials");
-  if (msg.includes("password") && (msg.includes("short") || msg.includes("length")))
-    return t("auth.login.passwordTooShort");
+// The status decides, not the message: the server writes that one in the
+// viewer's language.
+function friendlyLoginError(err: ApiErrorLike, t: Translate): string {
+  if (err.httpStatus === 401) return t("auth.login.invalidCredentials");
+  if (err.httpStatus === 429) return apiErrorMessage(err, t, t("auth.login.loginFailed"));
   return t("auth.login.loginFailed");
 }
 
@@ -207,7 +206,7 @@ function LoginPage() {
               data-testid="login-error"
               role="alert"
             >
-              {friendlyLoginError(login.error, t)}
+              {friendlyLoginError(login.error as ApiErrorLike, t)}
             </p>
           )}
           <Button type="submit" loading={login.isPending} className="w-full mt-2" data-testid="login-submit">

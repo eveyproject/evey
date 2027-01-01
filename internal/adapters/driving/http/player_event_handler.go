@@ -25,7 +25,6 @@ import (
 	domainplayback "github.com/eveyproject/evey/internal/domain/playback"
 	"log/slog"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -62,11 +61,6 @@ const (
 	// decoders (H.264 level, largest frames, size-rate answers per codec):
 	// what a later decoder error is read against. It gets the long budget.
 	playerEventVideoCaps = "video_caps"
-	// playerEventDirectPlayRefused: a native player's demuxer refused the
-	// file it was handed whole and the app asks again for a remux. Recorded
-	// on the file (MediaFile.DirectPlayRefused) so no later device is handed
-	// it whole either.
-	playerEventDirectPlayRefused = "native_direct_play_refused"
 	// playerEventQoEStartup / playerEventQoEStall / playerEventQoEFatal are
 	// the player's own timeline: the time to the first frame, each stall
 	// outside a seek with its length, and the moment it gave up with a short
@@ -79,15 +73,6 @@ const (
 	// playerEventMaxSessionID bounds the session id a mark names.
 	playerEventMaxSessionID = 64
 )
-
-// containerParseFailure mirrors the apps' playerErrorDiag rule: ExoPlayer's
-// ParserException on media data ("... {contentIsMalformed=true, dataType=1}")
-// or a container parsing error code. A manifest parse error (dataType=4) is
-// not one: the file was never read.
-var containerParseFailure = regexp.MustCompile(`contentIsMalformed=\w+, dataType=1\b|\bERROR_CODE_PARSING_CONTAINER_\w+`)
-
-// DirectPlayRefusalRecorder stores a device's refusal on the media file.
-type DirectPlayRefusalRecorder func(ctx context.Context, mediaItemID string) error
 
 type playerEventBody struct {
 	// Type names the event family (hls_fatal, hls_media_error,
@@ -201,8 +186,6 @@ type playerEventDeps struct {
 	// qoeMarks receives the startup and stall marks. Nil: accepted and dropped.
 	qoeMarks QoEMarkRecorder
 
-	directPlayRefused DirectPlayRefusalRecorder
-
 	// decoders remembers the app decoder checks the devices report, for the
 	// stream verdict (see apptranscoding.DeviceDecoderMemory). Nil: ignored.
 	decoders *apptranscoding.DeviceDecoderMemory
@@ -308,12 +291,6 @@ func WithPlayerEventQoESink(sink appqoe.EventSink) PlayerEventOption {
 // exactly like the other handlers gated via checkLibraryAccess/checkParental.
 // It does not apply to a stream-token caller (e.g. the cast receiver) -
 // that token is already scoped to its own media_id, checked below.
-// WithPlayerEventDirectPlayRefusal records a native player's refusal of the
-// raw file on the catalog (see playerEventDirectPlayRefused).
-func WithPlayerEventDirectPlayRefusal(rec DirectPlayRefusalRecorder) PlayerEventOption {
-	return func(d *playerEventDeps) { d.directPlayRefused = rec }
-}
-
 // WithPlayerEventDecoderMemory feeds the devices' decoder checks to the
 // memory the stream verdict reads.
 func WithPlayerEventDecoderMemory(m *apptranscoding.DeviceDecoderMemory) PlayerEventOption {
@@ -412,7 +389,6 @@ func playerEventHandler(logger *slog.Logger, opts ...PlayerEventOption) http.Han
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		recordDirectPlayRefusal(r, &deps, mediaID, body)
 		deps.decoders.ObservePlayerEvent(userID, r.UserAgent(), body.Type, body.Details)
 		notifyCastLiveness(r, &deps, mediaID, body.Type, body.PosSec, body.Paused)
 
@@ -732,24 +708,4 @@ func clampString(s string, maxLen int) string {
 		return s
 	}
 	return s[:maxLen]
-}
-
-// recordDirectPlayRefusal keeps what a device learnt the hard way: the server
-// judges the refusal itself (a direct play, a container the demuxer could
-// not parse) rather than taking the event's word for it, so a beacon can only
-// move a file from handed over whole to remuxed, never anything else.
-func recordDirectPlayRefusal(r *http.Request, deps *playerEventDeps, mediaID string, body playerEventBody) {
-	if deps.directPlayRefused == nil || body.Type != playerEventDirectPlayRefused || body.Diag == nil {
-		return
-	}
-	if body.Diag.PlayMethod != "direct_play" || !containerParseFailure.MatchString(body.Details) {
-		return
-	}
-	if err := deps.directPlayRefused(r.Context(), mediaID); err != nil {
-		slog.WarnContext(r.Context(), "player-client: direct play refusal not recorded",
-			slog.String("media_id", mediaID), slog.Any("err", err))
-		return
-	}
-	slog.InfoContext(r.Context(), "player-client: direct play refused by the device, the file is remuxed from now on",
-		slog.String("media_id", mediaID), slog.String("device", clampString(r.UserAgent(), playerEventMaxDetail)))
 }

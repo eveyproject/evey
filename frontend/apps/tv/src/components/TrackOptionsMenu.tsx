@@ -1,4 +1,5 @@
 import { View, Text, Modal, Pressable, StyleSheet } from "react-native";
+import { TVScrollView } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
@@ -152,7 +153,7 @@ export function TrackOptionsMenu({
           <Text style={[styles.title, { color: theme.colors.text }]}>
             {t("player.controls.more", "More")}
           </Text>
-          <View style={styles.list}>
+          <TVScrollView style={styles.scroll} contentContainerStyle={styles.list}>
             {items.map((item, i) => (
               <FocusableCard
                 key={item.key}
@@ -173,12 +174,14 @@ export function TrackOptionsMenu({
                 </View>
               </FocusableCard>
             ))}
-          </View>
+          </TVScrollView>
         </Pressable>
       </Pressable>
     </Modal>
   );
 }
+
+const LIST_INSET = 16;
 
 const styles = StyleSheet.create({
   backdrop: {
@@ -192,6 +195,9 @@ const styles = StyleSheet.create({
     padding: 24,
     minWidth: 360,
     maxWidth: 480,
+    // On a short screen the rows scroll inside the sheet: the last one sat
+    // against the bottom edge.
+    maxHeight: "88%",
   },
   title: {
     fontSize: FONT_SIZE.xl,
@@ -199,8 +205,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 16,
   },
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -LIST_INSET },
+  // Room for the focused row's zoom and ring inside the scroller's own edges.
   list: {
     gap: 4,
+    paddingHorizontal: LIST_INSET,
+    paddingVertical: 6,
   },
   row: {
     paddingVertical: 9,

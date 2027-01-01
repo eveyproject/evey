@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { View, Text, ScrollView, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { RowEnd, TVFlatList, TVScrollView } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -19,6 +20,7 @@ import { useMusicQueueStore, type QueueTrack } from "../../../src/stores/musicQu
 import { musicAlbumHref, musicArtistHref } from "../../../src/lib/musicRoutes";
 import { CARD_WIDTH_GRID } from "../../../src/lib/tvLayout";
 import { coverArtUri } from "../../../src/lib/artwork";
+import { FOCUS_ROW_PADDED, focusRowPaddedContent } from "../../../src/lib/focusRow";
 
 const CARD_WIDTH = CARD_WIDTH_GRID;
 const ART_SIZE = CARD_WIDTH;
@@ -37,6 +39,8 @@ function trackToQueueTrack(t: V1Track): QueueTrack {
 function RowSeparator() {
   return <View style={{ width: 16 }} />;
 }
+
+const MUSIC_ROW_CONTENT = focusRowPaddedContent(24);
 
 // The music screen has three horizontal rows (artists, albums, tracks) that
 // can each be empty independently. Only the first row that actually has
@@ -350,7 +354,7 @@ export default function MusicScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 32 }}>
+    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 32 }}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("media.music.title")}</Text>
 
       {libraries.length > 1 && (
@@ -374,7 +378,8 @@ export default function MusicScreen() {
         empty={(artists ?? []).length === 0}
         emptyLabel={t("media.music.noArtists")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={artists ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -388,10 +393,12 @@ export default function MusicScreen() {
             />
           )}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24 }}
+          style={FOCUS_ROW_PADDED}
+          contentContainerStyle={MUSIC_ROW_CONTENT}
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
 
       <Section
@@ -402,7 +409,8 @@ export default function MusicScreen() {
         empty={(albums ?? []).length === 0}
         emptyLabel={t("media.music.noAlbums")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={albums ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -416,10 +424,12 @@ export default function MusicScreen() {
             />
           )}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24 }}
+          style={FOCUS_ROW_PADDED}
+          contentContainerStyle={MUSIC_ROW_CONTENT}
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
 
       <Section
@@ -430,7 +440,8 @@ export default function MusicScreen() {
         empty={(tracks ?? []).length === 0}
         emptyLabel={t("media.music.noTracks")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={tracks ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -445,12 +456,14 @@ export default function MusicScreen() {
             />
           )}
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 24 }}
+          style={FOCUS_ROW_PADDED}
+          contentContainerStyle={MUSIC_ROW_CONTENT}
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

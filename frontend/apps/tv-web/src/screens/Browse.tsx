@@ -39,7 +39,7 @@ import {
 } from "@evey/client";
 import { toast, useDemoStore } from "@evey/store";
 import { FocusRoot } from "../tv/focus";
-import { Pressable, Spinner } from "../components/ui";
+import { EmptyNote, Pressable, Spinner } from "../components/ui";
 import { ScreenState } from "../components/ScreenState";
 import { GridCard } from "../components/cards";
 import { navigate } from "../app/router";
@@ -139,7 +139,7 @@ export function CollectionScreen({ collectionId }: { collectionId: string }) {
       <h1 className="deep-title">{col?.name ?? t("media.collections.title")}</h1>
       {col?.overview ? <p className="deep-overview">{col.overview}</p> : null}
       {items.length === 0 ? (
-        <div className="center-fill pad-top"><p className="muted big">{t("common.noItems")}</p></div>
+        <EmptyNote>{t("common.noItems")}</EmptyNote>
       ) : (
         <FocusRoot autoFocus grid className="box-grid-wrap">
           <div className="grid box-grid">
@@ -224,7 +224,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
     onError: () => toast.error(t("common.error")),
   });
   if (isLoading || isError) return <ScreenState loading={isLoading} error={isError} onRetry={() => void refetch()} />;
-  if (!data) return <div className="center-fill"><p className="muted big">{t("media.playlists.notFound")}</p></div>;
+  if (!data) return <EmptyNote fill>{t("media.playlists.notFound")}</EmptyNote>;
   const items = data.items ?? [];
   // Music and video have a player each: a mixed playlist plays the kind it opens with.
   const playAll = () => (items[0].media_type === "music" ? playTrack(items, items[0].media_item_id) : void playVideos());
@@ -233,7 +233,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       <h1 className="deep-title tight">{data.name}</h1>
       {data.description ? <p className="deep-overview">{data.description}</p> : null}
       {items.length === 0 ? (
-        <div className="center-fill pad-top"><p className="muted big">{t("common.noItems")}</p></div>
+        <EmptyNote>{t("common.noItems")}</EmptyNote>
       ) : (
         <FocusRoot autoFocus className="stack-list rows">
           <div className="playlist-actions">
@@ -580,7 +580,7 @@ export function NotificationsScreen() {
         {hasUnread ? <Pressable className="tv-card mark-all" onPress={() => markAllRead.mutate({ data: {} })}>{t("common.notifications.markAllRead")}</Pressable> : null}
       </FocusRoot>
       {list.length === 0 ? (
-        <div className="center-fill pad-top"><p className="muted big">{t("common.noNotifications")}</p></div>
+        <EmptyNote>{t("common.noNotifications")}</EmptyNote>
       ) : (
         <FocusRoot className="stack-list rows wide">
           {list.map((n, i) => {

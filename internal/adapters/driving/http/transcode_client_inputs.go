@@ -13,7 +13,7 @@ import (
 // every child playlist: the audio playlist used to re-bake its own subset and
 // dropped fmp4AudioPassthrough, so its segments re-decided without the opt-in
 // and came out AAC under a master that advertised the copied codec (Opus,
-// measured 2026-09-29). TestChildURIsCarryTheClientProfile pins that
+// measured). TestChildURIsCarryTheClientProfile pins that
 // parseClientCapabilities reads the same profile off a child URI as off the
 // request that produced it.
 func bakeClientInputs(r *http.Request, in *apptranscoding.ManifestInput) {
@@ -30,6 +30,7 @@ func bakeClientInputs(r *http.Request, in *apptranscoding.ManifestInput) {
 	in.MaxAudioChannels = maxAudioChannelsQuery(r)
 	in.ScreenHeight = parseIntQuery(r, "screenHeight", 0)
 	in.MaxHeight = parseIntQuery(r, "maxHeight", 0)
+	in.MaxWidth = parseIntQuery(r, "maxWidth", 0)
 	in.MaxH264Level = parseIntQuery(r, "maxH264Level", 0)
 	in.MaxH264Height = parseIntQuery(r, "maxH264Height", 0)
 	in.NetworkType = networkTypeQuery(r)

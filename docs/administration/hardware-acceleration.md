@@ -16,9 +16,9 @@ The steps follow, then how the server proves what the card can do.
 
 ## Turn it on
 
-1. Open **Admin → Transcoding → Encode calibration**. **Hardware
-   acceleration** is on **Auto (best available)** by default, and the
-   **Detected:** line names the accelerators the host advertises.
+1. Open **Admin → Transcoding → Encode calibration** and set **Hardware
+   acceleration** to **Auto (best available)**: it is off until you choose
+   it. The **Detected:** line names the accelerators the host advertises.
 2. If it says **No GPU accelerator detected**, give the device to the
    container (next section) and recreate it.
 3. Click **Recalibrate**, or wait: the server measures itself at its first

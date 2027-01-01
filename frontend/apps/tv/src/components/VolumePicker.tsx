@@ -11,13 +11,15 @@ const VOLUME_PRESETS = [0, 25, 50, 75, 100] as const;
 interface VolumePickerProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   volumePct: number;
   muted: boolean;
   onSelect: (volumePct: number) => void;
   onToggleMute: () => void;
 }
 
-export function VolumePicker({ visible, onClose, volumePct, muted, onSelect, onToggleMute }: VolumePickerProps) {
+export function VolumePicker({ visible, onClose, onBack, volumePct, muted, onSelect, onToggleMute }: VolumePickerProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const muteLabel = muted
@@ -30,7 +32,7 @@ export function VolumePicker({ visible, onClose, volumePct, muted, onSelect, onT
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}

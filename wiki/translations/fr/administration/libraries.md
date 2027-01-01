@@ -1,5 +1,5 @@
 ---
-source_sha: d5bb5763023188d1ac9191efa7e8ddb466aca2fc2694e3fe4f7b7c54c8a435ca
+source_sha: 29f81f346dbca8ee027c0028e14b02138521a2a07d432695a079a380da271b16
 reviewed: true
 ---
 # Bibliothèques et métadonnées { #libraries-and-metadata }
@@ -103,6 +103,7 @@ Bibliothèques** propose :
   été reconnus. C'est rapide.
 - **Tout réidentifier avec TMDB** refait la recherche pour tous les titres.
   C'est lent. Servez-vous-en après avoir renommé beaucoup de fichiers.
+  Les titres identifiés à la main gardent votre choix.
 - **Réparer les sagas** rattache à leur saga les films qui ne sont dans
   aucune collection, quand les autres films de la saga sont déjà dans la
   bibliothèque.

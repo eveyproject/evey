@@ -1,8 +1,8 @@
 ---
-source_sha: 1a4e824d130bb84b068353b3024d71ea59b8db2ff04ee70f219e637e02212468
+source_sha: e1b6aac5652586b0098db96c5439cead2441d77c84552cafff26bd391e7df739
 reviewed: true
 ---
-# Hardware-Beschleunigung
+# Hardware-Beschleunigung { #hardware-acceleration }
 
 **Kurz gesagt:**
 
@@ -21,12 +21,12 @@ reviewed: true
 Hier folgen die Schritte, danach, wie der Server nachweist, was die Karte
 kann.
 
-## Einschalten
+## Einschalten { #turn-it-on }
 
-1. Öffnen Sie **Verwaltung → Transkodierung → Encode-Kalibrierung**.
-   **Hardwarebeschleunigung** steht standardmäßig auf **Auto
-   (bestmöglich)**, und die Zeile **Erkannt:** nennt die Beschleuniger, die
-   der Host meldet.
+1. Öffnen Sie **Verwaltung → Transkodierung → Encode-Kalibrierung** und
+   stellen Sie **Hardwarebeschleunigung** auf **Auto (bestmöglich)**: Sie ist
+   aus, bis Sie sie wählen. Die Zeile **Erkannt:** nennt die Beschleuniger,
+   die der Host meldet.
 2. Steht dort **Kein GPU-Beschleuniger erkannt**, geben Sie dem Container das
    Gerät (nächster Abschnitt) und erstellen Sie ihn neu.
 3. Klicken Sie auf **Neu kalibrieren**, oder warten Sie: Der Server misst sich
@@ -39,7 +39,7 @@ bestimmte Karte fest eingebaut, und derselbe Container läuft nur mit Software,
 mit einer Intel- oder AMD-GPU oder mit einer NVIDIA-Karte, je nachdem, welche
 Geräte Sie ihm geben.
 
-## Dem Container das Gerät geben
+## Dem Container das Gerät geben { #give-the-device-to-the-container }
 
 === "Intel / AMD (VAAPI, Quick Sync)"
 
@@ -86,7 +86,7 @@ Geräte Sie ihm geben.
 Eine NVIDIA-Reservierung und `/dev/dri` lassen sich auch gleichzeitig
 einbinden.
 
-## Was „durch eine echte Umwandlung nachgewiesen“ heißt
+## Was „durch eine echte Umwandlung nachgewiesen“ heißt { #what-proved-by-a-real-encode-means }
 
 Mit **Auto** arbeitet der Server nur mit Messungen, nie mit dem Namen der
 Karte:
@@ -124,7 +124,7 @@ haben.
     eindeutiger Art (fehlender Encoder, nicht unterstütztes Format), markiert
     den Beschleuniger als unbrauchbar.
 
-## Ein Backend erzwingen oder ausschalten
+## Ein Backend erzwingen oder ausschalten { #forcing-a-backend-or-turning-it-off }
 
 **Aus (nur Software)** lässt jede Transkodierung auf dem Prozessor laufen.
 Das ist die Ausweichlösung bei einem fehlerhaften Treiber. Wählen Sie ein
@@ -139,7 +139,7 @@ zu den niedrigsten gemessenen Kosten. Zwei Streams auf demselben Server können
 also verschiedene Backends nutzen, zum Beispiel HDR-Tone-Mapping auf einer
 Karte und eine HEVC-Umwandlung auf einer anderen.
 
-## Prüfen, ob sie benutzt wird
+## Prüfen, ob sie benutzt wird { #checking-that-it-is-used }
 
 **Verwaltung → Transkodierung → Encode-Kalibrierung** zeigt die erkannten
 Beschleuniger, das verwendete Backend, die für die GPU und für den Prozessor

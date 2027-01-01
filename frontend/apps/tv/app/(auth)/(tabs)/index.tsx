@@ -1,6 +1,6 @@
 import { memo, useMemo, useState, useEffect, useRef, useCallback } from "react";
 import { displayTitle } from "@evey/api";
-import { View, Text, ScrollView, FlatList, StyleSheet, Animated, DeviceEventEmitter, useWindowDimensions, TVFocusGuideView, type ScrollViewInstance } from "react-native";
+import { View, Text, StyleSheet, Animated, DeviceEventEmitter, useWindowDimensions, TVFocusGuideView, type ScrollViewInstance } from "react-native";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -33,6 +33,8 @@ import { PosterImage, type PosterPriority } from "../../../src/components/Poster
 import { ScreenState } from "../../../src/components/ScreenState";
 import { FeedCustomizePanel } from "../../../src/components/FeedCustomizePanel";
 import { FocusableCard } from "../../../src/components/FocusableCard";
+import { TVFlatList, TVScrollView } from "../../../src/components/FocusScroll";
+import { FOCUS_REVEAL_MARGIN } from "../../../src/lib/focusReveal";
 import { QualityBadges } from "../../../src/components/QualityBadges";
 import { RatingBadge } from "../../../src/components/RatingBadge";
 import { PluginSlot } from "../../../src/features/plugins/PluginSlot";
@@ -47,12 +49,15 @@ import { useMediaPrefetch } from "../../../src/hooks/useMediaPrefetch";
 import { libraryFirstPageQueries } from "../../../src/lib/libraryGrid";
 import { useAfterFirstPaint } from "../../../src/hooks/useAfterFirstPaint";
 import { HOME_LISTS_MAX_AGE_MS, refreshHomeLists } from "../../../src/lib/homeFreshness";
+import { FOCUS_ROW_PADDED, focusRowPaddedContent } from "../../../src/lib/focusRow";
 
 // How long the home waits for its slower rows before showing what it has.
 const HOME_REVEAL_CAP_MS = 2500;
 // Side gutter of a row: the first poster's focus ring and scale need room at
 // the left edge, not a card flush with the title (owner).
 const HOME_ROW_GUTTER = 32;
+const HOME_ROW_CONTENT = focusRowPaddedContent(HOME_ROW_GUTTER);
+const HOME_TILES_CONTENT = { ...HOME_ROW_CONTENT, gap: GRID_GAP };
 const CARD_WIDTH = CARD_WIDTH_FEATURED;
 const CARD_HEIGHT = CARD_WIDTH * POSTER_RATIO;
 const CARD_TOTAL_WIDTH = CARD_WIDTH + GRID_GAP; // card + separator
@@ -331,13 +336,14 @@ function MediaRow({
       {/* autoFocus: down from the title lands on the card last left here, or
           the first - not on whichever card sits under the title's centre. */}
       <TVFocusGuideView autoFocus>
-      <FlatList
+      <TVFlatList
         horizontal
         data={items}
         keyExtractor={tvRowKeyExtractor}
         renderItem={renderCard}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: HOME_ROW_GUTTER }}
+        style={FOCUS_ROW_PADDED}
+        contentContainerStyle={HOME_ROW_CONTENT}
         ItemSeparatorComponent={RowSeparator}
         getItemLayout={tvRowGetItemLayout}
         initialNumToRender={5}
@@ -542,7 +548,7 @@ function TileRow({
     <View style={styles.rowContainer}>
       <RowTitle title={title} onOpen={onOpen} onFocus={onCardFocus} />
       <TVFocusGuideView autoFocus>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: HOME_ROW_GUTTER, gap: GRID_GAP }}>
+      <TVScrollView horizontal showsHorizontalScrollIndicator={false} style={FOCUS_ROW_PADDED} contentContainerStyle={HOME_TILES_CONTENT}>
         {tiles.map((tile, i) => (
           <HomeTile
             key={tile.key}
@@ -556,7 +562,7 @@ function TileRow({
             onFocus={onCardFocus}
           />
         ))}
-      </ScrollView>
+      </TVScrollView>
       </TVFocusGuideView>
     </View>
   );
@@ -847,6 +853,7 @@ export default function HomeScreen() {
   const leaveTop = useCallback(() => {
     onFirstRow.current = false;
   }, []);
+  const revealBelowTop = useCallback(() => !onFirstRow.current, []);
   const holdTopOnGrowth = useCallback(() => {
     if (onFirstRow.current) scrollToTop();
   }, [scrollToTop]);
@@ -1054,10 +1061,13 @@ export default function HomeScreen() {
   let renderCursor = 0;
   return (
     <Animated.View style={{ flex: 1, opacity: revealOpacity }}>
-    <ScrollView
+    <TVScrollView
       ref={scrollRef}
+      // The first row is placed by the rule above; every other row shows
+      // whole, with room under it.
+      revealEnabled={revealBelowTop}
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
-      contentContainerStyle={{ paddingTop: 4, paddingBottom: 16 }}
+      contentContainerStyle={{ paddingTop: 4, paddingBottom: FOCUS_REVEAL_MARGIN }}
       onContentSizeChange={holdTopOnGrowth}
       onLayout={(e) => {
         viewportHeight.current = e.nativeEvent.layout.height;
@@ -1120,7 +1130,7 @@ export default function HomeScreen() {
         libraryNames={libraryNames}
         pluginNames={pluginNames}
       />
-    </ScrollView>
+    </TVScrollView>
     </Animated.View>
   );
 }

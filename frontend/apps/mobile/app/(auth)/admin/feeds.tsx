@@ -243,6 +243,7 @@ export default function AdminFeedsScreen() {
                 </View>
                 <AppSwitch
                   value={row.enabled}
+                  accessibilityLabel={label}
                   onValueChange={() => toggle(i)}
                 />
               </View>

@@ -41,29 +41,6 @@ func TestScanService_KillMutant_PruneEmptyContainersErrorLogged(t *testing.T) {
 	assert.Contains(t, logs, "delete empty season")
 }
 
-// scan_service_tvshow.go:39 `updateErr != nil` - update fingerprint log.
-func TestScanService_KillMutant_TVShowUpdateFingerprintErrorLogged(t *testing.T) {
-	h := newScanHarness()
-	h.libQuery.Seed(&library.Library{ID: "lib-tv", Type: "tvshow", Paths: []string{"/tv"}})
-	h.libCmd.Seed(&library.Library{ID: "lib-tv", Type: "tvshow", Paths: []string{"/tv"}})
-	// Pre-seed series with stale fingerprint so title-match path runs Update.
-	require.NoError(t, h.media.Create(context.Background(), &library.MediaItem{
-		ID: "series-1", LibraryID: "lib-tv", Type: library.Series, Title: "Show",
-		File: &library.MediaFile{Fingerprint: "stale"},
-	}))
-	s, e := 1, 1
-	h.scanner.Results["/tv"] = []library.ScannedFile{
-		{Path: "/tv/Show/S01/e01.mkv", Size: 100, Fingerprint: "ep-fp",
-			Title: "Show", Season: &s, Episode: &e, Type: library.Episode},
-	}
-	h.media.ErrUpdate = errors.New("update boom")
-
-	logs := captureSlog(t, func() {
-		_, _, _ = h.svc.ScanLibrary(context.Background(), "lib-tv")
-	})
-	assert.Contains(t, logs, "update media item fingerprint failed")
-}
-
 // scan_service_tvshow.go:87 `err != nil` publish series added log.
 func TestScanService_KillMutant_TVShowSeriesPublishErrorLogged(t *testing.T) {
 	h := newScanHarness()

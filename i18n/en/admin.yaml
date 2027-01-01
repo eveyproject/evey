@@ -932,7 +932,7 @@ libraries:
   scanPartial: "Partial scan - these folders could not be read: {{paths}}"
   failedScan: Failed to start scan
   refreshMetadata: Re-match all from TMDB
-  refreshMetadataTooltip: Re-runs the TMDB search on every item - slow, but corrects past wrong matches. Use this after large rename batches.
+  refreshMetadataTooltip: Re-runs the TMDB search on every item - slow, but corrects past wrong matches. Titles you identified by hand keep their match. Use this after large rename batches.
   refreshAllMetadataStarted: Re-match started - titles and posters will update in the background
   matchOrphans: Match orphans only
   matchOrphansTooltip: Targets only items that never matched TMDB at scan time (provider IDs empty). Fast, runs in the background.
@@ -1289,6 +1289,7 @@ serverConfig:
   sendTestEmail: "Send test email"
   testEmailHint: "Sends a short message to your account's email address using the saved settings. Save your changes first."
   testEmailSent: "Test email sent to {{to}}"
+  testEmailSentPlain: "Test email sent to {{to}}, but without encryption: its content can be read on the way."
   testEmailFailed: "Test email failed: {{error}}"
   testEmailNotConfigured: "No SMTP host is set. Enter one and save before sending a test."
   testEmailNoRecipient: "Your account has no email address. Add one to your profile first."
@@ -2377,7 +2378,7 @@ update:
   title: "Updates"
   desc: "Tells you when a newer Evey image is published."
   enabled: "Check for updates"
-  noAuto: "Evey never updates itself: it asks the Docker registry every 6 hours and lets you know. Updating stays your command."
+  noAuto: "Evey never updates itself: it asks the Docker registry every hour and lets you know. Updating stays your command."
   available: "New version available: {{latest}}"
   current: "(installed: {{current}})"
   howTo: "To update, in your docker-compose folder:"
@@ -2451,7 +2452,7 @@ shareLinks:
   unlimited: "unlimited"
 
 settingsLayout:
-  pageSubtitle: Every server setting, grouped by topic. Click the "i" next to a setting to learn what it does.
+  pageSubtitle: Every server setting, grouped by topic. Click <icon/> next to a setting to learn what it does.
   sectionsLabel: Settings sections
   moreInfo: 'More info: {{label}}'
   'on': 'On'
@@ -2571,7 +2572,8 @@ secrets:
   reentryBadge: "Type it again"
   reentryHint: "This secret is stored encrypted, but the server cannot decrypt it: its master key is missing or was replaced. It is treated as unset until you type it again."
   pluginFields: "Type these secret fields again, the server cannot decrypt them: {{fields}}"
-  bannerTitle: "{{n}} stored secrets must be typed again"
+  bannerTitle_one: "{{count}} stored secret must be typed again"
+  bannerTitle_other: "{{count}} stored secrets must be typed again"
   bannerBody: "They were encrypted with a master key this server does not hold (keys/secrets.key lost or replaced). Restore the old key file, or type each one again where it is set."
   keyMissingTitle: "The secrets master key cannot be read"
   keyMissingBody: "New secrets cannot be saved and the stored ones cannot be decrypted until the key file is fixed. The file was left untouched."

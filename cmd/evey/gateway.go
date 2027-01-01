@@ -102,25 +102,21 @@ func registerGateway(grpcAddr string) (http.Handler, *grpc.ClientConn) {
 	return mux, conn
 }
 
-// gatewayOwnedMetadata are the keys only this gateway (or grpc-gateway itself)
-// may set: the gRPC side trusts them because they come from a trusted peer.
-var gatewayOwnedMetadata = map[string]bool{
-	"x-real-ip": true, "x-forwarded-for": true, "x-forwarded-host": true,
-	"x-real-user-agent": true, "x-request-id": true,
-}
-
-// gatewayHeaderMatcher maps HTTP headers to gRPC metadata. A client must never
-// smuggle a gateway-owned key through Grpc-Metadata-*: grpc-gateway puts header
+// clientMetadata are the only keys a client may set through Grpc-Metadata-*.
+// Every other one is refused: the gRPC side trusts the keys this gateway
+// stamps (client IP, user agent, request id), and grpc-gateway puts header
 // pairs BEFORE WithMetadata ones, so a forged x-real-ip used to win.
+var clientMetadata = map[string]bool{"x-device-name": true}
+
+// gatewayHeaderMatcher maps HTTP headers to gRPC metadata.
 func gatewayHeaderMatcher(key string) (string, bool) {
 	k := strings.ToLower(key)
 	switch k {
 	case "accept-language", "x-locale", "x-persistent-session":
 		return k, true
 	}
-	if inner, ok := strings.CutPrefix(k, strings.ToLower(runtime.MetadataHeaderPrefix)); ok &&
-		(gatewayOwnedMetadata[inner] || strings.HasPrefix(inner, runtime.MetadataPrefix)) {
-		return "", false
+	if inner, ok := strings.CutPrefix(k, strings.ToLower(runtime.MetadataHeaderPrefix)); ok {
+		return inner, clientMetadata[inner]
 	}
 	md, ok := runtime.DefaultHeaderMatcher(key)
 	return strings.ToLower(md), ok
