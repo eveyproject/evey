@@ -37,6 +37,19 @@ func TestScan_FindsVideoFiles(t *testing.T) {
 	assert.True(t, names["clip.avi"])
 }
 
+func TestScan_FlagsEmptyFiles(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "full.mkv"), []byte("x"), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "empty.mkv"), nil, 0644))
+
+	found, err := NewScanner().Scan(context.Background(), dir)
+	require.NoError(t, err)
+	require.Len(t, found, 2)
+	for _, f := range found {
+		assert.Equal(t, filepath.Base(f.Path) == "empty.mkv", f.Empty, f.Path)
+	}
+}
+
 func TestScan_SkipsHiddenDirs(t *testing.T) {
 	dir := t.TempDir()
 

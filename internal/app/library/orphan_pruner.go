@@ -241,7 +241,8 @@ func (p *OrphanPruner) Prune(ctx context.Context, libraryID string, roots []stri
 		// The walk skips a folder it cannot read without failing the scan, so
 		// "not seen" alone is not "deleted": the file must be confirmed gone
 		// on disk, as the music and photo prunes already do.
-		if p.files != nil && p.files.FileExists(path) {
+		// An empty file is the exception: it is there and holds no title.
+		if _, empty := scanEmpty(ctx)[path]; !empty && p.files != nil && p.files.FileExists(path) {
 			skippedDegraded++
 			continue
 		}
