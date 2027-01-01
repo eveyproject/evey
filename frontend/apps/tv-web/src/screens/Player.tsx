@@ -60,7 +60,7 @@ import { describeInput } from "../tv/pointer";
 import { Spinner, Button } from "../components/ui";
 import { goBack, replace } from "../app/router";
 import { SubtitleOverlay } from "../player/SubtitleOverlay";
-import { PlayerOsd, BAR_BUTTONS, type BarFocus } from "../player/PlayerOsd";
+import { PlayerOsd, barButtons, type BarFocus } from "../player/PlayerOsd";
 import { NextEpisodeCard } from "../player/NextEpisodeCard";
 import { SettingsPanel, chapterLabel, type PanelSection } from "../player/SettingsPanel";
 import { useMusicQueueStore } from "../music/queue";
@@ -638,8 +638,10 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
           showOsd();
           return;
         }
-        const i = BAR_BUTTONS.indexOf(bar);
-        if (dir !== 0) setBarFocus(BAR_BUTTONS[Math.min(BAR_BUTTONS.length - 1, Math.max(0, i + dir))]);
+        const buttons = barButtons(!!nextEp.previousEpisode, !!nextEp.nextEpisode);
+        // A button that left the bar under the remote hands over to play.
+        const i = buttons.indexOf(bar);
+        if (dir !== 0) setBarFocus(i < 0 ? "play" : buttons[Math.min(buttons.length - 1, Math.max(0, i + dir))]);
         else if (isDown(e)) setBarFocus("timeline");
         else if (isEnter(e)) pressBar.current(bar);
         showOsd();
@@ -874,6 +876,8 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
     else if (key === "play") togglePlay();
     else if (key === "speed") cycleSpeed();
     else if (key === "settings") { setBarFocus(null); setPanel(true); }
+    else if (key === "previous") { setBarFocus(null); nextEp.playPrevious(); }
+    else if (key === "next") { setBarFocus(null); nextEp.playNow(); }
   };
 
   // --- render ---------------------------------------------------------------
@@ -955,6 +959,9 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
           skipFwd={skipFwd}
           chapters={chapters}
           barFocus={barFocus}
+          hasPrevious={!!nextEp.previousEpisode}
+          hasNext={!!nextEp.nextEpisode}
+          inPlaylist={!!playlist}
           onPress={(key) => { setBarFocus(key); pressBar.current(key); }}
         />
       ) : null}

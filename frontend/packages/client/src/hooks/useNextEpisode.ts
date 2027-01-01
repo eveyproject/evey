@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   useLibraryServiceListMediaItems,
   type V1MediaItem,
@@ -7,7 +8,7 @@ import {
 import { useUpNextCountdown } from "./useUpNextCountdown";
 import { usePlaylistNeighbours } from "./usePlaylistPlayback";
 import { compareEpisodeIndex } from "../lib/playTarget";
-import type { PlaylistRef } from "../lib/playlistPlayback";
+import { findSeasonNeighbours, type PlaylistRef } from "../lib/playlistPlayback";
 
 interface UseNextEpisodeArgs {
   media: V1MediaItem | undefined;
@@ -55,22 +56,30 @@ export function useNextEpisode({
     ?.slice()
     .sort(compareEpisodeIndex);
 
+  const index = siblings && media?.id ? siblings.findIndex((e) => e.id === media.id) : -1;
+  const atSeasonEdge = !!siblings && index >= 0 && (index === 0 || index === siblings.length - 1);
+
+  // The first and the last episode of a season lead into the seasons around
+  // it. Asked only there: every other episode has its neighbours at hand.
+  const { data: otherSeasons } = useQuery({
+    queryKey: ["season-neighbours", parentId],
+    enabled: isEpisode && !!parentId && atSeasonEdge,
+    staleTime: 60_000,
+    queryFn: ({ signal }) => findSeasonNeighbours(parentId!, signal),
+  });
+
   const nextEpisode = (() => {
     if (playlist) return neighbours.next?.item ?? null;
-    if (!siblings || !media?.id) return null;
-    const idx = siblings.findIndex((e) => e.id === media.id);
-    if (idx < 0 || idx >= siblings.length - 1) return null;
-    return siblings[idx + 1];
+    if (!siblings || index < 0) return null;
+    return siblings[index + 1] ?? otherSeasons?.next ?? null;
   })();
 
   // Manual "previous episode" control (see task item 2): the auto-advance only ever
   // goes forward, so this is computed independently and never drives the countdown.
   const previousEpisode = (() => {
     if (playlist) return neighbours.previous?.item ?? null;
-    if (!siblings || !media?.id) return null;
-    const idx = siblings.findIndex((e) => e.id === media.id);
-    if (idx <= 0) return null;
-    return siblings[idx - 1];
+    if (!siblings || index < 0) return null;
+    return siblings[index - 1] ?? otherSeasons?.previous ?? null;
   })();
 
   const { visible, ended, countdown, stillWatching, playNow, cancel } = useUpNextCountdown({
