@@ -1,5 +1,5 @@
 import React, { memo, useState, useCallback, useEffect, useRef } from "react";
-import { View, Text, Pressable, StyleSheet, DeviceEventEmitter } from "react-native";
+import { View, Text, Pressable, StyleSheet, DeviceEventEmitter, TVFocusGuideView, type ViewInstance } from "react-native";
 import { Slot, useRouter, usePathname } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,7 @@ interface NavItem {
 }
 
 // Navigation only. Search, notifications and the profile moved to the header
-// (TopHeader, owner's call 2026-09-19): they are actions, they belong where
+// (TopHeader, owner's call): they are actions, they belong where
 // the eye looks for them, and two focus stops for one destination is one too
 // many on a remote.
 const NAV_ITEMS: NavItem[] = [
@@ -42,6 +42,7 @@ const NavButton = memo(function NavButton({
   expanded,
   onNavFocus,
   onNavBlur,
+  nodeRef,
 }: {
   item: NavItem;
   index: number;
@@ -49,6 +50,7 @@ const NavButton = memo(function NavButton({
   expanded: boolean;
   onNavFocus: (index: number) => void;
   onNavBlur: (index: number) => void;
+  nodeRef?: (node: ViewInstance | null) => void;
 }) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -65,6 +67,7 @@ const NavButton = memo(function NavButton({
   }, [onNavBlur, index]);
   return (
     <Pressable
+      ref={nodeRef}
       onPress={onPress}
       onFocus={onFocus}
       onBlur={onBlur}
@@ -107,6 +110,7 @@ export default function TabsLayout() {
   // header, so it opens over whatever the viewer was looking at instead of
   // taking them to another page.
   const [searchOpen, setSearchOpen] = useState(false);
+  const [activeNode, setActiveNode] = useState<ViewInstance | null>(null);
 
   const isActive = useCallback(
     (path: string) => {
@@ -157,7 +161,7 @@ export default function TabsLayout() {
   // No background of its own: the (auth) layout already paints the theme
   // under every screen, and each extra opaque layer is a full 1080p fill the
   // television's GPU pays on every frame (overdraw was 4x+ everywhere,
-  // measured on the box, 2026-09-20).
+  // measured on the box).
   return (
     <View style={styles.root}>
       <View
@@ -180,19 +184,22 @@ export default function TabsLayout() {
             <EveyMark height={24} cutColor={theme.colors.surface} />
           )}
         </View>
-        <View style={styles.navItems}>
+        {/* LEFT from a screen lands on the entry of that screen: the nearest
+            entry by height was another tab, one press from leaving the page. */}
+        <TVFocusGuideView style={styles.navItems} destinations={activeNode ? [activeNode] : undefined}>
           {NAV_ITEMS.map((item, index) => (
             <NavButton
               key={item.path}
               item={item}
               index={index}
               active={isActive(item.path)}
+              nodeRef={isActive(item.path) ? setActiveNode : undefined}
               expanded={expanded}
               onNavFocus={handleNavFocus}
               onNavBlur={handleNavBlur}
             />
           ))}
-        </View>
+        </TVFocusGuideView>
       </View>
 
       <View style={styles.content}>
@@ -202,7 +209,11 @@ export default function TabsLayout() {
           onNotifications={onNotifications}
           onProfile={onProfile}
         />
-        <Slot />
+        {/* RIGHT from a row as wide as the page stays on it: the nearest
+            focusable that way was the profile button of the header. */}
+        <TVFocusGuideView trapFocusRight style={styles.page}>
+          <Slot />
+        </TVFocusGuideView>
       </View>
 
       <SearchOverlay visible={searchOpen} onClose={() => setSearchOpen(false)} />
@@ -243,6 +254,9 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   content: {
+    flex: 1,
+  },
+  page: {
     flex: 1,
   },
 });

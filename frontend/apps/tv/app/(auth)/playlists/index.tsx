@@ -1,4 +1,5 @@
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../../src/providers/ThemeProvider";
@@ -23,7 +24,7 @@ export default function PlaylistsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("common.playlists")}</Text>
-      <FlatList
+      <TVFlatList
         data={playlists ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 24 }}

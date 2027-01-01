@@ -63,7 +63,7 @@ const setAudioBoost = vi.fn();
 vi.mock("../lib/audioBoost", () => ({ setAudioBoost: (v: number) => setAudioBoost(v) }));
 
 // The Cast media notification is the foreground service that keeps the sender
-// alive with the screen off (2026-07-26 operator-box cut). The permission ask
+// alive with the screen off (operator-box cut). The permission ask
 // is mocked here; its own logic is covered in notificationPermission.test.ts.
 const ensureNotificationPermission = vi.fn().mockResolvedValue(undefined);
 vi.mock("../lib/notificationPermission", () => ({
@@ -83,6 +83,7 @@ vi.mock("@evey/api", () => ({
 // way usePlaySession.test.ts does; nothing in these tests exercises it.
 vi.mock("../lib/server-config", () => ({
   getServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
+  currentServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
 }));
 
 // deviceCodecs (also dragged in transitively) reads NativeModules.MediaCaps at
@@ -229,7 +230,7 @@ describe("useCastSession", () => {
   // Without POST_NOTIFICATIONS the Cast media notification (foreground
   // service) never shows on Android 13+: Android freezes the app ~60s after
   // screen-off and some operator boxes stop playback when its sender vanishes
-  // (prod logs 2026-07-26 18:52:05, ReportProgress dying with no StopStream).
+  // (prod logs, ReportProgress dying with no StopStream).
   // The tap on the cast button is the user-activation moment to ask.
   it("asks for the notification permission when the user initiates a cast", async () => {
     const { result } = mount(fakePlayer());
@@ -368,14 +369,14 @@ describe("useCastSession", () => {
     expect(beacon!.data!.details).toContain("model=Chromecast Ultra");
   });
 
-  // First real-device test (a series episode, 2026-07-25 00:51): title and controls
+  // First real-device test (a series episode): title and controls
   // showed but the TV spun forever and NEVER fetched from the server. Two
   // causes, both fixed here and locked by these tests:
   // - the Default Media Receiver plays contentId; we sent the raw media UUID
   //   there (the working web path sends the URL as contentId);
   // - our HLS is fMP4: without the hlsVideoSegmentFormat=FMP4 hint the
   //   receiver assumes MPEG2-TS and "loads forever with no picture" (the
-  //   exact web fix validated on this TV on 2026-07-22, never ported).
+  //   exact web fix validated on this TV, never ported).
   it("loads media with the URL as contentId and fMP4 hints for HLS", async () => {
     castState = 4;
     const loadMedia = vi.fn().mockResolvedValue(undefined);
@@ -420,7 +421,7 @@ describe("useCastSession", () => {
 
 // The receiver's OBSERVED capabilities (its caps channel) drive the
 // negotiation: they see the display behind the box, which no model name can
-// (a 4K box on a 1080p screen - prod 2026-09-19). observed > model > floor,
+// (a 4K box on a 1080p screen - prod). observed > model > floor,
 // and the profile is settled BEFORE the server is asked for its verdict, so a
 // table entry richer than the real screen never buys a raw HEVC/4K file.
 describe("useCastSession - receiver caps handshake", () => {
@@ -583,7 +584,7 @@ describe("useCastSession - receiver caps handshake", () => {
   });
 });
 
-// Live, 2026-08-31, 54 minutes into a film: a token refresh was refused,
+// Live, 54 minutes into a film: a token refresh was refused,
 // the app logged out, the saved credentials logged it back in, StartStream
 // re-issued the stream URL - and the auto-load, keyed on that URL, re-LOADed
 // the receiver, which interrupted the running film and restarted it from 0.
@@ -672,7 +673,7 @@ it("puts the local player at the television's position when the cast ends", asyn
 });
 
 // A receiver that stops answering must leave a trace from the SENDER's side:
-// the 2026-08-31 death left the phone spinning and the logs silent.
+// that death left the phone spinning and the logs silent.
 describe("castIsPlaying", () => {
   // react-native-google-cast serialises playerState as a string; comparing it
   // to the Cast SDK's integer left the controller on "play" for a whole film.

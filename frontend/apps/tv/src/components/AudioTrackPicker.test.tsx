@@ -12,6 +12,8 @@ vi.mock("react-native", () => ({
       children,
     ),
   Modal: ({ children, visible }: any) => (visible ? children : null),
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
+  FlatList: () => null,
   StyleSheet: { create: (s: any) => s, hairlineWidth: 1 },
 }));
 

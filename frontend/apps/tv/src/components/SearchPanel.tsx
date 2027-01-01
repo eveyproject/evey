@@ -1,6 +1,7 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { displayTitle } from "@evey/api";
-import { View, Text, TextInput, FlatList, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, TextInput, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { TVFlatList } from "./FocusScroll";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
@@ -36,7 +37,7 @@ function TVSearchSeparator() {
 // server-relative, so it needs the active server prefixed unless it is
 // already absolute.
 // One panel, two hosts: the /search route and the header's dropdown overlay
-// (SearchOverlay). Extracted from the route on 2026-09-19 so the dropdown is
+// (SearchOverlay). Extracted from the route so the dropdown is
 // the SAME search - same query, same debounce, same rows - and not a second
 // implementation drifting from it.
 //
@@ -138,12 +139,12 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
   // While the field has the remote, the results must NOT claim it: the first
   // row's preferred focus fired on every keystroke (a new query mounts a new
   // first row), the focus left the field, the on-screen keyboard closed, and
-  // the viewer typed one letter at a time (owner, 2026-09-22). The rows stay
+  // the viewer typed one letter at a time (owner). The rows stay
   // focusable - "down" from the field reaches them through the focus engine.
   const [inputFocused, setInputFocused] = useState(false);
   const [searchKind, setSearchKind] = useState<"media" | "music">("media");
   // The results box is measured, not flexed. Inside the header's Modal the
-  // flex chain under this point never resolved on the box (2026-09-19): the
+  // flex chain under this point never resolved on the box: the
   // list came out 2 px tall with its rows correctly built behind it, so the
   // dropdown looked empty. One definite height, taken from the slot the layout
   // actually gave us, and everything below it resolves in both hosts.
@@ -155,6 +156,18 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
   // a request per keystroke here for results nobody can use.
   const debouncedQuery = useDebounce(query.trim(), 300);
   const setQueue = useMusicQueueStore((s) => s.setQueue);
+  // The first row takes the remote for a query that came while the field did
+  // not have it (a spoken one), and for that alone: claimed each time the
+  // field lost the focus, it took the remote on its way to the tabs above the
+  // results, which DOWN from the field then never reached.
+  const inputFocusedRef = useRef(false);
+  const [resultsClaim, setResultsClaim] = useState(false);
+  useEffect(() => {
+    setResultsClaim(!inputFocusedRef.current && debouncedQuery.length > 1);
+  }, [debouncedQuery]);
+  useEffect(() => {
+    setResultsClaim(false);
+  }, [searchKind]);
 
   const { data, isLoading, isError, refetch } = useLibraryServiceSearchMedia(
     { query: debouncedQuery, limit: 30 },
@@ -202,7 +215,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
           }], 0);
         }}
         style={[styles.row, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
-        hasTVPreferredFocus={index === 0 && !inputFocused}
+        hasTVPreferredFocus={index === 0 && resultsClaim}
         accessibilityLabel={item.title}
       >
         <View style={[styles.musicThumb, { borderRadius: theme.radii.sm, backgroundColor: theme.colors.surfaceRaised ?? theme.colors.surface, overflow: "hidden" }]}>
@@ -229,7 +242,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
         <Ionicons name="play" size={24} color={theme.colors.accent} />
       </FocusableCard>
     );
-  }, [theme, setQueue, serverUrl, authHeaders, onNavigate, inputFocused]);
+  }, [theme, setQueue, serverUrl, authHeaders, onNavigate, resultsClaim]);
 
   const renderItem = useCallback(({ item, index }: { item: V1MediaItem; index: number }) => {
     const posterUri = item.id ? artworkUrl(serverUrl, item.id, "poster", 160, item) : undefined;
@@ -244,7 +257,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
         onFocus={() => prefetchOnFocus(item.id)}
         onBlur={cancelPrefetch}
         style={[styles.row, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
-        hasTVPreferredFocus={index === 0 && !inputFocused}
+        hasTVPreferredFocus={index === 0 && resultsClaim}
         accessibilityLabel={displayTitle(item, t)}
       >
         <View style={[styles.thumb, { borderRadius: theme.radii.sm, backgroundColor: theme.colors.surfaceRaised ?? theme.colors.surface, overflow: "hidden" }]}>
@@ -282,7 +295,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
         </View>
       </FocusableCard>
     );
-  }, [theme, router, typeLabel, t, serverUrl, authHeaders, onNavigate, inputFocused, prefetchOnFocus, cancelPrefetch]);
+  }, [theme, router, typeLabel, t, serverUrl, authHeaders, onNavigate, resultsClaim, prefetchOnFocus, cancelPrefetch]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
@@ -305,8 +318,14 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
           autoCorrect={false}
           returnKeyType="search"
           hasTVPreferredFocus={hasTVPreferredFocus}
-          onFocus={() => setInputFocused(true)}
-          onBlur={() => setInputFocused(false)}
+          onFocus={() => {
+            inputFocusedRef.current = true;
+            setInputFocused(true);
+          }}
+          onBlur={() => {
+            inputFocusedRef.current = false;
+            setInputFocused(false);
+          }}
           accessible={true}
           accessibilityLabel={t("media.search.placeholder")}
         />
@@ -366,7 +385,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
                 <Text style={{ color: theme.colors.textMuted, fontSize: 20 }}>{t("media.search.noResults")}</Text>
               </View>
             ) : resultsView === "musicResults" ? (
-              <FlatList
+              <TVFlatList
                 data={musicItems}
                 keyExtractor={tvTrackKeyExtractor}
                 renderItem={renderMusicItem}
@@ -383,7 +402,7 @@ export function SearchPanel({ hasTVPreferredFocus = false, onNavigate }: SearchP
                 <Text style={{ color: theme.colors.textMuted, fontSize: 20 }}>{t("media.search.noResults")}</Text>
               </View>
             ) : (
-              <FlatList
+              <TVFlatList
                 data={items}
                 keyExtractor={tvSearchKeyExtractor}
                 renderItem={renderItem}

@@ -1,5 +1,6 @@
 import { View, Text, Modal, Pressable, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
+import { TVScrollView } from "./FocusScroll";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
 import { FONT_SIZE } from "@evey/theme";
@@ -11,6 +12,8 @@ import type { PlayerSubtitleStream as SubtitleStream } from "@evey/api";
 interface SubtitlePickerProps {
   visible: boolean;
   onClose: () => void;
+  /** BACK on the remote, when it leads somewhere else than a choice does. */
+  onBack?: () => void;
   streams: SubtitleStream[];
   currentIndex: number | null;
   onSelect: (index: number | null) => void;
@@ -22,7 +25,7 @@ function formatLabel(s: SubtitleStream, unknown: string): string {
   return detail ? `${lang} - ${detail}` : lang;
 }
 
-export function SubtitlePicker({ visible, onClose, streams, currentIndex, onSelect }: SubtitlePickerProps) {
+export function SubtitlePicker({ visible, onClose, onBack, streams, currentIndex, onSelect }: SubtitlePickerProps) {
   const { t } = useTranslation();
   const theme = useTheme();
   const offLabel = t("player.settings.off");
@@ -33,7 +36,7 @@ export function SubtitlePicker({ visible, onClose, streams, currentIndex, onSele
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onBack ?? onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} focusable={false}>
         <Pressable
           style={[styles.sheet, { backgroundColor: theme.colors.surface }]}
@@ -41,7 +44,7 @@ export function SubtitlePicker({ visible, onClose, streams, currentIndex, onSele
           focusable={false}
         >
           <Text style={[styles.title, { color: theme.colors.text }]}>{t("player.settings.subtitles")}</Text>
-          <View style={styles.list}>
+          <TVScrollView style={styles.scroll} contentContainerStyle={styles.list}>
             <FocusableCard
               hasTVPreferredFocus={currentIndex === null}
               onPress={() => {
@@ -88,12 +91,14 @@ export function SubtitlePicker({ visible, onClose, streams, currentIndex, onSele
                 </FocusableCard>
               );
             })}
-          </View>
+          </TVScrollView>
         </Pressable>
       </Pressable>
     </Modal>
   );
 }
+
+const LIST_INSET = 16;
 
 const styles = StyleSheet.create({
   backdrop: {
@@ -106,6 +111,9 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 24,
     minWidth: 400,
+    // A file with many tracks: the list scrolls inside the sheet, which used to
+    // grow past both edges of the screen.
+    maxHeight: "88%",
     maxWidth: 560,
   },
   title: {
@@ -114,8 +122,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginBottom: 16,
   },
+  scroll: { flexGrow: 0, flexShrink: 1, marginHorizontal: -LIST_INSET },
+  // Room for the focused row's zoom and ring inside the scroller's own edges.
   list: {
     gap: 4,
+    paddingHorizontal: LIST_INSET,
+    paddingVertical: 6,
   },
   row: {
     flexDirection: "row",

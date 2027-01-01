@@ -2,11 +2,11 @@ import { useState, useCallback } from "react";
 import {
   Text,
   Modal,
-  FlatList,
   Pressable,
   ActivityIndicator,
   StyleSheet,
 } from "react-native";
+import { TVFlatList } from "./FocusScroll";
 import { useTranslation } from "react-i18next";
 import { toast } from "@evey/store";
 import { useTheme } from "../providers/ThemeProvider";
@@ -63,7 +63,7 @@ export function AddToPlaylistSheet({ visible, mediaItemId, onClose }: Props) {
               {t("common.noManualPlaylists", "No manual playlists available")}
             </Text>
           ) : (
-            <FlatList
+            <TVFlatList
               data={manualPlaylists}
               keyExtractor={(item) => item.id}
               style={{ maxHeight: 400 }}

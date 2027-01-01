@@ -189,7 +189,9 @@ export default function AuthLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }} />
         </ErrorBoundary>
       </View>
-      {deepScreen && (
+      {/* Not over the slideshow: the remote is read there as keys, and the
+          shortcut, the one thing to focus, took OK for itself. */}
+      {deepScreen && !fullBleed && (
         <HomeShortcutButton onPress={() => router.replace(HOME_PATH as never)} bottomOffset={musicBarInset} />
       )}
       <TVMusicPlayer />

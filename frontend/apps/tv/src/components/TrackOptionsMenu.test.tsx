@@ -9,6 +9,8 @@ vi.mock("react-native", () => ({
     React.createElement("button", { onClick: onPress, ...p }, children),
   Modal: ({ children, visible }: any) =>
     React.createElement("div", { "data-visible": String(visible) }, children),
+  ScrollView: ({ children }: any) => React.createElement("div", null, children),
+  FlatList: () => null,
   StyleSheet: { create: (s: any) => s },
 }));
 

@@ -30,7 +30,9 @@ vi.mock("../../../../src/components/FocusableCard", () => ({
 }));
 
 const entries = { current: [] as { pluginId: string; name: string }[] };
+const listFetched = { current: true };
 vi.mock("../../../../src/features/plugins/PluginSlot", () => ({
+  usePluginList: () => ({ isFetched: listFetched.current }),
   usePluginSlotEntries: (slot: string) => (slot === "settings.user.appearance" ? entries.current : []),
   PluginSlot: ({ name, pluginId }: { name: string; pluginId?: string }) =>
     React.createElement("div", { "data-testid": "plugin-slot", "data-slot": name, "data-plugin": pluginId ?? "" }),
@@ -49,6 +51,7 @@ describe("plugin user-settings screen (TV)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     params.current = { pluginId: "weather" };
+    listFetched.current = true;
     entries.current = [
       { pluginId: "weather", name: "Weather" },
       { pluginId: "notes", name: "Notes" },
@@ -72,5 +75,21 @@ describe("plugin user-settings screen (TV)", () => {
     params.current = {};
     await renderScreen();
     expect(screen.queryByTestId("plugin-slot")).toBeNull();
+  });
+
+  // A page with nothing focusable left the remote on the scroller, lit nowhere.
+  it("offers the way back when the plugin of the route is not in the list", async () => {
+    params.current = { pluginId: "gone" };
+    await renderScreen();
+    expect(screen.queryByTestId("plugin-slot")).toBeNull();
+    screen.getByRole("button", { name: "Back" }).click();
+    expect(backMock).toHaveBeenCalled();
+  });
+
+  it("waits for the list before calling a plugin missing", async () => {
+    params.current = { pluginId: "gone" };
+    listFetched.current = false;
+    await renderScreen();
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   });
 });

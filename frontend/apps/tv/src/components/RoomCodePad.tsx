@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../providers/ThemeProvider";
 import { FocusableCard } from "./FocusableCard";
@@ -10,23 +10,25 @@ import { FONT_SIZE } from "@evey/theme";
 // join screen and the guest one reached from the login screen.
 //
 // The grid below is the alphabet, not a numeric keypad: the code gained letters
-// when 5 digits proved enumerable, and a remote cannot paste. Six columns so a
-// row is one D-pad sweep, digits first as they are in the alphabet itself.
+// when 5 digits proved enumerable, and a remote cannot paste. Nine columns,
+// digits first as they are in the alphabet itself: with six, the pad stood
+// taller than the screen, its title cut above and its way back cut below. The
+// way back ends the last row for the same reason.
 //
 // The code is shown as it is typed, one character per box: it is not a
 // secret (it was read out or sent to get here), and a viewer who cannot see
 // what the remote entered cannot correct it. A refused code stays on screen,
 // in the error colour, so the wrong character can be found; the next
 // character typed starts a new code.
-const KEYS_PER_ROW = 6;
+const KEYS_PER_ROW = 9;
+const KEY_WIDTH = 72;
+const KEY_GAP = 10;
 
-const KEYPAD_ROWS: (string | null)[][] = (() => {
+const KEYPAD_ROWS: string[][] = (() => {
   const keys: string[] = [...ROOM_CODE_ALPHABET, "del"];
-  const rows: (string | null)[][] = [];
+  const rows: string[][] = [];
   for (let i = 0; i < keys.length; i += KEYS_PER_ROW) {
-    const row: (string | null)[] = keys.slice(i, i + KEYS_PER_ROW);
-    while (row.length < KEYS_PER_ROW) row.push(null);
-    rows.push(row);
+    rows.push(keys.slice(i, i + KEYS_PER_ROW));
   }
   return rows;
 })();
@@ -126,10 +128,7 @@ export function RoomCodePad({ title, desc, onSubmit, onBack }: RoomCodePadProps)
       <View style={styles.keypad}>
         {KEYPAD_ROWS.map((row, ri) => (
           <View key={ri} style={styles.keypadRow}>
-            {row.map((key, ki) =>
-              key === null ? (
-                <View key={ki} style={styles.key} />
-              ) : (
+            {row.map((key, ki) => (
                 <FocusableCard
                   key={ki}
                   hasTVPreferredFocus={ri === 0 && ki === 0}
@@ -142,23 +141,27 @@ export function RoomCodePad({ title, desc, onSubmit, onBack }: RoomCodePadProps)
                     {key === "del" ? "⌫" : key}
                   </Text>
                 </FocusableCard>
-              ),
-            )}
+            ))}
+            {ri === KEYPAD_ROWS.length - 1 ? (
+              <FocusableCard
+                onPress={onBack}
+                accessibilityLabel={t("common.back", "Back")}
+                style={[styles.backBtn, { width: backWidth(row.length), backgroundColor: theme.colors.surface }]}
+              >
+                <Text style={[styles.backText, { color: theme.colors.accent }]}>{t("common.back", "Back")}</Text>
+              </FocusableCard>
+            ) : null}
           </View>
         ))}
       </View>
-
-      <Pressable
-        onPress={onBack}
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={t("common.back", "Back")}
-        style={styles.backBtn}
-      >
-        <Text style={[styles.backText, { color: theme.colors.accent }]}>{t("common.back", "Back")}</Text>
-      </Pressable>
     </View>
   );
+}
+
+// What the keys of the last row leave of it.
+function backWidth(keysInRow: number): number {
+  const free = Math.max(2, KEYS_PER_ROW - keysInRow);
+  return free * KEY_WIDTH + (free - 1) * KEY_GAP;
 }
 
 const styles = StyleSheet.create({
@@ -166,7 +169,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    padding: 80,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
   },
   title: {
     fontSize: FONT_SIZE["3xl"],
@@ -175,7 +179,7 @@ const styles = StyleSheet.create({
   },
   desc: {
     fontSize: FONT_SIZE.base,
-    marginBottom: 24,
+    marginBottom: 12,
   },
   code: {
     flexDirection: "row",
@@ -183,8 +187,8 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   codeBox: {
-    width: 64,
-    height: 76,
+    width: 56,
+    height: 60,
     borderRadius: 8,
     borderWidth: 2,
     alignItems: "center",
@@ -196,26 +200,26 @@ const styles = StyleSheet.create({
   },
   status: {
     height: 24,
-    marginTop: 8,
-    marginBottom: 8,
+    marginTop: 4,
+    marginBottom: 4,
   },
   error: {
     fontSize: FONT_SIZE.sm,
     textAlign: "center",
-    marginTop: 8,
-    marginBottom: 8,
+    marginTop: 4,
+    marginBottom: 4,
   },
   keypad: {
-    gap: 10,
-    marginTop: 16,
+    gap: KEY_GAP,
+    marginTop: 8,
   },
   keypadRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: KEY_GAP,
   },
   key: {
-    width: 72,
-    height: 56,
+    width: KEY_WIDTH,
+    height: 46,
     borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
@@ -225,9 +229,10 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   backBtn: {
-    marginTop: 32,
-    paddingVertical: 9,
-    paddingHorizontal: 32,
+    height: 46,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
   backText: {
     fontSize: FONT_SIZE.lg,

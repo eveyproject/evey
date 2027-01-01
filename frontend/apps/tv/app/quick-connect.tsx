@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
-import { View, Text, Pressable, ActivityIndicator, ScrollView, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { TVScrollView, RevealPressable } from "../src/components/FocusScroll";
 import QRCode from "react-native-qrcode-svg";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ export default function QuickConnectScreen() {
   const secretRef = useRef<string | null>(null);
   const setTokens = useAuthStore((s) => s.setTokens);
   const [backFocused, setBackFocused] = useState(false);
+  const [retryFocused, setRetryFocused] = useState(false);
 
   const initiate = useUserServiceInitiateQuickConnect({
     mutation: {
@@ -86,7 +88,7 @@ export default function QuickConnectScreen() {
           // This page was PUSHED over /login. Replacing only itself left the
           // login form underneath the home, and the first BACK on the home
           // brought it back - which reads as "the TV logged me out"
-          // (measured on the box, 2026-09-20). Pop back to it first, then
+          // (measured on the box). Pop back to it first, then
           // replace it, so the home is the bottom of the stack.
           if (router.canDismiss()) router.dismissAll();
           router.replace("/(auth)/(tabs)");
@@ -113,10 +115,10 @@ export default function QuickConnectScreen() {
   // button at the bottom, so on a television the ScrollView scrolls to it and
   // whatever does not fit is lost at the top - the title was cut in half on
   // the owner's set at 80% density, where the panel is 675dp and this page
-  // added up to about 720 (2026-09-20). Budgeted below for ~560dp; the
+  // added up to about 720. Budgeted below for ~560dp; the
   // ScrollView only remains for panels smaller than that.
   return (
-    <ScrollView
+    <TVScrollView
       style={{ flex: 1, backgroundColor: theme.colors.bg }}
       contentContainerStyle={styles.container}
     >
@@ -137,14 +139,16 @@ export default function QuickConnectScreen() {
           // The code request runs on mount: when it fails there is no gesture to
           // repeat, and a remote cannot reload the screen - so the spinner spun
           // for ever with nothing to press.
-          <Pressable
+          <RevealPressable
             onPress={doInitiate}
             testID="quick-connect-retry"
             accessibilityLabel={t("common.retry")}
-            style={{ marginBottom: 24, paddingVertical: 9, paddingHorizontal: 28, backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.md }}
+            onFocus={() => setRetryFocused(true)}
+            onBlur={() => setRetryFocused(false)}
+            style={{ marginBottom: 24, paddingVertical: 9, paddingHorizontal: 28, backgroundColor: theme.colors.surfaceRaised, borderRadius: theme.radii.md, borderWidth: 3, borderColor: retryFocused ? theme.colors.accent : "transparent" }}
           >
             <Text style={{ color: theme.colors.text, fontSize: 20, fontWeight: "600" }}>{t("common.retry")}</Text>
-          </Pressable>
+          </RevealPressable>
         ) : (
           <ActivityIndicator color={theme.colors.accent} size="large" style={{ marginBottom: 24 }} />
         )}
@@ -161,7 +165,7 @@ export default function QuickConnectScreen() {
         </Text>
       )}
 
-      <Pressable
+      <RevealPressable
         onPress={() => router.back()}
         // The only focusable on this screen, and there is no sidebar behind it:
         // without an initial claim Android has no focused view and stops
@@ -180,8 +184,8 @@ export default function QuickConnectScreen() {
         <Text style={[styles.backText, { color: theme.colors.accent }]}>
           {t("common.back")}
         </Text>
-      </Pressable>
-    </ScrollView>
+      </RevealPressable>
+    </TVScrollView>
   );
 }
 

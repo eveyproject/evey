@@ -16,7 +16,7 @@ vi.mock("@evey/api", async (importOriginal) => ({
 }));
 
 vi.mock("../lib/server-config", () => ({
-  getServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
+  currentServerUrl: vi.fn().mockResolvedValue("http://localhost:8080"),
 }));
 
 const getAudioProbeMock = vi.fn();
@@ -197,7 +197,7 @@ describe("buildStreamUrl", () => {
   // The passthrough opt-in must reach the MASTER URL, not just the gRPC
   // stream-info call: the HLS handler builds its plan from these query params,
   // and without it the server re-encodes the MP3 the panel said it would copy
-  // (prod 2026-09-06). Android only - see getFmp4AudioPassthrough.
+  // Android only - see getFmp4AudioPassthrough.
   it("carries the fMP4 audio-passthrough opt-in on the HLS master", async () => {
     const { buildStreamUrl } = await import("./usePlaySession");
     const url = buildStreamUrl("http://srv", "m1", { playMethod: "PLAY_METHOD_TRANSCODE" }, "tok");
@@ -768,7 +768,7 @@ describe("usePlaySession: expired session on the phone", () => {
 
 // The same hook under a rehearsal mount, unmount and remount (StrictMode):
 // the first negotiation's answer must not be dropped (the browser television's
-// twin left a black player on the dev server, 2026-09-24).
+// twin left a black player on the dev server).
 describe("usePlaySession: remounted while negotiating", () => {
   it("keeps the stream through StrictMode's mount, unmount and remount", async () => {
     const { renderHook, waitFor } = await import("@testing-library/react");

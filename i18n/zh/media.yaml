@@ -238,6 +238,9 @@ detail:
   episodeCount_other: "{{count}} 集"
   ep: "{{count}} 集"
   similarTitles: 相似作品
+  goToSeason: "查看本季"
+  goToSeries: "查看剧集"
+  synopsis: "剧情简介"
   fileInfo: 文件信息
   director: "导演："
   writer: "编剧："

@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
-import { View, Text, ScrollView, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { memo, useState, useEffect, useCallback } from "react";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { TVScrollView, RevealPressable } from "../../../src/components/FocusScroll";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -80,7 +81,6 @@ export default function PlaybackSettingsScreen() {
   // Not a profile preference: it belongs to this television alone.
   const dataSaver = useDataSaverStore((st) => st.level);
   const setDataSaver = useDataSaverStore((st) => st.setLevel);
-  const [focusedItem, setFocusedItem] = useState<string | null>(null);
 
   useEffect(() => {
     const prefs: PrefMap = editedProfile?.preferences ?? {};
@@ -200,55 +200,12 @@ export default function PlaybackSettingsScreen() {
   const labelOf = (o: { labelKey: string; fallback: string }) =>
     o.labelKey ? t(o.labelKey, o.fallback) : o.fallback;
 
-  const rowStyle = useCallback(
-    (key: string) => [
-      styles.row,
-      {
-        backgroundColor: focusedItem === key ? theme.colors.accent + "33" : "transparent",
-        borderRadius: theme.radii.md,
-      },
-    ],
-    [focusedItem, theme],
-  );
-
   // The subtitle appearance: the profile's, edited with the picker the player
   // itself opens, so both show the same choices.
   const { style: subtitleStyle, update: updateSubtitleStyle } = useSubtitleStyleSetting();
   const [stylePickerOpen, setStylePickerOpen] = useState(false);
 
-  function OptionRow({
-    rowKey,
-    label,
-    selected,
-    onPress,
-    hasTVPreferredFocus,
-  }: {
-    rowKey: string;
-    label: string;
-    selected: boolean;
-    onPress: () => void;
-    hasTVPreferredFocus?: boolean;
-  }) {
-    return (
-      <Pressable
-        style={rowStyle(rowKey)}
-        onPress={onPress}
-        onFocus={() => setFocusedItem(rowKey)}
-        onBlur={() => setFocusedItem(null)}
-        disabled={!editedProfile || updateProfile.isPending}
-        accessible={true}
-        accessibilityLabel={label}
-        accessibilityRole="radio"
-        accessibilityState={{ selected }}
-        hasTVPreferredFocus={hasTVPreferredFocus}
-      >
-        <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
-        {selected && (
-          <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
-        )}
-      </Pressable>
-    );
-  }
+  const optionsDisabled = !editedProfile || updateProfile.isPending;
 
   // A failed GetCurrentUser/ListProfiles used to leave every option row
   // permanently unselected with no explanation - indistinguishable from a
@@ -258,7 +215,7 @@ export default function PlaybackSettingsScreen() {
   }
 
   return (
-    <ScrollView
+    <TVScrollView
       style={[styles.container, { backgroundColor: theme.colors.bg }]}
       contentContainerStyle={{ padding: 32 }}
     >
@@ -274,6 +231,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {DATA_SAVER_LEVELS.map((level, i) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={level}
             rowKey={`data-saver-${level}`}
             label={t(DATA_SAVER_LABEL_KEY[level], dataSaverLabelValues(level, i18n.language))}
@@ -294,6 +252,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {BITRATE_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`bitrate-${opt.value}`}
             label={labelOf(opt)}
@@ -311,6 +270,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {VIDEO_CODEC_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`video-codec-${opt.value}`}
             label={labelOf(opt)}
@@ -327,6 +287,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {AUDIO_CODEC_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`audio-codec-${opt.value}`}
             label={labelOf(opt)}
@@ -343,6 +304,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {AUDIO_CHANNELS_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`audio-channels-${opt.value}`}
             label={labelOf(opt)}
@@ -359,6 +321,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {LANG_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`subtitle-lang-${opt.value}`}
             label={labelOf(opt)}
@@ -375,6 +338,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {LANG_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`audio-lang-${opt.value}`}
             label={labelOf(opt)}
@@ -394,6 +358,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {SUBTITLE_BURN_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={opt.value}
             rowKey={`subtitle-burn-${opt.value}`}
             label={labelOf(opt)}
@@ -412,6 +377,7 @@ export default function PlaybackSettingsScreen() {
       </Text>
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         <OptionRow
+            disabled={optionsDisabled}
           rowKey="subtitle-style"
           label={t("player.settings.subtitleStyle", "Subtitle style")}
           selected={false}
@@ -435,6 +401,7 @@ export default function PlaybackSettingsScreen() {
       <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
         {TOGGLE_OPTIONS.map((opt) => (
           <OptionRow
+            disabled={optionsDisabled}
             key={`autoplay-next-${String(opt.value)}`}
             rowKey={`autoplay-next-${String(opt.value)}`}
             label={t(opt.labelKey, opt.fallback)}
@@ -456,6 +423,7 @@ export default function PlaybackSettingsScreen() {
           <View style={[styles.section, { backgroundColor: theme.colors.surface }]}>
             {STILL_WATCHING_STEPS.map((n) => (
               <OptionRow
+            disabled={optionsDisabled}
                 key={`still-watching-${n}`}
                 rowKey={`still-watching-${n}`}
                 label={n === 0
@@ -476,9 +444,52 @@ export default function PlaybackSettingsScreen() {
       )}
 
       <View style={{ height: 64 }} />
-    </ScrollView>
+    </TVScrollView>
   );
 }
+
+// At the module's level: declared inside the screen it was a new component at
+// each render, so the focus of one row rebuilt them all, and the first one
+// took the focus back - the remote never left it.
+const OptionRow = memo(function OptionRow({
+  label,
+  selected,
+  onPress,
+  disabled,
+  hasTVPreferredFocus,
+}: {
+  rowKey: string;
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  disabled: boolean;
+  hasTVPreferredFocus?: boolean;
+}) {
+  const theme = useTheme();
+  const [focused, setFocused] = useState(false);
+  return (
+    <RevealPressable
+      style={[
+        styles.row,
+        { backgroundColor: focused ? theme.colors.accent + "33" : "transparent", borderRadius: theme.radii.md },
+      ]}
+      onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      disabled={disabled}
+      accessible={true}
+      accessibilityLabel={label}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      hasTVPreferredFocus={hasTVPreferredFocus}
+    >
+      <Text style={[styles.label, { color: theme.colors.text }]}>{label}</Text>
+      {selected && (
+        <Text style={{ color: theme.colors.accent, fontSize: 20, fontWeight: "600" }}>{"✓"}</Text>
+      )}
+    </RevealPressable>
+  );
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

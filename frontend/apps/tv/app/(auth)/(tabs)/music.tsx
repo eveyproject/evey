@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { View, Text, ScrollView, FlatList, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
+import { RowEnd, TVFlatList, TVScrollView } from "../../../src/components/FocusScroll";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -353,7 +354,7 @@ export default function MusicScreen() {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 32 }}>
+    <TVScrollView style={{ flex: 1, backgroundColor: theme.colors.bg }} contentContainerStyle={{ paddingVertical: 32 }}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("media.music.title")}</Text>
 
       {libraries.length > 1 && (
@@ -377,7 +378,8 @@ export default function MusicScreen() {
         empty={(artists ?? []).length === 0}
         emptyLabel={t("media.music.noArtists")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={artists ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -396,6 +398,7 @@ export default function MusicScreen() {
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
 
       <Section
@@ -406,7 +409,8 @@ export default function MusicScreen() {
         empty={(albums ?? []).length === 0}
         emptyLabel={t("media.music.noAlbums")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={albums ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -425,6 +429,7 @@ export default function MusicScreen() {
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
 
       <Section
@@ -435,7 +440,8 @@ export default function MusicScreen() {
         empty={(tracks ?? []).length === 0}
         emptyLabel={t("media.music.noTracks")}
       >
-        <FlatList
+        <RowEnd>
+        <TVFlatList
           horizontal
           data={tracks ?? []}
           keyExtractor={(item) => item.id ?? ""}
@@ -455,8 +461,9 @@ export default function MusicScreen() {
           ItemSeparatorComponent={RowSeparator}
           initialNumToRender={6}
         />
+        </RowEnd>
       </Section>
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

@@ -1,9 +1,10 @@
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVScrollView } from "../../../../src/components/FocusScroll";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { useTheme } from "../../../../src/providers/ThemeProvider";
 import { FocusableCard } from "../../../../src/components/FocusableCard";
-import { PluginSlot, usePluginSlotEntries } from "../../../../src/features/plugins/PluginSlot";
+import { PluginSlot, usePluginList, usePluginSlotEntries } from "../../../../src/features/plugins/PluginSlot";
 
 // One screen per plugin that ships per-profile settings, reached from the
 // Plugins section of the settings tab. Mirrors mobile's per-plugin settings
@@ -16,11 +17,16 @@ export default function PluginUserSettingsScreen() {
   const id = String(pluginId ?? "");
   const entry = usePluginSlotEntries("settings.user.appearance").find((e) => e.pluginId === id);
 
+  // The list answered and this plugin is not in it: an empty page had nothing
+  // to hold the focus, which went to the scroller itself and showed nowhere.
+  const { isFetched } = usePluginList();
+  const missing = !id || (isFetched && !entry);
+
   const header = (
     <Stack.Screen options={{ title: entry?.name ?? t("auth.settings.tabs.plugins") }} />
   );
 
-  if (!id) {
+  if (missing) {
     return (
       <View style={[styles.center, { backgroundColor: theme.colors.bg }]}>
         {header}
@@ -40,14 +46,15 @@ export default function PluginUserSettingsScreen() {
   }
 
   return (
-    <ScrollView
+    <TVScrollView
       style={[styles.container, { backgroundColor: theme.colors.bg }]}
       contentContainerStyle={{ padding: 32 }}
+      focusMovesOnly={!entry}
     >
       {header}
       <Text style={[styles.title, { color: theme.colors.text }]}>{entry?.name ?? t("auth.settings.tabs.plugins")}</Text>
       <PluginSlot name="settings.user.appearance" pluginId={id} />
-    </ScrollView>
+    </TVScrollView>
   );
 }
 

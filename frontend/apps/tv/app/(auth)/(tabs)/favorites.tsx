@@ -1,5 +1,6 @@
 import { useCallback } from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { TVFlatList } from "../../../src/components/FocusScroll";
 import { useGridColumns, TAB_SCREEN_GRID_INSET } from "../../../src/hooks/useGridColumns";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -78,7 +79,7 @@ export default function FavoritesScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.bg }]}>
       <Text style={[styles.header, { color: theme.colors.text }]}>{t("media.favorites.title")}</Text>
-      <FlatList
+      <TVFlatList
         data={favorites ?? []}
         keyExtractor={tvFavKeyExtractor}
         renderItem={renderItem}
@@ -98,6 +99,7 @@ export default function FavoritesScreen() {
                 guess that the way out is the rail. Same affordance the empty
                 collections and playlists screens already offer. */}
             <FocusableCard
+              hasTVPreferredFocus
               onPress={() => router.push("/(auth)/(tabs)/library")}
               style={[styles.emptyAction, { backgroundColor: theme.colors.surface, borderRadius: theme.radii.md }]}
               accessibilityLabel={t("media.library.libraries")}

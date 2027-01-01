@@ -149,6 +149,7 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
   const needsFineTimeRef = useRef(true);
   const [duration, setDuration] = useState(0);
   const [failed, setFailed] = useState(false);
+  const broken = isError || failed;
   const [speed, setSpeed] = useState(1);
   const [quality, setQuality] = useState(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -227,8 +228,10 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
   // The codecs hls.js set its buffers up with (BUFFER_CODECS), for the report.
   const bufferCodecsRef = useRef<{ video?: string; audio?: string }>({});
   useEffect(() => setWitness({}), [mediaId]);
+  // A failed playback reports nothing: the element is empty, and a position
+  // read off it replaced the place the viewer had reached.
   useProgressReporter(
-    sessionId,
+    broken ? null : sessionId,
     () => (videoRef.current?.currentTime ?? 0) * 1000,
     () => videoRef.current?.paused ?? true,
     () => videoRef.current?.volume ?? 1,
@@ -595,6 +598,18 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
     const isDown = (e: KeyboardEvent) => e.key === "ArrowDown" || e.keyCode === 40;
     const isUp = (e: KeyboardEvent) => e.key === "ArrowUp" || e.keyCode === 38;
     const isBack = (e: KeyboardEvent) => e.key === "Escape" || e.key === "GoBack" || e.key === "BrowserBack" || e.keyCode === 27 || e.keyCode === 461 || e.keyCode === 10009 || e.keyCode === 8;
+    // A failed playback shows Retry and Back: the remote walks those two, and
+    // BACK leaves once.
+    if (broken) {
+      const onBack = (e: KeyboardEvent) => {
+        if (!isBack(e)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        goBack();
+      };
+      window.addEventListener("keydown", onBack, true);
+      return () => window.removeEventListener("keydown", onBack, true);
+    }
     const seekKey = (e: KeyboardEvent, dir: 1 | -1) => {
       // The browser repeats a held key: the first repeat starts the scrub,
       // the release ends it. A plain press is one tap.
@@ -653,11 +668,12 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [seekBy, beginHold, endHold, commitNow, isHolding, togglePlay, showOsd, setBarFocus, skip, nextEp, panel, shedReason, streamInfoOpen]);
+  }, [seekBy, beginHold, endHold, commitNow, isHolding, togglePlay, showOsd, setBarFocus, skip, nextEp, panel, shedReason, streamInfoOpen, broken]);
 
   useTvKeys(useCallback((key, e) => {
     if (panel) return;
     e.stopImmediatePropagation();
+    if (broken && key !== "back" && key !== "stop") return;
     switch (key) {
       case "back": case "stop": goBack(); return;
       case "play": void videoRef.current?.play(); showOsd(); return;
@@ -666,7 +682,7 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
       case "forward": seekBy(skip?.skipForwardSeconds ?? 30); return;
       case "rewind": seekBy(-(skip?.skipBackwardSeconds ?? 30)); return;
     }
-  }, [togglePlay, seekBy, showOsd, skip, panel]));
+  }, [togglePlay, seekBy, showOsd, skip, panel, broken]));
 
   // --- settings panel --------------------------------------------------------
   // The labels the phone, the browser and the Android television print, from
@@ -912,8 +928,8 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
       <video ref={videoRef} playsInline autoPlay />
       <SubtitleOverlay mediaId={mediaId} subtitleIndex={clientSubtitle} currentTimeSec={time} style={subtitleStyle} />
       {(isLoading && !streamUrl) ? <div className="player-buffering"><Spinner /></div> : null}
-      {(isError || failed) ? (
-        <FocusRoot autoFocus className="screen screen-center player-overlay">
+      {broken ? (
+        <FocusRoot autoFocus boundary className="screen screen-center player-overlay">
           <p className="error">{t("player.playbackFailed", "This title could not be played.")}</p>
           <div className="actions">
             <Button variant="primary" autoFocus onPress={() => { setFailed(false); restartKeepingPlace(selectedAudio, burnIn ?? undefined, quality); }}>{t("player.retry", "Retry")}</Button>
@@ -921,7 +937,7 @@ function PlayerView({ mediaId, restart, audio, subtitle, roomId, playlist }: {
           </div>
         </FocusRoot>
       ) : null}
-      {barVisible ? (
+      {barVisible && !broken ? (
         <PlayerOsd
           mediaId={mediaId}
           title={media ? playerTitle(media, media.seriesTitle, media.seasonIndexNumber) : ""}
