@@ -134,9 +134,9 @@ Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
 - A client can set its device name through a `Grpc-Metadata-` header and
   nothing else. Any key but the ones the server stamps itself went through.
 - The packages with a published advisory move to their patched versions:
-  node-forge, minimatch, glob and @isaacs/nonrecursive-glob-match on the npm
-  side, the OpenTelemetry trace exporter (with gRPC and grpc-gateway) on the
-  Go side.
+  node-forge, minimatch, glob, js-yaml, ws and
+  @isaacs/nonrecursive-glob-match on the npm side, the OpenTelemetry trace
+  exporter (with gRPC and grpc-gateway) on the Go side.
 
 ## [0.1.25] - 2026-12-25
 
