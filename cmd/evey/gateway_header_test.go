@@ -64,6 +64,7 @@ func TestGatewayHeaderMatcherRefusesInternalKeys(t *testing.T) {
 	for _, h := range []string{
 		"Grpc-Metadata-X-Real-Ip", "Grpc-Metadata-X-Forwarded-For", "Grpc-Metadata-X-Forwarded-Host",
 		"Grpc-Metadata-X-Real-User-Agent", "Grpc-Metadata-X-Request-Id", "Grpc-Metadata-Grpcgateway-User-Agent",
+		"Grpc-Metadata-Authorization", "Grpc-Metadata-Anything-Else",
 	} {
 		if k, ok := gatewayHeaderMatcher(h); ok {
 			t.Errorf("%s forwarded as %q, want refused", h, k)
