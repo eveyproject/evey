@@ -120,6 +120,9 @@ shed:
   sourceTooHeavy:
     title: "Este servidor no es lo bastante potente para este archivo"
     body: "El servidor no tiene la potencia necesaria para reproducir este archivo en este dispositivo, ni siquiera cuando no hay nada más en curso. Pruebe con otro dispositivo: algunos pueden reproducirlo directamente."
+  fileUnreadable:
+    title: "Este archivo no se puede leer"
+    body: "Este archivo está vacío, así que no se puede reproducir: probablemente su copia al servidor no terminó. Un administrador debe reemplazarlo; no sirve reintentar antes."
   fileMissing:
     title: "Este archivo se eliminó"
     body: "Este archivo ya no está en el servidor, así que no se puede reproducir. Las listas se están actualizando."

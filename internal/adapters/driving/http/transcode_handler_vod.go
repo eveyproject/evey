@@ -1378,7 +1378,14 @@ func (h *hlsVODServe) isCopyRequest(decision domaintranscoding.PlaybackDecision,
 // durationMissingError is the specific 503 we return when a media file's
 // duration isn't yet probed. The frontend retries on 503; a background re-probe
 // is triggered by the library scheduler in the normal course.
-type durationMissingError struct{ mediaID string }
+//
+// empty says the file holds no byte at all (a copy that never landed): no
+// probe will ever give it a duration, so the viewer is told the file cannot
+// be read instead of being asked to wait.
+type durationMissingError struct {
+	mediaID string
+	empty   bool
+}
 
 func (e *durationMissingError) Error() string {
 	return fmt.Sprintf("durationMissingError: media %s has no duration_ms", e.mediaID)
@@ -1389,8 +1396,13 @@ func (h *hlsVODServe) writeManifestErr(ctx context.Context, w http.ResponseWrite
 		span.SetStatus(codes.Error, "duration missing")
 		slog.WarnContext(ctx, "hls-vod: duration missing",
 			slog.String("media_id", mediaID))
-		w.Header().Set("Retry-After", "5")
-		http.Error(w, `{"message":"media duration not yet probed, retry"}`, http.StatusServiceUnavailable)
+		// A bare 503 reads as "too many streams" on every client: name the
+		// real reason.
+		if dme.empty {
+			writeShed(w, ErrCodeFileUnreadable, 3600, "media file is empty")
+			return
+		}
+		writeShed(w, ErrCodeFileNotReady, 5, "media duration not yet probed, retry")
 		return
 	}
 	span.RecordError(err)

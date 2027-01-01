@@ -28,6 +28,11 @@ import (
 // would be a lie: nobody else is in their way, their file is.
 const ErrCodeFileNotReady = "file_not_ready"
 
+// ErrCodeFileUnreadable is the stable reason a request is refused because the
+// file holds nothing to play: it is empty. Nothing to retry until the file is
+// replaced.
+const ErrCodeFileUnreadable = "file_unreadable"
+
 // ErrCodeTooManyStreams is the stable, machine-readable reason a playback
 // request is shed when the host cannot prepare one more video stream. Clients
 // key their user-facing wording on this code and never on the English message

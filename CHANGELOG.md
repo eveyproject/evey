@@ -58,6 +58,9 @@ Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
   grid no longer slides to the end of the row.
 - Double-clicking the web player to go full screen no longer selects the text
   of its controls.
+- Playing an empty file, such as a copy that never landed, says that the file
+  cannot be read. Every player said that too many streams were playing, with
+  nobody watching.
 - Starting the server no longer deletes backups, and the latest one is always
   kept. A dump taken before a migration restores over a schema a later
   version extended.

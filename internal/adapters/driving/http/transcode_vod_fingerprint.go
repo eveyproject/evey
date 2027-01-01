@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 
 	apptranscoding "github.com/eveyproject/evey/internal/app/transcoding"
@@ -70,7 +71,8 @@ func (h *hlsVODServe) buildManifestInputWith(r *http.Request, mediaID string, it
 	}
 
 	if item.File.Duration.Milliseconds() <= 0 {
-		return apptranscoding.ManifestInput{}, &durationMissingError{mediaID: mediaID}
+		fi, statErr := os.Stat(item.File.Path)
+		return apptranscoding.ManifestInput{}, &durationMissingError{mediaID: mediaID, empty: statErr == nil && fi.Size() == 0}
 	}
 
 	decision := rp.Decision
