@@ -104,6 +104,10 @@ To force it, or to add a regular full scan, use the library's row:
 | **Scan** | Reads the folders now. The row shows **Scanning...**, then the result. A folder that could not be read is named. |
 | **Schedule** | A full scan **Every 6 hours**, **Every 12 hours**, **Daily (3 AM)**, **Weekly (Sunday 3 AM)**, or on a **Cron expression**. |
 
+A file still being copied is left alone until it has gone a minute without a
+write. An empty file is ignored: it gets no entry, and the entry of a file
+that turned empty is removed.
+
 ??? info "How the server checks the folders"
 
     - The server reads every library at each start, then every 2 minutes
@@ -294,6 +298,7 @@ parser: internal/adapters/driven/filesystem/parser.go (reEditionSuffix, knownQua
 fix a title: frontend/apps/web/src/features/library/MediaDetailEdit.tsx (save, refresh, reset, rematch, identify) ; IdentifyMetadataModal.tsx ; http/admin_handler_media.go (identify search) ; internal/app/metadata/command_service_overrides.go SetOverride, ResetItemMetadata (overrides, artwork, persons, Catalog=nil, children) ; command_service_refresh.go RefreshItemMetadata ; i18n media.detail.editMetadata, identify.*, tmdbId, imdbId, idChangedWarning, refreshMetadata, resetMetadata, rematchMetadata, rematchConfirm
 per library: i18n admin.libraries.matchOrphans, refreshMetadata, relinkCollections (+Tooltip) ; internal/app/metadata/relink_collections.go
 scans: internal/app/library/command_service.go StartPeriodicScan (startup pass, ticker, runScanPass) ; scan_service.go playbackScanBackoff 15m, watchedScanInterval 1h, shouldScanNow ; cmd/evey/wire_events.go (library.periodic_scan_interval, all libraries) ; internal/config/config.go EVEY_LIBRARY_PERIODIC_SCAN_INTERVAL 2m ; i18n admin.serverSettings.periodicScanInterval, restartHint, libraryWatcher ; admin.libraries.scan, scanning, scanPartial, schedule, presets.* ; routes/_auth/admin/libraries.lazy.tsx PRESET_SCHEDULES ; internal/app/library/scheduler.go
+files being copied, empty files: internal/app/library/scan_service.go - splitSettled, holdsNothing ; command_service.go DefaultFileSettle ; orphan_pruner.go Prune ; internal/adapters/driven/filesystem/scanner.go (Empty)
 watcher: internal/app/library/watcher.go Start (RealtimeMonitoring && Enabled) ; watcher_probe.go probeOnce, UnhealthyLibraries (network share blind spot) ; cmd/evey/wire_helpers.go (WatcherEnabled) ; command_service.go WithWatchHealth
 music: internal/adapters/driven/filesystem/music_scanner.go (audioExts) ; internal/app/music/command_service.go - parseTrack (AlbumFolder = parent dir, title fallback) ; postgres/music_track_repo.go - GetAlbums GROUP BY album_folder, mode() display_album, ORDER BY disk_number, track_number ; GetArtists COALESCE(album_artist, artist)
 album art order: internal/app/music/album_art_folder.go (folderCoverNames, embedded wins) ; cmd/evey/wire_services.go (musicbrainz then itunes)

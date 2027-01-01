@@ -57,6 +57,8 @@ about this: [Profiles, kids profiles and the PIN](../administration/users.md#pro
   [Subtitles](../playback/subtitles.md).
 - In a series, **Skip Intro** appears during the opening when Evey has found
   it, and **Up Next** offers the next episode at the end.
+- On a television, the player bar has a button for the previous episode and
+  one for the next. Both carry on into the neighbouring season.
 
 You never choose a quality: Evey adapts the video to your device by itself.
 
@@ -107,6 +109,7 @@ profile picker, kids badge, PIN: i18n auth.profiles.select.title, kidsBadge, pin
 navigation: i18n common.nav.home, libraries, genres, search, favorites, requests, watchHistory ; frontend/apps/web/src/components/layout/Sidebar.tsx
 home rows: frontend/apps/web/src/routes/_auth/home.lazy.tsx (resume row, recently added, library sliders, Customize) ; i18n common.feeds.labels.resume_playback, media.home.recentlyAdded, media.home.customize ; search: frontend/apps/web/src/routes/_auth/search.lazy.tsx (media + music tracks)
 title page: i18n media.play, media.resume, media.playFromStart, media.addToFavorites
+episode buttons: frontend/apps/tv/src/components/PlayerBottomPanel.tsx ; frontend/apps/tv-web/src/player/PlayerOsd.tsx - barButtons ; frontend/packages/client/src/hooks/useNextEpisode.ts ; lib/playlistPlayback.ts - findSeasonNeighbours
 player: i18n player.audio, player.subtitles, player.skipIntro, player.nextEpisodeOverlay.upNext, player.streamInfo.* ; profile languages: i18n auth.settings.playback.audioLanguage, subtitleLanguage
 requests: frontend/apps/web/src/routes/_auth/requests.lazy.tsx ; frontend/apps/mobile/app/(auth)/(tabs)/requests.tsx ; frontend/apps/tv/app/(auth)/(tabs)/requests.tsx ; i18n requests.* (request, tabMine, statusPending, statusApproved, statusRejected, statusLater, adminNote, inLibrary, watchNow, disabledTitle) ; notification common.requestAnswered
 downloads, cast, play on: docs/getting-started/apps.md ; i18n player.cast, player.playOn.* ; watch together: i18n player.watchTogether

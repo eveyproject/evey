@@ -1,5 +1,5 @@
 ---
-source_sha: 29f81f346dbca8ee027c0028e14b02138521a2a07d432695a079a380da271b16
+source_sha: fb8b412a6009568c69470d1bbcbab5eb3e1f41d193400b42bfaa706c97c66aaf
 reviewed: true
 ---
 # Bibliotecas y metadatos { #libraries-and-metadata }
@@ -117,6 +117,10 @@ biblioteca:
 | --- | --- |
 | **Escanear** | Lee las carpetas ahora. La fila muestra **Escaneando...** y después el resultado. Si una carpeta no se ha podido leer, aparece su nombre. |
 | **Programar** | Un escaneo completo **Cada 6 horas**, **Cada 12 horas**, **Diario (3 AM)**, **Semanal (domingo 3 AM)**, o según una **Expresión cron**. |
+
+Un archivo que todavía se está copiando se deja de lado hasta que pasa un
+minuto sin escrituras. Un archivo vacío se ignora: no recibe ninguna ficha, y
+la ficha de un archivo que se ha quedado vacío se elimina.
 
 ??? info "Cómo revisa el servidor las carpetas"
 

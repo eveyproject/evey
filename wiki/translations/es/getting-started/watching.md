@@ -1,13 +1,13 @@
 ---
-source_sha: 01808205a7b486c25cdf287ac650a106e5b49a4e4c1b4e587831593195b62017
+source_sha: eb46693a1a206adcc350ddef034ce04f77b4aceecb1ec03e8cd519e32328839c
 reviewed: true
 ---
-# Ver con Evey
+# Ver con Evey { #watching-with-evey }
 
 Esta página es para quienes ven: la familia, los amigos. Otra persona se
 encarga del servidor Evey; tú solo quieres sentarte y pulsar reproducir.
 
-## Cómo entrar
+## Cómo entrar { #getting-in }
 
 La persona que gestiona Evey te da dos cosas:
 
@@ -26,7 +26,7 @@ Después:
   apruebas desde tu teléfono o tu ordenador:
   [Conexión rápida](apps.md#quick-connect-signing-in-a-tv-without-typing-a-password).
 
-## Elegir un perfil
+## Elegir un perfil { #choosing-a-profile }
 
 Después de iniciar sesión, **¿Quién está viendo?** muestra los perfiles de la
 cuenta. Elige el tuyo. Cada persona tiene su propio perfil, que recuerda
@@ -37,7 +37,7 @@ edad del niño. Para salir de él hacia otro perfil, hay que escribir el PIN de
 4 cifras de ese perfil. Más información:
 [Perfiles, perfiles infantiles y el PIN](../administration/users.md#profiles-kids-profiles-and-the-pin).
 
-## Encontrar algo que ver
+## Encontrar algo que ver { #finding-something }
 
 - **Inicio** empieza por lo que dejaste a medias, listo para continuar.
   Luego vienen filas como **Añadido recientemente**, y una fila por
@@ -47,7 +47,7 @@ edad del niño. Para salir de él hacia otro perfil, hay que escribir el PIN de
 - **Añadir a favoritos**, en un título, lo guarda en **Favoritos**.
   **Historial de reproducción** muestra lo que has visto con este perfil.
 
-## Reproducir
+## Reproducir { #playing }
 
 - En la página de un título, **Reproducir** lo pone en marcha. **Reanudar**
   sigue donde lo dejaste, aunque fuera en otro dispositivo. **Reproducir
@@ -63,11 +63,13 @@ edad del niño. Para salir de él hacia otro perfil, hay que escribir el PIN de
 - En una serie, **Saltar intro** aparece durante la introducción cuando Evey
   la ha encontrado, y **A continuación** te ofrece el siguiente episodio al
   final.
+- En un televisor, la barra del reproductor tiene un botón para el episodio
+  anterior y otro para el siguiente. Los dos siguen en la temporada vecina.
 
 Nunca eliges una calidad: Evey adapta el vídeo a tu dispositivo por su
 cuenta.
 
-## Pedir un título
+## Pedir un título { #asking-for-a-title }
 
 ¿Falta algo? Ve a **Solicitudes**:
 
@@ -81,7 +83,7 @@ Un título que ya está en el servidor aparece como **Ya disponible**, con
 **Ver ahora**. Si la pantalla dice **Las solicitudes están desactivadas**, el
 administrador ha desactivado las solicitudes para tu cuenta.
 
-## En el teléfono, el televisor y el Chromecast
+## En el teléfono, el televisor y el Chromecast { #on-the-phone-the-tv-and-the-chromecast }
 
 - **Descargas** (app de Android): guarda una película en el teléfono para
   verla sin conexión, durante 30 días:
@@ -94,7 +96,7 @@ administrador ha desactivado las solicitudes para tu cuenta.
   una en su pantalla. Los amigos sin cuenta pueden unirse con un código:
   [Ver juntos](../playback/watching-together.md).
 
-## Cuando algo no funciona
+## Cuando algo no funciona { #when-something-does-not-work }
 
 Apunta tres cosas: la hora, el título y el dispositivo. Luego díselo a la
 persona que gestiona Evey.

@@ -1,5 +1,5 @@
 ---
-source_sha: 29f81f346dbca8ee027c0028e14b02138521a2a07d432695a079a380da271b16
+source_sha: fb8b412a6009568c69470d1bbcbab5eb3e1f41d193400b42bfaa706c97c66aaf
 reviewed: true
 ---
 # Bibliothèques et métadonnées { #libraries-and-metadata }
@@ -120,6 +120,10 @@ la ligne de la bibliothèque :
 | --- | --- |
 | **Scanner** | Lit les dossiers tout de suite. La ligne affiche **Scan en cours...**, puis le résultat. Un dossier qui n'a pas pu être lu est nommé. |
 | **Planifier** | Un scan complet **Toutes les 6 heures**, **Toutes les 12 heures**, **Quotidien (3h du matin)**, **Hebdomadaire (dimanche 3h du matin)**, ou selon une **Expression cron**. |
+
+Un fichier en cours de copie est laissé de côté tant qu'il n'a pas passé une
+minute sans écriture. Un fichier vide est ignoré : il n'obtient aucune fiche,
+et la fiche d'un fichier devenu vide est retirée.
 
 ??? info "Comment le serveur vérifie les dossiers"
 

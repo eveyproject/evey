@@ -1,5 +1,5 @@
 ---
-source_sha: 29f81f346dbca8ee027c0028e14b02138521a2a07d432695a079a380da271b16
+source_sha: fb8b412a6009568c69470d1bbcbab5eb3e1f41d193400b42bfaa706c97c66aaf
 reviewed: true
 ---
 # Bibliotheken und Metadaten { #libraries-and-metadata }
@@ -118,6 +118,11 @@ nutzen Sie die Zeile der Bibliothek:
 | --- | --- |
 | **Scannen** | Liest die Ordner sofort. Die Zeile zeigt **Wird gescannt...**, dann das Ergebnis. Ein Ordner, der nicht gelesen werden konnte, wird genannt. |
 | **Zeitplan** | Ein vollständiger Scan **Alle 6 Stunden**, **Alle 12 Stunden**, **Täglich (3 Uhr)**, **Wöchentlich (Sonntag 3 Uhr)** oder nach einem **Cron-Ausdruck**. |
+
+Eine Datei, die noch kopiert wird, bleibt unberührt, bis eine Minute lang
+nichts mehr in sie geschrieben wurde. Eine leere Datei wird ignoriert: Sie
+erhält keinen Eintrag, und der Eintrag einer Datei, die leer geworden ist,
+wird entfernt.
 
 ??? info "Wie der Server die Ordner prüft"
 
