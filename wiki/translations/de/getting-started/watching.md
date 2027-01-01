@@ -1,14 +1,14 @@
 ---
-source_sha: 01808205a7b486c25cdf287ac650a106e5b49a4e4c1b4e587831593195b62017
+source_sha: eb46693a1a206adcc350ddef034ce04f77b4aceecb1ec03e8cd519e32328839c
 reviewed: true
 ---
-# Mit Evey schauen
+# Mit Evey schauen { #watching-with-evey }
 
 Diese Seite ist für die Leute, die schauen: Familie, Freunde. Jemand anderes
 betreibt den Evey-Server; Sie wollen sich einfach hinsetzen und auf Abspielen
 drücken.
 
-## Anmelden
+## Anmelden { #getting-in }
 
 Die Person, die Evey betreibt, gibt Ihnen zwei Dinge:
 
@@ -28,7 +28,7 @@ Dann:
   einen Code; Sie bestätigen ihn auf Ihrem Handy oder Computer:
   [Schnellverbindung](apps.md#quick-connect-signing-in-a-tv-without-typing-a-password).
 
-## Ein Profil wählen
+## Ein Profil wählen { #choosing-a-profile }
 
 Nach der Anmeldung zeigt **Wer schaut zu?** die Profile des Kontos. Wählen
 Sie Ihres. Jede Person hat ihr eigenes Profil. Es merkt sich, wo sie
@@ -39,7 +39,7 @@ Kindes passen. Wer von dort zu einem anderen Profil wechseln will, braucht
 die vierstellige PIN dieses Profils. Mehr dazu:
 [Profile, Kinderprofile und die PIN](../administration/users.md#profiles-kids-profiles-and-the-pin).
 
-## Etwas finden
+## Etwas finden { #finding-something }
 
 - **Startseite** beginnt mit dem, was Sie angefangen und nicht beendet
   haben, zum Fortsetzen. Danach kommen Reihen wie **Kürzlich hinzugefügt** und eine
@@ -50,7 +50,7 @@ die vierstellige PIN dieses Profils. Mehr dazu:
   ab. **Wiedergabeverlauf** listet auf, was Sie mit diesem Profil geschaut
   haben.
 
-## Abspielen
+## Abspielen { #playing }
 
 - Auf der Seite eines Titels startet **Abspielen** ihn. **Fortsetzen** macht
   dort weiter, wo Sie aufgehört haben, auch wenn das auf einem anderen Gerät
@@ -66,11 +66,14 @@ die vierstellige PIN dieses Profils. Mehr dazu:
 - Bei einer Serie erscheint während des Vorspanns **Intro überspringen**,
   wenn Evey ihn gefunden hat, und am Ende schlägt **Als Nächstes** die
   nächste Folge vor.
+- Auf einem Fernseher hat die Leiste des Players eine Taste für die vorherige
+  Folge und eine für die nächste. Beide führen in die benachbarte Staffel
+  weiter.
 
 Eine Qualität wählen Sie nie: Evey passt das Video von selbst an Ihr Gerät
 an.
 
-## Einen Titel anfragen
+## Einen Titel anfragen { #asking-for-a-title }
 
 Fehlt etwas? Gehen Sie zu **Anfragen**:
 
@@ -85,7 +88,7 @@ Ein Titel, der schon auf dem Server ist, ist mit **Bereits verfügbar**
 markiert, dazu **Jetzt ansehen**. Zeigt der Bildschirm **Anfragen sind
 deaktiviert**, hat der Administrator Anfragen für Ihr Konto abgeschaltet.
 
-## Auf dem Handy, dem Fernseher und dem Chromecast
+## Auf dem Handy, dem Fernseher und dem Chromecast { #on-the-phone-the-tv-and-the-chromecast }
 
 - **Downloads** (Android-App): Behalten Sie einen Film auf dem Handy, um ihn
   30 Tage lang ohne Internet zu schauen:
@@ -100,7 +103,7 @@ deaktiviert**, hat der Administrator Anfragen für Ihr Konto abgeschaltet.
   Moment, jede auf ihrem eigenen Bildschirm. Freunde ohne Konto können mit
   einem Code dazukommen: [Zusammen schauen](../playback/watching-together.md).
 
-## Wenn etwas nicht funktioniert
+## Wenn etwas nicht funktioniert { #when-something-does-not-work }
 
 Notieren Sie drei Dinge: die Uhrzeit, den Titel und das Gerät. Sagen Sie es
 dann der Person, die Evey betreibt.

@@ -4386,6 +4386,8 @@
   "player.shed.fileNeedsRemux.title": "This video needs a repair",
   "player.shed.fileNotReady.body": "This video is still being prepared - that usually only takes a few seconds. Try again in a moment.",
   "player.shed.fileNotReady.title": "This video is getting ready",
+  "player.shed.fileUnreadable.body": "This file is empty, so it cannot play: its copy to the server probably did not finish. An administrator has to replace it; nothing to retry until then.",
+  "player.shed.fileUnreadable.title": "This file cannot be read",
   "player.shed.mediaUnavailable.body": "It is no longer in the library, so it cannot play. The lists are being refreshed.",
   "player.shed.mediaUnavailable.title": "This title is no longer available",
   "player.shed.sourceTooHeavy.body": "The server doesn't have the power needed to play this file on this device, even with nothing else playing. Try another device: some can play it directly.",

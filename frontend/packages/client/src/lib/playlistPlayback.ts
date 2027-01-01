@@ -93,6 +93,25 @@ async function firstOrLastEpisode(seasons: string[], step: Step, signal?: AbortS
   return null;
 }
 
+/** The episode before the first one of a season and the one after its last, in the other seasons of its series. */
+export async function findSeasonNeighbours(seasonId: string, signal?: AbortSignal): Promise<{ previous: Playable | null; next: Playable | null }> {
+  const season = await unlessGone(libraryServiceGetMediaItem(seasonId, signal));
+  if (!season?.parentId) return { previous: null, next: null };
+  // By number, specials first, as the server orders them for a cast and for
+  // the episode it prepares ahead.
+  const seasons = (await children(season.parentId, signal))
+    .filter((c) => c.type === "MEDIA_ITEM_TYPE_SEASON")
+    .sort((a, b) => (a.indexNumber ?? 0) - (b.indexNumber ?? 0))
+    .map((s) => s.id);
+  const at = seasons.indexOf(seasonId);
+  if (at < 0) return { previous: null, next: null };
+  const [previous, next] = await Promise.all([
+    firstOrLastEpisode(seasons.slice(0, at), -1, signal),
+    firstOrLastEpisode(seasons.slice(at + 1), 1, signal),
+  ]);
+  return { previous, next };
+}
+
 /** What an entry starts on: forward, where this profile is in the series; backward, its last episode. */
 async function openEntry(entryId: string, step: Step, profileId: string | undefined, signal?: AbortSignal): Promise<Playable | null> {
   const entry = await unlessGone(libraryServiceGetMediaItem(entryId, signal));

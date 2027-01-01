@@ -25,6 +25,9 @@ Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
   titles, as on the web and on the phone. The browser television shows the
   synopsis too.
 - On both televisions, an episode page leads to its season and to its series.
+- The player of both televisions has a previous episode and a next episode
+  button in its bar, around the seek buttons. They were only in the options
+  menu.
 - Re-matching a whole library keeps the titles an administrator identified by
   hand.
 - When the mail server offers no encryption, the test e-mail and the server
@@ -34,6 +37,9 @@ Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
 - A phone or television that cannot read a file directly no longer makes the
   server repackage that file for every other device. Only the device that
   refused it gets the repackaged version.
+- The last episode of a season leads to the first of the next season, and
+  the first one back to the last of the season before, on the phone and on
+  both televisions. The next and previous episode stopped at the season.
 - The sentence at the top of the server settings shows the same info icon as
   the one next to each setting.
 - On the media requests page of the admin, web and phone, the name of the
@@ -52,6 +58,12 @@ Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
   grid no longer slides to the end of the row.
 - Double-clicking the web player to go full screen no longer selects the text
   of its controls.
+- An empty file, such as a copy that never landed, is no longer a title: the
+  scan gives it no entry and removes the entry it already had, so it is
+  neither announced, nor listed among the recent additions, nor offered as the
+  next episode. Played before the scan caught up, it says that the file cannot
+  be read. Every player said that too many streams were playing, with nobody
+  watching.
 - Starting the server no longer deletes backups, and the latest one is always
   kept. A dump taken before a migration restores over a schema a later
   version extended.
@@ -134,9 +146,9 @@ Server image `eveyproject/evey:0.1.26` (also `0.1` and `latest`).
 - A client can set its device name through a `Grpc-Metadata-` header and
   nothing else. Any key but the ones the server stamps itself went through.
 - The packages with a published advisory move to their patched versions:
-  node-forge, minimatch, glob and @isaacs/nonrecursive-glob-match on the npm
-  side, the OpenTelemetry trace exporter (with gRPC and grpc-gateway) on the
-  Go side.
+  node-forge, minimatch, glob, js-yaml, ws and
+  @isaacs/nonrecursive-glob-match on the npm side, the OpenTelemetry trace
+  exporter (with gRPC and grpc-gateway) on the Go side.
 
 ## [0.1.25] - 2026-12-25
 

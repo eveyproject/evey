@@ -120,6 +120,9 @@ shed:
   sourceTooHeavy:
     title: "This server isn't powerful enough for this file"
     body: "The server doesn't have the power needed to play this file on this device, even with nothing else playing. Try another device: some can play it directly."
+  fileUnreadable:
+    title: "This file cannot be read"
+    body: "This file is empty, so it cannot play: its copy to the server probably did not finish. An administrator has to replace it; nothing to retry until then."
   fileMissing:
     title: "This file was deleted"
     body: "This file is no longer on the server, so it cannot play. The lists are being refreshed."
