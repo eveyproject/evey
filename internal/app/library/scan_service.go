@@ -222,13 +222,24 @@ func (s *ScanService) splitSettled(files []library.ScannedFile, now time.Time) (
 	}
 	settled = files[:0:0]
 	for _, f := range files {
-		if age := now.Sub(f.ModTime); age < s.settleWindow && age > -s.settleWindow {
+		if s.beingWritten(f, now) {
 			unsettled++
 			continue
 		}
 		settled = append(settled, f)
 	}
 	return settled, unsettled
+}
+
+func (s *ScanService) beingWritten(f library.ScannedFile, now time.Time) bool {
+	age := now.Sub(f.ModTime)
+	return s.settleWindow > 0 && age < s.settleWindow && age > -s.settleWindow
+}
+
+// holdsNothing: an empty file that is not a copy just started. It is no
+// title: it never enters the catalogue, and the item it once was leaves it.
+func (s *ScanService) holdsNothing(f library.ScannedFile, now time.Time) bool {
+	return f.Empty && !s.beingWritten(f, now)
 }
 
 // retryWhenSettled books one rescan of the library once the files skipped as
@@ -500,6 +511,7 @@ func (s *ScanService) ScanLibraryReport(ctx context.Context, libraryID string) (
 		return report, fmt.Errorf("ScanService.ScanLibrary: %w", err)
 	}
 
+	ctx = withScanEmpty(ctx, make(map[string]struct{}))
 	seenPaths, emptyRoots, failedPaths, toProcess, tvAdded, tvUpdated, unsettled, err := s.scanDirectories(ctx, lib, idx)
 	if err != nil {
 		return report, fmt.Errorf("ScanService.ScanLibrary: %w", err)
@@ -694,11 +706,21 @@ func (s *ScanService) scanDirectories(ctx context.Context, lib *library.Library,
 		// drop the item it may be replacing) but is not analysed yet. So does
 		// a link whose target does not answer (an unmounted disk): its item is
 		// neither analysed, nor updated, nor dropped.
+		now := time.Now()
+		empty := scanEmpty(ctx)
 		for _, f := range all {
+			if s.holdsNothing(f, now) {
+				if empty != nil {
+					empty[f.Path] = struct{}{}
+				}
+				continue
+			}
 			seenPaths[f.Path] = struct{}{}
 		}
 		listedCount := len(all)
-		all = slices.DeleteFunc(slices.Clone(all), func(f library.ScannedFile) bool { return f.TargetMissing })
+		all = slices.DeleteFunc(slices.Clone(all), func(f library.ScannedFile) bool {
+			return f.TargetMissing || s.holdsNothing(f, now)
+		})
 		// A root that returned no files (and no error) is suspect: it may be a
 		// dropped/empty NFS-SMB mount rather than a genuinely empty folder. Record
 		// it so the pruner won't delete the items that live under it (see the
@@ -706,7 +728,7 @@ func (s *ScanService) scanDirectories(ctx context.Context, lib *library.Library,
 		if listedCount == 0 {
 			emptyRoots = append(emptyRoots, path)
 		}
-		files, n := s.splitSettled(all, time.Now())
+		files, n := s.splitSettled(all, now)
 		unsettled += n
 		if lib.Type == "tvshow" {
 			files = withoutExtras(ctx, files)
@@ -1063,6 +1085,19 @@ func withScanSeen(ctx context.Context, seen map[string]struct{}) context.Context
 func scanSeen(ctx context.Context) map[string]struct{} {
 	seen, _ := ctx.Value(scanSeenKey{}).(map[string]struct{})
 	return seen
+}
+
+// scanEmptyKey carries the empty files a scan pass met, for the prune to drop
+// their items although the files are still on disk.
+type scanEmptyKey struct{}
+
+func withScanEmpty(ctx context.Context, empty map[string]struct{}) context.Context {
+	return context.WithValue(ctx, scanEmptyKey{}, empty)
+}
+
+func scanEmpty(ctx context.Context) map[string]struct{} {
+	empty, _ := ctx.Value(scanEmptyKey{}).(map[string]struct{})
+	return empty
 }
 
 // maxStreamProbeAttempts bounds how many times the scanner re-probes a file

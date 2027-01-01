@@ -44,8 +44,7 @@ type ListMediaItemsFilter struct {
 	// AfterID empty, and without this its first page came back in title order
 	// while the following pages went on by id: every item with an id below
 	// page one's last id and a title past page one was never visited - 34 of
-	// 639 lost from the search rebuild, which then re-ran forever (audit
-	// 2026-10-01).
+	// 639 lost from the search rebuild, which then re-ran forever.
 	KeysetByID bool
 	// Cursor enables sort-aware keyset pagination: WHERE (sort_value, id) >
 	// (cursor.value, cursor.id) on the SortField. Mutually exclusive with
@@ -307,7 +306,7 @@ type CollectionQueryRepo interface {
 	// written while a title is being enriched, so every movie enriched before
 	// that path existed stayed out of its saga - on the production server the
 	// sequels were sitting right there while the saga listed one title
-	// (measured 2026-08-04). Returns at most limit rows, in id order, strictly
+	// (measured). Returns at most limit rows, in id order, strictly
 	// after afterID - a cursor, because a standalone film is never removed from
 	// this list, so a caller without one would re-read the same head of the
 	// catalogue for ever and never reach what sits behind it.
@@ -337,11 +336,13 @@ type ScannedFile struct {
 	// does not answer (an unmounted disk). The link is there, so the file is
 	// neither read nor taken for deleted; only Path is set.
 	TargetMissing bool
-	Title         string
-	Type          MediaItemType
-	Year          *int
-	Season        *int
-	Episode       *int
+	// Empty: the file holds no byte (a copy that never landed).
+	Empty   bool
+	Title   string
+	Type    MediaItemType
+	Year    *int
+	Season  *int
+	Episode *int
 	// FolderSeason: Season and Episode come from a "Season N" folder, not
 	// from the file name, and Title is the show folder's. NameTitle is the
 	// file name's own title. Only a TV library reads that layout.

@@ -120,6 +120,9 @@ shed:
   sourceTooHeavy:
     title: "Dieser Server ist für diese Datei nicht leistungsstark genug"
     body: "Der Server hat nicht die nötige Leistung, um diese Datei auf diesem Gerät abzuspielen, auch wenn sonst nichts läuft. Versuchen Sie es auf einem anderen Gerät: Manche können sie direkt abspielen."
+  fileUnreadable:
+    title: "Diese Datei ist nicht lesbar"
+    body: "Diese Datei ist leer und kann daher nicht abgespielt werden: Die Kopie auf den Server wurde vermutlich nicht abgeschlossen. Ein Administrator muss sie ersetzen; vorher hilft kein erneuter Versuch."
   fileMissing:
     title: "Diese Datei wurde gelöscht"
     body: "Diese Datei ist nicht mehr auf dem Server und kann daher nicht abgespielt werden. Die Listen werden aktualisiert."

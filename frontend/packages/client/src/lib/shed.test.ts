@@ -30,6 +30,7 @@ describe("shed contract", () => {
     expect(canRetryShed("too_many_streams")).toBe(true);
     expect(canRetryShed("file_not_ready")).toBe(true);
     expect(canRetryShed("source_too_heavy")).toBe(false);
+    expect(canRetryShed("file_unreadable")).toBe(false);
     expect(canRetryShed("file_missing")).toBe(false);
     expect(canRetryShed("media_unavailable")).toBe(false);
   });

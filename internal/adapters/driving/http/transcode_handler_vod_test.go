@@ -420,7 +420,7 @@ func TestHLSVOD_VariantPlaylist_ServedNormallyWhenAdmitted(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "#EXTM3U")
 }
 
-// Prod 2026-09-13 21:53: a host WITH route evidence turned every master away
+// Seen in production: a host WITH route evidence turned every master away
 // ("host at video capacity" on an idle server). The shed probe asked the REAL
 // limiter with a zero route, which the route model refused as "uncovered". The
 // probe must price the resolved route exactly as the spawn does, through a
@@ -870,6 +870,25 @@ func TestHLSVOD_Duration0_503WithRetryAfter(t *testing.T) {
 	w := doVODRequest(h, "m1", "master.m3u8")
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.Equal(t, "5", w.Header().Get("Retry-After"), "must set Retry-After: 5 for durationMissingError")
+	assert.Equal(t, ErrCodeFileNotReady, w.Header().Get("X-Evey-Error"), "a file not probed yet is not a busy server")
+}
+
+// An empty file never gets a duration: the answer names the file, it used to
+// be a bare 503 every client read as too many streams.
+func TestHLSVOD_EmptyFile_503FileUnreadable(t *testing.T) {
+	empty := filepath.Join(t.TempDir(), "empty.mkv")
+	require.NoError(t, os.WriteFile(empty, nil, 0o600))
+	item := testMediaItemNoDuration()
+	item.File.Path = empty
+	h, _ := buildVODHandler(t,
+		&testFakeStreamsGetter{item: item},
+		allowAll(),
+		testFakeParentalChecker{},
+	)
+	w := doVODRequest(h, "m1", "master.m3u8")
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+	assert.Equal(t, ErrCodeFileUnreadable, w.Header().Get("X-Evey-Error"))
+	assert.Contains(t, w.Body.String(), `"code":"file_unreadable"`)
 }
 
 func TestHLSVOD_MasterPlaylist_ContainsEXTM3UAndTwoStreamINF(t *testing.T) {

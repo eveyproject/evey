@@ -285,6 +285,7 @@ func (s *Scanner) Scan(ctx context.Context, root string) ([]library.ScannedFile,
 		files = append(files, library.ScannedFile{
 			Path:         path,
 			Size:         size,
+			Empty:        size == 0,
 			ModTime:      modTime,
 			Fingerprint:  fmt.Sprintf("%d-%d", size, modTime.UnixNano()),
 			LinkSize:     link.size,

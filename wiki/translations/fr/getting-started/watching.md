@@ -1,14 +1,14 @@
 ---
-source_sha: 01808205a7b486c25cdf287ac650a106e5b49a4e4c1b4e587831593195b62017
+source_sha: eb46693a1a206adcc350ddef034ce04f77b4aceecb1ec03e8cd519e32328839c
 reviewed: true
 ---
-# Regarder avec Evey
+# Regarder avec Evey { #watching-with-evey }
 
 Cette page est pour les personnes qui regardent : la famille, les amis.
 Quelqu'un d'autre fait tourner le serveur Evey ; vous, vous voulez simplement vous
 installer et lancer la lecture.
 
-## Se connecter
+## Se connecter { #getting-in }
 
 La personne qui fait tourner Evey vous donne deux choses :
 
@@ -29,7 +29,7 @@ Ensuite :
   depuis votre téléphone ou votre ordinateur :
   [Connexion rapide](apps.md#quick-connect-signing-in-a-tv-without-typing-a-password).
 
-## Choisir un profil
+## Choisir un profil { #choosing-a-profile }
 
 Une fois connecté, **Qui regarde ?** affiche les profils du compte. Choisissez
 le vôtre. Chaque personne a son propre profil, qui retient où elle s'est
@@ -40,7 +40,7 @@ l'enfant. Pour passer de ce profil à un autre, il faut le code PIN à 4
 chiffres de cet autre profil. Pour en savoir plus :
 [Profils, profils enfant et code PIN](../administration/users.md#profiles-kids-profiles-and-the-pin).
 
-## Trouver quelque chose
+## Trouver quelque chose { #finding-something }
 
 - **Accueil** commence par ce que vous avez laissé en cours, prêt à
   reprendre. Viennent ensuite des rangées comme **Ajoutés récemment**, et une
@@ -51,7 +51,7 @@ chiffres de cet autre profil. Pour en savoir plus :
 - **Ajouter aux favoris** sur un titre le range dans **Favoris**.
   **Historique de lecture** liste ce que vous avez regardé avec ce profil.
 
-## Lire
+## Lire { #playing }
 
 - Sur la page d'un titre, **Lecture** le lance. **Reprendre** continue là où
   vous vous êtes arrêté, même si c'était sur un autre appareil. **Lire depuis
@@ -66,11 +66,13 @@ chiffres de cet autre profil. Pour en savoir plus :
   prêts. Plus de détails : [Sous-titres](../playback/subtitles.md).
 - Dans une série, **Passer l'intro** apparaît pendant le générique de début
   quand Evey l'a trouvé, et **À suivre** propose l'épisode suivant à la fin.
+- Sur une télévision, la barre du lecteur a un bouton pour l'épisode précédent
+  et un pour le suivant. Les deux continuent dans la saison voisine.
 
 Vous ne choisissez jamais de qualité : Evey adapte de lui-même la vidéo à votre
 appareil.
 
-## Demander un titre
+## Demander un titre { #asking-for-a-title }
 
 Il manque quelque chose ? Allez dans **Demandes** :
 
@@ -84,7 +86,7 @@ Un titre déjà sur le serveur est marqué **Déjà disponible**, avec
 **Regarder**. Si l'écran affiche **Les demandes sont désactivées**,
 l'administrateur a désactivé les demandes pour votre compte.
 
-## Sur le téléphone, la TV et le Chromecast
+## Sur le téléphone, la TV et le Chromecast { #on-the-phone-the-tv-and-the-chromecast }
 
 - **Téléchargements** (application Android) : gardez un film sur le
   téléphone pour le regarder sans connexion, pendant 30 jours :
@@ -98,7 +100,7 @@ l'administrateur a désactivé les demandes pour votre compte.
   moment, chacune sur son écran. Des amis sans compte peuvent vous rejoindre
   avec un code : [Regarder ensemble](../playback/watching-together.md).
 
-## Quand quelque chose ne fonctionne pas
+## Quand quelque chose ne fonctionne pas { #when-something-does-not-work }
 
 Notez trois choses : l'heure, le titre et l'appareil. Puis prévenez la
 personne qui fait tourner Evey.
