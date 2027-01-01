@@ -16,7 +16,7 @@ vi.mock("../tv/focus", () => ({
   FocusRoot: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
 
-import { PlayerOsd } from "./PlayerOsd";
+import { PlayerOsd, barButtons } from "./PlayerOsd";
 import { NextEpisodeCard } from "./NextEpisodeCard";
 
 const base = {
@@ -47,6 +47,30 @@ describe("PlayerOsd (tv-web)", () => {
     fireEvent.click(screen.getByText("-10s"));
     expect(onPress).toHaveBeenCalledWith("rewind");
     expect(container.querySelector(".osd-knob")).toBeNull();
+  });
+
+  it("shows an episode button only when there is an episode to go to", () => {
+    const onPress = vi.fn();
+    const { container, rerender } = render(<PlayerOsd {...base} onPress={onPress} />);
+    expect(container.querySelector('[data-icon="play-skip-back"]')).toBeNull();
+    expect(container.querySelector('[data-icon="play-skip-forward"]')).toBeNull();
+
+    rerender(<PlayerOsd {...base} hasNext barFocus="next" onPress={onPress} />);
+    expect(container.querySelector('[data-icon="play-skip-back"]')).toBeNull();
+    const next = screen.getByLabelText("player.controls.nextEpisode");
+    expect(next.className).toContain("focused");
+    fireEvent.click(next);
+    expect(onPress).toHaveBeenCalledWith("next");
+
+    rerender(<PlayerOsd {...base} hasPrevious hasNext inPlaylist onPress={onPress} />);
+    fireEvent.click(screen.getByLabelText("player.controls.previousItem"));
+    expect(onPress).toHaveBeenCalledWith("previous");
+  });
+
+  it("orders the bar with the episode buttons around the seek buttons", () => {
+    expect(barButtons(false, false)).toEqual(["rewind", "play", "forward", "speed", "settings"]);
+    expect(barButtons(true, true)).toEqual(["previous", "rewind", "play", "forward", "next", "speed", "settings"]);
+    expect(barButtons(false, true)).toEqual(["rewind", "play", "forward", "next", "speed", "settings"]);
   });
 
   it("fills the timeline to the shown position and says how far a pending jump goes", () => {

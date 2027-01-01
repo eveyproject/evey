@@ -64,7 +64,7 @@ import {
   type SubtitleStyle,
 } from "../../../src/lib/subtitleStyle";
 import { NextEpisodeOverlay } from "../../../src/components/NextEpisodeOverlay";
-import { PlayerBottomPanel } from "../../../src/components/PlayerBottomPanel";
+import { PlayerBottomPanel, type PlayerFocusTags } from "../../../src/components/PlayerBottomPanel";
 import { PlayerScrim } from "../../../src/components/PlayerScrim";
 import { useTheme } from "../../../src/providers/ThemeProvider";
 import { FONT_SIZE } from "@evey/theme";
@@ -198,7 +198,11 @@ export default function PlayerScreen() {
   const settingsButtonRef = useRef<ViewInstance>(null);
   const speedButtonRef = useRef<ViewInstance>(null);
   const timelineRef = useRef<ViewInstance>(null);
+  const previousEpisodeButtonRef = useRef<ViewInstance>(null);
+  const nextEpisodeButtonRef = useRef<ViewInstance>(null);
   const barRefs = useMemo(() => ({
+    previous: previousEpisodeButtonRef,
+    next: nextEpisodeButtonRef,
     rewind: rewindButtonRef,
     play: playButtonRef,
     forward: forwardButtonRef,
@@ -213,7 +217,7 @@ export default function PlayerScreen() {
   const [timelineFocused, setTimelineFocused] = useState(false);
   // Native tags of the five controls, resolved once they are on screen: the
   // nextFocus* props take a tag, not a ref.
-  const [focusTags, setFocusTags] = useState<{ rewind?: number; play?: number; forward?: number; settings?: number; speed?: number; timeline?: number }>({});
+  const [focusTags, setFocusTags] = useState<PlayerFocusTags>({});
 
   const [showQualityPicker, setShowQualityPicker] = useState(false);
   const [showTrackMenu, setShowTrackMenu] = useState(false);
@@ -731,7 +735,6 @@ export default function PlayerScreen() {
   // picture back. The row simply gets longer than a passing wake.
   const barFocusedRef = useRef(false);
   barFocusedRef.current = barFocused;
-
   // armHideTimer restarts the countdown; `wake` says whether the controls
   // should also be SHOWN. The two are separate on purpose: the hide itself
   // hands the D-pad back to the surface (barFocused goes false), and a version
@@ -1084,6 +1087,10 @@ export default function PlayerScreen() {
     if (nextEp.nextEpisode?.id) gatedNavigateEpisode(nextEp.nextEpisode.id);
   }, [nextEp.nextEpisode, gatedNavigateEpisode]);
 
+  // The two episode buttons of the bar come and go with these.
+  const hasPreviousEpisode = !!nextEp.previousEpisode;
+  const hasNextEpisode = !!nextEp.nextEpisode;
+
   // Manual "previous episode" control: never driven by the auto-advance
   // countdown, so it is gated independently on the PREVIOUS episode's own
   // rating rather than reusing the next-episode gate above.
@@ -1368,6 +1375,8 @@ export default function PlayerScreen() {
     if (!showControls) return;
     const t = setTimeout(() => {
       const next = {
+        previous: findNodeHandle(previousEpisodeButtonRef.current) ?? undefined,
+        next: findNodeHandle(nextEpisodeButtonRef.current) ?? undefined,
         rewind: findNodeHandle(rewindButtonRef.current) ?? undefined,
         play: findNodeHandle(playButtonRef.current) ?? undefined,
         forward: findNodeHandle(forwardButtonRef.current) ?? undefined,
@@ -1376,13 +1385,14 @@ export default function PlayerScreen() {
         timeline: findNodeHandle(timelineRef.current) ?? undefined,
       };
       setFocusTags((prev) =>
+        prev.previous === next.previous && prev.next === next.next &&
         prev.rewind === next.rewind && prev.play === next.play &&
         prev.forward === next.forward && prev.settings === next.settings &&
         prev.speed === next.speed && prev.timeline === next.timeline ? prev : next,
       );
     }, 60);
     return () => clearTimeout(t);
-  }, [showControls]);
+  }, [showControls, hasPreviousEpisode, hasNextEpisode]);
 
   // The row is mounted all along and only becomes focusable when it opens, so
   // nothing moves the D-pad onto it by itself.
@@ -1978,6 +1988,9 @@ export default function PlayerScreen() {
             onTogglePlayPause={togglePlayPause}
             onCycleSpeed={cycleSpeed}
             onOpenSettings={openSettings}
+            onPreviousEpisode={hasPreviousEpisode ? handlePreviousEpisode : undefined}
+            onNextEpisode={hasNextEpisode ? handleManualNextEpisode : undefined}
+            inPlaylist={!!playlistRef}
             onCommitSeek={commitSeekNow}
             onActivity={resetHideTimer}
           />

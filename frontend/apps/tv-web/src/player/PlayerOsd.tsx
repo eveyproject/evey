@@ -5,8 +5,18 @@ import type { Chapter } from "@evey/client";
 import { Icon } from "../components/icons";
 import { TrickplayTile } from "./TrickplayTile";
 
-export const BAR_BUTTONS = ["rewind", "play", "forward", "speed", "settings"] as const;
-export type BarFocus = (typeof BAR_BUTTONS)[number] | "timeline";
+export type BarButton = "previous" | "rewind" | "play" | "forward" | "next" | "speed" | "settings";
+export type BarFocus = BarButton | "timeline";
+
+/** The buttons of the bar, left to right. The two episode buttons are there only when there is somewhere to go. */
+export function barButtons(hasPrevious: boolean, hasNext: boolean): BarButton[] {
+  return [
+    ...(hasPrevious ? (["previous"] as const) : []),
+    "rewind", "play", "forward",
+    ...(hasNext ? (["next"] as const) : []),
+    "speed", "settings",
+  ];
+}
 
 // The bar over the picture: the title and its badges at the top, the buttons,
 // the trickplay tile and the timeline at the bottom. The remote drives it
@@ -28,6 +38,9 @@ export function PlayerOsd({
   skipFwd,
   chapters,
   barFocus,
+  hasPrevious = false,
+  hasNext = false,
+  inPlaylist = false,
   onPress,
 }: {
   mediaId: string;
@@ -47,6 +60,9 @@ export function PlayerOsd({
   skipFwd: number;
   chapters: Chapter[] | undefined;
   barFocus: BarFocus | null;
+  hasPrevious?: boolean;
+  hasNext?: boolean;
+  inPlaylist?: boolean;
   onPress: (key: BarFocus) => void;
 }) {
   const { t } = useTranslation();
@@ -83,9 +99,11 @@ export function PlayerOsd({
         </div>
         <div className="osd-controls">
           <div className="osd-group">
+            {hasPrevious ? control("previous", t(inPlaylist ? "player.controls.previousItem" : "player.controls.previousEpisode"), <Icon name="play-skip-back" size={26} />, "small") : null}
             {control("rewind", t("player.controls.rewind", { seconds: skipBack }), `-${skipBack}s`)}
             {control("play", paused ? t("player.controls.play") : t("player.controls.pause"), <Icon name={paused ? "play" : "pause"} size={40} />, "primary")}
             {control("forward", t("player.controls.forward", { seconds: skipFwd }), `+${skipFwd}s`)}
+            {hasNext ? control("next", t(inPlaylist ? "player.controls.nextItem" : "player.controls.nextEpisode"), <Icon name="play-skip-forward" size={26} />, "small") : null}
           </div>
           <div className="osd-group">
             {endsAt ? <span className="osd-ends">{t("player.controls.endsAt", { time: endsAt, defaultValue: `Ends at ${endsAt}` })}</span> : null}

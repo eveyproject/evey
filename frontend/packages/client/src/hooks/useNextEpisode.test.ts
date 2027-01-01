@@ -6,10 +6,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 const listMediaItemsMock = vi.fn().mockReturnValue({ data: undefined });
 const playlistItemsMock = vi.fn();
 const getItemMock = vi.fn();
+const listChildrenMock = vi.fn();
 vi.mock("@evey/api", () => ({
   eveyFetch: vi.fn(),
   playlistServiceGetPlaylistItems: (...args: unknown[]) => playlistItemsMock(...args),
   libraryServiceGetMediaItem: (id: string) => getItemMock(id),
+  libraryServiceListMediaItems: (params: { parentId?: string }) => listChildrenMock(params),
   useLibraryServiceListMediaItems: (...args: unknown[]) => listMediaItemsMock(...args),
 }));
 
@@ -36,6 +38,55 @@ beforeEach(() => {
   listMediaItemsMock.mockReturnValue({ data: { items: [ep1, ep2, ep3] } });
 });
 afterEach(() => { vi.useRealTimers(); });
+
+describe("useNextEpisode across seasons", () => {
+  const season = (id: string, index: number) => ({ id, type: "MEDIA_ITEM_TYPE_SEASON", parentId: "show", indexNumber: index }) as V1MediaItem;
+  const s1e9 = makeEpisode("s1e9", 9, "s1");
+  const s2e1 = makeEpisode("s2e1", 1, "s2");
+  const s2e2 = makeEpisode("s2e2", 2, "s2");
+  const s3e1 = makeEpisode("s3e1", 1, "s3");
+
+  beforeEach(() => {
+    vi.useRealTimers();
+    getItemMock.mockReset();
+    listChildrenMock.mockReset();
+    getItemMock.mockImplementation((id: string) => Promise.resolve(season(id, Number(id.slice(1)))));
+    listChildrenMock.mockImplementation(({ parentId }: { parentId?: string }) => Promise.resolve({
+      items: parentId === "show" ? [season("s3", 3), season("s1", 1), season("s2", 2)]
+        : parentId === "s1" ? [s1e9]
+        : parentId === "s3" ? [s3e1]
+        : [],
+    }));
+    listMediaItemsMock.mockReturnValue({ data: { items: [s2e2, s2e1] } });
+  });
+
+  it("the last episode of a season leads to the first of the next season", async () => {
+    const { result } = renderHook(
+      () => useNextEpisode({ media: s2e2, currentTime: 0, duration: 100, onNavigate: vi.fn() }),
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(result.current.nextEpisode?.id).toBe("s3e1"));
+    expect(result.current.previousEpisode?.id).toBe("s2e1");
+  });
+
+  it("the first episode of a season leads back to the last of the season before", async () => {
+    const { result } = renderHook(
+      () => useNextEpisode({ media: s2e1, currentTime: 0, duration: 100, onNavigate: vi.fn() }),
+      { wrapper: createWrapper() },
+    );
+    await waitFor(() => expect(result.current.previousEpisode?.id).toBe("s1e9"));
+    expect(result.current.nextEpisode?.id).toBe("s2e2");
+  });
+
+  it("the other seasons are not asked for in the middle of a season", () => {
+    listMediaItemsMock.mockReturnValue({ data: { items: [ep1, ep2, ep3] } });
+    renderHook(
+      () => useNextEpisode({ media: ep2, currentTime: 0, duration: 100, onNavigate: vi.fn() }),
+      { wrapper: createWrapper() },
+    );
+    expect(getItemMock).not.toHaveBeenCalled();
+  });
+});
 
 describe("useNextEpisode", () => {
   it("finds next episode from siblings", () => {

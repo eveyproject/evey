@@ -18,6 +18,8 @@ const TIME_LABEL_WIDTH = 70;
 const TRICKPLAY_HALF_WIDTH = 160;
 
 export type PlayerFocusTags = {
+  previous?: number;
+  next?: number;
   rewind?: number;
   play?: number;
   forward?: number;
@@ -27,6 +29,8 @@ export type PlayerFocusTags = {
 };
 
 export type PlayerBarRefs = {
+  previous: React.RefObject<ViewInstance | null>;
+  next: React.RefObject<ViewInstance | null>;
   rewind: React.RefObject<ViewInstance | null>;
   play: React.RefObject<ViewInstance | null>;
   forward: React.RefObject<ViewInstance | null>;
@@ -38,7 +42,7 @@ export type PlayerBarRefs = {
 // One panel at the bottom holds everything the remote can do: a row of
 // buttons, the timeline under it, and the clock. The three seek controls used
 // to float in the middle of the picture while the options hid bottom right -
-// two places to look, and a mask over the film (owner, 2026-09-22: "something
+// two places to look, and a mask over the film (asked for: "something
 // obvious, something clean"). Focus lands on the play button on the first DOWN
 // press, walks the row left and right, and drops onto the timeline with
 // another DOWN.
@@ -60,6 +64,9 @@ export const PlayerBottomPanel = memo(function PlayerBottomPanel({
   onTogglePlayPause,
   onCycleSpeed,
   onOpenSettings,
+  onPreviousEpisode,
+  onNextEpisode,
+  inPlaylist = false,
   onCommitSeek,
   onActivity,
   style,
@@ -84,6 +91,11 @@ export const PlayerBottomPanel = memo(function PlayerBottomPanel({
   onTogglePlayPause: () => void;
   onCycleSpeed: () => void;
   onOpenSettings: () => void;
+  // The episode, or the title of the playlist, before and after this one:
+  // each button is there only when there is somewhere to go.
+  onPreviousEpisode?: () => void;
+  onNextEpisode?: () => void;
+  inPlaylist?: boolean;
   // Lands the pending jump; false when there was none.
   onCommitSeek: () => boolean;
   onActivity: () => void;
@@ -138,12 +150,26 @@ export const PlayerBottomPanel = memo(function PlayerBottomPanel({
 
       <View style={styles.controlsRow}>
         <View style={styles.controlsGroup}>
+          {onPreviousEpisode && (
+            <PlayerControlButton
+              icon="play-skip-back"
+              small
+              focusable={barFocused}
+              buttonRef={refs.previous}
+              nextFocusLeft={focusTags.previous}
+              nextFocusRight={focusTags.rewind}
+              nextFocusUp={focusTags.previous}
+              nextFocusDown={focusTags.timeline ?? focusTags.previous}
+              onPress={onPreviousEpisode}
+              accessibilityLabel={inPlaylist ? t("player.controls.previousItem", "Previous in the playlist") : t("player.controls.previousEpisode")}
+            />
+          )}
           <PlayerControlButton
             icon="play-back"
             caption={`${skipBwd}s`}
             focusable={barFocused}
             buttonRef={refs.rewind}
-            nextFocusLeft={focusTags.rewind}
+            nextFocusLeft={focusTags.previous ?? focusTags.rewind}
             nextFocusRight={focusTags.play}
             nextFocusUp={focusTags.rewind}
             nextFocusDown={focusTags.timeline ?? focusTags.rewind}
@@ -168,12 +194,26 @@ export const PlayerBottomPanel = memo(function PlayerBottomPanel({
             focusable={barFocused}
             buttonRef={refs.forward}
             nextFocusLeft={focusTags.play}
-            nextFocusRight={focusTags.speed ?? focusTags.settings}
+            nextFocusRight={focusTags.next ?? focusTags.speed ?? focusTags.settings}
             nextFocusUp={focusTags.forward}
             nextFocusDown={focusTags.timeline ?? focusTags.forward}
             onPress={seekForward}
             accessibilityLabel={t("player.controls.forward", { seconds: skipFwd })}
           />
+          {onNextEpisode && (
+            <PlayerControlButton
+              icon="play-skip-forward"
+              small
+              focusable={barFocused}
+              buttonRef={refs.next}
+              nextFocusLeft={focusTags.forward}
+              nextFocusRight={focusTags.speed ?? focusTags.settings}
+              nextFocusUp={focusTags.next}
+              nextFocusDown={focusTags.timeline ?? focusTags.next}
+              onPress={onNextEpisode}
+              accessibilityLabel={inPlaylist ? t("player.controls.nextItem", "Next in the playlist") : t("player.controls.nextEpisode")}
+            />
+          )}
         </View>
         <View style={styles.controlsGroup}>
           {/* The row is out of the D-pad's reach until DOWN: said on screen,
@@ -189,7 +229,7 @@ export const PlayerBottomPanel = memo(function PlayerBottomPanel({
             small
             focusable={barFocused}
             buttonRef={refs.speed}
-            nextFocusLeft={focusTags.forward}
+            nextFocusLeft={focusTags.next ?? focusTags.forward}
             nextFocusRight={focusTags.settings}
             nextFocusUp={focusTags.speed}
             nextFocusDown={focusTags.timeline ?? focusTags.speed}
@@ -201,7 +241,7 @@ export const PlayerBottomPanel = memo(function PlayerBottomPanel({
             small
             focusable={barFocused}
             buttonRef={refs.settings}
-            nextFocusLeft={focusTags.speed ?? focusTags.forward}
+            nextFocusLeft={focusTags.speed ?? focusTags.next ?? focusTags.forward}
             nextFocusRight={focusTags.settings}
             nextFocusUp={focusTags.settings}
             nextFocusDown={focusTags.timeline ?? focusTags.settings}
