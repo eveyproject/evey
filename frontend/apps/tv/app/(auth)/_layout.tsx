@@ -101,6 +101,17 @@ export default function AuthLayout() {
   // sign-in, as before.
   const needsRenewal = !!accessToken && isTokenExpired(accessToken);
   const renewalState = needsRenewal && renewal?.token === accessToken ? renewal.outcome : needsRenewal ? "pending" : "done";
+  // The access token runs out every few minutes of a session, and the first
+  // render to find out is any navigation. Once the shell is on screen the
+  // renewal runs under it: swapping it for the spinner rebuilt the screen and
+  // unmounted the music player, which restarted its track from the start.
+  const [shellShown, setShellShown] = useState(false);
+  const signedIn = !!accessToken && !!profileId;
+  useEffect(() => {
+    if (!signedIn) setShellShown(false);
+    else if (!needsRenewal) setShellShown(true);
+  }, [signedIn, needsRenewal]);
+  const renewsUnderShell = shellShown && renewalState === "pending";
   useEffect(() => {
     if (!needsRenewal || !accessToken) return;
     const token = accessToken;
@@ -135,7 +146,7 @@ export default function AuthLayout() {
     return () => { cancelled = true; };
   }, [needsRenewal, accessToken, renewalAttempt, logout]);
 
-  if (renewalState === "pending") {
+  if (renewalState === "pending" && !renewsUnderShell) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: theme.colors.bg }}>
         <ActivityIndicator color={theme.colors.accent} size="large" />
@@ -149,7 +160,7 @@ export default function AuthLayout() {
   // Every way the session really ends (a refused refresh, an unreadable
   // keystore) clears the token first. An expired token still held here is a
   // renewal that did not land: retry, keep the refresh token.
-  if (accessToken && isTokenExpired(accessToken)) {
+  if (accessToken && isTokenExpired(accessToken) && !renewsUnderShell) {
     authLog.warn("token still expired after renewal: offering a retry");
     return <ScreenState error onRetry={() => { setRenewal(null); setRenewalAttempt((n) => n + 1); }} />;
   }

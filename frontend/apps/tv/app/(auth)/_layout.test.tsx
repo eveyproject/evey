@@ -64,7 +64,14 @@ vi.mock("react-i18next", () => ({
 vi.mock("../../src/hooks/useDeviceRegistration", () => ({ useDeviceRegistration: () => {} }));
 vi.mock("../../src/hooks/usePresenceHeartbeat", () => ({ usePresenceHeartbeat: () => {} }));
 vi.mock("../../src/hooks/useProfileSettingsFollower", () => ({ useProfileSettingsFollower: () => {} }));
-vi.mock("../../src/components/TVMusicPlayer", () => ({ TVMusicPlayer: () => null }));
+// The real player owns the audio: unmounting it is what stops the album.
+const musicPlayerUnmounts = vi.fn();
+vi.mock("../../src/components/TVMusicPlayer", () => ({
+  TVMusicPlayer: () => {
+    React.useEffect(() => () => musicPlayerUnmounts(), []);
+    return React.createElement("div", { "data-testid": "music-player" });
+  },
+}));
 // The layout now renews a stale token before deciding where to send the
 // viewer; auth-refresh pulls in expo-secure-store, which has no native side
 // under vitest.
@@ -184,6 +191,39 @@ describe("AuthLayout token renewal", () => {
     expect(refreshMock).toHaveBeenCalledTimes(2);
     expect(logoutMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId("redirect")).toBeNull();
+  });
+
+  // The access token runs out every few minutes of a session. Found out on a
+  // navigation, it used to swap the whole shell for the spinner: the screen
+  // was rebuilt and the album restarted its track from the start.
+  it("keeps the screen and the music player mounted while a token that ran out mid-session is renewed", async () => {
+    let settle: (state: string) => void = () => {};
+    refreshMock.mockReturnValue(new Promise<string>((resolve) => { settle = resolve; }));
+    const view = render(<AuthLayout />);
+    expect(screen.getByTestId("music-player")).toBeTruthy();
+
+    tokenMock = EXPIRED_TOKEN;
+    pathnameMock = "/";
+    view.rerender(<AuthLayout />);
+    await vi.waitFor(() => expect(refreshMock).toHaveBeenCalledOnce());
+    expect(screen.queryByTestId("spinner")).toBeNull();
+    expect(screen.getByTestId("stack")).toBeTruthy();
+    expect(screen.getByTestId("music-player")).toBeTruthy();
+
+    tokenMock = FAKE_TOKEN;
+    settle("refreshed");
+    view.rerender(<AuthLayout />);
+    await vi.waitFor(() => expect(screen.getByTestId("stack")).toBeTruthy());
+    expect(musicPlayerUnmounts).not.toHaveBeenCalled();
+  });
+
+  // A launch with a stale token still waits: nothing is on screen to keep.
+  it("shows the spinner while the token of a launch is renewed", async () => {
+    tokenMock = EXPIRED_TOKEN;
+    refreshMock.mockReturnValue(new Promise<string>(() => {}));
+    render(<AuthLayout />);
+    expect(screen.getByTestId("spinner")).toBeTruthy();
+    expect(screen.queryByTestId("music-player")).toBeNull();
   });
 
   // A server that did not answer (a restart during a deployment, a proxy 502)
